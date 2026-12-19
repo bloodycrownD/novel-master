@@ -22,7 +22,7 @@ import type {MessageRuntimeService, MessageTranscriptEffectsService, SessionRunt
 import type {ProjectService} from '@novel-master/core/service/project';
 import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
 import type {SimpleEventBus} from '@novel-master/core/common';
-import type {ModelRequestService, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ModelRequestService, ModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
@@ -51,7 +51,7 @@ export interface MobileNovelMasterRuntime {
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
-    readonly providerModels: ProviderModelService;
+    readonly Models: ModelService;
     readonly modelRequests: ModelRequestService;
     /** 智能排序规则：CRUD/调序/批量/导入导出/预览（spec smart-filename-sort）。 */
     readonly smartSortRule: SmartSortRuleService;

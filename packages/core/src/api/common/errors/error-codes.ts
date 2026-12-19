@@ -120,7 +120,7 @@ export const ErrorCodes = {
 
     // 105 PROVIDER 001-999：provider logic/model 的入参、模型 id 与密钥校验。
     PROVIDER_INVALID_ARGUMENT: {code: 105001, desc: "invalid provider argument", messageKey: "error.provider.invalid_argument"},
-    PROVIDER_INVALID_SAVED_MODEL_ID: {code: 105002, desc: "invalid saved model id", messageKey: "error.provider.invalid_saved_model_id"},
+    PROVIDER_INVALID_MODEL_ID: {code: 105002, desc: "invalid saved model id", messageKey: "error.provider.invalid_model_id"},
     PROVIDER_API_KEY_NOT_SET: {code: 105003, desc: "provider api key not set", messageKey: "error.provider.api_key_not_set"},
     // 105 PROVIDER 004：不变量违规码已改 assert（common/assert.ts），码位不回收。
     PROVIDER_NOT_FOUND: {code: 105005, desc: "provider not found", messageKey: "error.provider.not_found"},
@@ -133,7 +133,7 @@ export const ErrorCodes = {
     PROVIDER_MALFORMED_SSE: {code: 105012, desc: "malformed provider sse stream", messageKey: "error.provider.malformed_sse"},
     PROVIDER_INVALID_TOOL_ARGUMENTS: {code: 105013, desc: "invalid provider tool arguments", messageKey: "error.provider.invalid_tool_arguments"},
     PROVIDER_MIGRATION_ORPHAN_POINTER: {code: 105014, desc: "migration left an orphan pointer", messageKey: "error.provider.migration_orphan_pointer"},
-    // 105015 曾为 PROVIDER_SAVED_MODEL_IN_USE（删除模型/服务商的静态引用扫描门，
+    // 105015 曾为 PROVIDER_MODEL_IN_USE（删除模型/服务商的静态引用扫描门，
     // 已由运行时检查取代），码位退役。
     PROVIDER_INVALID_MODEL_NAME: {code: 105016, desc: "invalid provider model name", messageKey: "error.provider.invalid_model_name"},
     // 105 PROVIDER 017：handler 直构码。

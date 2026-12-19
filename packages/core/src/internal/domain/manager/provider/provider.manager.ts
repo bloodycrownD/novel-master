@@ -18,7 +18,7 @@ export class ProviderManager extends BaseManager {
     protected readonly row = "providerManager";
 
     private get providerRepository() { return this.container.get("providerRepository"); }
-    private get savedModelRepository() { return this.container.get("savedModelRepository"); }
+    private get modelRepository() { return this.container.get("modelRepository"); }
     private get secretManager() { return this.container.get("secretManager"); }
 
     async queryAll(): Promise<Result<ProviderListItem[], AppError>> {
@@ -120,7 +120,7 @@ export class ProviderManager extends BaseManager {
             if (got.value.isBuiltin) {
                 return Result.err(new AppError("PROVIDER_BUILTIN_PROVIDER", { detail: `Cannot delete built-in provider: ${id}`, providerId: id }));
             }
-            const deletedModels = await self.savedModelRepository.deleteByParams({ providerId: id });
+            const deletedModels = await self.modelRepository.deleteByParams({ providerId: id });
             if (!deletedModels.ok) {
                 return Result.err(deletedModels.error);
             }

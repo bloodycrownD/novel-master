@@ -12,7 +12,7 @@ import {  NOVEL_MASTER_SCHEMA_STATEMENTS, NovelMasterBootstrap  } from "../../sr
 import { AppErrorOps } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
-import {  execLegacySavedModelTable, seedLegacySavedModelRows  } from "../bootstrap/helpers/legacy-db-fixtures.js";
+import {  execLegacyModelTable, seedLegacyModelRows  } from "../bootstrap/helpers/legacy-db-fixtures.js";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 
@@ -59,7 +59,7 @@ const tableBackup = (): ProviderTableBackupManager => getInternalRow("providerTa
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000001";
 
 /** 模拟旧格式目标库：llm_saved_model 无 enabled 列（v24 之前的表形态）。 */
-async function connDropSavedModelEnabledColumn(conn: TdbcConnection): Promise<void> {
+async function connDropModelEnabledColumn(conn: TdbcConnection): Promise<void> {
     await conn.execute("ALTER TABLE llm_saved_model DROP COLUMN enabled");
 }
 
@@ -253,12 +253,12 @@ describe("provider-table-backup", () => {
         const source = await openRawMemoryDb();
         const target = await openRawMemoryDb();
         try {
-            await execLegacySavedModelTable(source);
-            await seedLegacySavedModelRows(source);
+            await execLegacyModelTable(source);
+            await seedLegacyModelRows(source);
             await execBootstrapSchemaDdl(source);
             const snapshot = unwrap(await tableBackup().dump(source));
 
-            await execLegacySavedModelTable(target);
+            await execLegacyModelTable(target);
             await execBootstrapSchemaDdl(target);
             unwrap(await tableBackup().scrub(target));
             unwrap(await tableBackup().restore(target, snapshot));
@@ -349,7 +349,7 @@ describe("导入前快照校验闸门 (T-SC12)", () => {
             const snapshot = unwrap(await tableBackup().dump(source));
             assert.ok(snapshot.llm_saved_model.every((row) => "enabled" in row), "前置：新端 dump 带 enabled 列");
 
-            await connDropSavedModelEnabledColumn(target);
+            await connDropModelEnabledColumn(target);
             unwrap(await tableBackup().scrub(target));
             unwrap(await tableBackup().restore(target, snapshot));
 

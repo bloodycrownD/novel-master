@@ -37,7 +37,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {Container} from '@/lib/container';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import type {PageTab, ProviderModelFilterValue, ProviderModelOption, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';
+import type {PageTab, ModelFilterValue, ModelOption, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';
 import {REQUESTS_PAGE_SIZE} from '@/lib/model/usage-stats/usage-stats-view';
 import {UsageStats} from '@/lib/logic/usage-stats/format';
 import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
@@ -62,8 +62,8 @@ export function TokenUsageStatsScreen() {
     const [customTo, setCustomTo] = useState<Date | null>(null);
     const [rangeSheetVisible, setRangeSheetVisible] = useState(false);
     const [pageTab, setPageTab] = useState<PageTab>('summary');
-    const [comboFilter, setComboFilter] = useState<ProviderModelFilterValue>(undefined);
-    const [combos, setCombos] = useState<ProviderModelOption[]>([]);
+    const [comboFilter, setComboFilter] = useState<ModelFilterValue>(undefined);
+    const [combos, setCombos] = useState<ModelOption[]>([]);
     // providerId → 展示名（服务商已删除时缺失，展示层兑底「未知服务商」）。
     const [providerLabels, setProviderLabels] = useState<Record<string, string>>({});
     // 全量服务商（含未配置模型者，按展示名排序）：StatsFilterBar 据此生成
@@ -96,7 +96,7 @@ export function TokenUsageStatsScreen() {
 
     // 服务商×模型筛选（provider 维度：provider_id 写入时快照，服务商改名/删除
     // 不回写历史行，解析不到展示名时归「未知服务商」）。对象三形态（配置组合 /
-    // 服务商其他模型 / 未记录服务商）见 ProviderModelFilterValue，这里拆成
+    // 服务商其他模型 / 未记录服务商）见 ModelFilterValue，这里拆成
     // core UsageStatsFilter 的 model/providerId 两字段。
     const comboModel = comboFilter === undefined ? undefined : comboFilter.model;
     const comboProviderId = comboFilter === undefined ? undefined : comboFilter.providerId;
@@ -233,9 +233,9 @@ export function TokenUsageStatsScreen() {
         }
     }, [pageTab, reqLoading, loadRequests]);
 
-    // 服务商×模型选项：配置侧生成（providers.list + 逐服务商 savedModelRepository
+    // 服务商×模型选项：配置侧生成（providers.list + 逐服务商 modelRepository
     // .listByProvider）；「{服务商} · 其他模型」与「未记录服务商」两类
-    // 归并选项由 UI 侧补上（语义见 ProviderModelFilterValue，覆盖存量行）。
+    // 归并选项由 UI 侧补上（语义见 ModelFilterValue，覆盖存量行）。
     const reloadModels = useCallback(async () => {
         try {
             const providerListResult = await Container.get('providerService').list();
@@ -244,11 +244,11 @@ export function TokenUsageStatsScreen() {
             const providerList = providerListResult.value;
             const labels: Record<string, string> = {};
             const providerEntries: Array<{id: string; label: string}> = [];
-            const options: ProviderModelOption[] = [];
+            const options: ModelOption[] = [];
             for (const p of providerList) {
                 labels[p.id] = p.displayName;
                 providerEntries.push({id: p.id, label: p.displayName});
-                const saved = await Container.get('providerModelService').savedList(p.id);
+                const saved = await Container.get('ModelService').list(p.id);
                 if (!saved.ok) {
                     // 读取失败回退空选项（错误通道迁移四期：与旧 catch 同款兜底）。
                     setCombos([]);

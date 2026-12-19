@@ -44,8 +44,8 @@ import { DefaultModelRequestService } from "@/internal/domain/manager/provider/m
 import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
-import { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
+import { ModelManager } from "@/internal/domain/manager/provider/model.manager.js";
+import { ModelFetchManager } from "@/internal/domain/manager/provider/model-fetch.manager.js";
 import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -65,7 +65,7 @@ import { FileAgentDefinitionRepository } from "@/internal/domain/repository/agen
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
 import { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { PersistentStateRepository } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
@@ -124,7 +124,7 @@ import { PersistentStateServiceImpl } from "@/api/service/persistent-state/impl/
 import { DefaultSmartSortRuleService } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
 import { DefaultSearchConfigService } from "@/api/service/search/impl/search-config.service.js";
 import { DefaultProviderService } from "@/api/service/provider/impl/default-provider.service.js";
-import { DefaultProviderModelService } from "@/api/service/provider/impl/provider-model.service.js";
+import { DefaultModelService } from "@/api/service/provider/impl/model.service.js";
 import { DefaultCompactionConditionsService } from "@/api/service/compaction-conditions/impl/compaction-conditions.service.js";
 import { DefaultCompactionRunServiceImpl, ManualCompactionRunService } from "@/api/service/compaction-conditions/impl/run-compaction.service.js";
 import { AgentTurnServiceImpl } from "@/api/service/agent/impl/run-agent-turn.service.js";
@@ -193,7 +193,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsExportManager",
     "vfsEntryRepository",
     "providerRepository",
-    "savedModelRepository",
+    "modelRepository",
     "secretRepository",
     "secretManager",
     "vfsRevisionRepository",
@@ -225,8 +225,8 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "skillRegisterGc",
     "versionCleanup",
     "providerManager",
-    "savedModelManager",
-    "providerModelFetchManager",
+    "modelManager",
+    "ModelFetchManager",
     "llmProtocolManager",
 ];
 
@@ -255,15 +255,15 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // kkv 依赖收进 DefaultSearchConfigService 类内取值属性（对象装配拍板②），行体只剩 new
     searchConfigService: () => new DefaultSearchConfigService(),
 
-    // 方案行表「providerBundle、chatBundle 两行删除；providers / providerModels / modelRequests /
+    // 方案行表「providerBundle、chatBundle 两行删除；providers / Models / modelRequests /
     // retryPolicy 成为一行一个的真行」：原 providerBundle 行（ProviderServiceFactory.create +
     // createRetryPolicy，api/factory/provider/，工厂目录退役）删除，四行行体直接 new 对应服务类；
     // 行内装配（仓储按 conn 现造、管理器组装、kkv / sessionKkv 行间取、取消登记表
-    // 实例内 memo）收进 DefaultProviderService / DefaultProviderModelService / DefaultModelRequestService /
+    // 实例内 memo）收进 DefaultProviderService / DefaultModelService / DefaultModelRequestService /
     // DefaultModelRetryPolicyService 类内取值属性（对象装配拍板②），行为与 bundle 同代一致。
     // nm-style: keep-public — 两端组装根 get('providerService') 等短名取值（create-desktop-runtime.ts 等）；按字符串键计数不可见。
     providerService: () => new DefaultProviderService(),
-    providerModelService: () => new DefaultProviderModelService(),
+    ModelService: () => new DefaultModelService(),
     modelRequestService: () => new DefaultModelRequestService(),
     modelRetryPolicyService: () => new DefaultModelRetryPolicyService(),
 
@@ -284,7 +284,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
     // 装配（store 现造 + provider 读口接线 + PromptTokenUsage.resolve 参数组装）收进
-    // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 providerModels /
+    // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 Models /
     // promptTokenUsage 行间取，分词家族经 TokenizerRegistry 驱动登记表取），行体只剩 new
     compactionConditionsService: () => new DefaultCompactionConditionsService(),
 
@@ -299,7 +299,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 来自 AgentServiceFactory.createRegistry（api/factory/agent/agent-service-factory.ts）；
     // 行内装配（agent 定义文件仓储链按 conn 现造、state 行取、SessionManager
-    // 会话读口窄切片、saved-model / provider 仓储直读的模型标签三态读口）收进
+    // 会话读口窄切片、model / provider 仓储直读的模型标签三态读口）收进
     // AgentRegistryManager 类内取值属性（对象装配拍板②），行体只剩 new
     agentRegistryManager: () => new AgentRegistryManager(),
 
@@ -357,7 +357,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     skillRegisterRepository: repositoryRow(SqliteSkillRegisterRepository),
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
-    savedModelRepository: repositoryRow(SqliteSavedModelRepository),
+    modelRepository: repositoryRow(SqliteModelRepository),
     secretRepository: repositoryRow(SecretRepository),
     secretManager: () => new SecretManager(),
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
@@ -558,8 +558,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // CompactionOps 已随构造参数整改线登记；仍不登记的：
     // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
-    savedModelManager: () => new SavedModelManager(),
-    providerModelFetchManager: () => new ProviderModelFetchManager(),
+    modelManager: () => new ModelManager(),
+    ModelFetchManager: () => new ModelFetchManager(),
     cloudSyncConfigManager: () => new CloudSyncConfigManager(),
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     manualCompactionManager: () => new ManualCompactionManager(),
@@ -575,7 +575,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 内部行（「取值属性只许取件」核心包服务层片新增）：各域长任务的取消登记表
     //（在途任务登记与取消命中同一份；AbortRegistry 零参类）——服务内部用的
-    // 有状态对象成为内部行。非常驻行：providerModels 行一代一份 → 原实例内 memo 一代一份，
+    // 有状态对象成为内部行。非常驻行：Models 行一代一份 → 原实例内 memo 一代一份，
     // 行缓存同代语义一致。
     abortRegistry: () => new AbortRegistry(),
 

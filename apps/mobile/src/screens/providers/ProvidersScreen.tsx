@@ -71,7 +71,7 @@ export function ProvidersScreen() {
             if (!listed.ok) throw listed.error;
             const enriched: ProviderRow[] = [];
             for (const provider of listed.value) {
-                const saved = await Container.get('providerModelService').savedList(provider.id);
+                const saved = await Container.get('ModelService').list(provider.id);
                 // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
                 if (!saved.ok) throw saved.error;
                 enriched.push({...provider, savedCount: saved.value.length});
@@ -83,7 +83,7 @@ export function ProvidersScreen() {
 
     // 删除单个服务商：级联清掉「当前服务商/模型」的指向，避免悬空引用。
     // ⚠️ currentModelId 的归属判定必须在 providers.delete 之前完成——delete 会级联抹掉
-    // 该服务商名下的全部已保存模型行，之后再 getSavedById 恒为 null，reset 永不执行，
+    // 该服务商名下的全部已保存模型行，之后再 getById 恒为 null，reset 永不执行，
     // currentModelId 就会悬空固化进新会话的 agent_config_json，发消息时才抛
     // INVALID_SAVED_MODEL_ID 且 UI 零解释。这是 core `DefaultProviderService.delete`
     // 把 currentModelId 当软指针（不参与 SAVED_MODEL_IN_USE 前置拒绝）的另一半契约，
@@ -95,7 +95,7 @@ export function ProvidersScreen() {
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId) {
-                const saved = await Container.get('providerModelService').getSavedById(currentModelId);
+                const saved = await Container.get('ModelService').getById(currentModelId);
                 if (!saved.ok) return Result.err(saved.error);
                 clearCurrentModel = saved.value?.providerId === providerId;
             }

@@ -1,7 +1,7 @@
 /**
  * 服务商模型列表拉取管理器：向服务商拉取模型名单并直接返回，不落库。
  *
- * @module domain/manager/provider/provider-model-fetch.manager
+ * @module domain/manager/provider/model-fetch.manager
  */
 
 import { Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";
@@ -10,8 +10,8 @@ import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
-export class ProviderModelFetchManager extends BaseManager {
-    protected readonly row = "providerModelFetchManager";
+export class ModelFetchManager extends BaseManager {
+    protected readonly row = "ModelFetchManager";
 
     private get providerManager() { return this.container.get("providerManager"); }
     private get llmProtocolManager() { return this.container.get("llmProtocolManager"); }

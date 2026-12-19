@@ -5,10 +5,10 @@ import {  randomUUID  } from "node:crypto";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE  } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import {  SavedModel  } from "../../src/api/model/provider/saved-model.js";
+import {  Model  } from "../../src/api/model/provider/model.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -76,7 +76,7 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
+        const bundle = core.get("ModelService");
             const providers = core.get("providerService");
         const provider = unwrap(await providers.create({
             protocol: "openai",
@@ -85,7 +85,7 @@ describe("ProviderService", () => {
             apiKey: "k",
         }));
         const saved = unwrap(await bundle.save(provider.id, "m1"));
-        assert.equal(SavedModel.displayName(saved, provider.displayName), "旧名称/m1");
+        assert.equal(Model.displayName(saved, provider.displayName), "旧名称/m1");
 
         await rejectsErr(
             () => providers.edit(provider.id, { displayName: "  " }),
@@ -96,7 +96,7 @@ describe("ProviderService", () => {
             displayName: "新名称",
         }));
         assert.equal(
-            SavedModel.displayName(saved, renamed.displayName),
+            Model.displayName(saved, renamed.displayName),
             "新名称/m1",
         );
     });
@@ -159,7 +159,7 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", secrets);
-        const bundle = core.get("providerModelService");
+        const bundle = core.get("ModelService");
             const providers = core.get("providerService");
         const created = unwrap(await providers.create({
             protocol: "openai",
@@ -176,8 +176,8 @@ describe("ProviderService", () => {
         }));
 
         unwrap(await providers.delete(created.id));
-        // 级联：provider 删除后走 repo 层直查（savedList 会因 provider 不存在报 NOT_FOUND）。
-        const still = unwrap(await new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn)).findById(saved.id));
+        // 级联：provider 删除后走 repo 层直查（list 会因 provider 不存在报 NOT_FOUND）。
+        const still = unwrap(await new SqliteModelRepository(new TdbcTemplate(ctx.conn)).findById(saved.id));
         assert.equal(
             still,
             null,
@@ -195,7 +195,7 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", secrets);
-        const bundle = core.get("providerModelService");
+        const bundle = core.get("ModelService");
             const providers = core.get("providerService");
         const created = unwrap(await providers.create({
             protocol: "openai",
@@ -209,7 +209,7 @@ describe("ProviderService", () => {
         // 不抛 SAVED_MODEL_IN_USE —— 只有 currentModelId 引用
         unwrap(await providers.delete(created.id));
 
-        const still = unwrap(await new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn)).findById(saved.id));
+        const still = unwrap(await new SqliteModelRepository(new TdbcTemplate(ctx.conn)).findById(saved.id));
         assert.equal(
             still,
             null,
@@ -348,7 +348,7 @@ describe("ProviderService", () => {
         const kkv = freshCore(ctx.conn).get("kkvService");
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", secrets);
-        const bundle = core.get("providerModelService");
+        const bundle = core.get("ModelService");
             const providers = core.get("providerService");
         const created = unwrap(await providers.create({
             protocol: "openai",

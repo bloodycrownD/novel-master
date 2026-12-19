@@ -16,7 +16,7 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import {  PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { ProviderModelService } from "../../src/api/service/provider/port/provider-model.port.js";
+import type { ModelService } from "../../src/api/service/provider/port/model.port.js";
 import {  chunkCountingFakeFactory  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 // 登记行 tokenizerFamilyRegistry 已退役（driver-system 整改）：mount 目标改 TokenizerRegistry 登记表常量，生产消费方（prompt-usage.manager）引的就是它。
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
@@ -79,8 +79,8 @@ async function seedKkvEntry(
 
 /**
  * di 测试改道（对象装配方案「测试」节）：触发器的两个注入回调收编成类内取值属性
- * （providerModels / promptTokenUsage 行间取）退役——上下文窗口与 counter mode 经
- * 假 providerModelService 行注入（管理器只消费 getContextWindow / getTokenCounterMode
+ * （Models / promptTokenUsage 行间取）退役——上下文窗口与 counter mode 经
+ * 假 ModelService 行注入（管理器只消费 getContextWindow / getTokenCounterMode
  * 两个读口），用量读口走真 promptTokenUsage 常驻行（读数源都是进程内假件：
  * memory KKV / 热层缓存 / 挂载的家族注册中心，不触 conn）。
  * repo-as-parameter 归位后 sessionKkv 不再经评估入参递进——用量读口经内部行
@@ -88,10 +88,10 @@ async function seedKkvEntry(
  */
 function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken"; sessionKkv?: SessionKkvService }): TokenRatioConditionTrigger {
     freshCore({} as TdbcConnection);
-    registerInternalRow("providerModelService", {
+    registerInternalRow("ModelService", {
         getContextWindow: async () => Result.ok(options?.contextWindow ?? 100_000),
         getTokenCounterMode: async () => Result.ok(options?.tokenCounterMode ?? "auto"),
-    } as unknown as ProviderModelService);
+    } as unknown as ModelService);
     registerInternalRow("sessionKkv", options?.sessionKkv ?? createMemorySessionKkv());
     return new TokenRatioConditionTrigger({
         tokenRatio: options?.tokenRatio ?? 0.8,
@@ -257,10 +257,10 @@ describe("TokenRatioConditionTrigger", () => {
         // 随触发器收编退役）；弃权 outcome 沿返回值到达——触发器不透传 shouldBail，
         // 弃权形态只能经行假件注入，非 completed 分支（不触发、不抛错）由本用例锁住。
         freshCore({} as TdbcConnection);
-        registerInternalRow("providerModelService", {
+        registerInternalRow("ModelService", {
             getContextWindow: async () => Result.ok(100_000),
             getTokenCounterMode: async () => Result.ok("auto"),
-        } as unknown as ProviderModelService);
+        } as unknown as ModelService);
         registerInternalRow("promptUsageManager", {
             resolve: async () => ({ kind: "cancelled", reason: "user-stop" }),
         } as unknown as PromptUsageManager);

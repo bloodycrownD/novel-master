@@ -3,7 +3,7 @@
  * CHECK (enabled IN (0, 1))）；老库（无该列、user_version 落后一代）bootstrap
  * 后由列对齐补上，存量行 DEFAULT 1 = 全部启用、无回填；重跑（重入）幂等。
  *
- * @module test/bootstrap/saved-model-enabled-schema
+ * @module test/bootstrap/model-enabled-schema
  */
 
 import assert from "node:assert/strict";

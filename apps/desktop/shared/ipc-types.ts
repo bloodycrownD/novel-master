@@ -175,15 +175,15 @@ export const IPC_CHANNELS = {
     PROVIDERS_EDIT: "nm:providers/edit",
     PROVIDERS_DELETE: "nm:providers/delete",
 
-    PROVIDER_MODELS_SAVED_LIST: "nm:providerModels/savedList",
-    PROVIDER_MODELS_FETCH: "nm:providerModels/fetch",
-    PROVIDER_MODELS_SAVE: "nm:providerModels/save",
-    PROVIDER_MODELS_DELETE_SAVED: "nm:providerModels/deleteSaved",
-    PROVIDER_MODELS_GET_SAVED: "nm:providerModels/getSaved",
-    PROVIDER_MODELS_UPDATE_SETTINGS: "nm:providerModels/updateSettings",
-    PROVIDER_MODELS_RESET_CONTEXT_WINDOW: "nm:providerModels/resetContextWindow",
-    PROVIDER_MODELS_EDIT_SAVED: "nm:providerModels/editSaved",
-    PROVIDER_MODELS_SET_ENABLED: "nm:providerModels/setEnabled",
+    PROVIDER_MODELS_SAVED_LIST: "nm:Models/list",
+    PROVIDER_MODELS_FETCH: "nm:Models/fetch",
+    PROVIDER_MODELS_SAVE: "nm:Models/save",
+    PROVIDER_MODELS_DELETE_SAVED: "nm:Models/delete",
+    PROVIDER_MODELS_GET_SAVED: "nm:Models/getSaved",
+    PROVIDER_MODELS_UPDATE_SETTINGS: "nm:Models/updateSettings",
+    PROVIDER_MODELS_RESET_CONTEXT_WINDOW: "nm:Models/resetContextWindow",
+    PROVIDER_MODELS_EDIT_SAVED: "nm:Models/editName",
+    PROVIDER_MODELS_SET_ENABLED: "nm:Models/setEnabled",
 
     AGENT_REGISTRY_LIST: "nm:agentRegistry/list",
     AGENT_REGISTRY_GET: "nm:agentRegistry/get",
@@ -1618,7 +1618,7 @@ export type ProviderIdRequest = {
     readonly providerId: string;
 };
 
-export type ProviderModelSavedDto = {
+export type ModelDto = {
     readonly id: string;
     readonly vendorModelId: string;
     readonly modelName: string;
@@ -1629,12 +1629,12 @@ export type ProviderModelSavedDto = {
 };
 
 /** 拉取模型通道返回的一行：服务商那边的一个模型。 */
-export type ProviderModelFetchedDto = {
+export type ModelFetchedDto = {
     readonly vendorModelId: string;
     readonly displayName: string | null;
 };
 
-export type ProviderModelSavedDetailDto = {
+export type ModelDetailDto = {
     readonly id: string;
     readonly providerId: string;
     readonly vendorModelId: string;
@@ -1648,37 +1648,37 @@ export type ProviderModelSavedDetailDto = {
 };
 
 /** enabledOnly=true 转调 selectableList（可选列表），缺省=全量（管理列表）。 */
-export type ProviderModelsSavedListRequest = ProviderIdRequest & {
+export type ModelsListRequest = ProviderIdRequest & {
     readonly enabledOnly?: boolean;
 };
 
-export type ProviderModelsSetEnabledRequest = {
+export type ModelsSetEnabledRequest = {
     readonly savedModelId: string;
     readonly enabled: boolean;
 };
 
-export type ProviderModelsFetchRequest = ProviderIdRequest;
+export type ModelsFetchRequest = ProviderIdRequest;
 
-export type ProviderModelsSaveRequest = ProviderIdRequest & {
+export type ModelsSaveRequest = ProviderIdRequest & {
     readonly vendorModelId: string;
     readonly modelName?: string;
 };
 
-export type ProviderModelsDeleteSavedRequest = {
+export type ModelsDeleteSavedRequest = {
     readonly savedModelId: string;
     readonly providerId?: string;
 };
 
-export type ProviderModelsGetSavedRequest = {
+export type ModelsGetRequest = {
     readonly savedModelId: string;
 };
 
-export type ProviderModelsEditSavedRequest = {
+export type ModelsEditSavedRequest = {
     readonly savedModelId: string;
     readonly modelName?: string;
 };
 
-export type ProviderModelsUpdateSettingsRequest = {
+export type ModelsUpdateSettingsRequest = {
     readonly savedModelId: string;
     readonly contextWindowTokens?: number;
     readonly tokenCounterMode?: string;
@@ -1686,7 +1686,7 @@ export type ProviderModelsUpdateSettingsRequest = {
     readonly thinkingLevel?: "off" | "low" | "medium" | "high";
 };
 
-export type ProviderModelsResetContextWindowRequest = {
+export type ModelsResetContextWindowRequest = {
     readonly savedModelId: string;
 };
 

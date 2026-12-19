@@ -41,9 +41,9 @@ import type { AgentRegistryService } from "../../src/api/service/agent/port/agen
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
-import { SqliteSavedModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteModelRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { BUILTIN_PROVIDER_UUID_ANTHROPIC } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
+import type { Model } from "../../src/api/model/provider/model.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 
@@ -90,7 +90,7 @@ function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capt
         createChildSession: async (title: string) => Result.ok((await sessions.createSubSession("p", projectId, title)).id),
         parentSessionId: "p",
         isSessionRunActive: () => false,
-        resolveChildModelId: (def) => Result.ok({ savedModelId: def.model ?? "parent-saved-model", workspaceModelId: "workspace-model" }),
+        resolveChildModelId: (def) => Result.ok({ savedModelId: def.model ?? "parent-model", workspaceModelId: "workspace-model" }),
         runChildAgent: async (def) => {
             capturedDefs.push(def);
             return Result.ok({ stepsExecuted: 1, finished: true, stopReason: "completed" as const, rounds: [] });
@@ -122,9 +122,9 @@ function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelR
 }
 
 /** 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行形状幂等插入（provider 走 bootstrap 种好的内置 anthropic 行）。 */
-async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn));
-    const base: Omit<SavedModel, "id" | "enabled"> = {
+async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
+    const savedModels = new SqliteModelRepository(new TdbcTemplate(ctx.conn));
+    const base: Omit<Model, "id" | "enabled"> = {
         providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
         vendorModelId: "claude-test",
         modelName: "test-model",
@@ -152,7 +152,7 @@ async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContex
 
 /** 取一轮对话服务：模型请求换成回放假件登记进 modelRequestService 行，其余依赖（会话 / 消息 / 检查点 / 事件总线 / VFS）用一代新条目里的真行。 */
 async function turnService(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: ModelRequestService): Promise<AgentTurnService> {
-    await seedSavedModelRow(ctx);
+    await seedModelRow(ctx);
     const core = freshCore(ctx.conn);
     core.register("modelRequestService", modelRequests as unknown as CoreSet["modelRequestService"]);
     return core.get("agentTurnService");

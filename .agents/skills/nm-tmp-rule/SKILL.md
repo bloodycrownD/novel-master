@@ -90,7 +90,7 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
   不写 `index.ts`；手机端多出来的成员直接加在类上。服务里用 `CoreServices.get('行名')` 取核心包的服务，
   不经过手机端仓储。仍然登记进 `Container`，行名 = 类名首字母小写。
   **适用范围：只用于重写过的功能（project、session、vfs、provider）；`lib` 里其余功能不重写，保持原样。**
-  provider 的写法（2026-12-19）：服务商和已保存模型各一个类、各在自己的文件里（`api/provider/provider.service.ts`、`api/provider/provider-model.service.ts`），分别实现核心包的两个端口；手机端多出来的成员（把拉取结果等出来的 `fetchModels`、算展示文本的 `modelLabelText`）直接加在类上。原来 `lib/service/providers` 那个只做逐个方法转发的窗口删掉；界面经 `Container.get('providerService')` / `Container.get('providerModelService')` 取，「当前服务商 / 当前模型」属于工作区状态，经 `Container.get('state')` 取，会话的智能体配置经 `Container.get('sessionService')` 取。
+  provider 的写法（2026-12-19）：服务商和已保存模型各一个类、各在自己的文件里（`api/provider/provider.service.ts`、`api/provider/model.service.ts`），分别实现核心包的两个端口；手机端多出来的成员（把拉取结果等出来的 `fetchModels`、算展示文本的 `modelLabelText`）直接加在类上。原来 `lib/service/providers` 那个只做逐个方法转发的窗口删掉；界面经 `Container.get('providerService')` / `Container.get('ModelService')` 取，「当前服务商 / 当前模型」属于工作区状态，经 `Container.get('state')` 取，会话的智能体配置经 `Container.get('sessionService')` 取。
   注意手机端的 `src/api` 是「访问核心包」的那一层，和核心包的 `api`（对外暴露）不是一回事。
   例：文件树 `apps/mobile/src/api/vfs/vfs.service.ts` 直接实现核心包的 `VfsService`，十三个方法逐个薄转发。
 

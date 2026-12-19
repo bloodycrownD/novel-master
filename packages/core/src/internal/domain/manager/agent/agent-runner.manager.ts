@@ -30,7 +30,7 @@ import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope, LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
@@ -261,7 +261,7 @@ export class DefaultAgentRunner {
         // 开关收紧；前奏发生在任何请求发出之前，「不存在」「已关闭」统一本码，
         // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
         // （STARTED 未发，入口壳补 FAILED('')）。
-        const savedModelFound = await this.repos.get(SqliteSavedModelRepository).queryById({ id: options.savedModelId });
+        const savedModelFound = await this.repos.get(SqliteModelRepository).queryById({ id: options.savedModelId });
         if (!savedModelFound.ok) { return Result.err(savedModelFound.error); }
         if (savedModelFound.value == null || !savedModelFound.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: savedModelFound.value?.modelName ?? options.savedModelId }));
@@ -574,7 +574,7 @@ export class DefaultAgentRunner {
                     workplaceDisplay,
                     skillsIndex,
                 });
-                const protocol = await CoreContainer.get("llmProtocolManager").fromSavedModelId(options.savedModelId);
+                const protocol = await CoreContainer.get("llmProtocolManager").fromModelId(options.savedModelId);
                 const exportMessages = CoreContainer.get("llmExport").normalize(llmInput.messages, protocol, zones);
                 // 思考上下文剥离：LlmExport.normalize 之后、orphan 归一化之前。
                 // 容量 1 判定只看 assistant 消息，与 orphan 归一化顺序无耦合，

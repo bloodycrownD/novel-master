@@ -55,7 +55,7 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         assert.equal(setAgent.ok, true);
         if (!setAgent.ok) return;
 
-        // providerModels.save 校验 provider 存在：先注册网关再存两个模型（服务商户A）。
+        // Models.save 校验 provider 存在：先注册网关再存两个模型（服务商户A）。
         const provider = await Providers.create({
             protocol: "openai",
             baseUrl: "https://api.openai.com/v1",
@@ -69,10 +69,10 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const enabled = await rt.providerModels.save(providerId, "模型-0001");
+        const enabled = await rt.Models.save(providerId, "模型-0001");
         if (!enabled.ok) return;
         enabledModelId = enabled.value.id;
-        const disabled = await rt.providerModels.save(providerId, "模型-0002");
+        const disabled = await rt.Models.save(providerId, "模型-0002");
         if (!disabled.ok) return;
         disabledModelId = disabled.value.id;
         // workspace 当前模型指向启用档：新建会话默认绑它（用例 1 的前提）。
@@ -97,7 +97,7 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const switched = await rt.providerModels.setEnabled(disabledModelId, false);
+        const switched = await rt.Models.setEnabled(disabledModelId, false);
         assert.equal(switched.ok, true);
         if (!switched.ok) return;
         const sessionId = await createSession("meta-disabled");

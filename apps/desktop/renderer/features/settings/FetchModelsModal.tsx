@@ -3,8 +3,8 @@ import { coreT } from "@shared/logic/core-i18n";
 import { BatchCheckbox } from "@/components/batch/BatchCheckbox";
 import { Button } from "@/components/ui/Button";
 import {
-    ipcProviderModelsFetch,
-    ipcProviderModelsSave,
+    ipcModelsFetch,
+    ipcModelsSave,
     ipcRunAbort,
 } from "@/ipc/client";
 import { settingsTranslator } from "@/i18n/settings";
@@ -70,7 +70,7 @@ export function FetchModelsModal({
         setCancelling(false);
         setError(undefined);
         try {
-            const fetchRes = await ipcProviderModelsFetch({ providerId });
+            const fetchRes = await ipcModelsFetch({ providerId });
             if (!fetchRes.ok) {
                 setRows([]);
                 // 取消是控制流终态（IPC_ABORTED），不渲染成错误；落到「已取消 + 重试」态。
@@ -141,7 +141,7 @@ export function FetchModelsModal({
                     !addedIds.has(r.vendorModelId),
             );
             for (const row of selected) {
-                const res = await ipcProviderModelsSave({
+                const res = await ipcModelsSave({
                     providerId,
                     vendorModelId: row.vendorModelId,
                     modelName: row.displayName !== row.vendorModelId ? row.displayName : undefined,

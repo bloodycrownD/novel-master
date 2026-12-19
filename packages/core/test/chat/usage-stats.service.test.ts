@@ -1851,7 +1851,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
 });
 
 describe("usage stats service 动态筛选 `<if>` 片段（R4 迁移回归）", () => {
-    /** 建数据面：4 行账本（3 行界内 + 1 行次日界外）+ provider/saved-model 配置。 */
+    /** 建数据面：4 行账本（3 行界内 + 1 行次日界外）+ provider/model 配置。 */
     async function seedFilterFixture(): Promise<{ ctx: ReturnType<typeof getNovelMasterTestContext>; today0: number }> {
         const { ctx, session } = await seedSession();
         const today0 = localDayStart(Date.now());

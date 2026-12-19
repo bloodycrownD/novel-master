@@ -34,9 +34,9 @@ import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
 // checkpoint 原型观测面），用后 restore。
 import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-registry.js";
 import {  AgentRegistryManager  } from "../../../src/internal/domain/manager/agent/agent-registry.manager.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
-import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
+import type { Model } from "../../../src/api/model/provider/model.js";
 import type { AgentStreamRegistryPort, AgentStreamRegistryHandle } from "../../../src/api/service/agent/port/agent-stream-registry.port.js";
 import {  AppError, AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
@@ -197,7 +197,7 @@ async function makeRuntime(
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     }
 ): Promise<AbortRuntime> {
-    await seedSavedModelRow(ctx);
+    await seedModelRow(ctx);
     return {
         conn: ctx.conn,
         state: ctx.state,
@@ -212,13 +212,13 @@ async function makeRuntime(
 /**
  * 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行
  * 形状幂等插入 TEST_SAVED_MODEL_ID 的 saved model 行（服务构造期自建的
- * SqliteSavedModelRepository 与 runner 读的都是这一行；provider 走 bootstrap
+ * SqliteModelRepository 与 runner 读的都是这一行；provider 走 bootstrap
  * 种好的内置 anthropic 行——协议、baseUrl 与旧 providerRepo mock 同源语义，
  * 模型请求本就被 scriptedModel 拦截）。
  */
-async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, projectModelEnabled = true): Promise<void> {
-    const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn));
-    const base: Omit<SavedModel, "id" | "enabled"> = {
+async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, projectModelEnabled = true): Promise<void> {
+    const savedModels = new SqliteModelRepository(new TdbcTemplate(ctx.conn));
+    const base: Omit<Model, "id" | "enabled"> = {
         providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
         vendorModelId: "claude-test",
         modelName: "test-model",
@@ -1240,9 +1240,9 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         // runner 起步后第一件正事就是 savedModels.findById——把它打断即复刻
         // r3-run-2 的「STARTED 已发但无终态」窗口（修前 desktop refcount 永久泄漏）。
         // savedModelRepo 收进服务内部（§4.2）后，打断改挂
-        // SqliteSavedModelRepository.prototype.findById（先例：T-BACKFILL-ABORT
+        // SqliteModelRepository.prototype.findById（先例：T-BACKFILL-ABORT
         // 的 checkpoint 原型观测面），用后 restore。
-        const holder = SqliteSavedModelRepository.prototype as unknown as { findById: (this: unknown, id: string) => Promise<unknown> };
+        const holder = SqliteModelRepository.prototype as unknown as { findById: (this: unknown, id: string) => Promise<unknown> };
         const originalFindById = holder.findById;
         holder.findById = async () => {
             throw new Error("savedModel 不存在");

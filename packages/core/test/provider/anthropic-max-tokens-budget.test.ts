@@ -14,7 +14,7 @@ import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/a
 import {  ThinkingLevelPresets  } from "../../src/internal/domain/model/provider/thinking-level-presets.js";
 import {  ANTHROPIC_BODY_DEFAULT_MAX_TOKENS  } from "../../src/internal/domain/model/provider/resolve-thinking-wire.js";
 import {  ANTHROPIC_SAMPLING_DEFAULTS  } from "../../src/api/model/provider/protocol-sampling-defaults.js";
-import type { SavedModelSamplingSettings } from "../../src/api/model/provider/saved-model-settings.js";
+import type { ModelSamplingSettings } from "../../src/api/model/provider/model-settings.js";
 
 
 /** 复用 T10 的 captured-body 写法（mock.fn fetch 捕获 anthropic body）。 */
@@ -65,7 +65,7 @@ describe("anthropic max_tokens / thinking budget", () => {
     });
 
     it("T-AMT2 sampling 显式 max_tokens 优先且按 0.8 钳制", () => {
-        const sampling: SavedModelSamplingSettings = {
+        const sampling: ModelSamplingSettings = {
             enabled: true,
             params: { protocol: "anthropic", anthropic: { max_tokens: 8000 } },
         };
@@ -81,7 +81,7 @@ describe("anthropic max_tokens / thinking budget", () => {
     });
 
     it("T-AMT3 max_tokens=1 时 budget 退到 1（不发非法请求）", () => {
-        const sampling: SavedModelSamplingSettings = {
+        const sampling: ModelSamplingSettings = {
             enabled: true,
             params: { protocol: "anthropic", anthropic: { max_tokens: 1 } },
         };

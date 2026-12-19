@@ -24,17 +24,17 @@ export interface ValidateAgentDefinitionOptions {
    * `AGENT_INVALID_MODEL`，detail 转码与旧 throw 路径逐字一致）；void /
    * throw 通道保留向后兼容，宿主未迁移时行为不变。
    */
-    readonly assertSavedModel?: (savedModelId: string) => void | Result<void, AppError>;
+    readonly assertModel?: (savedModelId: string) => void | Result<void, AppError>;
 }
 
 export const AgentDefinitionValidator = {
     /**
-   * Validates optional model pin when host supplies saved-model lookup.
+   * Validates optional model pin when host supplies model lookup.
    *
    * 所有校验失败都收进 Result.err，本函数不抛异常：
    * - `AGENT_INVALID_SCHEMA`：字段缺失 / 形状错误（含毒行拦截）；
    * - `AGENT_INVALID_TOOL_POLICY`：工具策略引用未注册工具名；
-   * - `AGENT_INVALID_MODEL`：宿主 assertSavedModel 拒绝模型 pin。
+   * - `AGENT_INVALID_MODEL`：宿主 assertModel 拒绝模型 pin。
    *
    * 写入门禁拦截字段缺失 / 形状错误的 definition。WHY：`agent` 工具 create/update
    * 把 LLM 的原始 JSON 直接收进来（D5 宽松收包），字段级校验是本函数的职责。
@@ -98,11 +98,11 @@ export const AgentDefinitionValidator = {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.field_invalid", params: { detail: LocalizedMessage.paramOf(detail) } } }));
         }
         const pin = def.model;
-        if (pin == null || options.assertSavedModel == null) {
+        if (pin == null || options.assertModel == null) {
             return Result.ok(undefined);
         }
         try {
-            const outcome = await options.assertSavedModel(pin);
+            const outcome = await options.assertModel(pin);
             if (outcome != null && !outcome.ok) {
                 // Err 沿返回值到达（四期门⑦）：detail 转码与旧 throw 路径逐字一致。
                 const detail = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);

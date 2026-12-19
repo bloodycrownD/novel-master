@@ -30,7 +30,7 @@ type SettingsNavHandle = import("@/features/settings/settings-nav").SettingsNavH
 const CH_GET = "nm:agentRegistry/get";
 const CH_UPDATE = "nm:agentRegistry/update";
 const CH_PROVIDERS = "nm:providers/list";
-const CH_SAVED_MODELS = "nm:providerModels/savedList";
+const CH_SAVED_MODELS = "nm:Models/list";
 
 /** 手写 nav fake：与生产同源（真的 Set），不做源码正则。 */
 function makeNav(agentId: string): SettingsNavHandle {
@@ -49,7 +49,7 @@ type Scenario = {
     readonly agentModel?: string;
     readonly providersOk: boolean;
     readonly savedModelsOk: boolean;
-    readonly hasSavedModel: boolean;
+    readonly hasModel: boolean;
 };
 
 /** 按场景构造各通道的应答（upsert 载荷由调用方另行录，见 mountEditor）。 */
@@ -81,7 +81,7 @@ function makeInvoke(scenario: Scenario): (channel: string) => Promise<unknown> {
                 return scenario.savedModelsOk
                     ? {
                             ok: true,
-                            data: scenario.hasSavedModel
+                            data: scenario.hasModel
                                 ? [{id: "m-pinned", vendorModelId: "vm1", displayName: "模型一"}]
                                 : [],
                         }
@@ -206,7 +206,7 @@ describe("AgentEditorView dirty 上报 (S-D-04)", () => {
         const mounted = await mountEditor({
             providersOk: true,
             savedModelsOk: true,
-            hasSavedModel: true,
+            hasModel: true,
         });
         try {
             // 加载完成、未改动时不标脏
@@ -273,7 +273,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             agentModel: "m-pinned",
             providersOk: true,
             savedModelsOk: false,
-            hasSavedModel: false,
+            hasModel: false,
         });
         try {
             const hint = textsOf(mounted.renderer.toJSON()).join("");
@@ -296,7 +296,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             agentModel: "m-pinned",
             providersOk: false,
             savedModelsOk: true,
-            hasSavedModel: true,
+            hasModel: true,
         });
         try {
             const hint = textsOf(mounted.renderer.toJSON()).join("");
@@ -313,7 +313,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
         const mounted = await mountEditor({
             providersOk: true,
             savedModelsOk: false,
-            hasSavedModel: false,
+            hasModel: false,
         });
         try {
             const hint = textsOf(mounted.renderer.toJSON()).join("");
@@ -335,7 +335,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             agentModel: "m-pinned",
             providersOk: true,
             savedModelsOk: false,
-            hasSavedModel: false,
+            hasModel: false,
         });
         try {
             const select = findModelSelect(mounted.renderer.root);
@@ -358,7 +358,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             agentModel: "m-legacy",
             providersOk: true,
             savedModelsOk: true,
-            hasSavedModel: true,
+            hasModel: true,
         });
         try {
             // 前置：unresolved 态——提示宣称「保存将保留原绑定」。
@@ -409,7 +409,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             agentModel: "m-pinned",
             providersOk: true,
             savedModelsOk: true,
-            hasSavedModel: true,
+            hasModel: true,
         });
         try {
             const hint = textsOf(mounted.renderer.toJSON()).join("");

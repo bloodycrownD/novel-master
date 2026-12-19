@@ -195,8 +195,8 @@ export async function mapResolveError<T>(fn: () => Promise<Result<T, AppError>>)
  * 闭包调用点按边界转 `throw`（`task` 工具的 run 是抛错边界）。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-function resolveChildModel(def: AgentDefinition, fallbackSavedModelId: string, workspaceModelId: string, missingKey: CoreMessageKey): Result<ChildModelIds, AppError<"AGENT_MODEL_NOT_SET">> {
-    const savedModelId = def.model ?? fallbackSavedModelId;
+function resolveChildModel(def: AgentDefinition, fallbackModelId: string, workspaceModelId: string, missingKey: CoreMessageKey): Result<ChildModelIds, AppError<"AGENT_MODEL_NOT_SET">> {
+    const savedModelId = def.model ?? fallbackModelId;
     if (savedModelId == null || savedModelId === "") {
         // missingKey（subagent/grandchild_model_missing）走 descriptor 通道接管 messageKey，码表文案模板保持既有。
         return Result.err(new AppError("AGENT_MODEL_NOT_SET", {descriptor: {key: missingKey}}));
@@ -801,7 +801,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         /**
          * 已解析的 savedModelId 镜像（供 catch 的 onRunFailed 入参，见 resolve 处的注释）。
          */
-        let failureSavedModelId: string | undefined;
+        let failureModelId: string | undefined;
         const stream = options?.stream !== false;
         const trimmed = userContent.trim();
         const annotateDrafts = options?.annotateDrafts ?? [];
@@ -840,7 +840,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 });
             }
             if (runnerEntered) {
-                options?.onRunFailed?.({stage, error, scope, savedModelId: failureSavedModelId ?? "", stream});
+                options?.onRunFailed?.({stage, error, scope, savedModelId: failureModelId ?? "", stream});
             }
             // 已知失败沿 Result 交回（四期门⑦）；未知异常保持 throw（转码矩阵「未知 throw」行）。
             if (error instanceof AppError) {
@@ -937,7 +937,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 镜像到 try 之外的变量：catch 块要把它当 onRunFailed 的入参，而它声明在
             // try 内、与 catch 不同作用域。catch 只在 runnerEntered 为真时才读它，
             // 那时该值必然已赋值（`` ?? "" `` 是纯类型兜底，不可达）。
-            failureSavedModelId = savedModelId;
+            failureModelId = savedModelId;
 
             await options?.onAfterResolveModel?.({
                 scope,

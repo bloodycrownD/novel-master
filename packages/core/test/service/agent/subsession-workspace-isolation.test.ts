@@ -39,9 +39,9 @@ import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import type { AgentTurnDeps } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import {  ChatAgentSession  } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
-import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
+import type { Model } from "../../../src/api/model/provider/model.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
@@ -211,7 +211,7 @@ async function makeRuntime(
         readonly vfsManager?: VfsManager;
     }
 ): Promise<SubsessionRuntime> {
-    await seedSavedModelRow(ctx);
+    await seedModelRow(ctx);
     return {
         conn: ctx.conn,
         state: ctx.state,
@@ -227,12 +227,12 @@ async function makeRuntime(
 /**
  * 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行
  * 形状幂等插入 TEST_SAVED_MODEL_ID 的 saved model 行（服务构造期自建的
- * SqliteSavedModelRepository 与 runner 读的都是这一行；provider 走 bootstrap
+ * SqliteModelRepository 与 runner 读的都是这一行；provider 走 bootstrap
  * 种好的内置 anthropic 行，模型请求本就被 scriptedModel 拦截）。
  */
-async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, projectModelEnabled = true): Promise<void> {
-    const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn));
-    const base: Omit<SavedModel, "id" | "enabled"> = {
+async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, projectModelEnabled = true): Promise<void> {
+    const savedModels = new SqliteModelRepository(new TdbcTemplate(ctx.conn));
+    const base: Omit<Model, "id" | "enabled"> = {
         providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
         vendorModelId: "claude-test",
         modelName: "test-model",

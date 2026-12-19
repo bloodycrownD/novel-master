@@ -27,8 +27,8 @@ import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manag
 // 的静态 import 会在 mock 注册前把真模块装进缓存——一律挪到 mock.module 之后动态加载。
 const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
 const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
-const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js");
-const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
+const { SqliteModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js");
+const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 const { DefaultAgentRunner } = await import("../../src/internal/domain/manager/agent/agent-runner.manager.js");
 const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/agent-in-memory-session.js");
 const { TextBlocks } = await import("@novel-master/core/model/chat");
@@ -51,7 +51,7 @@ novelMasterTestFixture();
  * CoreContainer 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
- * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelPort 的
+ * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 ModelPort 的
  * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / messageCheckpoint
  * 走登记表真件（与原缺省填充一致）。workplace 经内部行 workplaceManager 换装
  *（装配改造后 runner 经 CoreContainer.get("workplaceManager") 取件、不再按 run 现造），
@@ -77,8 +77,8 @@ function registerRunnerDeps(options: {
     const realRepos = getInternalRow("repositoryManager");
     registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
-            ctor === SqliteSavedModelRepository
-                ? (noopSavedModelRepository() as unknown as InstanceType<typeof SqliteSavedModelRepository>)
+            ctor === SqliteModelRepository
+                ? (noopModelRepository() as unknown as InstanceType<typeof SqliteModelRepository>)
                 : realRepos.get(ctor, ...rest),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据

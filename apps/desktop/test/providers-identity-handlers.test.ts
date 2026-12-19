@@ -6,10 +6,10 @@ import { after, before, describe, it } from "node:test";
 import type {
     ProviderCreateRequest,
     ProviderListItemDto,
-    ProviderModelSavedDto,
+    ModelDto,
 } from "../shared/ipc-types.js";
 import { Providers } from "../src/main/ipc/handlers/providers.js";
-import { ProviderModels } from "../src/main/ipc/handlers/provider-models.js";
+import { Models } from "../src/main/ipc/handlers/models.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -70,14 +70,14 @@ describe("provider-identity Desktop IPC (T-PI8)", () => {
         assert.equal(row!.displayName, "我的网关");
         assert.notEqual(row!.displayName, row!.id);
 
-        const saved = await ProviderModels.save({
+        const saved = await Models.save({
             providerId: created.data.providerId,
             vendorModelId: "gw-model",
             modelName: "网关模型",
         });
         assert.equal(saved.ok, true, saved.ok ? "" : saved.error.message);
 
-        const models = await ProviderModels.savedList({
+        const models = await Models.list({
             providerId: created.data.providerId,
         });
         assert.equal(models.ok, true);
@@ -85,7 +85,7 @@ describe("provider-identity Desktop IPC (T-PI8)", () => {
             return;
         }
         const model = models.data.find(
-            (m: ProviderModelSavedDto) => m.vendorModelId === "gw-model",
+            (m: ModelDto) => m.vendorModelId === "gw-model",
         );
         assert.ok(model);
         assert.equal(model!.displayName, "我的网关/网关模型");

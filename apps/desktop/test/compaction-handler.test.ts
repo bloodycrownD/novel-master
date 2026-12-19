@@ -343,7 +343,7 @@ describe("handleCompactionManual", () => {
         if (!provider.ok) {
             return;
         }
-        const saved = await rt.providerModels.save(
+        const saved = await rt.Models.save(
             provider.data.providerId,
             "gpt-4o",
         );

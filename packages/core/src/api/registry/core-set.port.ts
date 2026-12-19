@@ -21,7 +21,7 @@ import type { SqliteProviderRepository } from "@/internal/domain/repository/prov
 import type { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
 import type { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
 import type { SecretCipher } from "@/api/driver/secret-cipher.js";
-import type { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import type { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -105,7 +105,7 @@ import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 import type { ModelRequestService } from "@/api/service/provider/port/model-request.port.js";
 import type { ModelRetryPolicyService } from "@/api/service/provider/port/model-retry-policy.port.js";
-import type { ProviderModelService } from "@/api/service/provider/port/provider-model.port.js";
+import type { ModelService } from "@/api/service/provider/port/model.port.js";
 import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
 import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
@@ -147,8 +147,8 @@ import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workp
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 
-import type { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
-import type { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
+import type { ModelManager } from "@/internal/domain/manager/provider/model.manager.js";
+import type { ModelFetchManager } from "@/internal/domain/manager/provider/model-fetch.manager.js";
 import type { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -186,7 +186,7 @@ export interface CoreRows {
     readonly smartSortRuleService: SmartSortRuleService;
     readonly searchConfigService: SearchConfigService;
     readonly providerService: ProviderService;
-    readonly providerModelService: ProviderModelService;
+    readonly ModelService: ModelService;
     readonly modelRequestService: ModelRequestService;
     /** providerBundle 行删除后的真行（方案行表「由转取行变成真行」；retryPolicy 同批并入）。 */
     readonly modelRetryPolicyService: ModelRetryPolicyService;
@@ -267,7 +267,7 @@ export interface CoreContainerRows {
     readonly skillRegisterRepository: SqliteSkillRegisterRepository;
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly providerRepository: SqliteProviderRepository;
-    readonly savedModelRepository: SqliteSavedModelRepository;
+    readonly modelRepository: SqliteModelRepository;
     readonly secretRepository: SecretRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
@@ -399,9 +399,9 @@ export interface CoreContainerRows {
 
     /** 模型建议缓存管理器。 */
     /** 已保存模型管理器（模型行增删改、开关、每个模型的设置、模型选择器）。 */
-    readonly savedModelManager: SavedModelManager;
+    readonly modelManager: ModelManager;
     /** 服务商模型列表拉取管理器。 */
-    readonly providerModelFetchManager: ProviderModelFetchManager;
+    readonly ModelFetchManager: ModelFetchManager;
     /** 云同步配置读写（kkv / 平台存储探针在类内经取值属性取，无内存状态）。 */
     readonly cloudSyncConfigManager: CloudSyncConfigManager;
     /** 云同步流程管理器（syncBusy 互斥与取消登记随行换代重建，与原服务行内 flowInstance ??= 同代一致）。 */
@@ -447,11 +447,11 @@ export interface CoreContainerRows {
     readonly restorePathOps: RestorePathOps;
     /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */
     readonly compactionOps: CompactionOps;
-    // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 providerModelsAbortRegistry 口径）——
+    // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 ModelsAbortRegistry 口径）——
     /** agent 定义文件仓储链（revision-aware VFS + user source；agentRegistry 行的读写下层）。现状每次现造：行缓存的是「造的函数」（同 vfs 口径）。 */
     readonly fileAgentDefinitionRepository: () => AgentDefinitionPort;
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
-    /** 工作区指针状态（providerModels 行的 setCurrentModelId 指针下层）。 */
+    /** 工作区指针状态（Models 行的 setCurrentModelId 指针下层）。 */
     readonly persistentStateRepository: PersistentState;
     /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
     readonly workplaceViewCacheSlot: WorkplaceViewCacheSlot;

@@ -4,7 +4,7 @@
  * @module ipc/handlers/agent
  */
 
-import { SavedModelDisplayName } from "@novel-master/core/model/provider";
+import { ModelDisplayName } from "@novel-master/core/model/provider";
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETE, EVENT_SESSION_DELETE, type AgentRunFailedPayload, type AgentRunFinishedPayload, type AgentRunStartedPayload, type ProjectDeletePayload, type SessionDeletePayload } from "@novel-master/core/model/events";
 import { type SimpleEventBus } from "@novel-master/core/common";
 import type {
@@ -83,7 +83,7 @@ const deletedSessionCleanupSlot = {
 type ResolvedModelLabel = { label: string; enabled: boolean; exists: boolean };
 
 async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<ResolvedModelLabel, AppError>> {
-    const saved = await rt.providerModels.getSavedById(savedModelId);
+    const saved = await rt.Models.getById(savedModelId);
     if (!saved.ok) return Result.err(saved.error);
     // 不存在（悬空引用）：占位 label + exists:false，展示层一律 Result.ok——报错只在两个执行落点（request / run 前奏）。
     if (saved.value == null) {
@@ -91,7 +91,7 @@ async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: st
     }
     const provider = await rt.providers.get(saved.value.providerId);
     if (!provider.ok) return Result.err(provider.error);
-    return Result.ok({ label: SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled, exists: true });
+    return Result.ok({ label: ModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled, exists: true });
 }
 
 function finishTrackedRun(sessionId: string, runId: string): void {
@@ -225,7 +225,7 @@ export const Agent = {
     },
 
     // R19：modelListPicker / modelSetCurrent 两 handler 改绑 Providers（providers.ts
-    // 的 R19 一行转调版本，编排收核心 ProviderModelService.modelPickerRows /
+    // 的 R19 一行转调版本，编排收核心 ModelService.modelPickerRows /
     // setDefaultModel）——本文件的双循环拼行与 enabled 兜底编排撤除，通道名不变。
 
     /**
@@ -398,7 +398,7 @@ export const Agent = {
             // 起跑前置闸：两跳 resolve 的返回值都不接，唯一可观测行为是 resolve 失败时抛
             // `AgentTurnError`（下面 catch → formatIpcError → AGENT_RUN_FAILED），把「本轮
             // 必然起跑失败」在登记 activeRuns / increment 之前同步退回 renderer。
-            await AgentRunService.resolveSavedModelIdOrThrow(rt, (await AgentRunService.resolveCurrentDefinitionOrThrow(rt)).definition, req.sessionId);
+            await AgentRunService.resolveModelIdOrThrow(rt, (await AgentRunService.resolveCurrentDefinitionOrThrow(rt)).definition, req.sessionId);
             const { sessionId } = req;
             // Phase 3 Step 24：不再自建 AbortController / 不再传 signal。
             // core AgentTurnService.run 内部自建 internalController 注册到核心中止登记表，

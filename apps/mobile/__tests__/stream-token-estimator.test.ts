@@ -216,9 +216,9 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
                 // 五期门⑦：registry 读口走 Result 线上结构。
                 get: async () => ({ok: true as const, value: {model: 'saved-1'}}),
             },
-            providerModels: {
-                // 五期门⑦：getSavedById 走 Result 线上结构。
-                getSavedById: async () => ({
+            Models: {
+                // 五期门⑦：getById 走 Result 线上结构。
+                getById: async () => ({
                     ok: true as const,
                     value: {vendorModelId: 'gpt-5'},
                 }),
@@ -248,9 +248,9 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
                 // 本 mock 不会被消费，形状只求类型成立）。
                 get: async () => ({ok: false as const, error: new Error('registry read failed')}),
             },
-            providerModels: {
-                // 五期门⑦：getSavedById 已知失败走 Result 线上结构（同上不被消费）。
-                getSavedById: async () => ({ok: false as const, error: new Error('saved model read failed')}),
+            Models: {
+                // 五期门⑦：getById 已知失败走 Result 线上结构（同上不被消费）。
+                getById: async () => ({ok: false as const, error: new Error('saved model read failed')}),
             },
         };
         const counter = StreamTokenEstimator.createForSession(
@@ -292,8 +292,8 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
         const deps: StreamTokenEstimatorDeps = {
             sessions: {getSessionAgentConfig},
             agentRegistry: {get: async () => ({ok: true as const, value: {model: 'saved-1'}})},
-            providerModels: {
-                getSavedById: async () => ({ok: true as const, value: {vendorModelId}}),
+            Models: {
+                getById: async () => ({ok: true as const, value: {vendorModelId}}),
             },
         };
         return {

@@ -21,7 +21,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { SavedModel } from "@novel-master/core/model/provider";
+import type { Model } from "@novel-master/core/model/provider";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
@@ -29,7 +29,7 @@ import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记；
 // savedModels 的 stub repo 改真仓储落库（run 前奏必读），补共享内存库夹具。
@@ -69,22 +69,22 @@ async function runnerDeps(
         readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly eventBus?: SimpleEventBus;
-        readonly savedModelRow?: SavedModel | null;
+        readonly savedModelRow?: Model | null;
     },
 ): Promise<{ run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> }> {
     const ctx = getNovelMasterTestContext();
     const core = freshCore(ctx.conn);
-    const stubRow: SavedModel = {
+    const stubRow: Model = {
         id: RUN_MODEL_ID,
         providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
         vendorModelId: "stub-vendor-model",
         modelName: "stub model",
-        settings: getInternalRow("defaultSavedModelSettings").of("stub-vendor-model"),
+        settings: getInternalRow("defaultModelSettings").of("stub-vendor-model"),
         enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,
     };
-    const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(ctx.conn));
+    const savedModels = new SqliteModelRepository(new TdbcTemplate(ctx.conn));
     unwrap(await savedModels.deleteById(RUN_MODEL_ID));
     const row = deps.savedModelRow === undefined ? stubRow : deps.savedModelRow;
     if (row != null) { unwrap(await savedModels.insert(row)); }
@@ -155,14 +155,14 @@ function createMockModel(responses: LlmChatResult[]): Pick<DefaultModelRequestSe
     };
 }
 
-function savedModelFixture(overrides: Partial<SavedModel> = {}): SavedModel {
+function savedModelFixture(overrides: Partial<Model> = {}): Model {
     return {
         id: RUN_MODEL_ID,
         // 内置 OpenAI 固定 UUID → 协议推断为 openai（区别于 fallback anthropic）。
         providerId: BUILTIN_PROVIDER_UUID_OPENAI,
         vendorModelId: "gpt-5.2",
         modelName: "GPT-5.2",
-        settings: getInternalRow("defaultSavedModelSettings").of("gpt-5.2"),
+        settings: getInternalRow("defaultModelSettings").of("gpt-5.2"),
         enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,

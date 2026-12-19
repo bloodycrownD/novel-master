@@ -32,8 +32,8 @@ import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.
 import {  novelMasterTestFixture, getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记。
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
-import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
+import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
@@ -50,8 +50,8 @@ function minimalDefinition(): AgentDefinition {
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
  * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
  * CoreContainer 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
- * 经 repos 行按类取——登记只拦 SavedModelPort 的 noop 启用实体（run 前奏对悬空/已关闭
- * 引用 fail-fast，查不到会在发请求前被拦，见 helpers/noop-saved-model-repo.ts）、其余转投真 repos。 */
+ * 经 repos 行按类取——登记只拦 ModelPort 的 noop 启用实体（run 前奏对悬空/已关闭
+ * 引用 fail-fast，查不到会在发请求前被拦，见 helpers/noop-model-repo.ts）、其余转投真 repos。 */
 function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession;
@@ -70,8 +70,8 @@ function runnerDeps(
     const realRepos = getInternalRow("repositoryManager");
     registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
-            ctor === SqliteSavedModelRepository
-                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+            ctor === SqliteModelRepository
+                ? (noopModelRepository() as unknown as SqliteModelRepository)
                 : realRepos.get(ctor, ...rest),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据

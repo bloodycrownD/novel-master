@@ -19,7 +19,7 @@ export const DesktopRuntimeFactory = {
     /**
    * Opens the app DB once and returns service handles aligned with CLI/mobile runtime.
    */
-    // nm-style: keep-local — runtime.test / agent-registry-handlers / agent-run-saved-model-session 等多测试直引构造 runtime（8 个调用点）；进程级装配入口不随调用点搬移。
+    // nm-style: keep-local — runtime.test / agent-registry-handlers / agent-run-model-session 等多测试直引构造 runtime（8 个调用点）；进程级装配入口不随调用点搬移。
     create: async (): Promise<Result<DesktopNovelMasterRuntime, AppError>> => {
         LlmFetchSetup.ensureConfigured();
         const conn = await DesktopDb.get();
@@ -124,7 +124,7 @@ export const DesktopRuntimeFactory = {
             agentActivity: CoreServices.get("agentActivityService"),
             skills: () => CoreServices.get("skillsService"),
             providers: CoreServices.get("providerService"),
-            providerModels: CoreServices.get("providerModelService"),
+            Models: CoreServices.get("ModelService"),
             modelRequests: CoreServices.get("modelRequestService"),
             smartSortRule: CoreServices.get("smartSortRuleService"),
             // 云同步装配缝（R12）与压缩执行服务（R21）：取消分派（run-abort）与

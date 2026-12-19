@@ -39,7 +39,7 @@ async function expectInvalid(def: AgentDefinition, key: ErrorKey, messageReOrKey
 }
 
 describe("AgentDefinitionValidator.validate", () => {
-    it("D2: assertSavedModel runs for valid model pin", async () => {
+    it("D2: assertModel runs for valid model pin", async () => {
         const def = decode(
             {
                 schemaVersion: 1,
@@ -51,7 +51,7 @@ describe("AgentDefinitionValidator.validate", () => {
         );
         let seen = "";
         const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES, {
-            assertSavedModel: (savedModelId) => {
+            assertModel: (savedModelId) => {
                 seen = savedModelId;
             },
         });
@@ -59,7 +59,7 @@ describe("AgentDefinitionValidator.validate", () => {
         assert.equal(seen, TEST_SAVED_MODEL);
     });
 
-    it("D2: assertSavedModel failure returns INVALID_MODEL for unknown pin", async () => {
+    it("D2: assertModel failure returns INVALID_MODEL for unknown pin", async () => {
         const def = decode(
             {
                 schemaVersion: 1,
@@ -70,13 +70,13 @@ describe("AgentDefinitionValidator.validate", () => {
             agentDefinitionSchema
         );
         await expectInvalid(def, "AGENT_INVALID_MODEL", new RegExp(`unknown model: ${TEST_SAVED_MODEL_GHOST}`), {
-            assertSavedModel: () => {
+            assertModel: () => {
                 throw new Error(`unknown model: ${TEST_SAVED_MODEL_GHOST}`);
             },
         });
     });
 
-    it("skips assertSavedModel when model absent", async () => {
+    it("skips assertModel when model absent", async () => {
         const def = decode(
             {
                 schemaVersion: 1,
@@ -87,7 +87,7 @@ describe("AgentDefinitionValidator.validate", () => {
         );
         let called = false;
         const result = await AgentDefinitionValidator.validate(def, BUILTIN_TOOL_NAMES, {
-            assertSavedModel: () => {
+            assertModel: () => {
                 called = true;
             },
         });

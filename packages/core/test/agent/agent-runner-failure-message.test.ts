@@ -18,7 +18,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  Result  } from "../../src/api/common/errors/result.js";
@@ -41,7 +41,7 @@ import type { DefaultModelRequestService } from "../../src/internal/domain/manag
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
+import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
@@ -53,7 +53,7 @@ const MOCK_SESSION_ID = "test-session";
  * CoreContainer 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
- * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelPort 的
+ * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 ModelPort 的
  * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
  * 走登记表真件（与原缺省填充一致）。
  */
@@ -75,8 +75,8 @@ function registerRunnerDeps(options: {
     const realRepos = getInternalRow("repositoryManager");
     registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
-            ctor === SqliteSavedModelRepository
-                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+            ctor === SqliteModelRepository
+                ? (noopModelRepository() as unknown as SqliteModelRepository)
                 : realRepos.get(ctor, ...rest),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据

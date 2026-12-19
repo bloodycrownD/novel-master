@@ -2,7 +2,7 @@
  * CR-F04（core2 A-1）：handleProvidersDelete 的 currentModelId 软指针兜底。
  *
  * 牙齿：providers.delete 会级联抹掉该服务商名下的 saved model 行——若把
- *「取 currentModelId + 判归属」放在 delete **之后**，getSavedById 恒为 null，
+ *「取 currentModelId + 判归属」放在 delete **之后**，getById 恒为 null，
  * resetCurrentModelId 永不执行，currentModelId 悬空固化进新会话的
  * agent_config_json。本用例把 currentModelId 指向本 provider 名下的模型，
  * 删完必须读回 undefined（悬空 = 后续发消息抛 INVALID_SAVED_MODEL_ID 且 UI 零解释）。
@@ -44,7 +44,7 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
         });
         if (!created.ok) throw created.error;
         // 端口上的 create 兼容别名已删（save 的旧签名）；setup 改走 save，同样沿 Result 回传实体。
-        const savedCreated = await rt.providerModels.save(created.value.id, "cr-f04-model");
+        const savedCreated = await rt.Models.save(created.value.id, "cr-f04-model");
         if (!savedCreated.ok) throw savedCreated.error;
         const saved = savedCreated.value;
 
@@ -80,9 +80,9 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
         );
 
         // 半套防护：模型行本身确实已被级联抹掉（证明用例不是空跑）。
-        // ⚠️ 不能用 savedList 验：provider 已被删，savedList 开头 providers.get 会抛 NOT_FOUND。
-        // 四期签名：getSavedById 沿 Result 回传（Ok(null) = 行不存在）。
-        const ghost = await rt.providerModels.getSavedById(saved.id);
+        // ⚠️ 不能用 list 验：provider 已被删，list 开头 providers.get 会抛 NOT_FOUND。
+        // 四期签名：getById 沿 Result 回传（Ok(null) = 行不存在）。
+        const ghost = await rt.Models.getById(saved.id);
         if (!ghost.ok) throw ghost.error;
         assert.equal(
             ghost.value,

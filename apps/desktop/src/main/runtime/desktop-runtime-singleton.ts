@@ -34,7 +34,7 @@ import type { McpConfigService, McpOAuth } from "@novel-master/core/service/mcp"
 import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
-import type { ModelRequestService, ProviderModelService, ProviderService } from "@novel-master/core/service/provider";
+import type { ModelRequestService, ModelService, ProviderService } from "@novel-master/core/service/provider";
 import type { SearchConfigService } from "@novel-master/core/service/search";
 import type { SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SkillService } from "@novel-master/core/service/skills";
@@ -88,7 +88,7 @@ export interface DesktopNovelMasterRuntime {
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
-    readonly providerModels: ProviderModelService;
+    readonly Models: ModelService;
     readonly modelRequests: ModelRequestService;
     /** 智能排序规则管理（列表/增删改/启停/调序/导入导出/预览，设置页数据源）。 */
     readonly smartSortRule: SmartSortRuleService;

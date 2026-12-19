@@ -77,7 +77,7 @@
   <select id="probeVfsEntryColumns">
     SELECT name FROM pragma_table_info('vfs_entry')
   </select>
-  <select id="probeSavedModelColumns">
+  <select id="probeModelColumns">
     SELECT name FROM pragma_table_info('llm_saved_model')
   </select>
   <select id="probeVfsEntryPkColumns">

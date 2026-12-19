@@ -41,7 +41,7 @@ const mockFetch = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSuggestList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSave = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockRuntime = {providers: {providerModels: {fetch: mockFetch, suggestList: mockSuggestList, save: mockSave, savedList: mockSavedList}}};
+const mockRuntime = {providers: {Models: {fetch: mockFetch, suggestList: mockSuggestList, save: mockSave, list: mockSavedList}}};
 
 // 屏幕已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));

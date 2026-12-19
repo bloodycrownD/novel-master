@@ -10,8 +10,8 @@ import {
     MODEL_OPTION_ALL,
     MODEL_OPTION_UNLOGGED,
     MODEL_OTHER_KEY,
-    type ProviderModelFilterValue,
-    type ProviderModelOption,
+    type ModelFilterValue,
+    type ModelOption,
     type RangeKind,
 } from '@/lib/model/usage-stats/usage-stats-view';
 import {UsageStats} from '@/lib/logic/usage-stats/format';
@@ -24,7 +24,7 @@ import {statsFilterBarStyles} from '@/styles/screens/usage-stats/StatsFilterBar.
 type ModelPickerOption = {
     readonly id: string;
     readonly label: string;
-    readonly value: ProviderModelFilterValue;
+    readonly value: ModelFilterValue;
 };
 
 const RANGE_OPTIONS: ReadonlyArray<TabOption<RangeKind>> = [
@@ -59,13 +59,13 @@ export function StatsFilterBar({
     rangeKind: RangeKind;
     onRangeKindChange: (value: RangeKind) => void;
     modelFilterLabel: string;
-    /** 当前筛选值：undefined = 全部、对象 = 配置组合 / 服务商其他模型 / 未记录服务商（三形态口径见 ProviderModelFilterValue）。 */
-    comboFilter: ProviderModelFilterValue;
-    combos: ProviderModelOption[];
+    /** 当前筛选值：undefined = 全部、对象 = 配置组合 / 服务商其他模型 / 未记录服务商（三形态口径见 ModelFilterValue）。 */
+    comboFilter: ModelFilterValue;
+    combos: ModelOption[];
     /** 全量服务商（含未配置模型者，按展示名排序）：生成每服务商「{服务商} · 其他模型」归并选项。 */
     providers: ReadonlyArray<{id: string; label: string}>;
-    /** 选中筛选后回调（三态口径见 ProviderModelFilterValue）。 */
-    onSelectComboFilter: (value: ProviderModelFilterValue) => void;
+    /** 选中筛选后回调（三态口径见 ModelFilterValue）。 */
+    onSelectComboFilter: (value: ModelFilterValue) => void;
     rangeSheetVisible: boolean;
     onCloseRangeSheet: () => void;
     onConfirmRange: (from: Date, to: Date) => void;
@@ -82,12 +82,12 @@ export function StatsFilterBar({
     const pickerOptions: readonly ModelPickerOption[] = [
         {id: MODEL_OPTION_ALL, label: coreT({key: "ui.stats.model_all"}), value: undefined},
         ...combos.map(c => ({
-            id: ModelKey.providerModel(c.providerId, c.model),
+            id: ModelKey.Model(c.providerId, c.model),
             label: `${c.providerLabel}/${c.model}`,
             value: {providerId: c.providerId, model: c.model},
         })),
         ...providers.map(p => ({
-            id: ModelKey.providerModel(p.id, MODEL_OTHER_KEY),
+            id: ModelKey.Model(p.id, MODEL_OTHER_KEY),
             label: coreT({key: "ui.stats.provider_other_label", params: {provider: p.label}}),
             value: {providerId: p.id, model: null},
         })),
@@ -114,7 +114,7 @@ export function StatsFilterBar({
                 后面的模型滚不到也点不到。 */}
                         <ScrollView style={styles.pickerList} contentContainerStyle={styles.pickerListContent} keyboardShouldPersistTaps="handled">
                             {pickerOptions.map(option => {
-                                const selected = comboFilter !== undefined && option.id === UsageStats.providerModelFilterOptionKey(comboFilter);
+                                const selected = comboFilter !== undefined && option.id === UsageStats.ModelFilterOptionKey(comboFilter);
                                 return (
                                     <Pressable
                                         key={option.id}

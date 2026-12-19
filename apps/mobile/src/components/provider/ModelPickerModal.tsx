@@ -48,7 +48,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         }
         // 行拼装（可选列表 + 同名查重 subtitle + label 格式化 + 排序 + 关闭态选中插回，裁定 I）
         // 在核心 modelPickerRows 单点做（spec §二 R19，两端共用）；弹层只读 selectedId 高亮。
-        const picker = await Container.get('providerModelService').modelPickerRows({selectedId});
+        const picker = await Container.get('ModelService').modelPickerRows({selectedId});
         if (!picker.ok) return Result.err(picker.error);
         // 核心 rows 是 readonly（ModelPickerRows），弹窗骨架 rows 是可变 T[]：展开拷贝（OptionPickerDialog 同款口径）。
         return Result.ok({rows: [...picker.value.rows], selectedId});
@@ -73,7 +73,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
                 } else {
                     // workspace 全局 = 设默认：经核心 setDefaultModel（裁决⑦统一），
                     // 「已关闭的模型不允许设为默认」校验两端同款生效（PROVIDER_MODEL_UNAVAILABLE）。
-                    const updated = await Container.get('providerModelService').setDefaultModel({savedModelId});
+                    const updated = await Container.get('ModelService').setDefaultModel({savedModelId});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;

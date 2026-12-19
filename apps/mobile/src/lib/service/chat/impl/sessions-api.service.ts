@@ -11,7 +11,7 @@ import type {SessionsApi as SessionsApiPort} from '../port/sessions-api.port';
 
 // nm-style: keep-public — 界面/hook 的唯一出口薄门面（跨层唯一入口，§4.1），不按单行转手删除
 export class SessionsApi implements SessionsApiPort {
-    // 依赖全部取值属性（sessions/state/agentRegistry/coreProviders/providerModels 条目）：调用时才查登记表。
+    // 依赖全部取值属性（sessions/state/agentRegistry/coreProviders/Models 条目）：调用时才查登记表。
     private get sessions() {
         return Container.get('sessions');
     }
@@ -24,8 +24,8 @@ export class SessionsApi implements SessionsApiPort {
     private get coreProviders() {
         return Container.get('coreProviders');
     }
-    private get providerModels() {
-        return Container.get('providerModels');
+    private get Models() {
+        return Container.get('Models');
     }
 
     readonly get: SessionsApiPort['get'] = id => this.sessions.get(id);
@@ -50,5 +50,5 @@ export class SessionsApi implements SessionsApiPort {
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
     readonly getCurrentModelId: SessionsApiPort['getCurrentModelId'] = () => this.state.getCurrentModelId();
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
-    readonly resolveModelDisplayLabel: SessionsApiPort['resolveModelDisplayLabel'] = savedModelId => ModelDisplayLabel.resolve({providers: this.coreProviders, providerModels: this.providerModels}, savedModelId);
+    readonly resolveModelDisplayLabel: SessionsApiPort['resolveModelDisplayLabel'] = savedModelId => ModelDisplayLabel.resolve({providers: this.coreProviders, Models: this.Models}, savedModelId);
 }

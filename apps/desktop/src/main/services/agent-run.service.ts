@@ -32,7 +32,7 @@ export const AgentRunService = {
    * 本文件这两个 resolve 壳**不是**历史残留（十七期第2轮签名审计 R2 组6 反证）：
    * desktop 有两个 core 之外的消费点（`ipc/handlers/agent.ts` 的 resolveCurrent
    * 回包与 run 前置闸），两处都消费 throw 契约——前置闸连返回值都不接，唯一可观测
-   * 行为就是抛错；单测也钉死了 `rejects`（`test/agent-run-saved-model-session.test.ts`）。
+   * 行为就是抛错；单测也钉死了 `rejects`（`test/agent-run-model-session.test.ts`）。
    * mobile 没有这两个壳是因为它的同名读口直调 core 并就地处理 `Result`，没有这层
    * throw 边界。名字里的 `OrThrow` 就是这层语义（与 `getOrThrow` 同款），
    * 防止后来者把它当裸值 getter 用。
@@ -44,8 +44,8 @@ export const AgentRunService = {
     },
 
     /** {@link resolveCurrentDefinitionOrThrow} 的模型侧同款：失败原样抛 `AppError`，其余不变。 */
-    // nm-style: keep-local — agent-run-saved-model-session.test 与 agent-prelude-terminal / agent-run-early-exit 的 mock 装置直引断言模型解析抛错通道；内联会破坏测试锁名。
-    async resolveSavedModelIdOrThrow(runtime: DesktopNovelMasterRuntime, definition: AgentDefinition, sessionId: string): Promise<{ savedModelId: string; workspaceModelId: string }> {
+    // nm-style: keep-local — agent-run-model-session.test 与 agent-prelude-terminal / agent-run-early-exit 的 mock 装置直引断言模型解析抛错通道；内联会破坏测试锁名。
+    async resolveModelIdOrThrow(runtime: DesktopNovelMasterRuntime, definition: AgentDefinition, sessionId: string): Promise<{ savedModelId: string; workspaceModelId: string }> {
         return mapResolveError(() => runtime.agentRules.resolveApplicationModelIdForRun(definition, sessionId));
     },
 
@@ -56,10 +56,10 @@ export const AgentRunService = {
                 if (!LlmDebugFlag.is()) {
                     return;
                 }
-                // 错误通道迁移七期：getSavedById 沿 Result 回传已知失败，读不到按缺省
+                // 错误通道迁移七期：getById 沿 Result 回传已知失败，读不到按缺省
                 // unknown 收——恢复四期前 `saved?.providerId ?? "unknown"` 的口径，debug
                 // 日志钩子不允许杀死整轮 run（core 对本回调的抛错无 catch，会直接判负）。
-                const saved = await runtime.providerModels.getSavedById(ctx.savedModelId);
+                const saved = await runtime.Models.getById(ctx.savedModelId);
                 const providerId = saved.ok ? saved.value?.providerId ?? "unknown" : "unknown";
                 const vendorModelId = saved.ok ? saved.value?.vendorModelId ?? ctx.savedModelId : ctx.savedModelId;
                 try {

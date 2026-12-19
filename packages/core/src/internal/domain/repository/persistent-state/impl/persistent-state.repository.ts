@@ -5,7 +5,7 @@
  * @module domain/repo/persistent-state/persistent-state.repository
  */
 
-import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
+import { ModelIdFormat } from "@/api/model/provider/model-id-format.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -75,8 +75,8 @@ export class PersistentStateRepository implements PersistentState {
 
     async setCurrentModelId(id: string): Promise<Result<void, AppError>> {
         const trimmed = id.trim();
-        if (trimmed.includes("/")) return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (legacy path not accepted): ${id}`, modelId: id }));
-        if (!SavedModelIdFormat.isFormat(trimmed)) return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${id}`, modelId: id }));
+        if (trimmed.includes("/")) return Result.err(new AppError("PROVIDER_INVALID_MODEL_ID", { detail: `Invalid saved model id (legacy path not accepted): ${id}`, modelId: id }));
+        if (!ModelIdFormat.isFormat(trimmed)) return Result.err(new AppError("PROVIDER_INVALID_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${id}`, modelId: id }));
         return this.setPointer("currentModelId", trimmed);
     }
 

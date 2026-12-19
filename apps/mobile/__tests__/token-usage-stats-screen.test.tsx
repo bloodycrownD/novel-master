@@ -61,7 +61,7 @@ const mockRuntime = {
         // 错误通道迁移后 providers.list 也走 Result（screen 侧 !ok 回退空选项）。
         list: (...args: unknown[]) => wireOk(mockProvidersList, ...args),
     },
-    savedModelRepository: {
+    modelRepository: {
         // 错误通道迁移四期：listByProvider 走 Result（screen 侧 !ok 回退空选项）。
         listByProvider: (...args: unknown[]) => wireOk(mockListByProvider, ...args),
     },

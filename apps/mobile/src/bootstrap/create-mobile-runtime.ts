@@ -138,7 +138,7 @@ export const MobileRuntimeFactory = {
             vfsIo: () => CoreServices.get('vfsIoService'),
             skills: () => CoreServices.get('skillsService'),
             providers: CoreServices.get('providerService'),
-            providerModels: CoreServices.get('providerModelService'),
+            Models: CoreServices.get('ModelService'),
             modelRequests: CoreServices.get('modelRequestService'),
             smartSortRule: CoreServices.get('smartSortRuleService'),
             // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepository/

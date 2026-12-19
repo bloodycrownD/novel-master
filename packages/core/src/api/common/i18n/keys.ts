@@ -283,7 +283,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.provider.invalid_model_name",
     "error.provider.models_in_flight",
     "error.provider.invalid_argument",
-    "error.provider.invalid_saved_model_id",
+    "error.provider.invalid_model_id",
     "error.provider.model_mismatch",
     "error.provider.stream_timeout",
     // session_fs：回滚 / 恢复（restore 三处复用 restore_revision_missing）

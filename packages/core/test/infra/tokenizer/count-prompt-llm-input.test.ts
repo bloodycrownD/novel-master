@@ -19,11 +19,11 @@ import { TokenCountTools } from "../../../src/internal/domain/component/tokenize
 import { CHARACTERS_PER_TOKEN_RATIO } from "@/api/common/tokenizer/heuristic-token-count.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { Model } from "@/api/model/provider/model.js";
 import {  fakeCounterFactory, mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/w2-rest-tokenizer-fixtures.js";
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：serializePromptLlmInput（= PromptBuilder.cliText）
@@ -230,10 +230,10 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         const realRepos = getInternalRow("repositoryManager");
         registerInternalRow("repositoryManager", {
             get: (ctor, ...rest) =>
-                ctor === SqliteSavedModelRepository
+                ctor === SqliteModelRepository
                     ? ({
-                        findById: async (id: string): Promise<Result<SavedModel | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as SavedModel["settings"], enabled: true, createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
-                    } as unknown as SqliteSavedModelRepository)
+                        findById: async (id: string): Promise<Result<Model | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as Model["settings"], enabled: true, createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
+                    } as unknown as SqliteModelRepository)
                     : realRepos.get(ctor, ...rest),
         } as typeof realRepos);
         const result = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-glm", resolveVendorModelId: true }));

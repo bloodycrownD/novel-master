@@ -5,7 +5,7 @@ import {  LlmProtocol  } from "../../src/internal/domain/manager/provider/infer-
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 
 // di 测试改道（对象装配方案「测试」节）：LlmProtocol 补成类登记内部行 llmProtocol，静态调用改取行后调实例方法
-//（仓储改经 repos 行自取，fromSavedModelId 只收 savedModelId 数据参数）；providerBundle 行已删，改取 providerModels 短名真行。
+//（仓储改经 repos 行自取，fromModelId 只收 savedModelId 数据参数）；providerBundle 行已删，改取 Models 短名真行。
 const llmProtocol: LlmProtocol = getInternalRow("llmProtocol");
 import {  BUILTIN_KEY_TO_UUID, BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
@@ -32,7 +32,7 @@ function memorySecretStore(): SecretStore {
 
 novelMasterTestFixture();
 
-describe("inferLlmProtocolFromSavedModelId", () => {
+describe("inferLlmProtocolFromModelId", () => {
     const cases: Array<{ key: string; vendorModelId: string; expected: string }> = [
         { key: "openai", vendorModelId: "gpt-4o", expected: "openai" },
         {
@@ -54,12 +54,12 @@ describe("inferLlmProtocolFromSavedModelId", () => {
             const ctx = getNovelMasterTestContext();
             const core = freshCore(ctx.conn);
             registerInternalRow("compositeSecretStore", memorySecretStore());
-            const bundle = core.get("providerModelService");
+            const bundle = core.get("ModelService");
             const providerId = BUILTIN_KEY_TO_UUID[key]!;
             const saved = unwrap(await bundle.save(providerId, vendorModelId));
             // 仓储不再出厂（spec §4.1）：直连仓储喂给内部管理器的 Pick<…, "findById"> 形参。
             assert.equal(
-                await llmProtocol.fromSavedModelId(saved.id),
+                await llmProtocol.fromModelId(saved.id),
                 expected,
             );
         });
@@ -69,13 +69,13 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
+        const bundle = core.get("ModelService");
         const saved = unwrap(await bundle.save(
             BUILTIN_PROVIDER_UUID_OPENAI,
             "gpt-4o",
         ));
         assert.equal(
-            await llmProtocol.fromSavedModelId(saved.id),
+            await llmProtocol.fromModelId(saved.id),
             "openai",
         );
     });
@@ -84,7 +84,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", memorySecretStore());
-        const bundle = core.get("providerModelService");
+        const bundle = core.get("ModelService");
         // 对象装配后服务的 providers 读口收进内部行（di 测试改道：经 getInternalRow 取行建/删自定义服务商）。
         const providers = getInternalRow("providerManager");
         const created = unwrap(await providers.create({
@@ -95,17 +95,17 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         }));
         const saved = unwrap(await bundle.save(created.id, "some-model"));
         // 自定义行存在：走行上 protocol（旧签名的 providers 参数已随对象装配改成
-        // 类内取件，fromSavedModelId 只收 savedModelId，「不传 providers」的分支
+        // 类内取件，fromModelId 只收 savedModelId，「不传 providers」的分支
         // 不复存在——它的兜底语义由本用例后半段「行被删」承接）。
         assert.equal(
-            await llmProtocol.fromSavedModelId(saved.id),
+            await llmProtocol.fromModelId(saved.id),
             "openai",
         );
         // provider 行没了（自定义 providerId 查不到）：兜底 anthropic。
         const removed = await providers.delete(created.id);
         assert.ok(removed.ok, `providers.delete failed: ${removed.ok ? "" : removed.error.message}`);
         assert.equal(
-            await llmProtocol.fromSavedModelId(
+            await llmProtocol.fromModelId(
                 saved.id),
             "anthropic",
         );
@@ -116,7 +116,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         freshCore(ctx.conn);
         registerInternalRow("compositeSecretStore", memorySecretStore());
         assert.equal(
-            await llmProtocol.fromSavedModelId(
+            await llmProtocol.fromModelId(
                 "00000000-0000-4000-8000-000000000000"),
             "anthropic",
         );

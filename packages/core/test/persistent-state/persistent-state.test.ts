@@ -39,7 +39,7 @@ describe("PersistentState", () => {
         const ctx = getNovelMasterTestContext();
         const r = await ctx.state.setCurrentModelId("prov1/model");
         assert.ok(!r.ok, "legacy 指针应走 Err 通道");
-        if (!r.ok) assert.ok(AppErrorOps.is(r.error, "PROVIDER_INVALID_SAVED_MODEL_ID"));
+        if (!r.ok) assert.ok(AppErrorOps.is(r.error, "PROVIDER_INVALID_MODEL_ID"));
     });
 
     it("returns undefined for missing keys", async () => {

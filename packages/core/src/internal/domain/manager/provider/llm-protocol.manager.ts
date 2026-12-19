@@ -16,7 +16,7 @@ export class LlmProtocolManager extends BaseManager {
     private get anthropicProtocolRepository() { return this.container.get("anthropicProtocolRepository"); }
     private get geminiProtocolRepository() { return this.container.get("geminiProtocolRepository"); }
     private get providerRepository() { return this.container.get("providerRepository"); }
-    private get savedModelRepository() { return this.container.get("savedModelRepository"); }
+    private get modelRepository() { return this.container.get("modelRepository"); }
 
     chat(kind: LlmProtocolKind, req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const repository = this.protocolRepository(kind);
@@ -37,8 +37,8 @@ export class LlmProtocolManager extends BaseManager {
     }
 
     /** 返回已保存模型所属服务商的协议；模型或服务商查不到时用默认协议。 */
-    async fromSavedModelId(savedModelId: string): Promise<LlmProtocolKind> {
-        const saved = await this.savedModelRepository.queryById({ id: savedModelId.trim() });
+    async fromModelId(savedModelId: string): Promise<LlmProtocolKind> {
+        const saved = await this.modelRepository.queryById({ id: savedModelId.trim() });
         const providerId = saved.ok ? saved.value?.providerId : undefined;
         const provider = providerId == null ? undefined : await this.providerRepository.queryById(providerId);
         return provider?.ok === true && provider.value != null ? provider.value.protocol : DEFAULT_LLM_PROTOCOL;

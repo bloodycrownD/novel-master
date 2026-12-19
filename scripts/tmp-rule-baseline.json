@@ -295,7 +295,7 @@
     "comment-history|packages/core/src/api/service/compaction-conditions/impl/composite-trigger.ts#<top>#/** 触发器消费的会话窄切片（原 domain/model/agent/agent-session.ts 端口删除后的本地结构化类型；实现方只用 `list()`）。 */": {
       "line": 21
     },
-    "comment-history|packages/core/src/api/service/compaction-conditions/impl/token-ratio-trigger.ts#<top>#/** * Token-ratio compaction condition (v3; uses persisted context window). * * 读数来源经行间取（providerModels / promptTokenUsage；家族注册中心直用驱动出口 * 的 TokenizerRegistry 登记": {
+    "comment-history|packages/core/src/api/service/compaction-conditions/impl/token-ratio-trigger.ts#<top>#/** * Token-ratio compaction condition (v3; uses persisted context window). * * 读数来源经行间取（Models / promptTokenUsage；家族注册中心直用驱动出口 * 的 TokenizerRegistry 登记": {
       "line": 1
     },
     "comment-history|packages/core/src/api/service/compaction-conditions/impl/visible-floor.trigger.ts#<top>#/** * Visible-floor compaction condition (count > floor). * * 归位记录（repo-as-parameter 账本归位，2026-12-13）：随 TokenRatioConditionTrigger 从 * component/compaction-cond": {
@@ -310,7 +310,7 @@
     "comment-history|packages/core/src/api/service/prompt/impl/prompt.service.ts#<top>#/** * prompt 域服务实现（layer-exports-plan §3.2 prompt 行 H1 §4-70~75）：方法体为 * PromptPreviewTurns 零件消费成员的逐字转调（参数原样、Result 通道与渲染顺序 * 不变）——端口协议边界。applyThinkingContext / ": {
       "line": 1
     },
-    "comment-history|packages/core/src/api/service/provider/port/provider-model.port.ts#<top>#/** * Provider model 域对外服务端口契约（原 service/provider/port.ts 拆分落位： * 现存 provider / provider-model 两组；model-request / model-retry-policy / * model-request-options 已": {
+    "comment-history|packages/core/src/api/service/provider/port/model.port.ts#<top>#/** * Provider model 域对外服务端口契约（原 service/provider/port.ts 拆分落位： * 现存 provider / model 两组；model-request / model-retry-policy / * model-request-options 已": {
       "line": 1
     },
     "comment-history|packages/core/src/api/service/provider/port/provider.port.ts#<top>#/** * Provider 域对外服务端口契约（原 service/provider/port.ts 拆分落位）。 * * @module api/service/provider/port/provider.port */": {
@@ -430,7 +430,7 @@
     "file-export-name|apps/desktop/renderer/features/chat/rollback-annotate-restore.ts#AttachmentDtos,MaybeAttachments,toMessageAttachment,applyUndoAnnotateRestore（文件名里的「rollback」没出现在导出里）": {
       "line": 12
     },
-    "file-export-name|apps/desktop/renderer/features/settings/SettingsViews.tsx#Nav,LongTaskName,CloudSyncStatusState,formatStorageBytes,DataManagementView,AgentMenuState,AgentRenameState,AgentDeleteState,AgentsSettingsView,ProviderRow,ProviderMenuState,ProviderRenameState,ProviderDeleteState,ProvidersView,ProviderProtocol,ProviderFormView,ProviderModelRow,ModelMenuState,ModelRenameState,ModelDeleteState,ProviderDetailView,SMART_SORT_BUILTIN_PREFIX,isBuiltinSmartSortRule,RuleMenuState,RuleDeleteState,MoveTo,SmartSortRulesView,SmartSortRuleDraft,DEFAULT_SMART_SORT_DRAFT,SMART_SORT_CAPTURE_KIND_OPTIONS,MatchResultState,SmartSortRuleEditorView（文件名里的「views」没出现在导出里）": {
+    "file-export-name|apps/desktop/renderer/features/settings/SettingsViews.tsx#Nav,LongTaskName,CloudSyncStatusState,formatStorageBytes,DataManagementView,AgentMenuState,AgentRenameState,AgentDeleteState,AgentsSettingsView,ProviderRow,ProviderMenuState,ProviderRenameState,ProviderDeleteState,ProvidersView,ProviderProtocol,ProviderFormView,ModelRow,ModelMenuState,ModelRenameState,ModelDeleteState,ProviderDetailView,SMART_SORT_BUILTIN_PREFIX,isBuiltinSmartSortRule,RuleMenuState,RuleDeleteState,MoveTo,SmartSortRulesView,SmartSortRuleDraft,DEFAULT_SMART_SORT_DRAFT,SMART_SORT_CAPTURE_KIND_OPTIONS,MatchResultState,SmartSortRuleEditorView（文件名里的「views」没出现在导出里）": {
       "line": 104
     },
     "file-export-name|apps/desktop/renderer/features/settings/mcp-server-meta.ts#NEW_MCP_SERVER_SENTINEL,mcpStatusLabel（文件名里的「meta」没出现在导出里）": {
@@ -595,7 +595,7 @@
     "file-export-name|apps/mobile/src/lib/model/cloud-sync/cloud-sync-transfer.ts#CloudSyncPushOptions,CloudSyncPullOptions,CloudSyncPullOutcome,Rebootstrap（文件名里的「transfer」没出现在导出里）": {
       "line": 8
     },
-    "file-export-name|apps/mobile/src/lib/model/usage-stats/usage-stats-view.ts#RangeKind,PageTab,MODEL_OPTION_ALL,MODEL_OPTION_UNLOGGED,MODEL_OTHER_KEY,SUMMARY_EMPTY_TEXT,REQUESTS_PAGE_SIZE,ProviderModelOption,ProviderModelFilterValue（文件名里的「usage/stats/view」没出现在导出里）": {
+    "file-export-name|apps/mobile/src/lib/model/usage-stats/usage-stats-view.ts#RangeKind,PageTab,MODEL_OPTION_ALL,MODEL_OPTION_UNLOGGED,MODEL_OTHER_KEY,SUMMARY_EMPTY_TEXT,REQUESTS_PAGE_SIZE,ModelOption,ModelFilterValue（文件名里的「usage/stats/view」没出现在导出里）": {
       "line": 14
     },
     "file-export-name|apps/mobile/src/lib/service/chat/port/chat-prompt-tokens.port.ts#BailCheck,TokenLabelResult,TokenLabelFrame,UpgradeRequest,TokenLabelOptions,ChatPromptTokenLabel,PreciseUpgrade（文件名里的「tokens」没出现在导出里）": {
@@ -751,7 +751,7 @@
     "file-export-name|packages/core/src/internal/domain/model/prompt/validate-dynamic-macros.ts#ALLOWED_ROOT_MACROS,LEGACY_DOT_MACROS,PromptMacroError,DynamicMacros（文件名里的「validate」没出现在导出里）": {
       "line": 21
     },
-    "file-export-name|packages/core/src/internal/domain/model/provider/provider-service-types.ts#CreateSavedModelInput,CreateProviderInput,EditProviderPatch,ProviderListItem（文件名里的「service/types」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/model/provider/provider-service-types.ts#CreateModelInput,CreateProviderInput,EditProviderPatch,ProviderListItem（文件名里的「service/types」没出现在导出里）": {
       "line": 11
     },
     "file-export-name|packages/core/src/internal/domain/model/skills/skill-service-types.ts#SkillListScope,SkillListItem,SkillFileContent,SkillLocation,SkillMoveTarget,SkillWriteParams,SkillInfoChanges（文件名里的「service/types」没出现在导出里）": {

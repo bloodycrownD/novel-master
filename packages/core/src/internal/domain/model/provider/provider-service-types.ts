@@ -8,7 +8,7 @@ import { LlmProvider } from "@/api/model/provider/provider.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 /** 保存一个模型时要给的。 */
-export interface CreateSavedModelInput {
+export interface CreateModelInput {
     readonly providerId: string;
     readonly vendorModelId: string;
     /** 省略或为空白时用 vendorModelId 当展示名。 */

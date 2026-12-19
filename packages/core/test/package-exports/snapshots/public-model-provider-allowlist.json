@@ -3,10 +3,10 @@
   "GEMINI_SAMPLING_DEFAULTS",
   "OPENAI_SAMPLING_DEFAULTS",
   "ProtocolSamplingDefaults",
-  "SavedModel",
-  "SavedModelDisplayName",
-  "SavedModelIdFormat",
-  "SavedModelSettings",
+  "Model",
+  "ModelDisplayName",
+  "ModelIdFormat",
+  "ModelSettings",
   "THINKING_LEVEL_SELECT_OPTIONS",
   "TOKEN_COUNTER_MODE_SELECT_OPTIONS"
 ]

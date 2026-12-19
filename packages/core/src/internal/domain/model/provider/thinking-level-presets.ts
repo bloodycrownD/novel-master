@@ -6,8 +6,8 @@
 
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
-import type { SavedModelSamplingSettings } from "@/api/model/provider/saved-model-settings.js";
-import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";
+import type { ModelSamplingSettings } from "@/api/model/provider/model-settings.js";
+import type { ThinkingLevel } from "@/api/model/provider/model-settings.js";
 import { ANTHROPIC_BODY_DEFAULT_MAX_TOKENS } from "./resolve-thinking-wire.js";
 
 /** Anthropic 各档位钳制前的 budget_tokens 常数。 */
@@ -46,7 +46,7 @@ export const ThinkingLevelPresets = {
    *
    * nm-style: keep-public — 档位→协议参数的 preset 映射表（openai reasoning_effort / anthropic budget 按 effective max_tokens 钳制 / gemini 2.5 thinkingBudget 与 3.x thinkingLevel 分叉）由本方法承载，模块头注明它是该映射的唯一实现；唯一生产调用方 model-request.manager 单点消费，20 处测试逐档逐协议钉映射。
    */
-    toModelThinkingParams(level: ThinkingLevel, protocol: LlmProtocolKind, vendorModelId: string, sampling: SavedModelSamplingSettings): ModelThinkingParams | undefined {
+    toModelThinkingParams(level: ThinkingLevel, protocol: LlmProtocolKind, vendorModelId: string, sampling: ModelSamplingSettings): ModelThinkingParams | undefined {
         if (level === "off") {
             return undefined;
         }

@@ -19,7 +19,7 @@ import { Mcp } from "./handlers/mcp.js";
 import { AppInfo } from "./handlers/app-info.js";
 import { Shell } from "./handlers/shell.js";
 import { Preferences, PREFERENCE_FEATURES, PREFERENCE_NUMBER_FEATURES, type PreferenceFeature, type NumberPreferenceFeature } from "./handlers/preferences.js";
-import { ProviderModels } from "./handlers/provider-models.js";
+import { Models } from "./handlers/models.js";
 import { Providers } from "./handlers/providers.js";
 import { SmartSortRule } from "./handlers/smart-sort-rule.js";
 import { Skills } from "./handlers/skills.js";
@@ -186,7 +186,7 @@ export const HandlerRegistry = {
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_LIST_PICKER, Agent.listPicker);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_SET_CURRENT, Agent.setCurrent);
         // R19 模型选择器两通道改绑 Providers（拼行/设默认编排已收核心
-        // ProviderModelService，handler 一行转调——agent.ts 的本地双循环编排撤除）。
+        // ModelService，handler 一行转调——agent.ts 的本地双循环编排撤除）。
         HandlerRegistry.bindNoArg(IPC_CHANNELS.MODEL_LIST_PICKER, Providers.modelListPicker);
         HandlerRegistry.bindReq(IPC_CHANNELS.MODEL_SET_CURRENT, Providers.modelSetCurrent);
 
@@ -215,15 +215,15 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_EDIT, Providers.edit);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_DELETE, Providers.delete);
 
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_SAVED_LIST, ProviderModels.savedList);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_FETCH, ProviderModels.fetch);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_SAVE, ProviderModels.save);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_DELETE_SAVED, ProviderModels.deleteSaved);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_GET_SAVED, ProviderModels.getSaved);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_UPDATE_SETTINGS, ProviderModels.updateSettings);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_RESET_CONTEXT_WINDOW, ProviderModels.resetContextWindow);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_EDIT_SAVED, ProviderModels.editSaved);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_SET_ENABLED, ProviderModels.setEnabled);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_SAVED_LIST, Models.list);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_FETCH, Models.fetch);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_SAVE, Models.save);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_DELETE_SAVED, Models.delete);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_GET_SAVED, Models.getSaved);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_UPDATE_SETTINGS, Models.updateSettings);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_RESET_CONTEXT_WINDOW, Models.resetContextWindow);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_EDIT_SAVED, Models.editName);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_SET_ENABLED, Models.setEnabled);
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_REGISTRY_LIST, AgentRegistry.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_GET, AgentRegistry.get);

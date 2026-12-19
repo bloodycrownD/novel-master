@@ -15,7 +15,7 @@ import {Text} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
 import {Result, AppError} from '@novel-master/core/common';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
-import type {SavedModel} from '@novel-master/core/model/provider';
+import type {Model} from '@novel-master/core/model/provider';
 import type {ProviderListItem} from '@novel-master/core/service/provider';
 import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
@@ -68,7 +68,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
 // 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
 const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, createBlank: (mode?: AgentMode) => mockCreateBlank(mode), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
 const mockProviders = {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([])), modelLabelText: jest.fn<(savedModelId: string) => Promise<string>>().mockResolvedValue('gpt-4')};
-const mockProviderModels = {savedList: jest.fn<(providerId: string) => Promise<Result<SavedModel[], AppError>>>().mockResolvedValue(Result.ok([]))};
+const mockModels = {list: jest.fn<(providerId: string) => Promise<Result<Model[], AppError>>>().mockResolvedValue(Result.ok([]))};
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
@@ -145,7 +145,7 @@ describe('AgentsSettingsScreen', () => {
         resetFakeServices();
         fakeServices('agents', mockAgents);
         fakeServices('providers', mockProviders);
-        fakeServices('providerModels', mockProviderModels);
+        fakeServices('Models', mockModels);
         headerOverrides.length = 0;
         // 确认弹窗自动按「确认」：被测的是批量删除后的 registry.delete 链。
         mockAppConfirm.mockResolvedValue('confirm');

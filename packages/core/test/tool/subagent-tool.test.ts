@@ -111,7 +111,7 @@ function makeMockSubagent(args: {
         isSessionRunActive: () => false,
         resolveChildModelId: (def) =>
             Result.ok({
-                savedModelId: def.model ?? "parent-saved-model",
+                savedModelId: def.model ?? "parent-model",
                 workspaceModelId: "workspace-model",
             }),
         runChildAgent: async (_def, childSessionId, opts) => {
@@ -330,7 +330,7 @@ describe("subagent-tool / task", () => {
         ));
         assert.ok(resolved != null);
         // general 没 pin model，落到父 savedModelId。
-        assert.equal(resolved!.savedModelId, "parent-saved-model");
+        assert.equal(resolved!.savedModelId, "parent-model");
     });
 });
 

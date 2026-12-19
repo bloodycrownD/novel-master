@@ -373,7 +373,7 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
         return Container.get('promptUpgrade');
     }
 
-    // 依赖全部取值属性：promptUsageRepository/runRepository 走登记行，sessions/providerModels/agentRegistry 走条目，调用时才查登记表。
+    // 依赖全部取值属性：promptUsageRepository/runRepository 走登记行，sessions/Models/agentRegistry 走条目，调用时才查登记表。
     private get promptUsageRepository() {
         return Container.get('promptUsageRepository');
     }
@@ -383,8 +383,8 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     private get sessions() {
         return Container.get('sessions');
     }
-    private get providerModels() {
-        return Container.get('providerModels');
+    private get Models() {
+        return Container.get('Models');
     }
     private get agentRegistry() {
         return Container.get('agentRegistry');
@@ -482,6 +482,6 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：useChatTabScope 经登记行
     // 触达的唯一通道（port 窄口成员），不按单点引用内联。
     readonly primeModelHint: ChatPromptTokenLabel['primeModelHint'] = sessionId => {
-        StreamTokenEstimator.primeModelHint({sessions: this.sessions, agentRegistry: this.agentRegistry, providerModels: this.providerModels}, sessionId);
+        StreamTokenEstimator.primeModelHint({sessions: this.sessions, agentRegistry: this.agentRegistry, Models: this.Models}, sessionId);
     };
 }

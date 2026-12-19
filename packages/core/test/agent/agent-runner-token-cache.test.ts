@@ -12,7 +12,7 @@ import type { SkillService } from "../../src/api/service/skills/port/skill.port.
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "../../src/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
@@ -77,7 +77,7 @@ const chatTokenEstimateMemo = new ChatTokenEstimateMemo();
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 登记
  * beforeEach 备好的文件级内存假件（原 runnerDeps 传同名变量同款），savedModels 经 repos 行按类取
- * ——登记只拦 SavedModelPort 的 noop 假件、其余转投真 repos；promptTokenUsage /
+ * ——登记只拦 ModelPort 的 noop 假件、其余转投真 repos；promptTokenUsage /
  * lastPromptUsage / workplace / messageCheckpoint 走登记表真件（与原缺省填充一致）；
  * compactionConditions / messages 是可选假件（原 deps 同为可选，未传即无压缩评估）。
  */
@@ -228,9 +228,9 @@ describe("AgentRunner session API prompt token cache", () => {
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
-        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 Models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
-        const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
+        const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
         unwrap(await savedModels.deleteById(RUN_MODEL_ID));
         unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
@@ -309,7 +309,7 @@ describe("AgentRunner session API prompt token cache", () => {
         assert.equal(resolved.source, "api");
         assert.equal(resolved.tokenCount, 4242);
 
-        // di 测试改道：注入回调随触发器收编进类内取值属性而退役（providerModels /
+        // di 测试改道：注入回调随触发器收编进类内取值属性而退役（Models /
         // promptTokenUsage 行间取）——上下文窗口由 beforeEach 种的 saved model 行
         // （contextWindowTokens=100000）提供，用量读口与 resolve 同链。
         const trigger = new TokenRatioConditionTrigger({ tokenRatio: 0.01 });
@@ -567,9 +567,9 @@ describe("AgentRunner 每 step usage 回锚", () => {
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
-        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 Models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
-        const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
+        const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
         unwrap(await savedModels.deleteById(RUN_MODEL_ID));
         unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,
@@ -710,9 +710,9 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
         // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
-        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 Models
         // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
-        const savedModels = new SqliteSavedModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
+        const savedModels = new SqliteModelRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
         unwrap(await savedModels.deleteById(RUN_MODEL_ID));
         unwrap(await savedModels.insert({
             id: RUN_MODEL_ID,

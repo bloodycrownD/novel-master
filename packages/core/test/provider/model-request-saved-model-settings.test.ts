@@ -56,7 +56,7 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             registerInternalRow("compositeSecretStore", secrets);
-            const bundle = core.get("providerModelService");
+            const bundle = core.get("ModelService");
             const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
@@ -96,7 +96,7 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             registerInternalRow("compositeSecretStore", secrets);
-            const bundle = core.get("providerModelService");
+            const bundle = core.get("ModelService");
             const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
@@ -135,7 +135,7 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             registerInternalRow("compositeSecretStore", secrets);
-            const bundle = core.get("providerModelService");
+            const bundle = core.get("ModelService");
             const modelRequests = makeModelRequests();
             // setPolicy 已随死方法移除：setup 直写 KKV（模块 nm-model-retry、键 policy，
             // 与 DefaultModelRetryPolicyService 的存储键一致）。KKV 行复用同代 core 取：

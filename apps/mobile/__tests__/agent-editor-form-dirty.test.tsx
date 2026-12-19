@@ -12,7 +12,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {AgentDefinition} from '@novel-master/core/model/agent';
-import type {SavedModel} from '@novel-master/core/model/provider';
+import type {Model} from '@novel-master/core/model/provider';
 import type {ModelPickerRows, ProviderListItem} from '@novel-master/core/service/provider';
 import {UiHost} from './helpers/ui-test-utils';
 
@@ -43,11 +43,11 @@ const mockRuntime = {
         upsert: jest.fn<(agentId: string, def: AgentDefinition) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined)),
     },
     providers: {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]))},
-    providerModels: {
+    Models: {
         // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
         // 替身直接给拼好的行（rows=空即无可选模型）。
         modelPickerRows: jest.fn<(params: {currentId?: string; selectedId?: string}) => Promise<Result<ModelPickerRows, AppError>>>().mockResolvedValue(Result.ok({rows: []})),
-        getSavedById: jest.fn<(savedModelId: string) => Promise<Result<SavedModel | null, AppError>>>().mockResolvedValue(Result.ok(null)),
+        getById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>().mockResolvedValue(Result.ok(null)),
     },
     state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))},
 };
@@ -67,7 +67,7 @@ const mockAgents = {
     registry: mockRuntime.agentRegistry,
     state: mockRuntime.state,
     providers: mockRuntime.providers,
-    providerModels: mockRuntime.providerModels,
+    Models: mockRuntime.Models,
     exportYaml: jest.fn(),
     importYaml: jest.fn(),
     assessStoredConfig: (raw: unknown) => AgentDefinitionWire.resolveFromStorage(raw),
@@ -173,8 +173,8 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
-        // 表单模型行经 Container.get('providers').providerModels 装载（loadAllSavedModels）。
-        fakeServices('providers', {providerModels: mockRuntime.providerModels});
+        // 表单模型行经 Container.get('providers').Models 装载（loadAllModels）。
+        fakeServices('providers', {Models: mockRuntime.Models});
         mockEditorProps.length = 0;
         mockRouteParams.agentId = 'agent-a';
         mockRouteParams.title = undefined;
@@ -284,8 +284,8 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
-        // 表单模型行经 Container.get('providers').providerModels 装载（loadAllSavedModels）。
-        fakeServices('providers', {providerModels: mockRuntime.providerModels});
+        // 表单模型行经 Container.get('providers').Models 装载（loadAllModels）。
+        fakeServices('providers', {Models: mockRuntime.Models});
         mockRouteParams.agentId = 'general';
         // 清空模块级回调残留（回调不走路由参数，改由 openPromptEditor 写入）。
         promptEditorOnSavedSlot.take();

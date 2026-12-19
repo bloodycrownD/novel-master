@@ -1,41 +1,41 @@
 /**
  * Provider model IPC handlers — fetch, save, sampling settings.
  */
-import { SavedModelDisplayName } from "@novel-master/core/model/provider";
-import type { SavedModel } from "@novel-master/core/model/provider";
+import { ModelDisplayName } from "@novel-master/core/model/provider";
+import type { Model } from "@novel-master/core/model/provider";
 import { AbortError, type AppError, Result, type InFlightRequest } from "@novel-master/core/common";
 import type {
     IpcResult,
-    ProviderModelSavedDetailDto,
-    ProviderModelSavedDto,
-    ProviderModelFetchedDto,
-    ProviderModelsDeleteSavedRequest,
-    ProviderModelsEditSavedRequest,
-    ProviderModelsFetchRequest,
-    ProviderModelsGetSavedRequest,
-    ProviderModelsResetContextWindowRequest,
-    ProviderModelsSaveRequest,
-    ProviderModelsSavedListRequest,
-    ProviderModelsSetEnabledRequest,
-    ProviderModelsUpdateSettingsRequest,
+    ModelDetailDto,
+    ModelDto,
+    ModelFetchedDto,
+    ModelsDeleteSavedRequest,
+    ModelsEditSavedRequest,
+    ModelsFetchRequest,
+    ModelsGetRequest,
+    ModelsResetContextWindowRequest,
+    ModelsSaveRequest,
+    ModelsListRequest,
+    ModelsSetEnabledRequest,
+    ModelsUpdateSettingsRequest,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 
-type ProviderModelFetchRequest = InFlightRequest<ProviderModelFetchedDto[]>;
+type ModelFetchRequest = InFlightRequest<ModelFetchedDto[]>;
 
 /** 各服务商在途的模型拉取；统一取消入口按服务商编号找到它并终止，结束后移除。 */
-interface ProviderModelFetchRequestsTable {
-    readonly byProvider: Map<string, ProviderModelFetchRequest>;
-    hold(providerId: string, request: ProviderModelFetchRequest): void;
+interface ModelFetchRequestsTable {
+    readonly byProvider: Map<string, ModelFetchRequest>;
+    hold(providerId: string, request: ModelFetchRequest): void;
     abort(providerId: string): void;
 }
 
-export const ProviderModelFetchRequests: ProviderModelFetchRequestsTable = {
-    byProvider: new Map<string, ProviderModelFetchRequest>(),
-    hold(providerId: string, request: ProviderModelFetchRequest): void {
+export const ModelFetchRequests: ModelFetchRequestsTable = {
+    byProvider: new Map<string, ModelFetchRequest>(),
+    hold(providerId: string, request: ModelFetchRequest): void {
         this.byProvider.set(providerId, request);
         void request.result.finally(() => this.byProvider.delete(providerId));
     },
@@ -44,13 +44,13 @@ export const ProviderModelFetchRequests: ProviderModelFetchRequestsTable = {
     },
 };
 
-function toSavedDetailDto(model: SavedModel, providerDisplayName: string): ProviderModelSavedDetailDto {
+function toSavedDetailDto(model: Model, providerDisplayName: string): ModelDetailDto {
     return {
         id: model.id,
         providerId: model.providerId,
         vendorModelId: model.vendorModelId,
         modelName: model.modelName,
-        displayName: SavedModelDisplayName.format(providerDisplayName, model.modelName),
+        displayName: ModelDisplayName.format(providerDisplayName, model.modelName),
         settings: model.settings,
         enabled: model.enabled,
         createdAtMs: model.createdAtMs,
@@ -64,8 +64,8 @@ async function resolveProviderDisplayName(rt: DesktopNovelMasterRuntime, provide
     return Result.ok(provider.value.displayName);
 }
 
-export const ProviderModels = {
-    async savedList(req: ProviderModelsSavedListRequest): Promise<IpcResult<ProviderModelSavedDto[]>> {
+export const Models = {
+    async list(req: ModelsListRequest): Promise<IpcResult<ModelDto[]>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -73,7 +73,7 @@ export const ProviderModels = {
             const rt = built.value;
             const providerDisplayName = await resolveProviderDisplayName(rt, req.providerId);
             if (!providerDisplayName.ok) return IpcResults.err(FormatIpcError.format(providerDisplayName.error));
-            const saved = await (req.enabledOnly ? rt.providerModels.selectableList(req.providerId) : rt.providerModels.savedList(req.providerId));
+            const saved = await (req.enabledOnly ? rt.Models.selectableList(req.providerId) : rt.Models.list(req.providerId));
             if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
             return {
                 ok: true,
@@ -81,7 +81,7 @@ export const ProviderModels = {
                     id: model.id,
                     vendorModelId: model.vendorModelId,
                     modelName: model.modelName,
-                    displayName: SavedModelDisplayName.format(providerDisplayName.value, model.modelName),
+                    displayName: ModelDisplayName.format(providerDisplayName.value, model.modelName),
                     enabled: model.enabled,
                 })),
             };
@@ -91,11 +91,11 @@ export const ProviderModels = {
     },
 
     /** 拉取模型列表：名单直接返回给界面，不落库。 */
-    async fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<ProviderModelFetchedDto[]>> {
+    async fetch(req: ModelsFetchRequest): Promise<IpcResult<ModelFetchedDto[]>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-        const request = await built.value.providerModels.fetch(req.providerId);
-        ProviderModelFetchRequests.hold(req.providerId, request);
+        const request = await built.value.Models.fetch(req.providerId);
+        ModelFetchRequests.hold(req.providerId, request);
         const outcome = await request.result;
         if (outcome.kind === "completed") {
             return { ok: true, data: outcome.value };
@@ -106,13 +106,13 @@ export const ProviderModels = {
         return IpcResults.err(FormatIpcError.format(AbortError.create()));
     },
 
-    async save(req: ProviderModelsSaveRequest): Promise<IpcResult<void>> {
+    async save(req: ModelsSaveRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const savedModel = await rt.providerModels.save({ providerId: req.providerId, vendorModelId: req.vendorModelId, modelName: req.modelName });
+            const savedModel = await rt.Models.save({ providerId: req.providerId, vendorModelId: req.vendorModelId, modelName: req.modelName });
             if (!savedModel.ok) return IpcResults.err(FormatIpcError.format(savedModel.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -120,13 +120,13 @@ export const ProviderModels = {
         }
     },
 
-    async setEnabled(req: ProviderModelsSetEnabledRequest): Promise<IpcResult<void>> {
+    async setEnabled(req: ModelsSetEnabledRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const updated = await rt.providerModels.setEnabled(req.savedModelId, req.enabled);
+            const updated = await rt.Models.setEnabled(req.savedModelId, req.enabled);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -134,13 +134,13 @@ export const ProviderModels = {
         }
     },
 
-    async editSaved(req: ProviderModelsEditSavedRequest): Promise<IpcResult<ProviderModelSavedDetailDto>> {
+    async editName(req: ModelsEditSavedRequest): Promise<IpcResult<ModelDetailDto>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const updated = await rt.providerModels.editSaved(req.savedModelId, req.modelName);
+            const updated = await rt.Models.editName(req.savedModelId, req.modelName);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             const providerDisplayName = await resolveProviderDisplayName(rt, updated.value.providerId);
             if (!providerDisplayName.ok) return IpcResults.err(FormatIpcError.format(providerDisplayName.error));
@@ -150,14 +150,14 @@ export const ProviderModels = {
         }
     },
 
-    async deleteSaved(req: ProviderModelsDeleteSavedRequest): Promise<IpcResult<void>> {
+    async delete(req: ModelsDeleteSavedRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
             if (req.providerId != null) {
-                const saved = await rt.providerModels.getSavedById(req.savedModelId);
+                const saved = await rt.Models.getById(req.savedModelId);
                 if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
                 if (saved.value != null && saved.value.providerId !== req.providerId) {
                     return {
@@ -169,7 +169,7 @@ export const ProviderModels = {
                     };
                 }
             }
-            const deleted = await rt.providerModels.deleteSaved(req.savedModelId);
+            const deleted = await rt.Models.delete(req.savedModelId);
             if (!deleted.ok) return IpcResults.err(FormatIpcError.format(deleted.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -177,13 +177,13 @@ export const ProviderModels = {
         }
     },
 
-    async getSaved(req: ProviderModelsGetSavedRequest): Promise<IpcResult<ProviderModelSavedDetailDto | null>> {
+    async getSaved(req: ModelsGetRequest): Promise<IpcResult<ModelDetailDto | null>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const saved = await rt.providerModels.getSavedById(req.savedModelId);
+            const saved = await rt.Models.getById(req.savedModelId);
             if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
             if (saved.value == null) {
                 return { ok: true, data: null };
@@ -196,19 +196,19 @@ export const ProviderModels = {
         }
     },
 
-    async updateSettings(req: ProviderModelsUpdateSettingsRequest): Promise<IpcResult<void>> {
+    async updateSettings(req: ModelsUpdateSettingsRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const patch: Parameters<typeof rt.providerModels.updateSettings>[1] = {
+            const patch: Parameters<typeof rt.Models.updateSettings>[1] = {
                 ...(req.contextWindowTokens != null ? { contextWindowTokens: req.contextWindowTokens } : {}),
                 ...(req.tokenCounterMode != null ? { tokenCounterMode: req.tokenCounterMode as "auto" } : {}),
-                ...(req.sampling != null ? { sampling: req.sampling as Parameters<typeof rt.providerModels.updateSettings>[1]["sampling"] } : {}),
+                ...(req.sampling != null ? { sampling: req.sampling as Parameters<typeof rt.Models.updateSettings>[1]["sampling"] } : {}),
                 ...(req.thinkingLevel != null ? { thinkingLevel: req.thinkingLevel } : {}),
             };
-            const updated = await rt.providerModels.updateSettings(req.savedModelId, patch);
+            const updated = await rt.Models.updateSettings(req.savedModelId, patch);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -216,13 +216,13 @@ export const ProviderModels = {
         }
     },
 
-    async resetContextWindow(req: ProviderModelsResetContextWindowRequest): Promise<IpcResult<ProviderModelSavedDetailDto>> {
+    async resetContextWindow(req: ModelsResetContextWindowRequest): Promise<IpcResult<ModelDetailDto>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const updated = await rt.providerModels.resetContextWindowToDefault(req.savedModelId);
+            const updated = await rt.Models.resetContextWindowToDefault(req.savedModelId);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             const providerDisplayName = await resolveProviderDisplayName(rt, updated.value.providerId);
             if (!providerDisplayName.ok) return IpcResults.err(FormatIpcError.format(providerDisplayName.error));

@@ -12,16 +12,16 @@ import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/a
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
-import type { SavedModelPort } from "../../src/internal/domain/repository/provider/port/saved-model.port.js";
+import type { ModelPort } from "../../src/internal/domain/repository/provider/port/model.port.js";
 import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
-import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
+import {  DefaultModelSettings  } from "../../src/internal/domain/manager/provider/default-model-settings.manager.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：本模块无库，conn 用空壳占位；freshCore 装
 // 一代并把登记表绑给 CoreContainer（模块顶层 savedModels 常量就要经内部行取
-// DefaultSavedModelSettings），后续 installStubs 各行假件 register 盖条目。
+// DefaultModelSettings），后续 installStubs 各行假件 register 盖条目。
 freshCore({} as TdbcConnection);
-const defaultSavedModelSettings: DefaultSavedModelSettings = getInternalRow("defaultSavedModelSettings");
+const defaultModelSettings: DefaultModelSettings = getInternalRow("defaultModelSettings");
 
 const providerRepo: ProviderPort = {
     list: async () => Result.ok([]),
@@ -45,7 +45,7 @@ const providerRepo: ProviderPort = {
 
 const SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000001";
 
-const savedModels: SavedModelPort = {
+const savedModels: ModelPort = {
     listByProvider: async () => Result.ok([]),
     findById: async (id) =>
         id === SAVED_MODEL_ID
@@ -54,7 +54,7 @@ const savedModels: SavedModelPort = {
                     providerId: BUILTIN_PROVIDER_UUID_OPENAI,
                     vendorModelId: "gpt-4o-mini",
                     modelName: "gpt-4o-mini",
-                    settings: defaultSavedModelSettings.of("gpt-4o-mini"),
+                    settings: defaultModelSettings.of("gpt-4o-mini"),
                     enabled: true,
                     createdAtMs: 0,
                     updatedAtMs: 0,

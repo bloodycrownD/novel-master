@@ -202,7 +202,7 @@ export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<
     // `llm_saved_model` 无 `id` 列 → 常见老库尚未走 saved-model-identity-v1。
     const savedModelTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "llm_saved_model" });
     if (savedModelTables.length > 0) {
-        const savedModelCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeSavedModelColumns, {});
+        const savedModelCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeModelColumns, {});
         if (!new Set(savedModelCols.map((c) => c.name)).has("id")) {
             return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
         }

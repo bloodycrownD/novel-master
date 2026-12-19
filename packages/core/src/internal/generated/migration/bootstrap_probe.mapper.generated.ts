@@ -44,7 +44,7 @@ export const BootstrapProbeSql = {
 `,
     probeVfsEntryColumns: `SELECT name FROM pragma_table_info('vfs_entry')
 `,
-    probeSavedModelColumns: `SELECT name FROM pragma_table_info('llm_saved_model')
+    probeModelColumns: `SELECT name FROM pragma_table_info('llm_saved_model')
 `,
     probeVfsEntryPkColumns: `SELECT name, pk FROM pragma_table_info('vfs_entry')
 `,
@@ -79,7 +79,7 @@ export const BootstrapProbeSqlParams = {
     countFileRuleRows: [],
     countVfsEntryRuleJsonRows: [],
     probeVfsEntryColumns: [],
-    probeSavedModelColumns: [],
+    probeModelColumns: [],
     probeVfsEntryPkColumns: [],
     probeChatSessionColumns: [],
     probeChatProjectColumns: [],

@@ -828,35 +828,35 @@
       "form": "guard",
       "line": 96
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!built.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!built.ok": {
       "form": "guard",
       "line": 231
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!deleted.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!deleted.ok": {
       "form": "ternary",
       "line": 181
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!fetched.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!fetched.ok": {
       "form": "ternary",
       "line": 89
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!providerDisplayName.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!providerDisplayName.ok": {
       "form": "guard",
       "line": 55
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!saved.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!saved.ok": {
       "form": "guard",
       "line": 57
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!savedModel.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!savedModel.ok": {
       "form": "ternary",
       "line": 124
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!suggestions.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!suggestions.ok": {
       "form": "guard",
       "line": 105
     },
-    "apps/desktop/src/main/ipc/handlers/provider-models.ts#!updated.ok": {
+    "apps/desktop/src/main/ipc/handlers/models.ts#!updated.ok": {
       "form": "guard",
       "line": 234
     },
@@ -1096,7 +1096,7 @@
       "form": "guard",
       "line": 176
     },
-    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#ternary#const contextWindow: number | undefined = savedModelId == null ? undefined : await (async () => { // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧 // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。 const cw = await runtime.providerModels.getContextWindow(savedModelId); return cw.ok ? cw.value ?? undefined : undefined; })();": {
+    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#ternary#const contextWindow: number | undefined = savedModelId == null ? undefined : await (async () => { // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧 // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。 const cw = await runtime.Models.getContextWindow(savedModelId); return cw.ok ? cw.value ?? undefined : undefined; })();": {
       "form": "long-ternary",
       "line": 431
     },
@@ -3264,7 +3264,7 @@
       "form": "guard",
       "line": 62
     },
-    "packages/core/src/internal/domain/component/agent/agent-definition-validator.ts#pin == null || options.assertSavedModel == null": {
+    "packages/core/src/internal/domain/component/agent/agent-definition-validator.ts#pin == null || options.assertModel == null": {
       "form": "guard",
       "line": 101
     },
@@ -4156,27 +4156,27 @@
       "form": "ternary",
       "line": 29
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!apiKeyResult.ok": {
+    "packages/core/src/internal/domain/manager/provider/model.manager.ts#!apiKeyResult.ok": {
       "form": "guard",
       "line": 255
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!asserted.ok": {
+    "packages/core/src/internal/domain/manager/provider/model.manager.ts#!asserted.ok": {
       "form": "guard",
       "line": 166
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#!persistable.ok": {
+    "packages/core/src/internal/domain/manager/provider/model.manager.ts#!persistable.ok": {
       "form": "guard",
       "line": 181
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#managed?.checkpoint() != null": {
+    "packages/core/src/internal/domain/manager/provider/model.manager.ts#managed?.checkpoint() != null": {
       "form": "guard",
       "line": 246
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#modelName === null": {
+    "packages/core/src/internal/domain/manager/provider/model.manager.ts#modelName === null": {
       "form": "guard",
       "line": 348
     },
-    "packages/core/src/internal/domain/manager/provider/provider-model.manager.ts#trimmedModelName != null && trimmedModelName.length === 0": {
+    "packages/core/src/internal/domain/manager/provider/model.manager.ts#trimmedModelName != null && trimmedModelName.length === 0": {
       "form": "guard",
       "line": 297
     },
@@ -4660,15 +4660,15 @@
       "form": "guard",
       "line": 33
     },
-    "packages/core/src/internal/domain/model/provider/saved-model-preprocess.ts#\"thinkingLevel\" in generation": {
+    "packages/core/src/internal/domain/model/provider/model-preprocess.ts#\"thinkingLevel\" in generation": {
       "form": "guard",
       "line": 16
     },
-    "packages/core/src/internal/domain/model/provider/saved-model-preprocess.ts#typeof raw !== \"object\" || raw == null": {
+    "packages/core/src/internal/domain/model/provider/model-preprocess.ts#typeof raw !== \"object\" || raw == null": {
       "form": "guard",
       "line": 12
     },
-    "packages/core/src/internal/domain/model/provider/saved-model-preprocess.ts#typeof thinking !== \"object\" || thinking == null || !(\"enabled\" in thinking)": {
+    "packages/core/src/internal/domain/model/provider/model-preprocess.ts#typeof thinking !== \"object\" || thinking == null || !(\"enabled\" in thinking)": {
       "form": "guard",
       "line": 20
     },
@@ -4752,11 +4752,11 @@
       "form": "guard",
       "line": 125
     },
-    "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts#rows.length === 0": {
+    "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts#rows.length === 0": {
       "form": "ternary",
       "line": 50
     },
-    "packages/core/src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.ts#tableColumns.has(column)": {
+    "packages/core/src/internal/domain/repository/provider/impl/sqlite-model.repository.ts#tableColumns.has(column)": {
       "form": "guard",
       "line": 112
     },

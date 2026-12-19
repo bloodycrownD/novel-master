@@ -16,7 +16,7 @@
  *    接口、impl/*.service.ts 的类，与结构②③的布局同口径），检测走 TypeScript 编译器类型解析：
  *    this 自调用与文件内本地窄结构类型不算（与方案 §0 的窄切片先例同口径），SessionKkvService
  *    归位 repo port 后按仓储读口放行。阶段二清偿了跨域账（消息/会话/技能/偏好改打管理器）；
- *    保留服务（provider-model 组合同域服务商、vfs-io 组合同域姊妹子服务、run-agent-turn 调
+ *    保留服务（model 组合同域服务商、vfs-io 组合同域姊妹子服务、run-agent-turn 调
  *    agent 注册表）的同域组合仍按账登记。
  *
  * ③④ 按账本模式落地（domain-layer-direction.test.ts 同款）：存量逐条记账、新增即红、
@@ -123,7 +123,7 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt.service.js",
     "api/registry/core-rows.ts -> @/api/service/provider/impl/default-provider.service.js",
-    "api/registry/core-rows.ts -> @/api/service/provider/impl/provider-model.service.js",
+    "api/registry/core-rows.ts -> @/api/service/provider/impl/model.service.js",
     "api/registry/core-rows.ts -> @/api/service/search/impl/search-config.service.js",
     "api/registry/core-rows.ts -> @/api/service/search/impl/search-parts.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-cache/impl/session-cache.service.js",
@@ -167,7 +167,7 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt.service.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/model-request.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/model-retry-policy.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/provider/port/provider-model.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/provider/port/model.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/provider.port.js",
     "api/registry/core-set.port.ts -> @/api/service/search/port/search-config.port.js",
     "api/registry/core-set.port.ts -> @/api/service/search/port/search-parts.port.js",
@@ -260,8 +260,8 @@ function judgeRepoDownwardImport(sourceRel: string, targetRel: string): string |
 
 const REPO_DOWNWARD_DEBT = new Map<string, string>([
     // 与 domain-layer-direction.test.ts 的 MIGRATION_DEBT 同一条债的两处记账：
-    // 阶段二收口（2026-12-08）：persistent-state 复用 SavedModelUuid.isFormat 的那笔 repo→manager
-    // 账随「指针格式校验下沉 model/provider/saved-model-id-format」清偿删除；本表保空后，
+    // 阶段二收口（2026-12-08）：persistent-state 复用 ModelUuid.isFormat 的那笔 repo→manager
+    // 账随「指针格式校验下沉 model/provider/model-id-format」清偿删除；本表保空后，
     // 仓储任何对管理器/服务的 import 都是账外即红（绝对化）。
 ]);
 
@@ -359,7 +359,7 @@ function scanRealServiceCalls(): { keys: Map<string, number>; detail: string[] }
 
 const SERVICE_CALL_DEBT = new Map<string, string>([
     // 阶段二清偿记录（2026-12-08）：run-agent-turn→AgentRegistryService.list、
-    // provider-model→ProviderService.get、vfs-io→角色卡/批量/zip 三子服务共 11 键
+    // model→ProviderService.get、vfs-io→角色卡/批量/zip 三子服务共 11 键
     // 随裁定五下沉清偿——AgentRegistry/Provider 实现整体沉管理器（门面按
     // SearchConfigStore 先例消失，结构满足端口）、三子服务搬 manager/vfs（*Manager），
     // 服务方法体现在只剩管理器调用。

@@ -12,14 +12,14 @@ import {CoreServices} from '@novel-master/core/registry';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import {Container} from '@/lib/container';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
-import type {AgentPickerRows, AgentProviderModelsHandle, AgentProvidersHandle, AgentRegistryHandle, AgentStateHandle, AgentsService} from '../port/agents.port';
+import type {AgentPickerRows, AgentModelsHandle, AgentProvidersHandle, AgentRegistryHandle, AgentStateHandle, AgentsService} from '../port/agents.port';
 
 export class AgentsServiceImpl implements AgentsService {
-    // 依赖全部取值属性：agentsRepository 走登记行，state/sessions/coreProviders/providerModels/yamlDocumentManager 走条目，调用时才查登记表。
+    // 依赖全部取值属性：agentsRepository 走登记行，state/sessions/coreProviders/Models/yamlDocumentManager 走条目，调用时才查登记表。
     private get agentsRepository() {
         return Container.get('agentsRepository');
     }
-    // 条目 state / providerModels 与公开成员 state / providerModels 撞名，内部取值属性用 Store 后缀。
+    // 条目 state / Models 与公开成员 state / Models 撞名，内部取值属性用 Store 后缀。
     private get stateStore() {
         return Container.get('state');
     }
@@ -29,8 +29,8 @@ export class AgentsServiceImpl implements AgentsService {
     private get coreProviders() {
         return Container.get('coreProviders');
     }
-    private get providerModelsStore() {
-        return Container.get('providerModels');
+    private get ModelsStore() {
+        return Container.get('Models');
     }
     private get yamlDocumentManager() {
         return Container.get('yamlDocumentManager');
@@ -49,7 +49,7 @@ export class AgentsServiceImpl implements AgentsService {
     };
     readonly state: AgentStateHandle = {getCurrentModelId: () => this.stateStore.getCurrentModelId()};
     readonly providers: AgentProvidersHandle = {list: () => this.coreProviders.list()};
-    readonly providerModels: AgentProviderModelsHandle = {selectableList: providerId => this.providerModelsStore.selectableList(providerId)};
+    readonly Models: AgentModelsHandle = {selectableList: providerId => this.ModelsStore.selectableList(providerId)};
     readonly assessStoredConfig: AgentRegistryService['assessStoredConfig'] = definition => this.agentsRepository.assessStoredConfig(definition);
     readonly storedConfigLabels: AgentRegistryService['storedConfigLabels'] = () => this.agentsRepository.storedConfigLabels();
     readonly defaultDefinition: AgentRegistryService['defaultDefinition'] = preservedName => this.agentsRepository.defaultDefinition(preservedName);

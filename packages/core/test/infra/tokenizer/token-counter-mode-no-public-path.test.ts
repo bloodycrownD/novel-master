@@ -52,14 +52,14 @@ describe("T9 tokenCounter.mode no public read path", () => {
         });
     }
 
-    it("saved-model validation helpers are not exported from main entry", () => {
+    it("model validation helpers are not exported from main entry", () => {
         const mainEntry = core as Record<string, unknown>;
         assert.equal(mainEntry.parseTokenCounterModePref, undefined);
         assert.equal(mainEntry.isValidTokenCounterModePref, undefined);
         assert.equal(mainEntry.TOKEN_COUNTER_MODE_PREF_KEY, undefined);
     });
 
-    it("saved-model 校验的 isValid 契约仍在（锚源模块），公开面已随 api/internal 重组收窄", () => {
+    it("model 校验的 isValid 契约仍在（锚源模块），公开面已随 api/internal 重组收窄", () => {
         // TokenCounterModePref 原从 tokenizer 公开面出 isValid；api/internal 重组按
         // plan §3 收窄清单把它撤出公开面（零外部消费），isValid 契约锚回源模块
         // read-token-counter-mode-pref；公开面上它、provider 上解析器与 pref 键

@@ -3,7 +3,7 @@
   数据库备份的 ATTACH / DETACH 语句 mapper（备份导出清副本用，调用方
   domain/repo/db-backup/impl/provider-table-backup.repository 的 scrubInDatabase）。
   三张服务商表各自的整表读 / 清空 / 快照写回语句随「写进各表所属仓储」归位：
-  llm_provider 的进 provider.mapper.xml、llm_saved_model 的进 saved-model.mapper.xml、
+  llm_provider 的进 provider.mapper.xml、llm_saved_model 的进 model.mapper.xml、
   sksp_secrets 的进 sksp.mapper.xml（同一张表同一 namespace）。
 
   本 mapper 是 `${name}` 原样替换的登记用例（仅限标识符，值全部来自代码侧，不收外部输入）：

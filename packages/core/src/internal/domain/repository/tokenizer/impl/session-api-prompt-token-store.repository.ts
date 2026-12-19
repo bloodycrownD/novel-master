@@ -63,7 +63,7 @@ interface SessionApiPromptTokenEntry {
 
 export const SessionApiPromptTokenEntry = {
     /** 可选指纹字段：非空字符串才带上该键（缺省即无该指纹）。 */
-    optionalSavedModelId: (savedModelId: string | undefined): { savedModelId?: string } =>
+    optionalModelId: (savedModelId: string | undefined): { savedModelId?: string } =>
         savedModelId != null && savedModelId.length > 0
             ? { savedModelId }
             : {},
@@ -83,7 +83,7 @@ export const SessionApiPromptTokenEntry = {
         JSON.stringify({
             promptTokens: entry.promptTokens,
             atMs: entry.atMs,
-            ...SessionApiPromptTokenEntry.optionalSavedModelId(entry.savedModelId),
+            ...SessionApiPromptTokenEntry.optionalModelId(entry.savedModelId),
             ...SessionApiPromptTokenEntry.optionalAnchorSeq(entry.anchorSeq),
         }),
 
@@ -156,7 +156,7 @@ export const SessionApiPromptTokenEntry = {
             return {
                 promptTokens: hot.promptTokens,
                 atMs: hot.updatedAt,
-                ...SessionApiPromptTokenEntry.optionalSavedModelId(hot.savedModelId),
+                ...SessionApiPromptTokenEntry.optionalModelId(hot.savedModelId),
                 ...SessionApiPromptTokenEntry.optionalAnchorSeq(hot.anchorSeq),
             };
         }
@@ -186,7 +186,7 @@ export const SessionApiPromptTokenEntry = {
         cache().set(sessionId, {
             promptTokens: entry.promptTokens,
             updatedAt: entry.atMs,
-            ...SessionApiPromptTokenEntry.optionalSavedModelId(entry.savedModelId),
+            ...SessionApiPromptTokenEntry.optionalModelId(entry.savedModelId),
             ...SessionApiPromptTokenEntry.optionalAnchorSeq(entry.anchorSeq),
         });
         return entry;
@@ -202,7 +202,7 @@ export const SessionApiPromptTokenEntry = {
         cache().set(sessionId, {
             promptTokens: entry.promptTokens,
             updatedAt: entry.atMs,
-            ...SessionApiPromptTokenEntry.optionalSavedModelId(entry.savedModelId),
+            ...SessionApiPromptTokenEntry.optionalModelId(entry.savedModelId),
             ...SessionApiPromptTokenEntry.optionalAnchorSeq(entry.anchorSeq),
         });
         if (sessionKkv == null) {

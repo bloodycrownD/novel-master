@@ -473,7 +473,7 @@ fakeServices('chatMessages', {
 fakeServices('state', mockRuntime.state);
 fakeServices('agentRegistry', {});
 fakeServices('coreProviders', {});
-fakeServices('providerModels', {});
+fakeServices('Models', {});
 fakeServices('chatSessionsApi', {
     ...new SessionsApi(),
     getCurrentModelId: async () => ({ok: true as const, value: await mockRuntime.state.getCurrentModelId()}),

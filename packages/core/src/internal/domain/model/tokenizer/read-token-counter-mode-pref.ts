@@ -31,7 +31,7 @@ export const TokenCounterModePref = {
     /**
    * Parses stored preference value into registry override.
    *
-   * nm-style: keep-local — 家族白名单与旧 heuristic 归一化是 saved-model 模式的领域口径，schema 只做转接
+   * nm-style: keep-local — 家族白名单与旧 heuristic 归一化是 model 模式的领域口径，schema 只做转接
    */
     parse(raw: string | undefined): TokenizerOverride {
         if (raw == null || raw === "" || raw === "auto") {

@@ -2,7 +2,7 @@
  * CR-F04（core2 A-1）：ProvidersScreen 删除服务商时的 currentModelId 软指针兜底。
  *
  * 牙齿：providers.delete 会级联抹掉该服务商名下的 saved model 行——若把
- *「取 currentModelId + 判归属」放在 delete **之后**，getSavedById 恒为 null，
+ *「取 currentModelId + 判归属」放在 delete **之后**，getById 恒为 null，
  * resetCurrentModelId 永不执行，currentModelId 悬空固化进新会话的 agent_config_json，
  * 发消息才抛 INVALID_SAVED_MODEL_ID 且 UI 零解释。
  *
@@ -85,10 +85,10 @@ function makeFakeRuntime() {
                 return {ok: true as const, value: undefined};
             }),
         },
-        providerModels: {
-            savedList: jest.fn(async () => Result.ok([])),
-            getSavedById: jest.fn(async (id: string) => {
-                callOrder.push('getSavedById');
+        Models: {
+            list: jest.fn(async () => Result.ok([])),
+            getById: jest.fn(async (id: string) => {
+                callOrder.push('getById');
                 return {ok: true as const, value: savedModels.get(id) ?? null};
             }),
         },
@@ -175,9 +175,9 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
         expect(mockFake.state.currentModelId).toBeUndefined();
         expect(mockFake.state.currentProviderId).toBeUndefined();
 
-        // 顺序牙齿：归属判定必须发生在 delete 之前，否则 getSavedById 恒 null。
-        expect(mockFake.callOrder.indexOf('getSavedById')).toBeGreaterThanOrEqual(0);
-        expect(mockFake.callOrder.indexOf('getSavedById')).toBeLessThan(
+        // 顺序牙齿：归属判定必须发生在 delete 之前，否则 getById 恒 null。
+        expect(mockFake.callOrder.indexOf('getById')).toBeGreaterThanOrEqual(0);
+        expect(mockFake.callOrder.indexOf('getById')).toBeLessThan(
             mockFake.callOrder.indexOf('providers.delete'),
         );
         expect(mockFake.callOrder.indexOf('resetCurrentModelId')).toBeGreaterThan(
@@ -191,7 +191,7 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
         // 换了新假件实例要重新指槽：屏幕经 fakeGet 读的是槽里那一份，不指槽就还落在 beforeEach 的旧实例上。
         fakeServices('providers', mockFake.runtime);
         mockFake.state.currentModelId = 'M1';
-        mockFake.runtime.providerModels.getSavedById = jest.fn(async () => ({
+        mockFake.runtime.Models.getById = jest.fn(async () => ({
             ok: true as const,
             value: {id: 'M1', providerId: 'P-OTHER'},
         })) as never;

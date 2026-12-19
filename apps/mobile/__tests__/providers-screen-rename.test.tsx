@@ -45,7 +45,7 @@ import {fakeServices} from '../test-utils/fake-services';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText, UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
-fakeServices('providers', {providers: {list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList}});
+fakeServices('providers', {providers: {list: mockList, edit: mockEdit}, Models: {list: mockSavedList}});
 
 /** 冲干净 reload / edit 的 await 链。 */
 async function flushAsync() {

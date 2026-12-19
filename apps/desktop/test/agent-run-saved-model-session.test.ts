@@ -12,11 +12,11 @@ import {
 } from "./desktop-db-test-env.js";
 
 /**
- * T-M1 desktop runtime 侧：resolveDesktopSavedModelIdOrThrow 透传 sessionId，
+ * T-M1 desktop runtime 侧：resolveDesktopModelIdOrThrow 透传 sessionId，
  * session 的 modelId 在 agent pin 缺失时作为模型来源生效；resolve 失败沿
  * `mapResolveError` 转 `AgentTurnError` 抛出（`OrThrow` 名字钉死的契约）。
  */
-describe("resolveDesktopSavedModelIdOrThrow session passthrough", () => {
+describe("resolveDesktopModelIdOrThrow session passthrough", () => {
     let tempDir: string;
 
     before(async () => {
@@ -61,21 +61,21 @@ describe("resolveDesktopSavedModelIdOrThrow session passthrough", () => {
         // resolveApplicationModelIdForRun 收 AGENT_MODEL_NOT_SET，经 mapResolveError
         // 转 AgentTurnError 抛出（抛出契约保留）。
         await assert.rejects(
-            () => AgentRunService.resolveSavedModelIdOrThrow(rt, definition, session.id),
+            () => AgentRunService.resolveModelIdOrThrow(rt, definition, session.id),
             (err: unknown) => err instanceof Error
         );
 
         // session modelId 覆盖 → 命中 sessionModelId（agentId 必填）
         const bound = await rt.sessions.setSessionAgentConfig(session.id, {
             agentId: "any-agent",
-            modelId: "session-saved-model",
+            modelId: "session-model",
         });
         if (!bound.ok) throw bound.error;
-        const resolved = await AgentRunService.resolveSavedModelIdOrThrow(
+        const resolved = await AgentRunService.resolveModelIdOrThrow(
             rt,
             definition,
             session.id
         );
-        assert.equal(resolved.savedModelId, "session-saved-model");
+        assert.equal(resolved.savedModelId, "session-model");
     });
 });

@@ -9,7 +9,7 @@ import type {UsageStatsRange} from '@novel-master/core/service/chat';
 import {DateTime, TokenFormat} from '@novel-master/core/common';
 import {ModelKey} from '@/lib/logic/providers/model-key';
 import {MODEL_OPTION_UNLOGGED, MODEL_OTHER_KEY} from '@/lib/model/usage-stats/usage-stats-view';
-import type {ProviderModelFilterValue, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';
+import type {ModelFilterValue, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';
 
 export const UsageStats = {
     /** 日历日偏移的本地日 key：`new Date(y, m, d + offset)` 日历推进（DST 安全），
@@ -77,12 +77,12 @@ export const UsageStats = {
     /**
    * 筛选值（非 undefined 形态）对应的选项 id，与 StatsFilterBar 的选项
    * 生成规则一致：未记录服务商 → unlogged 哨兵；服务商其他模型 →
-   * `{providerId}::__other__`；具体组合 → `ModelKey.providerModel`。
+   * `{providerId}::__other__`；具体组合 → `ModelKey.Model`。
    */
-    providerModelFilterOptionKey: (value: Exclude<ProviderModelFilterValue, undefined>): string => {
+    ModelFilterOptionKey: (value: Exclude<ModelFilterValue, undefined>): string => {
         if (value.providerId === null) {
             return MODEL_OPTION_UNLOGGED;
         }
-        return ModelKey.providerModel(value.providerId, value.model ?? MODEL_OTHER_KEY);
+        return ModelKey.Model(value.providerId, value.model ?? MODEL_OTHER_KEY);
     },
 } as const;

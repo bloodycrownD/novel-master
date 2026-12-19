@@ -7,7 +7,7 @@ import {  assertMinimumBaseline, BASELINE_MIGRATION_IDS, NovelMasterBootstrap  }
 import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
-import {  execLegacyChatProjectWithAgentConfig, execLegacySavedModelTable, execLegacyV107ChatDdl, execLegacyVfsEntryTable, execLegacyWorktreeRuleTables  } from "./helpers/legacy-db-fixtures.js";
+import {  execLegacyChatProjectWithAgentConfig, execLegacyModelTable, execLegacyV107ChatDdl, execLegacyVfsEntryTable, execLegacyWorktreeRuleTables  } from "./helpers/legacy-db-fixtures.js";
 
 /** 打开一个内存库连接。 */
 async function openMemoryConn(): Promise<TdbcConnection> {
@@ -28,7 +28,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
     it("T-BL1：缺旧 migration id + legacy 形态 → fail-fast", async () => {
         // 先建出 legacy 形态：llm_saved_model 无 id 列。
         const conn = await openMemoryConn();
-        await execLegacySavedModelTable(conn);
+        await execLegacyModelTable(conn);
 
         // schema_migrations 表里一条 baseline id 都没有登记。
         await SchemaMigrationsTable.ensure(conn);
@@ -89,7 +89,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
     it("T-BL2：schema_migrations 含旧 id → 不触发 fail-fast", async () => {
         // 已 apply 用户：表里有至少一条 baseline id。
         const conn = await openMemoryConn();
-        await execLegacySavedModelTable(conn);
+        await execLegacyModelTable(conn);
         await SchemaMigrationsTable.ensure(conn);
 
         const sentinelId = BASELINE_MIGRATION_IDS[0]!;
@@ -113,7 +113,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
 
     it("bootstrapNovelMaster 在 legacy 形态下整体 fail-fast（端到端）", async () => {
         const conn = await openMemoryConn();
-        await execLegacySavedModelTable(conn);
+        await execLegacyModelTable(conn);
 
         await assert.rejects(
             NovelMasterBootstrap.init(conn),

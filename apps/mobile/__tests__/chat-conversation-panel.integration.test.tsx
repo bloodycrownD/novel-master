@@ -211,7 +211,7 @@ function installFakeServices(): void {
     fakeServices('state', {} as never);
     fakeServices('agentRegistry', {} as never);
     fakeServices('coreProviders', {} as never);
-    fakeServices('providerModels', {} as never);
+    fakeServices('Models', {} as never);
     fakeServices('messages', {} as never);
     fakeServices('compactionRepository', {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined} as never);
     fakeServices('mcpConfigRepository', {connectUnconnected: async () => undefined} as never);

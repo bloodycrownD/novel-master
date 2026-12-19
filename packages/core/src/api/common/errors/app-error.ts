@@ -106,7 +106,7 @@ export interface ErrorParamsMap {
     /** model_label 尽量带 modelName，拿不到时用模型 id。 */
     PROVIDER_MODEL_UNAVAILABLE: { readonly modelId?: string; readonly model_label?: string };
     PROVIDER_INVALID_MODEL_NAME: { readonly modelId?: string };
-    PROVIDER_INVALID_SAVED_MODEL_ID: { readonly modelId?: string };
+    PROVIDER_INVALID_MODEL_ID: { readonly modelId?: string };
     PROVIDER_INVALID_ARGUMENT: { readonly modelId?: string; readonly providerId?: string; readonly issues?: readonly ZodIssue[] };
     PROVIDER_HTTP_ERROR: { readonly providerId?: string };
     /** timeoutMs 仅在 transport 自己报出预算时携带（流式已无整调用预算，公共层不再触发超时）。 */

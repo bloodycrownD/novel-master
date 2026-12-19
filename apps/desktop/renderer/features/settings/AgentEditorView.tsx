@@ -57,7 +57,7 @@ import {
     ipcAgentRegistryValidatePromptLayout,
     ipcAgentYamlExport,
     ipcAgentYamlImport,
-    ipcProviderModelsSavedList,
+    ipcModelsList,
     ipcProvidersList,
 } from "@/ipc/client";
 import { primeStoredConfigLabels } from "@shared/logic/stored-config-validity";
@@ -94,7 +94,7 @@ const UNRESOLVED_MODEL_OPTION_VALUE = "__unresolved_original_model__";
 type Nav = SettingsNavHandle;
 
 type ProviderOption = { id: string; label: string };
-type SavedModelOption = {
+type ModelOption = {
     id: string;
     vendorModelId: string;
     displayName: string;
@@ -127,7 +127,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     const [maxSteps, setMaxSteps] = useState("20");
     const [modelEnabled, setModelEnabled] = useState(false);
     const [providerId, setProviderId] = useState("");
-    const [savedModelId, setSavedModelId] = useState("");
+    const [savedModelId, setModelId] = useState("");
     /**
    * def.model 有值、但当前模型列表里找不到它时的原串（服务商被删 / 列表加载失败）。
    * 非 null 时下拉停在置顶的「不可用」项，保存按「未被动过则保留原绑定」处理。
@@ -156,7 +156,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     const [mode, setMode] = useState<AgentMode>("all");
     const [toolsSelected, setToolsSelected] = useState<string[]>([]);
     const [providers, setProviders] = useState<ProviderOption[]>([]);
-    const [savedModels, setSavedModels] = useState<SavedModelOption[]>([]);
+    const [savedModels, setModels] = useState<ModelOption[]>([]);
     const [savedBaseline, setSavedBaseline] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -227,7 +227,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     const loadModels = async (providerRows: ProviderOption[]) => {
         const requests = providerRows.map(async (p) => {
             // 可选列表只含启用模型（模型开关 spec §5.4 desktop 4）；pin 了已关闭模型走既有 unresolved 机制。
-            const res = await ipcProviderModelsSavedList({ providerId: p.id, enabledOnly: true });
+            const res = await ipcModelsList({ providerId: p.id, enabledOnly: true });
             if (!res.ok) {
                 return { providerId: p.id, models: [], failed: true as const };
             }
@@ -247,10 +247,10 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         const failedProviderIds = settled
             .filter((r) => r.failed)
             .map((r) => r.providerId);
-        setSavedModels(models);
+        setModels(models);
         return { models, failedProviderIds };
     };
-    const loadAllSavedModels = useCallback(loadModels, []);
+    const loadAllModels = useCallback(loadModels, []);
 
     /**
    * applyDefinition 的第二参（模型绑定形态）——刻意不加第三个位置参数：
@@ -312,7 +312,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         if (pinned != null && "modelId" in pinned) {
             modelId = pinned.modelId;
         }
-        setSavedModelId(modelId);
+        setModelId(modelId);
 
         const baseline = {
             name: def.name ?? "",
@@ -376,7 +376,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             setProviders(providerRows);
 
             // 扁平化：全量加载 savedModels，下拉直接选模型。
-            const { models: allModels } = await loadAllSavedModels(providerRows);
+            const { models: allModels } = await loadAllModels(providerRows);
             // 三分支：无绑定 / 解析到 / 解析不到但 def.model 有值（保留原绑定，不当无绑定）。
             let pin: ModelPin = null;
             if (def.model != null) {
@@ -390,7 +390,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             setLoading(false);
         }
     };
-    const loadAgentDeps = [agentId, loadAllSavedModels, applyDefinition];
+    const loadAgentDeps = [agentId, loadAllModels, applyDefinition];
     const loadAgent = useCallback(loadAgentImpl, loadAgentDeps);
 
     useEffect(() => void loadAgent(), [loadAgent]);
@@ -649,7 +649,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         setModelTouchedByUser(true);
         if (id === "") {
             setModelEnabled(false);
-            setSavedModelId("");
+            setModelId("");
             // 用户显式选回「默认(跟随)」= 显式解除绑定，unresolved 提示随之消失。
             setUnresolvedId(null);
             return;
@@ -660,7 +660,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             return;
         }
         setModelEnabled(true);
-        setSavedModelId(id);
+        setModelId(id);
         // 改绑成功即清 unresolved：unresolved 态下选一个真实模型，语义与
         // 「选回默认(跟随)」一样是「我主动改绑了」，留着会让三段式 value 的第一段
         // 把下拉重新拉回哨兵项、提示继续宣称「保存将保留原绑定」——而实际落库的是新模型，

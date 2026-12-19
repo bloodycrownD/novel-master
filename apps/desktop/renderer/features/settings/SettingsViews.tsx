@@ -45,11 +45,11 @@ import {
     ipcCloudSyncSetConfig,
     ipcCloudSyncSetEnabled,
     ipcCloudSyncTestConnection,
-    ipcProviderModelsDeleteSaved,
-    ipcProviderModelsEditSaved,
-    ipcProviderModelsSavedList,
-    ipcProviderModelsSave,
-    ipcProviderModelsSetEnabled,
+    ipcModelsDeleteSaved,
+    ipcModelsEditSaved,
+    ipcModelsList,
+    ipcModelsSave,
+    ipcModelsSetEnabled,
     ipcProvidersCreate,
     ipcProvidersDelete,
     ipcProvidersEdit,
@@ -1506,7 +1506,7 @@ export function ProviderFormView({
     );
 }
 
-type ProviderModelRow = {
+type ModelRow = {
     id: string;
     vendorModelId: string;
     modelName: string;
@@ -1527,7 +1527,7 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
     const [activeTab, setActiveTab] = useState<ProviderTab>("config");
     const batch = useBatchSelection();
     const providerId = nav.navState.editingProviderId;
-    const [models, setModels] = useState<ProviderModelRow[]>([]);
+    const [models, setModels] = useState<ModelRow[]>([]);
     const [modelMenu, setModelMenu] = useState<ModelMenuState>(null);
     const [renamePrompt, setRenamePrompt] = useState<ModelRenameState>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<ModelDeleteState>(null);
@@ -1537,7 +1537,7 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
     // nm-style: keep-local — useCallback 回调带 deps 且函数体多语句；prettier 强制展开，单行化会改语义
     const reload = useCallback(async () => {
         if (!providerId) return;
-        const res = await ipcProviderModelsSavedList({ providerId });
+        const res = await ipcModelsList({ providerId });
         if (res.ok) setModels([...res.data]);
     }, [providerId]);
 
@@ -1548,7 +1548,7 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
     const deleteModels = async (savedModelIds: readonly string[]) => {
         for (const savedModelId of savedModelIds) {
             const args = { savedModelId, providerId };
-            const res = await ipcProviderModelsDeleteSaved(args);
+            const res = await ipcModelsDeleteSaved(args);
             if (!res.ok) {
                 toastSettingsError(res.error.message);
                 return;
@@ -1562,7 +1562,7 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
     };
 
     const openModelEditor = (savedModelId: string) => {
-        nav.navState.editingSavedModelId = savedModelId;
+        nav.navState.editingModelId = savedModelId;
         nav.push("modelSampling");
     };
 
@@ -1579,7 +1579,7 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
             return;
         }
         const patch = { savedModelId: target.savedModelId, modelName: trimmed };
-        const res = await ipcProviderModelsEditSaved(patch);
+        const res = await ipcModelsEditSaved(patch);
         if (!res.ok) {
             toastSettingsError(res.error.message);
             return;
@@ -1719,7 +1719,7 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
                                             checked={m.enabled}
                                             aria-label={m.displayName || m.vendorModelId}
                                             onChange={async (next) => {
-                                                const res = await ipcProviderModelsSetEnabled({ savedModelId: m.id, enabled: next });
+                                                const res = await ipcModelsSetEnabled({ savedModelId: m.id, enabled: next });
                                                 if (!res.ok) {
                                                     toastSettingsError(res.error.message);
                                                     return;
@@ -1756,7 +1756,7 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
                         onClose={() => setAddModelOpen(false)}
                         onConfirm={async (vendorModelId, modelName) => {
                             const args = { providerId, vendorModelId, modelName };
-                            const res = await ipcProviderModelsSave(args);
+                            const res = await ipcModelsSave(args);
                             if (!res.ok) {
                                 toastSettingsError(res.error.message);
                                 return;

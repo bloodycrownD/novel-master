@@ -47,13 +47,13 @@ function makeInvoke(
 ): (channel: string, payload: unknown) => Promise<unknown> {
     return (channel: string) => {
         calls.push(channel);
-        if (channel === "nm:providerModels/fetch") {
+        if (channel === "nm:Models/fetch") {
             return Promise.resolve({ ok: true, data: undefined });
         }
-        if (channel === "nm:providerModels/suggestList") {
+        if (channel === "nm:Models/suggestList") {
             return Promise.resolve({ ok: true, data: suggestions });
         }
-        if (channel === "nm:providerModels/save") {
+        if (channel === "nm:Models/save") {
             return Promise.resolve({ ok: true, data: undefined });
         }
         return Promise.reject(new Error(`测试未预期的 IPC channel: ${channel}`));
@@ -428,7 +428,7 @@ describe("FetchModelsModal 取消拉取（Step 14 / T-S22 UI）", () => {
         });
         const invoke = (channel: string, payload: unknown): Promise<unknown> => {
             calls.push({ channel, payload });
-            if (channel === "nm:providerModels/fetch") {
+            if (channel === "nm:Models/fetch") {
                 return pendingFetch;
             }
             if (channel === "nm:run/abort") {
@@ -436,7 +436,7 @@ describe("FetchModelsModal 取消拉取（Step 14 / T-S22 UI）", () => {
                 resolveFetch({ ok: false, error: { code: "IPC_ABORTED", message: "已取消" } });
                 return Promise.resolve({ ok: true, data: null });
             }
-            if (channel === "nm:providerModels/suggestList") {
+            if (channel === "nm:Models/suggestList") {
                 return Promise.reject(new Error("取消后不应继续建议列表拉取"));
             }
             return Promise.reject(new Error(`测试未预期的 IPC channel: ${channel}`));
@@ -476,7 +476,7 @@ describe("FetchModelsModal 取消拉取（Step 14 / T-S22 UI）", () => {
             const abortCall = calls.find((call) => call.channel === "nm:run/abort");
             assert.deepEqual(abortCall?.payload, { kind: "models", id: "p1" });
             assert.equal(
-                calls.filter((call) => call.channel === "nm:providerModels/suggestList").length,
+                calls.filter((call) => call.channel === "nm:Models/suggestList").length,
                 0,
                 "取消后不应继续拉建议列表",
             );
@@ -515,7 +515,7 @@ describe("FetchModelsModal 取消拉取（Step 14 / T-S22 UI）", () => {
 
     it("非取消错误仍原样展示错误文本并保留重试（既有语义不变）", async () => {
         const invoke = (channel: string): Promise<unknown> => {
-            if (channel === "nm:providerModels/fetch") {
+            if (channel === "nm:Models/fetch") {
                 return Promise.resolve({
                     ok: false,
                     error: { code: "PROVIDER_AUTH_FAILED", message: "401 未授权" },

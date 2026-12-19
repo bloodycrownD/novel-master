@@ -16,7 +16,7 @@ function service(agentsRepository: Partial<AgentRegistryService> = {}) {
     Container.register('state', {getCurrentAgentId: mockGetCurrentAgentId, setCurrentAgentId: mockSetCurrentAgentId, getCurrentModelId: jest.fn()} as never);
     Container.register('sessions', {getSessionAgentConfig: jest.fn(), updateSessionAgentConfig: jest.fn()} as never);
     Container.register('coreProviders', {list: jest.fn()} as never);
-    Container.register('providerModels', {selectableList: jest.fn()} as never);
+    Container.register('Models', {selectableList: jest.fn()} as never);
     Container.register('yamlDocumentManager', {exportWithDialog: jest.fn(), importWithDialog: jest.fn()} as never);
     return Container.get('agents');
 }

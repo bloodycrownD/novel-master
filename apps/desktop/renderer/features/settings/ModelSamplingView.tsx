@@ -12,10 +12,10 @@ import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { toastSettingsError, toastSettingsSuccess } from "@/utils/settings-feedback";
 import {
-    ipcProviderModelsEditSaved,
-    ipcProviderModelsGetSaved,
-    ipcProviderModelsResetContextWindow,
-    ipcProviderModelsUpdateSettings,
+    ipcModelsEditSaved,
+    ipcModelsGet,
+    ipcModelsResetContextWindow,
+    ipcModelsUpdateSettings,
     ipcProvidersGet,
 } from "@/ipc/client";
 import type { SettingsNavHandle } from "./settings-nav";
@@ -32,7 +32,7 @@ import {
 type Nav = SettingsNavHandle;
 
 /** v2 已保存模型 settings 形态（handler 返回嵌套结构）。 */
-type SavedModelSettingsV2 = {
+type ModelSettingsV2 = {
     readonly internal: {
         readonly contextWindowTokens: number;
         readonly tokenCounterMode: TokenizerOverride;
@@ -63,7 +63,7 @@ function paramsEmpty(params: ModelSamplingParams | undefined): boolean {
 }
 
 export function ModelSamplingView({ nav }: { nav: Nav }) {
-    const savedModelId = nav.navState.editingSavedModelId;
+    const savedModelId = nav.navState.editingModelId;
     const [modelName, setModelName] = useState("");
     const [displayName, setDisplayName] = useState("");
     const [vendorModelId, setVendorModelId] = useState("");
@@ -85,7 +85,7 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
         }
         setLoading(true);
         try {
-            const savedRes = await ipcProviderModelsGetSaved({ savedModelId });
+            const savedRes = await ipcModelsGet({ savedModelId });
             if (!savedRes.ok || !savedRes.data) {
                 return;
             }
@@ -98,7 +98,7 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
             if (providerRes.ok && providerRes.data) {
                 setProtocol(providerRes.data.protocol as LlmProtocolKind);
             }
-            const { settings } = saved as { settings: SavedModelSettingsV2 };
+            const { settings } = saved as { settings: ModelSettingsV2 };
             const { internal, generation } = settings;
             setContextWindowTokens(String(internal.contextWindowTokens));
             setTokenCounterMode(internal.tokenCounterMode);
@@ -126,7 +126,7 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
         }
         setRenaming(true);
         try {
-            const res = await ipcProviderModelsEditSaved({
+            const res = await ipcModelsEditSaved({
                 savedModelId,
                 modelName: trimmed,
             });
@@ -151,7 +151,7 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
         setSaving(true);
         try {
             const sampling = paramsEmpty(params) || !params ? { enabled: false as const } : { enabled: true as const, params };
-            const res = await ipcProviderModelsUpdateSettings({
+            const res = await ipcModelsUpdateSettings({
                 savedModelId,
                 contextWindowTokens: contextWindow,
                 tokenCounterMode,
@@ -171,12 +171,12 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
     const resetDefaults = async () => {
         setResetting(true);
         try {
-            const resetRes = await ipcProviderModelsResetContextWindow({ savedModelId });
+            const resetRes = await ipcModelsResetContextWindow({ savedModelId });
             if (!resetRes.ok) {
                 toastSettingsError(resetRes.error.message);
                 return;
             }
-            const clearRes = await ipcProviderModelsUpdateSettings({
+            const clearRes = await ipcModelsUpdateSettings({
                 savedModelId,
                 sampling: { enabled: false },
             });
@@ -185,7 +185,7 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
                 return;
             }
             if (resetRes.data) {
-                const saved = resetRes.data as { settings: SavedModelSettingsV2 };
+                const saved = resetRes.data as { settings: ModelSettingsV2 };
                 setContextWindowTokens(String(saved.settings.internal.contextWindowTokens));
             }
             setParams(undefined);

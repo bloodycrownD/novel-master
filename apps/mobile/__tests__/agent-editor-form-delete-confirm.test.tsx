@@ -8,7 +8,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {ProviderListItem} from '@novel-master/core/service/provider';
-import type {SavedModel} from '@novel-master/core/model/provider';
+import type {Model} from '@novel-master/core/model/provider';
 import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
 
 import {coreT} from '@/lib/utils/i18n/core';
@@ -26,7 +26,7 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn<(agentId: string, projectId?: string) => Promise<Result<void, AppError>>>()}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, providers: {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn<(providerId: string) => Promise<Result<SavedModel[], AppError>>>().mockResolvedValue(Result.ok([])), getSavedById: jest.fn<(savedModelId: string) => Promise<Result<SavedModel | null, AppError>>>().mockResolvedValue(Result.ok(null))}, exportYaml: jest.fn(), importYaml: jest.fn(), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
+const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn<(agentId: string, projectId?: string) => Promise<Result<void, AppError>>>()}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, providers: {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]))}, Models: {list: jest.fn<(providerId: string) => Promise<Result<Model[], AppError>>>().mockResolvedValue(Result.ok([])), getById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>().mockResolvedValue(Result.ok(null))}, exportYaml: jest.fn(), importYaml: jest.fn(), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
 // 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 

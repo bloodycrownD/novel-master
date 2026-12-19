@@ -18,7 +18,7 @@
 import { AssertionError } from "@/api/common/util/assert.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
@@ -52,7 +52,7 @@ export interface ResolvedPreviewThinkingContext {
  * - savedModelId 解析优先级与 wire 侧一致：agent pin 模型 → 会话 modelId 覆盖，
  *   再 savedModels.findById 读档位（`thinkingLevel !== "off"`）；取不到模型时按
  *   true 兜底（档位按开态参与判定）。
- * - 协议经 LlmProtocol.fromSavedModelId 推断（manager/chat → manager/provider
+ * - 协议经 LlmProtocol.fromModelId 推断（manager/chat → manager/provider
  *   跨功能编排，R3 登记表放行）；savedModelId 缺失时兜底 anthropic。
  * - 预览不展示协议最低保留（`retainProtocolMinimum` 由调用方置 false，不向用户暴露）。
  */
@@ -73,7 +73,7 @@ export class PreviewThinkingContext {
         const savedModelId = agentModelId ?? sessionModelId;
         let requestThinkingEnabled = true;
         if (savedModelId != null && savedModelId !== "") {
-            const saved = await this.repos.get(SqliteSavedModelRepository).queryById({ id: savedModelId });
+            const saved = await this.repos.get(SqliteModelRepository).queryById({ id: savedModelId });
             if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value != null) {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
@@ -81,7 +81,7 @@ export class PreviewThinkingContext {
         }
         let protocol: LlmProtocolKind = DEFAULT_LLM_PROTOCOL;
         if (savedModelId != null && savedModelId !== "") {
-            protocol = await CoreContainer.get("llmProtocolManager").fromSavedModelId(savedModelId);
+            protocol = await CoreContainer.get("llmProtocolManager").fromModelId(savedModelId);
         }
         return Result.ok({ enabled, requestThinkingEnabled, protocol });
     }

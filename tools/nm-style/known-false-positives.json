@@ -909,7 +909,7 @@
     {
       "rule": "hygiene",
       "file": "apps/mobile/src/lib/logic/usage-stats/format.ts",
-      "symbol": "UsageStats.providerModelFilterOptionKey",
+      "symbol": "UsageStats.ModelFilterOptionKey",
       "line": 121,
       "category": "relocate-scan-surface",
       "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
@@ -1331,11 +1331,11 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/service/provider/impl/provider-model.service.ts",
+      "file": "packages/core/src/service/provider/impl/model.service.ts",
       "symbol": "create",
       "category": "public-api",
-      "reason": "ProviderModelService 端口的 create 兼容别名（provider-model.port.ts:25），keep-public 已写在 :113；pass-through 分支（:156-160）不读指令，别名不能内联成 save。",
-      "basis": "provider-model.service.ts:113-115；provider-model.port.ts:25；check-methods.mjs:156-160。",
+      "reason": "ModelService 端口的 create 兼容别名（model.port.ts:25），keep-public 已写在 :113；pass-through 分支（:156-160）不读指令，别名不能内联成 save。",
+      "basis": "model.service.ts:113-115；model.port.ts:25；check-methods.mjs:156-160。",
       "retiredReason": "同上（AMBIGUOUS；public-api 方法不再按名判死）"
     },
     {

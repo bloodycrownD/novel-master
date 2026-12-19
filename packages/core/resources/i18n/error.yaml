@@ -192,7 +192,7 @@ zh-CN:
     invalid_model_name: 模型名称不合法
     models_in_flight: 正在拉取模型列表，请稍后重试
     invalid_argument: 服务商参数不合法
-    invalid_saved_model_id: 已保存的模型 ID 不合法：{model_id}
+    invalid_model_id: 已保存的模型 ID 不合法：{model_id}
     model_mismatch: 服务商与模型不匹配
     stream_timeout: 服务商响应超时
   # —— session_fs：回滚/恢复（restore_revision_missing 由 restore-path 与 revive-deleted-entry 复用）——
@@ -457,7 +457,7 @@ en-US:
     invalid_model_name: Invalid provider model name.
     models_in_flight: Model list fetch is already in progress; try again later.
     invalid_argument: Invalid provider argument.
-    invalid_saved_model_id: "Invalid saved model ID: {model_id}"
+    invalid_model_id: "Invalid saved model ID: {model_id}"
     model_mismatch: Provider model mismatch.
     stream_timeout: Provider response timed out.
   session_fs:

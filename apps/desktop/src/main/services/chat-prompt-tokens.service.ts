@@ -126,14 +126,14 @@ export const ChatPromptTokensService = {
    * 比对不上（读失败、agent 不存在、无可用模型）一律返回 false：宁可信「变了」
    * 去补读一次，也不让旧模型的精确标签闪进 UI。
    */
-    async isPreciseWarmStillCurrent(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warmSavedModelId: string): Promise<boolean> {
+    async isPreciseWarmStillCurrent(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warmModelId: string): Promise<boolean> {
         try {
             const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
             // 读失败（已知失败）与 registry.get 失败同判：宁可信「变了」去补读一次。
             if (!sessionConfig.ok) return false;
             const definition = await runtime.agentRegistry.get(scope.projectId, sessionConfig.value.agentId);
             if (!definition.ok) return false;
-            return (definition.value.model ?? sessionConfig.value.modelId) === warmSavedModelId;
+            return (definition.value.model ?? sessionConfig.value.modelId) === warmModelId;
         } catch {
             return false;
         }
@@ -184,7 +184,7 @@ export const ChatPromptTokensService = {
         }
         // 模型没变 ⇒ 手里这份就是当下的精确读数，直接装配推送。
         // contextWindow 是轻查询（模型元信息一行），与核心读口里那次同款。
-        const cw = await runtime.providerModels.getContextWindow(warm.savedModelId);
+        const cw = await runtime.Models.getContextWindow(warm.savedModelId);
         if (!cw.ok) {
             // 推送失败只丢「这次升级」（错误通道迁移七期：原沿 throw 进上层 .catch
             // 的非弃权分支，收口同款——开发期留痕，不影响 chip 既有标签）。
@@ -208,8 +208,8 @@ export const ChatPromptTokensService = {
         // r3-cache-3 暖机契约「暖机不重新组装」的读次数口径与基线一致）。
         if (!(stats.source === "local" && stats.estimated)) return;
         if (stats.bundle == null) return;
-        const warmSavedModelId = stats.savedModelId;
-        if (warmSavedModelId == null) return;
+        const warmModelId = stats.savedModelId;
+        if (warmModelId == null) return;
         if (readWarmInflight.has(scope.sessionId)) return;
         // run 在途不排暖机：后台暖机是整串级重活（家族真分词器 + L1 写入），
         // 与发送链抢同一条 SQLite 连接。run 结束后那次补推（agent.ts 终态钩子）
@@ -219,7 +219,7 @@ export const ChatPromptTokensService = {
         // 暖机轮 = 完整口径读口（preferEstimate false，裁决 A：升级轮不许归一成估算档）。
         // replay 复用首帧产物：跳过 build 与模型解析段（零可见消息重读、零会话配置
         // 重读——基线「首帧 resolve 与暖机复用同一份 params」契约），只重算计数段。
-        void runtime.promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: false, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId), replay: { bundle: stats.bundle, savedModelId: warmSavedModelId } })
+        void runtime.promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: false, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId), replay: { bundle: stats.bundle, savedModelId: warmModelId } })
             .then(async (precise) => {
                 if (!precise.ok) {
                     // 核心读口已知失败（与原 Outcome.failed 同判）：静默收场
@@ -239,7 +239,7 @@ export const ChatPromptTokensService = {
                 // r3-cache-3：直接推这份精确档（不补读、不重跑 build）；
                 // 只有「暖机期间模型已变」才在 push 内部补读一次。
                 await ChatPromptTokensService.pushPreciseStatsIfReady(runtime, scope, {
-                    savedModelId: warmSavedModelId,
+                    savedModelId: warmModelId,
                     tokenCount: precise.value.tokenCount,
                     estimated: precise.value.estimated,
                     counterKind: precise.value.counterKind,
@@ -431,7 +431,7 @@ export const ChatPromptTokensService = {
         const contextWindow: number | undefined = savedModelId == null ? undefined : await (async () => {
             // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
             // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。
-            const cw = await runtime.providerModels.getContextWindow(savedModelId);
+            const cw = await runtime.Models.getContextWindow(savedModelId);
             return cw.ok ? cw.value ?? undefined : undefined;
         })();
         return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count.value, estimated: true, counterKind: "heuristic", contextWindow, source: "local", savedModelId: savedModelId || undefined }));

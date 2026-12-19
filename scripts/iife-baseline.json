@@ -24,7 +24,7 @@
       "form": "call",
       "line": 145
     },
-    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#(async () => { // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧 // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。 const cw = await runtime.providerModels.getContextWindow(savedModelId); return cw.ok ? cw.value ?? undefined : undefined; })()": {
+    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#(async () => { // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧 // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。 const cw = await runtime.Models.getContextWindow(savedModelId); return cw.ok ? cw.value ?? undefined : undefined; })()": {
       "form": "await",
       "line": 427
     },

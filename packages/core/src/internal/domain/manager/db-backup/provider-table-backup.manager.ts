@@ -1,8 +1,8 @@
 /**
  * 服务商三表备份快照的读写编排管理器：dump / scrub / ATTACH 副本清空 / 单事务 restore
  * 的跨表编排（自 repo/db-backup 归位——它自己没有一条表级 SQL，做的是 provider /
- * saved-model / secret 三个仓储备份原语的组合，「仓储的组合」按四层归管理器；表级 SQL
- * 随「写进各表所属仓储」分到 provider / saved-model / secret 的 impl，本类只留顺序、
+ * model / secret 三个仓储备份原语的组合，「仓储的组合」按四层归管理器；表级 SQL
+ * 随「写进各表所属仓储」分到 provider / model / secret 的 impl，本类只留顺序、
  * 事务与 ATTACH/DETACH 两条连接级语句）。
  *
  * 连接是调用时才知道的值（导出链 deps 注入的活动连接、导入链的 live / restore 短
@@ -38,7 +38,7 @@ export class ProviderTableBackupManager {
         if (!providerRows.ok) {
             return Result.err(providerRows.error);
         }
-        const savedModelRows = await scope.get("savedModelRepository").dumpBackupRows();
+        const savedModelRows = await scope.get("modelRepository").dumpBackupRows();
         if (!savedModelRows.ok) {
             return Result.err(savedModelRows.error);
         }
@@ -74,11 +74,11 @@ export class ProviderTableBackupManager {
             }
             // 先子后父清空（savedModel → provider → secret，scrubAll 同序），再按先父后子写回。
             const scope = Transactional.scoped(tx);
-            TdbcTransaction.unwrapOrRollback(await scope.get("savedModelRepository").scrubBackupRows());
+            TdbcTransaction.unwrapOrRollback(await scope.get("modelRepository").scrubBackupRows());
             TdbcTransaction.unwrapOrRollback(await scope.get("providerRepository").scrubBackupRows());
             TdbcTransaction.unwrapOrRollback(await scope.get("secretRepository").scrubBackupRows());
             TdbcTransaction.unwrapOrRollback(await scope.get("providerRepository").restoreBackupRows(snapshot.llm_provider));
-            TdbcTransaction.unwrapOrRollback(await scope.get("savedModelRepository").restoreBackupRows(snapshot.llm_saved_model));
+            TdbcTransaction.unwrapOrRollback(await scope.get("modelRepository").restoreBackupRows(snapshot.llm_saved_model));
             TdbcTransaction.unwrapOrRollback(await scope.get("secretRepository").restoreBackupRows(snapshot.secret));
         });
     }
@@ -86,7 +86,7 @@ export class ProviderTableBackupManager {
     /** 按先子后父的顺序清空连接（或 ATTACH 前缀）下的三张表，避免 FK 约束。 */
     private async scrubAll(conn: TdbcConnection, alias?: string): Promise<Result<void, AppError>> {
         const scope = Transactional.scoped(conn);
-        const savedModelsCleared = await scope.get("savedModelRepository").scrubBackupRows(alias);
+        const savedModelsCleared = await scope.get("modelRepository").scrubBackupRows(alias);
         if (!savedModelsCleared.ok) {
             return Result.err(savedModelsCleared.error);
         }

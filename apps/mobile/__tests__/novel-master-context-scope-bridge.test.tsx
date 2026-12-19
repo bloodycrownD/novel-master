@@ -168,11 +168,11 @@ const mockRuntime = {
     vfs: () => ({}),
     vfsIo: () => ({}),
     // token 预热改走 Container.get('chatPromptTokens').primeModelHint（界面壳 W3，不再直引
-    // StreamTokenEstimator）：行 deps 懒读 agentRegistry / providerModels 两个条目——
+    // StreamTokenEstimator）：行 deps 懒读 agentRegistry / Models 两个条目——
     // 条目缺位会在预热 effect 读 deps 那一刻抛「未登记」，这里给最小 stub（转发到
     // stream-token-estimator mock，行为不读）。
     agentRegistry: {},
-    providerModels: {},
+    Models: {},
 } as unknown as MobileNovelMasterRuntime;
 
 type Ctx = {status: string; scope: {sessionId: string | undefined}};

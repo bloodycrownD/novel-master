@@ -34,19 +34,19 @@ import type { StoredConfigInvalidCode } from "@/internal/domain/model/agent/stor
 import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
-import { SavedModelDisplayName } from "@/api/model/provider/format-saved-model-display-name.js";
+import { ModelDisplayName } from "@/api/model/provider/format-model-display-name.js";
 import type { AgentDefinition, AgentDefinitionPatch, AgentMode } from "@/api/model/agent/agent-definition.js";
 import type { AgentPickerRow } from "@/api/model/agent/picker-rows.js";
 import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 import type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
 import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { Model } from "@/api/model/provider/model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { Json } from "@/api/common/util/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 
 // 清单条目类型经 agentRegistry 行宿主转出（服务层不碰存储守卫：api/service 不直取 repo 面；声明处仍是 repo port，语义源不变）。
@@ -56,11 +56,11 @@ export type { AgentDefinitionEntry };
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
 
 /**
- * R16 模型标签三态读口切片（saved-model / provider 仓储直读；
+ * R16 模型标签三态读口切片（model / provider 仓储直读；
  * getProvider 含悬空 providerId 的 PROVIDER_NOT_FOUND 归一，与 ProviderManager.get 同款）。
  */
 interface AgentRegistryModelInfo {
-    getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>>;
+    getById(savedModelId: string): Promise<Result<Model | null, AppError>>;
     getProvider(id: string): Promise<Result<LlmProvider, AppError>>;
 }
 
@@ -88,11 +88,11 @@ export class AgentRegistryManager {
     /** 内置工具名单（写入门禁 policy 校验的 registeredToolNames 入参；名单与顺序同注册表）。 */
     private builtinToolNames(): Set<string> { return new Set(BuiltinTools.names()); }
 
-    /** R16 模型标签三态读口（saved-model / provider 仓储直读；与 ProviderManager.get 同款归一）——每次现造切片对象，照旧在方法里 new。 */
+    /** R16 模型标签三态读口（model / provider 仓储直读；与 ProviderManager.get 同款归一）——每次现造切片对象，照旧在方法里 new。 */
     private modelInfo(): AgentRegistryModelInfo {
         return {
-            // 与 ProviderModelService.getSavedById 同款：saved-model 仓储直读。
-            getSavedById: (savedModelId) => this.repos.get(SqliteSavedModelRepository).queryById({ id: savedModelId }),
+            // 与 ModelService.getById 同款：model 仓储直读。
+            getById: (savedModelId) => this.repos.get(SqliteModelRepository).queryById({ id: savedModelId }),
             // 与 ProviderManager.get 同款：repo 直读 + 悬空 providerId 归一
             // PROVIDER_NOT_FOUND（get 链路不触密钥库，secretStore 无需注入）。
             getProvider: async (id) => {
@@ -417,7 +417,7 @@ export class AgentRegistryManager {
         let modelLabel = coreT({key: "ui.chat.no_model_selected"});
         let modelDisabled: boolean | undefined;
         if (savedModelId) {
-            const saved = await this.modelInfo().getSavedById(savedModelId);
+            const saved = await this.modelInfo().getById(savedModelId);
             if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value == null) {
                 modelLabel = coreT({key: "ui.provider.model_missing"});
@@ -425,7 +425,7 @@ export class AgentRegistryManager {
             } else {
                 const provider = await this.modelInfo().getProvider(saved.value.providerId);
                 if (!provider.ok) { return Result.err(provider.error); }
-                modelLabel = SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName);
+                modelLabel = ModelDisplayName.format(provider.value.displayName, saved.value.modelName);
                 modelDisabled = !saved.value.enabled;
             }
         }

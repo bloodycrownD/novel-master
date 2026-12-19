@@ -34,7 +34,7 @@ import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenan
 import {McpConfigRepository} from '@/lib/repository/mcp-config/impl/mcp-config.repository';
 import {ProjectService} from '@/api/project/project.service';
 import {ProviderService} from '@/api/provider/provider.service';
-import {ProviderModelService} from '@/api/provider/provider-model.service';
+import {ModelService} from '@/api/provider/model.service';
 import {PromptRepository} from '@/lib/repository/prompt/impl/prompt.repository';
 import {PromptUsageRepository} from '@/lib/repository/prompt-usage/impl/prompt-usage.repository';
 import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
@@ -193,7 +193,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     projectService: () => new ProjectService(),
     // 服务商与已保存模型：核心包两个端口的手机端实现（api/provider 下两个文件），薄转发
     providerService: () => new ProviderService(),
-    providerModelService: () => new ProviderModelService(),
+    ModelService: () => new ModelService(),
     // Composer 状态条投影管理器（同层依赖整改②）：投影编排逻辑本体（vfs/scope 域服务消费，projectComposerStatus 服务行改薄壳转调）
     projectComposerStatusManager: () => new ProjectComposerStatusManager(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；逻辑住 projectComposerStatusManager（同层依赖整改②），本行改薄壳转调

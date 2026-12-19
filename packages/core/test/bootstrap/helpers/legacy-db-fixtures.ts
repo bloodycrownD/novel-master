@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS_JSON = JSON.stringify({
 });
 
 /** 向 legacy llm_saved_model 写入 openai 两行测试数据。 */
-export async function seedLegacySavedModelRows(conn: TdbcConnection): Promise<void> {
+export async function seedLegacyModelRows(conn: TdbcConnection): Promise<void> {
     await conn.execute(
         `INSERT INTO llm_provider ( id, protocol, base_url, display_name, secret_ref, headers_json, is_builtin, created_at_ms,
     updated_at_ms )
@@ -142,7 +142,7 @@ export async function execLegacyVfsEntryTable(conn: TdbcConnection): Promise<voi
 }
 
 /** legacy llm_saved_model（复合主键，无 id / model_name）。 */
-export async function execLegacySavedModelTable(conn: TdbcConnection): Promise<void> {
+export async function execLegacyModelTable(conn: TdbcConnection): Promise<void> {
     await conn.execute(`
     CREATE TABLE IF NOT EXISTS llm_provider (
       id TEXT PRIMARY KEY,

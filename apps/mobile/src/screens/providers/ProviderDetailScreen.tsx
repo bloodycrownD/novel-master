@@ -7,7 +7,7 @@ import {RefreshControl, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
-import {SavedModelDisplayName, SavedModelSettings, type LlmProvider} from '@novel-master/core/model/provider';
+import {ModelDisplayName, ModelSettings, type LlmProvider} from '@novel-master/core/model/provider';
 import {type EditProviderPatch} from '@novel-master/core/service/provider';
 import {Result} from '@novel-master/core/common';
 import {ProviderConfigForm, type ProviderConfigPatch} from '@/components/provider/ProviderConfigForm';
@@ -48,7 +48,7 @@ const EMPTY_ROWS: ModelRow[] = [];
 
 /** 拨动模型启用开关：写库成功后只翻这一行的本地状态；失败转 throw 交调用点 .catch toast。 */
 async function setModelEnabledRow(savedModelId: string, enabled: boolean, setRows: React.Dispatch<React.SetStateAction<ModelRow[]>>, showToast: ToastContextValue['showToast']): Promise<void> {
-    const updated = await Container.get('providerModelService').setEnabled(savedModelId, enabled);
+    const updated = await Container.get('ModelService').setEnabled(savedModelId, enabled);
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
     if (!updated.ok) throw updated.error;
     setRows(current => current.map(row => (row.savedModelId === savedModelId ? {...row, enabled} : row)));
@@ -92,7 +92,7 @@ export function ProviderDetailScreen() {
             if (!got.ok) throw got.error;
             const provider = got.value;
             setProviderName(provider.displayName);
-            const saved = await Container.get('providerModelService').savedList(providerId);
+            const saved = await Container.get('ModelService').list(providerId);
             // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
             if (!saved.ok) throw saved.error;
             const nameCounts = new Map<string, number>();
@@ -101,7 +101,7 @@ export function ProviderDetailScreen() {
                 nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
             }
             return saved.value.map(model => {
-                const sampling = SavedModelSettings.sampling(model.settings);
+                const sampling = ModelSettings.sampling(model.settings);
                 const hasSampling = Boolean(sampling.enabled && sampling.params);
                 const duplicate = (nameCounts.get(ModelKey.name(model.providerId, model.modelName)) ?? 0) > 1;
                 return {
@@ -127,7 +127,7 @@ export function ProviderDetailScreen() {
         if (!providerId) {
             return;
         }
-        const savedModel = await Container.get('providerModelService').save({ providerId, vendorModelId, modelName });
+        const savedModel = await Container.get('ModelService').save({ providerId, vendorModelId, modelName });
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 .catch（失败静默保持添加弹窗打开；React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
@@ -137,10 +137,10 @@ export function ProviderDetailScreen() {
     const confirmBatchDelete = useBatchDeleteConfirm<string>({
         title: coreT({key: "ui.provider.delete_model_title"}),
         message: ids => coreT({key: "ui.provider.delete_models_confirm", params: {count: ids.length}}),
-        // 五期门⑦：deleteSaved 已知失败沿返回值到达，直接透传，不再走 try/catch 桥。
+        // 五期门⑦：delete 已知失败沿返回值到达，直接透传，不再走 try/catch 桥。
         deleteOne: useCallback(
             async (savedModelId: string) => {
-                return Container.get('providerModelService').deleteSaved(savedModelId);
+                return Container.get('ModelService').delete(savedModelId);
             },
             [],
         ),
@@ -212,7 +212,7 @@ export function ProviderDetailScreen() {
             // 每个已保存模型一张独立卡片（与服务商列表同款）；分组标题由页签「模型管理」承担，不再另写。
             <View testID="provider-models-group">
                 {rows.map(item => {
-                    const label = SavedModelDisplayName.format(providerName ?? '', item.modelName);
+                    const label = ModelDisplayName.format(providerName ?? '', item.modelName);
                     return (
                         <ListCard
                             key={item.savedModelId}

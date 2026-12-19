@@ -43,7 +43,7 @@ export const AgentRunService = {
     };
   },
 
-  async resolveSavedModelIdOrThrow() {
+  async resolveModelIdOrThrow() {
     return { savedModelId: "model-test", workspaceModelId: "" };
   },
 

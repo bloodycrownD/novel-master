@@ -1,12 +1,12 @@
 /**
  * Saved model settings wire 预处理：旧 thinking 形态迁移。
  *
- * @module domain/model/provider/saved-model-preprocess
+ * @module domain/model/provider/model-preprocess
  */
 
-import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";
+import type { ThinkingLevel } from "@/api/model/provider/model-settings.js";
 
-export const SavedModelPreprocess = {
+export const ModelPreprocess = {
     /** dev-only：将未发布的 `thinking.enabled` 形态映射为 `thinkingLevel`。 */
     migrateLegacyThinkingShape(raw: unknown): unknown {
         if (typeof raw !== "object" || raw == null) {

@@ -29,7 +29,7 @@ import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 
-/** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，provider-model-row.builder 同款先例）。 */
+/** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，model-row.builder 同款先例）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
 
 /** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */

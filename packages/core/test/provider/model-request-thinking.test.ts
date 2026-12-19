@@ -5,16 +5,16 @@ import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/
 import {  CoreServices  } from "@novel-master/core/registry";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
-import {  SavedModelUuid  } from "../../src/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
+import {  ModelUuid  } from "../../src/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { LlmChatRequest, LlmProtocolService } from "../../src/api/service/llm-protocol/port/llm-protocol.port.js";
 import type { ProviderPort } from "../../src/internal/domain/repository/provider/port/provider.port.js";
-import type { SavedModelPort } from "../../src/internal/domain/repository/provider/port/saved-model.port.js";
+import type { ModelPort } from "../../src/internal/domain/repository/provider/port/model.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import {  DefaultModelRetryPolicyService  } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
-import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { SavedModelSettings } from "../../src/api/model/provider/saved-model-settings.js";
+import {  DefaultModelSettings  } from "../../src/internal/domain/manager/provider/default-model-settings.manager.js";
+import type { ModelSettings } from "../../src/api/model/provider/model-settings.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
@@ -32,29 +32,29 @@ const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000099";
 
-/** DefaultSavedModelSettings 已补成类登记内部行 defaultSavedModelSettings：静态调用改取行后调实例方法。 */
-function defaultSavedModelSettings(): DefaultSavedModelSettings {
-    return getInternalRow("defaultSavedModelSettings");
+/** DefaultModelSettings 已补成类登记内部行 defaultModelSettings：静态调用改取行后调实例方法。 */
+function defaultModelSettings(): DefaultModelSettings {
+    return getInternalRow("defaultModelSettings");
 }
 
 // di 测试改道（对象装配方案「测试」节）：DefaultModelRequestService 的依赖改类内取值属性经
 // CoreContainer 取——providers / savedModels 假件经假 repos 行按仓储类拦截（其余转投真 repos），
 // retryPolicies 走公开行条目、savedModel 断言与 apiKey 解析走内部行假件。
-function wireRepos(providers: ProviderPort, savedModels: SavedModelPort): void {
+function wireRepos(providers: ProviderPort, savedModels: ModelPort): void {
     freshCore({} as TdbcConnection);
     registerInternalRow("compositeSecretStore", secretStore);
     CoreServices.register("modelRetryPolicyService", noRetryPolicies as unknown as DefaultModelRetryPolicyService);
     const realRepos = getInternalRow("repositoryManager");
     registerInternalRow("repositoryManager", {
-        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteProviderRepository ? (providers as never) : ctor === SqliteSavedModelRepository ? (savedModels as never) : realRepos.get(ctor as never, ...rest),
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteProviderRepository ? (providers as never) : ctor === SqliteModelRepository ? (savedModels as never) : realRepos.get(ctor as never, ...rest),
         execute: (fn: never) => Transactional.execute(fn),
     } as typeof realRepos);
-    registerInternalRow("savedModelUuid", { assert: () => savedModels.findById(TEST_SAVED_MODEL_ID) } as unknown as SavedModelUuid);
+    registerInternalRow("savedModelUuid", { assert: () => savedModels.findById(TEST_SAVED_MODEL_ID) } as unknown as ModelUuid);
     registerInternalRow("providerApiKey", { resolve: async () => Result.ok("k") } as unknown as ProviderApiKey);
 }
 
 function createService(
-    settings: SavedModelSettings,
+    settings: ModelSettings,
     protocol: "openai" | "anthropic" | "gemini",
     onChat: (req: LlmChatRequest) => void,
     vendorModelId = "test-model",
@@ -79,7 +79,7 @@ function createService(
         delete: async () => Result.ok(false),
     };
 
-    const savedModels: SavedModelPort = {
+    const savedModels: ModelPort = {
         listByProvider: async () => Result.ok([]),
         findById: async () =>
             Result.ok({
@@ -114,8 +114,8 @@ function createService(
 describe("DefaultModelRequestService thinking", () => {
     it("thinkingLevel 为 off 时不向 adapter 传 thinking", async () => {
         let captured: LlmChatRequest | undefined;
-        const settings: SavedModelSettings = {
-            ...defaultSavedModelSettings().of("gpt-4o"),
+        const settings: ModelSettings = {
+            ...defaultModelSettings().of("gpt-4o"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "off",
@@ -132,7 +132,7 @@ describe("DefaultModelRequestService thinking", () => {
 
     it("新建默认 thinkingLevel 为 high 时解析并传给 adapter", async () => {
         let captured: LlmChatRequest | undefined;
-        const settings = defaultSavedModelSettings().of("gpt-4o");
+        const settings = defaultModelSettings().of("gpt-4o");
         const svc = createService(settings, "openai", (req) => {
             captured = req;
         });
@@ -147,8 +147,8 @@ describe("DefaultModelRequestService thinking", () => {
 
     it("thinkingLevel medium 时解析并传给 adapter", async () => {
         let captured: LlmChatRequest | undefined;
-        const settings: SavedModelSettings = {
-            ...defaultSavedModelSettings().of("gpt-4o"),
+        const settings: ModelSettings = {
+            ...defaultModelSettings().of("gpt-4o"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "medium",
@@ -168,8 +168,8 @@ describe("DefaultModelRequestService thinking", () => {
 
     it("GLM vendorModelId 与 gpt-* 解析结果一致", async () => {
         let captured: LlmChatRequest | undefined;
-        const settings: SavedModelSettings = {
-            ...defaultSavedModelSettings().of("glm-4.7"),
+        const settings: ModelSettings = {
+            ...defaultModelSettings().of("glm-4.7"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "medium",
@@ -190,8 +190,8 @@ describe("DefaultModelRequestService thinking", () => {
 
     it("GLM vendorModelId 档位为 off 时不向 adapter 传 thinking", async () => {
         let captured: LlmChatRequest | undefined;
-        const settings: SavedModelSettings = {
-            ...defaultSavedModelSettings().of("glm-4.7"),
+        const settings: ModelSettings = {
+            ...defaultModelSettings().of("glm-4.7"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "off",
@@ -208,8 +208,8 @@ describe("DefaultModelRequestService thinking", () => {
 
     it("options.thinking 覆盖已保存设置", async () => {
         let captured: LlmChatRequest | undefined;
-        const settings: SavedModelSettings = {
-            ...defaultSavedModelSettings().of("gpt-4o"),
+        const settings: ModelSettings = {
+            ...defaultModelSettings().of("gpt-4o"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "off",

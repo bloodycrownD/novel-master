@@ -73,7 +73,7 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // 事务内目录迁移复用 vfs 的 VfsTreeCopyManager / 单树服务；agent registry 搬
     // manager/agent 后消费 persistent-state 的指针契约类型（PersistentState）；
     // persistent-state 搬 manager/persistent-state 后复用 provider 的
-    // SavedModelUuid.isFormat 指针格式校验。
+    // ModelUuid.isFormat 指针格式校验。
     "manager:skills -> manager:vfs",
     "manager:agent -> manager:persistent-state",
     "manager:persistent-state -> manager:provider",
@@ -320,8 +320,8 @@ function collectViolations(rootDir: string): { violations: Violation[]; dangling
 const MIGRATION_DEBT = new Map<string, string>([
     // —— 接口归位节点（2026-12-06）：搬移落位产生的结构债（清一项删一项）——
     // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
-    // count-prompt-llm-input.port → provider/port/saved-model 条已清偿（2026-12-09 复核）：
-    // port 不再引 saved-model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
+    // count-prompt-llm-input.port → provider/port/model 条已清偿（2026-12-09 复核）：
+    // port 不再引 model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
     // —— move-map gaps G-3：组件主题值级跨引原按拍板 3 调整主题前暂记（R2）——
     // smart-sort-rule-compiler / smart-sort-pattern → component/workplace/smart-sort 两条已随
     // smart-sort 下沉 api/common/workplace 清偿（smart-sort 出 component 层扫描范围，compiler 也不再引它），键随之删。

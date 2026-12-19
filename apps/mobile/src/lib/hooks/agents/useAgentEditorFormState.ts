@@ -246,11 +246,11 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
 
     // 扁平化：行拼装（可选列表仅启用 + 同名查重 subtitle + label + 排序）经 providers 服务
     // 走核心 modelPickerRows 单点（R19，替代旧的逐服务商 selectableList 聚合拼行），「专属模型」
-    // 下拉直接映射行；原绑定的 providerId 查表另经 getSavedById（fillForm / commitModelSelect）。
+    // 下拉直接映射行；原绑定的 providerId 查表另经 getById（fillForm / commitModelSelect）。
     // 已知失败沿 Result 接力（错误通道迁移四期）：与旧解包抛错同口径（收口在 loadAgentImpl 的 !ok 分支）。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const loadAllSavedModels = useCallback(async (): Promise<Result<ModelPickerRow[], AppError>> => {
-        const picker = await Container.get('providerModelService').modelPickerRows({});
+    const loadAllModels = useCallback(async (): Promise<Result<ModelPickerRow[], AppError>> => {
+        const picker = await Container.get('ModelService').modelPickerRows({});
         if (!picker.ok) return Result.err(picker.error);
         // 核心行是 readonly 形状（modelPickerRows 出口），状态与返回值按可变数组拷贝收。
         const rows = [...picker.value.rows];
@@ -267,23 +267,23 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         applyForm({...formRef.current, ...AgentEditorFormState.formStateFromDefinition(def)});
         // 扁平化：一次性加载全服务商可选模型行（仅启用），下拉直接选模型，不再二级联动。
         await loadProviders();
-        const allRows = await loadAllSavedModels();
+        const allRows = await loadAllModels();
         const modelEnabledWire = Boolean(def.model);
         let baselineProviderId = '';
-        let baselineSavedModelId = '';
+        let baselineModelId = '';
         let unresolved: {rawId: string; label: string; help: string} | null = null;
         if (modelEnabledWire && def.model) {
             const bound = allRows.ok ? allRows.value.find(r => r.savedModelId === def.model) : undefined;
             if (bound) {
-                baselineSavedModelId = def.model;
+                baselineModelId = def.model;
                 // 行不带 providerId，提交 wire 需要：单点查实体补齐（正常路径必然命中，与旧行为同值）。
-                const saved = await Container.get('providerModelService').getSavedById(def.model);
+                const saved = await Container.get('ModelService').getById(def.model);
                 if (saved.ok && saved.value != null) baselineProviderId = saved.value.providerId;
             } else {
                 // 原绑定不在可选列表（已关闭 / 已不存在 / 列表加载失败）：基线与表单都
                 // 保留原 id，不当成「未绑定」清掉（对齐桌面 unresolved 机制）；展示层
                 // 不区分关闭与删除，占位项统一显示「模型不存在」。
-                baselineSavedModelId = def.model;
+                baselineModelId = def.model;
                 unresolved = {
                     rawId: def.model,
                     label: coreT({key: "ui.provider.model_missing"}),
@@ -292,7 +292,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             }
         }
         // 跟随聊天模型时下拉停在「默认(跟随)」，不预填具体模型。
-        applyForm({...formRef.current, modelEnabled: modelEnabledWire, providerId: baselineProviderId, savedModelId: baselineSavedModelId});
+        applyForm({...formRef.current, modelEnabled: modelEnabledWire, providerId: baselineProviderId, savedModelId: baselineModelId});
         setUnresolvedModel(unresolved);
         setModelTouchedByUser(false);
         const baseline = AgentEditorState.formSnapshotJson({
@@ -300,7 +300,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             maxSteps: String(def.runtime?.maxSteps ?? 20),
             modelEnabled: modelEnabledWire,
             providerId: baselineProviderId,
-            savedModelId: baselineSavedModelId,
+            savedModelId: baselineModelId,
             toolsMode: toolsWire.mode,
             toolsSelected: [...toolsWire.selected],
             ...promptForm,
@@ -317,7 +317,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         if (!allRows.ok) return Result.err(allRows.error);
         return Result.ok(undefined);
     };
-    const populateFormFromDefinition = useCallback(fillForm, [loadProviders, loadAllSavedModels]);
+    const populateFormFromDefinition = useCallback(fillForm, [loadProviders, loadAllModels]);
 
     // nm-style: keep-local — 回调承载 Agent 配置装载与损坏分支的状态机，内联回 useCallback 会让调用参数跨行
     const loadAgentImpl = async () => {
@@ -380,7 +380,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             } else {
                 // options 行来自核心 pickerRows（仅启用）；providerId 提交 wire 需要，查实体补齐，
                 // 查不到（列表过期等）与旧「列表里找不到」同口径落空串。
-                const saved = await Container.get('providerModelService').getSavedById(id);
+                const saved = await Container.get('ModelService').getById(id);
                 const providerId = saved.ok && saved.value != null ? saved.value.providerId : '';
                 nextForm = {...previous, modelEnabled: true, savedModelId: id, providerId};
                 // 改绑成功即清 unresolved（对齐桌面：选真实模型 = 主动改绑）。

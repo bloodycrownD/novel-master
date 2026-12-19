@@ -121,7 +121,7 @@ export interface SettingsNavState {
     /** MCP 服务器详情页定位的 server（哨兵 = 新建）；列表页写入定位，与 editingEngineId 同款非 readonly。 */
     editingMcpServerId?: string;
     /** 模型采样页定位的已存模型；详情页写入定位，同款非 readonly。 */
-    editingSavedModelId?: string;
+    editingModelId?: string;
     /** smartSortRuleEditor 页定位的规则（undefined = 新建）；列表页写入定位，同款非 readonly。 */
     editingSmartSortRuleId?: string;
     /** skillDetail 页定位的技能（域 + 项目 + 名称）。 */

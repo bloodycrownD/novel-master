@@ -5,15 +5,15 @@ import {  Result  } from "../../src/api/common/errors/result.js";
 // manager/repo）；被测集合同名迁址，用例与断言零改动。
 import {  PreviewThinkingContext  } from "../../src/internal/domain/manager/chat/prompt-preview.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
+import type { Model } from "../../src/api/model/provider/model.js";
 import type { LlmProvider } from "../../src/api/model/provider/provider.js";
-import type { ThinkingLevel } from "../../src/api/model/provider/saved-model-settings.js";
+import type { ThinkingLevel } from "../../src/api/model/provider/model-settings.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { LlmProtocol } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteModelRepository  } from "../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js";
 
 // di 测试改道（对象装配方案「测试」节）：PreviewThinkingContext 补成类登记内部行，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
@@ -22,14 +22,14 @@ const previewThinkingContext: PreviewThinkingContext = getInternalRow("previewTh
 /** di 测试改道：协议推断收进 llmProtocol 行（原 providers 注入端口随输入类型退役）——按用例 provider 的协议登记假行，并记录请求的模型 id（锁「协议按 pin 模型推断、不落会话覆盖」）。 */
 function registerLlmProtocol(protocol: LlmProvider["protocol"], seenIds: string[]): void {
     registerInternalRow("llmProtocol", {
-        fromSavedModelId: async (id: string) => {
+        fromModelId: async (id: string) => {
             seenIds.push(id);
             return protocol;
         },
     } as unknown as LlmProtocol);
 }
 
-function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
+function makeSaved(id: string, thinkingLevel: ThinkingLevel): Model {
     return {
         id,
         providerId: "provider-custom",
@@ -67,13 +67,13 @@ function makePreferences(thinkingContext: boolean): PersistentPreferences {
 }
 
 /** 依赖换装：偏好经行 persistentPreferences 取，savedModel 仓储经行 repositoryManager.get 按类拦（其余转投真行）。 */
-function registerResolveDeps(preferences: PersistentPreferences, findById: (id: string) => Promise<Result<SavedModel | null, AppError>>): void {
+function registerResolveDeps(preferences: PersistentPreferences, findById: (id: string) => Promise<Result<Model | null, AppError>>): void {
     registerInternalRow("persistentPreferences", preferences);
     const realRepositoryManager = getInternalRow("repositoryManager");
     registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
-            ctor === SqliteSavedModelRepository
-                ? ({ findById } as unknown as SqliteSavedModelRepository)
+            ctor === SqliteModelRepository
+                ? ({ findById } as unknown as SqliteModelRepository)
                 : realRepositoryManager.get(ctor, ...rest),
     } as typeof realRepositoryManager);
 }

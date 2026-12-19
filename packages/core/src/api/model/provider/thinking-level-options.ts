@@ -5,7 +5,7 @@
  */
 
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
-import type { ThinkingLevel } from "./saved-model-settings.js";
+import type { ThinkingLevel } from "./model-settings.js";
 
 /** 档位 value + 标签 descriptor（Desktop / Mobile 分段控件，宿主 translator 渲染）。 */
 export const THINKING_LEVEL_SELECT_OPTIONS: ReadonlyArray<{

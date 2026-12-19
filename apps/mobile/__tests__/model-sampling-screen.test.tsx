@@ -39,7 +39,7 @@ const mockEditSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockUpdateSettings = jest.fn<(savedModelId: string, patch: UpdateSettingsPatch) => Promise<unknown>>();
 const mockReset = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockDeleteSaved = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockRuntime = {providers: {get: mockProviderGet}, providerModels: {getSavedById: mockGetSavedById, editSaved: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, deleteSaved: mockDeleteSaved}};
+const mockRuntime = {providers: {get: mockProviderGet}, Models: {getById: mockGetSavedById, editName: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, delete: mockDeleteSaved}};
 
 // 页面已切 registry 取件（Container.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
@@ -115,7 +115,7 @@ describe('ModelSamplingScreen', () => {
         expect(mockUpdateSettings).not.toHaveBeenCalled();
     });
 
-    it('② 名称留空被拒：留空时「确定」不可点、不调 editSaved', async () => {
+    it('② 名称留空被拒：留空时「确定」不可点、不调 editName', async () => {
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-name');
         await act(async () => {
@@ -125,7 +125,7 @@ describe('ModelSamplingScreen', () => {
         expect(mockEditSaved).not.toHaveBeenCalled();
     });
 
-    it('②b 名称改成新值后 editSaved 收到 trim 后的名字，不 goBack', async () => {
+    it('②b 名称改成新值后 editName 收到 trim 后的名字，不 goBack', async () => {
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-name');
         await act(async () => {
@@ -268,7 +268,7 @@ describe('ModelSamplingScreen', () => {
         expect(findText(closed.root, 'model-sampling-model-header')).toContain('已关闭');
     });
 
-    it('⑥ 顶栏带「删除」：确认后调 deleteSaved(m1) 并退回上一页；取消不删不退', async () => {
+    it('⑥ 顶栏带「删除」：确认后调 delete(m1) 并退回上一页；取消不删不退', async () => {
         const renderer = await renderScreen();
         const deleteButton = currentHeaderAction();
         expect(deleteButton).toBeTruthy();

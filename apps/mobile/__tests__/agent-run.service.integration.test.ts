@@ -8,7 +8,7 @@ import {Container} from '@/lib/container';
 /**
  * mobile run 服务薄壳的转调与错误透传契约（integration 语义随 R14「存储收回
  * 核心」收窄）：core turnService 构造期自建 conn 仓储链（SqliteVfsEntryRepository
- * / SqliteSavedModelRepository 等，裁决②），mobile Jest 的 op-sqlite 全局桩造不出
+ * / SqliteModelRepository 等，裁决②），mobile Jest 的 op-sqlite 全局桩造不出
  * 真连接，端到端 gate 链路无法在本套件成立——空输入拦截的判定矩阵（含 tail 末条
  * 角色判定、放行路径不误 append 消息）由 core
  * test/service/agent/run-agent-turn.test.ts（AGENT_MESSAGE_EMPTY 段）承接。

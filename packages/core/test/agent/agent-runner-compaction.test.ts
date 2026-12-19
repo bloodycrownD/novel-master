@@ -71,8 +71,8 @@ mock.module("../../src/internal/domain/manager/compaction-conditions/run-compact
 // 真模块装进 ESM 缓存，mock 拦不住已加载模块——必须统统挪到 mock.module 之后动态加载。
 const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
 const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
-const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js");
-const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
+const { SqliteModelRepository } = await import("../../src/internal/domain/repository/provider/impl/sqlite-model.repository.js");
+const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
@@ -148,7 +148,7 @@ novelMasterTestFixture();
  * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
  * CoreContainer 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
  * 经 repos 行按类取——run 前奏对悬空/已关闭引用 fail-fast（PROVIDER_MODEL_UNAVAILABLE，无回落），
- * findById 查不到会在发请求前被拦，所以登记只拦 SavedModelPort 的 noop 启用假件、其余转投真 repos。 */
+ * findById 查不到会在发请求前被拦，所以登记只拦 ModelPort 的 noop 启用假件、其余转投真 repos。 */
 function runnerDeps(
     deps: {
         readonly session: InstanceType<typeof InMemoryAgentSession> | CountingAgentSession;
@@ -172,8 +172,8 @@ function runnerDeps(
     const realRepos = getInternalRow("repositoryManager");
     registerInternalRow("repositoryManager", {
         get: (ctor, ...rest) =>
-            ctor === SqliteSavedModelRepository
-                ? (noopSavedModelRepository() as unknown as InstanceType<typeof SqliteSavedModelRepository>)
+            ctor === SqliteModelRepository
+                ? (noopModelRepository() as unknown as InstanceType<typeof SqliteModelRepository>)
                 : realRepos.get(ctor, ...rest),
     } as typeof realRepos);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
@@ -318,7 +318,7 @@ class CountingAgentSession extends InMemoryAgentSession {
 
 /**
  * 装真实 VisibleFloorTrigger 的压缩条件服务：只配 visibleFloor ⇒
- * tokenCounters / providerModels 不会被触碰（triggersFromConditions 只在
+ * tokenCounters / Models 不会被触碰（triggersFromConditions 只在
  * tokenRatio != null 时才 new TokenRatioConditionTrigger）。
  */
 async function seedVisibleFloorPolicy(visibleFloor: number): Promise<void> {

@@ -19,7 +19,7 @@ export type PageTab = 'summary' | 'detail' | 'requests';
 export const MODEL_OPTION_ALL = '__all__';
 export const MODEL_OPTION_UNLOGGED = '__unlogged__';
 
-/** 服务商「其他模型」选项的组合键后缀（与 `ModelKey.providerModel` 拼成选项 id）。 */
+/** 服务商「其他模型」选项的组合键后缀（与 `ModelKey.Model` 拼成选项 id）。 */
 export const MODEL_OTHER_KEY = '__other__';
 
 /** 汇总卡空态文案：统计自本版本才开始积累，统一显示横杠（简洁，不占版面）。 */
@@ -29,7 +29,7 @@ export const SUMMARY_EMPTY_TEXT = '—';
 export const REQUESTS_PAGE_SIZE = 10;
 
 /** 服务商×模型筛选项（数据统计维度，配置侧生成）。 */
-export interface ProviderModelOption {
+export interface ModelOption {
     readonly providerId: string;
     readonly providerLabel: string;
     readonly model: string;
@@ -44,4 +44,4 @@ export interface ProviderModelOption {
  * - `{providerId: P, model: null}`：{P} · 其他模型——该服务商下
  *   `model_name IS NULL` 或不在已保存模型集合内的历史行。
  */
-export type ProviderModelFilterValue = {providerId: string; model: string} | {providerId: string; model: null} | {providerId: null; model: undefined} | undefined;
+export type ModelFilterValue = {providerId: string; model: string} | {providerId: string; model: null} | {providerId: null; model: undefined} | undefined;
