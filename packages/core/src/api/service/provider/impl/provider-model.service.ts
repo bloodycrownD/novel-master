@@ -1,5 +1,5 @@
 /**
- * Provider model 服务：逐方法转调拉取、已保存模型、设置与选择管理器。
+ * Provider model 服务：逐方法转调拉取管理器与已保存模型管理器。
  *
  * @module service/provider/impl/provider-model.service
  */
@@ -18,8 +18,6 @@ import type { ProviderModelService } from "../port/provider-model.port.js";
 export class DefaultProviderModelService implements ProviderModelService {
     private get providerModelFetchManager() { return CoreContainer.get("providerModelFetchManager"); }
     private get savedModelManager() { return CoreContainer.get("savedModelManager"); }
-    private get savedModelSettingsManager() { return CoreContainer.get("savedModelSettingsManager"); }
-    private get modelSelectionManager() { return CoreContainer.get("modelSelectionManager"); }
 
     fetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
         return this.providerModelFetchManager.fetchByProviderId(providerId);
@@ -50,11 +48,11 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
-        return this.savedModelSettingsManager.updateById(savedModelId, patch);
+        return this.savedModelManager.updateSettingsById(savedModelId, patch);
     }
 
     resetContextWindowToDefault(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        return this.savedModelSettingsManager.resetContextWindowById(savedModelId);
+        return this.savedModelManager.resetContextWindowById(savedModelId);
     }
 
     getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>> {
@@ -62,18 +60,18 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>> {
-        return this.savedModelSettingsManager.queryContextWindowById(savedModelId);
+        return this.savedModelManager.queryContextWindowById(savedModelId);
     }
 
     getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
-        return this.savedModelSettingsManager.queryTokenCounterModeById(savedModelId);
+        return this.savedModelManager.queryTokenCounterModeById(savedModelId);
     }
 
     modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
-        return this.modelSelectionManager.queryByParams(params);
+        return this.savedModelManager.modelPickerRows(params);
     }
 
     setDefaultModel(params: { savedModelId: string }): Promise<Result<void, AppError>> {
-        return this.modelSelectionManager.updateDefaultById(params.savedModelId);
+        return this.savedModelManager.updateDefaultById(params.savedModelId);
     }
 }

@@ -47,9 +47,7 @@ import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provid
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
-import { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
 import { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
-import { ModelSelectionManager } from "@/internal/domain/manager/provider/model-selection.manager.js";
 import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -230,9 +228,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "versionCleanup",
     "providerManager",
     "savedModelManager",
-    "savedModelSettingsManager",
     "providerModelFetchManager",
-    "modelSelectionManager",
     "llmProtocolManager",
 ];
 
@@ -567,9 +563,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // FileCacheGcTask（bootstrap 装配点现造）。
     providerManager: () => new ProviderManager(),
     savedModelManager: () => new SavedModelManager(),
-    savedModelSettingsManager: () => new SavedModelSettingsManager(),
     providerModelFetchManager: () => new ProviderModelFetchManager(),
-    modelSelectionManager: () => new ModelSelectionManager(),
     cloudSyncConfigManager: () => new CloudSyncConfigManager(),
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     manualCompactionManager: () => new ManualCompactionManager(),

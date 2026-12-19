@@ -9,7 +9,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 export class PromptOrchestration {
     private get sessions() { return CoreContainer.get("sessionRuntimeService"); }
     private get messages() { return CoreContainer.get("messageRuntimeService"); }
-    private get savedModelSettingsManager() { return CoreContainer.get("savedModelSettingsManager"); }
+    private get savedModelManager() { return CoreContainer.get("savedModelManager"); }
     private get persistentState() { return CoreContainer.get("persistentStateRepository"); }
     private get promptTokenUsage() { return CoreContainer.get("promptUsageManager"); }
 
@@ -22,8 +22,8 @@ export class PromptOrchestration {
             sessionPromptInput: { build: (scope, definition, options) => sessionPromptInput.build(scope, definition, options) },
             sessions: { getSessionAgentConfig: (id) => this.sessions.getSessionAgentConfig(id) },
             providerModels: {
-                getTokenCounterMode: (savedModelId) => this.savedModelSettingsManager.queryTokenCounterModeById(savedModelId),
-                getContextWindow: (savedModelId) => this.savedModelSettingsManager.queryContextWindowById(savedModelId),
+                getTokenCounterMode: (savedModelId) => this.savedModelManager.queryTokenCounterModeById(savedModelId),
+                getContextWindow: (savedModelId) => this.savedModelManager.queryContextWindowById(savedModelId),
             },
             messages: { listBySession: (sessionId) => this.messages.listBySession(sessionId) },
             workspaceModel: { getCurrentModelId: () => this.persistentState.getCurrentModelId() },

@@ -150,9 +150,7 @@ import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 
 import type { SavedModelManager } from "@/internal/domain/manager/provider/saved-model.manager.js";
-import type { SavedModelSettingsManager } from "@/internal/domain/manager/provider/saved-model-settings.manager.js";
 import type { ProviderModelFetchManager } from "@/internal/domain/manager/provider/provider-model-fetch.manager.js";
-import type { ModelSelectionManager } from "@/internal/domain/manager/provider/model-selection.manager.js";
 import type { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -406,14 +404,10 @@ export interface CoreContainerRows {
     /** Provider 密钥存储读写（secret 表）。 */
 
     /** 模型建议缓存管理器。 */
-    /** 已保存模型管理器（模型行增删改与开关）。 */
+    /** 已保存模型管理器（模型行增删改、开关、每个模型的设置、模型选择器）。 */
     readonly savedModelManager: SavedModelManager;
-    /** 已保存模型设置管理器。 */
-    readonly savedModelSettingsManager: SavedModelSettingsManager;
     /** 服务商模型列表拉取管理器。 */
     readonly providerModelFetchManager: ProviderModelFetchManager;
-    /** 模型选择管理器（选择器行与默认模型指针）。 */
-    readonly modelSelectionManager: ModelSelectionManager;
     /** 云同步配置读写（kkv / 平台存储探针在类内经取值属性取，无内存状态）。 */
     readonly cloudSyncConfigManager: CloudSyncConfigManager;
     /** 云同步流程管理器（syncBusy 互斥与取消登记随行换代重建，与原服务行内 flowInstance ??= 同代一致）。 */
