@@ -1647,6 +1647,54 @@
       "line": 144,
       "disposition": "KEEP",
       "reason": "同上：RN 原生桥 reject 通道的取消哨兵，抛 core TokenCountCancelledError 上抛（取消不得落兜底），由家族计数器实现放行、驱动入口的调用方接住"
+    },
+    "packages/core/src/api/driver/driver-kit/secret-cipher-node.ts#throw new Error(`ciphertext too short for ${ref}`);": {
+      "form": "T4",
+      "line": 72,
+      "disposition": "KEEP",
+      "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
+    },
+    "packages/core/src/api/driver/driver-kit/secret-cipher-node.ts#throw new Error(`${this.options.displayName} is only available on ${this.options.platform}（${ref}）`);": {
+      "form": "T4",
+      "line": 97,
+      "disposition": "KEEP",
+      "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
+    },
+    "packages/core/src/api/driver/driver-kit/secret-cipher-node.ts#throw new Error(`${this.options.label} 里存的主密钥不是 ${KEY_BYTES} 字节，已存的密钥都解不开（${ref}）`);": {
+      "form": "T4",
+      "line": 104,
+      "disposition": "KEEP",
+      "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
+    },
+    "packages/core/src/internal/bootstrap/schema-migrations/secret-v1.ts#throw new Error(`[secret-v1] 旧表 ${legacyRows.length} 行一条都没搬成，中止并保留旧表`);": {
+      "form": "T4",
+      "line": 48,
+      "disposition": "KEEP",
+      "reason": "迁移 fail-fast 契约：旧表有行却一条都搬不成时中止并回滚，抛错即回滚信号；返回 Result 只是把解包写到事务回调顶层。"
+    },
+    "packages/sksp-android/src/secret-cipher.ts#throw new Error(`ciphertext has no iv part for ${ref}`);": {
+      "form": "T4",
+      "line": 23,
+      "disposition": "KEEP",
+      "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
+    },
+    "packages/sksp-windows/src/dpapi.ts#throw new Error(\"DPAPI is only available on Windows\");": {
+      "form": "T4",
+      "line": 29,
+      "disposition": "KEEP",
+      "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
+    },
+    "packages/sksp-windows/src/dpapi.ts#throw new Error(\"DPAPI encrypt failed\", { cause });": {
+      "form": "T4",
+      "line": 40,
+      "disposition": "KEEP",
+      "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
+    },
+    "packages/sksp-windows/src/dpapi.ts#throw new Error(\"DPAPI decrypt failed\", { cause });": {
+      "form": "T4",
+      "line": 51,
+      "disposition": "KEEP",
+      "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
     }
   }
 }

@@ -68,7 +68,8 @@ export class ProviderModelFetchManager extends BaseManager {
                     if (RequestAbort.isAborted(cause)) {
                         return new Cancelled("user-stop");
                     }
-                    throw cause;
+                    const detail = cause instanceof Error ? cause.message : String(cause);
+                    return new Failed(cause instanceof AppError ? cause : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause }));
                 }
                 const after = managed?.checkpoint() ?? null;
                 if (after == null) {
