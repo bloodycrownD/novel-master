@@ -65,11 +65,11 @@ export class ProviderModelFetchManager extends BaseManager {
                     const result = await adapter.listModels({ baseUrl: provider.baseUrl, apiKey: apiKeyResult.value, extraHeaders: provider.headers, scope: effective });
                     models = result.models;
                 } catch (cause) {
-                    if (RequestAbort.isAborted(cause)) {
-                        return new Cancelled("user-stop");
+                    if (!RequestAbort.isAborted(cause)) {
+                        const detail = cause instanceof Error ? cause.message : String(cause);
+                        return new Failed(cause instanceof AppError ? cause : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause }));
                     }
-                    const detail = cause instanceof Error ? cause.message : String(cause);
-                    return new Failed(cause instanceof AppError ? cause : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause }));
+                    return new Cancelled("user-stop");
                 }
                 const after = managed?.checkpoint() ?? null;
                 if (after == null) {
