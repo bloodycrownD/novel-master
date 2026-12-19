@@ -21,7 +21,7 @@ export class ProvidersService implements ProvidersServicePort {
         create: input => this.coreProviders.create(input),
         edit: (id, patch) => this.coreProviders.edit(id, patch),
         delete: id => this.coreProviders.delete(id),
-        queryApiKey: id => this.coreProviders.queryApiKey(id),
+        queryApiKeyByProviderId: id => this.coreProviders.queryApiKeyByProviderId(id),
     };
 
     readonly providerModels: ProvidersServicePort['providerModels'] = {

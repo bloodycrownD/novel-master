@@ -24,5 +24,5 @@ export interface ProviderService {
     /** 已知失败走返回值（四期门⑦）。 */
     delete(id: string): Promise<Result<void, AppError>>;
     /** 读这个服务商已保存的密钥明文（给「查看密钥」用）；没保存返回 null。 */
-    queryApiKey(id: string): Promise<Result<string | null, AppError>>;
+    queryApiKeyByProviderId(id: string): Promise<Result<string | null, AppError>>;
 }

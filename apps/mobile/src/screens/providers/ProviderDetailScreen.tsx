@@ -316,7 +316,7 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
     }, [load]);
 
     const revealApiKey = useCallback(
-        () => Container.get('providers').providers.queryApiKey(providerId),
+        () => Container.get('providers').providers.queryApiKeyByProviderId(providerId),
         [providerId],
     );
 

@@ -210,7 +210,7 @@ export const HandlerRegistry = {
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.PROVIDERS_LIST, Providers.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_GET, Providers.get);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_QUERY_API_KEY, Providers.queryApiKey);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_QUERY_API_KEY, Providers.queryApiKeyByProviderId);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_CREATE, Providers.create);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_EDIT, Providers.edit);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDERS_DELETE, Providers.delete);

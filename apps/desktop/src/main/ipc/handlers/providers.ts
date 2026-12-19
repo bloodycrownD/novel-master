@@ -76,13 +76,13 @@ export const Providers = {
         }
     },
 
-    async queryApiKey(req: ProviderIdRequest): Promise<IpcResult<string | null>> {
+    async queryApiKeyByProviderId(req: ProviderIdRequest): Promise<IpcResult<string | null>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const found = await rt.providers.queryApiKey(req.providerId);
+            const found = await rt.providers.queryApiKeyByProviderId(req.providerId);
             return found.ok ? { ok: true, data: found.value } : IpcResults.err(FormatIpcError.format(found.error));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };

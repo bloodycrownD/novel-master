@@ -122,7 +122,7 @@ export class ProviderManager extends BaseManager {
     }
 
     /** 读这个服务商已保存的密钥明文；没保存返回 null。 */
-    async queryApiKey(id: string): Promise<Result<string | null, AppError>> {
+    async queryApiKeyByProviderId(id: string): Promise<Result<string | null, AppError>> {
         const provider = await this.queryById(id);
         if (!provider.ok) {
             return Result.err(provider.error);

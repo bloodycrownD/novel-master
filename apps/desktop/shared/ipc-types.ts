@@ -170,7 +170,7 @@ export const IPC_CHANNELS = {
 
     PROVIDERS_LIST: "nm:providers/list",
     PROVIDERS_GET: "nm:providers/get",
-    PROVIDERS_QUERY_API_KEY: "nm:providers/queryApiKey",
+    PROVIDERS_QUERY_API_KEY: "nm:providers/queryApiKeyByProviderId",
     PROVIDERS_CREATE: "nm:providers/create",
     PROVIDERS_EDIT: "nm:providers/edit",
     PROVIDERS_DELETE: "nm:providers/delete",

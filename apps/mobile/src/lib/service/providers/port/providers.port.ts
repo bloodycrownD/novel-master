@@ -20,7 +20,7 @@ export interface ProviderServiceHandle {
     edit(id: string, patch: EditProviderPatch): Promise<Result<LlmProvider, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
     /** 读这个服务商已保存的密钥明文；没保存返回 null。 */
-    queryApiKey(id: string): Promise<Result<string | null, AppError>>;
+    queryApiKeyByProviderId(id: string): Promise<Result<string | null, AppError>>;
 }
 
 /** 已保存模型服务的手机端窄口：拉取 / 建议 / 保存 / 改名 / 删除 / 启停 / 设置与预算、选择器行拼装与设默认（模型管理、拉取页、采样页、模型选择弹层、智能体编辑调用点镜像）。 */
