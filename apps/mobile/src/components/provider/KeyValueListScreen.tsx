@@ -110,7 +110,7 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
     const load = useCallback(async () => {
         setLoadError(undefined);
         try {
-            const got = await Container.get('providerService').get(providerId);
+            const got = await Container.get('providerService').queryById(providerId);
             // nm-throw: keep — UI 加载回调：失败转 throw 交本地 catch 设错误态（React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             setProvider(got.value);
@@ -128,12 +128,12 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
     /** 整表替换写回；成功更新本地记录，失败弹错误（保存通道：providers.edit）。 */
     const writeMap = useCallback(
         async (next: Record<string, unknown>): Promise<boolean> => {
-            const edited = await Container.get('providerService').edit({ ...toPatch(next), id: providerId });
+            const edited = await Container.get('providerService').update({ ...toPatch(next), id: providerId });
             if (!edited.ok) {
                 showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), edited.error), {kind: 'error'});
                 return false;
             }
-            const saved = await Container.get('providerService').get(providerId);
+            const saved = await Container.get('providerService').queryById(providerId);
             if (!saved.ok) {
                 showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), saved.error), {kind: 'error'});
                 return false;
@@ -198,13 +198,13 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
         message: ids => coreT({key: 'ui.provider.entries_delete_confirm', params: {count: ids.length}}),
         deleteOne: useCallback(
             async (name: string) => {
-                const got = await Container.get('providerService').get(providerId);
+                const got = await Container.get('providerService').queryById(providerId);
                 if (!got.ok) return Result.err(got.error);
                 const next = {...readEntries(got.value)};
                 delete next[name];
-                const edited = await Container.get('providerService').edit({ ...toPatch(next), id: providerId });
+                const edited = await Container.get('providerService').update({ ...toPatch(next), id: providerId });
                 if (!edited.ok) return Result.err(edited.error);
-                const saved = await Container.get('providerService').get(providerId);
+                const saved = await Container.get('providerService').queryById(providerId);
                 if (!saved.ok) return Result.err(saved.error);
                 setProvider(saved.value);
                 return Result.ok(undefined);

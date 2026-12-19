@@ -59,7 +59,7 @@ function toSavedDetailDto(model: Model, providerDisplayName: string): ModelDetai
 }
 
 async function resolveProviderDisplayName(rt: DesktopNovelMasterRuntime, providerId: string): Promise<Result<string, AppError>> {
-    const provider = await rt.providers.get(providerId);
+    const provider = await rt.providers.queryById(providerId);
     if (!provider.ok) return Result.err(provider.error);
     return Result.ok(provider.value.displayName);
 }

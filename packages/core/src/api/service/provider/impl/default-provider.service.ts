@@ -14,23 +14,23 @@ import type { ProviderService } from "../port/provider.port.js";
 export class DefaultProviderService implements ProviderService {
     private get providerManager() { return CoreContainer.get("providerManager"); }
 
-    list(): Promise<Result<ProviderListItem[], AppError>> {
+    queryAll(): Promise<Result<ProviderListItem[], AppError>> {
         return this.providerManager.queryAll();
     }
 
-    get(id: string): Promise<Result<LlmProvider, AppError>> {
+    queryById(id: string): Promise<Result<LlmProvider, AppError>> {
         return this.providerManager.queryById(id);
     }
 
-    create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
+    insert(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
         return this.providerManager.insert(input);
     }
 
-    edit(patch: EditProviderPatch): Promise<Result<number, AppError>> {
+    update(patch: EditProviderPatch): Promise<Result<number, AppError>> {
         return this.providerManager.update(patch);
     }
 
-    delete(id: string): Promise<Result<void, AppError>> {
+    deleteById(id: string): Promise<Result<void, AppError>> {
         return this.providerManager.deleteById(id);
     }
 

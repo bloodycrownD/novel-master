@@ -238,7 +238,7 @@ export function TokenUsageStatsScreen() {
     // 归并选项由 UI 侧补上（语义见 ModelFilterValue，覆盖存量行）。
     const reloadModels = useCallback(async () => {
         try {
-            const providerListResult = await Container.get('providerService').list();
+            const providerListResult = await Container.get('providerService').queryAll();
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 回退空选项（React 回调，调用方改不动）
             if (!providerListResult.ok) throw providerListResult.error;
             const providerList = providerListResult.value;

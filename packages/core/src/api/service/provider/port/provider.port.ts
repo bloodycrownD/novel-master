@@ -13,16 +13,20 @@ import type { Result } from "@/api/common/errors/result.js";
 export type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 
 export interface ProviderService {
-    /** 已知失败走返回值（六期门⑦）：storage 失败收 `Result.err`；未知异常仍抛。 */
-    list(): Promise<Result<ProviderListItem[], AppError>>;
-    /** 已知失败走返回值（五期门⑦）：NOT_FOUND 收 `Result.err`；未知异常仍抛。 */
-    get(id: string): Promise<Result<LlmProvider, AppError>>;
-    /** 已知失败走返回值（四期门⑦）：域校验 / 跨资源写失败收 `Result.err`；未知异常仍抛。 */
-    create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>>;
-    /** 已知失败走返回值（四期门⑦）。 */
-    edit(patch: EditProviderPatch): Promise<Result<number, AppError>>;
-    /** 已知失败走返回值（四期门⑦）。 */
-    delete(id: string): Promise<Result<void, AppError>>;
-    /** 读这个服务商已保存的密钥明文（给「查看密钥」用）；没保存返回 null。 */
+    /** 列出全部服务商；没有的时候返回空数组。 */
+    queryAll(): Promise<Result<ProviderListItem[], AppError>>;
+
+    /** 按编号取一个服务商；没有这一行时报找不到。 */
+    queryById(id: string): Promise<Result<LlmProvider, AppError>>;
+
+    /** 新增一个服务商。 */
+    insert(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>>;
+
+    /** 改一个服务商；id 指明改哪一个，其余字段只有传了值才写。返回改到的行数。 */
+    update(patch: EditProviderPatch): Promise<Result<number, AppError>>;
+
+    /** 删一个服务商，它下面的模型一并删掉。 */
+    deleteById(id: string): Promise<Result<void, AppError>>;
+
     queryApiKeyByProviderId(id: string): Promise<Result<string | null, AppError>>;
 }

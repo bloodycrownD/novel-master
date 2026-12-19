@@ -63,7 +63,7 @@ export const AgentRunService = {
                 const providerId = saved.ok ? saved.value?.providerId ?? "unknown" : "unknown";
                 const vendorModelId = saved.ok ? saved.value?.vendorModelId ?? ctx.savedModelId : ctx.savedModelId;
                 try {
-                    const provider = await runtime.providers.get(providerId);
+                    const provider = await runtime.providers.queryById(providerId);
                     // 已知失败与未知异常同一出口（warn 后返回，不杀 run）。
                     if (!provider.ok) {
                         log.warn("agent-run provider lookup failed", { providerId, savedModelId: ctx.savedModelId, error: provider.error });

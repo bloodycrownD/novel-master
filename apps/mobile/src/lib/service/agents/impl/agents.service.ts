@@ -45,7 +45,7 @@ export class AgentsServiceImpl implements AgentsService {
         delete: (agentId, projectId) => this.agentsRepository.delete(agentId, projectId),
     };
     readonly state: AgentStateHandle = {getCurrentModelId: () => this.stateStore.getCurrentModelId()};
-    readonly providers: AgentProvidersHandle = {list: () => this.coreProviders.list()};
+    readonly providers: AgentProvidersHandle = {list: () => this.coreProviders.queryAll()};
     readonly assessStoredConfig: AgentRegistryService['assessStoredConfig'] = definition => this.agentsRepository.assessStoredConfig(definition);
     readonly storedConfigLabels: AgentRegistryService['storedConfigLabels'] = () => this.agentsRepository.storedConfigLabels();
     readonly defaultDefinition: AgentRegistryService['defaultDefinition'] = preservedName => this.agentsRepository.defaultDefinition(preservedName);

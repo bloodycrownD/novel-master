@@ -15,24 +15,24 @@ export class ProviderService implements CoreProviderPort {
         return CoreServices.get('providerService');
     }
 
-    list(): Promise<Result<ProviderListItem[], AppError>> {
-        return this.providerCoreService.list();
+    queryAll(): Promise<Result<ProviderListItem[], AppError>> {
+        return this.providerCoreService.queryAll();
     }
 
-    get(id: string): Promise<Result<LlmProvider, AppError>> {
-        return this.providerCoreService.get(id);
+    queryById(id: string): Promise<Result<LlmProvider, AppError>> {
+        return this.providerCoreService.queryById(id);
     }
 
-    create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
-        return this.providerCoreService.create(input);
+    insert(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
+        return this.providerCoreService.insert(input);
     }
 
-    edit(patch: EditProviderPatch): Promise<Result<number, AppError>> {
-        return this.providerCoreService.edit(patch);
+    update(patch: EditProviderPatch): Promise<Result<number, AppError>> {
+        return this.providerCoreService.update(patch);
     }
 
-    delete(id: string): Promise<Result<void, AppError>> {
-        return this.providerCoreService.delete(id);
+    deleteById(id: string): Promise<Result<void, AppError>> {
+        return this.providerCoreService.deleteById(id);
     }
 
     /** 读这个服务商已保存的密钥明文；没保存返回 null。 */

@@ -23,10 +23,10 @@ export const ModelDisplayLabel = {
      * modelLabelText 与 chat-agent-meta / useChatTabScope 同款调用面），类型只收本方法
      * 读的两个方法，不再派生自 ProvidersServiceDeps（其成员已对齐登记表条目名 coreProviders）。
      */
-    async resolve(deps: {providers: Pick<ProviderService, 'get'>; models: Pick<ModelService, 'queryById'>}, savedModelId: string): Promise<ModelDisplayLabelResult> {
+    async resolve(deps: {providers: Pick<ProviderService, 'queryById'>; models: Pick<ModelService, 'queryById'>}, savedModelId: string): Promise<ModelDisplayLabelResult> {
         const saved = await deps.models.queryById(savedModelId);
         if (saved.ok && saved.value?.enabled) {
-            const provider = await deps.providers.get(saved.value.providerId);
+            const provider = await deps.providers.queryById(saved.value.providerId);
             if (provider.ok) {
                 return {label: ModelDisplayName.format(provider.value.displayName, saved.value.modelName), exists: true};
             }

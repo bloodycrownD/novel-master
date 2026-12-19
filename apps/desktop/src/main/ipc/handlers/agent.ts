@@ -89,7 +89,7 @@ async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: st
     if (saved.value == null) {
         return Result.ok({ label: coreT({key: "ui.provider.model_missing"}), enabled: false, exists: false });
     }
-    const provider = await rt.providers.get(saved.value.providerId);
+    const provider = await rt.providers.queryById(saved.value.providerId);
     if (!provider.ok) return Result.err(provider.error);
     return Result.ok({ label: ModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled, exists: true });
 }

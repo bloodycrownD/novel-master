@@ -87,7 +87,7 @@ export function ProviderDetailScreen() {
                 // 缺路由参数：空态兜底（fetcher 返回 null 由 hook 落到 fallbackValue）
                 return null;
             }
-            const got = await Container.get('providerService').get(providerId);
+            const got = await Container.get('providerService').queryById(providerId);
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!got.ok) throw got.error;
             const provider = got.value;
@@ -296,10 +296,10 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const got = await Container.get('providerService').get(providerId);
+            const got = await Container.get('providerService').queryById(providerId);
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 设错误态（两步加载共用一个失败出口；React 回调，调用方改不动）
             if (!got.ok) throw got.error;
-            const listed = await Container.get('providerService').list();
+            const listed = await Container.get('providerService').queryAll();
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!listed.ok) throw listed.error;
             setProvider(got.value);
@@ -330,11 +330,11 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
                 ...(patch.apiKey !== undefined ? {apiKey: patch.apiKey.trim()} : {}),
                 ...(patch.protocol !== undefined ? {protocol: patch.protocol} : {}),
             };
-            const edited = await Container.get('providerService').edit(input);
+            const edited = await Container.get('providerService').update(input);
             if (!edited.ok) {
                 return Result.err(edited.error);
             }
-            const saved = await Container.get('providerService').get(providerId);
+            const saved = await Container.get('providerService').queryById(providerId);
             if (!saved.ok) {
                 return Result.err(saved.error);
             }

@@ -69,7 +69,7 @@ export function ModelSamplingScreen() {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})), {kind: 'error'});
                 return;
             }
-            const gotProvider = await Container.get('providerService').get(got.value.providerId);
+            const gotProvider = await Container.get('providerService').queryById(got.value.providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!gotProvider.ok) throw gotProvider.error;
             setProtocol(gotProvider.value.protocol);
