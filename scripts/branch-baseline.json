@@ -1,7 +1,7 @@
 {
   "note": "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）；ternary = if 体与其后都只有一条 return（应用三元）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-19T16:04:53.198Z",
+  "generatedAt": "2026-12-19T17:47:38.456Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#typeof document === \"undefined\"": {
@@ -1284,13 +1284,9 @@
       "form": "guard",
       "line": 44
     },
-    "apps/mobile/src/lib/errors/format-error.ts#AppErrorOps.is(error)": {
-      "form": "guard",
-      "line": 51
-    },
     "apps/mobile/src/lib/errors/format-error.ts#error instanceof Error": {
       "form": "ternary",
-      "line": 68
+      "line": 77
     },
     "apps/mobile/src/lib/errors/toast-message.ts#detail === undefined || detail === null || detail === ''": {
       "form": "guard",
@@ -2507,10 +2503,6 @@
     "apps/mobile/src/web/shared/theme-mode.ts#!rgb": {
       "form": "guard",
       "line": 42
-    },
-    "apps/mobile/src/web/shared/ui/TrustedHtml.tsx#encoding == null": {
-      "form": "ternary",
-      "line": 76
     },
     "apps/mobile/src/web/shared/view-slot.ts#render == null": {
       "form": "guard",
@@ -3734,47 +3726,39 @@
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#config.transport.type !== \"http\"": {
       "form": "guard",
-      "line": 148
-    },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#ternary#const failure: McpFailure = error != null && RequestAbort.isAbortLikeError(error) ? {kind: \"network\", action: \"retry\", detail: signal.aborted ? \"连接在完成前被中止\" : `连接 ${budgetMs}ms 预算内未完成握手与 tools/list，已中止在途请求`} : failureFrom(config, reason);": {
-      "form": "long-ternary",
-      "line": 172
+      "line": 136
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#isStale(config.id, generation)": {
       "form": "guard",
-      "line": 173
+      "line": 165
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!handshake.ok": {
       "form": "guard",
-      "line": 191
+      "line": 183
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!listed.ok": {
       "form": "guard",
-      "line": 199
+      "line": 191
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!config.enabled || !McpServerConfigOps.isTransportSupported(config)": {
       "form": "guard",
-      "line": 344
+      "line": 324
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#signal.aborted": {
       "form": "ternary",
-      "line": 369
+      "line": 340
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#state === \"pending\" || state === \"failed\"": {
       "form": "guard",
-      "line": 397
+      "line": 368
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!connectionLost && !sessionExpired": {
       "form": "guard",
-      "line": 450
+      "line": 420
     },
     "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!reconnected.ok": {
       "form": "guard",
-      "line": 456
-    },
-    "packages/core/src/internal/domain/manager/mcp/mcp-config.manager.ts#parsed == null || typeof parsed !== \"object\"": {
-      "form": "ternary",
-      "line": 43
+      "line": 426
     },
     "packages/core/src/internal/domain/manager/mcp/save-mcp-server.manager.ts#!McpServerConfigOps.isValidId(id)": {
       "form": "guard",
@@ -3786,7 +3770,7 @@
     },
     "packages/core/src/internal/domain/manager/mcp/to-nm-tool.manager.ts#payload.isError === true": {
       "form": "guard",
-      "line": 88
+      "line": 78
     },
     "packages/core/src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.ts#pairs.length === 0": {
       "form": "guard",
@@ -3848,65 +3832,49 @@
       "form": "ternary",
       "line": 84
     },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#reason != null": {
-      "form": "ternary",
-      "line": 97
-    },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#name.includes(\"/\")": {
       "form": "guard",
-      "line": 276
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#ternary#const hint = exists === false ? { key: \"error.skill.not_found_in_domain_hint.read_neither_domain\", params: { other_domain: otherDomain } } : { key: \"error.skill.not_found_in_domain_hint.read_other_domain\", params: { other_domain: otherDomain } };": {
-      "form": "long-ternary",
-      "line": 323
+      "line": 198
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#domain == null": {
       "form": "guard",
-      "line": 331
+      "line": 243
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#newName == null && description == null && displayName == null": {
       "form": "guard",
-      "line": 487
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#ternary#const projectList = location.projectId != null && location.projectId.length > 0 ? await this.listSkills({ projectId: location.projectId }) : new Completed([]);": {
-      "form": "long-ternary",
-      "line": 516
+      "line": 324
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#renaming && location.domain === \"global\" && BUILTIN_SKILL_NAMES.has(location.name)": {
       "form": "guard",
-      "line": 530
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#scope == null": {
-      "form": "guard",
-      "line": 756
-    },
-    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#listed.kind === \"failed\"": {
-      "form": "guard",
-      "line": 760
+      "line": 360
     },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#preview.skillMd == null": {
       "form": "guard",
-      "line": 791
+      "line": 502
+    },
+    "packages/core/src/internal/domain/manager/skills/skills.manager.ts#listed.kind === \"failed\"": {
+      "form": "guard",
+      "line": 650
     },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#ruleId == null": {
       "form": "guard",
-      "line": 79
+      "line": 67
     },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#ruleIds.length === 0": {
       "form": "guard",
-      "line": 210
+      "line": 182
     },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#existing.enabled === enabled": {
       "form": "guard",
-      "line": 194
+      "line": 170
     },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#from < 0": {
       "form": "guard",
-      "line": 255
+      "line": 212
     },
     "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts#!imported.ok": {
       "form": "ternary",
-      "line": 454
+      "line": 379
     },
     "packages/core/src/internal/domain/manager/template/template-pull.manager.ts#session == null": {
       "form": "guard",
@@ -4010,191 +3978,151 @@
     },
     "packages/core/src/internal/domain/manager/tool/core/build-tool-result-block.manager.ts#!Guards.isRecord(output)": {
       "form": "guard",
-      "line": 51
-    },
-    "packages/core/src/internal/domain/manager/tool/core/build-tool-result-block.manager.ts#output.truncated === true": {
-      "form": "ternary",
-      "line": 193
-    },
-    "packages/core/src/internal/domain/manager/tool/core/build-tool-result-block.manager.ts#ternary#return output.replacements === 1 ? `${output.domain}:${output.name}/${output.path}` : `${output.replacements} replacements · ${output.domain}:${output.name}/${output.path}`;": {
-      "form": "long-ternary",
-      "line": 119
+      "line": 34
     },
     "packages/core/src/internal/domain/manager/tool/core/build-tool-result-block.manager.ts#ternary#const outputSubagentSessionId = Guards.isRecord(subagentOutput) && typeof subagentOutput.subagentSessionId === \"string\" ? subagentOutput.subagentSessionId : undefined;": {
       "form": "long-ternary",
-      "line": 212
-    },
-    "packages/core/src/internal/domain/manager/tool/curl/curl-tool.manager.ts#declaredLength != null && declaredLength > CURL_MAX_RESPONSE_BYTES": {
-      "form": "guard",
-      "line": 351
+      "line": 168
     },
     "packages/core/src/internal/domain/manager/tool/core/format-tool-output.manager.ts#first == null || typeof first !== \"object\"": {
       "form": "guard",
-      "line": 143
+      "line": 116
     },
     "packages/core/src/internal/domain/manager/tool/core/format-tool-output.manager.ts#typeof out === \"string\"": {
       "form": "guard",
-      "line": 170
+      "line": 134
     },
     "packages/core/src/internal/domain/manager/tool/core/format-tool-output.manager.ts#typeof entry.path === \"string\"": {
       "form": "guard",
-      "line": 186
+      "line": 150
     },
     "packages/core/src/internal/domain/manager/tool/core/format-tool-output.manager.ts#ternary#const hint = omitted != null && omitted > 0 ? `\\n\\nOutput truncated (${omitted} more omitted; total ${rec.total}).` : `\\n\\nOutput truncated (total ${rec.total}).`;": {
       "form": "long-ternary",
-      "line": 222
+      "line": 181
     },
     "packages/core/src/internal/domain/manager/tool/core/format-tool-output.manager.ts#rec.alreadyReferenced === true": {
       "form": "guard",
-      "line": 280
+      "line": 231
     },
     "packages/core/src/internal/domain/manager/tool/core/format-tool-output.manager.ts#AppErrorOps.is(error, \"TOOL_CANCELLED\")": {
       "form": "guard",
-      "line": 326
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#path.length === 0": {
-      "form": "ternary",
-      "line": 40
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#name === \"fs\"": {
-      "form": "guard",
-      "line": 45
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#action !== \"write\" && action !== \"edit\"": {
-      "form": "guard",
-      "line": 57
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#typeof skillName !== \"string\" || skillName.length === 0 || (effectiveDomain !== \"global\" && effectiveDomain !== \"project\")": {
-      "form": "guard",
-      "line": 63
-    },
-    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#!resolved.ok": {
-      "form": "guard",
-      "line": 68
-    },
-    "packages/core/src/internal/domain/manager/tool/search/engines/dispatch.manager.ts#resolved.engine === \"duckduckgo\"": {
-      "form": "guard",
-      "line": 52
-    },
-    "packages/core/src/internal/domain/manager/tool/search/engines/duckduckgo.manager.ts#!response.ok": {
-      "form": "guard",
-      "line": 138
-    },
-    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#value === \"{{count}}\"": {
-      "form": "ternary",
-      "line": 55
-    },
-    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#!response.ok": {
-      "form": "guard",
-      "line": 263
-    },
-    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#items == null": {
-      "form": "guard",
-      "line": 301
-    },
-    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#Encoding.utf8ByteLength(fullText) <= TOOL_OUTPUT_MAX_BYTES": {
-      "form": "guard",
-      "line": 307
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#engineId === DUCKDUCKGO_ENGINE_ID": {
-      "form": "guard",
-      "line": 325
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#raw == null": {
-      "form": "guard",
-      "line": 215
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#preset == null": {
-      "form": "guard",
-      "line": 330
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!view.order.includes(inputEngine)": {
-      "form": "guard",
-      "line": 459
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#baseUrl == null || baseUrl.trim().length === 0": {
-      "form": "guard",
-      "line": 516
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#trimmed.length === 0": {
-      "form": "guard",
-      "line": 549
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!CUSTOM_ENGINE_ID_PATTERN.test(def.id)": {
-      "form": "guard",
-      "line": 631
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#name.length === 0": {
-      "form": "guard",
-      "line": 704
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#existing == null": {
-      "form": "guard",
-      "line": 688
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#baseUrl != null && !baseUrl.ok": {
-      "form": "guard",
-      "line": 709
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!PRESET_ENGINE_IDS.includes(engineId)": {
-      "form": "guard",
-      "line": 806
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#chain.length === 0": {
-      "form": "guard",
-      "line": 188
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#query.length === 0": {
-      "form": "guard",
-      "line": 204
-    },
-    "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#success == null": {
-      "form": "guard",
-      "line": 260
-    },
-    "packages/core/src/internal/domain/manager/tool/skill/skill-tool.manager.ts#ternary#const availableSkills = usable.length === 0 ? \"（暂无可用技能）\" : usable.map((s) => { const display = s.displayName ?? s.name; const desc = s.description != null && s.description.trim().length > 0 ? `：${s.description.trim()}` : \"\"; const idSuffix = display !== s.name ? `（${s.name}）` : \"\"; return `- ${display}${idSuffix}${desc}`; }).join(\"\\n\");": {
-      "form": "long-ternary",
-      "line": 71
-    },
-    "packages/core/src/internal/domain/manager/tool/skill/skill-tool.manager.ts#name === undefined": {
-      "form": "guard",
-      "line": 113
-    },
-    "packages/core/src/internal/domain/manager/tool/skill/skill-tool.manager.ts#resolved.name == null": {
-      "form": "guard",
-      "line": 119
-    },
-    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#ternary#const callableList = callable.length === 0 ? \"（暂无）\" : callable.map((a) => (a.description != null && a.description.trim().length > 0 ? `${a.name}：${a.description.trim()}` : a.name)).join(\"\\n\");": {
-      "form": "long-ternary",
-      "line": 117
-    },
-    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#subagent.depth >= SUBAGENT_MAX_DEPTH": {
-      "form": "guard",
-      "line": 158
-    },
-    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#childMessagesRead.kind === \"failed\"": {
-      "form": "guard",
-      "line": 285
-    },
-    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#result.stopReason === \"cancelled\"": {
-      "form": "guard",
-      "line": 316
+      "line": 273
     },
     "packages/core/src/internal/domain/manager/tool/core/tool-runner.manager.ts#signal?.aborted": {
       "form": "guard",
-      "line": 121
+      "line": 93
     },
     "packages/core/src/internal/domain/manager/tool/core/tool-runner.manager.ts#ternary#const out: Result<unknown, AppError> = signal == null ? await work : await AbortScopeFactory.signalView(signal).race(work, () => AbortError.create());": {
       "form": "long-ternary",
-      "line": 132
+      "line": 98
     },
     "packages/core/src/internal/domain/manager/tool/core/tool-runner.manager.ts#!out.ok": {
       "form": "guard",
-      "line": 138
+      "line": 100
     },
     "packages/core/src/internal/domain/manager/tool/core/tool-runner.manager.ts#calls.length === 0": {
       "form": "guard",
-      "line": 174
+      "line": 126
+    },
+    "packages/core/src/internal/domain/manager/tool/curl/curl-tool.manager.ts#declaredLength != null && declaredLength > CURL_MAX_RESPONSE_BYTES": {
+      "form": "guard",
+      "line": 263
+    },
+    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#name === \"fs\"": {
+      "form": "guard",
+      "line": 37
+    },
+    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#action !== \"write\" && action !== \"edit\"": {
+      "form": "guard",
+      "line": 43
+    },
+    "packages/core/src/internal/domain/manager/tool/fs-command/fs-command.manager.ts#typeof skillName !== \"string\" || skillName.length === 0 || (effectiveDomain !== \"global\" && effectiveDomain !== \"project\")": {
+      "form": "guard",
+      "line": 49
+    },
+    "packages/core/src/internal/domain/manager/tool/search/engines/duckduckgo.manager.ts#!response.ok": {
+      "form": "guard",
+      "line": 93
+    },
+    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#!response.ok": {
+      "form": "guard",
+      "line": 204
+    },
+    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#items == null": {
+      "form": "guard",
+      "line": 239
+    },
+    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#Encoding.utf8ByteLength(fullText) <= TOOL_OUTPUT_MAX_BYTES": {
+      "form": "guard",
+      "line": 243
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#engineId === DUCKDUCKGO_ENGINE_ID": {
+      "form": "guard",
+      "line": 227
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#preset == null": {
+      "form": "guard",
+      "line": 94
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#raw == null": {
+      "form": "guard",
+      "line": 122
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#baseUrl == null || baseUrl.trim().length === 0": {
+      "form": "guard",
+      "line": 282
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!view.order.includes(inputEngine)": {
+      "form": "guard",
+      "line": 401
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#trimmed.length === 0": {
+      "form": "guard",
+      "line": 458
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!CUSTOM_ENGINE_ID_PATTERN.test(def.id)": {
+      "form": "guard",
+      "line": 534
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#name.length === 0": {
+      "form": "guard",
+      "line": 609
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#existing == null": {
+      "form": "guard",
+      "line": 591
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#baseUrl != null && !baseUrl.ok": {
+      "form": "guard",
+      "line": 613
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-config.manager.ts#!PRESET_ENGINE_IDS.includes(engineId)": {
+      "form": "guard",
+      "line": 703
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#chain.length === 0": {
+      "form": "guard",
+      "line": 126
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#query.length === 0": {
+      "form": "guard",
+      "line": 139
+    },
+    "packages/core/src/internal/domain/manager/tool/search/search-tool.manager.ts#success == null": {
+      "form": "guard",
+      "line": 179
+    },
+    "packages/core/src/internal/domain/manager/tool/skill/skill-tool.manager.ts#resolved.name == null": {
+      "form": "guard",
+      "line": 89
+    },
+    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#subagent.depth >= SUBAGENT_MAX_DEPTH": {
+      "form": "guard",
+      "line": 107
+    },
+    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#childMessagesRead.kind === \"failed\"": {
+      "form": "guard",
+      "line": 198
     },
     "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#normalized === \"/\"": {
       "form": "guard",
