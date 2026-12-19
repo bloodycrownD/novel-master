@@ -33,7 +33,7 @@ export class CloudSyncService {
         return this.cloudSyncRepository.getConfig();
     }
 
-    /** 保存配置：端上本地化非空预检（用户可见文案不变）后转调核心 saveConfig（UUID 设备号 / 前缀归一 / SKSP 落库；SK 留空且已存 = 沿用已存密钥）。 */
+    /** 保存配置：端上本地化非空预检（用户可见文案不变）后转调核心 saveConfig（UUID 设备号 / 前缀归一 / 密钥管理器落库；SK 留空且已存 = 沿用已存密钥）。 */
     async saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>> {
         if (!input.endpoint.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.endpoint_required'})}));
         if (!input.bucket.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.bucket_required'})}));

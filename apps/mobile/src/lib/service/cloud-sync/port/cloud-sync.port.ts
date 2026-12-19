@@ -15,7 +15,7 @@ import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
 import type {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
 
-/** 平台存储组装口：由非密字段组装 S3 存储客户端；SK 明文由装配期闭包（secretStore）解析，缺收 `CLOUD_SYNC_NOT_CONFIGURED`。 */
+/** 平台存储组装口：由非密字段组装 S3 存储客户端；SK 明文由核心密钥管理器（secretManager）按 CLOUD_SYNC_SECRET_REF 读取，缺收 `CLOUD_SYNC_NOT_CONFIGURED`。 */
 export type CloudSyncStorageCreate = (base: {endpoint: string; bucket: string; region: string; accessKeyId: string; forcePathStyle?: boolean}) => Promise<Result<ObjectStoragePort, AppError>>;
 
 /** 云同步装配缝（bootstrap 经 createCloudSyncStorageIo 组装后存 runtime 条目 `cloudSyncSeams`）：核心服务实例 + pull/push 用的存储组装口。 */
@@ -28,7 +28,7 @@ export interface CloudSyncService {
     readonly progressUi: typeof CloudSyncProgressUi;
     /** 配置全量读写面（核心 config manager：KKV 非密钥字段 + 密钥在位标记 + 本机同步记账）。 */
     getConfig(): Promise<Result<CloudSyncConfig, AppError>>;
-    /** 保存配置：端上本地化非空预检后转调核心（四项校验 + UUIDv4 设备号生成 + 路径前缀归一 + SKSP 写；SK 留空且已存 = 沿用已存密钥）。 */
+    /** 保存配置：端上本地化非空预检后转调核心（四项校验 + UUIDv4 设备号生成 + 路径前缀归一 + 密钥管理器写；SK 留空且已存 = 沿用已存密钥）。 */
     saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>>;
     /** 测试 S3 连接（核心探针端口，HeadBucket 或 ListObjectsV2 兜底，测已落库配置；行组件 commit 模式下表单 = 已落库值）。 */
     testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>>;

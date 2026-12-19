@@ -96,7 +96,7 @@ export function SearchEnginesScreen() {
         setWriting(true);
         try {
             for (const row of selectedRows) {
-                // core 同步 prune orderV2 / enabledEngines / baseUrl / SKSP ref。
+                // core 同步 prune orderV2 / enabledEngines / baseUrl / 密钥 ref。
                 await Container.get('search').deleteCustomEngine(row.id);
             }
             showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}), {kind: 'success'});

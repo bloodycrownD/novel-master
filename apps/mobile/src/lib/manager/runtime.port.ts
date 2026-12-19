@@ -3,7 +3,7 @@
  *
  * 契约只留装配真正需要的字段（service-rules §4.2，裁决②）：存储与登记表
  * （kkv/sessionKkv/abortRegistry/agentAbortRegistry/streamRegistry/searchConfig
- * store/secretStore/tokenCounters/compaction 面与 mcp 切片）不再交应用持有，
+ * store/tokenCounters/compaction 面与 mcp 切片）不再交应用持有，
  * 装配期作为条目装入核心包登记表（CoreServices.install）；`mcpConfig` 交
  * MCP 接缝（McpRuntimeSeams：configService/connectionManager/oauth）。
  *

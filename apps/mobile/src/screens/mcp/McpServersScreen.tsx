@@ -246,7 +246,7 @@ export function McpServersScreen() {
         <>
         <SettingsPage testID="mcp-servers" bottomInset={batchInset} refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
             {bodyNode}
-            {/* 删除确认：配置与 SKSP 密钥（bearer / headers / oauth）一并清除，不可撤销；逐个删除，中途失败即停（已删的不回滚），结束后退出多选并重读。 */}
+            {/* 删除确认：配置与保存的密钥（bearer / headers / oauth）一并清除，不可撤销；逐个删除，中途失败即停（已删的不回滚），结束后退出多选并重读。 */}
             <McpDeleteConfirmDialog
                 ids={pendingDeleteIds}
                 deleting={deleting}

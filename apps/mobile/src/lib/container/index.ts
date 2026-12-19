@@ -203,7 +203,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // —— agents 域行（C7 真化，spec §3.2 行表）——
     // agentTurn 行改道核心包行表（di 方案）：构造在核心行表内按 AgentTurnDeps 逐键组装
     // （行间取 compactionConditions / mcp / skills 懒提供者等）；手机不装 agentTurnExtras
-    // 条目，secretStore / streamRegistry 两个可选成员不注入（与原 lazySlice 懒载体口径一致），
+    // 条目，streamRegistry 可选成员不注入（与原 lazySlice 懒载体口径一致），
     // 本行只转手取
     agentTurn: get => CoreServices.get('agentTurnService'),
     // 智能体 run 管理器（同层依赖整改②）：run 本体与 onRunFailed 日志增强逻辑（sessionStreamUnitManager 行消费，agentRun 服务行改薄壳转调）

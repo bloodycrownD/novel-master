@@ -9,8 +9,9 @@
  *   创建完成后进详情页再设置。
  */
 import React, {useState} from 'react';
+import {Alert, Pressable, Text, View} from 'react-native';
 import type {LlmProtocolKind} from '@novel-master/core/model/llm';
-import type {Result} from '@novel-master/core/common';
+import type {AppError, Result} from '@novel-master/core/common';
 import type {LlmProvider} from '@novel-master/core/model/provider';
 import {coreT} from '@/lib/utils/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -19,9 +20,14 @@ import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import type {Preference} from '@/lib/logic/preference/preference-value';
-import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
+import {AppDialog} from '@/ui/dialog/AppDialog';
+import {DialogField} from '@/ui/dialog/TextInputDialog';
+import {Button as AppButton} from '@/ui/button/Button';
+import {LineIcon} from '@/ui/icons/line-icons';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import {providerConfigFormStyles as styles} from '@/styles/components/provider/provider-config-form.styles';
 
 /** 本表单逐行提交 / 草稿回写的字段（请求头 / 自定义参数走键值列表页，不在 patch 里）。 */
 export type ProviderConfigPatch = {displayName?: string; protocol?: LlmProtocolKind; baseUrl?: string; apiKey?: string};
@@ -40,6 +46,8 @@ type CommitProps = {
     apiKeyInput: string;
     /** 某一行确定后只提交自己的字段，由页面落盘。 */
     commit: (patch: ProviderConfigPatch) => Promise<Result<void, Error>>;
+    /** 读这个服务商已保存的密钥明文（「显示」确认后调用；没保存为 null）。 */
+    revealApiKey: () => Promise<Result<string | null, AppError>>;
     isBuiltin: boolean;
     onOpenHeaders: () => void;
     onOpenBodyParams: () => void;
@@ -66,10 +74,15 @@ function singleFieldPatch<K extends keyof ProviderConfigPatch>(field: K, next: P
 
 export function ProviderConfigForm(props: ProviderConfigFormProps) {
     const {showToast} = useToast();
+    const {tokens} = useTheme();
     const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false);
+    const [apiKeyDraft, setApiKeyDraft] = useState('');
+    const [apiKeyTouched, setApiKeyTouched] = useState(false);
+    const [apiKeyRevealed, setApiKeyRevealed] = useState(false);
     const requireFilled = (value: string) => (value.trim() ? undefined : coreT({key: 'ui.provider.name_baseurl_required'}));
     // API Key 弹窗的空值提示两种模式不同：草稿是必填（「请填写 API Key」），已存密钥是不能空改（「请至少修改一项」）。
     const apiKeyEmptyMessage = coreT({key: props.mode === 'draft' ? 'ui.provider.api_key_required' : 'ui.provider.change_required'});
+    const apiKeyProblem = apiKeyDraft.trim() ? undefined : apiKeyEmptyMessage;
 
     // 两种模式的差异全部收进这段分支（值来源、提交出口、认证状态与高级组数据），之后的行 JSX 完全共用。
     let textPreference: (field: 'displayName' | 'baseUrl') => Preference<string>;
@@ -118,6 +131,43 @@ export function ProviderConfigForm(props: ProviderConfigFormProps) {
         apiKeyShown = coreT({key: 'ui.provider.not_set'});
     }
 
+    const openApiKeyDialog = () => {
+        setApiKeyDraft(props.mode === 'draft' ? props.value.apiKey : '');
+        setApiKeyTouched(false);
+        setApiKeyRevealed(false);
+        setApiKeyDialogOpen(true);
+    };
+    const submitApiKeyDialog = () => {
+        if (apiKeyProblem != null) {
+            return;
+        }
+        setApiKeyDialogOpen(false);
+        submitApiKey(apiKeyDraft);
+    };
+    const revealSavedApiKey = async () => {
+        if (props.mode !== 'commit') {
+            return;
+        }
+        const revealed = await props.revealApiKey();
+        if (!revealed.ok) {
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.load_failed'}), revealed.error), {kind: 'error'});
+            return;
+        }
+        if (revealed.value == null) {
+            showToast(coreT({key: 'ui.provider.no_saved_api_key'}), {kind: 'info'});
+            return;
+        }
+        setApiKeyDraft(revealed.value);
+        setApiKeyTouched(true);
+        setApiKeyRevealed(true);
+    };
+    const confirmRevealSavedApiKey = () => {
+        Alert.alert(coreT({key: 'ui.provider.show_api_key_confirm_title'}), coreT({key: 'ui.provider.show_api_key_confirm_msg'}), [
+            {text: coreT({key: 'ui.common.cancel'}), style: 'cancel'},
+            {text: coreT({key: 'ui.common.confirm'}), onPress: () => { void revealSavedApiKey(); }},
+        ]);
+    };
+
     return (
         <>
             <PreferenceGroup testID="provider-form-connect">
@@ -128,7 +178,7 @@ export function ProviderConfigForm(props: ProviderConfigFormProps) {
             </PreferenceGroup>
             <PreferenceGroup testID="provider-form-auth">
                 <PreferenceGroupHeader title={coreT({key: 'ui.provider.auth_section'})} status={apiKeyStatus === 'set' ? coreT({key: 'ui.provider.connected'}) : coreT({key: 'ui.provider.not_connected'})} statusTone={apiKeyStatus === 'set' ? 'success' : 'tertiary'} />
-                <PreferenceRow testID="provider-form-api-key" accessibilityLabel={coreT({key: 'ui.provider.api_key_label'})} title={coreT({key: 'ui.provider.api_key_label'})} value={apiKeyShown} valueEmpty={!apiKeyInput && apiKeyStatus !== 'set'} trailingIcon="chevron" onPress={() => setApiKeyDialogOpen(true)} />
+                <PreferenceRow testID="provider-form-api-key" accessibilityLabel={coreT({key: 'ui.provider.api_key_label'})} title={coreT({key: 'ui.provider.api_key_label'})} value={apiKeyShown} valueEmpty={!apiKeyInput && apiKeyStatus !== 'set'} trailingIcon="chevron" onPress={openApiKeyDialog} />
             </PreferenceGroup>
             {props.mode === 'commit' ? (
                 <PreferenceGroup testID="provider-form-advanced">
@@ -137,23 +187,45 @@ export function ProviderConfigForm(props: ProviderConfigFormProps) {
                     <PreferenceRow testID="provider-form-body-params" accessibilityLabel={coreT({key: 'ui.provider.custom_params_label'})} title={coreT({key: 'ui.provider.custom_params_label'})} value={coreT({key: 'ui.provider.entries_count', params: {count: String(bodyParamsCount)}})} valueEmpty={bodyParamsCount === 0} trailingIcon="chevron" onPress={props.onOpenBodyParams} />
                 </PreferenceGroup>
             ) : null}
-            <TextInputDialog
-                visible={apiKeyDialogOpen}
-                title={coreT({key: 'ui.provider.api_key_label'})}
-                label={coreT({key: 'ui.provider.api_key_label'})}
-                autoCapitalize="none"
-                autoCorrect={false}
-                monospace
-                secureToggle
-                initialValue={props.mode === 'draft' ? apiKeyInput : ''}
-                validate={value => (value.trim() ? undefined : apiKeyEmptyMessage)}
-                testID="provider-form-api-key-dialog"
-                onCancel={() => setApiKeyDialogOpen(false)}
-                onSubmit={next => {
-                    setApiKeyDialogOpen(false);
-                    submitApiKey(next);
-                }}
-            />
+            <AppDialog visible={apiKeyDialogOpen} title={coreT({key: 'ui.provider.api_key_label'})} onDismiss={() => setApiKeyDialogOpen(false)} testID="provider-form-api-key-dialog">
+                <View style={styles.apiKeyDialogRow}>
+                    <View style={styles.apiKeyField}>
+                        <DialogField
+                            testID="provider-form-api-key-dialog"
+                            value={apiKeyDraft}
+                            onChangeText={next => {
+                                setApiKeyDraft(next);
+                                setApiKeyTouched(true);
+                            }}
+                            error={apiKeyTouched ? apiKeyProblem : undefined}
+                            label={coreT({key: 'ui.provider.api_key_label'})}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            secureTextEntry={!apiKeyRevealed}
+                            monospace
+                            onSubmitEditing={submitApiKeyDialog}
+                        />
+                    </View>
+                    <View style={styles.apiKeyActions}>
+                        <Pressable testID="provider-form-api-key-dialog-reveal" role="button" accessibilityLabel={coreT({key: apiKeyRevealed ? 'ui.common.hide' : 'ui.common.show'})} onPress={() => setApiKeyRevealed(prev => !prev)} hitSlop={6} style={styles.tailButton}>
+                            <LineIcon name={apiKeyRevealed ? 'eye-off' : 'eye'} size={18} color={tokens.primary} />
+                        </Pressable>
+                        {props.mode === 'commit' ? (
+                            <Pressable testID="provider-form-api-key-dialog-show" role="button" accessibilityLabel={coreT({key: 'ui.common.show'})} onPress={confirmRevealSavedApiKey} hitSlop={8} style={styles.tailButton}>
+                                <Text style={styles.showText}>{coreT({key: 'ui.common.show'})}</Text>
+                            </Pressable>
+                        ) : null}
+                    </View>
+                </View>
+                <View style={styles.actions}>
+                    <AppButton mode="text" tone="neutral" testID="provider-form-api-key-dialog-cancel" onPress={() => setApiKeyDialogOpen(false)}>
+                        {coreT({key: 'ui.common.cancel'})}
+                    </AppButton>
+                    <AppButton mode="contained" tone="primary" testID="provider-form-api-key-dialog-submit" disabled={apiKeyProblem != null} onPress={submitApiKeyDialog}>
+                        {coreT({key: 'ui.common.confirm'})}
+                    </AppButton>
+                </View>
+            </AppDialog>
         </>
     );
 }

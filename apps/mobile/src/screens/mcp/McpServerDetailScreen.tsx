@@ -6,7 +6,7 @@
  *   编辑时可改——换 ID 由镜像层 rename 编排（core McpServerRename.withAfterStep）
  *   并迁移密钥）/ 描述（选填）/ 传输类型（HTTP | SSE，SSE 归一保留但连接管理器
  *   报 unsupported）/ 地址 / 超时时间（秒；提交时 ×1000 归一，下限 1000ms）；
- * - 认证：方式（选择行：无 / API Key / OAuth）。bearer 的密钥只经 SKSP
+ * - 认证：方式（选择行：无 / API Key / OAuth）。bearer 的密钥经密钥管理器
  *   写入（ref `mcp/{id}/bearer`），不回显明文；OAuth 显示授权状态与「重新授权」
  *   （`Container.get('mcp').oauth.start` → 系统浏览器，回调由 deep link service 接住）；
  * - 工具：测试连接（显式连接：作废缓存与在途尝试后连接并等结果）+ server 状态行
@@ -164,7 +164,7 @@ export function McpServerDetailScreen() {
     const [apiKeyDraft, setApiKeyDraft] = useState('');
     /** 已存 bearer 密钥（只读状态位，不回显明文）。 */
     const [hasBearerKey, setHasBearerKey] = useState(false);
-    /** OAuth 授权状态（SKSP oauth 键的 tokens 判定）。 */
+    /** OAuth 授权状态（oauth 键的 tokens 判定）。 */
     const [oauthAuthorized, setOauthAuthorized] = useState(false);
     /** 该 server 的工具缓存（connectionManager 只读缓存，无过期时间）。 */
     const [tools, setTools] = useState<readonly McpToolSnapshot[]>([]);
@@ -359,7 +359,7 @@ export function McpServerDetailScreen() {
         return Result.ok(undefined);
     };
 
-    /** 编辑态 bearer 密钥提交：非空即写 SKSP（ref 按当前 id）并重连应用；留空 = 不改。 */
+    /** 编辑态 bearer 密钥提交：非空即写密钥管理器（ref 按当前 id）并重连应用；留空 = 不改。 */
     const commitApiKey = async (next: string): Promise<Result<void, Error>> => {
         const keyDraft = next.trim();
         if (serverId == null || keyDraft.length === 0) {

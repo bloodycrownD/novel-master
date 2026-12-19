@@ -3,4 +3,4 @@
  * 不转出任何实现值（裁决 7）。消费方引类型走这里，取服务走 Container.get('providers')
  * （@/lib/container）。
  */
-export type {ModelSuggestion, PersistentStateHandle, ProviderModelServiceHandle, ProviderServiceHandle, ProvidersService, SavedModelRepoHandle, SessionAgentConfigHandle} from './port/providers.port';
+export type {PersistentStateHandle, ProviderModelServiceHandle, ProviderServiceHandle, ProvidersService, SavedModelRepoHandle, SessionAgentConfigHandle} from './port/providers.port';

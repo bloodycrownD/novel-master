@@ -21,13 +21,12 @@ export class ProvidersService implements ProvidersServicePort {
         create: input => this.coreProviders.create(input),
         edit: (id, patch) => this.coreProviders.edit(id, patch),
         delete: id => this.coreProviders.delete(id),
+        queryApiKey: id => this.coreProviders.queryApiKey(id),
     };
 
     readonly providerModels: ProvidersServicePort['providerModels'] = {
         // nm-style: keep-public — 窄口薄委托（spec §3.2：service 是页面唯一出口，UI 不可达窄口外核心面），成员名逐字保留是设计不是包装。
         fetch: (providerId, scope) => this.coreProviderModels.fetch(providerId, scope),
-        // nm-style: keep-public — 窄口薄委托（spec §3.2：service 是页面唯一出口，UI 不可达窄口外核心面），成员名逐字保留是设计不是包装。
-        suggestList: providerId => this.coreProviderModels.suggestList(providerId),
         // nm-style: keep-public — 窄口薄委托（spec §3.2：service 是页面唯一出口，UI 不可达窄口外核心面），成员名逐字保留是设计不是包装。
         savedList: providerId => this.coreProviderModels.savedList(providerId),
         selectableList: providerId => this.coreProviderModels.selectableList(providerId),

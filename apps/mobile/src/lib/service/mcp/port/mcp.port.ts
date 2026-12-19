@@ -28,13 +28,13 @@ export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'oauth'> & {readonly connec
 
 export interface McpService {
     readonly mcp: McpRuntimeHandle;
-    /** 配置操作窄口：归一 / ID 校验 / SKSP ref 构造（经 mcpConfigRepository 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
+    /** 配置操作窄口：归一 / ID 校验 / 密钥 ref 构造（经 mcpConfigRepository 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
     readonly config: {
         /** ID 规则（`mcp__<ID>__<tool>` 的服务器段）。 */
         isValidId(id: string): boolean;
         /** 表单值 → 归一配置（transport / auth / timeoutMs 钳制）。 */
         normalizeServerConfig(input: McpServerConfigInput): McpServerConfig;
-        /** SKSP ref 构造（bearer / headers / oauth）。 */
+        /** 密钥 ref 构造（bearer / headers / oauth）。 */
         buildSecretRef(kind: McpSecretRefKind, serverId: string): string;
     };
     readonly oauth: {
@@ -42,13 +42,13 @@ export interface McpService {
         start(serverId: string): Promise<Result<void, AppError>>;
         /** 挂全局 deep link 监听（runtime 就绪后调用一次；返回解绑函数）。冷启动 getInitialURL 兜进程被回收后的回跳；运行中回调走 addEventListener。 */
         listen(): () => void;
-        /** OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 里存在 `tokens` 键即视为已授权（core McpOAuthProvider 的持久化契约字段，跨实例读回行为 T-M22 锁定）。 */
+        /** OAuth 授权状态：`mcp/{id}/oauth` 单键 JSON 里存在 `tokens` 键即视为已授权（core McpOAuthProvider 的持久化契约字段，跨实例读回行为 T-M22 锁定）。 */
         authorized(serverId: string): Promise<boolean>;
     };
-    /** bearer 密钥是否已设置（SKSP `mcp/{id}/bearer` 存在性，详情页加载态读取）。 */
+    /** bearer 密钥是否已设置（`mcp/{id}/bearer` 存在性，详情页加载态读取）。 */
     hasBearerKey(serverId: string): Promise<boolean>;
-    /** 写 bearer 明文（SKSP；infra 失败 throw 冒边界，设置页 try/catch 收口）。 */
+    /** 写 bearer 明文（密钥管理器；infra 失败 throw 冒边界，设置页 try/catch 收口）。 */
     setBearerKey(serverId: string, key: string): Promise<void>;
-    /** 删 bearer 明文（SKSP，详情页「清除密钥」写通道）。 */
+    /** 删 bearer 明文（密钥管理器，详情页「清除密钥」写通道）。 */
     clearBearerKey(serverId: string): Promise<void>;
 }

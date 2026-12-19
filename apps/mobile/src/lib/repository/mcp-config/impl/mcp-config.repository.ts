@@ -28,7 +28,7 @@ export class McpConfigRepository implements McpConfigRepository {
         return this.core.configService.isValidId(id);
     }
 
-    /** SKSP ref 构造（密文格式不变）。 */
+    /** 密钥管理器 ref 构造（密文格式不变）。 */
     buildSecretRef(kind: McpSecretRefKind, serverId: string): string {
         return this.core.configService.buildSecretRef(kind, serverId);
     }
@@ -53,7 +53,7 @@ export class McpConfigRepository implements McpConfigRepository {
         return this.core.configService.rename(...args);
     }
 
-    /** 删除 server（连带清 SKSP refs 与工具禁用清单）；写成功刷镜像 + 作废连接。 */
+    /** 删除 server（连带清保存的 bearer / headers / oauth 密钥与工具禁用清单）；写成功刷镜像 + 作废连接。 */
     remove(serverId: string): Promise<Result<void, AppError>> {
         return this.core.configService.remove(serverId);
     }
@@ -78,22 +78,22 @@ export class McpConfigRepository implements McpConfigRepository {
         return this.core.configService.renameServer(...args);
     }
 
-    /** 写 bearer 明文（SKSP；无 Result 通道，infra 失败 throw 冒边界）。 */
+    /** 写 bearer 明文（密钥管理器；无 Result 通道，infra 失败 throw 冒边界）。 */
     setBearerKey(serverId: string, key: string): Promise<void> {
         return this.core.configService.setBearerKey(serverId, key);
     }
 
-    /** 删 bearer 明文（SKSP）。 */
+    /** 删 bearer 明文（密钥管理器）。 */
     clearBearerKey(serverId: string): Promise<void> {
         return this.core.configService.clearBearerKey(serverId);
     }
 
-    /** 单 server 是否已存 bearer 明文（SKSP bearer ref 有值即真）。 */
+    /** 单 server 是否已存 bearer 明文（bearer ref 有值即真）。 */
     hasBearerKey(serverId: string): Promise<boolean> {
         return this.core.configService.hasBearerKey(serverId);
     }
 
-    /** 全部 oauth 鉴权 server 的授权态（SKSP 单键 JSON 的 `tokens` 键判定）。 */
+    /** 全部 oauth 鉴权 server 的授权态（oauth 单键 JSON 的 `tokens` 键判定）。 */
     oauthStates(): Promise<Result<readonly McpOAuthState[], AppError>> {
         return this.core.configService.oauthStates();
     }

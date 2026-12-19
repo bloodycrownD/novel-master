@@ -30,7 +30,7 @@ export interface McpRuntimeSlice {
     readonly setEnabled: (serverId: string, enabled: boolean) => Promise<void>;
     /** 显式连接某台服务器（开关打开 / 保存 / 测试连接 / 授权成功）：作废缓存与在途尝试后连接并等结果。进页面触发的连接不经本切片，界面直接调连接管理器的 connectUnconnected。 */
     readonly connect: (serverId: string) => Promise<McpServerStatus>;
-    /** 删除 server（core 口径连带清 SKSP bearer/headers/oauth refs 与工具禁用清单）+ 镜像与连接缓存同步失效。 */
+    /** 删除 server（core 口径连带清 bearer/headers/oauth 密钥 ref 与工具禁用清单）+ 镜像与连接缓存同步失效。 */
     readonly remove: (serverId: string) => Promise<void>;
     /** 读某 server 的禁用工具名清单（镜像同步读）。 */
     readonly disabledTools: (serverId: string) => readonly string[];

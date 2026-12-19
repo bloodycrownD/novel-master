@@ -1,5 +1,5 @@
 /**
- * Single SQLite connection for mobile (VFS + SKSP share one DB).
+ * Single SQLite connection for mobile (VFS + secrets share one DB).
  */
 import {AppState} from 'react-native';
 import {NovelMasterBootstrap} from '@novel-master/core';
@@ -7,7 +7,7 @@ import {TdbcOpen} from '@novel-master/core/common';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import {AppError, Result} from '@novel-master/core/common';
 import {OpSqliteNativeRegister} from '@novel-master/tdbc-driver-op-sqlite/native';
-import {SkspAndroidRegister} from '@novel-master/sksp-android';
+import {MobileSecretCipher} from '@/lib/utils/mobile-secret-cipher';
 import {MOBILE_TDBC_URL} from './constants';
 import {MobileDatabaseFilePath} from './db-file-path';
 import {AppLog} from '../../utils/app-log';
@@ -60,7 +60,6 @@ export const MobileDb = {
     /** 首次 open 的业务体：注册驱动 → TdbcOpen → bootstrap → 缓存路径；initPromise 槽位保证并发只跑一次。 */
     openConnection: async (): Promise<TdbcConnection> => {
         MobileDb.registerMobileOpSqliteDriver();
-        SkspAndroidRegister.register();
         let c: TdbcConnection;
         try {
             c = await TdbcOpen.open(MOBILE_TDBC_URL, {driver: 'op-sqlite'});
@@ -70,7 +69,11 @@ export const MobileDb = {
             throw openErr;
         }
         try {
-            await NovelMasterBootstrap.init(c);
+            const secretCipher = MobileSecretCipher.get();
+            if (!secretCipher.ok) {
+                throw secretCipher.error;
+            }
+            await NovelMasterBootstrap.init(c, undefined, {secretCipher: secretCipher.value});
         } catch (bootErr: unknown) {
             MobileDb.logCauseChain('bootstrap', bootErr);
             // 此时 connectionSlot.conn 还没赋值，MobileDb.closeMobileConnection() 里的 connectionSlot.conn?.close()
@@ -87,7 +90,7 @@ export const MobileDb = {
         return c;
     },
 
-    /** Opens (once) the app DB with core bootstrap and SKSP Android driver. */
+    /** Opens (once) the app DB with core bootstrap and the mobile secret cipher. */
     getMobileConnection: async (): Promise<TdbcConnection> => {
         if (connectionSlot.conn) {
             return connectionSlot.conn;

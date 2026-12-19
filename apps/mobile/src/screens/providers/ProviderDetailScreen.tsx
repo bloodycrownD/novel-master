@@ -315,6 +315,11 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         load().catch(() => undefined);
     }, [load]);
 
+    const revealApiKey = useCallback(
+        () => Container.get('providers').providers.queryApiKey(providerId),
+        [providerId],
+    );
+
     const commit = useCallback(
         async (patch: ProviderConfigPatch): Promise<Result<void, Error>> => {
             // 行内校验已经拦过空值，这里只做 trim；undefined 的字段不进 patch（保留原值）。
@@ -351,6 +356,7 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
             apiKeyStatus={apiKeyStatus}
             apiKeyInput={apiKeyInput}
             commit={commit}
+            revealApiKey={revealApiKey}
             isBuiltin={provider.isBuiltin}
             onOpenHeaders={() => navigation.navigate('ProviderHeaders', {providerId})}
             onOpenBodyParams={() => navigation.navigate('ProviderBodyParams', {providerId})}

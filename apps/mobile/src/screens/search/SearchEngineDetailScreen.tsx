@@ -293,7 +293,7 @@ export function SearchEngineDetailScreen() {
         return Result.ok(undefined);
     };
 
-    /** 编辑态 API Key 提交：留空不改（apply 相等早退），非空即写 SKSP 并静默回读刷新状态标签。 */
+    /** 编辑态 API Key 提交：留空不改（apply 相等早退），非空即写密钥管理器并静默回读刷新状态标签。 */
     const commitApiKey = async (next: string): Promise<Result<void, Error>> => {
         const keyDraft = next.trim();
         if (engineId == null || entry == null || keyDraft.length === 0) {

@@ -12,7 +12,7 @@ import type {CloudSyncPullRequest, CloudSyncPushRequest} from '@novel-master/cor
 export interface CloudSyncRepositoryPort {
     /** 配置全量读写面（核心 config manager）。 */
     getConfig(): Promise<Result<CloudSyncConfig, AppError>>;
-    /** 保存配置：UUID 设备号 / 前缀归一 / SKSP 落库；SK 留空且已存 = 沿用已存密钥。 */
+    /** 保存配置：UUID 设备号 / 前缀归一 / 密钥管理器落库；SK 留空且已存 = 沿用已存密钥。 */
     saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>>;
     /** 连接测试（核心探针端口：HeadBucket 或 ListObjectsV2 兜底）。 */
     testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>>;

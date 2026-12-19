@@ -1,6 +1,6 @@
 /**
  * MCP 服务器删除确认弹窗（列表多选删除与详情页顶栏删除共用）：正文列出待删的服务器 ID，
- * 确认后配置与 SKSP 密钥（bearer / headers / oauth）一并清除，不可撤销。
+ * 确认后配置与保存的密钥（bearer / headers / oauth）一并清除，不可撤销。
  */
 import React from 'react';
 import {Text, View} from 'react-native';

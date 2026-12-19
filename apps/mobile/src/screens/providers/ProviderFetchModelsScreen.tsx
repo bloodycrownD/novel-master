@@ -109,13 +109,14 @@ export function ProviderFetchModelsScreen() {
         setError(undefined);
         try {
             const fetched = await Container.get('providers').providerModels.fetch(providerId);
-            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 设错误态（三步取数共用一个失败出口；React 回调，调用方改不动）
-            if (!fetched.ok) throw fetched.error;
-            const suggestions = await Container.get('providers').providerModels.suggestList(providerId);
-            // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
-            if (!suggestions.ok) throw suggestions.error;
-            setRows(suggestions.value.filter(s => !s.stale));
-            const saved = await Container.get('providers').providerModels.savedList(providerId);
+            if (fetched.kind === 'failed') {
+                throw fetched.error;
+            }
+            if (fetched.kind !== 'completed') {
+                setRows(EMPTY_ROWS);
+                return;
+            }
+            setRows(fetched.value.map(model => ({vendorModelId: model.vendorModelId, displayName: model.displayName?.trim() || model.vendorModelId})));            const saved = await Container.get('providers').providerModels.savedList(providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!saved.ok) throw saved.error;
             setAddedIds(new Set(saved.value.map(model => model.vendorModelId)));

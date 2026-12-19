@@ -7,32 +7,26 @@
 import type {AbortScope} from '@novel-master/core/model/abort';
 import type {SessionAgentConfig} from '@novel-master/core/model/chat';
 import type {ModelPickerRows} from '@novel-master/core/service/provider';
+import type {FetchedModel} from '@novel-master/core/model/provider';
 import type {CreateProviderInput, EditProviderPatch, ProviderListItem} from '@novel-master/core/service/provider';
 import type {LlmProvider, SavedModel, SavedModelSettingsPatch} from '@novel-master/core/model/provider';
-import type {AppError, Result} from '@novel-master/core/common';
+import type {AppError, Outcome, Result} from '@novel-master/core/common';
 
-/** 远程拉取的模型建议（未落库）：核心包 ModelSuggestion 的字段镜像（桶文件未导出该类型，按原字段形状内联）。 */
-export interface ModelSuggestion {
-    readonly providerId: string;
-    readonly vendorModelId: string;
-    readonly displayName: string | null;
-    readonly stale: boolean;
-    readonly lastSeenAtMs: number;
-}
-
-/** 服务商服务的手机端窄口：列表 / 读 / 建 / 改 / 删（列表、详情、新建、键值列表页调用点镜像）。 */
+/** 服务商服务的手机端窄口：列表 / 读 / 建 / 改 / 删 / 查看已保存密钥（列表、详情、新建、键值列表页调用点镜像）。 */
 export interface ProviderServiceHandle {
     list(): Promise<Result<ProviderListItem[], AppError>>;
     get(id: string): Promise<Result<LlmProvider, AppError>>;
     create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>>;
     edit(id: string, patch: EditProviderPatch): Promise<Result<LlmProvider, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
+    /** 读这个服务商已保存的密钥明文；没保存返回 null。 */
+    queryApiKey(id: string): Promise<Result<string | null, AppError>>;
 }
 
 /** 已保存模型服务的手机端窄口：拉取 / 建议 / 保存 / 改名 / 删除 / 启停 / 设置与预算、选择器行拼装与设默认（模型管理、拉取页、采样页、模型选择弹层、智能体编辑调用点镜像）。 */
 export interface ProviderModelServiceHandle {
-    fetch(providerId: string, scope?: AbortScope): Promise<Result<void, AppError>>;
-    suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>>;
+    /** 拉取模型列表，名单直接返回；被取消返回 cancelled 分支。 */
+    fetch(providerId: string, scope?: AbortScope): Promise<Outcome<FetchedModel[]>>;
     savedList(providerId: string): Promise<Result<SavedModel[], AppError>>;
     selectableList(providerId: string): Promise<Result<SavedModel[], AppError>>;
     save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>>;

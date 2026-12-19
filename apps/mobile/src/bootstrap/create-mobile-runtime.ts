@@ -1,12 +1,11 @@
 /**
- * Mobile runtime: RN SQLite + SKSP Android + full Core service wiring.
+ * Mobile runtime: RN SQLite + mobile secret cipher + full Core service wiring.
  *
  * @module bootstrap/create-mobile-runtime
  */
 
 import {SimpleEventBus, Result, AppError} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import {SkspRegistry} from '@novel-master/core/driver/sksp';
 import {TokenizerRegistry} from '@novel-master/core/driver/nmtp';
 import {ObjectStorageRegistry} from '@novel-master/core/driver/cloud-sync';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
@@ -14,7 +13,7 @@ import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-plat
 import {NativeModules} from 'react-native';
 import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
 import {MobileDb} from '@/lib/infra/db/connection';
-import {MobileSksp} from '@/lib/utils/mobile-sksp';
+import {MobileSecretCipher} from '@/lib/utils/mobile-secret-cipher';
 import {LlmFetchSetup} from '@/lib/utils/setup-llm-fetch';
 import {McpRequestAdapter} from '@/lib/logic/mcp/mcp-request-adapter';
 import {rollbackTimingLog} from '@/lib/utils/run-timing';
@@ -55,6 +54,11 @@ export const MobileRuntimeFactory = {
     create: async (): Promise<Result<MobileRuntimeCore, AppError>> => {
         const conn = await MobileDb.getMobileConnection();
 
+        const secretCipher = MobileSecretCipher.get();
+        if (!secretCipher.ok) {
+            return Result.err(secretCipher.error);
+        }
+
         // 列表行解析让步（rollback-large-jank Step 2）：mobile 两处装配缝（runtime
         // .messages 链 + 回滚 plan 拉取链）共用 16ms 量子让步——大结果集的
         // content_json JSON.parse 按片执行，JS 线程不再被单次全量解析独占。
@@ -64,9 +68,9 @@ export const MobileRuntimeFactory = {
 
         // 核心包登记表条目装配（di 方案）：本代全部核心产物改从 CoreServices.get(行名)
         // 取，行在 get 时才造、造过缓存，install 整体替换条目并清行缓存（换代通道）。
-        // 手机不装 skspEnv / agentTurnExtras（密钥库无环境源、turn 不注入
-        // secretStore/streamRegistry）；sessionFsOptions 只在开发版装回滚探针
-        // （片间让步是运行时能力，由顶层 yieldFn 条目承载，不再进 sessionFsOptions）。
+        // 手机不装 agentTurnExtras（turn 不注入 streamRegistry）；sessionFsOptions 只在
+        // 开发版装回滚探针（片间让步是运行时能力，由顶层 yieldFn 条目承载，不再进
+        // sessionFsOptions）。
         const nativeLlmModule = NativeModules.LlmSseNative as LlmSseNativeModule | undefined;
         const nativeRequest = nativeLlmModule != null && typeof nativeLlmModule.request === 'function' ? nativeLlmModule.request.bind(nativeLlmModule) : null;
         const nativeRequestAbort = nativeLlmModule != null && typeof nativeLlmModule.requestAbort === 'function' ? nativeLlmModule.requestAbort.bind(nativeLlmModule) : null;
@@ -77,7 +81,7 @@ export const MobileRuntimeFactory = {
             // 的 timeoutMs 选建；iOS / Jest 原生未注册时 adapter 内部回落 fetch）。
             requestFnFor: timeoutMs => McpRequestAdapter.create({request: nativeRequest, ...(nativeRequestAbort == null ? {} : {requestAbort: nativeRequestAbort}), timeoutMs}),
             yieldFn: messageParseYield,
-            skspDb: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
+            secretCipher: secretCipher.value,
             sessionFsOptions: typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {},
         });
 
@@ -92,12 +96,11 @@ export const MobileRuntimeFactory = {
         await mcpConfig.configService.prime();
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
-        // 「不许工厂函数造对象」退役，kkv / secretStore / 探针改行内取值属性自取）；平台
+        // 「不许工厂函数造对象」退役，kkv / secretManager / 探针改行内取值属性自取）；平台
         // IO 的存储工厂与探针两口经 ObjectStorageRegistry 驱动登记表交给该行（登记在
-        // install 后补——两函数本身不依赖 secretStore 实例，但造 IO 要本代 secretStore，
-        // 只能在 install 之后）；pull/push 用的 SK 闭包组装口存 runtime 契约字段 cloudSyncSeams。
-        const secretStore = CoreServices.get('compositeSecretStore');
-        const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore});
+        // install 后补——造 IO 要按本代密钥管理器读取 SK）；pull/push 用的存储组装口存
+        // runtime 契约字段 cloudSyncSeams。
+        const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo();
         ObjectStorageRegistry.register({name: 's3', createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage});
         const cloudSyncSeams = {
             service: CoreServices.get('cloudSyncService'),

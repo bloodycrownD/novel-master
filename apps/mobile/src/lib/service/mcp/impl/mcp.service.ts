@@ -131,7 +131,7 @@ export class McpServiceImpl implements McpService {
             return () => subscription.remove();
         },
 
-        /** OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 的 `tokens` 键判定（持久化契约字段 T-M22），经 mcpConfigRepository 一行转调 core。 */
+        /** OAuth 授权状态：`mcp/{id}/oauth` 单键 JSON 的 `tokens` 键判定（持久化契约字段 T-M22），经 mcpConfigRepository 一行转调 core。 */
         authorized: (serverId: string): Promise<boolean> => this.mcpConfigRepository.authorized(serverId),
     };
 
