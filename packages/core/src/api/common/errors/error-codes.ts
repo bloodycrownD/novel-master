@@ -24,9 +24,8 @@
  *
  * messageKey 是该码的缺省用户文案模板（i18n 契约 key，见 i18n/keys.ts 与
  * catalog/*.yaml，三处缺一即红）：descriptor 通道优先于它，动态诊断文案走
- * params.detail；中断/控制流码（TASK_CANCELLED / TASK_REPLACED）按总纲 §3.2
- * 不带 i18n key；`IPC_ABORTED` 例外——它是 IPC 边界的取消终态（renderer 据
- * code 静默收尾），messageKey 只作兜底文案。
+ * params.detail；每个码都必须带 messageKey，没有例外——控制流码
+ * （TASK_CANCELLED / TASK_REPLACED / IPC_ABORTED）也给一条兜底文案。
  *
  * @module errors/error-codes
  */
@@ -37,34 +36,34 @@ import type { CoreMessageKey } from "@/api/common/i18n/keys.js";
 export interface ErrorCodeDef {
     readonly code: number;
     readonly desc: string;
-    readonly messageKey?: CoreMessageKey;
+    readonly messageKey: CoreMessageKey;
 }
 
 /** 错误码注册表；每条 messageKey 须同步登记 i18n/keys.ts 与双 catalog。 */
 export const ErrorCodes = {
-    AGENT_DOOM_LOOP: {code: 101001, desc: "doom loop detected"},
+    AGENT_DOOM_LOOP: {code: 101001, desc: "doom loop detected", messageKey: "error.agent.doom_loop"},
     VFS_CHARACTER_CARD_UNRECOGNIZED: {code: 103001, desc: "not a character card", messageKey: "error.vfs.character_card_unrecognized"},
     VFS_CHARACTER_CARD_UNSUPPORTED_SPEC: {code: 103002, desc: "unsupported character card spec", messageKey: "error.vfs.character_card_unsupported_spec"},
-    VFS_CHARACTER_CARD_INVALID_PATH: {code: 103003, desc: "invalid character card path"},
-    VFS_CHARACTER_CARD_NOT_CONFIRMED: {code: 103004, desc: "character card import not confirmed"},
+    VFS_CHARACTER_CARD_INVALID_PATH: {code: 103003, desc: "invalid character card path", messageKey: "error.vfs.character_card_invalid_path"},
+    VFS_CHARACTER_CARD_NOT_CONFIRMED: {code: 103004, desc: "character card import not confirmed", messageKey: "error.vfs.character_card_not_confirmed"},
     // 103 VFS_CHARACTER_CARD 005：导入失败已合入 VFS_IMPORT_FAILED（102030），码位不回收。
-    VFS_CHARACTER_CARD_TOO_LARGE: {code: 103006, desc: "character card too large"},
-    CHAT_INVALID_ARGUMENT: {code: 106001, desc: "invalid chat argument"},
+    VFS_CHARACTER_CARD_TOO_LARGE: {code: 103006, desc: "character card too large", messageKey: "error.vfs.character_card_too_large"},
+    CHAT_INVALID_ARGUMENT: {code: 106001, desc: "invalid chat argument", messageKey: "error.chat.invalid_argument"},
 
     // 101 AGENT 002-999：agent schema / logic 的领域校验失败。
-    AGENT_INVALID_SCHEMA: {code: 101002, desc: "invalid agent definition schema"},
-    AGENT_INVALID_TOOL_POLICY: {code: 101003, desc: "invalid agent tool policy"},
-    AGENT_INVALID_MODEL: {code: 101004, desc: "invalid or unsaved agent model"},
-    AGENT_INVALID_COMPACT: {code: 101005, desc: "invalid agent compact policy"},
-    AGENT_PROTOCOL_MISMATCH: {code: 101006, desc: "agent protocol mismatch"},
+    AGENT_INVALID_SCHEMA: {code: 101002, desc: "invalid agent definition schema", messageKey: "error.agent.invalid_schema"},
+    AGENT_INVALID_TOOL_POLICY: {code: 101003, desc: "invalid agent tool policy", messageKey: "error.agent.invalid_tool_policy"},
+    AGENT_INVALID_MODEL: {code: 101004, desc: "invalid or unsaved agent model", messageKey: "error.agent.invalid_model"},
+    AGENT_INVALID_COMPACT: {code: 101005, desc: "invalid agent compact policy", messageKey: "error.agent.invalid_compact"},
+    AGENT_PROTOCOL_MISMATCH: {code: 101006, desc: "agent protocol mismatch", messageKey: "error.agent.protocol_mismatch"},
     AGENT_NOT_FOUND: {code: 101007, desc: "agent not found", messageKey: "error.agent.not_found"},
-    AGENT_IN_USE: {code: 101008, desc: "agent in use"},
+    AGENT_IN_USE: {code: 101008, desc: "agent in use", messageKey: "error.agent.in_use"},
     AGENT_DUPLICATE_NAME: {code: 101009, desc: "duplicate agent name", messageKey: "error.agent.duplicate_name"},
-    AGENT_BUILTIN_PROTECTED: {code: 101010, desc: "builtin agent protected"},
+    AGENT_BUILTIN_PROTECTED: {code: 101010, desc: "builtin agent protected", messageKey: "error.agent.builtin_protected"},
     // 101 AGENT 011-013：运行期控制（handler 直构码）。
-    AGENT_RUN_FAILED: {code: 101011, desc: "agent run failed"},
-    AGENT_BUSY: {code: 101012, desc: "agent busy"},
-    AGENT_RUN_IN_FLIGHT: {code: 101013, desc: "agent run in flight"},
+    AGENT_RUN_FAILED: {code: 101011, desc: "agent run failed", messageKey: "error.agent.run_failed"},
+    AGENT_BUSY: {code: 101012, desc: "agent busy", messageKey: "error.agent.busy"},
+    AGENT_RUN_IN_FLIGHT: {code: 101013, desc: "agent run in flight", messageKey: "error.agent.run_in_flight"},
     // 101 AGENT 014-016：agent run resolve 失败。
     AGENT_NOT_CONFIGURED: {code: 101014, desc: "agent not configured", messageKey: "error.agent.not_configured"},
     AGENT_MODEL_NOT_SET: {code: 101015, desc: "agent model not set", messageKey: "error.agent.model_not_set"},
@@ -75,25 +74,25 @@ export const ErrorCodes = {
     // 102 VFS 001-999：vfs 路径、zip、content-store 与端口失败。
     VFS_NOT_FOUND: {code: 102001, desc: "vfs path or revision not found", messageKey: "error.vfs.not_found"},
     VFS_REPLACE_NOT_FOUND: {code: 102002, desc: "replace target string not found", messageKey: "error.vfs.replace_not_found"},
-    VFS_DIRECTORY_NOT_EMPTY: {code: 102003, desc: "directory not empty"},
-    VFS_INVALID_PATH: {code: 102004, desc: "invalid vfs path"},
-    VFS_INVALID_NAME: {code: 102005, desc: "invalid vfs entry name"},
-    VFS_IS_DIRECTORY: {code: 102006, desc: "path is a directory"},
+    VFS_DIRECTORY_NOT_EMPTY: {code: 102003, desc: "directory not empty", messageKey: "error.vfs.directory_not_empty"},
+    VFS_INVALID_PATH: {code: 102004, desc: "invalid vfs path", messageKey: "error.vfs.invalid_path"},
+    VFS_INVALID_NAME: {code: 102005, desc: "invalid vfs entry name", messageKey: "error.vfs.invalid_name"},
+    VFS_IS_DIRECTORY: {code: 102006, desc: "path is a directory", messageKey: "error.vfs.is_directory"},
     VFS_ALREADY_EXISTS: {code: 102007, desc: "path already exists", messageKey: "error.vfs.already_exists"},
-    VFS_NOT_A_DIRECTORY: {code: 102008, desc: "path is not a directory"},
-    VFS_PARENT_NOT_FOUND: {code: 102009, desc: "parent path not found"},
-    VFS_INVALID_PATTERN: {code: 102010, desc: "invalid vfs grep pattern"},
-    VFS_ZIP_INVALID_ARCHIVE: {code: 102011, desc: "invalid zip archive"},
-    VFS_ZIP_INVALID_PATH: {code: 102012, desc: "invalid zip entry path"},
-    VFS_ZIP_INVALID_UTF8: {code: 102013, desc: "invalid utf-8 zip entry name"},
-    VFS_ZIP_DUPLICATE_PATH: {code: 102014, desc: "duplicate zip entry path"},
-    VFS_ZIP_PAYLOAD_TOO_LARGE: {code: 102015, desc: "zip payload too large"},
-    VFS_CONTENT_CORRUPT: {code: 102016, desc: "vfs content corrupt"},
-    VFS_CONTENT_UNSUPPORTED_FORMAT: {code: 102017, desc: "unsupported vfs content format"},
-    VFS_CONTENT_BLOB_MISSING: {code: 102018, desc: "vfs content blob missing"},
+    VFS_NOT_A_DIRECTORY: {code: 102008, desc: "path is not a directory", messageKey: "error.vfs.not_a_directory"},
+    VFS_PARENT_NOT_FOUND: {code: 102009, desc: "parent path not found", messageKey: "error.vfs.parent_not_found"},
+    VFS_INVALID_PATTERN: {code: 102010, desc: "invalid vfs grep pattern", messageKey: "error.vfs.invalid_pattern"},
+    VFS_ZIP_INVALID_ARCHIVE: {code: 102011, desc: "invalid zip archive", messageKey: "error.vfs.zip_invalid_archive"},
+    VFS_ZIP_INVALID_PATH: {code: 102012, desc: "invalid zip entry path", messageKey: "error.vfs.zip_invalid_path"},
+    VFS_ZIP_INVALID_UTF8: {code: 102013, desc: "invalid utf-8 zip entry name", messageKey: "error.vfs.zip_invalid_utf8"},
+    VFS_ZIP_DUPLICATE_PATH: {code: 102014, desc: "duplicate zip entry path", messageKey: "error.vfs.zip_duplicate_path"},
+    VFS_ZIP_PAYLOAD_TOO_LARGE: {code: 102015, desc: "zip payload too large", messageKey: "error.vfs.zip_payload_too_large"},
+    VFS_CONTENT_CORRUPT: {code: 102016, desc: "vfs content corrupt", messageKey: "error.vfs.content_corrupt"},
+    VFS_CONTENT_UNSUPPORTED_FORMAT: {code: 102017, desc: "unsupported vfs content format", messageKey: "error.vfs.content_unsupported_format"},
+    VFS_CONTENT_BLOB_MISSING: {code: 102018, desc: "vfs content blob missing", messageKey: "error.vfs.content_blob_missing"},
     // 102 VFS 020：不变量违规码已改 assert（common/assert.ts），码位不回收。
-    VFS_RESTORE_FAILED: {code: 102021, desc: "vfs mutating path restore failed"},
-    VFS_OPERATION_UNSUPPORTED: {code: 102022, desc: "vfs operation unsupported by this service"},
+    VFS_RESTORE_FAILED: {code: 102021, desc: "vfs mutating path restore failed", messageKey: "error.vfs.restore_failed"},
+    VFS_OPERATION_UNSUPPORTED: {code: 102022, desc: "vfs operation unsupported by this service", messageKey: "error.vfs.operation_unsupported"},
     VFS_ZIP_NOT_CONFIRMED: {code: 102023, desc: "zip import not confirmed", messageKey: "error.vfs.zip_not_confirmed"},
     VFS_ZIP_EXTERNAL_NOT_SUPPORTED: {code: 102024, desc: "external directory ingest unsupported", messageKey: "error.vfs.zip_external_not_supported"},
     // 102 VFS 025：导入失败已合入 VFS_IMPORT_FAILED（102030），码位不回收。
@@ -110,9 +109,9 @@ export const ErrorCodes = {
     VFS_FORBIDDEN: {code: 102031, desc: "vfs path outside allowed scope", messageKey: "error.vfs.forbidden"},
 
     // 104 TOOL 001-999：工具入参（phase 2 logic）、搜索配置/引擎失败与工具取消。
-    TOOL_INVALID_ARGUMENT: {code: 104001, desc: "invalid tool argument"},
-    TOOL_SEARCH_INVALID_ARGUMENT: {code: 104002, desc: "invalid search configuration argument"},
-    TOOL_SEARCH_FAILED: {code: 104003, desc: "search engine request failed"},
+    TOOL_INVALID_ARGUMENT: {code: 104001, desc: "invalid tool argument", messageKey: "error.tool.invalid_argument"},
+    TOOL_SEARCH_INVALID_ARGUMENT: {code: 104002, desc: "invalid search configuration argument", messageKey: "error.tool.search_invalid_argument"},
+    TOOL_SEARCH_FAILED: {code: 104003, desc: "search engine request failed", messageKey: "error.tool.search_failed"},
     TOOL_SEARCH_TEMPLATE_INVALID: {code: 104004, desc: "invalid search engine template", messageKey: "error.tool.search_template_invalid"},
     TOOL_NOT_FOUND: {code: 104005, desc: "tool not registered", messageKey: "error.tool.not_found"},
     TOOL_FAILED: {code: 104007, desc: "tool execution failed", messageKey: "error.tool.failed"},
@@ -120,8 +119,8 @@ export const ErrorCodes = {
     TOOL_CANCELLED: {code: 104009, desc: "tool execution cancelled", messageKey: "error.tool.cancelled"},
 
     // 105 PROVIDER 001-999：provider logic/model 的入参、模型 id 与密钥校验。
-    PROVIDER_INVALID_ARGUMENT: {code: 105001, desc: "invalid provider argument"},
-    PROVIDER_INVALID_SAVED_MODEL_ID: {code: 105002, desc: "invalid saved model id"},
+    PROVIDER_INVALID_ARGUMENT: {code: 105001, desc: "invalid provider argument", messageKey: "error.provider.invalid_argument"},
+    PROVIDER_INVALID_SAVED_MODEL_ID: {code: 105002, desc: "invalid saved model id", messageKey: "error.provider.invalid_saved_model_id"},
     PROVIDER_API_KEY_NOT_SET: {code: 105003, desc: "provider api key not set", messageKey: "error.provider.api_key_not_set"},
     // 105 PROVIDER 004：不变量违规码已改 assert（common/assert.ts），码位不回收。
     PROVIDER_NOT_FOUND: {code: 105005, desc: "provider not found", messageKey: "error.provider.not_found"},
@@ -138,16 +137,16 @@ export const ErrorCodes = {
     // 已由运行时检查取代），码位退役。
     PROVIDER_INVALID_MODEL_NAME: {code: 105016, desc: "invalid provider model name", messageKey: "error.provider.invalid_model_name"},
     // 105 PROVIDER 017：handler 直构码。
-    PROVIDER_MODEL_MISMATCH: {code: 105017, desc: "provider model mismatch"},
+    PROVIDER_MODEL_MISMATCH: {code: 105017, desc: "provider model mismatch", messageKey: "error.provider.model_mismatch"},
     // 105 PROVIDER 018：LLM 流式整调用超时（phase/timeoutMs 走 params，message 用 detail 承载动态文案）。
-    PROVIDER_STREAM_TIMEOUT: {code: 105018, desc: "provider stream timeout"},
+    PROVIDER_STREAM_TIMEOUT: {code: 105018, desc: "provider stream timeout", messageKey: "error.provider.stream_timeout"},
     // 105 PROVIDER 019：执行路径引用了不存在或已关闭的模型（运行时检查，无任何回落）。
     PROVIDER_MODEL_UNAVAILABLE: {code: 105019, desc: "referenced model missing or disabled", messageKey: "error.provider.model_unavailable"},
 
     // 106 CHAT 002-999：消息行/元数据损坏（001 为历史保留）。
-    CHAT_MESSAGE_CORRUPT: {code: 106002, desc: "chat message row corrupt"},
+    CHAT_MESSAGE_CORRUPT: {code: 106002, desc: "chat message row corrupt", messageKey: "error.chat.message_corrupt"},
     CHAT_NOT_FOUND: {code: 106003, desc: "chat entity not found", messageKey: "error.chat.not_found"},
-    CHAT_CONFLICT: {code: 106004, desc: "chat conflict"},
+    CHAT_CONFLICT: {code: 106004, desc: "chat conflict", messageKey: "error.chat.conflict"},
     PROJECT_BUSY: {code: 106005, desc: "project has a session still generating", messageKey: "error.chat.project_busy"},
     // 106 CHAT 006-007：会话软删除 / 异步复制守卫（PROJECT_BUSY 的会话侧对应码）。
     SESSION_BUSY: {code: 106006, desc: "session is still generating", messageKey: "error.chat.session_busy"},
@@ -155,10 +154,10 @@ export const ErrorCodes = {
     PROJECT_BUSY_COPYING: {code: 106008, desc: "project is being copied", messageKey: "error.chat.project_busy_copying"},
 
     // 107 SKILL 001-999：技能名、域参数、路径与内置保护。
-    SKILL_INVALID_NAME: {code: 107001, desc: "invalid skill name"},
+    SKILL_INVALID_NAME: {code: 107001, desc: "invalid skill name", messageKey: "error.skill.invalid_name"},
     SKILL_MISSING_DOMAIN: {code: 107002, desc: "skill domain missing", messageKey: "error.skill.missing_domain"},
     SKILL_MISSING_PROJECT_ID: {code: 107003, desc: "skill project id missing", messageKey: "error.skill.missing_project_id"},
-    SKILL_INVALID_PATH: {code: 107004, desc: "invalid skill path"},
+    SKILL_INVALID_PATH: {code: 107004, desc: "invalid skill path", messageKey: "error.skill.invalid_path"},
     SKILL_NOT_FOUND: {code: 107005, desc: "skill not found", messageKey: "error.skill.not_found"},
     // 107006 曾为 SKILL_BUILTIN（global 域内置名不可删门，门已拆除），码位退役。
     SKILL_BUILTIN_NAME_RESERVED: {code: 107007, desc: "builtin skill name reserved", messageKey: "error.skill.builtin_name_reserved"},
@@ -167,41 +166,41 @@ export const ErrorCodes = {
     SKILL_DISPLAY_NAME_DUPLICATE: {code: 107010, desc: "skill display name duplicate", messageKey: "error.skill.display_name_duplicate"},
 
     // 108 COMPACTION_CONDITIONS 001-499 + SMART_SORT_RULE 500-999。
-    COMPACTION_CONDITIONS_INVALID_SCHEMA: {code: 108001, desc: "invalid compaction conditions schema"},
-    COMPACTION_CONDITIONS_NOT_FOUND: {code: 108002, desc: "compaction conditions not found"},
-    SMART_SORT_RULE_INVALID_ARGUMENT: {code: 108500, desc: "invalid smart sort rule argument"},
-    SMART_SORT_RULE_INVALID_PATTERN: {code: 108501, desc: "invalid smart sort rule pattern"},
-    SMART_SORT_RULE_NOT_FOUND: {code: 108502, desc: "smart sort rule not found"},
-    SMART_SORT_RULE_CONFLICT: {code: 108503, desc: "smart sort rule conflict"},
-    SMART_SORT_RULE_BUILTIN_PROTECTED: {code: 108504, desc: "builtin smart sort rule protected"},
+    COMPACTION_CONDITIONS_INVALID_SCHEMA: {code: 108001, desc: "invalid compaction conditions schema", messageKey: "error.compaction.invalid_schema"},
+    COMPACTION_CONDITIONS_NOT_FOUND: {code: 108002, desc: "compaction conditions not found", messageKey: "error.compaction.not_found"},
+    SMART_SORT_RULE_INVALID_ARGUMENT: {code: 108500, desc: "invalid smart sort rule argument", messageKey: "error.smart_sort_rule.invalid_argument"},
+    SMART_SORT_RULE_INVALID_PATTERN: {code: 108501, desc: "invalid smart sort rule pattern", messageKey: "error.smart_sort_rule.invalid_pattern"},
+    SMART_SORT_RULE_NOT_FOUND: {code: 108502, desc: "smart sort rule not found", messageKey: "error.smart_sort_rule.not_found"},
+    SMART_SORT_RULE_CONFLICT: {code: 108503, desc: "smart sort rule conflict", messageKey: "error.smart_sort_rule.conflict"},
+    SMART_SORT_RULE_BUILTIN_PROTECTED: {code: 108504, desc: "builtin smart sort rule protected", messageKey: "error.smart_sort_rule.builtin_protected"},
 
     // 109 CONFIG 001-499 + PREFERENCES 500-999。
     CONFIG_DECODE_INVALID_SCHEMA: {code: 109001, desc: "config data does not match its schema", messageKey: "error.infra.decode_invalid_schema"},
     CONFIG_DECODE_ENCODE_NOT_SUPPORTED: {code: 109002, desc: "encoding not supported for this format", messageKey: "error.infra.encode_not_supported"},
-    PREFERENCES_INVALID_VALUE: {code: 109500, desc: "invalid preference value"},
+    PREFERENCES_INVALID_VALUE: {code: 109500, desc: "invalid preference value", messageKey: "error.preferences.invalid_value"},
 
     // 110 INFRA 001-999：组合根启动前置条件与平台能力检查。
-    INFRA_BASELINE_TOO_OLD: {code: 110001, desc: "database baseline too old"},
-    INFRA_UNSUPPORTED_PLATFORM: {code: 110002, desc: "unsupported platform for a device driver"},
+    INFRA_BASELINE_TOO_OLD: {code: 110001, desc: "database baseline too old", messageKey: "error.infra.baseline_too_old"},
+    INFRA_UNSUPPORTED_PLATFORM: {code: 110002, desc: "unsupported platform for a device driver", messageKey: "error.infra.unsupported_platform"},
     // 110 INFRA 003：不变量违规码已改 assert（common/assert.ts），码位不回收。
-    // 110 INFRA 004-005：IPC 边界兜底（message 是边界格式化的动态文案，不配模板）。
-    INFRA_VALIDATION_FAILED: {code: 110004, desc: "request validation failed"},
-    INFRA_UNEXPECTED_ERROR: {code: 110005, desc: "unexpected internal error"},
+    // 110 INFRA 004-005：IPC 边界兜底（message 是边界格式化的动态文案，messageKey 仅作兜底）。
+    INFRA_VALIDATION_FAILED: {code: 110004, desc: "request validation failed", messageKey: "error.infra.validation_failed"},
+    INFRA_UNEXPECTED_ERROR: {code: 110005, desc: "unexpected internal error", messageKey: "error.infra.unexpected_error"},
     INFRA_ROLLBACK_DEGRADED: {code: 110006, desc: "coordinated write rollback partially failed", messageKey: "error.infra.rollback_degraded"},
 
     // 112 SECRET 001-999：密钥的读写。
-    SECRET_INVALID_REF: {code: 112001, desc: "invalid secret ref"},
-    SECRET_WRITE_FAILED: {code: 112002, desc: "secret write failed"},
+    SECRET_INVALID_REF: {code: 112001, desc: "invalid secret ref", messageKey: "error.infra.secret_invalid_ref"},
+    SECRET_WRITE_FAILED: {code: 112002, desc: "secret write failed", messageKey: "error.infra.secret_write_failed"},
 
     // 114 FORMAT 001-999：外部 wire 版本串格式校验。
-    FORMAT_INVALID_VERSION: {code: 114001, desc: "invalid version string"},
+    FORMAT_INVALID_VERSION: {code: 114001, desc: "invalid version string", messageKey: "error.format.invalid_version"},
 
     // 115 KKV 001-999。
-    KKV_NOT_FOUND: {code: 115001, desc: "kkv key not found"},
-    KKV_CONFLICT: {code: 115002, desc: "kkv conflict"},
+    KKV_NOT_FOUND: {code: 115001, desc: "kkv key not found", messageKey: "error.kkv.not_found"},
+    KKV_CONFLICT: {code: 115002, desc: "kkv conflict", messageKey: "error.kkv.conflict"},
 
     // 111 DEPTH 001-999。
-    DEPTH_INVALID_SLICE: {code: 111001, desc: "invalid depth slice"},
+    DEPTH_INVALID_SLICE: {code: 111001, desc: "invalid depth slice", messageKey: "error.depth.invalid_slice"},
 
     // 116 SESSION_FS 001-999。
     SESSION_FS_RESTORE_REVISION_MISSING: {code: 116001, desc: "restore revision missing", messageKey: "error.session_fs.restore_revision_missing"},
@@ -209,13 +208,13 @@ export const ErrorCodes = {
     SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH: {code: 116004, desc: "rollback message session mismatch", messageKey: "error.session_fs.rollback_message_session_mismatch"},
     SESSION_FS_ROLLBACK_NO_CHECKPOINT: {code: 116005, desc: "rollback checkpoint missing", messageKey: "error.session_fs.rollback_no_checkpoint"},
     SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED: {code: 116006, desc: "rollback vfs restore failed", messageKey: "error.session_fs.vfs_restore_failed"},
-    SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET: {code: 116008, desc: "rollback undo_send empty target"},
+    SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET: {code: 116008, desc: "rollback undo_send empty target", messageKey: "error.session_fs.rollback_undo_send_empty_target"},
     SESSION_FS_ROLLBACK_CONFLICT: {code: 116009, desc: "rollback optimistic-lock conflict", messageKey: "error.session_fs.rollback_conflict"},
     SESSION_FS_ROLLBACK_TAIL_DRIFT: {code: 116010, desc: "rollback tail drift", messageKey: "error.session_fs.rollback_tail_drift"},
 
     // 117 PROMPT 001-999：布局校验与动态宏校验。
-    PROMPT_INVALID_LAYOUT: {code: 117001, desc: "invalid prompt layout"},
-    PROMPT_INVALID_MACRO: {code: 117002, desc: "invalid prompt macro"},
+    PROMPT_INVALID_LAYOUT: {code: 117001, desc: "invalid prompt layout", messageKey: "error.prompt.invalid_layout"},
+    PROMPT_INVALID_MACRO: {code: 117002, desc: "invalid prompt macro", messageKey: "error.prompt.invalid_macro"},
     // 117 PROMPT 003：不变量违规码已改 assert（common/assert.ts），码位不回收。
     PROMPT_INVALID_YAML: {code: 117004, desc: "invalid prompt yaml", messageKey: "error.prompt.invalid_yaml"},
     PROMPT_INVALID_BLOCK: {code: 117005, desc: "invalid prompt block", messageKey: "error.prompt.invalid_block"},
@@ -223,33 +222,33 @@ export const ErrorCodes = {
     PROMPT_UNSUPPORTED_SYNTAX: {code: 117007, desc: "unsupported prompt syntax", messageKey: "error.prompt.unsupported_syntax"},
 
     // 121 WORKPLACE 001-999：工作区规则、缓存载荷与物化失败。
-    WORKPLACE_INVALID_FILE_CACHE: {code: 121002, desc: "invalid workplace file cache payload"},
-    WORKPLACE_MATERIALIZE_FAILED: {code: 121003, desc: "workplace materialize failed"},
-    WORKPLACE_INVALID_RULE_ROW: {code: 121004, desc: "invalid workplace rule row"},
-    WORKPLACE_ROOT_RULE_LOCKED: {code: 121005, desc: "root directory rules cannot be disabled"},
+    WORKPLACE_INVALID_FILE_CACHE: {code: 121002, desc: "invalid workplace file cache payload", messageKey: "error.workplace.invalid_file_cache"},
+    WORKPLACE_MATERIALIZE_FAILED: {code: 121003, desc: "workplace materialize failed", messageKey: "error.workplace.materialize_failed"},
+    WORKPLACE_INVALID_RULE_ROW: {code: 121004, desc: "invalid workplace rule row", messageKey: "error.workplace.invalid_rule_row"},
+    WORKPLACE_ROOT_RULE_LOCKED: {code: 121005, desc: "root directory rules cannot be disabled", messageKey: "error.workplace.root_rule_locked"},
 
     // 122 CLOUD_SYNC 001-999：云同步协调器与 S3 驱动。
     CLOUD_SYNC_NOT_CONFIGURED: {code: 122001, desc: "cloud sync not configured", messageKey: "error.cloud_sync.not_configured"},
-    CLOUD_SYNC_NEED_PULL_FIRST: {code: 122002, desc: "remote is ahead; pull first"},
+    CLOUD_SYNC_NEED_PULL_FIRST: {code: 122002, desc: "remote is ahead; pull first", messageKey: "error.cloud_sync.need_pull_first"},
     CLOUD_SYNC_LOCK_HELD_BY_OTHER: {code: 122003, desc: "cloud sync lock held by another device", messageKey: "error.cloud_sync.lock_held_by_other"},
     CLOUD_SYNC_LOCK_CONTENTION: {code: 122004, desc: "cloud sync lock contention", messageKey: "error.cloud_sync.lock_contention"},
-    CLOUD_SYNC_AGENT_ACTIVE: {code: 122005, desc: "agent active during cloud sync"},
-    CLOUD_SYNC_PUSH_MUTEX_TIMEOUT: {code: 122006, desc: "push/agent mutex acquire timed out"},
+    CLOUD_SYNC_AGENT_ACTIVE: {code: 122005, desc: "agent active during cloud sync", messageKey: "error.cloud_sync.agent_active"},
+    CLOUD_SYNC_PUSH_MUTEX_TIMEOUT: {code: 122006, desc: "push/agent mutex acquire timed out", messageKey: "error.cloud_sync.push_mutex_timeout"},
     CLOUD_SYNC_ALREADY_UP_TO_DATE: {code: 122007, desc: "local already up to date", messageKey: "error.cloud_sync.already_up_to_date"},
-    CLOUD_SYNC_INVALID_STATUS: {code: 122008, desc: "remote status.json invalid"},
+    CLOUD_SYNC_INVALID_STATUS: {code: 122008, desc: "remote status.json invalid", messageKey: "error.cloud_sync.invalid_status"},
     CLOUD_SYNC_SNAPSHOT_MISSING: {code: 122009, desc: "remote snapshot missing", messageKey: "error.cloud_sync.snapshot_missing"},
     CLOUD_SYNC_CHECKSUM_MISMATCH: {code: 122010, desc: "downloaded snapshot checksum mismatch", messageKey: "error.cloud_sync.download_checksum_mismatch"},
-    CLOUD_SYNC_NETWORK: {code: 122011, desc: "cloud storage network error"},
-    CLOUD_SYNC_AUTH: {code: 122012, desc: "cloud storage auth error"},
+    CLOUD_SYNC_NETWORK: {code: 122011, desc: "cloud storage network error", messageKey: "error.cloud_sync.connection_failed"},
+    CLOUD_SYNC_AUTH: {code: 122012, desc: "cloud storage auth error", messageKey: "error.cloud_sync.auth_failed"},
 
     // 123 IPC 001-999：跨进程控制流码（cancelled/replaced 平级，不算用户可见错误）
     // 与 handler 直构码（003-006）。
-    TASK_CANCELLED: {code: 123001, desc: "task cancelled"},
-    TASK_REPLACED: {code: 123002, desc: "task replaced by a newer run"},
-    IPC_INVALID_URL: {code: 123003, desc: "invalid external url"},
-    IPC_INVALID_MENU: {code: 123004, desc: "unknown menu id"},
-    IPC_NO_WINDOW: {code: 123005, desc: "no available window"},
-    IPC_INVALID_ARGUMENT: {code: 123006, desc: "invalid ipc argument"},
+    TASK_CANCELLED: {code: 123001, desc: "task cancelled", messageKey: "error.infra.task_cancelled"},
+    TASK_REPLACED: {code: 123002, desc: "task replaced by a newer run", messageKey: "error.infra.task_replaced"},
+    IPC_INVALID_URL: {code: 123003, desc: "invalid external url", messageKey: "error.infra.invalid_url"},
+    IPC_INVALID_MENU: {code: 123004, desc: "unknown menu id", messageKey: "error.infra.invalid_menu"},
+    IPC_NO_WINDOW: {code: 123005, desc: "no available window", messageKey: "error.infra.no_window"},
+    IPC_INVALID_ARGUMENT: {code: 123006, desc: "invalid ipc argument", messageKey: "error.infra.ipc_invalid_argument"},
     // 123 IPC 007-009：取消链路。IPC_ABORTED 是取消终态，
     // 供 IpcErrorPayload.code 与 renderer 静默收尾；PROVIDER_MODELS_IN_FLIGHT 虽按
     // provider 命名，落 123 段（handler 级并发冲突，不是 provider 业务失败）。
@@ -258,9 +257,9 @@ export const ErrorCodes = {
     PROVIDER_MODELS_IN_FLIGHT: {code: 123009, desc: "provider models fetch already in flight", messageKey: "error.provider.models_in_flight"},
 
     // 124 CLI 001-999：命令行风格参数校验码（CLI 包移除后由 desktop
-    // handler 复用）。文案随 params.detail 走、不配 messageKey——沿用 CLI 出口按 message
-    // 的 "Usage:" 前缀判 EXIT_USAGE 的约定，配模板会把 message 换成翻译文案，断掉该约定。
-    CLI_INVALID_ARGUMENT: {code: 124001, desc: "invalid cli argument"},
+    // handler 复用）。文案随 params.detail 走，messageKey 仅作缺省兜底——沿用 CLI 出口按
+    // message 的 "Usage:" 前缀判 EXIT_USAGE 的约定，渲染时仍以 detail 为准。
+    CLI_INVALID_ARGUMENT: {code: 124001, desc: "invalid cli argument", messageKey: "error.infra.cli_invalid_argument"},
 
     // 125 DB_BACKUP 001-999：provider 三表快照校验（14 个构造点的 descriptor 一一对应；
     // 定位信息 row_index / table 等走 params）。

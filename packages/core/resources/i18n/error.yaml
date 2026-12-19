@@ -4,15 +4,25 @@
 zh-CN:
   # —— agent：定义校验 / 注册表 / 运行前置（validate-agent-definition、agent-definition.schema、agent-registry、agent-run-shared、run-agent-turn）——
   agent:
-    invalid_schema:
-      name_required: definition.name 必填且为非空字符串（写在 definition 顶层；工具参数 name 仅用于定位，不能替代）
-      description_type: definition.description 如填写必须为字符串
-      prompts_shape: definition.prompts 必填且含 persist / dynamic 块数组（结构对齐 get 的输出，不是以块名为键的对象映射）
-      field_invalid: definition 字段不合法：{detail}
-      workplace_nonempty_string: prompts.workplace 如开启则须为非空字符串
-      custom_attach_nonempty_string: prompts.customAttach 如填写则须为非空字符串
-      skills_prefix_nonempty_string: prompts.skillsPrefix 如填写则须为非空字符串
-      builtin_not_deletable: '内置 agent "{name}" 不可删除'
+    invalid_schema: Agent 定义格式不合法
+    "invalid_schema.name_required": definition.name 必填且为非空字符串（写在 definition 顶层；工具参数 name 仅用于定位，不能替代）
+    "invalid_schema.description_type": definition.description 如填写必须为字符串
+    "invalid_schema.prompts_shape": definition.prompts 必填且含 persist / dynamic 块数组（结构对齐 get 的输出，不是以块名为键的对象映射）
+    "invalid_schema.field_invalid": definition 字段不合法：{detail}
+    "invalid_schema.workplace_nonempty_string": prompts.workplace 如开启则须为非空字符串
+    "invalid_schema.custom_attach_nonempty_string": prompts.customAttach 如填写则须为非空字符串
+    "invalid_schema.skills_prefix_nonempty_string": prompts.skillsPrefix 如填写则须为非空字符串
+    "invalid_schema.builtin_not_deletable": '内置 agent "{name}" 不可删除'
+    invalid_tool_policy: Agent 工具策略不合法
+    invalid_model: Agent 指定的模型无效或尚未保存：{model_id}
+    invalid_compact: Agent 压缩策略不合法
+    protocol_mismatch: Agent 协议不匹配
+    in_use: 该 Agent 正在使用中，暂时无法操作
+    builtin_protected: 内置 Agent 受保护，无法修改或删除
+    run_failed: Agent 运行失败
+    busy: Agent 正在运行，请稍后再试
+    run_in_flight: Agent 运行尚未结束
+    doom_loop: 检测到智能体陷入重复循环，已停止运行
     duplicate_name: Agent 名称已存在
     not_configured: 未配置 Agent。请先在「agent管理」中导入或创建 Agent。
     not_found: Agent 不存在：{agent_id}
@@ -43,20 +53,27 @@ zh-CN:
     session_busy: 会话正在生成中，请先停止生成再删除
     session_copying: 会话正在复制中，请等待复制完成
     project_busy_copying: 项目正在复制中，请等待复制完成
+    invalid_argument: 会话参数不合法
+    message_corrupt: 消息数据已损坏：{message_id}
+    conflict: 会话操作冲突
+  # —— compaction：压缩条件配置（COMPACTION_CONDITIONS_*）——
+  compaction:
+    invalid_schema: 压缩条件配置格式不合法
+    not_found: 压缩条件配置不存在
   # —— cloud_sync：方向入子段（agent_active / push_mutex_timeout），NEED_PULL_FIRST 两个原因分立 ——
   cloud_sync:
     already_up_to_date: 本地已是最新，无需拉取
     snapshot_missing: 云端快照缺失
     download_checksum_mismatch: 下载快照校验失败
-    agent_active:
-      pull: Agent 运行中，请稍后再拉取
-      push: Agent 运行中，请稍后再推送
-    push_mutex_timeout:
-      pull: 拉取繁忙，等待互斥锁超时，请稍后再试
-      push: 推送繁忙，等待互斥锁超时，请稍后再试
-    need_pull_first:
-      remote_ahead: 云端有更新，请先拉取
-      advanced_by_other: 云端已被其他设备推进，请先拉取
+    agent_active: Agent 运行中，无法进行云同步
+    "agent_active.pull": Agent 运行中，请稍后再拉取
+    "agent_active.push": Agent 运行中，请稍后再推送
+    push_mutex_timeout: 同步繁忙，等待互斥锁超时，请稍后再试
+    "push_mutex_timeout.pull": 拉取繁忙，等待互斥锁超时，请稍后再试
+    "push_mutex_timeout.push": 推送繁忙，等待互斥锁超时，请稍后再试
+    need_pull_first: 云端有更新，请先拉取
+    "need_pull_first.remote_ahead": 云端有更新，请先拉取
+    "need_pull_first.advanced_by_other": 云端已被其他设备推进，请先拉取
     lock_held_by_other: 另一台设备正在同步，请稍后再推送
     lock_contention: 同步冲突，请重试
     not_configured: 请先配置云存储
@@ -67,9 +84,9 @@ zh-CN:
     connection_failed: 无法连接云存储，请检查网络与 Endpoint
     connection_failed_fallback: 云存储连接失败，请检查网络与配置
     path_style_forbidden: "阿里云 OSS 请关闭 Path style；Endpoint 建议使用 https://oss-cn-xxx.aliyuncs.com"
-    invalid_status:
-      unparseable: 云端状态文件无法解析
-      schema_invalid: 云端状态文件格式无效
+    invalid_status: 云端状态文件无效
+    "invalid_status.unparseable": 云端状态文件无法解析
+    "invalid_status.schema_invalid": 云端状态文件格式无效
   # —— db_backup：provider 三表快照校验 14 条原因（抛错点带 key；{row_index} 定位脏数据行）——
   db_backup:
     provider_row_id_missing: llm_provider 第 {row_index} 行缺少非空 id
@@ -105,41 +122,53 @@ zh-CN:
     aborted: 操作已取消
     rollback_degraded: 跨资源写在回滚阶段再次失败（原始原因：{cause_text}；回滚失败步骤：{steps}）
     invalid_abort_target: 无法识别的取消目标
+    unsupported_platform: 当前平台不受支持：{platform}
+    validation_failed: 请求参数校验失败
+    unexpected_error: 发生未预期的内部错误
+    secret_invalid_ref: 密钥引用不合法：{ref}
+    secret_write_failed: 密钥写入失败：{ref}
+    task_cancelled: 任务已取消
+    task_replaced: 任务已被新的运行取代
+    invalid_url: 外部链接不合法
+    invalid_menu: 未知的菜单项
+    no_window: 没有可用的窗口
+    ipc_invalid_argument: IPC 参数不合法
+    cli_invalid_argument: 命令行参数不合法
     # —— mobile：系统浏览器拉起失败（mcp.service 抛错点带 key）——
     open_browser_failed: "无法打开系统浏览器：{reason}"
   # —— prompt：布局校验（PROMPT_INVALID_LAYOUT）与动态宏校验（PROMPT_INVALID_MACRO）；{block} 是块名「N」片段，{hint} 是嵌套 descriptor ——
   prompt:
-    invalid_layout:
-      workplace_nonempty_string: prompts.workplace 如开启则须为非空字符串
-      workplace_type: prompts.workplace 须为 boolean 或非空字符串
-      region_map_not_array: prompts.{region} 须为对象映射，不能是数组
-      region_map_required: prompts.{region} 须为对象映射
-      system_nonempty_string: prompts.system 如填写则须为非空字符串
-      block_name_required: 块名称须为非空字符串
-      block_not_object: "{block}须为对象"
-      persist_worktree_removed: "{block}：请改用常驻工作区（prompts.workplace）开关"
-      persist_block_text_only: "{block}：持久区须为 text 类型"
-      when_removed: "{block}：不再支持 when 字段，请删除"
-      persist_system_role: "{block}：持久区文本块不得使用 system 角色，请改用 prompts.system"
-      persist_role: "{block}：持久区文本块的 role 须为 user 或 assistant"
-      text_content_required: "{block}：文本块须为字符串 content"
-      dynamic_block_text_only: "{block}：动态区块须为 text 类型"
-      dynamic_system_role: "{block}：动态区文本块不得使用 system 角色"
-      dynamic_role: "{block}：动态区文本块的 role 须为 user 或 assistant"
-      persist_needs_blocks: 启用持久区时至少需要一个文本块
-      persist_last_role: 启用持久区时最后一个块须为助手角色
-      dynamic_needs_two_blocks: 启用动态区时至少需要两个块
-      dynamic_first_role: 启用动态区时第一个块须为助手角色
-      dynamic_last_role: 启用动态区时最后一个块须为用户角色
-      duplicate_block_name: "prompts.{region}：重复的块名「{name}」"
-    invalid_macro:
-      scan_failed: "{block}：{detail}"
-      worktree_removed: 请改用 prompts.workplace 常驻工作区开关，不要使用 {{.worktree}}
-      filetree_alias: 请使用 {{$filetree}} 替代 {{.filetree}}
-      dot_removed: "{block}：动态区不允许 {{.{macro}}}；{hint}"
-      dot_unsupported: "{block}：动态区不支持点号宏（{{.{path}}}）"
-      unknown: "{block}：未知的动态宏 {{${key}}}；允许：$time、$week_cn、$filetree"
-      persist_forbidden: "{block}：持久区文本块不得包含宏（{{...}}）"
+    invalid_layout: 提示词布局不合法
+    "invalid_layout.workplace_nonempty_string": prompts.workplace 如开启则须为非空字符串
+    "invalid_layout.workplace_type": prompts.workplace 须为 boolean 或非空字符串
+    "invalid_layout.region_map_not_array": prompts.{region} 须为对象映射，不能是数组
+    "invalid_layout.region_map_required": prompts.{region} 须为对象映射
+    "invalid_layout.system_nonempty_string": prompts.system 如填写则须为非空字符串
+    "invalid_layout.block_name_required": 块名称须为非空字符串
+    "invalid_layout.block_not_object": "{block}须为对象"
+    "invalid_layout.persist_worktree_removed": "{block}：请改用常驻工作区（prompts.workplace）开关"
+    "invalid_layout.persist_block_text_only": "{block}：持久区须为 text 类型"
+    "invalid_layout.when_removed": "{block}：不再支持 when 字段，请删除"
+    "invalid_layout.persist_system_role": "{block}：持久区文本块不得使用 system 角色，请改用 prompts.system"
+    "invalid_layout.persist_role": "{block}：持久区文本块的 role 须为 user 或 assistant"
+    "invalid_layout.text_content_required": "{block}：文本块须为字符串 content"
+    "invalid_layout.dynamic_block_text_only": "{block}：动态区块须为 text 类型"
+    "invalid_layout.dynamic_system_role": "{block}：动态区文本块不得使用 system 角色"
+    "invalid_layout.dynamic_role": "{block}：动态区文本块的 role 须为 user 或 assistant"
+    "invalid_layout.persist_needs_blocks": 启用持久区时至少需要一个文本块
+    "invalid_layout.persist_last_role": 启用持久区时最后一个块须为助手角色
+    "invalid_layout.dynamic_needs_two_blocks": 启用动态区时至少需要两个块
+    "invalid_layout.dynamic_first_role": 启用动态区时第一个块须为助手角色
+    "invalid_layout.dynamic_last_role": 启用动态区时最后一个块须为用户角色
+    "invalid_layout.duplicate_block_name": "prompts.{region}：重复的块名「{name}」"
+    invalid_macro: 提示词宏不合法
+    "invalid_macro.scan_failed": "{block}：{detail}"
+    "invalid_macro.worktree_removed": 请改用 prompts.workplace 常驻工作区开关，不要使用 {{.worktree}}
+    "invalid_macro.filetree_alias": 请使用 {{$filetree}} 替代 {{.filetree}}
+    "invalid_macro.dot_removed": "{block}：动态区不允许 {{.{macro}}}；{hint}"
+    "invalid_macro.dot_unsupported": "{block}：动态区不支持点号宏（{{.{path}}}）"
+    "invalid_macro.unknown": "{block}：未知的动态宏 {{${key}}}；允许：$time、$week_cn、$filetree"
+    "invalid_macro.persist_forbidden": "{block}：持久区文本块不得包含宏（{{...}}）"
     macro_expand_failed: dynamic 宏展开失败：{detail}
     invalid_yaml: 提示词 YAML 不合法
     invalid_block: 提示词块不合法
@@ -162,15 +191,19 @@ zh-CN:
     migration_orphan_pointer: 迁移后存在悬空引用
     invalid_model_name: 模型名称不合法
     models_in_flight: 正在拉取模型列表，请稍后重试
+    invalid_argument: 服务商参数不合法
+    invalid_saved_model_id: 已保存的模型 ID 不合法：{model_id}
+    model_mismatch: 服务商与模型不匹配
+    stream_timeout: 服务商响应超时
   # —— session_fs：回滚/恢复（restore_revision_missing 由 restore-path 与 revive-deleted-entry 复用）——
   session_fs:
     rollback_message_not_found: 消息不存在：{message_id}
     rollback_message_session_mismatch: 消息不属于当前会话：{message_id}
     rollback_no_checkpoint: 该消息无回滚点
     restore_revision_missing: 恢复所需 revision 缺失：{logical_path} v{revision_version}
-    rollback_undo_send_empty_target:
-      rewind: rewind 缺少可用的 baseline 快照，拒绝清空会话工作区
-      undo_send: undo_send 缺少可用的 baseline 快照，拒绝清空会话工作区
+    rollback_undo_send_empty_target: 回滚目标为空，缺少可用的 baseline 快照，无法清空会话工作区
+    "rollback_undo_send_empty_target.rewind": rewind 缺少可用的 baseline 快照，拒绝清空会话工作区
+    "rollback_undo_send_empty_target.undo_send": undo_send 缺少可用的 baseline 快照，拒绝清空会话工作区
     rollback_conflict: 回滚期间会话消息发生了变化（预期 {expected_message_count} 条，实际 {actual_message_count} 条），请重试
     rollback_tail_drift: 回滚期间待截断的消息集合发生变化（预期 {expected_message_count} 条，实际 {actual_message_count} 条），已拒绝截断以免误删新消息，请重试
     vfs_restore_failed: 工作区无法恢复：{detail}
@@ -194,14 +227,14 @@ zh-CN:
     display_name_duplicate: 已有技能使用相同展示名：{skill_name}
     invalid_display_name: 展示名不得包含 / 或空白字符，且不得以 . 开头
     name_dir_mismatch: front matter 的 name（{fm_name}）与所在目录名（{dir}）不一致
-    invalid_name:
-      empty: 技能名不能为空
-      pattern: 技能名只能使用小写字母、数字与连字符（1-64 字符）
-      slash: 技能名不能包含 /
-    invalid_path:
-      empty: 技能文件路径不能为空
-      dotdot: 技能文件路径不得包含 ..
-      escape: 技能文件路径必须位于技能目录内
+    invalid_name: 技能名称不合法：{skill_name}
+    "invalid_name.empty": 技能名不能为空
+    "invalid_name.pattern": 技能名只能使用小写字母、数字与连字符（1-64 字符）
+    "invalid_name.slash": 技能名不能包含 /
+    invalid_path: 技能路径不合法：{path}
+    "invalid_path.empty": 技能文件路径不能为空
+    "invalid_path.dotdot": 技能文件路径不得包含 ..
+    "invalid_path.escape": 技能文件路径必须位于技能目录内
     entry_file_missing: 缺少 SKILL.md 入口文件
     front_matter_missing: "缺少 front matter（需以 --- 包裹并含 name 与 description）"
     front_matter_unparsable: front matter 不可解析：{message}
@@ -209,6 +242,30 @@ zh-CN:
   # —— smart_sort_rule：YAML 导入错误（common/error.ts，{reason} 为嵌套错误文本）——
   smart_sort_rule:
     import_yaml_invalid: 智能排序规则 YAML 无效：{reason}
+    invalid_argument: 智能排序规则参数不合法
+    invalid_pattern: 智能排序规则的正则不合法
+    not_found: 智能排序规则不存在：{rule_id}
+    conflict: 智能排序规则冲突
+    builtin_protected: 内置智能排序规则受保护，不可删除：{rule_id}
+  # —— preferences：偏好设置 ——
+  preferences:
+    invalid_value: '偏好设置 "{key}" 的值不合法：应为 {expected_type}，实际为 {actual_value}'
+  # —— format：外部 wire 版本串格式校验 ——
+  format:
+    invalid_version: 版本号格式不合法：{version}
+  # —— kkv：键值存储 ——
+  kkv:
+    not_found: 未找到配置项：{module}/{key}
+    conflict: 配置项写入冲突，请重试
+  # —— depth：深度切片 ——
+  depth:
+    invalid_slice: 深度范围不合法
+  # —— workplace：工作区规则、缓存载荷与物化失败 ——
+  workplace:
+    invalid_file_cache: 工作区文件缓存数据不合法
+    materialize_failed: 工作区文件生成失败
+    invalid_rule_row: 工作区规则记录不合法
+    root_rule_locked: 根目录规则不能关闭
   # —— tool：搜索配置 ——
   tool:
     search_api_key_required: API key 不能为空
@@ -223,6 +280,9 @@ zh-CN:
     failed: 工具执行失败：{tool_name}
     forbidden: 工具路径不在允许范围：{tool_name} -> {path}
     cancelled: 工具执行已取消：{tool_name}
+    invalid_argument: 工具参数不合法：{tool_name}
+    search_invalid_argument: 搜索配置参数不合法
+    search_failed: 搜索引擎请求失败
   # —— usage：统计入参校验（{field} 是入参标签原文，如 dayLocalDate / range.fromDay）——
   usage:
     invalid_day_format: "{field} 须为 YYYY-MM-DD 格式，收到：{value}"
@@ -235,27 +295,45 @@ zh-CN:
   # —— vfs：用户文案表 / 名称校验 / 角色卡 / zip / 批量导入（VFS_ZIP_*、VFS_CHARACTER_CARD_* 归并 vfs 域）——
   vfs:
     not_found: 文件不存在或已被删除。
+    directory_not_empty: 目录不为空：{path}
+    invalid_path: 路径不合法：{path}
+    invalid_name: 文件名不合法：{path}
+    "invalid_name.dotdot": 文件名不能为 . 或 ..
+    "invalid_name.blank": 文件名不能为空或纯空白
+    "invalid_name.control_chars": 文件名不能包含换行或控制字符
+    "invalid_name.edge_spaces": 文件名不能以空格开头或结尾
+    "invalid_name.forbidden_symbols": '文件名不能包含 * : " < > ? \ 这几个符号'
+    "invalid_name.trailing_dot": 文件名不能以点结尾
+    "invalid_name.too_long": 文件名过长（最多 255 字节，一个汉字算 3 字节）
+    is_directory: 该路径是一个目录：{path}
+    not_a_directory: 该路径不是目录：{path}
+    parent_not_found: 上级目录不存在：{path}
+    invalid_pattern: 搜索正则表达式不合法：{pattern}
     replace_not_found: 文件内容已变更，无法应用本次修改。请刷新文件后重新编辑。
     already_exists: 名称不能重复
     operation_failed: 操作失败：{detail}
-    invalid_name:
-      dotdot: 文件名不能为 . 或 ..
-      blank: 文件名不能为空或纯空白
-      control_chars: 文件名不能包含换行或控制字符
-      edge_spaces: 文件名不能以空格开头或结尾
-      forbidden_symbols: '文件名不能包含 * : " < > ? \ 这几个符号'
-      trailing_dot: 文件名不能以点结尾
-      too_long: 文件名过长（最多 255 字节，一个汉字算 3 字节）
     template_prefix_forbidden: 逻辑路径以 `/` 为根，请勿使用 `/template/` 前缀
     zip_not_confirmed: 导入 zip 需要显式确认（CLI --yes 或客户端确认对话框）
     zip_external_not_supported: 暂不支持导入外部目录，请提供 zip 压缩包
+    zip_invalid_archive: 压缩包无效或已损坏
+    zip_invalid_path: ZIP 内的路径不合法：{path}
+    zip_invalid_utf8: ZIP 内的文件名不是有效的 UTF-8 编码
+    zip_duplicate_path: ZIP 内存在重复路径：{path}
+    zip_payload_too_large: ZIP 压缩包内容过大
+    content_corrupt: 文件内容数据已损坏
+    content_unsupported_format: 不支持的文件内容格式
+    content_blob_missing: 文件内容数据缺失
+    restore_failed: 文件路径恢复失败
+    operation_unsupported: 当前服务不支持该文件操作
     character_card_unrecognized: 无法识别为角色卡
     character_card_unsupported_spec: "不支持的角色卡规格: {spec}"
-    character_card_too_large:
-      single_file: '角色卡过大：文件 "{logical}" 内容 {size_bytes} 字节，超过单文件上限 {limit_bytes} 字节，已拒绝导入'
-      total_content: 角色卡过大：全部文件内容合计 {total_bytes} 字节，超过总量上限 {limit_bytes} 字节，已拒绝导入
-      file_count: 角色卡过大：共 {count} 个文件，超过条目数上限 {limit}，已拒绝导入
-      input: 角色卡文件过大：{size_bytes} 字节，超过输入上限 {limit_bytes} 字节（约 48MB），已拒绝导入
+    character_card_invalid_path: 角色卡路径不合法：{path}
+    character_card_not_confirmed: 导入角色卡需要显式确认
+    character_card_too_large: 角色卡过大，已拒绝导入
+    "character_card_too_large.single_file": '角色卡过大：文件 "{logical}" 内容 {size_bytes} 字节，超过单文件上限 {limit_bytes} 字节，已拒绝导入'
+    "character_card_too_large.total_content": 角色卡过大：全部文件内容合计 {total_bytes} 字节，超过总量上限 {limit_bytes} 字节，已拒绝导入
+    "character_card_too_large.file_count": 角色卡过大：共 {count} 个文件，超过条目数上限 {limit}，已拒绝导入
+    "character_card_too_large.input": 角色卡文件过大：{size_bytes} 字节，超过输入上限 {limit_bytes} 字节（约 48MB），已拒绝导入
     # 父 key 本身是叶子，子段只能用带点引号的同级 key 表达（YAML 同一路径不能既是标量又是映射）。
     import_failed: 导入失败：{detail}
     "import_failed.with_progress": （已提交 {committed} 片 / 失败在第 {failed_shard} 片）
@@ -270,8 +348,28 @@ zh-CN:
 en-US:
   vfs:
     not_found: File does not exist or has been deleted.
+    directory_not_empty: "Directory is not empty: {path}"
+    invalid_path: "Invalid path: {path}"
+    invalid_name: "Invalid file name: {path}"
+    is_directory: "The path is a directory: {path}"
+    not_a_directory: "The path is not a directory: {path}"
+    parent_not_found: "Parent directory not found: {path}"
+    invalid_pattern: "Invalid search pattern: {pattern}"
     zip_not_confirmed: Zip import requires explicit confirmation (CLI --yes or the client confirm dialog).
     zip_external_not_supported: External directory ingest is not supported; provide a zip archive.
+    zip_invalid_archive: The zip archive is invalid or corrupted.
+    zip_invalid_path: "Invalid path in zip archive: {path}"
+    zip_invalid_utf8: A file name in the zip archive is not valid UTF-8.
+    zip_duplicate_path: "Duplicate path in zip archive: {path}"
+    zip_payload_too_large: The zip archive payload is too large.
+    content_corrupt: File content data is corrupted.
+    content_unsupported_format: Unsupported file content format.
+    content_blob_missing: File content data is missing.
+    restore_failed: Failed to restore file paths.
+    operation_unsupported: This operation is not supported by the current file service.
+    character_card_invalid_path: "Invalid character card path: {path}"
+    character_card_not_confirmed: Character card import requires explicit confirmation.
+    character_card_too_large: Character card is too large; import rejected.
     # 父 key 本身是叶子，子段只能用带点引号的同级 key 表达（YAML 同一路径不能既是标量又是映射）。
     import_failed: "Import failed: {detail}"
     "import_failed.with_progress": "(committed {committed} shards / failed on shard {failed_shard})"
@@ -280,23 +378,65 @@ en-US:
     single_file_not_found: "Selected file does not exist: {path}"
     single_file_export_target_invalid: "Export target is not a single file: {logical_path}"
     forbidden: "Access to this path is not allowed: {path}"
+    already_exists: Names must be unique
+    character_card_unrecognized: Not recognized as a character card
+    character_card_unsupported_spec: "Unsupported character card spec: {spec}"
+    replace_not_found: The file content has changed and this edit cannot be applied. Refresh the file and edit again.
   agent:
+    doom_loop: The agent appears to be stuck in a loop; the run was stopped.
+    invalid_schema: Invalid agent definition schema.
+    invalid_tool_policy: Invalid agent tool policy.
+    invalid_model: "The agent's model is invalid or not saved: {model_id}"
+    invalid_compact: Invalid agent compact policy.
+    protocol_mismatch: Agent protocol mismatch.
+    in_use: This agent is in use and cannot be changed right now.
+    builtin_protected: Builtin agents are protected and cannot be modified or deleted.
+    run_failed: Agent run failed.
+    busy: The agent is busy; please try again later.
+    run_in_flight: An agent run is already in progress.
     yaml_export_failed: "Agent YAML export failed: {reason}"
     yaml_invalid: "Invalid agent YAML: {reason}"
+    duplicate_name: An agent with this name already exists.
+    not_found: "Agent not found: {agent_id}"
+    message_empty: Message cannot be empty.
+    model_not_set: No model selected. Set a model for the agent, or set a model ID on the session.
+    not_configured: No agent configured. Import or create an agent in agent management first.
+    referenced_not_found: "The agent referenced by the session does not exist: {agent_id} ({detail})"
   chat:
     not_found: "{kind} not found: {id}"
     project_busy: "Delete failed: a session is still generating"
     session_busy: "A session is still generating; stop it before deleting"
     session_copying: "A session is being copied; wait for the copy to finish"
     project_busy_copying: "A project is being copied; wait for the copy to finish"
+    invalid_argument: Invalid chat argument.
+    message_corrupt: "Message data is corrupted: {message_id}"
+    conflict: Chat conflict.
+  compaction:
+    invalid_schema: Invalid compaction conditions schema.
+    not_found: Compaction conditions not found.
   infra:
+    baseline_too_old: "Database version is older than the minimum supported version ({minimum_version}). Upgrade to {minimum_version} first, then upgrade to this version."
     decode_invalid_schema: "Config data does not match its schema: {detail}"
     encode_not_supported: "Encoding is not supported for this format: {detail}"
     aborted: Operation cancelled.
     rollback_degraded: "Coordinated write failed during rollback (original cause: {cause_text}; failed rollback steps: {steps})."
     invalid_abort_target: Unrecognized abort target.
+    unsupported_platform: "Unsupported platform: {platform}"
+    validation_failed: Request validation failed.
+    unexpected_error: An unexpected internal error occurred.
+    secret_invalid_ref: "Invalid secret reference: {ref}"
+    secret_write_failed: "Failed to write secret: {ref}"
+    task_cancelled: Task cancelled.
+    task_replaced: Task replaced by a newer run.
+    invalid_url: Invalid external URL.
+    invalid_menu: Unknown menu item.
+    no_window: No available window.
+    ipc_invalid_argument: Invalid IPC argument.
+    cli_invalid_argument: Invalid command-line argument.
     open_browser_failed: "Cannot open the system browser: {reason}"
   prompt:
+    invalid_layout: Invalid prompt layout.
+    invalid_macro: Invalid prompt macro.
     invalid_yaml: Invalid prompt YAML.
     invalid_block: Invalid prompt block.
     unknown_field: Unknown prompt field.
@@ -316,9 +456,19 @@ en-US:
     migration_orphan_pointer: Migration left an orphan pointer.
     invalid_model_name: Invalid provider model name.
     models_in_flight: Model list fetch is already in progress; try again later.
+    invalid_argument: Invalid provider argument.
+    invalid_saved_model_id: "Invalid saved model ID: {model_id}"
+    model_mismatch: Provider model mismatch.
+    stream_timeout: Provider response timed out.
   session_fs:
     rollback_message_not_found: "Message not found: {message_id}"
     rollback_no_checkpoint: No rollback checkpoint for this message.
+    rollback_undo_send_empty_target: "Rollback target is empty: no usable baseline snapshot; cannot clear the session workspace."
+    restore_revision_missing: "Revision needed for restore is missing: {logical_path} v{revision_version}"
+    rollback_conflict: Session messages changed during rollback (expected {expected_message_count}, got {actual_message_count}). Please try again
+    rollback_message_session_mismatch: "Message does not belong to the current session: {message_id}"
+    rollback_tail_drift: The set of messages to truncate changed during rollback (expected {expected_message_count}, got {actual_message_count}). Truncation was refused to avoid deleting new messages. Please try again
+    vfs_restore_failed: "Workspace could not be restored: {detail}"
   skill:
     missing_domain: "Writing to skill {skill_name} requires an explicit domain (global / project)."
     missing_project_id: "Project-domain operations require projectId (skill {skill_name})."
@@ -330,25 +480,59 @@ en-US:
     display_name_duplicate: "An existing skill already uses this display name: {skill_name}"
     invalid_display_name: "Display name must not contain '/' or whitespace, and must not start with '.'"
     name_dir_mismatch: "Front matter name ({fm_name}) does not match the directory name ({dir})"
-    invalid_name:
-      empty: Skill name cannot be empty
-      pattern: Skill name may only use lowercase letters, digits and hyphens (1-64 chars)
-      slash: Skill name must not contain /
+    invalid_name: "Invalid skill name: {skill_name}"
+    "invalid_name.empty": Skill name cannot be empty
+    "invalid_name.pattern": Skill name may only use lowercase letters, digits and hyphens (1-64 chars)
+    "invalid_name.slash": Skill name must not contain /
+    invalid_path: "Invalid skill path: {path}"
+  smart_sort_rule:
+    invalid_argument: Invalid smart sort rule argument.
+    invalid_pattern: Invalid smart sort rule pattern.
+    not_found: "Smart sort rule not found: {rule_id}"
+    conflict: Smart sort rule conflict.
+    builtin_protected: "Builtin smart sort rule is protected and cannot be deleted: {rule_id}"
   tool:
     not_found: "Tool not registered: {tool_name}"
     failed: "Tool failed: {tool_name}"
     forbidden: "Tool path outside allowed scope: {tool_name} -> {path}"
     cancelled: "Tool execution cancelled: {tool_name}"
+    invalid_argument: "Invalid arguments for tool: {tool_name}"
+    search_invalid_argument: Invalid search configuration argument.
+    search_failed: Search engine request failed.
+    search_template_invalid: "Invalid search template: {reason}"
   cloud_sync:
-    push_mutex_timeout:
-      push: Push is busy waiting for the sync mutex lock; please try again later.
-      pull: Pull is busy waiting for the sync mutex lock; please try again later.
+    push_mutex_timeout: Sync is busy waiting for the mutex lock; please try again later.
+    "push_mutex_timeout.push": Push is busy waiting for the sync mutex lock; please try again later.
+    "push_mutex_timeout.pull": Pull is busy waiting for the sync mutex lock; please try again later.
+    agent_active: An agent is running; cloud sync is not available right now.
+    need_pull_first: The remote is ahead; pull first.
+    invalid_status: The remote status file is invalid.
     sync_busy: A sync is already in progress. Please try again later.
     auth_failed: Invalid cloud storage credentials or insufficient permission.
     bucket_unreachable: Cannot reach this bucket. Check the bucket name.
     connection_failed: Cannot connect to cloud storage. Check the network and endpoint.
     connection_failed_fallback: Cloud storage connection failed. Check the network and configuration.
     path_style_forbidden: "Aliyun OSS requires Path style to be off; use an endpoint like https://oss-cn-xxx.aliyuncs.com"
+    already_up_to_date: Local data is already up to date; nothing to pull
+    download_checksum_mismatch: Downloaded snapshot failed verification
+    lock_contention: Sync conflict, please try again
+    lock_held_by_other: Another device is syncing; push again later
+    not_configured: Cloud sync is not configured.
+    snapshot_missing: Cloud snapshot is missing
+  preferences:
+    invalid_value: 'Invalid value for preference "{key}": expected {expected_type}, got {actual_value}'
+  format:
+    invalid_version: "Invalid version string: {version}"
+  kkv:
+    not_found: "Configuration entry not found: {module}/{key}"
+    conflict: Configuration entry conflict; please retry.
+  depth:
+    invalid_slice: Invalid depth slice.
+  workplace:
+    invalid_file_cache: Invalid workplace file cache payload.
+    materialize_failed: Failed to materialize workspace files.
+    invalid_rule_row: Invalid workplace rule row.
+    root_rule_locked: Root directory rules cannot be disabled.
   # —— db_backup：provider 三表快照校验 14 条原因（占位符与 zh-CN 逐条对齐）——
   db_backup:
     provider_row_id_missing: llm_provider row {row_index} is missing a non-empty id
