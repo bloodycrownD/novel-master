@@ -352,7 +352,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         // 统一路径模型：scope_key 已退役，直查子会话子树的 vfs_entry 行（repo 层，含根自身）。
         const childRoot = `/projects/${project.id}/sessions/${child.id}/workplace`;
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const entryRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: childRoot }));
+        const entryRows = unwrap(await entryRepo.queryByPrefix(childRoot));
         assert.equal(entryRows.length, 0, "子 session scope 的 vfs_entry 表应为空");
 
         // 子 session 的 KKV 也为空（不预写 file_cache；规则快照域已随规则并入条目元信息退役）。
@@ -381,7 +381,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         // 直查子会话子树行（统一路径模型下无 per-scope list，repo 层前缀扫描含根自身）。
         const childRoot = `/projects/${project.id}/sessions/${child.id}/workplace`;
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const childRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: childRoot }));
+        const childRows = unwrap(await entryRepo.queryByPrefix(childRoot));
         const paths = childRows.map((e) => e.path);
         assert.ok(!paths.includes(`${childRoot}/a.md`), "子 session scope 不应含项目模板 /a.md");
         assert.ok(!paths.includes(`${childRoot}/sub/b.md`), "子 session scope 不应含项目模板 /sub/b.md");
@@ -499,7 +499,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
 
         // 子 session 自己的子树仍为空（子 agent 从不在子会话子树写文件）。
         const childRoot = `/projects/${project.id}/sessions/${childId}/workplace`;
-        const childRows = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPrefix({ pathPrefix: childRoot }));
+        const childRows = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPrefix(childRoot));
         assert.equal(childRows.length, 0, "子 session 自己的 VFS 子树应始终为空");
     });
 
@@ -546,7 +546,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         assert.equal(readBack.content, "子代理笔记");
         // 子 session 自己的子树仍为空。
         const childRoot = `/projects/${project.id}/sessions/${childId}/workplace`;
-        const childRows = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPrefix({ pathPrefix: childRoot }));
+        const childRows = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPrefix(childRoot));
         assert.equal(childRows.length, 0, "子 session 自己的 VFS 子树应为空");
     });
 });
@@ -757,7 +757,7 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
             ["子 B", childB],
         ] as const) {
             const childRoot = `/projects/${project.id}/sessions/${childId!}/workplace`;
-            const rows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: childRoot }));
+            const rows = unwrap(await entryRepo.queryByPrefix(childRoot));
             assert.equal(rows.length, 0, `${label} 自己的 VFS 子树应为空`);
         }
     });

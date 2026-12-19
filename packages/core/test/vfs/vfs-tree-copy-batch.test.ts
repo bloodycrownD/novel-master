@@ -84,15 +84,15 @@ describe("VfsTreeManager.copy", () => {
         const template = new TdbcTemplate(ctx.conn);
         const revisionRepo = new SqliteVfsRevisionRepository(template);
         const entries = new SqliteVfsEntryRepository(template);
-        const heads = unwrap(await entries.queryByPrefix({ pathPrefix: toRoot, entryKind: "file" }));
+        const heads = unwrap(await entries.queryByPrefix(toRoot, "file"));
         assert.equal(heads.length, 2);
 
         for (const head of heads) {
-            const versions = unwrap(await revisionRepo.list({ path: head.path }));
+            const versions = unwrap(await revisionRepo.queryByParams({ path: head.path }));
             assert.equal(versions.length, 1, `path ${head.path} 应恰有 1 条 revision`);
             assert.equal(versions[0]!.version, head.version, "唯一一条版本行应就是 head");
             assert.equal(versions[0]!.source, "user");
-            assert.ok(unwrap(await revisionRepo.list({ path: head.path, version: head.version }))[0] != null);
+            assert.ok(unwrap(await revisionRepo.queryByParams({ path: head.path, version: head.version }))[0] != null);
         }
     });
 });

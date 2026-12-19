@@ -26,7 +26,7 @@ import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import type {  VfsContentRepository  } from "../../src/internal/domain/repository/vfs/port/vfs-content-repository.port.js";
+import type {  VfsContentPort  } from "../../src/internal/domain/repository/vfs/port/vfs-content.port.js";
 import type {  ChatMessageData  } from "@/api/model/chat/message.js";
 import type {  Project  } from "@/api/model/project/project.js";
 import type {  Session  } from "@/api/model/session/session.js";
@@ -36,7 +36,7 @@ import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.
 
 export type CheckpointDb = {
     readonly conn: TdbcConnection;
-    readonly contentStore: VfsContentRepository;
+    readonly contentStore: VfsContentPort;
     readonly checkpointRepo: SqliteMessageCheckpointRepository;
     readonly entryRepo: SqliteVfsEntryRepository;
     readonly revisionRepo: SqliteVfsRevisionRepository;

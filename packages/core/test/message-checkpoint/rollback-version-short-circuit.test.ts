@@ -20,12 +20,12 @@ describe("rollback version restore（(path, version) 寻址形态）", () => {
         const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(ctx.conn));
 
         // 全局发号续号（bootstrap 启动段已占用前面的号）。
-        const max = unwrap(await revisions.maxVersion());
-        unwrap(await revisions.append({ version: max + 1, path: "/blob-only.md", status: "active", mtimeMs: 1, source: "user", contentHash: "hash-blob-body" }));
+        const max = unwrap(await revisions.queryMaxVersion());
+        unwrap(await revisions.insert({ version: max + 1, path: "/blob-only.md", status: "active", mtimeMs: 1, source: "user", contentHash: "hash-blob-body" }));
 
-        assert.equal(unwrap(await revisions.list({ path: "/blob-only.md", version: max + 1 })).length, 1);
-        assert.equal(unwrap(await revisions.list({ path: "/blob-only.md", version: max + 2 })).length, 0);
-        const meta = unwrap(await revisions.list({ path: "/blob-only.md", version: max + 1 }))[0];
+        assert.equal(unwrap(await revisions.queryByParams({ path: "/blob-only.md", version: max + 1 })).length, 1);
+        assert.equal(unwrap(await revisions.queryByParams({ path: "/blob-only.md", version: max + 2 })).length, 0);
+        const meta = unwrap(await revisions.queryByParams({ path: "/blob-only.md", version: max + 1 }))[0];
         assert.equal(meta?.status, "active");
     });
 

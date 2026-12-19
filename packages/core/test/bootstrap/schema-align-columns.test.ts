@@ -66,7 +66,7 @@ describe("schema 列对齐（T-B3）", () => {
         assert.ok(columns.has("composer_draft_json"));
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
-        const sessions = unwrap(await repo.queryBy({ projectId: randomUUID(), parentSessionId: null, deleted: false }));
+        const sessions = unwrap(await repo.queryByParams({ projectId: randomUUID(), parentSessionId: null, deleted: false }));
         assert.deepEqual(sessions, []);
 
         await conn.close();
@@ -88,7 +88,7 @@ describe("schema 列对齐（T-B3）", () => {
         await NovelMasterBootstrap.init(conn);
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
-        const sessions = unwrap(await repo.queryBy({ projectId, parentSessionId: null, deleted: false }));
+        const sessions = unwrap(await repo.queryByParams({ projectId, parentSessionId: null, deleted: false }));
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
         assert.equal(sessions[0]!.title, "legacy-session");

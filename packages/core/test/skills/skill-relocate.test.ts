@@ -38,11 +38,11 @@ describe("技能存储重定位（T-SR1）", () => {
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "全局") }));
 
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const rows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: "/meta" }));
+        const rows = unwrap(await entryRepo.queryByPrefix("/meta"));
         const row = rows.find((e) => e.path === `/meta/skills/${name}/SKILL.md`);
         assert.ok(row != null, "global 技能应落 /meta/skills");
         // workplace 域无技能残留（域归属由路径编码，不再有第二套坐标）
-        const workplaceRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: "/workplace" }));
+        const workplaceRows = unwrap(await entryRepo.queryByPrefix("/workplace"));
         assert.equal(
             workplaceRows.filter((e) => e.path.startsWith("/workplace/meta/skills")).length,
             0,
@@ -67,12 +67,12 @@ describe("技能存储重定位（T-SR1）", () => {
         unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "项目"), projectId: project.id }));
 
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const metaRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: `/projects/${project.id}/meta` }));
+        const metaRows = unwrap(await entryRepo.queryByPrefix(`/projects/${project.id}/meta`));
         assert.ok(
             metaRows.some((e) => e.path === `/projects/${project.id}/meta/skills/${name}/SKILL.md`),
             "project 技能应落项目 meta 域",
         );
-        const workplaceRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: `/projects/${project.id}/workplace` }));
+        const workplaceRows = unwrap(await entryRepo.queryByPrefix(`/projects/${project.id}/workplace`));
         assert.equal(
             workplaceRows.filter((e) => e.path.includes("/meta/skills")).length,
             0,
@@ -113,7 +113,7 @@ describe("技能存储重定位（T-SR1）", () => {
         unwrap(await skills.deleteSkill({ domain: "project", projectId: project.id, name }));
 
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const metaRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: `/projects/${project.id}/meta` }));
+        const metaRows = unwrap(await entryRepo.queryByPrefix(`/projects/${project.id}/meta`));
         assert.equal(
             metaRows.filter((e) => e.path.startsWith(`/projects/${project.id}/meta/skills/${name}`)).length,
             0,
@@ -153,21 +153,21 @@ describe("项目删除无孤儿（T-SR3）", () => {
 
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
         for (const root of [workplaceRoot, metaRoot, sessionRoot]) {
-            const before = unwrap(await entryRepo.queryByPrefix({ pathPrefix: root }));
+            const before = unwrap(await entryRepo.queryByPrefix(root));
             assert.ok(before.length > 0, `${root} 删除前应有 entry`);
         }
 
         await deleteAndPurge(project.id);
 
         for (const root of [workplaceRoot, metaRoot, sessionRoot]) {
-            const after = unwrap(await entryRepo.queryByPrefix({ pathPrefix: root }));
+            const after = unwrap(await entryRepo.queryByPrefix(root));
             assert.equal(after.length, 0, `${root} 删除后不应残留 entry`);
         }
 
         // delete() 事务提交后已调度过一次 GC；这里再显式跑一遍幂等的
         // 内容仓储 gc，按全库引用集（entry 头 ∪ revision 反查，与 gc 自己的口径一致）验证无 orphan blob。
         // 条目头直接引用 blob、不再每次写入都记版本，所以只看 revision 会把在用的 blob 误判成孤儿。
-        unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(ctx.conn)).gc());
+        unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(ctx.conn)).deleteUnreferenced());
         const orphanRows = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n
     FROM vfs_content_blob b

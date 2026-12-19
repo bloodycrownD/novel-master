@@ -55,7 +55,7 @@ const wp = (rel: string): string => SessionFiles.workplacePath(projectId, sessio
 
 /** 当前库内某路径的版本号集合（version 升序）。 */
 async function versionsOf(path: string): Promise<number[]> {
-    return unwrap(await db.revisionRepo.list({ path })).map((row) => row.version);
+    return unwrap(await db.revisionRepo.queryByParams({ path })).map((row) => row.version);
 }
 
 /** 给某相对路径写 n 个版本（每次写后记一版），返回写入后的版本序列。 */

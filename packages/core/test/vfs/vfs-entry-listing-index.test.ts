@@ -65,18 +65,18 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
         try {
             // 根行 + 三层目录 + big（10 个直接下级 d0..d9，每个 500 文件 = 5000 文件子树）。
             for (const dir of ["/", "/meta", "/workplace", "/projects", "/projects/p1", "/projects/p1/workplace", "/projects/p1/workplace/big"]) {
-                await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
+                await template.batch(VfsEntrySql.insert, {}, [[dir, dir, dir, dir, dir, "directory", null, 0, 1, null]]);
             }
             const rows: (readonly unknown[])[] = [];
             for (let d = 0; d < 10; d++) {
                 const dir = `/projects/p1/workplace/big/d${d}`;
-                await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
+                await template.batch(VfsEntrySql.insert, {}, [[dir, dir, dir, dir, dir, "directory", null, 0, 1, null]]);
                 for (let f = 0; f < 500; f++) {
                     const p = `${dir}/f${f}.md`;
                     rows.push([p, p, p, p, p, "file", `hash-${p}`, 1, 1, null]);
                 }
             }
-            await conn.batch(VfsEntrySql.insertBatch, rows);
+            await conn.batch(VfsEntrySql.insert, rows);
 
             const plan = await queryPlan(conn, `SELECT path FROM vfs_entry WHERE parent_path = '/projects/p1/workplace/big' ORDER BY path`);
             assert.match(plan, /SEARCH .* USING INDEX idx_vfs_entry_parent \(parent_path=\?\)/, `parent 等值查询应走 idx_vfs_entry_parent（实际计划：\n${plan}）`);
@@ -94,9 +94,9 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
         const template = new TdbcTemplate(conn);
         try {
             for (const dir of ["/", "/ch", "/chapter"]) {
-                await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
+                await template.batch(VfsEntrySql.insert, {}, [[dir, dir, dir, dir, dir, "directory", null, 0, 1, null]]);
             }
-            await conn.batch(VfsEntrySql.insertBatch, [
+            await conn.batch(VfsEntrySql.insert, [
                 ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "file", "h1", 1, 1, null],
                 ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "file", "h2", 1, 1, null],
                 ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "file", "h3", 1, 1, null],
@@ -119,9 +119,9 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
         const template = new TdbcTemplate(conn);
         try {
             for (const dir of ["/", "/ch", "/ch/sub", "/chapter"]) {
-                await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
+                await template.batch(VfsEntrySql.insert, {}, [[dir, dir, dir, dir, dir, "directory", null, 0, 1, null]]);
             }
-            await conn.batch(VfsEntrySql.insertBatch, [
+            await conn.batch(VfsEntrySql.insert, [
                 ["/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "/ch/a.md", "file", "h1", 1, 1, null],
                 ["/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "/ch/sub/b.md", "file", "h2", 1, 1, null],
                 ["/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "/chapter/x.md", "file", "h3", 1, 1, null],
@@ -145,7 +145,7 @@ describe("vfs_entry 列目录索引与性能（T-LS1a）", () => {
         const template = new TdbcTemplate(conn);
         try {
             for (const dir of ["/", "/meta", "/workplace", "/projects", "/projects/p1"]) {
-                await template.execute(VfsEntrySql.insert, { path: dir, entryKind: "directory", contentHash: null, headVersion: 0, mtimeMs: 1, ruleJson: null });
+                await template.batch(VfsEntrySql.insert, {}, [[dir, dir, dir, dir, dir, "directory", null, 0, 1, null]]);
             }
             const rootLevel = await template.query<{ path: string }>(VfsEntrySql.list, { parentPath: "/" });
             assert.deepEqual(rootLevel.map((r) => r.path), ["/meta", "/projects", "/workplace"], "根层列目录应恰好是第一层行（按 path 序）");

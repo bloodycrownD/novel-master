@@ -136,19 +136,19 @@ describe("T-G1: 删版本行 → 触发器递减 blob ref_count，守卫拦住 e
             const tdbcTemplate = new TdbcTemplate(conn);
             const contentStore = new SqliteVfsContentRepository(tdbcTemplate);
             const revisionRepo = new SqliteVfsRevisionRepository(tdbcTemplate);
-            const blobHash = unwrap(await contentStore.put("hello gc test"));
+            const blobHash = unwrap(await contentStore.insert("hello gc test"));
             assert.equal(await blobRefCount(conn, blobHash), 2, "初始 ref_count 应为 2（两行 revision 各引用一次）");
 
             // Step 1：version-cleanup 形态入口 deleteByVersions 删 /a 的历史版本行
             // → DELETE 触发器 −1；/b 的 revision 仍引用 → blob 行保留
-            assert.equal(unwrap(await revisionRepo.deleteByVersions([versionAOld])), 1);
+            assert.equal(unwrap(await revisionRepo.deleteByParams({ versions: [versionAOld] })), 1);
             assert.equal(await blobRefCount(conn, blobHash), 1, "删除一条 revision 后 ref_count 应为 1");
             assert.ok(await blobExists(conn, blobHash), "还有 revision 引用时 blob 行应保留");
 
             // Step 2：purge 链形态入口 deleteUnderPrefix 删前缀下全部版本行
             // → ref_count 归 0；但两个 entry 的 content_hash 仍引用该 blob
             // → CS-07 守卫必须拦住归零删除（宁可留垃圾不可丢数据）
-            assert.equal(unwrap(await revisionRepo.deleteBy({ rootPath: prefixB, rangeEnd: subtreeRangeEnd(prefixB) })), 1);
+            assert.equal(unwrap(await revisionRepo.deleteByParams({ rootPath: prefixB, rangeEnd: subtreeRangeEnd(prefixB) })), 1);
             assert.equal(await blobRefCount(conn, blobHash), 0, "两行 revision 都删后触发器应把 ref_count 递减到 0");
             assert.ok(
                 await blobExists(conn, blobHash),
@@ -252,7 +252,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
         body: string,
         suffix: string,
     ): Promise<{ hash: string; revisionVersion: number }> {
-        const hash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).put(body));
+        const hash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).insert(body));
         // 悬空 entry：content_hash = hash，但没有任何 revision 行（CS-06 形态）
         await conn.execute(
             `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
@@ -265,7 +265,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
              VALUES (?, '/', 'file', 1, ?, 0)`,
             [`/holder-${suffix}.md`, hash],
         );
-        const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).maxVersion()) + 1;
+        const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).queryMaxVersion()) + 1;
         await conn.execute(
             `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
              VALUES (?, ?, 'active', 0, ?, 'system')`,
@@ -297,7 +297,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
         try {
             const suffix = isolationSuffix();
             const { hash: oldHash, revisionVersion } = await seedDanglingEntry(conn, `guard-body-update-${suffix}`, suffix);
-            const newHash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).put(`guard-body-update-new-${suffix}`));
+            const newHash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).insert(`guard-body-update-new-${suffix}`));
 
             await conn.execute(
                 `UPDATE vfs_revision SET content_hash = ? WHERE version = ?`,
@@ -321,13 +321,13 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
         const conn = await openGcTestConnection();
         try {
             const suffix = isolationSuffix();
-            const hash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).put(`guard-body-noregress-${suffix}`));
+            const hash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).insert(`guard-body-noregress-${suffix}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [hash],
             );
-            const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).maxVersion()) + 1;
+            const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).queryMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -551,7 +551,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
             // ── ③ 守卫生效方向：entry 仍引用该 hash ⇒ 删 revision 不得回收 blob ──
             const contentStore = new SqliteVfsContentRepository(new TdbcTemplate(conn));
             const revisionRepo = new SqliteVfsRevisionRepository(new TdbcTemplate(conn));
-            const guardedHash = unwrap(await contentStore.put(`upgrade-guard-${isolationSuffix()}`));
+            const guardedHash = unwrap(await contentStore.insert(`upgrade-guard-${isolationSuffix()}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/dangling.md', '/', 'file', 1, ?, 0)`,
@@ -562,7 +562,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = unwrap(await revisionRepo.maxVersion()) + 1;
+            const holderVersion = unwrap(await revisionRepo.queryMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,
@@ -575,13 +575,13 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
             );
 
             // ── ③ 回收方向：entry 已删 ⇒ blob 仍被正常回收（守卫没写太宽）─────
-            const freeHash = unwrap(await contentStore.put(`upgrade-free-${isolationSuffix()}`));
+            const freeHash = unwrap(await contentStore.insert(`upgrade-free-${isolationSuffix()}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [freeHash],
             );
-            const lonelyVersion = unwrap(await revisionRepo.maxVersion()) + 1;
+            const lonelyVersion = unwrap(await revisionRepo.queryMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -687,7 +687,7 @@ describe("CS-07 第三条升级路径：被撤回 v18 留下的 user_version = 1
             // ── ③ 守卫生效方向：entry 仍引用该 hash ⇒ 删 revision 不得回收 blob ──
             const contentStore = new SqliteVfsContentRepository(new TdbcTemplate(conn));
             const revisionRepo = new SqliteVfsRevisionRepository(new TdbcTemplate(conn));
-            const guardedHash = unwrap(await contentStore.put(`reclaim-guard-${isolationSuffix()}`));
+            const guardedHash = unwrap(await contentStore.insert(`reclaim-guard-${isolationSuffix()}`));
             await conn.execute(
                 `INSERT INTO vfs_entry (path, parent_path, entry_kind, head_version, content_hash, mtime_ms)
                  VALUES ('/dangling.md', '/', 'file', 1, ?, 0)`,
@@ -698,7 +698,7 @@ describe("CS-07 第三条升级路径：被撤回 v18 留下的 user_version = 1
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = unwrap(await revisionRepo.maxVersion()) + 1;
+            const holderVersion = unwrap(await revisionRepo.queryMaxVersion()) + 1;
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,

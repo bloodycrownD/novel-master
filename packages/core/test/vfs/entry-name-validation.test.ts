@@ -86,8 +86,8 @@ describe("VFS entry name validation (service)", () => {
             const legacyPath = "/历史\n导入名.txt";
             // zip 导入同款落库路径（repo 直写，不经 service 校验；不 append revision——
             // revision 链的旧 append 契约随 Step 2 mapper 重写已断，Step 4 收口）
-            const initialHash = unwrap(await new SqliteVfsContentRepository(tdbcTemplate).put("初始内容"));
-            unwrap(await seedRepo.insertBatch([{ path: legacyPath, entryKind: "file", contentHash: initialHash, headVersion: 1, mtimeMs: Date.now() }]));
+            const initialHash = unwrap(await new SqliteVfsContentRepository(tdbcTemplate).insert("初始内容"));
+            unwrap(await seedRepo.insert([{ path: legacyPath, entryKind: "file", contentHash: initialHash, headVersion: 1, mtimeMs: Date.now() }]));
             // 内容更新（非创建）不重新审判存量名字
             unwrap(await vfs.write(legacyPath, "new content"));
             assert.equal(unwrap(await vfs.read(legacyPath)).content, "new content");

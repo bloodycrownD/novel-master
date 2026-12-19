@@ -10,7 +10,7 @@ import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository
 import { Hash } from "../../src/api/common/util/hash.js";
 import {  ZlibCodec, VFS_CONTENT_ENCODING_ZLIB_B64, VFS_CONTENT_ENCODING_ZLIB  } from "../../src/internal/domain/component/common/zlib-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
@@ -21,13 +21,13 @@ function legacyB64Text(plain: string): string {
     );
 }
 
-describe("VfsContentRepository", () => {
+describe("VfsContentPort", () => {
     it("T-CS1: 相同明文 → 相同 hash，blob 表仅一行", async () => {
         const { conn } = getNovelMasterTestContext();
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `hello-cs1-${testIsolationSuffix()}`;
-        const h1 = unwrap(await store.put(plain));
-        const h2 = unwrap(await store.put(plain));
+        const h1 = unwrap(await store.insert(plain));
+        const h2 = unwrap(await store.insert(plain));
         assert.equal(h1, h2);
         assert.equal(h1, Hash.sha256Hex(plain));
 
@@ -49,8 +49,8 @@ describe("VfsContentRepository", () => {
         ];
 
         for (const plain of cases) {
-            const hash = unwrap(await store.put(plain));
-            const got = unwrap(await store.get(hash));
+            const hash = unwrap(await store.insert(plain));
+            const got = unwrap(await store.queryByHashes([hash])).get(hash);
             assert.equal(got, plain);
 
             const meta = await conn.query<{
@@ -74,8 +74,8 @@ describe("VfsContentRepository", () => {
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `new-write-binary-${testIsolationSuffix()}-中文`;
 
-        const hash = unwrap(await store.put(plain));
-        assert.equal(unwrap(await store.get(hash)), plain);
+        const hash = unwrap(await store.insert(plain));
+        assert.equal(unwrap(await store.queryByHashes([hash])).get(hash), plain);
 
         const meta = await conn.query<{
             encoding: string;
@@ -96,7 +96,7 @@ describe("VfsContentRepository", () => {
         assert.equal(Number(meta[0]!.byte_len), meta[0]!.bytes.byteLength);
     });
 
-    it("T-BB2: 存量 zlib-b64 文本行仍可读（get / getMany / ensureBlob 均认）", async () => {
+    it("T-BB2: 存量 zlib-b64 文本行仍可读（queryByHashes 认）", async () => {
         const { conn } = getNovelMasterTestContext();
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `legacy-zlib-b64-${testIsolationSuffix()}-中文`;
@@ -110,13 +110,11 @@ describe("VfsContentRepository", () => {
             [contentHash, VFS_CONTENT_ENCODING_ZLIB_B64, b64, b64.length],
         );
 
-        assert.equal(unwrap(await store.get(contentHash)), plain);
+        assert.equal(unwrap(await store.queryByHashes([contentHash])).get(contentHash), plain);
 
-        const many = unwrap(await store.getMany([contentHash]));
+        const many = unwrap(await store.queryByHashes([contentHash]));
         assert.equal(many.get(contentHash), plain);
 
-        // ensureBlob 认存量行，不触发 put 改写。
-        assert.equal(unwrap(await store.ensureBlob(contentHash, null)), contentHash);
         const after = await conn.query<{ encoding: string }>(
             `SELECT encoding FROM vfs_content_blob WHERE content_hash = ?`,
             [contentHash],
@@ -138,7 +136,7 @@ describe("VfsContentRepository", () => {
             [contentHash, VFS_CONTENT_ENCODING_ZLIB, b64, b64.length],
         );
 
-        assert.equal(unwrap(await store.get(contentHash)), plain);
+        assert.equal(unwrap(await store.queryByHashes([contentHash])).get(contentHash), plain);
     });
 
     it("同 hash 复用行不改 encoding / bytes（存量 b64 行不被 put 改写）", async () => {
@@ -155,7 +153,7 @@ describe("VfsContentRepository", () => {
             [contentHash, VFS_CONTENT_ENCODING_ZLIB_B64, b64, b64.length],
         );
 
-        const hash = unwrap(await store.put(plain));
+        const hash = unwrap(await store.insert(plain));
         assert.equal(hash, contentHash);
 
         const meta = await conn.query<{
@@ -171,7 +169,7 @@ describe("VfsContentRepository", () => {
         assert.equal(typeof meta[0]!.bytes, "string");
         assert.equal(meta[0]!.bytes, b64);
         assert.equal(Number(meta[0]!.byte_len), b64.length);
-        assert.equal(unwrap(await store.get(hash)), plain);
+        assert.equal(unwrap(await store.queryByHashes([hash])).get(hash), plain);
     });
 
     it("gc：删除孤立 blob，保留被 vfs_entry 引用的 blob", async () => {
@@ -181,17 +179,17 @@ describe("VfsContentRepository", () => {
         const suffix = testIsolationSuffix();
 
         // hashA 被 vfs_entry 引用 → gc 后应保留。
-        const hashA = unwrap(await store.put(`entry-referenced-${suffix}`));
-        unwrap(await entryRepo.insertBatch([{ path: `/kept-${suffix}.md`, entryKind: "file", contentHash: hashA, headVersion: 1, mtimeMs: Date.now() }]));
+        const hashA = unwrap(await store.insert(`entry-referenced-${suffix}`));
+        unwrap(await entryRepo.insert([{ path: `/kept-${suffix}.md`, entryKind: "file", contentHash: hashA, headVersion: 1, mtimeMs: Date.now() }]));
 
         // hashB 无人引用 → 孤立，gc 后应被删。
-        const hashB = unwrap(await store.put(`orphan-${suffix}`));
+        const hashB = unwrap(await store.insert(`orphan-${suffix}`));
 
-        const deleted = unwrap(await store.gc());
+        const deleted = unwrap(await store.deleteUnreferenced());
         // 共享内存库里可能有先前用例遗留的孤立 blob，所以只断言「至少删了 hashB」。
         assert.ok(deleted >= 1, `gc 应至少清扫 1 个孤立 blob，实际 ${deleted}`);
 
-        assert.equal(unwrap(await store.get(hashA)), `entry-referenced-${suffix}`);
-        await rejectsErr(() => store.get(hashB));
+        assert.equal(unwrap(await store.queryByHashes([hashA])).get(hashA), `entry-referenced-${suffix}`);
+        assert.equal(unwrap(await store.queryByHashes([hashB])).has(hashB), false, "孤立 blob 已删除");
     });
 });

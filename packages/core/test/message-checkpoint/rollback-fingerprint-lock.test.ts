@@ -134,7 +134,7 @@ async function seedRollbackFixture(prefix: string): Promise<Fixture> {
 
 /** 会话 workplace 子树内现有文件的绝对路径集合。 */
 async function livePaths(projectId: string, sessionId: string): Promise<string[]> {
-    const heads = unwrap(await db.entryRepo.queryByPrefix({ pathPrefix: SessionFiles.workplaceRoot(projectId, sessionId), entryKind: "file" }));
+    const heads = unwrap(await db.entryRepo.queryByPrefix(SessionFiles.workplaceRoot(projectId, sessionId), "file"));
     return heads.map((head) => head.path);
 }
 

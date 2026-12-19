@@ -89,7 +89,7 @@ describe("vfs_entry.rule_json schema 升级", () => {
         }
     });
 
-    it("T-VRJ4 条目仓储原样存取规则：经 updateMeta 写入后按前缀取元信息随行带出，写回默认后为默认规则，条目不存在时报 false", async () => {
+    it("T-VRJ4 条目仓储原样存取规则：经 updateByPath 写入后按前缀取到原文，写回默认后为默认原文，条目不存在时为 null", async () => {
         const conn = await openInMemoryConnection();
         try {
             await NovelMasterBootstrap.init(conn);
@@ -97,15 +97,34 @@ describe("vfs_entry.rule_json schema 升级", () => {
             const meta = await conn.query<{ path: string }>("SELECT path FROM vfs_entry WHERE entry_kind = 'directory' AND path = '/projects'");
             assert.equal(meta.length, 1);
             const writtenRule: VfsEntryRule = { kind: "directory", enabled: true, sortField: "updated", sortOrder: "desc", headCount: 5, tailCount: 20, fillPolicy: "filename" };
-            const written = await repo.updateByPath("/projects", { ruleJson: VfsRuleCodec.serialize(writtenRule) });
+            const writtenRuleJson = VfsRuleCodec.serialize(writtenRule);
+            const written = await repo.updateByPath("/projects", { ruleJson: writtenRuleJson });
             assert.deepEqual(written, Result.ok(undefined));
-            assert.deepEqual(unwrap(await repo.queryByPrefix({ pathPrefix: "/" })).find((entry) => entry.path === "/projects")?.rule, writtenRule);
-            assert.deepEqual(await repo.updateByPath("/projects", { ruleJson: VfsRuleCodec.serialize(VfsRuleCodec.defaultRule("directory")) }), Result.ok(undefined));
-            // 写回默认规则后读为默认规则（不再是写入的那份）。
-            const cleared = unwrap(await repo.queryByPath("/projects"))?.rule;
-            assert.notDeepEqual(cleared, writtenRule);
+            assert.equal(unwrap(await repo.queryByPrefix("/")).find((entry) => entry.path === "/projects")?.ruleJson, writtenRuleJson);
+            const defaultRuleJson = VfsRuleCodec.serialize(VfsRuleCodec.defaultRule("directory"));
+            assert.deepEqual(await repo.updateByPath("/projects", { ruleJson: defaultRuleJson }), Result.ok(undefined));
+            // 写回默认规则后读到的原文是默认规则原文（不再是写入的那份）。
+            const cleared = unwrap(await repo.queryByPath("/projects"))?.ruleJson;
+            assert.notEqual(cleared, writtenRuleJson);
+            assert.equal(cleared, defaultRuleJson);
             assert.deepEqual(await repo.updateByPath("/nope/none", { ruleJson: VfsRuleCodec.serialize(writtenRule) }), Result.ok(undefined));
             assert.equal(unwrap(await repo.queryByPath("/nope/none")), null);
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("T-VRJ5 规则原文损坏时仓储查询仍原样返回，不报错（规则解释归调用方）", async () => {
+        const conn = await openInMemoryConnection();
+        try {
+            await NovelMasterBootstrap.init(conn);
+            const repo = new SqliteVfsEntryRepository(new TdbcTemplate(conn));
+            const badRuleJson = "{not-json";
+            unwrap(await repo.updateByPath("/projects", { ruleJson: badRuleJson }));
+            const entry = unwrap(await repo.queryByPath("/projects"));
+            assert.equal(entry?.ruleJson, badRuleJson);
+            const children = unwrap(await repo.queryByParent("/"));
+            assert.equal(children.find((child) => child.path === "/projects")?.ruleJson, badRuleJson);
         } finally {
             await conn.close();
         }

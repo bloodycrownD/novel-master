@@ -31,7 +31,7 @@ describe("SessionRepository", () => {
         assert.equal(loaded.title, "session-crud");
         assert.equal(loaded.projectId, project.id);
 
-        const listed = unwrap(await repo.queryBy({ projectId: project.id, parentSessionId: null, deleted: false }));
+        const listed = unwrap(await repo.queryByParams({ projectId: project.id, parentSessionId: null, deleted: false }));
         assert.equal(listed.some((s) => s.id === session.id), true);
     });
 
@@ -168,7 +168,7 @@ describe("SessionRepository legacy 库 bootstrap", () => {
         );
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
-        const sessions = unwrap(await repo.queryBy({ projectId, parentSessionId: null, deleted: false }));
+        const sessions = unwrap(await repo.queryByParams({ projectId, parentSessionId: null, deleted: false }));
         assert.equal(sessions.length, 1);
         assert.equal(sessions[0]!.id, sessionId);
         assert.equal(sessions[0]!.title, "legacy-bootstrap");

@@ -64,7 +64,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md", "story/b.md"], "record 应为 workplace 相对路径且不含 meta");
             // payload 引用的版本号是目标树当前 head（真实链中为 prepareTarget 播种的新全局号）
             const root = SessionFiles.workplaceRoot(pid, tgtSid);
-            const heads = unwrap(await db.entryRepo.queryByPrefix({ pathPrefix: root, entryKind: "file" }));
+            const heads = unwrap(await db.entryRepo.queryByPrefix(root, "file"));
             for (const head of heads) {
                 assert.equal(tree!.get(head.path.slice(root.length + 1)), head.version);
             }

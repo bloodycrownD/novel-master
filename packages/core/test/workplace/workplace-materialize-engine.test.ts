@@ -38,10 +38,10 @@ describe("worktree materialize engine", () => {
         let activeFileReads = 0;
         const spying = new Proxy(contentRepo, {
             get(target, prop) {
-                if (prop === "getActiveFile") {
-                    return async (...args: Parameters<typeof target.getActiveFile>) => {
+                if (prop === "queryByHashes") {
+                    return async (...args: Parameters<typeof target.queryByHashes>) => {
                         activeFileReads += 1;
-                        return target.getActiveFile(...args);
+                        return target.queryByHashes(...args);
                     };
                 }
                 const value = target[prop as keyof typeof target];

@@ -48,19 +48,19 @@ describe("vfs content-store × 进程内解压产物层", () => {
         const { conn } = getNovelMasterTestContext();
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const plain = `vfs 正文-${testIsolationSuffix()}：${"行内容\n".repeat(80)}`;
-        const hash = unwrap(await store.put(plain));
+        const hash = unwrap(await store.insert(plain));
 
         // 第一次读：真解压，同时回填内存层
-        assert.equal(unwrap(await store.get(hash)), plain);
+        assert.equal(unwrap(await store.queryByHashes([hash])).get(hash), plain);
         const afterFirst = decodedContentCache.stats();
         assert.ok(afterFirst.entries > 0, "首读后应已入池");
 
         await corruptBlobRow(conn, "vfs_content_blob", hash);
-        assert.equal(unwrap(await store.get(hash)), plain, "第二次读命中内存层（没有碰被投毒的 blob）");
+        assert.equal(unwrap(await store.queryByHashes([hash])).get(hash), plain, "第二次读命中内存层（没有碰被投毒的 blob）");
 
         // 反向锁：清掉内存层再读 → 必须撞上脏数据（证明上一条不是巧合）
         decodedContentCache.clear();
-        await rejectsErr(() => store.get(hash));
+        await rejectsErr(() => store.queryByHashes([hash]));
     });
 
     it("getMany：内存命中的 hash 参与结果但不解压，未命中的照常读库", async () => {
@@ -69,13 +69,13 @@ describe("vfs content-store × 进程内解压产物层", () => {
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         const cachedPlain = `命中正文-${testIsolationSuffix()}`;
         const freshPlain = `未命中正文-${testIsolationSuffix()}`;
-        const cachedHash = unwrap(await store.put(cachedPlain));
-        const freshHash = unwrap(await store.put(freshPlain));
+        const cachedHash = unwrap(await store.insert(cachedPlain));
+        const freshHash = unwrap(await store.insert(freshPlain));
 
-        assert.equal(unwrap(await store.get(cachedHash)), cachedPlain); // 只把第一条读进池
+        assert.equal(unwrap(await store.queryByHashes([cachedHash])).get(cachedHash), cachedPlain); // 只把第一条读进池
         await corruptBlobRow(conn, "vfs_content_blob", cachedHash);
 
-        const result = unwrap(await store.getMany([cachedHash, freshHash, cachedHash]));
+        const result = unwrap(await store.queryByHashes([cachedHash, freshHash, cachedHash]));
         assert.equal(result.get(cachedHash), cachedPlain, "命中项来自内存");
         assert.equal(result.get(freshHash), freshPlain, "未命中项照常解压");
         assert.equal(result.size, 2, "重复入参自然去重");
@@ -88,12 +88,12 @@ describe("vfs content-store × 进程内解压产物层", () => {
         const plains = [1, 2, 3].map((n) => `计数正文-${n}-${testIsolationSuffix()}`);
         const hashes: string[] = [];
         for (const plain of plains) {
-            hashes.push(unwrap(await store.put(plain)));
+            hashes.push(unwrap(await store.insert(plain)));
         }
 
         // 首读（池空）：一趟 blob IN 查询
         ctx.counter.clear();
-        const first = unwrap(await store.getMany(hashes));
+        const first = unwrap(await store.queryByHashes(hashes));
         assert.equal(first.size, 3);
         assert.equal(ctx.counter.countBySubstring("FROM vfs_content_blob"), 1, "首读要发一趟 blob 批量查询");
 
@@ -101,7 +101,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         // 按键逐条比对（两次读的 Map 迭代序可能不同：首读按 SQL 行序落值，
         // 二读按入参序落值——不是缓存语义的一部分，别拿 entries 顺序当断言）。
         ctx.counter.clear();
-        const second = unwrap(await store.getMany(hashes));
+        const second = unwrap(await store.queryByHashes(hashes));
         assert.equal(second.size, first.size);
         for (const [hash, plain] of first) {
             assert.equal(second.get(hash), plain);
@@ -119,7 +119,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         const body = `共享正文-${testIsolationSuffix()}：${"章节正文\n".repeat(60)}`;
 
         // 两条存储各有自己的 hash 算法，但都是 ContentHash.hash(明文)——前提本身有牙
-        const vfsHash = unwrap(await store.put(body));
+        const vfsHash = unwrap(await store.insert(body));
         const sessionId = `s-${testIsolationSuffix()}`;
         const key = `full:/share-${testIsolationSuffix()}.md`;
         unwrap(await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 42 })));
@@ -132,7 +132,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         assert.equal(String(entryRows[0]!.content_hash), vfsHash, "两套存储对同一正文算出同一个 hash（共池的前提）");
 
         // 经 vfs 读一次 → 正文入池
-        assert.equal(unwrap(await store.get(vfsHash)), body);
+        assert.equal(unwrap(await store.queryByHashes([vfsHash])).get(vfsHash), body);
         // 再把 file_cache 侧的 blob 投毒：若 file_cache 读链自己去解压必失败
         await corruptBlobRow(conn, "session_file_cache_blob", vfsHash);
 

@@ -36,7 +36,7 @@ after(async () => {
 
 /** 会话 workplace 子树内现有文件的绝对路径集合。 */
 async function livePaths(projectId: string, sessionId: string): Promise<string[]> {
-    const heads = unwrap(await db.entryRepo.queryByPrefix({ pathPrefix: SessionFiles.workplaceRoot(projectId, sessionId), entryKind: "file" }));
+    const heads = unwrap(await db.entryRepo.queryByPrefix(SessionFiles.workplaceRoot(projectId, sessionId), "file"));
     return heads.map((head) => head.path);
 }
 
@@ -101,7 +101,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         // 直接插一个无任何版本行的文件 entry（head_version=0），并给锚点写一条
         // 记 (路径, 0) 的记录行（老数据形态）。
         const zeroPath = SessionFiles.workplacePath(projectId, sessionId, "no-version.md");
-        const seeded = await db.entryRepo.insertBatch([{ path: zeroPath, entryKind: "file", contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
+        const seeded = await db.entryRepo.insert([{ path: zeroPath, entryKind: "file", contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
         if (!seeded.ok) throw seeded.error;
         const user1 = await db.appendMessage(sessionId, "user", "q1");
         const anchor = await db.appendMessage(sessionId, "assistant", "a1");
@@ -128,7 +128,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const zeroPath = SessionFiles.workplacePath(projectId, sessionId, "gone.md");
-        const seeded = await db.entryRepo.insertBatch([{ path: zeroPath, entryKind: "file", contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
+        const seeded = await db.entryRepo.insert([{ path: zeroPath, entryKind: "file", contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
         if (!seeded.ok) throw seeded.error;
         const anchor = await db.appendMessage(sessionId, "assistant", "a1");
         const inserted = await db.checkpointRepo.insertCheckpoint({ sessionId, messageId: anchor.id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "gone.md", version: 0 }]) });
@@ -136,7 +136,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         assert.ok(unwrap(await db.checkpointRepo.loadRecordTree(sessionId, anchor.id))?.get("gone.md") === 0);
 
         // 写完记录之后直接删掉该文件行（不记版本）：live 无文件。
-        const removed = await db.entryRepo.deleteByPath(zeroPath, { recursive: false });
+        const removed = await db.entryRepo.deleteByParams({ paths: [zeroPath] });
         if (!removed.ok) throw removed.error;
         const before = await db.conn.query<{ n: number }>(`SELECT COUNT(*) AS n FROM vfs_revision WHERE path = ?`, [zeroPath]);
 

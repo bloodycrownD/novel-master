@@ -54,11 +54,11 @@ describe("fork/copy parity (F1)", () => {
 
         const live = unwrap(await db.vfs.read(forkPath));
         const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(db.conn));
-        const rev = unwrap(await revisions.list({ path: forkPath, version: live.version }))[0] ?? null;
+        const rev = unwrap(await revisions.queryByParams({ path: forkPath, version: live.version }))[0] ?? null;
         assert.ok(rev, "须存在带 content 的 vfs_revision，不得靠 backfill");
         assert.equal(rev.status, "active");
         // 版本行只留指针，正文按 content_hash 从内容池读。
-        assert.equal(unwrap(await db.contentStore.get(rev.contentHash!)), "fork-body");
+        assert.equal(unwrap(await db.contentStore.queryByHashes([rev.contentHash!])).get(rev.contentHash!), "fork-body");
 
         const targetEntryHash = await db.conn.query<{ content_hash: string | null }>(
             `SELECT content_hash FROM vfs_entry WHERE path = ?`,
@@ -128,7 +128,7 @@ describe("fork/copy parity (F1)", () => {
         // workplace 文件照常复制 + 播种全局号
         const live = unwrap(await db.vfs.read(SessionFiles.workplacePath(pid, forked.id, "story/a.md")));
         const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(db.conn));
-        assert.ok(unwrap(await revisions.list({ path: SessionFiles.workplacePath(pid, forked.id, "story/a.md"), version: live.version }))[0] != null);
+        assert.ok(unwrap(await revisions.queryByParams({ path: SessionFiles.workplacePath(pid, forked.id, "story/a.md"), version: live.version }))[0] != null);
 
         // 目标父链目录行：fork 目标会话根与 workplace 根必须是真实目录行——copyTree
         // 目录段跳过源根自身，两行由 prepareTarget 的 ensureDir 补（spec §3.1 各级

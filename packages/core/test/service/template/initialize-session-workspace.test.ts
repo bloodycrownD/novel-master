@@ -22,6 +22,7 @@ import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { VfsRuleCodec } from "../../../src/internal/domain/component/vfs/vfs-rule-codec.js";
 import {  SqliteVfsRevisionRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import { Transactional } from "../../../src/internal/infra/tdbc/transactional.js";
@@ -44,8 +45,12 @@ describe("session create / workspace initialize (core 层)", () => {
         unwrap(await pvfs.write(`${fromRoot}/sub/b.md`, "B-content"));
         // 规则是条目元信息：改规则唯一入口 vfsMetaService.update（整份覆盖，kind 须与条目类型一致）
         const meta = freshCore(ctx.conn).get("vfsMetaService");
-        const fromRootRule = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPath(fromRoot))?.rule;
-        if (fromRootRule?.kind !== "directory") {
+        const fromRootEntry = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPath(fromRoot));
+        if (fromRootEntry == null) {
+            assert.fail("project workplace 根条目应存在");
+        }
+        const fromRootRule = unwrap(VfsRuleCodec.parse(fromRootEntry.entryKind, fromRootEntry.ruleJson));
+        if (fromRootRule.kind !== "directory") {
             assert.fail("project workplace 根应是带目录规则的目录");
         }
         unwrap(await meta.update(`${fromRoot}/a.md`, { kind: "file", inclusionMode: "show" }));
@@ -87,7 +92,7 @@ describe("session create / workspace initialize (core 层)", () => {
             const entry = unwrap(await entries.queryByPath(`${toRoot}${p}`));
             assert.ok(entry != null, `${p} entry 应存在`);
             const live = unwrap(await svfs.read(`${toRoot}${p}`));
-            const rev = unwrap(await revisions.list({ path: `${toRoot}${p}`, version: live.version }))[0] ?? null;
+            const rev = unwrap(await revisions.queryByParams({ path: `${toRoot}${p}`, version: live.version }))[0] ?? null;
             assert.ok(rev, `${p} revision (v${live.version}) 应已 seed`);
             assert.equal(rev.status, "active");
         }
@@ -104,8 +109,12 @@ describe("session create / workspace initialize (core 层)", () => {
             assert.fail("按评估行应含会话工作区根目录行");
         }
         assert.equal(dirRow.ruleState, "rule_on");
-        const sessionRootRule = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPath(toRoot))?.rule;
-        if (sessionRootRule?.kind !== "directory") {
+        const sessionRootEntry = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn)).queryByPath(toRoot));
+        if (sessionRootEntry == null) {
+            assert.fail("session workplace 根条目应存在");
+        }
+        const sessionRootRule = unwrap(VfsRuleCodec.parse(sessionRootEntry.entryKind, sessionRootEntry.ruleJson));
+        if (sessionRootRule.kind !== "directory") {
             assert.fail("session workplace 根应是带目录规则的目录");
         }
         assert.equal(sessionRootRule.headCount, 3, "目录规则（headCount=3）应随复制带入 session");
@@ -182,13 +191,13 @@ describe("session create / workspace initialize (core 层)", () => {
         const skills = freshCore(ctx.conn).get("skillsService");
         unwrap(await skills.writeSkillFile({ domain: "project", name: "my-skill", content: `---\nname: my-skill\ndescription: 演示\n---\n\nskill-${suffix}`, projectId: project.id }));
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
-        const workplaceRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: fromRoot }));
+        const workplaceRows = unwrap(await entryRepo.queryByPrefix(fromRoot));
         assert.equal(
             workplaceRows.filter((e) => e.path.startsWith(`${fromRoot}/meta/skills`)).length,
             0,
             "技能不应再落 project workplace",
         );
-        const metaSkillRows = unwrap(await entryRepo.queryByPrefix({ pathPrefix: `/projects/${project.id}/meta` }));
+        const metaSkillRows = unwrap(await entryRepo.queryByPrefix(`/projects/${project.id}/meta`));
         assert.ok(
             metaSkillRows.some((e) => e.path === `/projects/${project.id}/meta/skills/my-skill/SKILL.md`),
             "技能应落 /projects/{pid}/meta/skills",

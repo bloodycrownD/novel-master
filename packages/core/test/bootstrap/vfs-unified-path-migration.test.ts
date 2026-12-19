@@ -223,9 +223,10 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(renamedVersions.length, 3, "改名技能 = 旧 2 版本 + frontmatter 改写新版本");
         assert.deepEqual(renamedVersions.slice(0, 2).map((row) => row.hash), [hashOf("skGOld"), hashOf("skG")], "旧版本 hash 原样保留");
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
-        const headPlain = await store.get(renamedVersions.at(-1)!.hash!);
-        assert.ok(headPlain.ok);
-        assert.equal(Hash.sha256Hex(headPlain.value), renamedVersions.at(-1)!.hash, "head 版本 hash = 改写后 frontmatter 明文 hash（豁免条款）");
+        const headPlainResult = await store.queryByHashes([renamedVersions.at(-1)!.hash!]);
+        const headPlain = headPlainResult.ok ? headPlainResult.value.get(renamedVersions.at(-1)!.hash!) : undefined;
+        assert.ok(headPlain != null);
+        assert.equal(Hash.sha256Hex(headPlain), renamedVersions.at(-1)!.hash, "head 版本 hash = 改写后 frontmatter 明文 hash（豁免条款）");
         const entryHead = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [renamedSkillMd!]))[0]!.head);
         assert.equal(entryHead, renamedVersions.at(-1)!.version, "entry.head_version 推进到改写新版本（统一写入口自洽）");
         // 改名技能子树的 revision path 与 entry path 一致（步骤 7 同步改写的回归锁）。
@@ -258,9 +259,10 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
             const head = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [`${dirPath}/SKILL.md`]))[0]!.head);
             const rev = (await conn.query<{ hash: string; path: string }>("SELECT content_hash AS hash, path AS path FROM vfs_revision WHERE version = ?", [head]))[0]!;
             assert.equal(String(rev.path), `${dirPath}/SKILL.md`, "改名技能 head 版本行 path 与 entry 同步（含 project 副本）");
-            const plain = await store.get(String(rev.hash));
-            assert.ok(plain.ok);
-            const fm = SkillFrontMatterParser.parse(plain.value);
+            const plainResult = await store.queryByHashes([String(rev.hash)]);
+            const plain = plainResult.ok ? plainResult.value.get(String(rev.hash)) : undefined;
+            assert.ok(plain != null);
+            const fm = SkillFrontMatterParser.parse(plain);
             assert.equal(fm.valid, true, "改写后的 frontmatter 合法");
             assert.equal(fm.name, globalName, "frontmatter name = 新随机 name（不产生 name≠目录名的 invalid 技能）");
             assert.equal(fm.displayName, "翻译技能", "原中文名写入 displayName");
@@ -300,11 +302,12 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         for (const filePath of agentFiles) {
             const head = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [filePath]))[0]!.head);
             const rev = (await conn.query<{ hash: string }>("SELECT content_hash AS hash FROM vfs_revision WHERE version = ?", [head]))[0]!;
-            const plain = await store.get(String(rev.hash));
-            assert.ok(plain.ok);
-            assert.ok(!plain.value.includes('"agent"') && !plain.value.includes("- agent"), `${filePath} 不再引用退役 agent 工具名`);
-            if (plain.value.includes("curl")) denyKeptCurl = true;
-            const decoded = AgentYamlCodec.decode(plain.value);
+            const plainResult = await store.queryByHashes([String(rev.hash)]);
+            const plain = plainResult.ok ? plainResult.value.get(String(rev.hash)) : undefined;
+            assert.ok(plain != null);
+            assert.ok(!plain.includes('"agent"') && !plain.includes("- agent"), `${filePath} 不再引用退役 agent 工具名`);
+            if (plain.includes("curl")) denyKeptCurl = true;
+            const decoded = AgentYamlCodec.decode(plain);
             assert.ok(decoded.ok, `${filePath} YAML 可解码`);
             if (decoded.value.tools == null && decoded.value.name === "研究助手") allowRemovedTools = true;
             if (decoded.value.name === "审稿助手") {
@@ -320,9 +323,10 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         const generalHead = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = '/meta/agents/general.yaml'"))[0]!.head);
         const generalRev = (await conn.query<{ hash: string; path: string }>("SELECT content_hash AS hash, path AS path FROM vfs_revision WHERE version = ?", [generalHead]))[0]!;
         assert.equal(String(generalRev.path), "/meta/agents/general.yaml");
-        const generalPlain = await store.get(String(generalRev.hash));
-        assert.ok(generalPlain.ok);
-        const generalDef = AgentYamlCodec.decode(generalPlain.value);
+        const generalPlainResult = await store.queryByHashes([String(generalRev.hash)]);
+        const generalPlain = generalPlainResult.ok ? generalPlainResult.value.get(String(generalRev.hash)) : undefined;
+        assert.ok(generalPlain != null);
+        const generalDef = AgentYamlCodec.decode(generalPlain);
         assert.ok(generalDef.ok);
         assert.deepEqual(stripUndefined(generalDef.value), stripUndefined(DEFAULT_SUBAGENT_DEFINITION), "general.yaml 内容 = DEFAULT_SUBAGENT_DEFINITION");
 
@@ -425,9 +429,10 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM vfs_content_blob WHERE content_hash = ?", [hashOf("g1")]), 1, "在用 blob 保留");
 
         // 打包抽回：被引用成员（orphanKept）物化成 blob 且明文可读；pack 两表退役。
-        const keptPlain = await new SqliteVfsContentRepository(new TdbcTemplate(conn)).get(hashOf("orphanKept"));
-        assert.ok(keptPlain.ok, "pack 内被引用成员已抽回（active 且 blob 缺失由步骤 9 兜住）");
-        assert.equal(keptPlain.value, FIVE_DOMAIN.plains.orphanKept);
+        const keptPlainResult = await new SqliteVfsContentRepository(new TdbcTemplate(conn)).queryByHashes([hashOf("orphanKept")]);
+        const keptPlain = keptPlainResult.ok ? keptPlainResult.value.get(hashOf("orphanKept")) : undefined;
+        assert.ok(keptPlain != null, "pack 内被引用成员已抽回（active 且 blob 缺失由步骤 9 兜住）");
+        assert.equal(keptPlain, FIVE_DOMAIN.plains.orphanKept);
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('vfs_content_pack', 'vfs_content_pack_member')"), 0, "pack 两表已 DROP");
 
         // 版本行数终态对账（校验①的等式，启动段 seed 的 agent-config 走 write 不记版本）：rev_map 14 + 技能改写 3 + 智能体 4 = 21。

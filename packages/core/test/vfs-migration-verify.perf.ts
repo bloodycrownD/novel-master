@@ -73,8 +73,9 @@ const q = async <T extends Row>(conn: TdbcConnection, sql: string, params: reado
 
 /** blob 优先、pack 兜底取明文（旧库 SKILL.md 可能仍在 pack 内，迁移体 readPlainByHash 同口径）。 */
 async function readPlainByHash(conn: TdbcConnection, store: SqliteVfsContentRepository, hash: string): Promise<string | null> {
-    const inBlob = await store.get(hash);
-    if (inBlob.ok) return inBlob.value;
+    const inBlob = await store.queryByHashes([hash]);
+    const inBlobText = inBlob.ok ? inBlob.value.get(hash) : undefined;
+    if (inBlobText != null) return inBlobText;
     const pack = (await q<Row>(conn, "SELECT p.format AS format, p.bytes AS bytes, m.offset AS offset, m.length AS length FROM vfs_content_pack_member m JOIN vfs_content_pack p ON p.pack_id = m.pack_id WHERE m.content_hash = ?", [hash]))[0];
     if (pack == null) return null;
     const decoded = LegacyPackCodec.decodeMembers(String(pack.format), toBytes(pack.bytes), [{ offset: num(pack.offset), length: num(pack.length) }]);
@@ -677,8 +678,9 @@ async function verifyPostMigration(conn: TdbcConnection, b: Baseline, exp: Expec
     for (const p of ["/meta/agents/general.yaml", "/meta/skills/agent-config/SKILL.md"]) {
         const e = newEntryByPath.get(p);
         if (e == null || e.hash == null) { add(`4.x 抽读 ${p}`, false, "文件行或 hash 缺失"); continue; }
-        const got = await store.get(e.hash);
-        add(`4.x 抽读 ${p}`, got.ok && got.value.length > 0, got.ok ? `${got.value.length} 字符可读` : "读取失败");
+        const got = await store.queryByHashes([e.hash]);
+        const gotPlain = got.ok ? got.value.get(e.hash) : undefined;
+        add(`4.x 抽读 ${p}`, gotPlain != null && gotPlain.length > 0, gotPlain != null ? `${gotPlain.length} 字符可读` : "读取失败");
     }
 
     // ---- §6.2 步骤 6：体积 ----
@@ -749,9 +751,10 @@ async function verifyAgentFiles(conn: TdbcConnection, b: Baseline, exp: Expectat
     for (const [agentId, def] of exp.agentDefs) {
         const f = files.find((x) => x.path === `/meta/agents/${agentId}.yaml`);
         if (f == null || f.hash == null) { bad.push(`${agentId}.yaml 缺失`); continue; }
-        const text = await store.get(f.hash);
-        if (!text.ok) { bad.push(`${agentId}.yaml 内容读取失败`); continue; }
-        const decoded = AgentYamlCodec.decode(text.value);
+        const text = await store.queryByHashes([f.hash]);
+        const textPlain = text.ok ? text.value.get(f.hash) : undefined;
+        if (textPlain == null) { bad.push(`${agentId}.yaml 内容读取失败`); continue; }
+        const decoded = AgentYamlCodec.decode(textPlain);
         if (!decoded.ok) { bad.push(`${agentId}.yaml 解码失败：${errText(decoded.error)}`); continue; }
         if (stableStringify(decoded.value) !== stableStringify(def)) { bad.push(`${agentId}.yaml 内容与迁移前定义不一致`); continue; }
         okCount += 1;
@@ -759,9 +762,10 @@ async function verifyAgentFiles(conn: TdbcConnection, b: Baseline, exp: Expectat
     let generalOk = false;
     const generalFile = files.find((f) => f.path === "/meta/agents/general.yaml");
     if (generalFile?.hash != null) {
-        const text = await store.get(generalFile.hash);
-        if (text.ok) {
-            const decoded = AgentYamlCodec.decode(text.value);
+        const text = await store.queryByHashes([generalFile.hash]);
+        const textPlain = text.ok ? text.value.get(generalFile.hash) : undefined;
+        if (textPlain != null) {
+            const decoded = AgentYamlCodec.decode(textPlain);
             generalOk = decoded.ok && stableStringify(decoded.value) === stableStringify(DEFAULT_SUBAGENT_DEFINITION);
         }
     }

@@ -98,7 +98,7 @@ describe("T-DEL2 递归删除前缀批量删", () => {
 
         // 删完后前缀下应空。
         const repo = new SqliteVfsEntryRepository(new TdbcTemplate(c.conn));
-        assert.deepEqual(unwrap(await repo.queryByPrefix({ pathPrefix: prefix })), []);
+        assert.deepEqual(unwrap(await repo.queryByPrefix(prefix)), []);
     });
 
     it("不存在的路径递归删除报 VFS_NOT_FOUND 且不发 DELETE", async () => {
@@ -128,11 +128,11 @@ describe("T-GC2 blob GC 单条 DELETE", () => {
         // 直接 put 500 个内容不同的孤立 blob（无 entry / revision 引用）。
         const N = 500;
         for (let i = 0; i < N; i++) {
-            unwrap(await store.put(`orphan-blob-${i}-${Math.random()}`));
+            unwrap(await store.insert(`orphan-blob-${i}-${Math.random()}`));
         }
 
         c.counter.clear();
-        const deleted = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(c.conn)).gc());
+        const deleted = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(c.conn)).deleteUnreferenced());
 
         // 同库前序用例可能留下别的孤立 blob，只断言至少清扫本次这 N 个。
         assert.ok(deleted >= N, `应至少清扫 ${N} 个孤立 blob，实际 ${deleted}`);

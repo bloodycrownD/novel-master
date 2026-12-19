@@ -34,10 +34,10 @@ async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
 const calls = {
     queryByPrefixFile: 0,
     queryByPath: 0,
-    getActiveFile: 0,
+    queryByHashes: 0,
 };
 
-const COUNTED_NAMES = ["queryByPrefix", "queryByPath", "getActiveFile"] as const;
+const COUNTED_NAMES = ["queryByPrefix", "queryByPath", "queryByHashes"] as const;
 
 /** 把一个仓储行换成计数代理：calls 里登记的方法每次被调都计数，其余原样转给真实仓储。 */
 function spyRow(rowName: "vfsEntryRepository" | "vfsContentRepository"): object {
@@ -47,7 +47,7 @@ function spyRow(rowName: "vfsEntryRepository" | "vfsContentRepository"): object 
             const countName = COUNTED_NAMES.find((name) => name === prop);
             if (countName != null) {
                 return (...args: unknown[]) => {
-                    const isFilePrefixScan = countName === "queryByPrefix" && (args[0] as { entryKind?: string } | undefined)?.entryKind === "file";
+                    const isFilePrefixScan = countName === "queryByPrefix" && args[1] === "file";
                     if (countName !== "queryByPrefix" || isFilePrefixScan) {
                         calls[countName === "queryByPrefix" ? "queryByPrefixFile" : countName] += 1;
                     }
@@ -108,12 +108,12 @@ describe("worktree materialize", () => {
 
         calls.queryByPrefixFile = 0;
         calls.queryByPath = 0;
-        calls.getActiveFile = 0;
+        calls.queryByHashes = 0;
         const rows = await listRows(root);
         assert.ok(rows.length >= 4);
         assert.equal(calls.queryByPrefixFile, 0);
         assert.equal(calls.queryByPath, 0);
-        assert.equal(calls.getActiveFile, 0, "评估只读元信息，正文一次都不读");
+        assert.equal(calls.queryByHashes, 0, "评估只读元信息，正文一次都不读");
     });
 
     it("filename 档位不读正文", async () => {
@@ -134,10 +134,10 @@ describe("worktree materialize", () => {
         });
 
         calls.queryByPath = 0;
-        calls.getActiveFile = 0;
+        calls.queryByHashes = 0;
         const block = unwrap(await wt.materializePersistBlock(root));
         assert.equal(calls.queryByPath, 0);
-        assert.equal(calls.getActiveFile, 0);
+        assert.equal(calls.queryByHashes, 0);
         assert.match(block.workplaceDisplay, /a\.md/);
         assert.match(block.workplaceDisplay, /b\.md/);
         assert.doesNotMatch(block.workplaceDisplay, /BODY-A/);
@@ -171,14 +171,14 @@ describe("worktree materialize", () => {
         });
 
         calls.queryByPath = 0;
-        calls.getActiveFile = 0;
+        calls.queryByHashes = 0;
         const block = unwrap(await wt.materializePersistBlock(root));
         assert.equal(
             calls.queryByPath,
             2,
             "only show (full) files read content; auto files hidden",
         );
-        assert.equal(calls.getActiveFile, 2, "正文也只读这两份");
+        assert.equal(calls.queryByHashes, 2, "正文也只读这两份");
         assert.match(block.workplaceDisplay, /show-a\.md/);
         assert.match(block.workplaceDisplay, /show-b\.md/);
     });

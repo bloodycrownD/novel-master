@@ -52,7 +52,7 @@ describe("RestorePath 的 (path, version) 寻址", () => {
             await writeVersion(db, "/d.md", "body");
             // 删除文件记一条删除记录（status=deleted），挂在同 path 的下一全局号上。
             unwrap(await db.vfs.rm("/d.md"));
-            const history = unwrap(await db.revisionRepo.list({ path: "/d.md" }));
+            const history = unwrap(await db.revisionRepo.queryByParams({ path: "/d.md" }));
             const tombstone = history.at(-1)!;
             assert.equal(tombstone.status, "deleted");
 
@@ -69,7 +69,7 @@ describe("RestorePath 的 (path, version) 寻址", () => {
             const v1 = await writeVersion(db, "/m.md", "body");
             // head 挪到 v2 后 v1 成为历史版本；造「历史版本被清理收走」的真实形态再断言行缺。
             await writeVersion(db, "/m.md", "body-2");
-            unwrap(await db.revisionRepo.deleteByVersions([v1]));
+            unwrap(await db.revisionRepo.deleteByParams({ versions: [v1] }));
 
             const failed = unwrapErr(await restore({ logicalPath: "/m.md", version: v1 }));
             assert.equal(failed.key, "SESSION_FS_RESTORE_REVISION_MISSING");
@@ -85,8 +85,8 @@ describe("RestorePath 的 (path, version) 寻址", () => {
             // 这里断言 entry 行在删前确实存在（重建的就是这条路径的条目）。
             assert.ok(unwrap(await db.entryRepo.queryByPath("/r.md")));
             // 夹具造「条目行已删、版本行仍在」状态：直删条目行，不经 rm（那会再记一条删除记录）。
-            unwrap(await db.entryRepo.deleteByPath("/r.md", { recursive: false }));
-            assert.equal(unwrap(await db.revisionRepo.list({ path: "/r.md" })).length, 1);
+            unwrap(await db.entryRepo.deleteByParams({ paths: ["/r.md"] }));
+            assert.equal(unwrap(await db.revisionRepo.queryByParams({ path: "/r.md" })).length, 1);
 
             assert.equal(unwrap(await restore({ logicalPath: "/r.md", version: v1 })), "restored");
             const read = unwrap(await db.vfs.read("/r.md"));

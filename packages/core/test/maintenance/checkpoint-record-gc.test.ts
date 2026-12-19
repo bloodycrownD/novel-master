@@ -79,10 +79,10 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         const message = await db.appendMessage(sessionId, "assistant", "independence");
         await writeVersions("indep.md", 25);
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
-        const revisionsBefore = unwrap(await db.revisionRepo.list({ path: wp("indep.md") })).length;
+        const revisionsBefore = unwrap(await db.revisionRepo.queryByParams({ path: wp("indep.md") })).length;
         const hashesBefore = unwrap(await db.checkpointRepo.listAliveRecordHashes()).size;
         unwrap(await coreRow(db.conn, "checkpointRecordGcTask").run());
-        assert.equal(unwrap(await db.revisionRepo.list({ path: wp("indep.md") })).length, revisionsBefore, "record-gc 不得动版本行");
+        assert.equal(unwrap(await db.revisionRepo.queryByParams({ path: wp("indep.md") })).length, revisionsBefore, "record-gc 不得动版本行");
         unwrap(await versionCleanupTask().run({ batchBudget: 100 }));
         assert.equal(unwrap(await db.checkpointRepo.listAliveRecordHashes()).size, hashesBefore, "version-cleanup 不得动 record 行");
     });
@@ -97,7 +97,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
             // 锚点删除后手动清理链回收版本（清理不再在锚点删除后自动安排）。
             await db.checkpointRepo.deleteCheckpointsForMessages(sessionId, [message.id]);
             unwrap(await versionCleanupTask().run({ batchBudget: 100 }));
-            const remaining = unwrap(await db.revisionRepo.list({ path: wp("released.md") }));
+            const remaining = unwrap(await db.revisionRepo.queryByParams({ path: wp("released.md") }));
             // 被删锚点释放的版本按无引用口径收：head + 上限 3。
             assert.equal(remaining.length, 4);
         } finally {

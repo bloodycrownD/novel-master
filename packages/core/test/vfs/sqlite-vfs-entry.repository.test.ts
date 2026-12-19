@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 
@@ -9,7 +8,7 @@ import {  Path  } from "../../src/api/common/util/path.js";
 import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { VfsEntryKind } from "../../src/api/model/vfs/vfs-entry-meta.js";
-import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 import { TdbcOpen } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
@@ -51,9 +50,9 @@ async function openRepo(): Promise<{ conn: TdbcConnection; repo: SqliteVfsEntryR
     const tdbcTemplate = new TdbcTemplate(conn);
     const repo = new SqliteVfsEntryRepository(tdbcTemplate);
     const content = new SqliteVfsContentRepository(tdbcTemplate);
-    const hashOf = async (plain: string): Promise<string> => unwrap(await content.put(plain));
+    const hashOf = async (plain: string): Promise<string> => unwrap(await content.insert(plain));
     const list: EntryTestHelpers["list"] = async (path, options) => {
-        const listed = options?.recursive === true ? await repo.queryByPrefix({ pathPrefix: path }) : await repo.queryByParent(path);
+        const listed = options?.recursive === true ? await repo.queryByPrefix(path) : await repo.queryByParent(path);
         if (!listed.ok) {
             return Result.err(listed.error);
         }
@@ -61,7 +60,7 @@ async function openRepo(): Promise<{ conn: TdbcConnection; repo: SqliteVfsEntryR
     };
     const helpers: EntryTestHelpers = {
         insertFile: async (path, plain) => {
-            const inserted = await repo.insertBatch([{ path, entryKind: "file", contentHash: await hashOf(plain), headVersion: 1, mtimeMs: Date.now() }]);
+            const inserted = await repo.insert([{ path, entryKind: "file", contentHash: await hashOf(plain), headVersion: 1, mtimeMs: Date.now() }]);
             return inserted.ok ? Result.ok({ version: 1 }) : Result.err(inserted.error);
         },
         updateFile: async (path, plain, nextVersion) => {
@@ -72,7 +71,7 @@ async function openRepo(): Promise<{ conn: TdbcConnection; repo: SqliteVfsEntryR
         hashOf,
         contentOf: async (path) => {
             const entry = unwrap(await repo.queryByPath(path));
-            return entry?.contentHash == null ? null : unwrap(await content.get(entry.contentHash));
+            return entry?.contentHash == null ? null : unwrap(await content.queryByHashes([entry.contentHash])).get(entry.contentHash) ?? null;
         },
     };
     return { conn, repo: Object.assign(repo, helpers) };
@@ -230,15 +229,15 @@ describe("SqliteVfsEntryRepository", () => {
         }
     });
 
-    it("blocks non-recursive delete when children exist", async () => {
+    it("deleteByParams({ paths }) 只删显式路径行，子项保留", async () => {
         const { conn, repo } = await openRepo();
         try {
             const tree = "/repo-test/tree";
             unwrap(await repo.insert({ path: tree, entryKind: "directory" }));
             unwrap(await repo.insertFile(`${tree}/leaf`, "leaf"));
-            await rejectsErr(() => repo.deleteByPath(tree, { recursive: false }), (e: unknown) => {
-                assert.ok(AppErrorOps.is(e, "VFS_DIRECTORY_NOT_EMPTY"));
-            });
+            assert.equal(unwrap(await repo.deleteByParams({ paths: [tree] })), 1);
+            assert.equal(unwrap(await repo.queryByPath(tree)), null);
+            assert.ok(unwrap(await repo.queryByPath(`${tree}/leaf`)) != null);
         } finally {
             await conn.close();
         }
@@ -250,7 +249,7 @@ describe("SqliteVfsEntryRepository", () => {
             const tree = "/repo-test/tree";
             unwrap(await repo.insert({ path: tree, entryKind: "directory" }));
             unwrap(await repo.insertFile(`${tree}/leaf`, "leaf"));
-            unwrap(await repo.deleteByPath(tree, { recursive: true }));
+            unwrap(await repo.deleteByParams({ pathPrefix: tree }));
             assert.equal(unwrap(await repo.queryByPath(tree)), null);
             assert.equal(unwrap(await repo.queryByPath(`${tree}/leaf`)), null);
         } finally {
@@ -264,21 +263,20 @@ describe("SqliteVfsEntryRepository", () => {
         const { conn, repo } = await openRepo();
         try {
             unwrap(await repo.insert({ path: "/", entryKind: "directory" }));
-            unwrap(await repo.deleteByPath("/", { recursive: false }));
+            unwrap(await repo.deleteByParams({ paths: ["/"] }));
             assert.equal(unwrap(await repo.queryByPath("/")), null);
         } finally {
             await conn.close();
         }
     });
 
-    it("non-recursive delete of root still reports not empty when children exist", async () => {
+    it("deleteByParams({ paths: [\"/\"] }) 只删根行，子项保留", async () => {
         const { conn, repo } = await openRepo();
         try {
             unwrap(await repo.insert({ path: "/", entryKind: "directory" }));
             unwrap(await repo.insertFile("/leaf.md", "leaf"));
-            await rejectsErr(() => repo.deleteByPath("/", { recursive: false }), (e: unknown) => {
-                assert.ok(AppErrorOps.is(e, "VFS_DIRECTORY_NOT_EMPTY"));
-            });
+            assert.equal(unwrap(await repo.deleteByParams({ paths: ["/"] })), 1);
+            assert.ok(unwrap(await repo.queryByPath("/leaf.md")) != null);
         } finally {
             await conn.close();
         }
@@ -301,7 +299,7 @@ describe("SqliteVfsEntryRepository", () => {
                 },
                 "同 path 二次 insert 应被 UNIQUE(path) 拦下",
             );
-            unwrap(await repo.deleteByPath(path, { recursive: false }));
+            unwrap(await repo.deleteByParams({ paths: [path] }));
             assert.equal(unwrap(await repo.queryByPath(path)), null);
             unwrap(await repo.insertFile(path, "content-C"));
             assert.equal(await repo.contentOf(path), "content-C");
@@ -378,7 +376,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert({ path: dir, entryKind: "directory" }));
             const file = `${dir}/gone.md`;
             unwrap(await repo.insertFile(file, "first"));
-            unwrap(await repo.deleteByPath(file, { recursive: false }));
+            unwrap(await repo.deleteByParams({ paths: [file] }));
             assert.equal(unwrap(await repo.queryByPath(file)), null);
 
             // 按路径复活（entry 不存在时 setHeadContentHash 按指定版本 / hash / mtime 插入条目行）
@@ -405,7 +403,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insertFile(`${dir}/b.txt`, "beta"));
             unwrap(await repo.insert({ path: dir, entryKind: "directory" }));
 
-            const meta = unwrap(await repo.queryByPrefix({ pathPrefix: root })).filter((entry) => entry.entryKind === "file");
+            const meta = unwrap(await repo.queryByPrefix(root)).filter((entry) => entry.entryKind === "file");
             assert.equal(meta.length, 2);
             assert.deepEqual(
                 meta.map((row) => row.path).sort(),
@@ -456,7 +454,7 @@ describe("SqliteVfsEntryRepository", () => {
             assert.notEqual(s4, s3, "mkdir 空目录改变签名");
 
             // 删（递归删掉 rename 后的文件行，目录行保留）
-            unwrap(await repo.deleteByPath(renamed, { recursive: true }));
+            unwrap(await repo.deleteByParams({ pathPrefix: renamed }));
             const s5 = unwrap(await repo.computeEntrySignature());
             assert.notEqual(s5, s4, "delete 改变签名");
             assert.equal(

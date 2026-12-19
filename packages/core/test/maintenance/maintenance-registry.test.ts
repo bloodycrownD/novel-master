@@ -50,7 +50,7 @@ async function writeVersions(rel: string, n: number): Promise<void> {
     }
 }
 
-const versionCount = async (rel: string): Promise<number> => unwrap(await db.revisionRepo.list({ path: wp(rel) })).length;
+const versionCount = async (rel: string): Promise<number> => unwrap(await db.revisionRepo.queryByParams({ path: wp(rel) })).length;
 
 describe("version-cleanup 分批纪律与进度上报（T-MT1 / T-MT3）", () => {
     it("小事务分批落库，复跑幂等收敛同一终态", async () => {
