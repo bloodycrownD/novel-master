@@ -21,7 +21,7 @@ import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinki
 import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

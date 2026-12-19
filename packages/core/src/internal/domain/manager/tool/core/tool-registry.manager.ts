@@ -1,11 +1,13 @@
 /**
  * Tool registry manager: store and resolve tools by unique name.
  *
- * @module domain/manager/tool/tool-registry
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/tool-registry
  */
 
 import { assert } from "@/api/common/util/assert.js";
-import type { RegisteredTool } from "@/internal/domain/manager/tool/tool.manager.js";
+import type { RegisteredTool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 
 /**
  * 工具登记表管理器（登记内部行 toolRegistry，全局唯一实例）：名字 → 工具实体

@@ -8,7 +8,9 @@
  * 这些函数的产物本身（全文直出），仓内不再有任何重放方，wire 就是这份输
  * 出本身。因此可随需求自由调整格式，无需版本化。
  *
- * @module domain/manager/tool/format-tool-output
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/format-tool-output
  */
 
 import { VfsErrorForLlm } from "@/internal/domain/component/vfs/vfs-llm-error-formatter.js";

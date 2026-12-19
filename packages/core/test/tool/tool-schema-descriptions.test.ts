@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolDefinitionsRegistry  } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 

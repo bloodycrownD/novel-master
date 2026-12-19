@@ -730,10 +730,10 @@
     "file-export-name|packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts#PromptAssemblySegment,PromptAssemblyOptions,LlmExportZonesOptions,resolveAgentStepIndex,syntheticPromptMessage,formatSkillsIndexBody,buildPromptAssemblyFromLayout,TURN_SUMMARY_TEXT_LIMIT,summarizeFirstLine,EMPTY_SUMMARY_TEXT,USER_INPUT_OPEN,USER_INPUT_CLOSE,blockTextForCard,WORKPLACE_LINE_PREFIX,TOOL_RESULT_LINE_PREFIX,LINE_NUMBERED_ATTACHMENT_ACTION,JSON_CONTENT_FIELD,ESCAPED_LINE_PREFIX,stripAttachmentContentLinePrefix,buildMessageCards,buildUserTurnCards,cardId,cardCharsOf,TurnGroup,pushTurnGroup,PromptBuilder（文件名里的「render」没出现在导出里）": {
       "line": 36
     },
-    "file-export-name|packages/core/src/internal/domain/manager/tool/format-tool-output.manager.ts#GrepMatchShape,SearchResultShape,ToolOutput（文件名里的「format」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/manager/tool/core/format-tool-output.manager.ts#GrepMatchShape,SearchResultShape,ToolOutput（文件名里的「format」没出现在导出里）": {
       "line": 22
     },
-    "file-export-name|packages/core/src/internal/domain/manager/tool/vfs-tools.manager.ts#ReadToolOutput,GrepToolOutput,GlobToolOutput,FileTools（文件名里的「vfs」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/manager/tool/vfs/vfs-tools.manager.ts#ReadToolOutput,GrepToolOutput,GlobToolOutput,FileTools（文件名里的「vfs」没出现在导出里）": {
       "line": 24
     },
     "file-export-name|packages/core/src/internal/domain/model/character-card/character-card.ts#MdTree（文件名里的「character/card」没出现在导出里）": {

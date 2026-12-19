@@ -5,13 +5,13 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
 
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import {  curlTool  } from "../../src/internal/domain/manager/tool/curl-tool.manager.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import {  curlTool  } from "../../src/internal/domain/manager/tool/curl/curl-tool.manager.js";
 import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
-import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  ToolOutput  } from "../../src/internal/domain/manager/tool/core/format-tool-output.manager.js";
+import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/core/build-tool-result-block.manager.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 /** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
 const agentTools = new AgentTools();

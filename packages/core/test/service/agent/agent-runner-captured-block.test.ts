@@ -14,7 +14,7 @@ import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
-import type { ToolRegistry } from "../../../src/internal/domain/manager/tool/tool-registry.manager.js";
+import type { ToolRegistry } from "../../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  DefaultModelRequestService  } from "../../../src/internal/domain/manager/model/model-request.manager.js";
 
 // 探针：抓真服务 request 的调用栈
@@ -26,9 +26,9 @@ DefaultModelRequestService.prototype.request = function (...args: unknown[]) {
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { SimpleEventBus } from "@novel-master/core/common";
-import { BuiltinTools } from "../../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../../helpers/split-tool-registry.js";
-import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import type { VfsManager } from "../../../src/internal/domain/manager/vfs/vfs.manager.js";

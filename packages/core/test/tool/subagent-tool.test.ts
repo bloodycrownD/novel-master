@@ -7,16 +7,16 @@ import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
+import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+} from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 /** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
 const agentTools = new AgentTools();
-import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 

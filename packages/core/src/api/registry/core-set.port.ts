@@ -135,10 +135,10 @@ import type { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.
 import type { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
 import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
-import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
-import type { FsCommandManager } from "@/internal/domain/manager/tool/fs-command.manager.js";
-import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import type { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
+import type { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
@@ -436,7 +436,7 @@ export interface CoreContainerRows {
     readonly toolRegistry: ToolRegistry;
     /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字从 toolRegistry 那张表查实体，本回合可用名单经 ctx.toolNames 调用时上传）。 */
     readonly toolRunner: ToolRunner<BuiltinToolContext>;
-    /** fs 命令管理器（tool/fs-command.manager 的 FsCommandManager；fs 工具命令执行与突变分类）。 */
+    /** fs 命令管理器（tool/fs-command/fs-command.manager 的 FsCommandManager；fs 工具命令执行与突变分类）。 */
     readonly fsCommandManager: FsCommandManager;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */
     readonly attachmentHydrator: AttachmentHydrator;

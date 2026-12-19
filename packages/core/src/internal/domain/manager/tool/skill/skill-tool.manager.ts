@@ -18,7 +18,9 @@
  * `ctx.skills.effective` 清单拼「可用技能」文案。求值时机 `ToolDefinitionsRegistry.fromRegistry`
  * 每 run 一次——回合内技能启停不即时反映，与 task 工具一致，有意行为。
  *
- * @module domain/manager/tool/skill-tool
+ * 所属包 `tool/skill`：skill 技能工具——技能加载。
+ *
+ * @module domain/manager/tool/skill/skill-tool
  */
 
 import { z } from "zod";
@@ -28,10 +30,10 @@ import { Result } from "@/api/common/errors/result.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type { SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
-import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/tool.manager.js";
-import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
-import { SkillTruncationCalculator } from "../../component/tool/skill-truncation.calculator.js";
-import { ToolWiring } from "../../component/tool/tool-wiring-guard.js";
+import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
+import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
+import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 
 /** `skill` 工具输入：仅剩 load 一个动作，参数只有技能名。 */
 export interface SkillToolInput {

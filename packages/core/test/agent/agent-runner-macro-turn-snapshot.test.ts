@@ -11,8 +11,8 @@ import type {  AgentRunnerPreferences, AgentRunnerSkills  } from "../../src/inte
 import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
-import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
+import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
@@ -34,7 +34,7 @@ const { InMemoryAgentSession } = await import("../../src/internal/domain/compone
 const { TextBlocks } = await import("@novel-master/core/model/chat");
 const { MessageBodyText } = await import("../../src/internal/domain/component/chat/message-body-text-formatter.js");
 const { SimpleEventBus } = await import("@novel-master/core/common");
-const { BuiltinTools } = await import("../../src/internal/domain/manager/tool/register-builtin-tools.manager.js");
+const { BuiltinTools } = await import("../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js");
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 const { createMemorySessionKkv } = await import("../helpers/prompt-layout-test-helpers.js");
 

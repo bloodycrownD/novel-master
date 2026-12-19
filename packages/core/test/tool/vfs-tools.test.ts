@@ -3,18 +3,18 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
+import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
 import {  MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
-import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import type { VfsService } from "../../src/api/service/vfs/port/vfs.port.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 
 import {  TOOL_OUTPUT_MAX_BYTES, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
-import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
+import {  ToolOutput  } from "../../src/internal/domain/manager/tool/core/format-tool-output.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */

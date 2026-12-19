@@ -7,7 +7,7 @@ import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
-import type { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
+import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
@@ -19,10 +19,10 @@ import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/a
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_FAILED, EVENT_AGENT_STREAM_TEXT_DELTA, type AgentStepCommittedPayload, type  AgentRunFinishedPayload, type  AgentRunStartedPayload, type  AgentStreamTextDeltaPayload } from "@novel-master/core/model/events";
 import {  Random  } from "../../src/api/common/util/random.js";
-import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
+import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";

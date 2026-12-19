@@ -23,14 +23,14 @@
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
-import {BuiltinTools} from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import {BuiltinTools} from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSearchContext,
     BuiltinToolSkillsContext,
     RunChildAgentOptions
-} from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
+} from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";

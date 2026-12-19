@@ -6,7 +6,9 @@
  * 实际的 `mcp__` 工具并把它们并进本回合名字集合——「本回合不用占位」由回合
  * 名单展开负责，不再从表里注销占位。
  *
- * @module domain/manager/tool/register-builtin-tools
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/register-builtin-tools
  */
 
 import {McpToolSlug} from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
@@ -14,13 +16,13 @@ import {McpToolAdapter} from "@/internal/domain/manager/mcp/to-nm-tool.manager.j
 import {CoreContainer} from "@/api/registry/core-container.js";
 import type {McpToolSnapshot} from "@/api/model/mcp/mcp-tool-snapshot.js";
 import {LogFactory} from "@/api/common/log/log-factory.js";
-import type {RegisteredTool} from "@/internal/domain/manager/tool/tool.manager.js";
+import type {RegisteredTool} from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type {BuiltinToolContext} from "./builtin-tool-context.manager.js";
-import {FileTools} from "./vfs-tools.manager.js";
-import {subagentTool} from "./subagent-tool.manager.js";
-import {skillTool} from "./skill-tool.manager.js";
-import {curlTool} from "./curl-tool.manager.js";
-import {searchTool} from "./search/search-tool.manager.js";
+import {FileTools} from "../vfs/vfs-tools.manager.js";
+import {subagentTool} from "../subagent/subagent-tool.manager.js";
+import {skillTool} from "../skill/skill-tool.manager.js";
+import {curlTool} from "../curl/curl-tool.manager.js";
+import {searchTool} from "../search/search-tool.manager.js";
 
 const log = LogFactory.create("tool.mcp");
 

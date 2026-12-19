@@ -6,12 +6,12 @@ import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import {  subagentTool, type TaskToolInput, type TaskToolOutput  } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
+import {  subagentTool, type TaskToolInput, type TaskToolOutput  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+} from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

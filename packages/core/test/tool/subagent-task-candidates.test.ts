@@ -33,8 +33,8 @@ import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-erro
 import { Result } from "../../src/api/common/errors/result.js";
 import { projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import { subagentTool } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
-import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import { subagentTool } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
+import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";

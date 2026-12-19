@@ -26,7 +26,7 @@ import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -75,14 +75,14 @@ const { SqliteModelRepository } = await import("../../src/internal/domain/reposi
 const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 const { DefaultAgentRunner } = await import("@/internal/domain/manager/agent/agent-runner.manager.js");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
 const { InMemoryAgentSession } = await import(
     "../../src/internal/domain/component/agent/agent-in-memory-session.js"
 );
 const { TextBlocks } = await import("@novel-master/core/model/chat");
-const { BuiltinTools } = await import("@/internal/domain/manager/tool/register-builtin-tools.manager.js");
+const { BuiltinTools } = await import("@/internal/domain/manager/tool/core/register-builtin-tools.manager.js");
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 const { createMemorySessionKkv } = await import(
     "../helpers/prompt-layout-test-helpers.js"

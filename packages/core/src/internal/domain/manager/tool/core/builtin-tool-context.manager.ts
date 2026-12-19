@@ -5,7 +5,9 @@
  * SkillService）的引用以就地窄切片声明（OverflowSinkContext 先例）：manager 不引
  * service 契约，装配点传入的完整实现按结构化类型兼容。
  *
- * @module domain/manager/tool/builtin-tool-context
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/builtin-tool-context
  */
 
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";

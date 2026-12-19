@@ -6,7 +6,9 @@
  * subagent-tool）与 manager/mcp 的 to-nm-tool（外部工具适配），消费方经 R3
  * 已登记的 `manager:mcp -> manager:tool` 边与本域文件取用。
  *
- * @module domain/manager/tool/tool
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/tool
  */
 
 import type { z } from "zod";

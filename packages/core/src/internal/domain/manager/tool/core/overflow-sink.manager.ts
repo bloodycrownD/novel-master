@@ -19,7 +19,9 @@
  * - `vfs.write` 失败会让本函数抛错，由调用方决定降级（curl 回落字节
  *   截断、search 回落完整输出）——不在这里吞，吞了调用方无从感知。
  *
- * @module domain/manager/tool/overflow-sink.manager
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/overflow-sink
  */
 
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
@@ -35,7 +37,7 @@ import { Json } from "@/api/common/util/json.js";
 import { Text } from "@/api/common/util/text.js";
 import { Path } from "@/api/common/util/path.js";
 import { assert } from "@/api/common/util/assert.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "../../model/tool/tool-output-limits.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("tool.overflow-sink");

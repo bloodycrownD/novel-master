@@ -1,7 +1,9 @@
 /**
  * Tool runner: validate input/output and normalize errors.
  *
- * @module domain/manager/tool/tool-runner
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/tool-runner
  */
 
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
@@ -9,8 +11,8 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
-import { FsCommandManager } from "./fs-command.manager.js";
-import { ToolPathPolicy } from "../../component/tool/tool-path-policy.js";
+import { FsCommandManager } from "../fs-command/fs-command.manager.js";
+import { ToolPathPolicy } from "../../../component/tool/tool-path-policy.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
 /** A single tool invocation for parallel dispatch. */

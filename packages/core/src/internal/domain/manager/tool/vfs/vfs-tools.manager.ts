@@ -2,22 +2,24 @@
  * Builtin workspace file tools backed by VfsManager.
  *
  * 工具名契约（FILE_TOOL_NAMES 族 + 突变谓词）在 `domain/model/tool/file-tool-names`；
- * write 落盘后的 file_cache upsert 在 `domain/manager/tool/overflow-sink.manager`。
+ * write 落盘后的 file_cache upsert 在 `domain/manager/tool/core/overflow-sink.manager`。
  *
- * @module domain/manager/tool/vfs-tools
+ * 所属包 `tool/vfs`：虚拟文件系统内置文件工具——read / write / edit / fs / glob / grep。
+ *
+ * @module domain/manager/tool/vfs/vfs-tools
  */
 
 import { z } from "zod";
 
-import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
+import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { VfsGrepMatch, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
-import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
-import { FsCommandParser, type FsCommandResult } from "../../component/command/fs-command.parser.js";
+import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
+import { FsCommandParser, type FsCommandResult } from "../../../component/command/fs-command.parser.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../model/tool/tool-output-limits.js";
+import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../../model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { OverflowSink } from "./overflow-sink.manager.js";
+import { OverflowSink } from "../core/overflow-sink.manager.js";
 import { Path } from "@/api/common/util/path.js";
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 
@@ -414,6 +416,6 @@ export const FileTools = {
 } as const;
 
 export type { VfsReadResult };
-export type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
+export type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
 /** @deprecated Use {@link BuiltinToolContext}. */
-export type { VfsToolContext } from "./builtin-tool-context.manager.js";
+export type { VfsToolContext } from "../core/builtin-tool-context.manager.js";

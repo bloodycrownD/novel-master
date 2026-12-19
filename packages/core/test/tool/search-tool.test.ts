@@ -4,8 +4,8 @@ import {  afterEach, describe, it, mock  } from "node:test";
 
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import {  SEARCH_TOOL_NAME, searchTool  } from "../../src/internal/domain/manager/tool/search/search-tool.manager.js";
 import {  SEARCH_NOT_CONFIGURED_MESSAGE, SearchDispatch  } from "../../src/internal/domain/manager/tool/search/engines/dispatch.manager.js";
 import { TransportRegistry } from "../../src/api/driver/transport.js";
@@ -20,11 +20,11 @@ import type { KkvService } from "../../src/api/service/kkv/port/kkv.port.js";
 import type { SecretStore } from "../../src/api/driver/sksp.js";
 import { bindCoreContainer } from "../../src/api/registry/core-container.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/search-engine.validator.js";
-import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
-import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
-import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  ToolOutput  } from "../../src/internal/domain/manager/tool/core/format-tool-output.manager.js";
+import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/core/build-tool-result-block.manager.js";
+import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 
 /** 内存 fake（同 search-config.test.ts，工具 e2e 装配用；kkv 假件登记进登记表，manager 经取值属性取行）。 */
 function fakeStores(): { secretStore: SecretStore } {

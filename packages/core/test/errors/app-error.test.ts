@@ -217,7 +217,8 @@ describe("AppError", () => {
         assert.equal(error.message, 'Doom loop: tool "read" invoked 3 times with identical input');
         assert.deepEqual(error.details, { detail: 'Doom loop: tool "read" invoked 3 times with identical input' });
         assert.equal(error.cause, cause);
-        assert.equal(error.messageKey, undefined);
+        assert.equal(error.messageKey, "error.agent.doom_loop");
+        assert.deepEqual(error.messageParams, { detail: 'Doom loop: tool "read" invoked 3 times with identical input' });
     });
 
     it("toJSON 输出跨进程形状", () => {
@@ -227,6 +228,8 @@ describe("AppError", () => {
             code: ErrorCodes.AGENT_DOOM_LOOP.code,
             desc: ErrorCodes.AGENT_DOOM_LOOP.desc,
             message: "boom",
+            messageKey: "error.agent.doom_loop",
+            messageParams: { detail: "boom" },
             details: { detail: "boom" },
         });
         const withTemplate = new AppError("TOOL_NOT_FOUND", { toolName: "read", detail: "boom" });
@@ -261,10 +264,11 @@ describe("AppError", () => {
         const error = new AppError("TOOL_NOT_FOUND", { toolName: "read" });
         assert.equal(error.messageKey, "error.tool.not_found");
         assert.deepEqual(error.messageParams, { tool_name: "read" });
-        // 码表无 messageKey 的码不产出 i18n 通道。
+        // 所有错误码都带缺省 messageKey（i18n 契约：每个码都必须有文案）。
         const plain = new AppError("CHAT_INVALID_ARGUMENT", { detail: "bad blocks" });
-        assert.equal(plain.messageKey, undefined);
+        assert.equal(plain.messageKey, "error.chat.invalid_argument");
         assert.equal(plain.message, "bad blocks");
+        assert.deepEqual(plain.messageParams, { detail: "bad blocks" });
     });
 
     it("新签名：params.cause 双写（Error.cause 与 details.cause 都能拿到）", () => {

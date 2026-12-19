@@ -1,4 +1,4 @@
-import { ToolRegistry } from "../../src/internal/domain/manager/tool/tool-registry.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { registerInternalRow } from "./fresh-core.js";
 
 /**

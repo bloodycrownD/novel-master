@@ -23,7 +23,9 @@
  * `ToolDefinitionsRegistry.fromRegistry` 求值。装配期 `runAgentTurn`/`runChildAgent` 预算好候选
  * subagent 名单塞进 `ctx.subagent.callableAgents`，description 从这里拼文案。
  *
- * @module domain/manager/tool/subagent-tool
+ * 所属包 `tool/subagent`：task 子代理工具——子会话派生与结果回收。
+ *
+ * @module domain/manager/tool/subagent/subagent-tool
  */
 
 import { z } from "zod";
@@ -35,9 +37,9 @@ import type { MessageAttachment } from "@/api/model/chat/message-attachment.sche
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
-import { ToolWiring } from "../../component/tool/tool-wiring-guard.js";
-import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
+import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
+import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
 
 /**
  * 续用子会话的历史软闸（spec D7）：目标子会话消息数 > 该阈值即拒绝续用。

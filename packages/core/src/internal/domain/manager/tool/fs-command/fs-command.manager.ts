@@ -5,7 +5,9 @@
  * 参数解析与 fs 纯分类在 `domain/component/command/fs-command.parser`（本模块委托它）；
  * dispatch 引 model/tool 的 SKILL_TOOL_NAME 与 component/skills 的 skill-paths.resolver。
  *
- * @module domain/manager/tool/fs-command
+ * 所属包 `tool/fs-command`：fs 命令工具——跨工具突变分类、skill 工具分类与 fs 命令执行。
+ *
+ * @module domain/manager/tool/fs-command/fs-command
  */
 
 import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
@@ -15,7 +17,7 @@ import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js"
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";

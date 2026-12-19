@@ -22,7 +22,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { AgentDefinitionValidator } from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/agent-definition-validator.js";
 import { AgentPromptLayoutValidator } from "@/internal/domain/component/agent/agent-prompt-layout.validator.js";

@@ -75,10 +75,10 @@ import { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js
 import { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
-import { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
-import { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
-import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command.manager.js";
-import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
+import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";

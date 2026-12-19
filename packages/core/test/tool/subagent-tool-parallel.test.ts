@@ -4,12 +4,12 @@ import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import {  subagentTool  } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
+import {  subagentTool  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
-} from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+} from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";

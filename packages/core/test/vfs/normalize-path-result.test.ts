@@ -74,7 +74,7 @@ describe("Path.normalize（Result 型）", () => {
         assert.equal(result.error.desc, "invalid vfs path");
         assert.equal(result.error.message, "Invalid path : path must be a non-empty string");
         assert.deepEqual(result.error.details, { path: "", detail: "Invalid path : path must be a non-empty string" });
-        assert.equal(result.error.messageKey, undefined);
+        assert.equal(result.error.messageKey, "error.vfs.invalid_path");
     });
 
     it("非绝对路径与越根 → VFS_INVALID_PATH，返回而非抛出", () => {

@@ -9,7 +9,7 @@ import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  ValidateAgentDefinitionOptions  } from "../../src/internal/domain/component/agent/agent-definition-validator.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import type { ErrorKey } from "@novel-master/core/common";
-import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

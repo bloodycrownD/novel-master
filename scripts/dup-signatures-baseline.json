@@ -215,7 +215,7 @@
       "packages/core/src/api/service/cloud-sync/impl/cloud-sync.service.ts:31"
     ],
     "onParentAbort": [
-      "packages/core/src/internal/domain/manager/tool/curl-tool.manager.ts:172",
+      "packages/core/src/internal/domain/manager/tool/curl/curl-tool.manager.ts:172",
       "packages/core/src/internal/domain/repository/tool/search/engines/duckduckgo.ts:104",
       "packages/core/src/internal/domain/repository/tool/search/engines/template-engine.ts:197"
     ],
@@ -682,9 +682,9 @@
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:386",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:97",
       "packages/core/src/internal/domain/manager/tokenizer/family-registry.manager.ts:71",
-      "packages/core/src/internal/domain/manager/tool/curl-tool.manager.ts:172",
-      "packages/core/src/internal/domain/manager/tool/skill-tool.manager.ts:141",
-      "packages/core/src/internal/domain/manager/tool/subagent-tool.manager.ts:102",
+      "packages/core/src/internal/domain/manager/tool/curl/curl-tool.manager.ts:172",
+      "packages/core/src/internal/domain/manager/tool/skill/skill-tool.manager.ts:141",
+      "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts:102",
       "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts:75",
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:101",
       "packages/core/src/internal/domain/manager/workplace/workplace.manager.ts:132",
@@ -1294,7 +1294,7 @@
       "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:70",
       "packages/core/src/internal/domain/manager/model/model-request.manager.ts:88",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:300",
-      "packages/core/src/internal/domain/manager/tool/tool-runner.manager.ts:54",
+      "packages/core/src/internal/domain/manager/tool/core/tool-runner.manager.ts:54",
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:197",
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:198",
       "packages/llm-sse-native/src/transport.ts:226",

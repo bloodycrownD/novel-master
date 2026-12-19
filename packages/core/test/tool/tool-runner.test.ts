@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 
 describe("ToolRunner", () => {
     it("throws NOT_FOUND for missing tool", async () => {

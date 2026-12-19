@@ -3,10 +3,10 @@ import { describe, it } from "node:test";
 
 import { McpToolResultRenderer } from "../../src/internal/domain/component/mcp/mcp-tool-result-formatter.js";
 import { McpToolAdapter } from "../../src/internal/domain/manager/mcp/to-nm-tool.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import { ToolRunner } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import { ToolRunner } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";

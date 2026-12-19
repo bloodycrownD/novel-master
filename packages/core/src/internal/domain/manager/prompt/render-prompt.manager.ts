@@ -18,8 +18,8 @@ import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prom
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
 import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
-import { ToolResultBlock } from "../tool/build-tool-result-block.manager.js";
-import { ToolOutput } from "../tool/format-tool-output.manager.js";
+import { ToolResultBlock } from "../tool/core/build-tool-result-block.manager.js";
+import { ToolOutput } from "../tool/core/format-tool-output.manager.js";
 import type { AppError } from "../../../../api/common/errors/app-error.js";
 import { Result } from "../../../../api/common/errors/result.js";
 import type {

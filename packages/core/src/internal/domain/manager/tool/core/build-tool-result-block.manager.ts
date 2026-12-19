@@ -5,7 +5,9 @@
  * - `content` is LLM-facing text only (adapters ignore `ok` / `summary`).
  * - UI should use {@link ToolResultBlock.resolveOk} instead of scanning `content`.
  *
- * @module domain/manager/tool/build-tool-result-block
+ * 所属包 `tool/core`：工具机制本身——工具契约与类型、注册表、执行器、结果块拼装、输出格式化、溢出接收、内置工具共享上下文与内置工具装配总入口。
+ *
+ * @module domain/manager/tool/core/build-tool-result-block
  */
 
 import { Guards } from "@/api/common/util/guards.js";
@@ -16,7 +18,7 @@ import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/co
 import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
 import { ToolOutput } from "./format-tool-output.manager.js";
 import type { ParallelToolOutcome } from "./tool-runner.manager.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "../../model/tool/tool-output-limits.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
 
 // nm-style: keep-public — `packages/core/src/index.ts` 公开类型（barrel 在本片之外），且是 build 的入参契约。
 export interface BuildToolResultBlockMeta {

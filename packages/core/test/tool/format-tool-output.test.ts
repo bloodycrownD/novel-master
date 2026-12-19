@@ -8,7 +8,7 @@ import {  unwrapErr  } from "../helpers/result-unwrap.js";
 function notFoundError(path: string, fileContent: string, oldString: string) {
     return unwrapErr(VfsEditCalculator.calculate(fileContent, oldString, "", { path }));
 }
-import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
+import {  ToolOutput  } from "../../src/internal/domain/manager/tool/core/format-tool-output.manager.js";
 
 // entry_id 化后 vfsError.path 已是纯逻辑路径，不再含物理前缀
 // （统一路径模型退役了 formatErrorForLlm 的 vfsScope 参数与 VfsScope 类型）。

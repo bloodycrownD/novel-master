@@ -39,9 +39,9 @@ describe("Errors.vfsMessageForUser", () => {
         assert.deepEqual(Errors.vfsMessageForUser(err), {key: "error.vfs.invalid_name.blank"});
     });
 
-    it("无表项 VFS code 走操作失败兜底（{detail} 取路径）", () => {
+    it("VFS 错误码自带文案模板（DIRECTORY_NOT_EMPTY 带路径）", () => {
         const err = new AppError("VFS_DIRECTORY_NOT_EMPTY", {path: "/note.md", detail: "Directory not empty: /note.md"});
-        assert.equal(render(err), "操作失败：/note.md");
+        assert.equal(render(err), "目录不为空：/note.md");
     });
 
     it("FORBIDDEN 返回越界提示并带路径", () => {

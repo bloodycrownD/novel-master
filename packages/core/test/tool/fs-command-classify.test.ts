@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  FsCommandParser  } from "../../src/internal/domain/component/command/fs-command.parser.js";
-import {  FsCommandManager  } from "../../src/internal/domain/manager/tool/fs-command.manager.js";
+import {  FsCommandManager  } from "../../src/internal/domain/manager/tool/fs-command/fs-command.manager.js";
 
 describe("FsCommandParser.classify", () => {
     it("ls 只读", () => {

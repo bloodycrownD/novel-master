@@ -12,12 +12,12 @@ import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/api
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop-detector.js";
-import { ToolResultBlock } from "@/internal/domain/manager/tool/build-tool-result-block.manager.js";
+import { ToolResultBlock } from "@/internal/domain/manager/tool/core/build-tool-result-block.manager.js";
 import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-workspace-mutation-policy.js";
 import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
-import type { ToolRegistry } from "@/internal/domain/manager/tool/tool-registry.manager.js";
-import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/tool-runner.manager.js";
-import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";

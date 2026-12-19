@@ -11,11 +11,11 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import {  skillTool  } from "../../src/internal/domain/manager/tool/skill-tool.manager.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import {  skillTool  } from "../../src/internal/domain/manager/tool/skill/skill-tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type {
     EffectiveSkill,
 } from "../../src/api/model/skills/effective-skill.js";

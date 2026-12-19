@@ -26,7 +26,9 @@
  * - 不做确认门 / 域名白名单 / SSRF 私网拦截（口径从简、参考
  *   curl；协议白名单之外的限制列为 known limitation，见 spec 偏离记录）。
  *
- * @module domain/manager/tool/curl-tool.manager
+ * 所属包 `tool/curl`：curl 联网工具——HTTP 请求执行与响应回流。
+ *
+ * @module domain/manager/tool/curl/curl-tool
  */
 
 import { z } from "zod";
@@ -39,9 +41,9 @@ import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 type CurlToolVfs = Pick<VfsManager, "write">;
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "../../model/tool/tool-output-limits.js";
-import type { Tool } from "@/internal/domain/manager/tool/tool.manager.js";
-import { OverflowSink, type OversizedSinkResult } from "./overflow-sink.manager.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
+import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { OverflowSink, type OversizedSinkResult } from "../core/overflow-sink.manager.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
 /* ---- 入参校验（schema 段） ---- */
