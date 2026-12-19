@@ -234,8 +234,9 @@ return Outcome.toResult(await Transactional.execute(async (scope) => {
     return new Failed(dirs.error);
 }));
 ```
-要让一个管理器能进事务：把它登进范围名单 `CORE_SCOPE_KEYS`、继承 `ManagerBase`，依赖一律
-`this.container.get("行名")`。存量里按参数收取件口的方法记在事务写法守卫的账本里，迁一个删一个。
+要让一个管理器能进事务：把它登进范围名单 `CORE_SCOPE_KEYS`、继承 `BaseManager`，依赖一律经
+`this.container.get("行名")` 取，取法见 3.11（写成私有取值属性，不在方法体里现取）。
+存量里按参数收取件口的方法记在事务写法守卫的账本里，迁一个删一个。
 
 ### 2.2 回调里不抛错，分支用 `new`
 
@@ -392,6 +393,35 @@ return Result.ok(validated.value);
 `xxxInTransaction(repos, …)` 这种带仓储参数的孪生方法不要新增，碰到就改掉。
 
 ---
+### 3.11 管理器、服务的依赖写成私有取值属性 —— 人审（重写时最容易漏的一条）
+
+类里用到的每个仓储、管理器、服务，都在类的最上面写一个私有取值属性，一个依赖一个，名字就是行名的驼峰形式；
+方法体里只用这些属性取依赖，不在方法体里写 `this.container.get(…)`，也不写方法体里的 `const xxx = this.container.get(…)`。
+事务回调里用回调给的那个实例（`this.transactional(async (self) => …)` 里的 `self`）去取，这样取到的是事务内实例。
+```ts
+export class VfsManager extends BaseManager {
+    readonly row = "vfsManager";
+
+    private get entryRepository() { return this.container.get("vfsEntryRepository"); }
+    private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
+
+    async rm(path: string) {
+        return this.transactional(async (vfs) => {
+            const found = await vfs.entryRepository.queryByPath(path);
+            …
+        });
+    }
+}
+```
+不要的做法：方法体里现取（`self.container.get("vfsEntryRepository").queryByPath(p)`，一个方法里取好几次）；
+不写只包一层的 `private get repos() { return this.container.get("repositoryManager"); }` 再在方法里
+`this.repos.get(SqliteXxxRepository)`（那是给按类取件的旧写法留的口子，新代码直接取具名的那一行）；
+不用一个 getter 包住所有依赖再层层点下去。依赖只有一个使用点也照写取值属性——写法统一，不按用处多少变。
+两端的转发服务同理：`private get coreVfsService() { return CoreServices.get("vfsService"); }`。
+这条还没有门禁脚本，靠人审；派活给别人重写管理器时，任务书里要点名这一条。
+
+---
+
 ## 4. 怎么干
 
 - **批量改用脚本**：重命名、搬文件、改导入，写成一次跑完的脚本，跑完只看类型检查。别手改几十个文件。
@@ -438,6 +468,7 @@ return Result.ok(validated.value);
 | 把文件树错误的文案翻译写成裸函数 `formatVfsErrorForUser`，放进 `api/model/vfs` | 模型只放数据；错误文案归 `api/common/errors` 的 `Errors`，当对象成员 | 1.6 |
 | 组件文件起名 `agent-run-lifecycle-helpers.ts`、`vfs-zip-validate.ts`：一个看不出功能，一个用动词开头 | 文件名是「<对象>.<功能>.ts」，后缀说明这个组件是什么 | 1.7 |
 | 把 `workplace-eval.ts`、`workplace-labels.ts`、`workplace-tree.ts` 搬进 `api/common` 时直接扔在根下，文件头注释还写着 `domain/component/workplace`；`smart-sort.ts` 也一直散在根下 | 属于某个功能的进 `common/<功能>/` 子目录；只有真 util 才留根下 | 1.7 |
+| 导入、导出管理器的方法体里写 `self.container.get("vfsEntryRepository").findByPath(...)`，一个方法里取三四次；多次重写都漏了这条 | 依赖写成类的私有取值属性，方法体里不现取 | 3.11 |
 
 ---
 
