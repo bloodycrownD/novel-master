@@ -96,7 +96,7 @@ export interface ResolveCurrentPromptTokensOptions {
 
 /** 读口只需按编号取一个模型。 */
 type ModelReader = {
-    getById(savedModelId: string): Promise<Result<Model | null, AppError>>;
+    queryById(savedModelId: string): Promise<Result<Model | null, AppError>>;
 };
 type TokenCounterModeResult = Promise<Result<TokenizerOverride, AppError>>;
 
@@ -115,7 +115,7 @@ export const TokenCounterMode = {
         if (savedModelId == null || savedModelId === "") {
             return Result.ok("auto");
         }
-        const saved = await models.getById(savedModelId);
+        const saved = await models.queryById(savedModelId);
         if (!saved.ok) {
             return Result.err(saved.error);
         }
@@ -649,7 +649,7 @@ export class PromptUsageManager {
 
         // ⑦ contextWindow 轻查询（desktop countWithWarm / mobile 同款；失败沿
         // Result 上行，resilient 收口降级）。
-        const cw = await deps.models.getById(savedModelId);
+        const cw = await deps.models.queryById(savedModelId);
         if (!cw.ok) {
             return Result.err(cw.error);
         }
@@ -700,7 +700,7 @@ export class PromptUsageManager {
         }
         let contextWindow: number | undefined;
         if (savedModelId) {
-            const cw = await deps.models.getById(savedModelId);
+            const cw = await deps.models.queryById(savedModelId);
             // 已知失败与未知异常同收 undefined（错误通道迁移四期：兜底探测不再上抛）。
             contextWindow = cw.ok && cw.value != null ? ModelSettings.contextWindowTokens(cw.value.settings) : undefined;
         }

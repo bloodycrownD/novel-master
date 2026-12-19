@@ -71,7 +71,7 @@ export function ProvidersScreen() {
             if (!listed.ok) throw listed.error;
             const enriched: ProviderRow[] = [];
             for (const provider of listed.value) {
-                const saved = await Container.get('modelService').list(provider.id);
+                const saved = await Container.get('modelService').queryByParams({providerId: provider.id});
                 // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
                 if (!saved.ok) throw saved.error;
                 enriched.push({...provider, savedCount: saved.value.length});
@@ -95,7 +95,7 @@ export function ProvidersScreen() {
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId) {
-                const saved = await Container.get('modelService').getById(currentModelId);
+                const saved = await Container.get('modelService').queryById(currentModelId);
                 if (!saved.ok) return Result.err(saved.error);
                 clearCurrentModel = saved.value?.providerId === providerId;
             }

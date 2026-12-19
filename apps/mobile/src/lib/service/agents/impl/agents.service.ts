@@ -12,7 +12,7 @@ import {CoreServices} from '@novel-master/core/registry';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import {Container} from '@/lib/container';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
-import type {AgentPickerRows, AgentModelsHandle, AgentProvidersHandle, AgentRegistryHandle, AgentStateHandle, AgentsService} from '../port/agents.port';
+import type {AgentPickerRows, AgentProvidersHandle, AgentRegistryHandle, AgentStateHandle, AgentsService} from '../port/agents.port';
 
 export class AgentsServiceImpl implements AgentsService {
     // 依赖全部取值属性：agentsRepository 走登记行，state/sessions/coreProviders/models/yamlDocumentManager 走条目，调用时才查登记表。
@@ -28,9 +28,6 @@ export class AgentsServiceImpl implements AgentsService {
     }
     private get coreProviders() {
         return Container.get('coreProviders');
-    }
-    private get modelsStore() {
-        return Container.get('models');
     }
     private get yamlDocumentManager() {
         return Container.get('yamlDocumentManager');
@@ -49,7 +46,6 @@ export class AgentsServiceImpl implements AgentsService {
     };
     readonly state: AgentStateHandle = {getCurrentModelId: () => this.stateStore.getCurrentModelId()};
     readonly providers: AgentProvidersHandle = {list: () => this.coreProviders.list()};
-    readonly models: AgentModelsHandle = {selectableList: providerId => this.modelsStore.selectableList(providerId)};
     readonly assessStoredConfig: AgentRegistryService['assessStoredConfig'] = definition => this.agentsRepository.assessStoredConfig(definition);
     readonly storedConfigLabels: AgentRegistryService['storedConfigLabels'] = () => this.agentsRepository.storedConfigLabels();
     readonly defaultDefinition: AgentRegistryService['defaultDefinition'] = preservedName => this.agentsRepository.defaultDefinition(preservedName);

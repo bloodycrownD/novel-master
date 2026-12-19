@@ -99,7 +99,7 @@ export const StreamTokenEstimator = {
             if (savedModelId == null || savedModelId.length === 0) {
                 return null;
             }
-            const saved = await deps.models.getById(savedModelId);
+            const saved = await deps.models.queryById(savedModelId);
             // 读失败（已知失败）与旧 catch 同款兜底：null 缺省路径（错误通道迁移四期，
             // 同上方 sessionConfig / definition 两处口径，不解包上抛）。
             if (!saved.ok) return null;

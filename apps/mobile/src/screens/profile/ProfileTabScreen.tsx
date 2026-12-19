@@ -2,6 +2,7 @@
  * Profile tab: 按领域分卡的设置入口。跳转行进栈内页面，当前模型 / 智能体走弹层选择，
  * 明暗模式、主题色、富文本消息、消息通知、通知权限在这里直接可改（点了就生效）。
  */
+import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import React, {useCallback, useState} from 'react';
 import {Platform, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -119,7 +120,7 @@ export function ProfileTabScreen() {
         }
         // 展示层解析不报错（结构化三态经服务口转文本）：关闭态带「已关闭」、
         // 缺失态用占位，不再回退裸 UUID。
-        setModelLabel(await Container.get('modelService').modelLabelText(currentId));
+        setModelLabel(await ModelDisplayLabel.label(currentId));
     }, []);
 
     const refreshNotificationPermission = useCallback(async () => {

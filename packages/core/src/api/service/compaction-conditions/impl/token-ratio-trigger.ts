@@ -47,7 +47,7 @@ const DEFAULT_HEURISTIC_SAFETY_FACTOR = 0.85;
 
 /** provider 读口窄切片（行 models 的成员投影；不直引 api/service 的端口类型，RunCompactionMessages 同款）。 */
 interface ModelCompactionReads {
-    getById(savedModelId: string): Promise<Result<Model | null, AppError>>;
+    queryById(savedModelId: string): Promise<Result<Model | null, AppError>>;
 }
 
 /** Fires when full prompt tokens exceed `floor(contextWindow * tokenRatio)`. */
@@ -58,7 +58,7 @@ export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
     constructor(private readonly options: TokenRatioTriggerOptions) {}
 
     async shouldTrigger(_session: CompactionTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
-        const saved = await this.models.getById(evaluation.modelContext.savedModelId);
+        const saved = await this.models.queryById(evaluation.modelContext.savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         if (saved.value == null) {
             return Result.ok(false);

@@ -184,7 +184,7 @@ export const ChatPromptTokensService = {
             return;
         }
         // 模型没变 ⇒ 手里这份就是当下的精确读数，直接装配推送。
-        const saved = await runtime.models.getById(warm.savedModelId);
+        const saved = await runtime.models.queryById(warm.savedModelId);
         if (!saved.ok) {
             // 推送失败只丢「这次升级」（错误通道迁移七期：原沿 throw 进上层 .catch
             // 的非弃权分支，收口同款——开发期留痕，不影响 chip 既有标签）。
@@ -430,7 +430,7 @@ export const ChatPromptTokensService = {
         if (savedModelId != null) {
             // 读失败、模型已删除都按缺省收（错误通道迁移七期，与旧 throw→catch 同口径：
             // fallback 的读数主体不受模型元信息缺失影响）。
-            const saved = await runtime.models.getById(savedModelId);
+            const saved = await runtime.models.queryById(savedModelId);
             contextWindow = saved.ok && saved.value != null ? ModelSettings.contextWindowTokens(saved.value.settings) : undefined;
         }
         return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count.value, estimated: true, counterKind: "heuristic", contextWindow, source: "local", savedModelId: savedModelId || undefined }));

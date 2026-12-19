@@ -59,7 +59,7 @@ export const AgentRunService = {
                 // 错误通道迁移七期：getById 沿 Result 回传已知失败，读不到按缺省
                 // unknown 收——恢复四期前 `saved?.providerId ?? "unknown"` 的口径，debug
                 // 日志钩子不允许杀死整轮 run（core 对本回调的抛错无 catch，会直接判负）。
-                const saved = await runtime.models.getById(ctx.savedModelId);
+                const saved = await runtime.models.queryById(ctx.savedModelId);
                 const providerId = saved.ok ? saved.value?.providerId ?? "unknown" : "unknown";
                 const vendorModelId = saved.ok ? saved.value?.vendorModelId ?? ctx.savedModelId : ctx.savedModelId;
                 try {

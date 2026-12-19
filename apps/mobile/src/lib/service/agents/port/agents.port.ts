@@ -9,7 +9,6 @@ import type {AgentDefinition} from '@novel-master/core/model/agent';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ProviderListItem} from '@novel-master/core/service/provider';
-import type {Model} from '@novel-master/core/model/provider';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 
 // 窄句柄类型只在本文件与 impl 体内标注引用（消费方一律经 AgentsService / ServiceSet 取形状），不进页面 import 面。
@@ -36,11 +35,6 @@ export interface AgentProvidersHandle {
     list(): Promise<Result<ProviderListItem[], AppError>>;
 }
 
-/** 可选模型清单的手机端窄句柄：编辑器表单装载「专属模型」下拉用的读口。 */
-export interface AgentModelsHandle {
-    selectableList(providerId: string): Promise<Result<Model[], AppError>>;
-}
-
 export interface AgentPickerRow {
     readonly agentId: string;
     readonly label: string;
@@ -55,7 +49,6 @@ export interface AgentsService {
     readonly registry: AgentRegistryHandle;
     readonly state: AgentStateHandle;
     readonly providers: AgentProvidersHandle;
-    readonly models: AgentModelsHandle;
     /** 创建空白智能体（身份与默认模板由核心编排给出）；`mode` 传入时作为新定义的默认作用域直接落库，不传则维持既有行为（缺省 all，双侧可见）。 */
     createBlank(mode?: AgentMode): Promise<Result<string, AppError>>;
     readonly picker: {

@@ -83,7 +83,7 @@ const deletedSessionCleanupSlot = {
 type ResolvedModelLabel = { label: string; enabled: boolean; exists: boolean };
 
 async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<ResolvedModelLabel, AppError>> {
-    const saved = await rt.models.getById(savedModelId);
+    const saved = await rt.models.queryById(savedModelId);
     if (!saved.ok) return Result.err(saved.error);
     // 不存在（悬空引用）：占位 label + exists:false，展示层一律 Result.ok——报错只在两个执行落点（request / run 前奏）。
     if (saved.value == null) {

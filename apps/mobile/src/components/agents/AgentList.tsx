@@ -6,6 +6,7 @@
  * core registry 的不可删门拒绝（改展示名/复制不受限，§3.4 拍板）。
  * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
+import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import React, {useCallback, useMemo, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
@@ -143,7 +144,7 @@ export function AgentList({onCreate}: Props) {
             let wsLabel = '—';
             if (workspaceModelId) {
                 // 展示层解析不报错（结构化三态经服务口转文本）：关闭态带「已关闭」、缺失态用占位，不回退裸 UUID。
-                wsLabel = await Container.get('modelService').modelLabelText(workspaceModelId);
+                wsLabel = await ModelDisplayLabel.label(workspaceModelId);
             }
             const enriched: AgentRow[] = [];
             for (const id of ids.value) {
@@ -163,7 +164,7 @@ export function AgentList({onCreate}: Props) {
                     const def = health.value;
                     let meta: string;
                     if (def.model) {
-                        meta = agentMeta(def, await Container.get('modelService').modelLabelText(def.model), false, labels);
+                        meta = agentMeta(def, await ModelDisplayLabel.label(def.model), false, labels);
                     } else {
                         meta = agentMeta(def, wsLabel, true, labels);
                     }

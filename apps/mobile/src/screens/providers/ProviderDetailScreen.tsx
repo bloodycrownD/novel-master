@@ -92,7 +92,7 @@ export function ProviderDetailScreen() {
             if (!got.ok) throw got.error;
             const provider = got.value;
             setProviderName(provider.displayName);
-            const saved = await Container.get('modelService').list(providerId);
+            const saved = await Container.get('modelService').queryByParams({providerId: providerId});
             // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
             if (!saved.ok) throw saved.error;
             const nameCounts = new Map<string, number>();
@@ -127,7 +127,7 @@ export function ProviderDetailScreen() {
         if (!providerId) {
             return;
         }
-        const savedModel = await Container.get('modelService').save({ providerId, vendorModelId, modelName });
+        const savedModel = await Container.get('modelService').insert({ providerId, vendorModelId, modelName });
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 .catch（失败静默保持添加弹窗打开；React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
@@ -140,7 +140,7 @@ export function ProviderDetailScreen() {
         // 五期门⑦：delete 已知失败沿返回值到达，直接透传，不再走 try/catch 桥。
         deleteOne: useCallback(
             async (savedModelId: string) => {
-                return Container.get('modelService').delete(savedModelId);
+                return Container.get('modelService').deleteById(savedModelId);
             },
             [],
         ),

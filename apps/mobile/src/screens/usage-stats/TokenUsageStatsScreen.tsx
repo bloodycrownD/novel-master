@@ -248,7 +248,7 @@ export function TokenUsageStatsScreen() {
             for (const p of providerList) {
                 labels[p.id] = p.displayName;
                 providerEntries.push({id: p.id, label: p.displayName});
-                const saved = await Container.get('modelService').list(p.id);
+                const saved = await Container.get('modelService').queryByParams({providerId: p.id});
                 if (!saved.ok) {
                     // 读取失败回退空选项（错误通道迁移四期：与旧 catch 同款兜底）。
                     setCombos([]);

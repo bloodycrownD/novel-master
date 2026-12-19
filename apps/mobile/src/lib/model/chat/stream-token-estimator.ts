@@ -17,7 +17,7 @@ export interface StreamTokenEstimatorDeps {
         get(projectId: string | undefined, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
     };
     readonly models: {
-        // 五期门⑦：getById 已知失败走 Result（结构同 ResultWire）。
-        getById(id: string): Promise<ResultWire<{vendorModelId: string} | null>>;
+        // 五期门⑦：queryById 已知失败走 Result（结构同 ResultWire）。
+        queryById(id: string): Promise<ResultWire<{vendorModelId: string} | null>>;
     };
 }

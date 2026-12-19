@@ -62,7 +62,7 @@ export function ModelSamplingScreen() {
         }
         setLoading(true);
         try {
-            const got = await Container.get('modelService').getById(savedModelId);
+            const got = await Container.get('modelService').queryById(savedModelId);
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             if (got.value == null) {
@@ -182,7 +182,7 @@ export function ModelSamplingScreen() {
         if (picked !== 'confirm') {
             return;
         }
-        const deleted = await Container.get('modelService').delete(savedModelId);
+        const deleted = await Container.get('modelService').deleteById(savedModelId);
         if (!deleted.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
             return;

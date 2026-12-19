@@ -6,6 +6,7 @@
  * 避免误导用户以为这个会话已经绑了模型。选中后写 `{ modelId }` patch（保持现有 mode/agentId）。
  * 不传时维持原 workspace 行为。骨架（加载/错误重试/空态/列表）由 PickerListModal 承担。
  */
+import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
 import type {ModelPickerRow} from '@novel-master/core/service/provider';
@@ -53,7 +54,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         if (selectedId != null && !rows.some((row) => row.savedModelId === selectedId)) {
             rows.push({
                 savedModelId: selectedId,
-                label: await Container.get('modelService').modelLabelText(selectedId),
+                label: await ModelDisplayLabel.label(selectedId),
                 subtitle: coreT({key: "ui.provider.disabled_tag"}),
             });
         }
@@ -79,7 +80,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
                 } else {
                     // workspace 全局 = 设默认：经核心 setDefaultModel（裁决⑦统一），
                     // 「已关闭的模型不允许设为默认」校验两端同款生效（PROVIDER_MODEL_UNAVAILABLE）。
-                    const updated = await Container.get('modelService').setDefaultModel({savedModelId});
+                    const updated = await Container.get('modelService').updateDefaultById(savedModelId);
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;

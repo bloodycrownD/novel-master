@@ -30,7 +30,7 @@ export const Providers = {
             const providers = listed.value;
             const rows: ProviderListItemDto[] = [];
             for (const provider of providers) {
-                const saved = await rt.models.list(provider.id);
+                const saved = await rt.models.queryByParams({ providerId: provider.id });
                 if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
                 rows.push({
                     id: provider.id,
@@ -140,7 +140,7 @@ export const Providers = {
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId != null && currentModelId !== "") {
-                const saved = await rt.models.getById(currentModelId);
+                const saved = await rt.models.queryById(currentModelId);
                 if (!saved.ok) {
                     return Result.err(saved.error);
                 }
@@ -190,7 +190,7 @@ export const Providers = {
             let currentModel: ModelPickerCurrentDto | undefined;
             if (currentId != null) {
                 // 指针指向的模型已被删除时，currentModel 不带。
-                const saved = await rt.models.getById(currentId);
+                const saved = await rt.models.queryById(currentId);
                 if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
                 if (saved.value != null) {
                     const provider = await rt.providers.get(saved.value.providerId);
@@ -215,7 +215,7 @@ export const Providers = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const set = await rt.models.setDefaultModel({ savedModelId: req.savedModelId });
+            const set = await rt.models.updateDefaultById(req.savedModelId);
             if (!set.ok) return IpcResults.err(FormatIpcError.format(set.error));
             return { ok: true, data: undefined };
         } catch (err) {
