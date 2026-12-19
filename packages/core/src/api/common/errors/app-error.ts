@@ -106,6 +106,7 @@ export interface ErrorParamsMap {
     /** model_label 尽量带 modelName，拿不到时用模型 id。 */
     PROVIDER_MODEL_UNAVAILABLE: { readonly modelId?: string; readonly model_label?: string };
     PROVIDER_INVALID_MODEL_NAME: { readonly modelId?: string };
+    PROVIDER_MODEL_NAME_DUPLICATE: { readonly modelId?: string; readonly providerId?: string };
     PROVIDER_INVALID_MODEL_ID: { readonly modelId?: string };
     PROVIDER_INVALID_ARGUMENT: { readonly modelId?: string; readonly providerId?: string; readonly issues?: readonly ZodIssue[] };
     PROVIDER_HTTP_ERROR: { readonly providerId?: string };

@@ -52,6 +52,8 @@ import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prom
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 import { AssertionError } from "@/api/common/util/assert.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
+import { ModelSettings } from "@/api/model/provider/model-settings.js";
+import type { Model } from "@/api/model/provider/model.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -92,9 +94,9 @@ export interface ResolveCurrentPromptTokensOptions {
     readonly shouldBail?: () => Interrupt | null;
 }
 
-/** 读口只需 getTokenCounterMode 这一个能力（就地结构化窄切片，不耦合服务端口类型）。 */
-type TokenCounterModeReader = {
-    getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
+/** 读口只需按编号取一个模型。 */
+type ModelReader = {
+    getById(savedModelId: string): Promise<Result<Model | null, AppError>>;
 };
 type TokenCounterModeResult = Promise<Result<TokenizerOverride, AppError>>;
 
@@ -105,15 +107,19 @@ type TokenCounterModeResult = Promise<Result<TokenizerOverride, AppError>>;
  */
 export const TokenCounterMode = {
     /**
-   * Returns saved model token counter mode, or `"auto"` when model is unknown;
-   * 读口失败沿 `Result.err` 透传（五期门⑦）。
-   */
+     * Returns saved model token counter mode, or `"auto"` when model is unknown;
+     * 读口失败沿 `Result.err` 透传（五期门⑦）。
+     */
     // nm-style: keep-public — token counter 模式解析规则集合成员：唯一生产消费方 PromptUsageManager 与测试消费。
-    async resolveForModel(models: TokenCounterModeReader, savedModelId: string | null | undefined): TokenCounterModeResult {
+    async resolveForModel(models: ModelReader, savedModelId: string | null | undefined): TokenCounterModeResult {
         if (savedModelId == null || savedModelId === "") {
             return Result.ok("auto");
         }
-        return models.getTokenCounterMode(savedModelId);
+        const saved = await models.getById(savedModelId);
+        if (!saved.ok) {
+            return Result.err(saved.error);
+        }
+        return Result.ok(saved.value != null ? ModelSettings.tokenCounterMode(saved.value.settings) : "auto");
     },
 } as const;
 
@@ -137,10 +143,7 @@ export interface PromptTokenUsageSessionDeps {
     /** 会话读口窄切片：读会话级 agent 配置（模型解析链 session.modelId 段）。 */
     readonly sessions: { getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>> };
     /** 服务商模型读口窄切片：token counter override 解析与上下文窗口查询。 */
-    readonly models: {
-        getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
-        getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
-    };
+    readonly models: ModelReader;
     /** 会话消息读口窄切片（R15 兜底读口的序列化段：可见过滤与 `${role}: ${body}` 拼串在 PromptUsageApprox）。 */
     readonly messages: { listBySession(sessionId: string): Promise<Outcome<ChatMessageData[]>> };
     /** 工作区当前模型读口窄切片（R15 兜底读口的模型探测兜底段：build 失败容忍回 workspace 当前模型）。 */
@@ -646,11 +649,11 @@ export class PromptUsageManager {
 
         // ⑦ contextWindow 轻查询（desktop countWithWarm / mobile 同款；失败沿
         // Result 上行，resilient 收口降级）。
-        const cw = await deps.models.getContextWindow(savedModelId);
+        const cw = await deps.models.getById(savedModelId);
         if (!cw.ok) {
             return Result.err(cw.error);
         }
-        return Result.ok({ tokenCount: result.tokenCount, estimated: result.estimated, counterKind: result.counterKind, contextWindow: cw.value ?? undefined, source: result.source, savedModelId, bundle });
+        return Result.ok({ tokenCount: result.tokenCount, estimated: result.estimated, counterKind: result.counterKind, contextWindow: cw.value != null ? ModelSettings.contextWindowTokens(cw.value.settings) : undefined, source: result.source, savedModelId, bundle });
     }
 
     /**
@@ -697,9 +700,9 @@ export class PromptUsageManager {
         }
         let contextWindow: number | undefined;
         if (savedModelId) {
-            const cw = await deps.models.getContextWindow(savedModelId);
+            const cw = await deps.models.getById(savedModelId);
             // 已知失败与未知异常同收 undefined（错误通道迁移四期：兜底探测不再上抛）。
-            contextWindow = cw.ok ? cw.value ?? undefined : undefined;
+            contextWindow = cw.ok && cw.value != null ? ModelSettings.contextWindowTokens(cw.value.settings) : undefined;
         }
         return Result.ok({ tokenCount: count, estimated: true, counterKind: "heuristic", source: "local", contextWindow, savedModelId });
     }

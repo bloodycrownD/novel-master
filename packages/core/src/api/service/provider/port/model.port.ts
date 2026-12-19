@@ -10,15 +10,14 @@ import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Model } from "@/api/model/provider/model.js";
 import type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
-import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ModelPickerRows } from "@/internal/domain/model/provider/model-picker.js";
+import type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
 export type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 /** 选择器行类型随端口转出。 */
-export type { ModelPickerRow, ModelPickerRows, ModelPickerCurrentDto } from "@/internal/domain/model/provider/model-picker.js";
+export type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
 
 export interface ModelService {
     /**
@@ -37,15 +36,8 @@ export interface ModelService {
     delete(savedModelId: string): Promise<Result<void, AppError>>;
 
     getById(savedModelId: string): Promise<Result<Model | null, AppError>>;
-    getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
-    getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
-    /**
-     * 模型选择器行（service-rules §二 R19，两端三处镜像合并后的一份）：全服务商可选模型
-     * 行（duplicate 查重 subtitle=vendorModelId、label 按 zh-CN 排序）；传 currentId 时
-     * 解析 currentModel（悬空指针省略）、传 selectedId 时关闭态选中行插回。
-     * 返回形状是两端口形状的超集：desktop 读 currentId/currentModel、mobile 读 selectedId。
-     */
-    modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>>;
+    /** 模型下拉选项框要的行：所有服务商下已启用的模型，按显示名排序。 */
+    queryValidModels(): Promise<Result<ModelPickerRow[], AppError>>;
     /**
      * 设置默认模型：UUID 校验 + 「已关闭的模型不允许设为默认」（错误键 PROVIDER_MODEL_UNAVAILABLE，
      * 裁决⑦统一进核心、两端都生效）+ 当前模型指针写入（含 prompt 占用失效副作用）。

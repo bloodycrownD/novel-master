@@ -33,6 +33,7 @@ export class SqliteModelRepository extends BaseRepository implements ModelPort {
                 providerId: params.providerId,
                 providerIds: params.providerIds,
                 enabled: params.enabled === undefined ? undefined : Number(params.enabled),
+                modelName: params.modelName,
             });
             return this.toModels(rows);
         }

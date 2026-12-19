@@ -17,6 +17,7 @@ export interface ModelQueryParams {
     readonly providerId?: string;
     readonly providerIds?: readonly string[];
     readonly enabled?: boolean;
+    readonly modelName?: string;
 }
 
 /** 删除条件：至少给一个，全空不发语句。 */

@@ -285,6 +285,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.provider.invalid_argument",
     "error.provider.invalid_model_id",
     "error.provider.model_mismatch",
+    "error.provider.model_name_duplicate",
     "error.provider.stream_timeout",
     // session_fs：回滚 / 恢复（restore 三处复用 restore_revision_missing）
     "error.session_fs.rollback_message_not_found",

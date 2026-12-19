@@ -14,6 +14,7 @@ export const LlmSavedModelSql = {
       <if test="providerId != null"> AND provider_id = #{providerId}</if>
       <if test="providerIds != null and providerIds.length != 0"> AND provider_id IN <foreach collection="providerIds" item="v" in="json"> </foreach></if>
       <if test="enabled != null"> AND enabled = #{enabled}</if>
+      <if test="modelName != null"> AND model_name = #{modelName}</if>
     </where>
     ORDER BY vendor_model_id, model_name
 `,
@@ -55,7 +56,7 @@ export const LlmSavedModelSqlFragments = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const LlmSavedModelSqlParams = {
-    queryByParams: ["id", "providerId", "enabled"],
+    queryByParams: ["id", "providerId", "enabled", "modelName"],
     insert: ["id", "providerId", "vendorModelId", "modelName", "settingsJson", "enabled", "createdAtMs", "updatedAtMs"],
     updateByParams: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
     deleteByParams: ["id", "providerId"],

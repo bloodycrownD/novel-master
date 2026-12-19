@@ -14,6 +14,7 @@
  */
 import { app } from "electron";
 import { type AppError } from "@novel-master/core/common";
+import { ModelSettings } from "@novel-master/core/model/provider";
 import { Result } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
 
@@ -183,20 +184,19 @@ export const ChatPromptTokensService = {
             return;
         }
         // 模型没变 ⇒ 手里这份就是当下的精确读数，直接装配推送。
-        // contextWindow 是轻查询（模型元信息一行），与核心读口里那次同款。
-        const cw = await runtime.models.getContextWindow(warm.savedModelId);
-        if (!cw.ok) {
+        const saved = await runtime.models.getById(warm.savedModelId);
+        if (!saved.ok) {
             // 推送失败只丢「这次升级」（错误通道迁移七期：原沿 throw 进上层 .catch
             // 的非弃权分支，收口同款——开发期留痕，不影响 chip 既有标签）。
             if (!app.isPackaged) {
-                log.warn("prompt token precise warm-up failed", { error: cw.error });
+                log.warn("prompt token precise warm-up failed", { error: saved.error });
             }
             return;
         }
-        const contextWindow = cw.value;
+        const contextWindow = saved.value != null ? ModelSettings.contextWindowTokens(saved.value.settings) : undefined;
         PromptChatTokenUpdatedForwarder.notify({
             sessionId: scope.sessionId,
-            stats: ChatPromptTokensService.buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow: contextWindow ?? undefined, source: warm.source, savedModelId: warm.savedModelId }),
+            stats: ChatPromptTokensService.buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow, source: warm.source, savedModelId: warm.savedModelId }),
         });
     },
 
@@ -426,14 +426,13 @@ export const ChatPromptTokensService = {
         const savedModelId = definition.model ?? sessionConfig.value.modelId;
         const count = await runtime.promptUsage.estimateText(serialized.value, savedModelId || undefined);
         if (!count.ok) return Result.err(count.error);
-        // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
-        // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。
-        const contextWindow: number | undefined = savedModelId == null ? undefined : await (async () => {
-            // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
-            // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。
-            const cw = await runtime.models.getContextWindow(savedModelId);
-            return cw.ok ? cw.value ?? undefined : undefined;
-        })();
+        let contextWindow: number | undefined;
+        if (savedModelId != null) {
+            // 读失败、模型已删除都按缺省收（错误通道迁移七期，与旧 throw→catch 同口径：
+            // fallback 的读数主体不受模型元信息缺失影响）。
+            const saved = await runtime.models.getById(savedModelId);
+            contextWindow = saved.ok && saved.value != null ? ModelSettings.contextWindowTokens(saved.value.settings) : undefined;
+        }
         return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count.value, estimated: true, counterKind: "heuristic", contextWindow, source: "local", savedModelId: savedModelId || undefined }));
     },
 

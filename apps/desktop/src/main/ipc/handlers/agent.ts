@@ -225,7 +225,7 @@ export const Agent = {
     },
 
     // R19：modelListPicker / modelSetCurrent 两 handler 改绑 Providers（providers.ts
-    // 的 R19 一行转调版本，编排收核心 ModelService.modelPickerRows /
+    // 的 R19 一行转调版本，编排收核心 ModelService.queryValidModels /
     // setDefaultModel）——本文件的双循环拼行与 enabled 兜底编排撤除，通道名不变。
 
     /**

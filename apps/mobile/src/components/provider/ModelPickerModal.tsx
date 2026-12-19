@@ -46,12 +46,18 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             if (!workspaceModel.ok) return Result.err(workspaceModel.error);
             selectedId = workspaceModel.value ?? undefined;
         }
-        // 行拼装（可选列表 + 同名查重 subtitle + label 格式化 + 排序 + 关闭态选中插回，裁定 I）
-        // 在核心 modelPickerRows 单点做（spec §二 R19，两端共用）；弹层只读 selectedId 高亮。
-        const picker = await Container.get('modelService').modelPickerRows({selectedId});
-        if (!picker.ok) return Result.err(picker.error);
-        // 核心 rows 是 readonly（ModelPickerRows），弹窗骨架 rows 是可变 T[]：展开拷贝（OptionPickerDialog 同款口径）。
-        return Result.ok({rows: [...picker.value.rows], selectedId});
+        const listed = await Container.get('modelService').queryValidModels();
+        if (!listed.ok) return Result.err(listed.error);
+        const rows = [...listed.value];
+        // 当前选中的模型已关闭时不在可选列表里，补一行标上「已关闭」，让用户看清自己选着什么。
+        if (selectedId != null && !rows.some((row) => row.savedModelId === selectedId)) {
+            rows.push({
+                savedModelId: selectedId,
+                label: await Container.get('modelService').modelLabelText(selectedId),
+                subtitle: coreT({key: "ui.provider.disabled_tag"}),
+            });
+        }
+        return Result.ok({rows, selectedId});
     }, [sessionId]);
 
     const select = useCallback(

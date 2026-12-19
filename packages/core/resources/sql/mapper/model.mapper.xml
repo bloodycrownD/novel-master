@@ -14,6 +14,7 @@
       <if test="providerId != null"> AND provider_id = #{providerId}</if>
       <if test="providerIds != null and providerIds.length != 0"> AND provider_id IN <foreach collection="providerIds" item="v" in="json"> </foreach></if>
       <if test="enabled != null"> AND enabled = #{enabled}</if>
+      <if test="modelName != null"> AND model_name = #{modelName}</if>
     </where>
     ORDER BY vendor_model_id, model_name
   </select>

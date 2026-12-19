@@ -2,6 +2,7 @@
  * Provider CRUD IPC handlers (apiKey → Core providers service).
  */
 import type {
+    ModelPickerCurrentDto,
     IpcResult,
     ModelListPickerResponse,
     ModelSetCurrentRequest,
@@ -12,6 +13,7 @@ import type {
     ProviderListItemDto,
 } from "../../../../shared/ipc-types.js";
 import { Result } from "@novel-master/core/common";
+import { ModelDisplayName } from "@novel-master/core/model/provider";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -171,7 +173,7 @@ export const Providers = {
     /**
    * 模型选择器行（R19 一行转调）：拼行编排（启用过滤 / duplicate 查重 / zh-CN
    * 排序 / currentModel 开关无关解析与悬空指针省略）已下沉核心
-   * `ModelService.modelPickerRows`；handler 读当前模型指针传参、
+   * `ModelService.queryValidModels`；handler 读当前模型指针传参、
    * 返回值 currentId/currentModel 同名承载进 `ModelListPickerResponse`。
    */
     async modelListPicker(): Promise<IpcResult<ModelListPickerResponse>> {
@@ -182,9 +184,21 @@ export const Providers = {
             const rt = built.value;
             const currentModelId = await rt.state.getCurrentModelId();
             if (!currentModelId.ok) return IpcResults.err(FormatIpcError.format(currentModelId.error));
-            const rows = await rt.models.modelPickerRows({ currentId: currentModelId.value ?? undefined });
-            if (!rows.ok) return IpcResults.err(FormatIpcError.format(rows.error));
-            return { ok: true, data: { rows: rows.value.rows, currentId: rows.value.currentId, ...(rows.value.currentModel != null ? { currentModel: rows.value.currentModel } : {}) } };
+            const listed = await rt.models.queryValidModels();
+            if (!listed.ok) return IpcResults.err(FormatIpcError.format(listed.error));
+            const currentId = currentModelId.value ?? undefined;
+            let currentModel: ModelPickerCurrentDto | undefined;
+            if (currentId != null) {
+                // 指针指向的模型已被删除时，currentModel 不带。
+                const saved = await rt.models.getById(currentId);
+                if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
+                if (saved.value != null) {
+                    const provider = await rt.providers.get(saved.value.providerId);
+                    if (!provider.ok) return IpcResults.err(FormatIpcError.format(provider.error));
+                    currentModel = { savedModelId: saved.value.id, label: ModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled };
+                }
+            }
+            return { ok: true, data: { rows: listed.value, currentId, ...(currentModel != null ? { currentModel } : {}) } };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }

@@ -1,5 +1,6 @@
 /**
  * 已保存模型管理器：模型行增删改、开关与按服务商查询，外加每个模型的设置（上下文窗口、
+ * 计数方式、采样参数）和模型下拉选项框的行、默认模型指针。
  * 计数方式、采样参数）和模型选择器（选择器行装配、默认模型指针）。
  *
  * @module domain/manager/provider/model.manager
@@ -7,23 +8,24 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
+import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
+import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { Model } from "@/api/model/provider/model.js";
+import { ModelDisplayName } from "@/api/model/provider/format-model-display-name.js";
 import { ModelSettings } from "@/api/model/provider/model-settings.js";
-import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { ModelDefaultSettingsFactory } from "@/internal/domain/component/provider/model-default-settings.factory.js";
 import type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
 import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
-import { ModelRowBuilder } from "@/internal/domain/component/provider/model-row.builder.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { ModelPickerCurrentDto, ModelPickerRows } from "@/internal/domain/model/provider/model-picker.js";
+import type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
 import { ModelSettingsJson } from "@/internal/domain/model/provider/model-settings-from-json.js";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import type { ModelQueryParams } from "@/internal/domain/repository/provider/port/model.port.js";
 
-export interface ModelSelectionParams {
-    readonly currentId?: string;
-    readonly selectedId?: string;
-}
+const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
+
+/** 同一服务商下已经有这个模型名时报错；改名字时传 modelId，排除它自己。 */
+const DUPLICATE = "PROVIDER_MODEL_NAME_DUPLICATE";
 
 export class ModelManager extends BaseManager {
     protected readonly row = "modelManager";
@@ -60,7 +62,16 @@ export class ModelManager extends BaseManager {
                 return Result.err(provider.error);
             }
             const normalizedVendorModelId = ModelIdCodec.normalize(providerId, vendorModelId);
-            const model = new Model(providerId, normalizedVendorModelId, trimmedModelName ?? normalizedVendorModelId, ModelDefaultSettingsFactory.of(normalizedVendorModelId));
+            const persistedModelName = trimmedModelName ?? normalizedVendorModelId;
+            const clashed = await self.modelRepository.queryByParams({ providerId, modelName: persistedModelName });
+            if (!clashed.ok) {
+                return Result.err(clashed.error);
+            }
+            if (clashed.value.length !== 0) {
+                const failure: Result<Model, AppError> = Result.err(new AppError(DUPLICATE, { detail: `Model name already used under this provider: ${persistedModelName}`, modelId: clashed.value[0].id, providerId }));
+                return failure;
+            }
+            const model = new Model(providerId, normalizedVendorModelId, persistedModelName, ModelDefaultSettingsFactory.of(normalizedVendorModelId));
             const inserted = await self.modelRepository.insert(model);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
@@ -87,6 +98,16 @@ export class ModelManager extends BaseManager {
                 return failure;
             }
             const existing = found.value;
+            if (trimmedModelName != null && trimmedModelName !== existing.modelName) {
+                const clashed = await self.modelRepository.queryByParams({ providerId: existing.providerId, modelName: trimmedModelName });
+                if (!clashed.ok) {
+                    return Result.err(clashed.error);
+                }
+                if (clashed.value.length !== 0) {
+                    const failure: Result<Model, AppError> = Result.err(new AppError(DUPLICATE, { detail: `Model name already used under this provider: ${trimmedModelName}`, modelId: clashed.value[0].id, providerId: existing.providerId }));
+                    return failure;
+                }
+            }
             const updatedAtMs = Date.now();
             if (settings == null && resetContextWindow !== true) {
                 const changes = { modelName: trimmedModelName, enabled, updatedAtMs };
@@ -147,61 +168,20 @@ export class ModelManager extends BaseManager {
         });
     }
 
-    async queryContextWindowById(savedModelId: string): Promise<Result<number | null, AppError>> {
-        const saved = await this.queryById(savedModelId);
-        if (!saved.ok) {
-            return Result.err(saved.error);
-        }
-        return Result.ok(saved.value != null ? ModelSettings.contextWindowTokens(saved.value.settings) : null);
-    }
-
-    async queryTokenCounterModeById(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
-        const saved = await this.queryById(savedModelId);
-        if (!saved.ok) {
-            return Result.err(saved.error);
-        }
-        return Result.ok(saved.value != null ? ModelSettings.tokenCounterMode(saved.value.settings) : "auto");
-    }
-
-    async modelPickerRows(params: ModelSelectionParams): Promise<Result<ModelPickerRows, AppError>> {
+    /** 下拉选项框要的行：所有服务商下已启用的模型，按显示名排序。 */
+    async queryValidModels(): Promise<Result<ModelPickerRow[], AppError>> {
         const listed = await this.providerManager.queryAll();
         if (!listed.ok) {
             return Result.err(listed.error);
         }
-        const providers = listed.value;
-        const providerIds = providers.map((provider) => provider.id);
-        let enabledResult: Result<Model[], AppError>;
-        if (providerIds.length === 0) {
-            enabledResult = Result.ok([]);
-        } else {
-            enabledResult = await this.modelRepository.queryByParams({ providerIds, enabled: true });
+        const enabled = await this.modelRepository.queryByParams({ enabled: true });
+        if (!enabled.ok) {
+            return Result.err(enabled.error);
         }
-        if (!enabledResult.ok) {
-            return Result.err(enabledResult.error);
-        }
-        const rows = ModelRowBuilder.buildRows(providers, enabledResult.value);
-        let currentModel: ModelPickerCurrentDto | undefined;
-        if (params.currentId != null) {
-            const saved = await this.queryById(params.currentId);
-            if (!saved.ok) {
-                return Result.err(saved.error);
-            }
-            if (saved.value != null) {
-                const provider = await this.providerManager.queryById(saved.value.providerId);
-                if (!provider.ok) {
-                    return Result.err(provider.error);
-                }
-                currentModel = ModelRowBuilder.formatCurrent(provider.value.displayName, saved.value);
-            }
-        }
-        if (params.selectedId != null && !rows.some((row) => row.savedModelId === params.selectedId)) {
-            const saved = await this.queryById(params.selectedId);
-            if (saved.ok && saved.value != null) {
-                const providerDisplayName = ModelRowBuilder.displayNameOf(providers, saved.value.providerId);
-                rows.push(ModelRowBuilder.formatDisabledRow(providerDisplayName, saved.value));
-            }
-        }
-        return Result.ok({ rows, currentId: params.currentId, currentModel, selectedId: params.selectedId });
+        const providerNames = new Map(listed.value.map((provider) => [provider.id, provider.displayName]));
+        const rows = enabled.value.map((model) => ({ savedModelId: model.id, label: ModelDisplayName.format(providerNames.get(model.providerId) ?? coreT({ key: "ui.provider.unknown_provider" }), model.modelName) }));
+        rows.sort((x, y) => x.label.localeCompare(y.label, "zh-CN"));
+        return Result.ok(rows);
     }
 
     async updateDefaultById(savedModelId: string): Promise<Result<void, AppError>> {

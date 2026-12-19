@@ -8,11 +8,10 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { Model } from "@/api/model/provider/model.js";
-import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { CreateModelInput, UpdateModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
-import type { ModelPickerRows } from "@/internal/domain/model/provider/model-picker.js";
+import type { ModelPickerRow } from "@/internal/domain/model/provider/model-picker.js";
 import type { ModelService } from "../port/model.port.js";
 
 export class DefaultModelService implements ModelService {
@@ -48,16 +47,8 @@ export class DefaultModelService implements ModelService {
         return this.modelManager.queryById(savedModelId);
     }
 
-    getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>> {
-        return this.modelManager.queryContextWindowById(savedModelId);
-    }
-
-    getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
-        return this.modelManager.queryTokenCounterModeById(savedModelId);
-    }
-
-    modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
-        return this.modelManager.modelPickerRows(params);
+    queryValidModels(): Promise<Result<ModelPickerRow[], AppError>> {
+        return this.modelManager.queryValidModels();
     }
 
     setDefaultModel(params: { savedModelId: string }): Promise<Result<void, AppError>> {

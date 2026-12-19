@@ -6,8 +6,7 @@
  */
 import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {FetchedModel, Model} from '@novel-master/core/model/provider';
-import type {CreateModelInput, ModelPickerRows, UpdateModelInput, ModelService as CoreModelPort} from '@novel-master/core/service/provider';
-import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
+import type {CreateModelInput, ModelPickerRow, UpdateModelInput, ModelService as CoreModelPort} from '@novel-master/core/service/provider';
 import type {InFlightRequest} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
@@ -56,17 +55,9 @@ export class ModelService implements CoreModelPort {
         return this.modelCoreService.getById(savedModelId);
     }
 
-    getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>> {
-        return this.modelCoreService.getContextWindow(savedModelId);
-    }
-
-    getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
-        return this.modelCoreService.getTokenCounterMode(savedModelId);
-    }
-
-    /** 模型选择器要的行：全服务商的可选模型，可带当前选中和一个已关闭的选中项。 */
-    modelPickerRows(params: {currentId?: string; selectedId?: string}): Promise<Result<ModelPickerRows, AppError>> {
-        return this.modelCoreService.modelPickerRows(params);
+    /** 模型下拉选项框要的行：全服务商下已启用的模型。 */
+    queryValidModels(): Promise<Result<ModelPickerRow[], AppError>> {
+        return this.modelCoreService.queryValidModels();
     }
 
     /** 设为默认模型：已关闭的模型不允许。 */

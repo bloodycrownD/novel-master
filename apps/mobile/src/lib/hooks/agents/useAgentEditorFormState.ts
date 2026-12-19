@@ -2,7 +2,7 @@
  * AgentEditorForm 的状态容器（comp-rest/C-3 拆分）：
  * - 原先 20 个表单字段 useState 收敛为单个 form state 对象，
  *   formSnapshotJson 直接收这个对象，不再逐字段拼入参；
- * - providers 装载、模型选择行（核心 modelPickerRows）装载、保存基线（savedBaseline）、加载与损坏配置
+ * - providers 装载、模型选择行（核心 queryValidModels）装载、保存基线（savedBaseline）、加载与损坏配置
  *   状态、persist/dynamic 块级编辑操作都在这里；
  * - 组件层只保留确认弹窗/导航/toast 编排与渲染。
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
@@ -156,7 +156,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         setForm(next);
     }, []);
     const [providers, setProviders] = useState<SavedProviderOption[]>([]);
-    /** 「专属模型」下拉的行（核心 modelPickerRows 单点拼装：label/subtitle/排序，R19）。 */
+    /** 「专属模型」下拉的行（核心 queryValidModels 单点拼装：label/排序，R19）。 */
     const [pickerRows, setPickerRows] = useState<ModelPickerRow[]>([]);
     const [savedBaseline, setSavedBaseline] = useState<string | null>(null);
     /** def.model 有值但不在可选列表（已关闭 / 已不存在 / 列表加载失败）时的原绑定信息；null = 无 unresolved。 */
@@ -244,16 +244,15 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         return Result.ok(list);
     }, [agents]);
 
-    // 扁平化：行拼装（可选列表仅启用 + 同名查重 subtitle + label + 排序）经 providers 服务
-    // 走核心 modelPickerRows 单点（R19，替代旧的逐服务商 selectableList 聚合拼行），「专属模型」
+    // 扁平化：行拼装（可选列表仅启用 + label + 排序）经 providers 服务
+    // 走核心 queryValidModels 单点（R19，替代旧的逐服务商 selectableList 聚合拼行），「专属模型」
     // 下拉直接映射行；原绑定的 providerId 查表另经 getById（fillForm / commitModelSelect）。
     // 已知失败沿 Result 接力（错误通道迁移四期）：与旧解包抛错同口径（收口在 loadAgentImpl 的 !ok 分支）。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const loadAllModels = useCallback(async (): Promise<Result<ModelPickerRow[], AppError>> => {
-        const picker = await Container.get('modelService').modelPickerRows({});
-        if (!picker.ok) return Result.err(picker.error);
-        // 核心行是 readonly 形状（modelPickerRows 出口），状态与返回值按可变数组拷贝收。
-        const rows = [...picker.value.rows];
+        const listed = await Container.get('modelService').queryValidModels();
+        if (!listed.ok) return Result.err(listed.error);
+        const rows = [...listed.value];
         setPickerRows(rows);
         return Result.ok(rows);
     }, []);
@@ -391,8 +390,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         [commitOptimistic],
     );
 
-    // 下拉选项：「默认(跟随)」恒在首位，后面是核心 modelPickerRows 拼好的行
-    // （label/subtitle/排序单点拼装，subtitle = 同名查重的 vendorModelId，按
+    // 下拉选项：「默认(跟随)」恒在首位，后面是核心 queryValidModels 拼好的行
+    // （label/排序单点拼装，subtitle = 同名查重的 vendorModelId，按
     // providerId+modelName 统计——同一模型名挂两个服务商下各算一条）；unresolved
     // 未动过时置顶插占位项（已关闭 / 已不存在），选中 = 保留原绑定。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
