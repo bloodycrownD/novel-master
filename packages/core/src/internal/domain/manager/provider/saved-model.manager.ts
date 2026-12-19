@@ -46,23 +46,6 @@ export class SavedModelManager extends BaseManager {
         return this.savedModelRepository.queryById({ id: savedModelId });
     }
 
-    /** UUID 格式校验 + 行必须存在；失败统一包装成 PROVIDER_INVALID_SAVED_MODEL_ID。 */
-    async queryValidatedById(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        const format = SavedModelInputValidator.idFormat(savedModelId);
-        if (!format.ok) {
-            return Result.err(format.error);
-        }
-        const saved = await this.savedModelRepository.queryById({ id: format.value });
-        if (saved.ok) {
-            const required = SavedModelInputValidator.required(savedModelId, saved.value);
-            if (!required.ok) {
-                return Result.err(required.error);
-            }
-            return Result.ok(required.value);
-        }
-        return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: saved.error.message, modelId: savedModelId }));
-    }
-
     async insert(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
         return this.transactional(async (self) => {
             const provider = await self.providerManager.queryById(providerId);
@@ -86,9 +69,13 @@ export class SavedModelManager extends BaseManager {
 
     async updateNameById(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.queryValidatedById(savedModelId);
+            const found = await self.queryById(savedModelId);
             if (!found.ok) {
                 return Result.err(found.error);
+            }
+            if (found.value == null) {
+                const failure: Result<SavedModel, AppError> = Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
+                return failure;
             }
             const existing = found.value;
             const name = SavedModelInputValidator.updatedModelName(savedModelId, modelName, existing.modelName);
@@ -107,16 +94,17 @@ export class SavedModelManager extends BaseManager {
 
     async deleteById(savedModelId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.queryValidatedById(savedModelId);
+            const found = await self.queryById(savedModelId);
             if (!found.ok) {
                 return Result.err(found.error);
+            }
+            if (found.value == null) {
+                const failure: Result<void, AppError> = Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
+                return failure;
             }
             const deleted = await self.savedModelRepository.deleteByParams({ id: savedModelId });
             if (!deleted.ok) {
                 return Result.err(deleted.error);
-            }
-            if (deleted.value === 0) {
-                return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
             }
             return Result.ok(undefined);
         });
@@ -142,9 +130,13 @@ export class SavedModelManager extends BaseManager {
 
     async updateSettingsById(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.queryValidatedById(savedModelId);
+            const found = await self.queryById(savedModelId);
             if (!found.ok) {
                 return Result.err(found.error);
+            }
+            if (found.value == null) {
+                const failure: Result<SavedModel, AppError> = Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
+                return failure;
             }
             const existing = found.value;
             const windowCheck = SavedModelSettingsValidator.contextWindow(savedModelId, existing.providerId, patch.contextWindowTokens);
@@ -171,9 +163,13 @@ export class SavedModelManager extends BaseManager {
 
     async resetContextWindowById(savedModelId: string): Promise<Result<SavedModel, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.queryValidatedById(savedModelId);
+            const found = await self.queryById(savedModelId);
             if (!found.ok) {
                 return Result.err(found.error);
+            }
+            if (found.value == null) {
+                const failure: Result<SavedModel, AppError> = Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
+                return failure;
             }
             const defaults = SavedModelDefaultSettingsFactory.of(found.value.vendorModelId);
             return self.updateSettingsById(savedModelId, { contextWindowTokens: defaults.internal.contextWindowTokens });
@@ -238,9 +234,13 @@ export class SavedModelManager extends BaseManager {
     }
 
     async updateDefaultById(savedModelId: string): Promise<Result<void, AppError>> {
-        const saved = await this.queryValidatedById(savedModelId);
+        const saved = await this.queryById(savedModelId);
         if (!saved.ok) {
             return Result.err(saved.error);
+        }
+        if (saved.value == null) {
+            const failure: Result<void, AppError> = Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
+            return failure;
         }
         if (!saved.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: saved.value.id, model_label: saved.value.modelName }));
@@ -250,9 +250,13 @@ export class SavedModelManager extends BaseManager {
 
     private async updateEnabledById(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.queryValidatedById(savedModelId);
+            const found = await self.queryById(savedModelId);
             if (!found.ok) {
                 return Result.err(found.error);
+            }
+            if (found.value == null) {
+                const failure: Result<SavedModel, AppError> = Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
+                return failure;
             }
             const updatedAtMs = Date.now();
             const updated = new SavedModel({ ...found.value, enabled, updatedAtMs });

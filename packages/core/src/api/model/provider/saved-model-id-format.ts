@@ -1,8 +1,7 @@
 /**
  * Saved model id 的 UUID 格式校验（纯形状判定，无 IO）。
  *
- * 供仓储写路径与 manager 断言共用；DB 行存在性校验在
- * 已保存模型管理器的 queryValidatedById（含 repo 读）。
+ * 存「当前模型」指针时和两端的智能体编辑表单用它做形状判定；模型行在不在，由读库的结果说话。
  *
  * @module domain/model/provider/saved-model-id-format
  */

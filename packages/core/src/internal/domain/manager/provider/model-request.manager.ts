@@ -114,8 +114,8 @@ export class DefaultModelRequestService {
     private get retryPolicies() { return CoreContainer.get("modelRetryPolicyService"); }
 
     async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Outcome<LlmChatResult>> {
-        const asserted = await this.savedModelManager.queryValidatedById(savedModelId);
-        if (!asserted.ok) {
+        const asserted = await this.savedModelManager.queryById(savedModelId);
+        if (!asserted.ok || asserted.value == null) {
             return new Failed(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
         }
         const saved = asserted.value;
