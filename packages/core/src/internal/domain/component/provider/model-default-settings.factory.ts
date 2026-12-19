@@ -21,7 +21,7 @@ const CONTEXT_WINDOW_RULES: readonly { readonly substrings: readonly string[]; r
     { substrings: ["gpt-4.1"], tokens: 1_000_000 },
     { substrings: ["gpt-3.5"], tokens: 16_385 },
     { substrings: ["o4-mini"], tokens: 200_000 },
-    // o1 / o3 这类短代号按非字母数字切段后整段比对（"o3-mini" 含 "o3"、"proto1" 不含），防裸子串误伤。
+    // standalone 规则（o1 / o3 这类短代号）按非字母数字切段后整段比对（"o3-mini" 含 "o3"、"proto1" 不含），防裸子串误伤。
     { substrings: ["o1", "o3"], tokens: 200_000, standalone: true },
     // claude 5.x（opus / sonnet / haiku 5.5、fable 5.2）默认就是 1M，不用加后缀开。
     // 这里按「型号段-5」匹配，不用 "-5-x"："-5-2" 会误中 4.x 名字尾部的日期段（…-4-5-20250929）。
@@ -46,12 +46,18 @@ const CONTEXT_WINDOW_RULES: readonly { readonly substrings: readonly string[]; r
 
 /** 新建模型、把设置恢复默认时用的默认设置；无依赖、无内存状态。 */
 export const ModelDefaultSettingsFactory = {
-    /** 按 vendor model id 生成默认设置；读盘缺 thinkingLevel 时仍由 schema 回填为 off。 */
+    /**
+     * 按 vendor model id 生成默认设置；读盘缺 thinkingLevel 时仍由 schema 回填为 off。
+     * 上下文窗口按模型名查对照表，先命中先得，表里没有的用 256,000。
+     */
     of(vendorModelId: string): ModelSettings {
+        const id = vendorModelId.toLowerCase();
+        const segments = id.split(/[^a-z0-9]+/);
+        const matched = CONTEXT_WINDOW_RULES.find((rule) => rule.substrings.some((sub) => (rule.standalone === true ? segments.includes(sub) : id.includes(sub))));
         return {
             schemaVersion: 2,
             internal: {
-                contextWindowTokens: this.contextWindowTokens(vendorModelId),
+                contextWindowTokens: matched?.tokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS,
                 tokenCounterMode: "auto",
             },
             generation: {
@@ -59,16 +65,5 @@ export const ModelDefaultSettingsFactory = {
                 thinkingLevel: "high",
             },
         };
-    },
-
-    /** 按模型名查上下文窗口；表里没有的用默认值 256,000。 */
-    contextWindowTokens(vendorModelId: string): number {
-        const id = vendorModelId.toLowerCase();
-        for (const rule of CONTEXT_WINDOW_RULES) {
-            if (rule.substrings.some((sub) => (rule.standalone === true ? id.split(/[^a-z0-9]+/).includes(sub) : id.includes(sub)))) {
-                return rule.tokens;
-            }
-        }
-        return DEFAULT_CONTEXT_WINDOW_TOKENS;
     },
 } as const;

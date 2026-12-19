@@ -280,7 +280,7 @@ describe("PromptLlmInputCount.count × node 家族计数器", () => {
 
 describe("resolveContextWindowTokens", () => {
     it("W1: claude-3-5-sonnet → 200000", () => {
-        assert.equal(ModelDefaultSettingsFactory.contextWindowTokens("claude-3-5-sonnet"), 200_000);
+        assert.equal(ModelDefaultSettingsFactory.of("claude-3-5-sonnet").internal.contextWindowTokens, 200_000);
     });
 });
 
