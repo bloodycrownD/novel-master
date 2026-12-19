@@ -14,7 +14,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills.manager.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import type {  SkillRegisterPort  } from "../../src/internal/domain/repository/skills/port/skill-register.port.js";
@@ -768,7 +768,7 @@ describe("SkillService（T-SK5）", () => {
 /**
  * 注册表行为锁：孤儿行（新设计口径）、读失败降级、全局范围（R5）与
  * T-R2-2。共用文件级内存库（novelMasterTestFixture），技能名一律带
- * isolation suffix；读失败用例直接构造 SkillsManager（register 是测试注入缝）。
+ * isolation suffix；读失败用例直接构造 SkillsManager（skillRegisterRepository 行是测试注入缝）。
  */
 describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () => {
     it("T-REG-3：目录消失后注册表行仍在（孤儿行不清理），同名技能再次出现仍是关闭状态", async () => {
@@ -816,12 +816,8 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
             copyScopeRules: (fromScopeKey, toScopeKey) => real.copyScopeRules(fromScopeKey, toScopeKey),
             moveRow: (fromScopeKey, toScopeKey, skillName) => real.moveRow(fromScopeKey, toScopeKey, skillName),
         };
-        // di 测试改道（对象装配拍板②）：SkillsManager 零参，依赖改类内取值属性——register 假件经
-        // 假 repositoryManager 行按仓储类拦截，vfs 走内部行 vfsManager（当代 conn 即 ctx.conn，与 globalMetaVfs 同一棵单树）。
-        const realRepos = getInternalRow("repositoryManager");
-        registerInternalRow("repositoryManager", {
-            get: (ctor, ...rest) => (ctor === SqliteSkillRegisterRepository ? (failingRead as unknown as SqliteSkillRegisterRepository) : realRepos.get(ctor, ...rest)),
-        } as typeof realRepos);
+        // SkillsManager 零参，依赖走类内取值属性；假件直接登记到 skillRegisterRepository 行。
+        registerInternalRow("skillRegisterRepository", failingRead as unknown as SqliteSkillRegisterRepository);
         const service = new SkillsManager();
 
         const outcome = await service.listSkills("global");
