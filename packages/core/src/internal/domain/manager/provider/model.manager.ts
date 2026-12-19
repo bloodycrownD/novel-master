@@ -89,8 +89,12 @@ export class ModelManager extends BaseManager {
             const existing = found.value;
             const updatedAtMs = Date.now();
             if (settings == null && resetContextWindow !== true) {
-                const stored = await self.writeUpdate(existing, { modelName: trimmedModelName, enabled, updatedAtMs });
-                return stored;
+                const changes = { modelName: trimmedModelName, enabled, updatedAtMs };
+                const stored = await self.modelRepository.updateByParams({ id: existing.id, ...changes });
+                if (!stored.ok) {
+                    return Result.err(stored.error);
+                }
+                return Result.ok(existing.withChanges(changes));
             }
             const defaults = ModelDefaultSettingsFactory.of(existing.vendorModelId);
             const patch = resetContextWindow === true ? { ...settings, contextWindowTokens: defaults.internal.contextWindowTokens } : (settings ?? {});
@@ -110,7 +114,12 @@ export class ModelManager extends BaseManager {
                 const failure: Result<Model, AppError> = Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: persistable.error.message }));
                 return failure;
             }
-            return self.writeUpdate(existing, { modelName: trimmedModelName, enabled, settings: merged, updatedAtMs });
+            const changes = { modelName: trimmedModelName, enabled, settings: merged, updatedAtMs };
+            const stored = await self.modelRepository.updateByParams({ id: existing.id, ...changes });
+            if (!stored.ok) {
+                return Result.err(stored.error);
+            }
+            return Result.ok(existing.withChanges(changes));
         });
     }
 
@@ -208,14 +217,5 @@ export class ModelManager extends BaseManager {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: saved.value.id, model_label: saved.value.modelName }));
         }
         return this.persistentState.setCurrentModelId(saved.value.id);
-    }
-
-    /** 把改动的几列写库，返回改完的实体。 */
-    private async writeUpdate(existing: Model, changes: { modelName?: string; enabled?: boolean; settings?: ModelSettings; updatedAtMs: number }): Promise<Result<Model, AppError>> {
-        const stored = await this.modelRepository.updateByParams({ id: existing.id, ...changes });
-        if (!stored.ok) {
-            return Result.err(stored.error);
-        }
-        return Result.ok(existing.withChanges(changes));
     }
 }
