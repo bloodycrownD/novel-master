@@ -1,4 +1,7 @@
 [
   "MCP_DEFAULT_TIMEOUT_MS",
-  "MCP_MIN_TIMEOUT_MS"
+  "MCP_MIN_TIMEOUT_MS",
+  "McpSecretRefs",
+  "McpServer",
+  "McpServerRules"
 ]

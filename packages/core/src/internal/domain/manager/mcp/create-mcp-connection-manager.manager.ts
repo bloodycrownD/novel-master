@@ -29,7 +29,8 @@ import { Guards } from "@/api/common/util/guards.js";
 import { McpFailureClassifier } from "@/internal/domain/component/mcp/mcp-failure-classifier.js";
 import { McpToolSlug } from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
 import { McpFailureOps, type McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
-import { McpServerConfigOps, type McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
+import type { McpServer } from "@/api/model/mcp/mcp-server.js";
+import { McpServerRules } from "@/api/model/mcp/mcp-server-rules.js";
 import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 import type { McpConnectionManager } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -51,17 +52,16 @@ interface McpConnectionEntry {
 }
 
 /**
- * 连接管理器装配依赖。`listServers` 是最窄读接缝：装配层从配置存储接线；
- * bearer 令牌由连接管理器自己经密钥管理器行读。`now` / `connectBudgetMs` 是
+ * 连接管理器装配依赖。`listServers` 是最窄读接缝：装配层从管理器镜像接线；
+ * bearer 令牌由连接管理器自己经密钥管理器行读。工具启停状态读服务器行的
+ * `tools[name].status`（没记录的按启用处理）。`now` / `connectBudgetMs` 是
  * 测试注入点（生产用 Date.now / 8000，预算只约束「连接」这一步）。
  */
 export interface McpConnectionManagerDeps {
-    /** 归一配置列表（每次调用现读，配置变更无需通知）。 */
-    readonly listServers: () => readonly McpServerConfig[];
+    /** 服务器镜像（每次调用现读，配置变更无需通知）。 */
+    readonly listServers: () => readonly McpServer[];
     /** 双端共享请求函数（桌面 fetch / 移动原生 request 适配）。 */
     readonly requestFn: McpRequestFn;
-    /** 某 server 被用户关掉的工具名清单；读取口的工具过滤与撞名检测共用。 */
-    readonly disabledTools: (serverId: string) => readonly string[];
     /** 时钟（lastConnectedAt）；缺省 Date.now。 */
     readonly now?: () => number;
     /** 单 server 连接预算上限（测试注入小值）。 */
@@ -69,10 +69,10 @@ export interface McpConnectionManagerDeps {
 }
 
 /** auth 失败的 action 按 server 鉴权配置细化（bearer → fix-config，其余 → reauthorize）。 */
-const withAuthAction = (config: McpServerConfig, failure: McpFailure): McpFailure => ({...failure, action: McpFailureClassifier.actionForKind(failure.kind, config.auth.type)});
+const withAuthAction = (config: McpServer, failure: McpFailure): McpFailure => ({...failure, action: McpFailureClassifier.actionForKind(failure.kind, config.authType)});
 
 /** 任意错误 → McpFailure：没有响应的传输错误归 network / retry，有响应的按 raw 四层分类；官方超时归 network / retry；其余按文本归 unknown。 */
-const failureOf = (config: McpServerConfig, error: unknown): McpFailure => {
+const failureOf = (config: McpServer, error: unknown): McpFailure => {
     if (error instanceof McpTransportError) {
         if (error.raw == null) {
             return withAuthAction(config, { kind: "network", action: "retry", detail: error.message });
@@ -122,7 +122,7 @@ export const McpConnectionManagerFactory = {
         // nm-style: keep-local — 闭包内统一连接步骤与 callTool 共用。
         const settlePromise = async <T>(pending: Promise<T>): Promise<Result<T, unknown>> => pending.then((value) => Result.ok<T>(value), (error: unknown) => Result.err<unknown>(error));
         // nm-style: keep-local — 统一连接步骤的失败写回与 callTool 的共享握手失败、重连失败三处共用。
-        const failureFrom = (config: McpServerConfig, reason: ConnectFailure): McpFailure => (reason.kind === "failure" ? reason.failure : failureOf(config, reason.error));
+        const failureFrom = (config: McpServer, reason: ConnectFailure): McpFailure => (reason.kind === "failure" ? reason.failure : failureOf(config, reason.error));
 
         /**
          * nm-style: keep-local — 统一「连接」步骤（握手 + tools/list），三个入口共用；
@@ -131,14 +131,15 @@ export const McpConnectionManagerFactory = {
          * 与 lastConnectedAt）；成功整体替换缓存。写回前校验代际，丢弃时顺手关掉
          * 刚建好的 client，不泄漏连接。
          */
-        const connectServer = (config: McpServerConfig, entrance: ConnectEntrance, signal: AbortSignal): Promise<Result<OfficialMcpClient, ConnectFailure>> => {
+        const connectServer = (config: McpServer, entrance: ConnectEntrance, signal: AbortSignal): Promise<Result<OfficialMcpClient, ConnectFailure>> => {
             // 三个入口都只对受支持的传输走到这里；这层检查是不可达防御，同步返回、不落连接条目。
-            if (config.transport.type !== "http") {
-                return Promise.resolve(Result.err({kind: "failure", failure: McpFailureOps.unsupportedTransport(config.transport.type)}));
+            // nm-style: keep-branch — 入口传输兜底：短拒绝挡住受支持传输的统一连接步骤主体，保留提前返回。
+            if (config.transportType !== "http") {
+                return Promise.resolve(Result.err({kind: "failure", failure: McpFailureOps.unsupportedTransport(config.transportType)}));
             }
-            const endpoint = config.transport;
+            const endpoint = { url: config.url };
             const generation = generationOf(config.id);
-            const budgetMs = Math.min(config.timeoutMs, budgetCeiling);
+            const budgetMs = Math.min(config.settings.timeoutMs, budgetCeiling);
             const keepCache = entrance.kind === "reconnect" || (entrance.kind === "unconnected" && !entrance.fromPending);
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), budgetMs);
@@ -171,15 +172,15 @@ export const McpConnectionManagerFactory = {
                 };
                 // bearer 密钥读失败（queryByRef 返回 !ok 或底层异常）按无 token 处理（密钥故障不断连，服务器 401 会归 auth）。
                 let authToken: string | null = null;
-                if (config.auth.type === "bearer") {
+                if (config.authType === "bearer" && config.secretRef != null) {
                     try {
-                        const found = await McpConnectionManagerFactory.secretManager.queryByRef(config.auth.secretRef);
+                        const found = await McpConnectionManagerFactory.secretManager.queryByRef(config.secretRef);
                         authToken = found.ok ? found.value : null;
                     } catch {
                         authToken = null;
                     }
                 }
-                const handshake = await settlePromise(OfficialMcpClient.connect({url: endpoint.url, requestFn: deps.requestFn, authToken, timeoutMs: config.timeoutMs}, controller.signal));
+                const handshake = await settlePromise(OfficialMcpClient.connect({url: endpoint.url, requestFn: deps.requestFn, authToken, timeoutMs: config.settings.timeoutMs}, controller.signal));
                 if (!handshake.ok) {
                     return failWith({kind: "error", error: handshake.error});
                 }
@@ -214,12 +215,12 @@ export const McpConnectionManagerFactory = {
         };
 
         // nm-style: keep-local — serverStatuses 与 connect 的终态返回共用。
-        const statusOfConfig = (config: McpServerConfig): McpServerStatus => {
+        const statusOfConfig = (config: McpServer): McpServerStatus => {
             if (!config.enabled) {
                 return {serverId: config.id, state: "disabled"};
             }
-            if (!McpServerConfigOps.isTransportSupported(config)) {
-                return {serverId: config.id, state: "unsupported", failure: McpFailureOps.unsupportedTransport(config.transport.type)};
+            if (!McpServerRules.isTransportSupported(config)) {
+                return {serverId: config.id, state: "unsupported", failure: McpFailureOps.unsupportedTransport(config.transportType)};
             }
             return connections.get(config.id)?.status ?? {serverId: config.id, state: "pending"};
         };
@@ -232,14 +233,14 @@ export const McpConnectionManagerFactory = {
          * 还在 → ready，已不在 → disconnected。检测同步扫内存，不联网。
          */
         const detectSlugConflicts = (): void => {
+            const configsById = new Map(deps.listServers().map((config) => [config.id, config]));
             const byName = new Map<string, McpToolSnapshot[]>();
             for (const [serverId, entry] of connections) {
                 if (entry.snapshots.length === 0 || entry.status.state === "connecting") {
                     continue;
                 }
-                const disabled = deps.disabledTools(serverId);
                 for (const tool of entry.snapshots) {
-                    if (disabled.includes(tool.toolName)) {
+                    if (configsById.get(serverId)?.tools[tool.toolName]?.status === "disabled") {
                         continue;
                     }
                     const name = McpToolSlug.toolName(serverId, tool.toolName);
@@ -280,7 +281,7 @@ export const McpConnectionManagerFactory = {
             detectSlugConflicts();
             const tools: McpToolSnapshot[] = [];
             for (const config of deps.listServers()) {
-                if (!config.enabled || !McpServerConfigOps.isTransportSupported(config)) {
+                if (!config.enabled || !McpServerRules.isTransportSupported(config)) {
                     continue;
                 }
                 const entry = connections.get(config.id);
@@ -288,8 +289,7 @@ export const McpConnectionManagerFactory = {
                 if (entry === undefined || entry.snapshots.length === 0 || entry.status.state === "failed") {
                     continue;
                 }
-                const disabled = deps.disabledTools(config.id);
-                tools.push(...entry.snapshots.filter((tool) => !disabled.includes(tool.toolName)));
+                tools.push(...entry.snapshots.filter((tool) => config.tools[tool.toolName]?.status !== "disabled"));
             }
             return tools;
         };
@@ -298,7 +298,7 @@ export const McpConnectionManagerFactory = {
         const connectUnconnected = async (): Promise<void> => {
             const attempts: Promise<unknown>[] = [];
             for (const config of deps.listServers()) {
-                if (!config.enabled || !McpServerConfigOps.isTransportSupported(config)) {
+                if (!config.enabled || !McpServerRules.isTransportSupported(config)) {
                     continue;
                 }
                 const entry = connections.get(config.id);
@@ -321,11 +321,11 @@ export const McpConnectionManagerFactory = {
             const config = deps.listServers().find((server) => server.id === serverId);
             // serverId 不在配置里属不变量破坏：编程错误走 assert，不占产品错误码。
             assert(config !== undefined, `MCP 服务器 ${serverId} 不在当前配置中`);
-            if (!config.enabled || !McpServerConfigOps.isTransportSupported(config)) {
+            if (config.enabled && McpServerRules.isTransportSupported(config)) {
+                invalidate(config.id);
+                await connectServer(config, {kind: "explicit"}, neverSignal);
                 return statusOfConfig(config);
             }
-            invalidate(config.id);
-            await connectServer(config, {kind: "explicit"}, neverSignal);
             return statusOfConfig(config);
         };
 
@@ -336,7 +336,7 @@ export const McpConnectionManagerFactory = {
         };
 
         // nm-style: keep-local — callTool 两处重连失败共用的收尾：重连握手期间只有调用方 signal 确实中止才算取消；连接预算到点不是取消，按失败返回。
-        const reconnectOutcome = (config: McpServerConfig, signal: AbortSignal, reason: ConnectFailure): Result<unknown, McpFailure> | Interrupt => {
+        const reconnectOutcome = (config: McpServer, signal: AbortSignal, reason: ConnectFailure): Result<unknown, McpFailure> | Interrupt => {
             if (signal.aborted) {
                 return new Cancelled("user-stop");
             }
@@ -360,8 +360,8 @@ export const McpConnectionManagerFactory = {
             if (!config.enabled) {
                 return Result.err({kind: "server", action: "fix-config", detail: `MCP 服务器 ${config.id} 已停用`});
             }
-            if (!McpServerConfigOps.isTransportSupported(config)) {
-                return Result.err(McpFailureOps.unsupportedTransport(config.transport.type));
+            if (!McpServerRules.isTransportSupported(config)) {
+                return Result.err(McpFailureOps.unsupportedTransport(config.transportType));
             }
             const entry = connections.get(config.id);
             const state = entry?.status.state ?? "pending";

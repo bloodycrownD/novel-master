@@ -9,7 +9,7 @@
  * 「值为 undefined 视同未装」，经 optionalEntry 容缺读取——未登记的
  * AssertionError 即「没装」，按 undefined 选用（桌面/手机两代形态两端都不变）。
  * 行体纪律（沿用手机端既有裁决）：纯装配、零外部副作用、不抛、不订阅、不定时；
- * MCP 的预热（await configService.prime()）仍由两端组装根取行后调。
+ * MCP 的预热（await mcpService.prime()）仍由两端组装根取行后调。
  *
  * @module api/registry/core-rows
  */
@@ -73,7 +73,8 @@ import { SessionRunStateManager } from "@/internal/domain/manager/session-run-st
 import { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
-import { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
+import { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
+import { DefaultMcpService } from "@/api/service/mcp/impl/mcp.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
@@ -197,6 +198,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "providerRepository",
     "modelRepository",
     "mcpServerRepository",
+    "mcpManager",
     "secretRepository",
     "secretManager",
     "vfsRevisionRepository",
@@ -269,20 +271,13 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     modelService: () => new DefaultModelService(),
     modelRequestService: () => new DefaultModelRequestService(),
 
-    // 来自 createMcpRuntime（api/factory/mcp/create-mcp-runtime.ts）：行体装配（configStore 现造、
-    // configService 晚绑定接线、requestFn 按 timeoutMs memo、connectionManager / oauth 装配）收进
-    // McpRuntime 类（方案行表「mcp 行补成类 McpRuntime：接缝形状 McpRuntimeSeams 不变，晚绑定与
-    // 请求函数缓存收进这个类」；kkv / requestFnFor 改类内取值属性，对象装配拍板②），
-    // 行体只剩 new
+    // 来自 createMcpRuntime（api/factory/mcp/create-mcp-runtime.ts）：连接管理器 / OAuth 装配与
+    // 请求函数缓存收进 McpRuntime 类（读 mcpManager 镜像），行体只剩 new。
     mcpRuntime: () => new McpRuntime(),
 
-    // 内部行（manager/mcp 域）：mcp 行类 McpRuntime 装配 configService 用。DefaultMcpConfigService
-    // 随 mcp 行归位 manager/mcp 树（服务层边界守卫②清偿：登记表对 api/service/mcp 声明面的装配边
-    // 随归位消失）。构造参数整改（负责人定稿「不做按参数现造的行」）：行体拍平成
-    // () => new DefaultMcpConfigService()，构造函数清空——configStore /
-    // invalidate / connection 四件依赖在服务类内经取值属性取（连接作废与连接通道经服务的
-    // mcp 行取值属性回取宿主 connectionManager，调用时求值，与原晚绑定闭包同语义）。
-    mcpConfigService: () => new DefaultMcpConfigService(),
+    // 内部行（manager/mcp 域）：服务器行 + 密钥 + 镜像是管理器；服务层只做转手。
+    mcpManager: () => new McpManager(),
+    mcpService: () => new DefaultMcpService(),
 
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
     // 装配（store 现造 + provider 读口接线 + PromptTokenUsage.resolve 参数组装）收进

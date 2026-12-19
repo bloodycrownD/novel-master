@@ -41,6 +41,11 @@ export interface McpDeleteParams {
     readonly ids?: readonly string[];
 }
 
+/** 换编号结果：oauthMigrated=false 表示旧 OAuth 会话键搬迁失败（授权态回落未授权，需重新授权）。 */
+export interface McpRenameOutcome {
+    readonly oauthMigrated: boolean;
+}
+
 /** 一台 MCP 服务器：传输只有 http / sse，鉴权一种，密钥只存引用。 */
 export class McpServer {
     readonly id: string;

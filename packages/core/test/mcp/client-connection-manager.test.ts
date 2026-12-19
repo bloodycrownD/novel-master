@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { AbortError } from "../../src/internal/infra/abort/create-abort-error.js";
 import { AssertionError } from "../../src/api/common/util/assert.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
-import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
+import { McpServer } from "../../src/api/model/mcp/mcp-server.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { McpConnectionManagerFactory } from "../../src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js";
 import type { McpConnectionManager } from "../../src/internal/domain/repository/mcp/port/mcp-connection.port.js";
@@ -17,7 +17,7 @@ type ToolCallBehavior = "ok" | "refused" | "hang" | "is-error" | "http404" | "ht
 interface StubSpec {
     readonly id: string;
     readonly enabled?: boolean;
-    readonly type?: "http" | "stdio";
+    readonly type?: "http" | "sse";
     /** 单请求超时（缺省 120_000；RequestTimeout 用例注入小值）。 */
     readonly timeoutMs?: number;
     /** tools/list 返回的工具名清单（缺省 ["read"]）。 */
@@ -54,7 +54,10 @@ interface Harness {
 
 const urlOf = (id: string): string => `https://mcp.${id}.example.com/mcp`;
 
-const configFor = (spec: StubSpec): McpServerConfig => ({id: spec.id, description: "", enabled: spec.enabled ?? true, transport: spec.type === "stdio" ? {type: "stdio"} : {type: "http", url: urlOf(spec.id)}, timeoutMs: spec.timeoutMs ?? 120_000, auth: {type: "none"}});
+const configFor = (spec: StubSpec, disabled: ReadonlyMap<string, readonly string[]> = new Map()): McpServer => {
+    const tools = Object.fromEntries((disabled.get(spec.id) ?? []).map((name) => [name, { status: "disabled" as const }]));
+    return new McpServer(spec.id, "", spec.enabled ?? true, spec.type === "sse" ? "sse" : "http", urlOf(spec.id), "none", null, { timeoutMs: spec.timeoutMs ?? 120_000 }, tools, 0, 0);
+};
 
 const jsonReply = (id: number | string | undefined, result: unknown, headers: Readonly<Record<string, string>> = {}): McpHttpResponse => ({status: 200, headers: {"content-type": "application/json", ...headers}, bodyText: JSON.stringify({jsonrpc: "2.0", id, result})});
 
@@ -63,7 +66,8 @@ const statusReply = (status: number, body: string): McpHttpResponse => ({status,
 const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** T-C 组的公共 harness：按 URL 路由的 mock requestFn（模拟移动端原生 request 适配——中止以 AbortError reject；挂起的请求在 signal 中止时同样 reject）。 */
-const makeHarness = (specs: readonly StubSpec[], options: {readonly now?: () => number; readonly connectBudgetMs?: number; readonly disabledTools?: (serverId: string) => readonly string[]} = {}): Harness => {
+const makeHarness = (specs: readonly StubSpec[], options: {readonly now?: () => number; readonly connectBudgetMs?: number; readonly disabledTools?: Map<string, readonly string[]>} = {}): Harness => {
+    const disabled = options.disabledTools ?? new Map<string, readonly string[]>();
     const requests = new Map<string, RecordedRequest[]>();
     const toolLists = new Map<string, readonly string[]>(specs.map((spec) => [spec.id, spec.tools ?? ["read"]]));
     const pendingGates = new Map<string, Array<() => void>>();
@@ -114,7 +118,7 @@ const makeHarness = (specs: readonly StubSpec[], options: {readonly now?: () => 
         }
         return statusReply(500, `mock: 未覆盖的方法 ${message.method}`);
     };
-    const manager = McpConnectionManagerFactory.create({listServers: () => specs.map(configFor), requestFn, bearerToken: async () => null, disabledTools: options.disabledTools ?? (() => []), ...(options.now === undefined ? {} : {now: options.now}), ...(options.connectBudgetMs === undefined ? {} : {connectBudgetMs: options.connectBudgetMs})});
+    const manager = McpConnectionManagerFactory.create({listServers: () => specs.map((spec) => configFor(spec, disabled)), requestFn, ...(options.now === undefined ? {} : {now: options.now}), ...(options.connectBudgetMs === undefined ? {} : {connectBudgetMs: options.connectBudgetMs})});
     return {
         manager,
         callsOf: (serverId) => requests.get(serverId) ?? [],
@@ -143,7 +147,7 @@ describe("McpConnectionManagerFactory.create", () => {
         const manager = McpConnectionManagerFactory.create({listServers: () => [configFor({id: "srv"})], requestFn: async () => {
             requests += 1;
             throw new Error("不应发请求");
-        }, bearerToken: async () => null, disabledTools: () => []});
+        }});
         // 返回值直接按数组标注：cachedTools 若还是 Promise，这一行在类型检查就红（同步契约的编译期锁定）。
         const tools: readonly McpToolSnapshot[] = manager.cachedTools();
         assert.deepEqual(tools, []);
@@ -152,7 +156,7 @@ describe("McpConnectionManagerFactory.create", () => {
     });
 
     it("T-C2: connectUnconnected() 只对 pending 发起连接；ready / connecting / failed / disabled / unsupported 不动", async () => {
-        const harness = makeHarness([{id: "fresh"}, {id: "ready-srv"}, {id: "connecting-srv", gateInitializeAt: [0]}, {id: "failed-srv", failInitializeAt: [0]}, {id: "off-srv", enabled: false}, {id: "stdio-srv", type: "stdio"}], {connectBudgetMs: 2_000});
+        const harness = makeHarness([{id: "fresh"}, {id: "ready-srv"}, {id: "connecting-srv", gateInitializeAt: [0]}, {id: "failed-srv", failInitializeAt: [0]}, {id: "off-srv", enabled: false}, {id: "sse-srv", type: "sse"}], {connectBudgetMs: 2_000});
         await harness.manager.connect("ready-srv");
         const connectingRound = harness.manager.connect("connecting-srv");
         await harness.gateReady("connecting-srv");
@@ -162,7 +166,7 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.equal(statusOf(harness.manager, "connecting-srv")?.state, "connecting");
         assert.equal(statusOf(harness.manager, "failed-srv")?.state, "failed");
         assert.equal(statusOf(harness.manager, "off-srv")?.state, "disabled");
-        assert.equal(statusOf(harness.manager, "stdio-srv")?.state, "unsupported");
+        assert.equal(statusOf(harness.manager, "sse-srv")?.state, "unsupported");
         const round = harness.manager.connectUnconnected();
         // 同步落表：调用一返回，fresh 已是 connecting（请求此时尚未上线，计数断言放在轮次结束后）。
         assert.equal(statusOf(harness.manager, "fresh")?.state, "connecting");
@@ -174,7 +178,7 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.equal(harness.countOf("connecting-srv", "initialize"), 1);
         assert.equal(harness.countOf("failed-srv", "initialize"), 1);
         assert.equal(harness.countOf("off-srv", "initialize"), 0);
-        assert.equal(harness.countOf("stdio-srv", "initialize"), 0);
+        assert.equal(harness.countOf("sse-srv", "initialize"), 0);
         assert.equal(statusOf(harness.manager, "fresh")?.state, "ready");
     });
 
@@ -506,7 +510,7 @@ describe("McpConnectionManagerFactory.create", () => {
 
     it("T-C21: disabledTools 关掉的工具不出现在 cachedTools；关掉撞名工具之一后不再视为撞名", async () => {
         const disabled = new Map<string, readonly string[]>([["a_b", ["read"]]]);
-        const harness = makeHarness([{id: "a.b", tools: ["read", "write"]}, {id: "a_b", tools: ["read"]}, {id: "ok", tools: ["query"]}], {connectBudgetMs: 2_000, disabledTools: (serverId) => disabled.get(serverId) ?? []});
+        const harness = makeHarness([{id: "a.b", tools: ["read", "write"]}, {id: "a_b", tools: ["read"]}, {id: "ok", tools: ["query"]}], {connectBudgetMs: 2_000, disabledTools: disabled});
         await harness.manager.connectUnconnected();
         assert.deepEqual(harness.manager.cachedTools().map((tool) => [tool.serverId, tool.toolName]), [["a.b", "read"], ["a.b", "write"], ["ok", "query"]], "检测前先按 disabledTools 过滤：a_b 的 read 被关掉不参与撞名，a.b 的工具照常返回");
         const states = Object.fromEntries(harness.manager.serverStatuses().map((status) => [status.serverId, status.state]));
@@ -521,7 +525,7 @@ describe("McpConnectionManagerFactory.create", () => {
 
     it("T-C21b: serverTools(serverId) 给详情页工具卡用：不看开关、不看状态，原样返回该 server 的全部缓存工具；装配面 cachedTools 照旧过滤", async () => {
         const disabled = new Map<string, readonly string[]>([["a_b", ["read"]]]);
-        const harness = makeHarness([{id: "a.b", tools: ["read", "write"]}, {id: "a_b", tools: ["read"]}], {connectBudgetMs: 2_000, disabledTools: (serverId) => disabled.get(serverId) ?? []});
+        const harness = makeHarness([{id: "a.b", tools: ["read", "write"]}, {id: "a_b", tools: ["read"]}], {connectBudgetMs: 2_000, disabledTools: disabled});
         assert.deepEqual(harness.manager.serverTools("a.b"), [], "从没连过返回空数组");
         assert.deepEqual(harness.manager.serverTools("no-such-server"), []);
         await harness.manager.connectUnconnected();
@@ -590,7 +594,7 @@ describe("McpConnectionManagerFactory.create", () => {
 
     it("T-C25b: 同一服务器两个归一后同名的工具：关掉其一后读取无冲突、状态 ready；再打开即记 failed{protocol}，不抛异常", async () => {
         const disabled = new Map<string, readonly string[]>();
-        const harness = makeHarness([{id: "srv", tools: ["dup", "dup"]}], {connectBudgetMs: 2_000, disabledTools: (serverId) => disabled.get(serverId) ?? []});
+        const harness = makeHarness([{id: "srv", tools: ["dup", "dup"]}], {connectBudgetMs: 2_000, disabledTools: disabled});
         await harness.manager.connectUnconnected();
         void harness.manager.cachedTools();
         assert.equal(statusOf(harness.manager, "srv")?.state, "failed");
@@ -611,14 +615,14 @@ describe("McpConnectionManagerFactory.create", () => {
     });
 
     it("T-C27: 对 disabled / unsupported 的服务器调 connect(id) → 不发请求，原样返回当前状态", async () => {
-        const harness = makeHarness([{id: "off", enabled: false}, {id: "stdio", type: "stdio"}], {connectBudgetMs: 2_000});
+        const harness = makeHarness([{id: "off", enabled: false}, {id: "sse", type: "sse"}], {connectBudgetMs: 2_000});
         const off = await harness.manager.connect("off");
         assert.equal(off.state, "disabled");
-        const stdio = await harness.manager.connect("stdio");
-        assert.equal(stdio.state, "unsupported");
-        assert.ok(stdio.failure?.detail.includes("暂不支持 stdio"));
+        const unsupported = await harness.manager.connect("sse");
+        assert.equal(unsupported.state, "unsupported");
+        assert.ok(unsupported.failure?.detail.includes("暂不支持 SSE"));
         assert.equal(harness.countOf("off", "initialize"), 0);
-        assert.equal(harness.countOf("stdio", "initialize"), 0);
+        assert.equal(harness.countOf("sse", "initialize"), 0);
     });
 
     it("T-C28: connect(id) 传未知 id → 抛 AssertionError（不变量破坏）", async () => {
@@ -709,7 +713,7 @@ describe("McpConnectionManagerFactory.create", () => {
     });
 
     it("请求函数自身失败（没有响应）归 network / retry，不落 unknown", async () => {
-        const manager = McpConnectionManagerFactory.create({listServers: () => [configFor({id: "srv"})], disabledTools: () => [], bearerToken: async () => null, requestFn: async () => { throw new Error("ECONNREFUSED"); }});
+        const manager = McpConnectionManagerFactory.create({listServers: () => [configFor({id: "srv"})], requestFn: async () => { throw new Error("ECONNREFUSED"); }});
         await manager.connectUnconnected();
         const status = statusOf(manager, "srv");
         assert.equal(status?.state, "failed");
@@ -718,21 +722,21 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.ok(status?.failure?.detail.includes("ECONNREFUSED"));
     });
 
-    it("callTool: 服务器不在配置里 → protocol 失败；stdio / 停用的 server 直接报不可用，不发任何请求", async () => {
-        const harness = makeHarness([{id: "stdio-server", type: "stdio"}, {id: "off-server", enabled: false}], {connectBudgetMs: 2_000});
+    it("callTool: 服务器不在配置里 → protocol 失败；sse / 停用的 server 直接报不可用，不发任何请求", async () => {
+        const harness = makeHarness([{id: "sse-server", type: "sse"}, {id: "off-server", enabled: false}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
         const signal = new AbortController().signal;
         const missing = asResult(await harness.manager.callTool("no-such-server", "read", {}, signal), "missing");
         assert.ok(!missing.ok);
         assert.equal(missing.error.kind, "protocol");
-        const unsupported = asResult(await harness.manager.callTool("stdio-server", "read", {}, signal), "unsupported");
+        const unsupported = asResult(await harness.manager.callTool("sse-server", "read", {}, signal), "unsupported");
         assert.ok(!unsupported.ok);
         assert.equal(unsupported.error.action, "fix-config");
-        assert.ok(unsupported.error.detail.includes("暂不支持 stdio"));
+        assert.ok(unsupported.error.detail.includes("暂不支持 SSE"));
         const disabled = asResult(await harness.manager.callTool("off-server", "read", {}, signal), "disabled");
         assert.ok(!disabled.ok);
         assert.ok(disabled.error.detail.includes("已停用"));
-        assert.equal(harness.countOf("stdio-server", "initialize"), 0);
+        assert.equal(harness.countOf("sse-server", "initialize"), 0);
         assert.equal(harness.countOf("off-server", "initialize"), 0);
     });
 });

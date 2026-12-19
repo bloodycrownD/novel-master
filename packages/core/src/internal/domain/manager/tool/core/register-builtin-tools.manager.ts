@@ -25,6 +25,8 @@ const builtinTools = (): RegisteredTool<BuiltinToolContext>[] => [...FileTools.c
 export const BuiltinTools = {
     /** 工具登记表管理器（内部行 toolRegistry）：全局唯一那张表住它的取值属性。 */
     get toolRegistry() { return CoreContainer.get("toolRegistry"); },
+    /** MCP 运行时（内部行 mcpRuntime）：工具调用通道经它的连接管理器走。 */
+    get mcpRuntime() { return CoreContainer.get("mcpRuntime"); },
 
     /** 内置名单（注册序）：名单筛选与 agent 定义保存校验同源；无 IO、无注入依赖。 */
     names(): string[] {
@@ -62,7 +64,7 @@ export const BuiltinTools = {
             this.toolRegistry.unregister(name);
             const deps = {
                 call: (toolName: string, args: unknown, signal: AbortSignal) =>
-                    CoreContainer.get("mcpRuntime").connectionManager.callTool(entry.serverId, toolName, args, signal),
+                    this.mcpRuntime.connectionManager.callTool(entry.serverId, toolName, args, signal),
             };
             this.toolRegistry.register(McpToolAdapter.toNmTool(entry, deps));
             registered.push(name);

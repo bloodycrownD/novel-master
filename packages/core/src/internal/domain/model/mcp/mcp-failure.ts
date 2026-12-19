@@ -6,7 +6,7 @@
  * @module domain/model/mcp/mcp-failure
  */
 
-import type { McpTransportType } from "@/api/model/mcp/mcp-server-config.js";
+import type { McpServer } from "@/api/model/mcp/mcp-server.js";
 
 /** 失败类别（内部码，永不细分）。 */
 export type McpFailureKind = "auth" | "permission" | "rate-limit" | "server" | "protocol" | "network" | "unknown";
@@ -25,10 +25,10 @@ export interface McpFailure {
 
 /** 失败模型的固定构造（spec 内写死口径的失败统一从这里出，避免各处复制字面量）。 */
 export const McpFailureOps = {
-    /** 传输类型不可用（stdio / sse 只归一不实现，spec §四/Step 11）：固定 kind server、action fix-config。 */
-    unsupportedTransport: (type: McpTransportType): McpFailure => ({
+    /** 传输类型不可用（sse 只归一不实现；旧数据里的 stdio 迁移时跳过，spec §四）：固定 kind server、action fix-config。 */
+    unsupportedTransport: (type: McpServer["transportType"] | "stdio"): McpFailure => ({
         kind: "server",
         action: "fix-config",
-        detail: `暂不支持 ${type === "sse" ? "SSE" : "stdio"} 传输，请改用 HTTP 传输`,
+        detail: `暂不支持 ${type === "sse" ? "SSE" : type === "stdio" ? "stdio" : type} 传输，请改用 HTTP 传输`,
     }),
 } as const;

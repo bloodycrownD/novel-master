@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { auth, type FetchLike } from "@modelcontextprotocol/client";
-import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
-import { McpSecretRefs } from "../../src/internal/domain/repository/mcp/port/mcp-config-store.port.js";
+import { McpServer } from "../../src/api/model/mcp/mcp-server.js";
+import { McpSecretRefs } from "../../src/api/model/mcp/mcp-secret-refs.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 import { registerInternalRow } from "../helpers/fresh-core.js";
 import { McpOAuthFactory } from "../../src/internal/domain/manager/mcp/mcp-oauth.manager.js";
@@ -59,8 +59,8 @@ function installFakeSecretManager(): ReturnType<typeof fakeSecretManager> {
 }
 
 /** http + oauth 形态 fixture（各用例在此基础上做单点变体）。 */
-function oauthConfig(id = "svc", url = SERVER_URL): McpServerConfig {
-    return { id, description: "", enabled: true, transport: { type: "http", url }, timeoutMs: 120000, auth: { type: "oauth" } };
+function oauthConfig(id = "svc", url = SERVER_URL): McpServer {
+    return new McpServer(id, "", true, "http", url, "oauth", null, { timeoutMs: 120_000 });
 }
 
 /** 预置 `mcp/{serverId}/oauth` 单键的持久化字段（JSON 写进 fake 密钥管理器）。 */
@@ -175,9 +175,9 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: start 的配置守卫——server 不存在 / 非 http 传输 / 非 oauth 鉴权都拒", async () => {
         const store = installFakeSecretManager();
-        const stdio: McpServerConfig = { id: "legacy", description: "", enabled: true, transport: { type: "stdio" }, timeoutMs: 1000, auth: { type: "oauth" } };
-        const noneAuth: McpServerConfig = { ...oauthConfig("plain"), auth: { type: "none" } };
-        const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig(), stdio, noneAuth] });
+        const nonHttp = new McpServer("legacy", "", true, "sse", SERVER_URL, "oauth", null, { timeoutMs: 1_000 });
+        const noneAuth = new McpServer("plain", "", true, "http", SERVER_URL, "none", null, { timeoutMs: 120_000 });
+        const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig(), nonHttp, noneAuth] });
         const missing = unwrapErr(await factory.start("nope", "https://127.0.0.1:1/cb"));
         assert.match(missing.message, /未配置/);
         const notHttp = unwrapErr(await factory.start("legacy", "https://127.0.0.1:1/cb"));

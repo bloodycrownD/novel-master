@@ -12,7 +12,7 @@
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import { McpConfigParser } from "@/internal/domain/component/mcp/mcp-server-config-parser.js";
+import { McpConfigParser } from "@/internal/domain/component/mcp/mcp-config.parser.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import { McpServerSql } from "@/internal/generated/sql/mcp-server/mcp_server.mapper.generated.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.js";

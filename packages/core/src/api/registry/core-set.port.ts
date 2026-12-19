@@ -95,7 +95,6 @@ import type { SessionWorkspacePush } from "@/internal/domain/manager/template/pu
 import type { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
-import type { McpRuntimeSeams } from "@/api/model/mcp/mcp-runtime.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-options.js";
 import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
@@ -135,7 +134,9 @@ import type { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.mana
 import type { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.manager.js";
 import type { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.manager.js";
 import type { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
-import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
+import type { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
+import type { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
+import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import type { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
@@ -189,7 +190,7 @@ export interface CoreRows {
     readonly providerService: ProviderService;
     readonly modelService: ModelService;
     readonly modelRequestService: ModelRequestService;
-    readonly mcpRuntime: McpRuntimeSeams;
+    readonly mcpService: McpService;
     readonly compactionConditionsService: CompactionConditionsService;
     readonly manualCompactionRunService: CompactionRunService;
     readonly agentRegistryManager: AgentRegistryService;
@@ -429,8 +430,10 @@ export interface CoreContainerRows {
     readonly templatePullManager: TemplatePullManager;
     /** 各域长任务的取消登记表（在途任务登记与取消命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
     readonly abortRegistry: AbortRegistryPort;
-    /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistoryService / prompt 行先例）。 */
-    readonly mcpConfigService: DefaultMcpConfigService;
+    /** MCP 服务器管理器（行 CRUD、密钥读写、换编号事务与服务器镜像）。 */
+    readonly mcpManager: McpManager;
+    /** MCP 运行时（连接管理器与 OAuth 接缝；核心内部消费，不交应用）。 */
+    readonly mcpRuntime: McpRuntime;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——

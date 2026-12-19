@@ -297,7 +297,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get skills() { return CoreContainer.get("skillsService"); }
     // nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。
     private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreContainer.get("persistentPreferencesManager"); }
-    /** MCP 运行时接缝（完整 McpRuntimeSeams 结构满足 {connectionManager} 窄切片）。 */
+    /** MCP 运行时行（内部行 mcpRuntime，满足 {connectionManager} 窄切片）。 */
     private get mcp() { return CoreContainer.get("mcpRuntime"); }
     /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
     private get extras() { return CoreContainer.get("agentTurnExtras"); }

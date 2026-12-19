@@ -10,15 +10,16 @@
 import { auth, type FetchLike } from "@modelcontextprotocol/client";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { McpAuthType, McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
-import { McpSecretRefs } from "@/internal/domain/repository/mcp/port/mcp-config-store.port.js";
+import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
+import type { McpServer } from "@/api/model/mcp/mcp-server.js";
+import type { McpAuthType } from "@/api/model/mcp/mcp-server-rules.js";
 import type { McpOAuth } from "@/internal/domain/repository/mcp/port/mcp-connection.port.js";
 import { McpOAuthProvider, type McpOAuthCallback } from "@/internal/infra/mcp/impl/mcp-oauth-provider.js";
 
 /** {@link McpOAuthFactory.create} 的装配依赖：按 serverId 查配置与可选的 fetch 注入。 */
 export interface McpOAuthDeps {
-    /** 归一配置列表（每次调用现读，与连接管理器同口径）。 */
-    readonly listServers: () => readonly McpServerConfig[];
+    /** 服务器镜像列表（每次调用现读，与连接管理器同口径）。 */
+    readonly listServers: () => readonly McpServer[];
     /** 授权服务器请求（discovery / DCR / token 端点）的 fetch 注入；缺省用全局 fetch。 */
     readonly fetchFn?: FetchLike;
 }
@@ -33,10 +34,10 @@ export const McpOAuthFactory = {
             if (config == null) {
                 return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
             }
-            if (config.transport.type !== "http") {
+            if (config.transportType !== "http") {
                 return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${config.id} 不是 HTTP 传输，无法走 OAuth 授权` }));
             }
-            return Result.ok({ url: config.transport.url, authType: config.auth.type });
+            return Result.ok({ url: config.url, authType: config.authType });
         };
         return {
             /**

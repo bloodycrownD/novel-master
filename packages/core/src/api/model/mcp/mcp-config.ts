@@ -1,10 +1,8 @@
 /**
  * MCP 配置域的契约类型（api/model 归位）：secret 表里的名字 种类与 OAuth 授权态行。
  *
- * 原声明住 api/service/mcp/port/mcp-config.port.ts；配置服务实现随
- * mcp 行归位管理器（internal/domain/manager/mcp/mcp-config.manager.ts，
- * 服务层边界守卫②：登记表装配边随归位消失）后，管理器对这些类型的
- * 依赖按「类型落 model」改道本文件，端口照旧再导出保持应用消费面不变。
+ * 管理器（internal/domain/manager/mcp/mcp.manager.ts）与 OAuth 管理器
+ * 对这些类型的依赖按「类型落 model」住本文件，端口按需再导出。
  *
  * @module api/model/mcp/mcp-config
  */
