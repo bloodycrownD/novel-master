@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/Button";
 import {
     ipcProviderModelsFetch,
     ipcProviderModelsSave,
-    ipcProviderModelsSuggestList,
     ipcRunAbort,
 } from "@/ipc/client";
 import { settingsTranslator } from "@/i18n/settings";
@@ -82,18 +81,7 @@ export function FetchModelsModal({
                 setError(fetchRes.error.message);
                 return;
             }
-            const sugRes = await ipcProviderModelsSuggestList({ providerId });
-            if (!sugRes.ok) {
-                setRows([]);
-                if (sugRes.error.code === "IPC_ABORTED") {
-                    setCancelled(true);
-                    return;
-                }
-                setError(sugRes.error.message);
-                return;
-            }
-            setRows( sugRes.data .filter((s) => !s.stale) .map((s) => ({ vendorModelId: s.vendorModelId, displayName: s.displayName ?? s.vendorModelId })) );
-        } finally {
+            setRows(fetchRes.data.map((model) => ({ vendorModelId: model.vendorModelId, displayName: model.displayName?.trim() || model.vendorModelId })));        } finally {
             setLoading(false);
         }
     }, [providerId]);

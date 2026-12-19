@@ -7,7 +7,7 @@
  * 由本壳组装协调器平台依赖（storage / dbSync / 哈希 / 临时路径 / 换代重建回调，
  * 与核心 port 的「协调器依赖由调用方注入」口径同形）后一行转调核心 syncNow。
  *
- * 平台 IO 端口（SKSP SK 闭包解析、S3 存储组装、HeadBucket→ListObjectsV2 探针
+ * 平台 IO 端口（密钥管理器读取 SK、S3 存储组装、HeadBucket→ListObjectsV2 探针
  * 与错误映射）由 {@link createDesktopCloudSyncStorageIo} 提供，装配段
  * （create-desktop-runtime）用它造 `DesktopCloudSyncSeams` 存 runtime 契约字段。
  *
@@ -21,9 +21,9 @@ import { join } from "node:path";
 import { AppError, AppErrorOps, Concurrency, ErrorGuards, RequestAbort, Result, type Interrupt } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
-import { CloudSyncRecordedResult, type CloudSyncConfigInput, type CloudSyncStorageConfig, type CloudSyncTestOutcome } from "@novel-master/core/model/cloud-sync";
+import { CLOUD_SYNC_SECRET_REF, CloudSyncRecordedResult, type CloudSyncConfigInput, type CloudSyncStorageConfig, type CloudSyncTestOutcome } from "@novel-master/core/model/cloud-sync";
 import type { ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
-import type { SecretStore } from "@novel-master/core/driver/sksp";
+import { CoreServices } from "@novel-master/core/registry";
 import { S3ObjectStorage } from "@novel-master/cloud-sync-driver-s3";
 import type { S3StorageConfig } from "@novel-master/cloud-sync-driver-s3";
 import { HeadBucketCommand, ListObjectsV2Command, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
@@ -56,10 +56,7 @@ export type CloudSyncLocalStatusDto = {
 /** 云同步（pull/push）是否进行中：供数据清理等数据库操作的入口守卫使用。 */
 export const syncBusy: ReturnType<typeof Concurrency.createBusyFlag> = Concurrency.createBusyFlag();
 
-/** SKSP 引用：S3 Secret Access Key（红线 R1：与核心 config manager 逐字同值）。 */
-const CLOUD_SYNC_SECRET_REF = "cloud-sync/s3-secret-key";
-
-/** syncNow 平台存储组装口：由非密字段组装 S3 存储客户端；SK 明文经装配期闭包（secretStore）解析，缺收 `CLOUD_SYNC_NOT_CONFIGURED`。 */
+/** syncNow 平台存储组装口：由非密字段组装 S3 存储客户端；SK 明文经核心密钥管理器读取，缺收 `CLOUD_SYNC_NOT_CONFIGURED`。 */
 export type DesktopCloudSyncStorageCreate = (base: { endpoint: string; bucket: string; region: string; accessKeyId: string; forcePathStyle?: boolean }) => Promise<Result<ObjectStoragePort, AppError>>;
 
 /** 核心探针端口形状（CloudSyncServiceFactory 的 probeStorage 实参）。 */
@@ -81,21 +78,22 @@ function buildNodeStorage(config: S3StorageConfig): ObjectStoragePort {
 }
 
 // nm-style: keep-public — 桌面云同步存储 IO 装配缝的收口 namespace（裸函数 gate p24）。
-// nm-style: keep-namespace — 持模块私有常量（SKSP ref）与 TS namespace 的声明合并形态；object namespace 无私有成员面，转换会扩大公开面。
+// nm-style: keep-namespace — 装配缝收口的 TS namespace 形态；object namespace 会扩大公开面。
 export namespace DesktopCloudSyncIo {
     /**
      * 组装桌面端云同步存储 IO 平台端口（装配段接缝）：
      *
      * - `createStorage`：核心 CloudSyncServiceFactory 的工厂端口形状——readRemoteRev
      *   编排用，config 已由核心 buildStorageConfig 组齐（含 SK 明文），直接组装；
-     * - `createStorageWithLocalSecret`：syncNow 平台依赖组装口——SK 经装配期闭包
-     *   （secretStore）解析，缺收 `CLOUD_SYNC_NOT_CONFIGURED`（与旧 buildCoordinator
+     * - `createStorageWithLocalSecret`：syncNow 平台依赖组装口——SK 经核心密钥管理器
+     *   （secretManager 行）读取，缺收 `CLOUD_SYNC_NOT_CONFIGURED`（与旧 buildCoordinator
      *   的「secret 空 → CLOUD_SYNC_NOT_CONFIGURED」同文案同通道）；
      * - `probeStorage`：连接测试探针（HeadBucket 直探 → ListObjectsV2 兜底），存储侧
      *   故障映射保留在两端实现（core 探针端口口径）。
      */
-    // nm-style: keep-public — 装配缝收口（p24 裸函数 gate 的 namespace 形态）：唯一调用点 create-desktop-runtime.ts:106 是装配面，函数体 60 行闭包（SKSP 解析 + 探针错误映射）内联会散进 runtime 装配段。
-    export function createDesktopCloudSyncStorageIo(deps: { secretStore: SecretStore }): { createStorage: (config: CloudSyncStorageConfig) => ObjectStoragePort; createStorageWithLocalSecret: DesktopCloudSyncStorageCreate; probeStorage: DesktopCloudSyncStorageProbe } {
+    // nm-style: keep-public — 装配缝收口（p24 裸函数 gate 的 namespace 形态）：唯一调用点 create-desktop-runtime.ts:106 是装配面，函数体 60 行闭包（密钥读取 + 探针错误映射）内联会散进 runtime 装配段。
+    export function createDesktopCloudSyncStorageIo(): { createStorage: (config: CloudSyncStorageConfig) => ObjectStoragePort; createStorageWithLocalSecret: DesktopCloudSyncStorageCreate; probeStorage: DesktopCloudSyncStorageProbe } {
+        const secretManager = CoreServices.get("secretManager");
         const createStorage = (config: CloudSyncStorageConfig): ObjectStoragePort => {
             const storageConfig: S3StorageConfig = {
                 endpoint: config.endpoint,
@@ -108,9 +106,11 @@ export namespace DesktopCloudSyncIo {
             return buildNodeStorage(storageConfig);
         };
         const createStorageWithLocalSecret: DesktopCloudSyncStorageCreate = async (base) => {
-            const secret = await deps.secretStore.get(CLOUD_SYNC_SECRET_REF);
-            if (secret == null || secret.length === 0) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED", { detail: "请先配置云存储" }));
-            return Result.ok(buildNodeStorage({ endpoint: base.endpoint, bucket: base.bucket, region: base.region, accessKeyId: base.accessKeyId, secretAccessKey: secret, forcePathStyle: base.forcePathStyle }));
+            const secret = await secretManager.queryByRef(CLOUD_SYNC_SECRET_REF);
+            if (!secret.ok || secret.value == null || secret.value.length === 0) {
+                return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED", { detail: "请先配置云存储" }));
+            }
+            return Result.ok(buildNodeStorage({ endpoint: base.endpoint, bucket: base.bucket, region: base.region, accessKeyId: base.accessKeyId, secretAccessKey: secret.value, forcePathStyle: base.forcePathStyle }));
         };
         const probeStorage: DesktopCloudSyncStorageProbe = async (config) => {
             const s3Config: S3StorageConfig = {
@@ -192,7 +192,7 @@ class DesktopCloudSyncService {
     private readonly runtime: DesktopNovelMasterRuntime;
     /** 核心云同步服务（runtime 契约字段，装配段经 CloudSyncServiceFactory 造）。 */
     private readonly cloudSync: CoreCloudSyncService;
-    /** syncNow 平台存储组装口（runtime 装配缝，SK 经装配期闭包解析）。 */
+    /** syncNow 平台存储组装口（runtime 装配缝，SK 经核心密钥管理器读取）。 */
     private readonly createStorage: DesktopCloudSyncStorageCreate;
 
     constructor(runtime: DesktopNovelMasterRuntime) {
@@ -241,7 +241,7 @@ class DesktopCloudSyncService {
         return this.runtimeIdentity === runtime;
     }
 
-    /** 保存配置：核心 saveConfig（四项校验 + UUIDv4 设备号 + 前缀归一 + SKSP 写），IPC 通道返回 void。 */
+    /** 保存配置：核心 saveConfig（四项校验 + UUIDv4 设备号 + 前缀归一 + 密钥管理器写），IPC 通道返回 void。 */
     async setConfig(input: CloudSyncConfigInput): Promise<Result<void, AppError>> {
         const saved = await this.cloudSync.saveConfig(input);
         return saved.ok ? Result.ok(undefined) : Result.err(saved.error);
@@ -384,7 +384,7 @@ class DesktopCloudSyncService {
    * 组装协调器平台依赖（storage / dbSync / 哈希 / 临时路径 / 换代重建回调）。
    *
    * 非密字段经核心服务读口校验（五项齐才算已配置，与核心 isConfigured 同口径）；
-   * SK 明文经装配缝闭包解析（{@link DesktopCloudSyncStorageCreate}）。
+   * SK 明文经 {@link DesktopCloudSyncStorageCreate}（核心密钥管理器读取）。
    *
    * @param storageOverride 仅测试用：注入内存版 storage。desktop 测试基座是
    *   node:test 零 mock 设施，没有可注入的 S3 客户端缝，不加这个参数就做不出

@@ -1,7 +1,7 @@
 /**
  * 搜索引擎配置 IPC 处理器：绑定 main runtime 的 searchConfig store。
  *
- * 凭证口径：key 明文只经 SKSP set，任何返回值不含明文——getConfig
+ * 凭证口径：key 明文只经密钥管理器写入，任何返回值不含明文——getConfig
  * 只回配置状态（与 core SearchConfigPublic 同构）。
  * engineId 合法性：引擎 id 已动态化（六预置 / `custom:{nanoid8}` / duckduckgo）。
  * 写路径的校验（模板、明文检测、未知 id、顺序）全部在 core store 内，handler
@@ -168,7 +168,7 @@ export const Search = {
 
     /**
    * curl 导入解析（service-rules §一表 19）：一行转调登记表行 searchParts 的
-   * `parseCurlImport`（不走 runtime——纯解析，不写 KKV / SKSP）。
+   * `parseCurlImport`（不走 runtime——纯解析，不写 KKV / 密钥管理器）。
    * 解析失败是合法结局：错误载荷内联 data（同 sort-rule match 先例），不升格 IPC 错误。
    */
     async parseCurlImport(req: SearchParseCurlImportRequest): Promise<IpcResult<SearchCurlImportResultDto>> {

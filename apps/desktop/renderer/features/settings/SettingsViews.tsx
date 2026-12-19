@@ -55,6 +55,7 @@ import {
     ipcProvidersEdit,
     ipcProvidersGet,
     ipcProvidersList,
+    ipcProvidersQueryApiKey,
     ipcRunAbort,
     ipcSmartSortRuleCreate,
     ipcSmartSortRuleDelete,
@@ -1294,6 +1295,8 @@ export function ProviderFormView({
     const [bodyParamsJson, setBodyParamsJson] = useState("");
     const [isBuiltin, setIsBuiltin] = useState(false);
     const [apiKeyStatus, setApiKeyStatus] = useState("not set");
+    const [apiKeyVisible, setApiKeyVisible] = useState(false);
+    const [confirmShowApiKey, setConfirmShowApiKey] = useState(false);
 
     // nm-style: keep-local — effect 回调带 deps 且函数体多语句；prettier 强制展开，单行化会改语义
     useEffect(() => {
@@ -1315,6 +1318,23 @@ export function ProviderFormView({
             setBodyParamsJson(bodyText);
         });
     }, [mode, providerId]);
+
+    const showSavedApiKey = async () => {
+        if (!providerId) {
+            return;
+        }
+        const res = await ipcProvidersQueryApiKey({ providerId });
+        if (!res.ok) {
+            toastSettingsError(res.error.message);
+            return;
+        }
+        if (res.data == null) {
+            showToast(coreT({key: "ui.provider.no_saved_api_key"}));
+            return;
+        }
+        setApiKey(res.data);
+        setApiKeyVisible(true);
+    };
 
     const submit = async () => {
         try {
@@ -1397,7 +1417,7 @@ export function ProviderFormView({
                             <ApiKeyStatusTag status={apiKeyStatus} />
                         </>
                     ) : (
-                        coreT({key: "ui.provider.api_key_sksp_hint"})
+                        coreT({key: "ui.provider.api_key_stored_hint"})
                     )
                 }
                 footer={
@@ -1435,11 +1455,19 @@ export function ProviderFormView({
                 <SettingsField
                     label={mode === "edit" ? `${coreT({key: "ui.provider.api_key_new_label"})}（${coreT({key: "ui.provider.api_key_keep_hint"})}）` : coreT({key: "ui.provider.api_key_label"})}
                 >
-                    <input
-                        type="password"
-                        value={apiKey}
-                        onChange={(e) => setApiKey(e.target.value)}
-                    />
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <input
+                            type={apiKeyVisible ? "text" : "password"}
+                            value={apiKey}
+                            style={{ flex: 1, minWidth: 0 }}
+                            onChange={(e) => setApiKey(e.target.value)}
+                        />
+                        {mode === "edit" && providerId ? (
+                            <Button variant="secondary" onClick={() => setConfirmShowApiKey(true)}>
+                                {coreT({key: "ui.common.show"})}
+                            </Button>
+                        ) : null}
+                    </div>
                 </SettingsField>
                 <SettingsField label="Headers JSON">
                     <textarea
@@ -1463,6 +1491,17 @@ export function ProviderFormView({
                     />
                 </SettingsField>
             </SettingsFormSection>
+            <ConfirmModal
+                open={confirmShowApiKey}
+                title={coreT({key: "ui.provider.show_api_key_confirm_title"})}
+                message={coreT({key: "ui.provider.show_api_key_confirm_msg"})}
+                confirmLabel={coreT({key: "ui.common.show"})}
+                onConfirm={() => {
+                    setConfirmShowApiKey(false);
+                    void showSavedApiKey();
+                }}
+                onCancel={() => setConfirmShowApiKey(false)}
+            />
         </SettingsPanel>
     );
 }

@@ -4,7 +4,7 @@
  * 启动任务都在这里装配）、DesktopDbPath（DB 文件定位）与 DesktopNovelMasterRuntime
  * （runtime 契约类型）。
  * main 进程其余代码只许 import 本文件（守卫：test/runtime-boundary.test.ts）；
- * runtime/ 内其余文件（create-desktop-runtime / register-platform-drivers /
+ * runtime/ 内其余文件（create-desktop-runtime / desktop-secret-cipher /
  * setup-llm-fetch / resolve-tokenizer-assets-root）是装配件，只许被本目录内文件引用。
  * 镜像 mobile bootstrap/app-entry.ts 的唯一入口形态。
  *
@@ -45,7 +45,7 @@ import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3"
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
 import type { DesktopCloudSyncStorageCreate } from "../services/cloud-sync.service.js";
-import { DesktopSksp } from "./register-platform-drivers.js";
+import { DesktopSecretCipher } from "./desktop-secret-cipher.js";
 import { TokenizerAssetsRoot } from "./resolve-tokenizer-assets-root.js";
 
 const require = createRequire(import.meta.url);
@@ -105,7 +105,7 @@ export interface DesktopNovelMasterRuntime {
     readonly compactionRun: CompactionRunService;
     /** 维护服务（备份导出 / 维护任务运行 / 取消）。 */
     readonly maintenance: CoreRows["maintenanceService"];
-    /** 搜索引擎配置（search 工具用）：服务接口，core 工厂包 kkv + secretStore 组装。 */
+    /** 搜索引擎配置（search 工具用）：核心服务行 searchConfigService。 */
     readonly searchConfig: SearchConfigService;
     /** 搜索零件（curl 导入解析等纯零件）。 */
     readonly searchParts: CoreRows["searchPartsService"];
@@ -131,7 +131,7 @@ export const DesktopDbPath = {
 } as const;
 
 /**
- * Single SQLite connection for desktop (VFS + SKSP share one DB).
+ * Single SQLite connection for desktop (VFS + secrets share one DB).
  * Boundary: main process only — renderer must use IPC.
  */
 /** 单例连接槽（模块内 holder，对象管理）：共享连接、首次 open 的在途 Promise 与驱动注册闩锁。 */
@@ -153,13 +153,11 @@ export const DesktopDb = {
     // 单飞不变量——并发双开，或退回 iife 门禁禁掉的立即函数。
     /** 首次 open 的业务体：注册平台驱动 → 建库目录 → open → bootstrap → 装服务图；pending 槽位保证并发只跑一次。 */
     openConnection: async (): Promise<TdbcConnection> => {
-        // SKSP 平台解析失败沿拒绝通道出：本 singleton 的失败通道是 rejection
+        // 密钥加密零件平台解析失败沿拒绝通道出：本 singleton 的失败通道是 rejection
         // （bootstrap 的 INFRA_BASELINE_TOO_OLD 同款），不为此把
         // DesktopDb.get 改成 Result 去波及全部调用方。
         if (!connectionSlot.driversRegistered) {
             BetterSqlite3Register.register();
-            const sksp = DesktopSksp.registerDriver();
-            if (!sksp.ok) return Promise.reject(sksp.error);
             // Node 侧原生 zlib 加速器（P1-4）：core 禁止静态 import node: 模块，
             // 由 desktop main（唯一跑解压的进程；renderer 不引 core 解压路径）注册。
             // 注意：compressZlib 目前恒不传 level，下面三元里的 level 分支是给
@@ -172,32 +170,36 @@ export const DesktopDb = {
             });
             connectionSlot.driversRegistered = true;
         }
-        const dbPath = resolve(DesktopDbPath.resolve());
-        await mkdir(dirname(dbPath), { recursive: true });
-        const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
-        // 先灌一代条目（本段只需要 conn）：bootstrap 事务外段的内置技能/general.yaml
-        // seed 经 CoreContainer 取当代 conn，装一代必须先于 init（core 侧
-        // seed-builtin-skills.test 同款顺序）；随后的正式装配在
-        // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
-        // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
-        CoreServices.install({ conn: c });
-        // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：全部维护任务在
-        // 这里跑，不再显式触发；已删项目/会话不再自动清，等用户手动数据清理。
-        await NovelMasterBootstrap.init(c);
-        connectionSlot.current = c;
-        // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
-        // 条目已灌（上方），这里直接取 sessions 行。
-        // 家族计数器注册（对象装配：驱动包不再持模块单例，mount 目标是 core 的
-        // TokenizerRegistry 登记表（A.3：tokenizerFamilyRegistry 行退役）；openConnection
-        // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
-        TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve(), promptUsage: CoreServices.get("promptUsageService") });
-        void CoreServices.get("sessionRuntimeService").resumeCopies().then(
-            (resumed) => {
-                if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
-            },
-            (error: unknown) => log.error("启动时续做异步复制异常", { error }),
-        );
-        return c;
+        const secretCipher = DesktopSecretCipher.get();
+        if (secretCipher.ok) {
+            const dbPath = resolve(DesktopDbPath.resolve());
+            await mkdir(dirname(dbPath), { recursive: true });
+            const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
+            // 先灌一代条目（本段只需要 conn）：bootstrap 事务外段的内置技能/general.yaml
+            // seed 经 CoreContainer 取当代 conn，装一代必须先于 init（core 侧
+            // seed-builtin-skills.test 同款顺序）；随后的正式装配在
+            // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
+            // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
+            CoreServices.install({ conn: c, secretCipher: secretCipher.value });
+            // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：全部维护任务在
+            // 这里跑，不再显式触发；已删项目/会话不再自动清，等用户手动数据清理。
+            await NovelMasterBootstrap.init(c, undefined, { secretCipher: secretCipher.value });
+            connectionSlot.current = c;
+            // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
+            // 条目已灌（上方），这里直接取 sessions 行。
+            // 家族计数器注册（对象装配：驱动包不再持模块单例，mount 目标是 core 的
+            // TokenizerRegistry 登记表（A.3：tokenizerFamilyRegistry 行退役）；openConnection
+            // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
+            TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve(), promptUsage: CoreServices.get("promptUsageService") });
+            void CoreServices.get("sessionRuntimeService").resumeCopies().then(
+                (resumed) => {
+                    if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
+                },
+                (error: unknown) => log.error("启动时续做异步复制异常", { error }),
+            );
+            return c;
+        }
+        return Promise.reject(secretCipher.error);
     },
 
     /** Opens (once) the app DB with core bootstrap and platform drivers. */

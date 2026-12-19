@@ -5,7 +5,7 @@
  * ——saveServer 的校验 / create·原地·换 ID 三分支 / bearer 写入时机（新建在 create 后、
  * 换 ID 在回滚链内、原地先写后存）/ 连接 invalidate 全住核心管理器，这里一行转调
  * `upsertServer`；list / remove / setToolDisabled 沿用同名成员（写成功刷镜像、作废连接
- * 都在服务内）；授权态经 `oauthStates` 读 SKSP 单键（缺失 / 损坏 JSON 按未授权的容错
+ * 都在服务内）；授权态经 `oauthStates` 读密钥管理器里的单键（缺失 / 损坏 JSON 按未授权的容错
  * 解析在服务内），工具禁用位经 `disabledToolsSync` 镜像读口（装配期 `prime` + 写成功
  * 必刷，行为红线 R2）。
  * 连接面（connect / connectUnconnected / serverStatuses / serverTools）同样经 `mcpConfig`
@@ -18,7 +18,7 @@
  * shell.openExternal），授权成功的旧缓存作废在核心回调成员内部，连接由界面拿到成功结果后
  * 另调 connect 编排、失败经状态查询的 `failure.detail` 呈现，不自己拼 token 请求。
  *
- * 服务方法 throw 的失败（SKSP / KKV infra）在处理器边界经 FormatIpcError 收进
+ * 服务方法 throw 的失败（密钥读写 / KKV infra）在处理器边界经 FormatIpcError 收进
  * IpcResult；服务方法自身的已知失败沿 Result 上行、就地短路（与 search handler 同构）。
  */
 import * as nodeHttp from "node:http";
@@ -110,7 +110,7 @@ export const Mcp = {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             // saveServer 全编排（校验 / create·原地·换 ID 三分支 / bearer 时机 / 连接作废）住核心
             // 管理器（R13②），错误码 INFRA_VALIDATION_FAILED 与 detail 文案双端原样；已知失败沿
-            // Result 上行经 IpcResults.from 转码，SKSP / KKV infra throw 由下方 catch 收口。
+            // Result 上行经 IpcResults.from 转码，密钥读写 / KKV infra throw 由下方 catch 收口。
             return IpcResults.from(await built.value.mcpConfig.upsertServer(req));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -233,7 +233,7 @@ export const Mcp = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            // 授权态一行读口（R13③）：oauth 鉴权 server 过滤与 SKSP 单键 JSON 的容错解析
+            // 授权态一行读口（R13③）：oauth 鉴权 server 过滤与密钥管理器单键 JSON 的容错解析
             // （缺失 / 损坏按未授权）都住服务；这里只把行形状折回 IPC DTO（Record<string, boolean>）。
             const states = await built.value.mcpConfig.oauthStates();
             if (!states.ok) return { ok: false, error: FormatIpcError.format(states.error) };

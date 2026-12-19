@@ -3,12 +3,12 @@
  */
 import { SavedModelDisplayName } from "@novel-master/core/model/provider";
 import type { SavedModel } from "@novel-master/core/model/provider";
-import { type AppError, Result } from "@novel-master/core/common";
+import { AbortError, type AppError, Result } from "@novel-master/core/common";
 import type {
     IpcResult,
     ProviderModelSavedDetailDto,
     ProviderModelSavedDto,
-    ProviderModelSuggestionDto,
+    ProviderModelFetchedDto,
     ProviderModelsDeleteSavedRequest,
     ProviderModelsEditSavedRequest,
     ProviderModelsFetchRequest,
@@ -71,47 +71,27 @@ export const ProviderModels = {
     },
 
     /**
-   * 拉取并保存模型列表（service-rules §二取消定案）。
-   *
-   * 编排（60s deadline、`ABORT_KEY.providerModels(providerId)` 独占登记 / finally
-   * 反注册、请求前后检查点）已下沉核心 `ProviderModelService.fetch`：handler 传
-   * cancel 参数现值 `{timeoutMs: 60_000, exclusive: true}`（独占 claim 冲突 →
-   * `PROVIDER_MODELS_IN_FLIGHT`，缺省错误逐字不变）。取消沿 AbortError 异常通道
-   * 上行，由下方 catch 经 FormatIpcError 映射 IPC_ABORTED——与旧 RunScope
-   * cancelled 分支同语义。
-   */
-    async fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<void>> {
+     * 拉取模型列表。编排（60s deadline、`ABORT_KEY.providerModels(providerId)` 独占登记 /
+     * finally 反注册、请求前后检查点）在核心 `ProviderModelService.fetch` 里；拉到的名单
+     * 直接返回给界面，不落库。被取消转码 IPC_ABORTED，独占冲突是业务错误照常转码。
+     */
+    async fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<ProviderModelFetchedDto[]>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
         const rt = built.value;
+        let outcome: Awaited<ReturnType<typeof rt.providerModels.fetch>>;
         try {
-            const fetched = await rt.providerModels.fetch(req.providerId, undefined, { timeoutMs: 60_000, exclusive: true });
-            if (!fetched.ok) return IpcResults.err(FormatIpcError.format(fetched.error));
-            return { ok: true, data: undefined };
+            outcome = await rt.providerModels.fetch(req.providerId, undefined, { timeoutMs: 60_000, exclusive: true });
         } catch (err) {
-            // 取消（AbortError）/业务失败/未知异常统一转码（error-matrix-final：
-            // formatIpcError 对 abort-like 映射 IPC_ABORTED）。
             return IpcResults.err(FormatIpcError.format(err));
         }
-    },
-
-    async suggestList(req: ProviderModelsSavedListRequest): Promise<IpcResult<ProviderModelSuggestionDto[]>> {
-        try {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-            const rt = built.value;
-            const suggestions = await rt.providerModels.suggestList(req.providerId);
-            if (!suggestions.ok) return IpcResults.err(FormatIpcError.format(suggestions.error));
-            const rows = suggestions.value.map((m) => ({
-                vendorModelId: m.vendorModelId,
-                displayName: m.displayName?.trim() || m.vendorModelId,
-                stale: m.stale,
-            }));
-            return { ok: true, data: rows };
-        } catch (err) {
-            return { ok: false, error: FormatIpcError.format(err) };
+        if (outcome.kind === "completed") {
+            return { ok: true, data: outcome.value };
         }
+        if (outcome.kind === "failed") {
+            return IpcResults.err(FormatIpcError.format(outcome.error));
+        }
+        return IpcResults.err(FormatIpcError.format(AbortError.create()));
     },
 
     async save(req: ProviderModelsSaveRequest): Promise<IpcResult<void>> {

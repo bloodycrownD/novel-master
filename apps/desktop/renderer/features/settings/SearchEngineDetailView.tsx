@@ -423,7 +423,7 @@ export function SearchEngineDetailView({ nav }: { nav: SettingsNavHandle }) {
 
     // 认证区：三态下拉 + 自定义头名 + 密钥状态 / key 表单 / 清除。
     // 预置认证方式出厂只读（与 mobile nameLocked 同口径，模板键改写不到 → 覆盖不丢）；
-    // 密钥走 SKSP、实例地址走 baseUrls，都不在模板字段内，预置覆盖期间仍可编辑。
+    // 密钥走密钥管理器、实例地址走 baseUrls，都不在模板字段内，预置覆盖期间仍可编辑。
     const authFields = (
         <>
             <SettingsField label={settingsTranslator({ key: "settings.search.auth.style_label.mobile" })}>

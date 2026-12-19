@@ -1,14 +1,14 @@
 /**
- * Desktop runtime: better-sqlite3 + platform SKSP + full Core service wiring.
- * Mirrors create-mobile-runtime.ts; secret store uses SKSP + env composite (CLI parity).
+ * Desktop runtime: better-sqlite3 + full Core service wiring.
+ * Mirrors create-mobile-runtime.ts.
  *
  * @module runtime/create-desktop-runtime
  */
 import { SimpleEventBus } from "@novel-master/core/common";
 import { ObjectStorageRegistry } from "@novel-master/core/driver/cloud-sync";
-import { SkspRegistry } from "@novel-master/core/driver/sksp";
-import { CoreServices, createEnvSecretStore, resolvePlatformDriverName } from "@novel-master/core/registry";
 import { DesktopDb, DesktopDbPath, type DesktopNovelMasterRuntime } from "./desktop-runtime-singleton.js";
+import { DesktopSecretCipher } from "./desktop-secret-cipher.js";
+import { CoreServices } from "@novel-master/core/registry";
 import { DesktopCloudSyncIo, type DesktopCloudSyncSeams } from "../services/cloud-sync.service.js";
 import { LlmFetchSetup } from "./setup-llm-fetch.js";
 import type { AppError } from "@novel-master/core/common";
@@ -27,14 +27,8 @@ export const DesktopRuntimeFactory = {
         // 已知失败沿 Result 上行（错误通道迁移七期）：singleton 链按 Result 接力，
         // 由各 IPC 消费方经 toIpcResult / formatIpcError 收口，不再走 throw。
 
-        // SKSP 密钥库启动段：平台名解析（registry 出口函数）→ db store 出 conn；
-        // env 段按 NM_SKSP_DISABLE_ENV 开关。两者只作登记表条目装入（skspDb /
-        // skspEnv），复合密钥库不再在此拼装，由 get('secretStore') 行取。
-        const skspName = resolvePlatformDriverName(process.platform);
-        if (!skspName.ok) return Result.err(skspName.error);
-        const dbStore = SkspRegistry.resolve(skspName.value).createStore(conn);
-        // env 段开关状态由启动函数承担（装 = 实例，停用 = undefined）。
-        const envStore = createEnvSecretStore(process.env.NM_SKSP_DISABLE_ENV === "1");
+        const secretCipher = DesktopSecretCipher.get();
+        if (!secretCipher.ok) return Result.err(secretCipher.error);
 
         // 事件总线由本端创建（裁决⑧），作条目装入，核心行表不造它。
         const eventBus = new SimpleEventBus();
@@ -44,9 +38,8 @@ export const DesktopRuntimeFactory = {
         // 下搜索/列表的全量行解压 + JSON.parse 按片让步，main 事件循环不再被单次
         // 同步 map 冻结（ic-08）。desktop 侧无 mobile 的 16ms 量子让步模块，用
         // setTimeout(0) 宏任务让步等价达成「片间交还事件循环」，messages 行体内接
-        // 给消息仓储。agentTurnExtras 的两个值是 secretStore / agentStreamRegistry
-        // 行实例，行构造依赖 skspDb / skspEnv 条目已在——同一 install 实参里 get
-        // 取不到（条目尚未就位），所以在 install 之后经 register 补登已造好的实例。
+        // 给消息仓储。agentTurnExtras 的 streamRegistry 条目在 install 之后经
+        // register 补登（同一 install 实参里 get 取不到尚未就位的行条目）。
         // 桌面请求函数：Node 22 全局 fetch → McpRequestFn（响应头收全头小写表、
         // bodyText 完整读回——「原文透出」只在 transport 能看到 raw body 时成立）。
         // 超时由连接管理器按各 server timeoutMs 造 signal 透传（request.signal），
@@ -61,16 +54,15 @@ export const DesktopRuntimeFactory = {
                 return { status: response.status, headers, bodyText: await response.text() };
             },
             yieldFn: () => new Promise((resolve) => setTimeout(resolve, 0)),
-            skspDb: dbStore,
-            skspEnv: envStore,
+            secretCipher: secretCipher.value,
         });
-        CoreServices.register("agentTurnExtras", { secretStore: CoreServices.get("compositeSecretStore"), streamRegistry: CoreServices.get("agentStreamRegistry") });
-        const secretStore = CoreServices.get("compositeSecretStore");
+        CoreServices.register("agentTurnExtras", { streamRegistry: CoreServices.get("agentStreamRegistry") });
 
         // MCP 域装配（service-rules §4.2 R13）：配置服务（同步读镜像 + prime 首读）、
         // 连接管理器与 OAuth 接缝在核心行表一次装配，两端不再各自拼装；桌面只注入
-        // 平台端口（KKV、复合密钥库、请求函数，经条目）。装配期首读两份镜像（首读
-        // 失败空镜像继续，不阻断启动——本进程无 MCP 工具，配置页读时再刷新）。
+        // 平台端口（请求函数、密钥加密零件，经条目），MCP 密钥由核心管理器经
+        // secretManager 行自取。装配期首读两份镜像（首读失败空镜像继续，不阻断
+        // 启动——本进程无 MCP 工具，配置页读时再刷新）。
         const mcpSeams = CoreServices.get("mcpRuntime");
         await mcpSeams.configService.prime();
 
@@ -82,11 +74,11 @@ export const DesktopRuntimeFactory = {
         const messageTranscriptEffects = CoreServices.get("messageTranscriptEffectsService");
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
-        // 工厂退役，KKV / 密钥库在服务类内经取值属性取行）；平台存储的工厂与探针两口经
+        // 工厂退役，KKV / 密钥管理器在服务类内经取值属性取行）；平台存储的工厂与探针两口经
         // ObjectStorageRegistry 登记为 s3 驱动（A.3：cloudSyncStorage 条目退役；登记
         // 时机照旧——install 之后）。pull/push 用的 SK 闭包组装口存 runtime 契约字段
         // cloudSyncSeams。
-        const cloudSyncIo = DesktopCloudSyncIo.createDesktopCloudSyncStorageIo({ secretStore });
+        const cloudSyncIo = DesktopCloudSyncIo.createDesktopCloudSyncStorageIo();
         ObjectStorageRegistry.register({ name: "s3", createStorage: cloudSyncIo.createStorage, probeStorage: cloudSyncIo.probeStorage });
         const cloudSyncSeams: DesktopCloudSyncSeams = {
             service: CoreServices.get("cloudSyncService"),

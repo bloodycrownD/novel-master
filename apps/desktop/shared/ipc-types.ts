@@ -170,13 +170,13 @@ export const IPC_CHANNELS = {
 
     PROVIDERS_LIST: "nm:providers/list",
     PROVIDERS_GET: "nm:providers/get",
+    PROVIDERS_QUERY_API_KEY: "nm:providers/queryApiKey",
     PROVIDERS_CREATE: "nm:providers/create",
     PROVIDERS_EDIT: "nm:providers/edit",
     PROVIDERS_DELETE: "nm:providers/delete",
 
     PROVIDER_MODELS_SAVED_LIST: "nm:providerModels/savedList",
     PROVIDER_MODELS_FETCH: "nm:providerModels/fetch",
-    PROVIDER_MODELS_SUGGEST_LIST: "nm:providerModels/suggestList",
     PROVIDER_MODELS_SAVE: "nm:providerModels/save",
     PROVIDER_MODELS_DELETE_SAVED: "nm:providerModels/deleteSaved",
     PROVIDER_MODELS_GET_SAVED: "nm:providerModels/getSaved",
@@ -1628,10 +1628,10 @@ export type ProviderModelSavedDto = {
     readonly enabled: boolean;
 };
 
-export type ProviderModelSuggestionDto = {
+/** 拉取模型通道返回的一行：服务商那边的一个模型。 */
+export type ProviderModelFetchedDto = {
     readonly vendorModelId: string;
-    readonly displayName: string;
-    readonly stale: boolean;
+    readonly displayName: string | null;
 };
 
 export type ProviderModelSavedDetailDto = {
@@ -2260,7 +2260,7 @@ export type SearchCurlCommandDraftDto = {
     readonly headers: Readonly<Record<string, string>>;
     /** 请求体原文（`-d` / `--data-raw`；疑似密钥值已替换为 `{{apiKey}}`）。 */
     readonly defaultBody?: string;
-    /** 识别出的明文密钥值（保存时落 SKSP）。 */
+    /** 识别出的明文密钥值（保存时写入密钥管理器）。 */
     readonly apiKey?: string;
 };
 
@@ -2278,7 +2278,7 @@ export type SearchCurlImportResultDto =
 
 /**
  * MCP 配置保存。create=true 走新建（id 撞名拒绝）；编辑带 previousId，previousId
- * 与 id 不同即换 ID（main 侧 core `McpServerRename` 编排：rename 并迁 SKSP 密钥到新 ref）。
+ * 与 id 不同即换 ID（main 侧 core `McpServerRename` 编排：rename 并迁密钥到新 ref）。
  * bearerToken undefined=保留、空串=清除、非空=覆盖，与 search 密钥语义同口径。
  */
 export type McpSaveServerRequest = {

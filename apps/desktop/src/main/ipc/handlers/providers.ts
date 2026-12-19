@@ -1,5 +1,5 @@
 /**
- * Provider CRUD IPC handlers (apiKey → SKSP via Core providers service).
+ * Provider CRUD IPC handlers (apiKey → Core providers service).
  */
 import type {
     IpcResult,
@@ -71,6 +71,19 @@ export const Providers = {
                     apiKeyStatus: listed?.apiKeyStatus ?? "not set",
                 },
             };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    async queryApiKey(req: ProviderIdRequest): Promise<IpcResult<string | null>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            const rt = built.value;
+            const found = await rt.providers.queryApiKey(req.providerId);
+            return found.ok ? { ok: true, data: found.value } : IpcResults.err(FormatIpcError.format(found.error));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
