@@ -6,15 +6,15 @@
  */
 
 export const LlmProviderSql = {
-    queryByParams: `SELECT id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms FROM llm_provider
+    queryByParams: `SELECT id, builtin_key, protocol, base_url, display_name, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms FROM llm_provider
     <where>
       <if test="id != null"> AND id = #{id}</if>
       <if test="builtinKey != null"> AND builtin_key = #{builtinKey}</if>
     </where>
     ORDER BY id
 `,
-    insert: `INSERT INTO llm_provider (id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms)
-    VALUES ( #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, #{secretRef}, #{headersJson},
+    insert: `INSERT INTO llm_provider (id, builtin_key, protocol, base_url, display_name, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms)
+    VALUES ( #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, #{headersJson},
     #{bodyParamsJson}, #{isBuiltin}, #{createdAtMs}, #{updatedAtMs} )
 `,
     updateById: `UPDATE llm_provider
@@ -22,7 +22,6 @@ export const LlmProviderSql = {
       <if test="protocol !== undefined">protocol = #{protocol},</if>
       <if test="baseUrl !== undefined">base_url = #{baseUrl},</if>
       <if test="displayName !== undefined">display_name = #{displayName},</if>
-      <if test="secretRef !== undefined">secret_ref = #{secretRef},</if>
       <if test="headersJson !== undefined">headers_json = #{headersJson},</if>
       <if test="bodyParamsJson !== undefined">body_params_json = #{bodyParamsJson},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
@@ -31,8 +30,8 @@ export const LlmProviderSql = {
 `,
     deleteById: `DELETE FROM llm_provider WHERE id = #{id}
 `,
-    seedBuiltin: `INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, is_builtin,
-    created_at_ms, updated_at_ms ) SELECT #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, NULL, '{}', 1,
+    seedBuiltin: `INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, headers_json, is_builtin,
+    created_at_ms, updated_at_ms ) SELECT #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, '{}', 1,
     #{now}, #{now}
     WHERE NOT EXISTS (SELECT 1
     FROM llm_provider
@@ -50,15 +49,15 @@ export const LlmProviderSql = {
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const LlmProviderSqlFragments = {
-    selectColumns: `id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms
+    selectColumns: `id, builtin_key, protocol, base_url, display_name, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms
 `,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const LlmProviderSqlParams = {
     queryByParams: ["id", "builtinKey"],
-    insert: ["id", "builtinKey", "protocol", "baseUrl", "displayName", "secretRef", "headersJson", "bodyParamsJson", "isBuiltin", "createdAtMs", "updatedAtMs"],
-    updateById: ["protocol", "baseUrl", "displayName", "secretRef", "headersJson", "bodyParamsJson", "updatedAtMs", "id"],
+    insert: ["id", "builtinKey", "protocol", "baseUrl", "displayName", "headersJson", "bodyParamsJson", "isBuiltin", "createdAtMs", "updatedAtMs"],
+    updateById: ["protocol", "baseUrl", "displayName", "headersJson", "bodyParamsJson", "updatedAtMs", "id"],
     deleteById: ["id"],
     seedBuiltin: ["id", "builtinKey", "protocol", "baseUrl", "displayName", "now"],
     dumpBackupRows: [],

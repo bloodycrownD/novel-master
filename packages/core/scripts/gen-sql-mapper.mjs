@@ -67,6 +67,7 @@ const NAMESPACE_TARGETS = {
     sksp: "internal/generated/sql/sksp",
     secret: "internal/generated/sql/secret",
     secret_migration: "internal/generated/migration",
+    provider_migration: "internal/generated/migration",
     schema_migrations: "internal/generated/migration",
     bootstrap_probe: "internal/generated/migration",
     skill_register_migration: "internal/generated/migration",

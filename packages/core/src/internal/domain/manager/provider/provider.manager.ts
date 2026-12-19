@@ -65,8 +65,7 @@ export class ProviderManager extends BaseManager {
                 return Result.err(name.error);
             }
             const id = Random.uuid();
-            const secretRef = input.apiKey ? ProviderModel.apiKeyRef(id) : null;
-            const provider = new LlmProvider(id, null, input.protocol, HttpUtil.normalizeBaseUrl(input.baseUrl), name.value, secretRef, input.headers ?? {}, input.bodyParams ?? {}, false, Date.now(), Date.now());
+            const provider = new LlmProvider(id, null, input.protocol, HttpUtil.normalizeBaseUrl(input.baseUrl), name.value, input.headers ?? {}, input.bodyParams ?? {}, false, Date.now(), Date.now());
             if (input.apiKey) {
                 const written = await self.secretManager.insertByRef(ProviderModel.apiKeyRef(id), input.apiKey);
                 if (!written.ok) {
@@ -81,27 +80,22 @@ export class ProviderManager extends BaseManager {
         });
     }
 
-    async updateById(id: string, patch: EditProviderPatch): Promise<Result<LlmProvider, AppError>> {
+    /** 只改传了值的字段；返回改到的行数。 */
+    async updateById(id: string, patch: EditProviderPatch): Promise<Result<number, AppError>> {
         return this.transactional(async (self) => {
             const got = await self.queryById(id);
             if (!got.ok) {
                 return Result.err(got.error);
             }
-            const provider = got.value;
-            if (provider.isBuiltin && patch.protocol !== undefined) {
+            if (got.value.isBuiltin && patch.protocol !== undefined) {
                 return Result.err(new AppError("PROVIDER_BUILTIN_PROVIDER", { detail: `Cannot change protocol of built-in provider: ${id}`, providerId: id }));
             }
-            const displayName = patch.displayName !== undefined ? ProviderInputValidator.displayName(patch.displayName, id) : Result.ok(provider.displayName);
-            if (!displayName.ok) {
-                return Result.err(displayName.error);
+            if (patch.displayName !== undefined) {
+                const displayName = ProviderInputValidator.displayName(patch.displayName, id);
+                if (!displayName.ok) {
+                    return Result.err(displayName.error);
+                }
             }
-            let secretRef = provider.secretRef;
-            if (patch.apiKey === "") {
-                secretRef = null;
-            } else if (patch.apiKey != null) {
-                secretRef = ProviderModel.apiKeyRef(id);
-            }
-            const updated = new LlmProvider(id, provider.builtinKey, patch.protocol ?? provider.protocol, patch.baseUrl ? HttpUtil.normalizeBaseUrl(patch.baseUrl) : provider.baseUrl, displayName.value, secretRef, patch.headers ?? provider.headers, patch.bodyParams ?? provider.bodyParams, provider.isBuiltin, provider.createdAtMs, Date.now());
             if (patch.apiKey === "") {
                 const cleared = await self.secretManager.deleteByRefs([ProviderModel.apiKeyRef(id)]);
                 if (!cleared.ok) {
@@ -113,11 +107,7 @@ export class ProviderManager extends BaseManager {
                     return Result.err(written.error);
                 }
             }
-            const stored = await self.providerRepository.updateById(id, new ProviderChanges(updated.protocol, updated.baseUrl, updated.displayName, updated.secretRef, updated.headers, updated.bodyParams, updated.updatedAtMs));
-            if (!stored.ok) {
-                return Result.err(stored.error);
-            }
-            return Result.ok(updated);
+            return self.providerRepository.updateById(id, new ProviderChanges({ protocol: patch.protocol, baseUrl: patch.baseUrl === undefined ? undefined : HttpUtil.normalizeBaseUrl(patch.baseUrl), displayName: patch.displayName, headers: patch.headers, bodyParams: patch.bodyParams, updatedAtMs: Date.now() }));
         });
     }
 

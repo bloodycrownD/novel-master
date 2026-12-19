@@ -22,8 +22,8 @@ export class ProviderApiKey {
     /**
    * 返回 secret 表 存储的密钥，否则按 builtin_key 取内置默认。
    */
-    async resolve(provider: Pick<LlmProvider, "id" | "secretRef" | "builtinKey">): Promise<Result<string, ProviderApiKeyError>> {
-        const ref = ProviderModel.resolveApiKeySecretRef(provider);
+    async resolve(provider: Pick<LlmProvider, "id" | "builtinKey">): Promise<Result<string, ProviderApiKeyError>> {
+        const ref = ProviderModel.apiKeyRef(provider.id);
         const found = await this.secretManager.queryByRef(ref);
         if (found.ok) {
             const stored = found.value;

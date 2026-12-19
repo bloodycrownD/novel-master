@@ -2,7 +2,7 @@
 <!-- llm_provider 表的 SQL mapper（schema 见 resources/sql/schema/provider.sql）。 -->
 <mapper namespace="llm_provider">
 
-  <sql id="selectColumns">id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms</sql>
+  <sql id="selectColumns">id, builtin_key, protocol, base_url, display_name, headers_json, body_params_json, is_builtin, created_at_ms, updated_at_ms</sql>
 
   <!-- 读查询：可选 id / builtinKey 条件，全表与按主键点查共用一条语句。 -->
   <select id="queryByParams">
@@ -16,18 +16,17 @@
 
   <insert id="insert">
     INSERT INTO llm_provider (<include ref="selectColumns"/>)
-    VALUES ( #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, #{secretRef}, #{headersJson},
+    VALUES ( #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, #{headersJson},
     #{bodyParamsJson}, #{isBuiltin}, #{createdAtMs}, #{updatedAtMs} )
   </insert>
 
-  <!-- 选择性更新：只改传了值的列；secretRef 传 null 写空。 -->
+  <!-- 选择性更新：只改传了值的列。 -->
   <update id="updateById">
     UPDATE llm_provider
     <trim prefix="SET " suffixOverrides=",">
       <if test="protocol !== undefined">protocol = #{protocol},</if>
       <if test="baseUrl !== undefined">base_url = #{baseUrl},</if>
       <if test="displayName !== undefined">display_name = #{displayName},</if>
-      <if test="secretRef !== undefined">secret_ref = #{secretRef},</if>
       <if test="headersJson !== undefined">headers_json = #{headersJson},</if>
       <if test="bodyParamsJson !== undefined">body_params_json = #{bodyParamsJson},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
@@ -41,8 +40,8 @@
 
   <!-- 幂等 seed：builtin_key 已存在则跳过，不覆盖用户编辑。 -->
   <insert id="seedBuiltin">
-    INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, secret_ref, headers_json, is_builtin,
-    created_at_ms, updated_at_ms ) SELECT #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, NULL, '{}', 1,
+    INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, headers_json, is_builtin,
+    created_at_ms, updated_at_ms ) SELECT #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, '{}', 1,
     #{now}, #{now}
     WHERE NOT EXISTS (SELECT 1
     FROM llm_provider

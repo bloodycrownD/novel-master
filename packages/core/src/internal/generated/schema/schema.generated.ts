@@ -128,7 +128,6 @@ export const PROVIDER_SCHEMA_STATEMENTS: readonly string[] = [
   protocol TEXT NOT NULL CHECK (protocol IN ('openai', 'anthropic', 'gemini')),
   base_url TEXT NOT NULL,
   display_name TEXT NOT NULL,
-  secret_ref TEXT,
   headers_json TEXT NOT NULL DEFAULT '{}',
   body_params_json TEXT NOT NULL DEFAULT '{}',
   is_builtin INTEGER NOT NULL DEFAULT 0 CHECK (is_builtin IN (0, 1)),

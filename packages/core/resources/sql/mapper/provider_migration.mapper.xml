@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- provider-drop-secret-ref-v1 迁移专用：探测 llm_provider 上旧列 secret_ref 还在不在（删列语句按迁移先例留在迁移文件里）。 -->
+<mapper namespace="provider_migration">
+
+  <select id="countSecretRefColumn">
+    SELECT COUNT(*) AS n FROM pragma_table_info('llm_provider') WHERE name = 'secret_ref'
+  </select>
+
+</mapper>

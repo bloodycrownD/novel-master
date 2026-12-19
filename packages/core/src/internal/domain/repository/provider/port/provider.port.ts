@@ -4,25 +4,23 @@ import type { Row } from "@/api/driver/tdbc.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 
-/** llm_provider 行的更新内容：调用方读出整行、改完后的全部可改列。 */
+/** llm_provider 行的更新内容：只有 updatedAtMs 必给，其余列传了值才写。 */
 export class ProviderChanges {
-    readonly protocol: LlmProtocolKind;
-    readonly baseUrl: string;
-    readonly displayName: string;
-    /** 为 null 时清空列。 */
-    readonly secretRef: string | null;
-    readonly headers: Readonly<Record<string, string>>;
-    readonly bodyParams: Readonly<Record<string, unknown>>;
+    readonly protocol: LlmProtocolKind | undefined;
+    readonly baseUrl: string | undefined;
+    readonly displayName: string | undefined;
+    readonly headers: Readonly<Record<string, string>> | undefined;
+    readonly bodyParams: Readonly<Record<string, unknown>> | undefined;
     readonly updatedAtMs: number;
 
-    constructor(protocol: LlmProtocolKind, baseUrl: string, displayName: string, secretRef: string | null, headers: Readonly<Record<string, string>>, bodyParams: Readonly<Record<string, unknown>>, updatedAtMs: number) {
-        this.protocol = protocol;
-        this.baseUrl = baseUrl;
-        this.displayName = displayName;
-        this.secretRef = secretRef;
-        this.headers = headers;
-        this.bodyParams = bodyParams;
-        this.updatedAtMs = updatedAtMs;
+    constructor(fields: { protocol?: LlmProtocolKind; baseUrl?: string; displayName?: string; headers?: Readonly<Record<string, string>>; bodyParams?: Readonly<Record<string, unknown>>; updatedAtMs: number }) {
+        this.protocol = fields.protocol;
+        this.baseUrl = fields.baseUrl;
+        this.displayName = fields.displayName;
+        this.headers = fields.headers;
+        this.bodyParams = fields.bodyParams;
+        this.bodyParams = fields.bodyParams;
+        this.updatedAtMs = fields.updatedAtMs;
     }
 }
 
@@ -36,8 +34,8 @@ export interface ProviderPort {
 
     insert(provider: LlmProvider): Promise<Result<void, AppError>>;
 
-    /** 按 id 更新全部可改列；返回是否改到行。 */
-    updateById(id: string, changes: ProviderChanges): Promise<Result<boolean, AppError>>;
+    /** 按 id 只写传了值的列；返回改到的行数。 */
+    updateById(id: string, changes: ProviderChanges): Promise<Result<number, AppError>>;
 
     /** 按 id 删除一行；返回是否删到行。 */
     deleteById(id: string): Promise<Result<boolean, AppError>>;

@@ -24,7 +24,7 @@ export interface EditProviderPatch {
     /** 若出现则 trim 后必须非空（禁止写回 null / 空白）。 */
     readonly displayName?: string;
     readonly headers?: Readonly<Record<string, string>>;
-    /** 显式空对象 {} 可清空（区别于不传=保留原值）。 */
+    /** 显式空对象 {} 可清空（不传=保留原值）。 */
     readonly bodyParams?: Readonly<Record<string, unknown>>;
     readonly apiKey?: string;
 }
@@ -34,7 +34,7 @@ export class ProviderListItem extends LlmProvider {
     readonly apiKeyStatus: "set" | "not set";
 
     constructor(provider: LlmProvider, apiKeyStatus: "set" | "not set") {
-        super(provider.id, provider.builtinKey, provider.protocol, provider.baseUrl, provider.displayName, provider.secretRef, provider.headers, provider.bodyParams, provider.isBuiltin, provider.createdAtMs, provider.updatedAtMs);
+        super(provider.id, provider.builtinKey, provider.protocol, provider.baseUrl, provider.displayName, provider.headers, provider.bodyParams, provider.isBuiltin, provider.createdAtMs, provider.updatedAtMs);
         this.apiKeyStatus = apiKeyStatus;
     }
 }

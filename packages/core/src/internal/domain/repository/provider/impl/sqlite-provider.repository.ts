@@ -32,7 +32,7 @@ function rowToProvider(row: Row): Result<LlmProvider, AppError> {
     for (const [key, value] of Object.entries(parseJsonObject(String(row.headers_json ?? "{}")))) {
         if (typeof value === "string") headers[key] = value;
     }
-    return Result.ok(new LlmProvider(String(row.id), row.builtin_key != null ? String(row.builtin_key) : null, String(row.protocol) as LlmProtocolKind, String(row.base_url), String(displayRaw), row.secret_ref != null ? String(row.secret_ref) : null, headers, parseJsonObject(String(row.body_params_json ?? "{}")), Number(row.is_builtin) === 1, Number(row.created_at_ms), Number(row.updated_at_ms)));
+    return Result.ok(new LlmProvider(String(row.id), row.builtin_key != null ? String(row.builtin_key) : null, String(row.protocol) as LlmProtocolKind, String(row.base_url), String(displayRaw), headers, parseJsonObject(String(row.body_params_json ?? "{}")), Number(row.is_builtin) === 1, Number(row.created_at_ms), Number(row.updated_at_ms)));
 }
 
 /** TDBC-backed `llm_provider` repository. */
@@ -55,7 +55,6 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
             protocol: provider.protocol,
             baseUrl: provider.baseUrl,
             displayName: provider.displayName,
-            secretRef: provider.secretRef,
             headersJson: JSON.stringify(provider.headers),
             bodyParamsJson: JSON.stringify(provider.bodyParams),
             isBuiltin: provider.isBuiltin ? 1 : 0,
@@ -65,18 +64,17 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
         return Result.ok(undefined);
     }
 
-    async updateById(id: string, changes: ProviderChanges): Promise<Result<boolean, AppError>> {
+    async updateById(id: string, changes: ProviderChanges): Promise<Result<number, AppError>> {
         const result = await this.tdbcTemplate.execute(LlmProviderSql.updateById, {
             id,
             protocol: changes.protocol,
             baseUrl: changes.baseUrl,
             displayName: changes.displayName,
-            secretRef: changes.secretRef,
-            headersJson: JSON.stringify(changes.headers),
-            bodyParamsJson: JSON.stringify(changes.bodyParams),
+            headersJson: changes.headers === undefined ? undefined : JSON.stringify(changes.headers),
+            bodyParamsJson: changes.bodyParams === undefined ? undefined : JSON.stringify(changes.bodyParams),
             updatedAtMs: changes.updatedAtMs,
         });
-        return Result.ok(result.changes > 0);
+        return Result.ok(result.changes);
     }
 
     async deleteById(id: string): Promise<Result<boolean, AppError>> {
