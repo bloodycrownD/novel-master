@@ -127,6 +127,22 @@ function isFile(candidate) {
   }
 }
 
+/** 核心包自带 picomatch@4（纯 JS、不依赖 Node 内置模块）；根 node_modules 里被提升的是别的依赖带进来的
+ * picomatch@2，它会 require('path')，打进 RN 包就炸。固定指向核心包的那一份。 */
+function resolveCorePicomatch(moduleName) {
+  if (moduleName !== 'picomatch') {
+    return null;
+  }
+  const picomatchMain = path.join(
+    monorepoRoot,
+    'packages/core/node_modules/picomatch/index.js',
+  );
+  if (fs.existsSync(picomatchMain)) {
+    return picomatchMain;
+  }
+  return null;
+}
+
 /** Mobile `@/` → apps/mobile/src（优先于 core fallback）。 */
 function resolveMobilePathAlias(moduleName) {
   if (!moduleName.startsWith('@/')) {
@@ -333,6 +349,11 @@ const config = {
       const opSqliteNative = resolveOpSqliteNative(moduleName);
       if (opSqliteNative != null) {
         return {type: 'sourceFile', filePath: opSqliteNative};
+      }
+
+      const picomatchPath = resolveCorePicomatch(moduleName);
+      if (picomatchPath != null) {
+        return {type: 'sourceFile', filePath: picomatchPath};
       }
 
       const zodPath = resolveZodModule(moduleName);
