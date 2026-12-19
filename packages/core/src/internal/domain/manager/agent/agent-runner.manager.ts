@@ -54,7 +54,7 @@ import {
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
 } from "@/api/model/events/event-types.js";
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { LlmChatResult, LlmStreamEvent } from "@/api/model/llm/index.js";
 import { Random } from "@/api/common/util/random.js";
 import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/model/agent/agent-run-max-steps.js";
 
@@ -632,7 +632,7 @@ export class DefaultAgentRunner {
                 }
 
                 // 计时采集（spec 指标口径）：requestStartedAtMs 为请求发起时刻；
-                // 首个内容事件（text-delta / thinking-delta）到达时记 firstContentAtMs。
+                // 首个内容事件（CHAT:TEXT_DELTA / CHAT:THINKING_DELTA）到达时记 firstContentAtMs。
                 // 非流式（无 onStream）时 firstContentAtMs 保持 null，TTFT 取完成时刻。
                 const requestStartedAtMs = Date.now();
                 let firstContentAtMs: number | null = null;
@@ -642,18 +642,25 @@ export class DefaultAgentRunner {
                 }
                 // 在 bus 分发层之外再包一层 timing onStream：只记首个内容事件时刻，
                 // 不改变事件流向内层回调；wrapStreamForBus 本身不动。
+                // 这一步的结果从 CHAT:END 事件上取（流被终止时它照样会到）；
+                // 返回值只在非流式、没有事件时使用。
+                let stepResult: LlmChatResult | undefined;
                 let onStream: StreamEventListener | undefined;
-                if (innerOnStream != null) {
+                if (options.stream) {
                     const emitToInner = innerOnStream;
                     onStream = (ev: LlmStreamEvent) => {
-                        if (firstContentAtMs == null && (ev.type === "text-delta" || ev.type === "thinking-delta")) {
-                            firstContentAtMs = Date.now();
+                        if (ev.type === "CHAT:END") {
+                            stepResult ??= ev.result;
+                        } else {
+                            if (firstContentAtMs == null && (ev.type === "CHAT:TEXT_DELTA" || ev.type === "CHAT:THINKING_DELTA")) {
+                                firstContentAtMs = Date.now();
+                            }
+                            emitToInner?.(ev);
                         }
-                        emitToInner(ev);
                     };
                 }
 
-                let result;
+                let result: LlmChatResult;
                 try {
                     // 五期门⑦：预检失败（模型未保存 / 服务商缺失 / 密钥未设 / policy 读取）
                     // 收 `Result.err`，交统一失败收尾 finishRunFailure（FAILED 事件 / 失败
@@ -669,7 +676,7 @@ export class DefaultAgentRunner {
                     };
                     const requested = await this.modelRequests.request(options.savedModelId, "", requestOptions);
                     if (!requested.ok) { return finishRunFailure(requested.error); }
-                    result = requested.value;
+                    result = stepResult ?? requested.value;
                 } catch (e: unknown) {
                     if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) {
                         await handleAbort("model_request_catch");
@@ -679,7 +686,7 @@ export class DefaultAgentRunner {
                     return finishRunFailure(e);
                 }
 
-                // 总时长取 await 结束时刻而非监听 done 事件（done 不经 wrapStreamForBus 转发）。
+                // 总时长取请求返回的时刻。
                 const endedAtMs = Date.now();
                 const durationMs = endedAtMs - requestStartedAtMs;
                 // 非流式请求（无 onStream 或未收到内容事件）TTFT = 总时长（完成时刻口径）。
@@ -739,7 +746,6 @@ export class DefaultAgentRunner {
                         // 服务商后续改名/删除不回写历史行（删除后统计解析不到
                         // 归「其他」，用户已确认可接受）。
                         providerId: savedModelForAppend.providerId,
-                        raw: result.raw as Record<string, unknown>,
                         // 耗时随 usage 一并落库；result.usage 缺失时仅含两个耗时字段，
                         // token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
                         usage: { ...result.usage, firstTokenMs, durationMs },
@@ -1056,7 +1062,7 @@ export class AgentRunner {
 
     // nm-style: keep-closure — 逃逸闭包：它就是 wrapStreamForBus 返回的 StreamEventListener（API 契约要求闭包形态），拆成模块函数后返回点仍需一层包装闭包，闭包只是换位置。
     const scheduleStreamPublish = (ev: LlmStreamEvent): void => {
-        if (ev.type === "text-delta") {
+        if (ev.type === "CHAT:TEXT_DELTA") {
             streamRegistry?.append(sessionId, { text: ev.text });
             enqueuePublish(() =>
                 bus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
@@ -1065,7 +1071,7 @@ export class AgentRunner {
                     text: ev.text,
                 })
             );
-        } else if (ev.type === "thinking-delta") {
+        } else if (ev.type === "CHAT:THINKING_DELTA") {
             streamRegistry?.append(sessionId, { thinking: ev.text });
             enqueuePublish(() =>
                 bus.publish(EVENT_AGENT_STREAM_THINKING_DELTA, {
@@ -1074,7 +1080,7 @@ export class AgentRunner {
                     text: ev.text,
                 })
             );
-        } else if (ev.type === "tool-use") {
+        } else if (ev.type === "CHAT:TOOL_USE") {
             enqueuePublish(() =>
                 bus.publish(EVENT_AGENT_STREAM_TOOL_USE, {
                     sessionId,
@@ -1084,7 +1090,7 @@ export class AgentRunner {
                     input: ev.input,
                 })
             );
-        } else if (ev.type === "usage") {
+        } else if (ev.type === "CHAT:USAGE") {
             // step 口径累计 → run 级换算：基线（前序 step 终值之和）+ 本 step 累计。
             // 基线随每 step done 后的补发并基线推进（见 run() 内 done 补发）。
             const stepCompletion = ev.usage.completionTokens;

@@ -94,17 +94,15 @@ export class AnthropicProtocolService implements LlmProtocolService {
 
             const aborted = req.scope?.signal.aborted === true;
             const finishResult = aborted ? parser.finishPartial() : parser.finish();
-            const { blocks, streamRaw, degradedToolCalls = [] } = finishResult;
+            const { blocks, usage, degradedToolCalls = [] } = finishResult;
             const assistantText = MessageBodyText.fromBlocks(blocks);
-            const usage = UsageParser.parse("anthropic", streamRaw);
             const result: LlmChatResult = {
                 assistantText,
                 blocks,
-                raw: streamRaw ?? { streamed: true },
                 usage,
                 ...(degradedToolCalls.length > 0 ? { degradedToolCalls } : {}),
             };
-            req.onStream?.({ type: "done", result });
+            req.onStream?.({ type: "CHAT:END", result });
             return result;
         }
 
@@ -119,7 +117,7 @@ export class AnthropicProtocolService implements LlmProtocolService {
         const blocks = AnthropicMapper.contentToBlocks(record.content ?? [], toolNames);
         const assistantText = MessageBodyText.fromBlocks(blocks);
         const usage = UsageParser.parse("anthropic", raw);
-        return { assistantText, blocks, raw, usage };
+        return { assistantText, blocks, usage };
     }
 
     private buildBody(req: LlmChatRequest, stream: boolean, toolNames?: AnthropicToolNameWire): Record<string, unknown> {

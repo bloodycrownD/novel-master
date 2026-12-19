@@ -10,7 +10,7 @@
 
 import { Guards } from "@/api/common/util/guards.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
-import type { DegradedToolCall, LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "@/api/service/llm-protocol/impl/inline-thinking-parser.js";
 import { StreamPartialBlocks } from "@/api/service/llm-protocol/impl/stream-partial-blocks.js";
@@ -41,7 +41,9 @@ type GeminiSseParserState = SseParseDiagnostics & {
     thinkingParts: string[];
     thinkingSignature?: string;
     functionCalls: Map<string, FunctionCallAccumulator>;
-    streamRaw: unknown;
+    usage: LlmTokenUsage | undefined;
+    /** 最近一个数据块里的内容片段。 */
+    lastParts: unknown[] | undefined;
     emittedFunctionCallKeys: Set<string>;
     /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
     lastEmittedCompletionTokens: number | undefined;
@@ -100,7 +102,7 @@ export const GeminiSseParser = {
    *
    * Gemini 每个 chunk 是候选块快照：
    * - 每个候选块到达时同步 emit 流中 usage 事件（累计口径；同值不重发）。
-   * - 结构化 thought → thinking-delta；非 thought 正文直通 text-delta，不做内嵌标签拆分。
+   * - 结构化 thought → CHAT:THINKING_DELTA；非 thought 正文直通 CHAT:TEXT_DELTA，不做内嵌标签拆分。
    * - functionCall 用「call id，缺失时函数名 + 同一 chunk 内同名出现序」归并——裸函数名会把
    *   并行的两个同名调用压成一个累加器（argsJson 是覆盖不是累加，最终静默丢调用 + 参数串味）。
    */
@@ -111,7 +113,8 @@ export const GeminiSseParser = {
             textParts: [],
             thinkingParts: [],
             functionCalls: new Map(),
-            streamRaw: undefined,
+            usage: undefined,
+            lastParts: undefined,
             malformedLineCount: 0,
             emittedFunctionCallKeys: new Set(),
             lastEmittedCompletionTokens: undefined,
@@ -120,17 +123,21 @@ export const GeminiSseParser = {
         // nm-style: keep-closure — 与 anthropic feed 同构：per-stream handle 动词 + 资源生命周期，feed 经 drain 以值引用；重逻辑已归位 functionCallsToToolUses/InlineThinkingParser/SseJsonEvents。
         const feed = (chunk: string): void => {
             SseJsonEvents.feed(state, chunk, (event) => {
-                state.streamRaw = event;
-
                 // usage 在 candidates 早退之前 emit：usage-only 收尾块也能发。
                 const usage = UsageParser.parse("gemini", event);
                 const completionTokens = usage?.completionTokens;
                 if (usage != null && completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
                     state.lastEmittedCompletionTokens = completionTokens;
-                    onStream?.({ type: "usage", usage });
+                    onStream?.({ type: "CHAT:USAGE", usage });
                 }
 
                 const candidates = event.candidates;
+                const firstCandidate = Array.isArray(candidates) ? candidates[0] : undefined;
+                const candidateContent = firstCandidate != null && Guards.isRecord(firstCandidate) ? firstCandidate.content : undefined;
+                state.lastParts = [];
+                if (candidateContent != null && Guards.isRecord(candidateContent) && Array.isArray(candidateContent.parts)) {
+                    state.lastParts = candidateContent.parts;
+                }
                 if (!Array.isArray(candidates) || candidates.length === 0) {
                     return;
                 }
@@ -153,14 +160,14 @@ export const GeminiSseParser = {
                     const thoughtSignature = typeof rawSignature === "string" && rawSignature !== "" ? rawSignature : undefined;
                     if (typeof part.text === "string" && part.text !== "") {
                         if (part.thought) {
-                            // 结构化 thought → thinking-delta
+                            // 结构化 thought → CHAT:THINKING_DELTA
                             state.thinkingParts.push(part.text);
-                            onStream?.({ type: "thinking-delta", text: part.text });
+                            onStream?.({ type: "CHAT:THINKING_DELTA", text: part.text });
                             if (thoughtSignature != null) {
                                 state.thinkingSignature = thoughtSignature;
                             }
                         } else {
-                            // 非 thought 正文直通 text-delta，不做内嵌标签拆分
+                            // 非 thought 正文直通 CHAT:TEXT_DELTA，不做内嵌标签拆分
                             InlineThinkingParser.emitDirectTextDelta(state, part.text, onStream);
                         }
                     } else if (part.thought) {
@@ -190,7 +197,7 @@ export const GeminiSseParser = {
                             if (thoughtSignature != null) {
                                 acc.thinkingSignature = thoughtSignature;
                             }
-                            // 参数齐了且该 key 未 emit 过 → 发 tool-use 事件。
+                            // 参数齐了且该 key 未 emit 过 → 发 CHAT:TOOL_USE 事件。
                             if (!state.emittedFunctionCallKeys.has(key) && acc.name !== "" && acc.argsJson !== "") {
                                 let input: Record<string, unknown> | null = null;
                                 try {
@@ -200,7 +207,7 @@ export const GeminiSseParser = {
                                 }
                                 if (input != null) {
                                     state.emittedFunctionCallKeys.add(key);
-                                    onStream?.({ type: "tool-use", id: acc.id, name: acc.name, input });
+                                    onStream?.({ type: "CHAT:TOOL_USE", id: acc.id, name: acc.name, input });
                                 }
                             }
                         }
@@ -244,7 +251,7 @@ export const GeminiSseParser = {
                 if (!state.emittedFunctionCallKeys.has(tu.id)) {
                     state.emittedFunctionCallKeys.add(tu.id);
                     onStream?.({
-                        type: "tool-use",
+                        type: "CHAT:TOOL_USE",
                         id: tu.id,
                         name: tu.name,
                         input: tu.input,
@@ -257,17 +264,11 @@ export const GeminiSseParser = {
             // nm-throw: keep — parser 既有 throw 通道上行（transport catch → reject）。
             if (!asserted.ok) throw asserted.error;
 
-            if (blocks.length === 0 && state.streamRaw != null) {
-                const raw = state.streamRaw as { candidates?: Array<{ content?: { parts?: unknown[] } }> };
-                const parts = raw.candidates?.[0]?.content?.parts ?? [];
-                return {
-                    blocks: GeminiMapper.partsToBlocks(parts),
-                    streamRaw: state.streamRaw,
-                    degradedToolCalls,
-                };
+            if (blocks.length === 0 && state.lastParts != null) {
+                return { blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, degradedToolCalls };
             }
 
-            return { blocks, streamRaw: state.streamRaw, degradedToolCalls };
+            return { blocks, usage: state.usage, degradedToolCalls };
         };
 
         // nm-style: keep-closure — 同族 handle 动词，捕获集与 finish 高度重叠（state,feed,onStream）；同族一次性同构抽取才可动。
@@ -287,7 +288,7 @@ export const GeminiSseParser = {
 
             return {
                 blocks,
-                streamRaw: state.streamRaw ?? ({ streamed: true, aborted: true } as Record<string, unknown>),
+                usage: state.usage,
                 degradedToolCalls: [],
             };
         };

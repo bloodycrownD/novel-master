@@ -12,7 +12,7 @@ import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 
 export const InlineThinkingParser = {
     /**
-   * 将正文 delta 原样写入累加器并发出 `text-delta`。
+   * 将正文 delta 原样写入累加器并发出 `CHAT:TEXT_DELTA`。
    * 不做 per-chunk 内嵌 thinking 拆分。
    */
     emitDirectTextDelta(state: { textParts: string[] }, text: string, onStream?: (event: LlmStreamEvent) => void): void {
@@ -20,6 +20,6 @@ export const InlineThinkingParser = {
             return;
         }
         state.textParts.push(text);
-        onStream?.({ type: "text-delta", text });
+        onStream?.({ type: "CHAT:TEXT_DELTA", text });
     },
 } as const;

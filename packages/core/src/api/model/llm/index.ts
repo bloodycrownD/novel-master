@@ -25,16 +25,16 @@ export interface LlmToolDefinition {
 }
 
 export type LlmStreamEvent =
-    | { readonly type: "text-delta"; readonly text: string }
-    | { readonly type: "thinking-delta"; readonly text: string }
+    | { readonly type: "CHAT:TEXT_DELTA"; readonly text: string }
+    | { readonly type: "CHAT:THINKING_DELTA"; readonly text: string }
     | {
             /**
        * 流式对话中，当某次 tool call 的 input 对象已完整且 JSON 解析成功时 emit，
        * 每种协议每个 tool call 至多一次。Anthropic 在 content block 结束；
        * OpenAI/Gemini 在 arguments 字符串首次成为合法 JSON 时。
-       * Stream 正常结束前可能已收到 `tool-use`；`done` 事件仍携带完整 `blocks`。
+       * Stream 正常结束前可能已收到 `CHAT:TOOL_USE`；`CHAT:END` 事件仍携带完整 `blocks`。
        */
-            readonly type: "tool-use";
+            readonly type: "CHAT:TOOL_USE";
             readonly id: string;
             readonly name: string;
             readonly input: Record<string, unknown>;
@@ -47,10 +47,10 @@ export type LlmStreamEvent =
        * 在 step done 后补发事件）。消费侧取 `usage.completionTokens` 作
        * step 内累计，协议层不节流（上层合批/节流吸收）。
        */
-            readonly type: "usage";
+            readonly type: "CHAT:USAGE";
             readonly usage: LlmTokenUsage;
         }
-    | { readonly type: "done"; readonly result: LlmChatResult };
+    | { readonly type: "CHAT:END"; readonly result: LlmChatResult };
 
 /**
  * Normalized token usage from provider responses.
@@ -74,7 +74,6 @@ export interface DegradedToolCall {
 export interface LlmChatResult {
     readonly assistantText: string;
     readonly blocks: readonly ContentBlock[];
-    readonly raw: unknown;
     readonly usage?: LlmTokenUsage;
     /** finish 降级项；与 blocks 中对应 tool_use（input={}）按 id 对齐。 */
     readonly degradedToolCalls?: readonly DegradedToolCall[];

@@ -66,17 +66,15 @@ export class GeminiProtocolService implements LlmProtocolService {
 
             const aborted = req.scope?.signal.aborted === true;
             const finishResult = aborted ? parser.finishPartial() : parser.finish();
-            const { blocks, streamRaw, degradedToolCalls = [] } = finishResult;
+            const { blocks, usage, degradedToolCalls = [] } = finishResult;
             const assistantText = MessageBodyText.fromBlocks(blocks);
-            const usage = UsageParser.parse("gemini", streamRaw);
             const result: LlmChatResult = {
                 assistantText,
                 blocks,
-                raw: streamRaw ?? { streamed: true },
                 usage,
                 ...(degradedToolCalls.length > 0 ? { degradedToolCalls } : {}),
             };
-            req.onStream?.({ type: "done", result });
+            req.onStream?.({ type: "CHAT:END", result });
             return result;
         }
 
@@ -91,7 +89,7 @@ export class GeminiProtocolService implements LlmProtocolService {
         const blocks = GeminiMapper.partsToBlocks(parts);
         const assistantText = MessageBodyText.fromBlocks(blocks);
         const usage = UsageParser.parse("gemini", raw);
-        return { assistantText, blocks, raw, usage };
+        return { assistantText, blocks, usage };
     }
 
     private buildRequestBody(req: LlmChatRequest): Record<string, unknown> {

@@ -10,7 +10,7 @@
 
 import { Guards } from "@/api/common/util/guards.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
-import type { DegradedToolCall, LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
 import type { AnthropicToolNameWire } from "./anthropic-tool-names.js";
 import { StreamPartialBlocks } from "@/api/service/llm-protocol/impl/stream-partial-blocks.js";
 import { SseJsonEvents } from "@/api/service/llm-protocol/impl/sse-json-events.js";
@@ -37,10 +37,10 @@ type AnthropicSseParserState = SseParseDiagnostics & {
     blocks: ContentBlock[];
     active: ActiveBlock | null;
     toolUses: ToolUseAccumulator[];
-    /** message_start 事件原文（输入侧 usage / model 在这里，message_delta 会覆盖不到它）。 */
-    messageStartRaw: unknown;
-    /** message_delta 事件原文（累计 output_tokens / stop_reason 在这里）。 */
-    messageDeltaRaw: unknown;
+    /** 开始块里的用量（输入侧与缓存在这里）。 */
+    startUsage: Record<string, unknown> | undefined;
+    /** 结束块里的用量（累计输出侧在这里）。 */
+    deltaUsage: Record<string, unknown> | undefined;
     /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
     lastEmittedCompletionTokens: number | undefined;
     degradedToolCalls: DegradedToolCall[];
@@ -117,7 +117,7 @@ export const AnthropicSseParser = {
                         input,
                     });
                     onStream?.({
-                        type: "tool-use",
+                        type: "CHAT:TOOL_USE",
                         id: tu.id,
                         name,
                         input,
@@ -145,51 +145,23 @@ export const AnthropicSseParser = {
     },
 
     /**
-   * 合并 message_start / message_delta 双槽为单个 raw。
-   *
-   * usage 取 start 的输入侧（input_tokens + cache 字段）+ delta 的累计 output_tokens；
-   * model 取 start；stop_reason 等其他顶层字段保留 delta 的。
-   * 仅单槽有值时原样返回；两槽皆空返回 undefined（调用方自行降级）。
-   */
-    mergeStreamRaw(state: AnthropicSseParserState): unknown {
-        const start = state.messageStartRaw;
-        const delta = state.messageDeltaRaw;
-        if (!Guards.isRecord(start)) {
-            return delta;
-        }
-        if (!Guards.isRecord(delta)) {
-            return start;
-        }
-        const merged: Record<string, unknown> = { ...delta };
-        // message_start 的 model / usage 嵌在 message 下，非流式形态才是顶层，两种都兼容。
-        const startMessage = Guards.isRecord(start.message) ? start.message : undefined;
-        if (typeof startMessage?.model === "string") {
-            merged.model = startMessage.model;
-        } else if (typeof start.model === "string") {
-            merged.model = start.model;
-        }
-        let startUsage: Record<string, unknown> | undefined;
-        if (startMessage != null && Guards.isRecord(startMessage.usage)) {
-            startUsage = startMessage.usage;
-        } else if (Guards.isRecord(start.usage)) {
-            startUsage = start.usage;
-        }
+     * 这次流的最终用量：开始块的输入侧（输入与缓存）加结束块的累计输出侧。
+     * 两块都没带来用量时返回 undefined。
+     */
+    mergeUsage(state: AnthropicSseParserState): LlmTokenUsage | undefined {
         const usage: Record<string, unknown> = {};
-        if (startUsage != null) {
+        if (state.startUsage != null) {
             const inputSideKeys = [ANTHROPIC_USAGE_FIELDS.prompt, ANTHROPIC_USAGE_FIELDS.cacheRead, ANTHROPIC_USAGE_FIELDS.cacheCreationFlat, ANTHROPIC_USAGE_FIELDS.cacheCreationNested];
             for (const key of inputSideKeys) {
-                if (startUsage[key] != null) {
-                    usage[key] = startUsage[key];
+                if (state.startUsage[key] != null) {
+                    usage[key] = state.startUsage[key];
                 }
             }
         }
-        if (Guards.isRecord(delta.usage) && delta.usage.output_tokens != null) {
-            usage.output_tokens = delta.usage.output_tokens;
+        if (state.deltaUsage?.output_tokens != null) {
+            usage.output_tokens = state.deltaUsage.output_tokens;
         }
-        if (Object.keys(usage).length > 0) {
-            merged.usage = usage;
-        }
-        return merged;
+        return Object.keys(usage).length > 0 ? UsageParser.parse("anthropic", { usage }) : undefined;
     },
 
     /** 创建一个单流 Anthropic SSE parser；`state` 持有本次流的全部累加器。 */
@@ -201,8 +173,8 @@ export const AnthropicSseParser = {
             blocks: [],
             active: null,
             toolUses: [],
-            messageStartRaw: undefined,
-            messageDeltaRaw: undefined,
+            startUsage: undefined,
+            deltaUsage: undefined,
             lastEmittedCompletionTokens: undefined,
             malformedLineCount: 0,
             degradedToolCalls: [],
@@ -213,14 +185,19 @@ export const AnthropicSseParser = {
             SseJsonEvents.feed(state, chunk, (event) => {
                 const type = event.type;
                 if (type === "message_start") {
-                    state.messageStartRaw = event;
+                    const startMessage = Guards.isRecord(event.message) ? event.message : event;
+                    if (Guards.isRecord(startMessage.usage)) {
+                        state.startUsage = startMessage.usage;
+                    }
                 } else if (type === "message_delta") {
-                    state.messageDeltaRaw = event;
-                    const usage = UsageParser.parse("anthropic", state.messageDeltaRaw);
+                    if (Guards.isRecord(event.usage)) {
+                        state.deltaUsage = event.usage;
+                    }
+                    const usage = UsageParser.parse("anthropic", event);
                     const completionTokens = usage?.completionTokens;
                     if (usage != null && completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
                         state.lastEmittedCompletionTokens = completionTokens;
-                        onStream?.({ type: "usage", usage });
+                        onStream?.({ type: "CHAT:USAGE", usage });
                     }
                 }
                 if (type === "content_block_start") {
@@ -259,10 +236,10 @@ export const AnthropicSseParser = {
                             state.active = activeText;
                         }
                         activeText.parts.push(delta.text);
-                        onStream?.({ type: "text-delta", text: delta.text });
+                        onStream?.({ type: "CHAT:TEXT_DELTA", text: delta.text });
                     } else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {
                         AnthropicSseParser.ensureActiveThinking(state).text.push(delta.thinking);
-                        onStream?.({ type: "thinking-delta", text: delta.thinking });
+                        onStream?.({ type: "CHAT:THINKING_DELTA", text: delta.thinking });
                     } else if (delta.type === "signature_delta" && typeof delta.signature === "string") {
                         // Claude 4+ streams opaque signature fragments before content_block_stop.
                         AnthropicSseParser.ensureActiveThinking(state).signature.push(delta.signature);
@@ -286,7 +263,7 @@ export const AnthropicSseParser = {
             if (!asserted.ok) throw asserted.error;
             return {
                 blocks: state.blocks,
-                streamRaw: AnthropicSseParser.mergeStreamRaw(state),
+                usage: AnthropicSseParser.mergeUsage(state),
                 degradedToolCalls: state.degradedToolCalls,
             };
         };
@@ -320,7 +297,7 @@ export const AnthropicSseParser = {
 
             return {
                 blocks,
-                streamRaw: AnthropicSseParser.mergeStreamRaw(state) ?? ({ streamed: true, aborted: true } as Record<string, unknown>),
+                usage: AnthropicSseParser.mergeUsage(state),
                 degradedToolCalls: [],
             };
         };

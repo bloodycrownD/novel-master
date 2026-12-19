@@ -68,9 +68,9 @@ export const StreamPartialBlocks = {
                 input: tu.input,
                 ...(tu.thinkingSignature != null ? { thinkingSignature: tu.thinkingSignature } : {}),
             });
-            // 流事件侧不带签名：`LlmStreamEvent` 的 tool-use 变体没有该字段（不扩它）。
+            // 流事件侧不带签名：`LlmStreamEvent` 的 CHAT:TOOL_USE 变体没有该字段（不扩它）。
             onStream?.({
-                type: "tool-use",
+                type: "CHAT:TOOL_USE",
                 id: tu.id,
                 name: tu.name,
                 input: tu.input,

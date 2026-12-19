@@ -70,7 +70,7 @@ export class OpenAiProtocolService implements LlmProtocolService {
             const blocks = OpenAiMapper.choiceToBlocks(record.choices?.[0]?.message ?? {});
             const assistantText = MessageBodyText.fromBlocks(blocks);
             const usage = UsageParser.parse("openai", raw);
-            return { assistantText, blocks, raw, usage };
+            return { assistantText, blocks, usage };
         }
 
         if (req.stream) {
@@ -92,20 +92,18 @@ export class OpenAiProtocolService implements LlmProtocolService {
 
             const aborted = req.scope?.signal.aborted === true;
             // 保持既有顺序：正常收尾也先构造一次 partial——它先 emit 流中已完整的
-            // tool-use 并标记 emittedToolIndices，finish 只补剩余项，事件次序不变。
+            // CHAT:TOOL_USE 并标记 emittedToolIndices，finish 只补剩余项，事件次序不变。
             const partialResult = parser.finishPartial();
             const finishResult = aborted ? partialResult : parser.finish();
-            const { blocks, streamRaw, degradedToolCalls } = finishResult;
+            const { blocks, usage, degradedToolCalls } = finishResult;
             const assistantText = MessageBodyText.fromBlocks(blocks);
-            const usage = UsageParser.parse("openai", streamRaw);
             const result: LlmChatResult = {
                 assistantText,
                 blocks,
-                raw: streamRaw ?? { streamed: true },
                 usage,
                 ...(degradedToolCalls.length > 0 ? { degradedToolCalls } : {}),
             };
-            req.onStream?.({ type: "done", result });
+            req.onStream?.({ type: "CHAT:END", result });
             return result;
         }
 
@@ -119,7 +117,7 @@ export class OpenAiProtocolService implements LlmProtocolService {
         const blocks = OpenAiMapper.choiceToBlocks(record.choices?.[0]?.message ?? {});
         const assistantText = MessageBodyText.fromBlocks(blocks);
         const usage = UsageParser.parse("openai", raw);
-        return { assistantText, blocks, raw, usage };
+        return { assistantText, blocks, usage };
     }
 
     private withSystemMessage(req: LlmChatRequest, messages: unknown[]): unknown[] {

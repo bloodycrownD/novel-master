@@ -9,7 +9,8 @@
  */
 
 import { Guards } from "@/api/common/util/guards.js";
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import { UsageParser } from "../usage-parser.js";
 import { OpenAiMapper } from "./openai-content-mapper.js";
 import { SseJsonEvents } from "../sse-json-events.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
@@ -28,9 +29,7 @@ type OpenAiSseParserState = SseParseDiagnostics & {
     thinkingParts: string[];
     toolCalls: Map<number, ToolCallAccumulator>;
     emittedToolIndices: Set<number>;
-    lastEvent: Record<string, unknown> | undefined;
-    /** Final chunk with `usage` (often empty `choices`); preferred over last content delta. */
-    lastUsageEvent: Record<string, unknown> | undefined;
+    usage: LlmTokenUsage | undefined;
 };
 
 export type OpenAiSseParserOptions = {
@@ -54,17 +53,15 @@ export const OpenAiSseParser = {
             thinkingParts: [],
             toolCalls: new Map(),
             emittedToolIndices: new Set(),
-            lastEvent: undefined,
-            lastUsageEvent: undefined,
+            usage: undefined,
             malformedLineCount: 0,
         };
 
-        // nm-style: keep-closure — 三家 parser 最薄的 per-stream handle 动词（lastEvent/lastUsageEvent 台账 + 委托 OpenAiMapper），经 drain 以值引用；per-stream 资源生命周期。
+        // nm-style: keep-closure — 三家 parser 最薄的 per-stream handle 动词（用量台账 + 委托 OpenAiMapper），经 drain 以值引用；per-stream 资源生命周期。
         const feed = (chunk: string): void => {
             SseJsonEvents.feed(state, chunk, (event) => {
-                state.lastEvent = event;
                 if (Guards.isRecord(event.usage)) {
-                    state.lastUsageEvent = event;
+                    state.usage = UsageParser.parse("openai", event);
                 }
                 const choices = event.choices;
                 if (!Array.isArray(choices) || choices.length === 0) {
@@ -88,7 +85,7 @@ export const OpenAiSseParser = {
             if (!asserted.ok) throw asserted.error;
             return {
                 blocks,
-                streamRaw: state.lastUsageEvent ?? state.lastEvent,
+                usage: state.usage,
                 degradedToolCalls,
             };
         };
@@ -100,7 +97,7 @@ export const OpenAiSseParser = {
             const blocks = OpenAiMapper.streamAccumulatorsToPartialBlocks(state, onStream);
             return {
                 blocks,
-                streamRaw: state.lastUsageEvent ?? state.lastEvent ?? ({ streamed: true, aborted: true } as Record<string, unknown>),
+                usage: state.usage,
                 degradedToolCalls: [],
             };
         };

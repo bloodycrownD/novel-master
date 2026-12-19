@@ -274,7 +274,7 @@ export const OpenAiMapper = {
         const reasoning = delta.reasoning_content;
         if (typeof reasoning === "string" && reasoning !== "") {
             state.thinkingParts.push(reasoning);
-            onStream?.({ type: "thinking-delta", text: reasoning });
+            onStream?.({ type: "CHAT:THINKING_DELTA", text: reasoning });
         }
 
         const toolCallDeltas = delta.tool_calls;
@@ -304,7 +304,7 @@ export const OpenAiMapper = {
                     acc.argumentsJson += fn.arguments;
                 }
             }
-            // 参数齐了且同一 index 未 emit 过 → 发 tool-use 事件。
+            // 参数齐了且同一 index 未 emit 过 → 发 CHAT:TOOL_USE 事件。
             if (!state.emittedToolIndices.has(index) && acc.name !== "" && acc.argumentsJson !== "") {
                 let input: Record<string, unknown>;
                 try {
@@ -313,13 +313,13 @@ export const OpenAiMapper = {
                     continue;
                 }
                 state.emittedToolIndices.add(index);
-                onStream?.({ type: "tool-use", id: acc.id, name: acc.name, input });
+                onStream?.({ type: "CHAT:TOOL_USE", id: acc.id, name: acc.name, input });
             }
         }
     },
 
     /**
-     * Build final blocks from stream accumulators and emit `tool-use` events.
+     * Build final blocks from stream accumulators and emit `CHAT:TOOL_USE` events.
      * nm-style: keep-public — 流累积 → 终态 blocks 的收口翻译（argumentsJson 解析失败降级 DegradedToolCall 的容错口径）由本方法承载；唯一生产调用方 openai-sse-parser 的 finalize 单点消费，测试直钉收口语义。
      */
     streamAccumulatorsToBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): OpenAiStreamBlocks {
@@ -351,7 +351,7 @@ export const OpenAiMapper = {
             if (!state.emittedToolIndices.has(index)) {
                 state.emittedToolIndices.add(index);
                 onStream?.({
-                    type: "tool-use",
+                    type: "CHAT:TOOL_USE",
                     id: acc.id,
                     name: acc.name,
                     input,
@@ -389,7 +389,7 @@ export const OpenAiMapper = {
             if (!state.emittedToolIndices.has(index)) {
                 state.emittedToolIndices.add(index);
                 onStream?.({
-                    type: "tool-use",
+                    type: "CHAT:TOOL_USE",
                     id: acc.id,
                     name: acc.name,
                     input,

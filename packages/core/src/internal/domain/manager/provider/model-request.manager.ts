@@ -52,13 +52,13 @@ const DEFAULT_RETRY_POLICY = {
 /**
  * 「本 attempt 已产出可见内容」的可判据事件族。
  *
- * 与 `agent-runner.ts` 记 `firstContentAtMs` 用的 `text-delta || thinking-delta`
- * 同族，另加 `tool-use`（工具调用同样已对用户可见）。
- * ⚠️ `usage` / `done` **不置闩**：它们不承载可见输出。若把它们也算「已产出」，
+ * 与 `agent-runner.ts` 记 `firstContentAtMs` 用的 `CHAT:TEXT_DELTA || CHAT:THINKING_DELTA`
+ * 同族，另加 `CHAT:TOOL_USE`（工具调用同样已对用户可见）。
+ * ⚠️ `usage` / `CHAT:END` **不置闩**：它们不承载可见输出。若把它们也算「已产出」，
  * 「只收到一个 usage 就断流」的黑洞会被误判成已产出而彻底不重试——
  * 那是把重试闩锁修成反向 bug。
  */
-const PRODUCED_EVENT_TYPES = new Set<LlmStreamEvent["type"]>(["text-delta", "thinking-delta", "tool-use"]);
+const PRODUCED_EVENT_TYPES = new Set<LlmStreamEvent["type"]>(["CHAT:TEXT_DELTA", "CHAT:THINKING_DELTA", "CHAT:TOOL_USE"]);
 
 /**
  * 重试策略矩阵：abort 形态 / 流超时相位 / 领域错误 / HTTP 状态四段判定。
