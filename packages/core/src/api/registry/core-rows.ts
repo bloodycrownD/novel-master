@@ -22,8 +22,6 @@ import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-acti
 import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
-import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
 import { LlmProtocolManager } from "@/internal/domain/manager/provider/llm-protocol.manager.js";
@@ -392,8 +390,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     agentRunShared: () => new AgentRunShared(),
     agentProjectResolver: () => new AgentProjectResolver(),
     agentTools: () => new AgentTools(),
-    savedModelUuid: () => new SavedModelUuid(),
-    defaultSavedModelSettings: () => new DefaultSavedModelSettings(),
     databaseBackupExport: () => new DatabaseBackupExport(),
     // 内部行（manager/db-backup 域）：服务商三表备份快照读写编排管理器（dump(conn) /
     // scrub(conn) / ATTACH 副本清空 / 单事务 restore；export / import-database-backup

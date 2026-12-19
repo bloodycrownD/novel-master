@@ -107,14 +107,14 @@ async function delayWithSignal(ms: number, scope: AbortScope): Promise<boolean> 
  * Sends chat requests via protocol repositories（登记表 `modelRequestService` 行体）。
  */
 export class DefaultModelRequestService {
-    private get savedModelUuid() { return CoreContainer.get("savedModelUuid"); }
+    private get savedModelManager() { return CoreContainer.get("savedModelManager"); }
     private get providerRepository() { return CoreContainer.get("providerRepository"); }
     private get providerManager() { return CoreContainer.get("providerManager"); }
     private get llmProtocolManager() { return CoreContainer.get("llmProtocolManager"); }
     private get retryPolicies() { return CoreContainer.get("modelRetryPolicyService"); }
 
     async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Outcome<LlmChatResult>> {
-        const asserted = await this.savedModelUuid.assert(savedModelId);
+        const asserted = await this.savedModelManager.queryValidatedById(savedModelId);
         if (!asserted.ok) {
             return new Failed(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
         }

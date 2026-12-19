@@ -10,6 +10,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { SavedModel } from "@/api/model/provider/saved-model.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
+import { SavedModelDefaultSettingsFactory } from "@/internal/domain/component/provider/saved-model-default-settings.factory.js";
 import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
 import { ProviderModelRowBuilder } from "@/internal/domain/component/provider/provider-model-row.builder.js";
 import { SavedModelInputValidator } from "@/internal/domain/component/provider/saved-model-input.validator.js";
@@ -28,8 +29,6 @@ export class SavedModelManager extends BaseManager {
 
     private get savedModelRepository() { return this.container.get("savedModelRepository"); }
     private get providerManager() { return this.container.get("providerManager"); }
-    private get defaultSettings() { return this.container.get("defaultSavedModelSettings"); }
-    private get savedModelUuid() { return this.container.get("savedModelUuid"); }
     private get persistentState() { return this.container.get("persistentStateRepository"); }
 
     queryByParams(params: SavedModelQueryParams): Promise<Result<SavedModel[], AppError>> {
@@ -75,7 +74,7 @@ export class SavedModelManager extends BaseManager {
             const trimmedModelName = modelName?.trim();
             if (trimmedModelName == null || trimmedModelName.length !== 0) {
                 const persistedModelName = trimmedModelName ?? normalizedVendorModelId;
-                const model = new SavedModel({ providerId, vendorModelId: normalizedVendorModelId, modelName: persistedModelName, settings: self.defaultSettings.of(normalizedVendorModelId) });
+                const model = new SavedModel({ providerId, vendorModelId: normalizedVendorModelId, modelName: persistedModelName, settings: SavedModelDefaultSettingsFactory.of(normalizedVendorModelId) });
                 const inserted = await self.savedModelRepository.insert(model);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
@@ -177,7 +176,7 @@ export class SavedModelManager extends BaseManager {
             if (!found.ok) {
                 return Result.err(found.error);
             }
-            const defaults = self.defaultSettings.of(found.value.vendorModelId);
+            const defaults = SavedModelDefaultSettingsFactory.of(found.value.vendorModelId);
             return self.updateSettingsById(savedModelId, { contextWindowTokens: defaults.internal.contextWindowTokens });
         });
     }
@@ -240,7 +239,7 @@ export class SavedModelManager extends BaseManager {
     }
 
     async updateDefaultById(savedModelId: string): Promise<Result<void, AppError>> {
-        const saved = await this.savedModelUuid.assert(savedModelId);
+        const saved = await this.queryValidatedById(savedModelId);
         if (!saved.ok) {
             return Result.err(saved.error);
         }

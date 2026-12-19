@@ -2,7 +2,7 @@
  * Saved model id 的 UUID 格式校验（纯形状判定，无 IO）。
  *
  * 供仓储写路径与 manager 断言共用；DB 行存在性校验在
- * manager 层的 SavedModelUuid.assert（含 repo 读）。
+ * 已保存模型管理器的 queryValidatedById（含 repo 读）。
  *
  * @module domain/model/provider/saved-model-id-format
  */

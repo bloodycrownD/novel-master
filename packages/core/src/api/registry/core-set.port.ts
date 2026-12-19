@@ -59,8 +59,6 @@ import type { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/
 import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import type { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
-import type { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import type { LlmProtocolManager } from "@/internal/domain/manager/provider/llm-protocol.manager.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
@@ -315,10 +313,6 @@ export interface CoreContainerRows {
     readonly agentProjectResolver: AgentProjectResolver;
     /** Agent 工具策略过滤（原 AgentTools 对象字面量补成类）。 */
     readonly agentTools: AgentTools;
-    /** saved model UUID 校验（原 SavedModelUuid 对象字面量补成类）。 */
-    readonly savedModelUuid: SavedModelUuid;
-    /** 新建/回填默认 per-model 设置（原 DefaultSavedModelSettings 对象字面量补成类）。 */
-    readonly defaultSavedModelSettings: DefaultSavedModelSettings;
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
     readonly databaseBackupExport: DatabaseBackupExport;
     /** 服务商三表备份快照读写编排管理器（dump(conn) / scrub(conn) / ATTACH 副本清空 scrubInDatabase(conn,…) / 单事务 restore(conn,…)；连接是调用时才知道的值，各方法首参收）。 */
