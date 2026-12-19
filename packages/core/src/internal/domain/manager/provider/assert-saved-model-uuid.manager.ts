@@ -9,10 +9,9 @@ import { Result } from "@/api/common/errors/result.js";
 import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteSavedModelRepository } from "../../repository/provider/impl/sqlite-saved-model.repository.js";
 
 export class SavedModelUuid {
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get savedModelRepository() { return CoreContainer.get("savedModelRepository"); }
 
     /** 校验 UUID 格式、拒绝旧 `provider/vendor` 路径形态，并确认数据库行存在。 */
     async assert(savedModelId: string): Promise<Result<SavedModel, AppError>> {
@@ -23,7 +22,7 @@ export class SavedModelUuid {
         if (!SavedModelIdFormat.isFormat(trimmed)) {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${savedModelId}`, modelId: savedModelId }));
         }
-        const saved = await this.repos.get(SqliteSavedModelRepository).queryById(trimmed);
+        const saved = await this.savedModelRepository.queryById(trimmed);
         if (!saved.ok) {
             return Result.err(saved.error);
         }

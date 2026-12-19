@@ -8,8 +8,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Random } from "@/api/common/util/random.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
-import type { LlmProvider } from "@/api/model/provider/provider.js";
-import { ProviderModel } from "@/api/model/provider/provider.js";
+import { LlmProvider, ProviderModel } from "@/api/model/provider/provider.js";
 import { ProviderInputValidator } from "@/internal/domain/component/provider/provider-input.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { ProviderChanges } from "@/internal/domain/repository/provider/port/provider.port.js";
@@ -33,9 +32,7 @@ export class ProviderManager extends BaseManager {
     private get providerRepository() { return this.container.get("providerRepository"); }
     private get savedModelRepository() { return this.container.get("savedModelRepository"); }
     private get credentialManager() { return this.container.get("providerCredentialManager"); }
-    private get savedModelManager() { return this.container.get("savedModelManager"); }
     private get suggestionManager() { return this.container.get("modelSuggestionManager"); }
-    private get coordinatedWrite() { return this.container.get("coordinatedWrite"); }
 
     async queryAll(): Promise<Result<ProviderListItem[], AppError>> {
         const rows = await this.providerRepository.queryAll();
@@ -63,58 +60,18 @@ export class ProviderManager extends BaseManager {
             if (!name.ok) {
                 return Result.err(name.error);
             }
-            const displayName = name.value;
             const id = Random.uuid();
-            const now = Date.now();
             const secretRef = input.apiKey ? ProviderModel.apiKeyRef(id) : null;
-            const provider: LlmProvider = {
-                id,
-                builtinKey: null,
-                protocol: input.protocol,
-                baseUrl: HttpUtil.normalizeBaseUrl(input.baseUrl),
-                displayName,
-                secretRef,
-                headers: input.headers ?? {},
-                bodyParams: input.bodyParams ?? {},
-                isBuiltin: false,
-                createdAtMs: now,
-                updatedAtMs: now,
-            };
-            const write = self.coordinatedWrite();
+            const provider = new LlmProvider(id, null, input.protocol, HttpUtil.normalizeBaseUrl(input.baseUrl), name.value, secretRef, input.headers ?? {}, input.bodyParams ?? {}, false, Date.now(), Date.now());
             if (input.apiKey) {
-                const ref = secretRef!;
-                write.register({
-                    name: "set-secret",
-                    execute: async () => {
-                        await self.credentialManager.writeByRef(ref, input.apiKey!);
-                        return Result.ok(undefined);
-                    },
-                    rollback: async () => {
-                        await self.credentialManager.deleteByRef(ref);
-                        return Result.ok(undefined);
-                    },
-                });
+                await self.credentialManager.writeByRef(secretRef!, input.apiKey);
             }
-            write.register({
-                name: "insert-provider",
-                execute: async () => {
-                    const inserted = await self.providerRepository.insert(provider);
-                    if (!inserted.ok) {
-                        return Result.err(inserted.error);
-                    }
-                    return Result.ok(undefined);
-                },
-                rollback: async () => {
-                    const removed = await self.providerRepository.deleteById(id);
-                    if (!removed.ok) {
-                        return Result.err(removed.error);
-                    }
-                    return Result.ok(undefined);
-                },
-            });
-            const ran = await write.run();
-            if (!ran.ok) {
-                return Result.err(ran.error);
+            const inserted = await self.providerRepository.insert(provider);
+            if (!inserted.ok) {
+                if (secretRef != null) {
+                    await self.credentialManager.deleteByRef(secretRef);
+                }
+                return Result.err(inserted.error);
             }
             return Result.ok(provider);
         });
@@ -130,82 +87,32 @@ export class ProviderManager extends BaseManager {
             if (provider.isBuiltin && patch.protocol !== undefined) {
                 return Result.err(new AppError("PROVIDER_BUILTIN_PROVIDER", { detail: `Cannot change protocol of built-in provider: ${id}`, providerId: id }));
             }
-            const originalSecretRef = ProviderModel.resolveApiKeySecretRef(provider);
-            const originalSecretValue = await self.credentialManager.queryByRef(originalSecretRef);
+            const displayName = patch.displayName !== undefined ? ProviderInputValidator.displayName(patch.displayName, id) : Result.ok(provider.displayName);
+            if (!displayName.ok) {
+                return Result.err(displayName.error);
+            }
             let secretRef = provider.secretRef;
-            let secretOp: "set" | "delete" | "noop" = "noop";
-            let newSecretValue: string | null = null;
-            if (patch.apiKey !== undefined) {
-                if (patch.apiKey === "") {
-                    secretOp = "delete";
-                    secretRef = null;
-                } else {
-                    secretOp = "set";
-                    secretRef = ProviderModel.apiKeyRef(id);
-                    newSecretValue = patch.apiKey;
+            if (patch.apiKey === "") {
+                secretRef = null;
+            } else if (patch.apiKey != null) {
+                secretRef = ProviderModel.apiKeyRef(id);
+            }
+            const updated = new LlmProvider(id, provider.builtinKey, patch.protocol ?? provider.protocol, patch.baseUrl ? HttpUtil.normalizeBaseUrl(patch.baseUrl) : provider.baseUrl, displayName.value, secretRef, patch.headers ?? provider.headers, patch.bodyParams ?? provider.bodyParams, provider.isBuiltin, provider.createdAtMs, Date.now());
+            const originalRef = ProviderModel.resolveApiKeySecretRef(provider);
+            const originalValue = await self.credentialManager.queryByRef(originalRef);
+            if (patch.apiKey === "") {
+                await self.credentialManager.deleteByRef(originalRef);
+            } else if (patch.apiKey != null) {
+                await self.credentialManager.writeByRef(secretRef!, patch.apiKey);
+            }
+            const stored = await self.providerRepository.updateById(id, providerChanges(updated));
+            if (!stored.ok) {
+                if (originalValue != null) {
+                    await self.credentialManager.writeByRef(originalRef, originalValue);
+                } else if (patch.apiKey != null && patch.apiKey !== "") {
+                    await self.credentialManager.deleteByRef(secretRef!);
                 }
-            }
-            let displayNameResult: Result<string, AppError>;
-            if (patch.displayName !== undefined) {
-                displayNameResult = ProviderInputValidator.displayName(patch.displayName, id);
-            } else {
-                displayNameResult = Result.ok(provider.displayName);
-            }
-            if (!displayNameResult.ok) {
-                return Result.err(displayNameResult.error);
-            }
-            const updated: LlmProvider = {
-                ...provider,
-                protocol: patch.protocol ?? provider.protocol,
-                baseUrl: patch.baseUrl ? HttpUtil.normalizeBaseUrl(patch.baseUrl) : provider.baseUrl,
-                displayName: displayNameResult.value,
-                headers: patch.headers ?? provider.headers,
-                bodyParams: patch.bodyParams ?? provider.bodyParams,
-                secretRef,
-                updatedAtMs: Date.now(),
-            };
-            const write = self.coordinatedWrite();
-            if (secretOp !== "noop") {
-                write.register({
-                    name: "write-secret",
-                    execute: async () => {
-                        if (secretOp === "delete") {
-                            await self.credentialManager.deleteByRef(originalSecretRef);
-                        } else {
-                            await self.credentialManager.writeByRef(secretRef!, newSecretValue!);
-                        }
-                        return Result.ok(undefined);
-                    },
-                    rollback: async () => {
-                        if (originalSecretValue != null) {
-                            await self.credentialManager.writeByRef(originalSecretRef, originalSecretValue);
-                        } else if (secretOp === "set") {
-                            await self.credentialManager.deleteByRef(secretRef!);
-                        }
-                        return Result.ok(undefined);
-                    },
-                });
-            }
-            write.register({
-                name: "update-provider",
-                execute: async () => {
-                    const stored = await self.providerRepository.updateById(id, providerChanges(updated));
-                    if (!stored.ok) {
-                        return Result.err(stored.error);
-                    }
-                    return Result.ok(undefined);
-                },
-                rollback: async () => {
-                    const restored = await self.providerRepository.updateById(id, providerChanges(provider));
-                    if (!restored.ok) {
-                        return Result.err(restored.error);
-                    }
-                    return Result.ok(undefined);
-                },
-            });
-            const ran = await write.run();
-            if (!ran.ok) {
-                return Result.err(ran.error);
+                return Result.err(stored.error);
             }
             return Result.ok(updated);
         });
@@ -217,92 +124,22 @@ export class ProviderManager extends BaseManager {
             if (!got.ok) {
                 return Result.err(got.error);
             }
-            const provider = got.value;
-            if (provider.isBuiltin) {
+            if (got.value.isBuiltin) {
                 return Result.err(new AppError("PROVIDER_BUILTIN_PROVIDER", { detail: `Cannot delete built-in provider: ${id}`, providerId: id }));
             }
-            const ref = ProviderModel.resolveApiKeySecretRef(provider);
-            const listedSuggestions = await self.suggestionManager.queryByProviderId(id);
-            if (!listedSuggestions.ok) {
-                return Result.err(listedSuggestions.error);
+            const deletedSuggestions = await self.suggestionManager.deleteByProviderId(id);
+            if (!deletedSuggestions.ok) {
+                return Result.err(deletedSuggestions.error);
             }
-            const suggestions = listedSuggestions.value;
-            const listedSavedModels = await self.savedModelManager.queryByParams({ providerId: id });
-            if (!listedSavedModels.ok) {
-                return Result.err(listedSavedModels.error);
+            const deletedModels = await self.savedModelRepository.deleteByProviderId(id);
+            if (!deletedModels.ok) {
+                return Result.err(deletedModels.error);
             }
-            const savedModels = listedSavedModels.value;
-            const secretValue = await self.credentialManager.queryByRef(ref);
-            const write = self.coordinatedWrite();
-            write.register({
-                name: "delete-suggestions",
-                execute: async () => {
-                    const deleted = await self.suggestionManager.deleteByProviderId(id);
-                    if (!deleted.ok) {
-                        return Result.err(deleted.error);
-                    }
-                    return Result.ok(undefined);
-                },
-                rollback: async () => {
-                    for (const suggestion of suggestions) {
-                        await self.suggestionManager.upsert(suggestion);
-                    }
-                    return Result.ok(undefined);
-                },
-            });
-            write.register({
-                name: "delete-saved-models",
-                execute: async () => {
-                    const removed = await self.savedModelRepository.deleteByProviderId(id);
-                    if (!removed.ok) {
-                        return Result.err(removed.error);
-                    }
-                    return Result.ok(undefined);
-                },
-                rollback: async () => {
-                    for (const model of savedModels) {
-                        const inserted = await self.savedModelRepository.insert(model);
-                        if (!inserted.ok) {
-                            return Result.err(inserted.error);
-                        }
-                    }
-                    return Result.ok(undefined);
-                },
-            });
-            write.register({
-                name: "delete-provider",
-                execute: async () => {
-                    const removed = await self.providerRepository.deleteById(id);
-                    if (!removed.ok) {
-                        return Result.err(removed.error);
-                    }
-                    return Result.ok(undefined);
-                },
-                rollback: async () => {
-                    const restored = await self.providerRepository.insert(provider);
-                    if (!restored.ok) {
-                        return Result.err(restored.error);
-                    }
-                    return Result.ok(undefined);
-                },
-            });
-            write.register({
-                name: "delete-secret",
-                execute: async () => {
-                    await self.credentialManager.deleteByRef(ref);
-                    return Result.ok(undefined);
-                },
-                rollback: async () => {
-                    if (secretValue != null) {
-                        await self.credentialManager.writeByRef(ref, secretValue);
-                    }
-                    return Result.ok(undefined);
-                },
-            });
-            const ran = await write.run();
-            if (!ran.ok) {
-                return Result.err(ran.error);
+            const deleted = await self.providerRepository.deleteById(id);
+            if (!deleted.ok) {
+                return Result.err(deleted.error);
             }
+            await self.credentialManager.deleteByRef(ProviderModel.resolveApiKeySecretRef(got.value));
             return Result.ok(undefined);
         });
     }

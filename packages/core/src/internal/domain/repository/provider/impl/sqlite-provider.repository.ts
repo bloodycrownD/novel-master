@@ -11,7 +11,7 @@ import { Coerce } from "@/api/common/util/coerce.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { LlmProvider } from "@/api/model/provider/provider.js";
+import { LlmProvider } from "@/api/model/provider/provider.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { ProviderChanges, ProviderPort } from "../port/provider.port.js";
 
@@ -32,19 +32,7 @@ function rowToProvider(row: Row): Result<LlmProvider, AppError> {
     for (const [key, value] of Object.entries(parseJsonObject(String(row.headers_json ?? "{}")))) {
         if (typeof value === "string") headers[key] = value;
     }
-    return Result.ok({
-        id: String(row.id),
-        builtinKey: row.builtin_key != null ? String(row.builtin_key) : null,
-        protocol: String(row.protocol) as LlmProtocolKind,
-        baseUrl: String(row.base_url),
-        displayName: String(displayRaw),
-        secretRef: row.secret_ref != null ? String(row.secret_ref) : null,
-        headers,
-        bodyParams: parseJsonObject(String(row.body_params_json ?? "{}")),
-        isBuiltin: Number(row.is_builtin) === 1,
-        createdAtMs: Number(row.created_at_ms),
-        updatedAtMs: Number(row.updated_at_ms),
-    });
+    return Result.ok(new LlmProvider(String(row.id), row.builtin_key != null ? String(row.builtin_key) : null, String(row.protocol) as LlmProtocolKind, String(row.base_url), String(displayRaw), row.secret_ref != null ? String(row.secret_ref) : null, headers, parseJsonObject(String(row.body_params_json ?? "{}")), Number(row.is_builtin) === 1, Number(row.created_at_ms), Number(row.updated_at_ms)));
 }
 
 /** TDBC-backed `llm_provider` repository. */

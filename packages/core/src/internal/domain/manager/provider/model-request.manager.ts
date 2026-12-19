@@ -9,7 +9,6 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
-import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
@@ -132,12 +131,11 @@ async function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> 
 }
 
 /**
- * Sends chat requests via protocol adapters（登记表 `modelRequests` 行体）：依赖构造
- * 参数改取值属性（对象装配拍板②）——仓储经事务入口 repos 行取件（无状态 SQL 包装，
- * 与原 providerBundle 行的每代装配一致），secretStore / retryPolicy 行在用的时候才取。
+ * Sends chat requests via protocol adapters（登记表 `modelRequests` 行体）：服务商仓储经具名行取件，
+ * secretStore / retryPolicy 行在用的时候才取。
  */
 export class DefaultModelRequestService {
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get providerRepository() { return CoreContainer.get("providerRepository"); }
     private get retryPolicies() { return CoreContainer.get("modelRetryPolicyService"); }
 
     async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> {
@@ -153,7 +151,7 @@ export class DefaultModelRequestService {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: savedModelId, model_label: saved.modelName }));
         }
         const { providerId, vendorModelId } = saved;
-        const provider = await this.repos.get(SqliteProviderRepository).queryById(providerId);
+        const provider = await this.providerRepository.queryById(providerId);
         if (!provider.ok || provider.value == null) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${providerId}`, providerId }));
         }

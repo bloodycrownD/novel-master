@@ -6,7 +6,7 @@
 
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
-export interface LlmProvider {
+export class LlmProvider {
     readonly id: string;
     /** 仅内置行非空：openai / anthropic / …；自定义为 null。 */
     readonly builtinKey: string | null;
@@ -21,6 +21,20 @@ export interface LlmProvider {
     readonly isBuiltin: boolean;
     readonly createdAtMs: number;
     readonly updatedAtMs: number;
+
+    constructor(id: string, builtinKey: string | null, protocol: LlmProtocolKind, baseUrl: string, displayName: string, secretRef: string | null, headers: Readonly<Record<string, string>>, bodyParams: Readonly<Record<string, unknown>>, isBuiltin: boolean, createdAtMs: number, updatedAtMs: number) {
+        this.id = id;
+        this.builtinKey = builtinKey;
+        this.protocol = protocol;
+        this.baseUrl = baseUrl;
+        this.displayName = displayName;
+        this.secretRef = secretRef;
+        this.headers = headers;
+        this.bodyParams = bodyParams;
+        this.isBuiltin = isBuiltin;
+        this.createdAtMs = createdAtMs;
+        this.updatedAtMs = updatedAtMs;
+    }
 }
 
 export const ProviderModel = {
