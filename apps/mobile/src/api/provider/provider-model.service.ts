@@ -7,7 +7,7 @@
 import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {FetchedModel, SavedModel} from '@novel-master/core/model/provider';
 import type {SavedModelSettingsPatch} from '@novel-master/core/model/provider';
-import type {ModelPickerRows, ProviderModelService as CoreProviderModelPort} from '@novel-master/core/service/provider';
+import type {CreateSavedModelInput, ModelPickerRows, ProviderModelService as CoreProviderModelPort} from '@novel-master/core/service/provider';
 import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
 import type {InFlightRequest} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
@@ -30,8 +30,8 @@ export class ProviderModelService implements CoreProviderModelPort {
         return request.result;
     }
 
-    save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        return this.providerModelCoreService.save(providerId, vendorModelId, modelName);
+    save(input: CreateSavedModelInput): Promise<Result<SavedModel, AppError>> {
+        return this.providerModelCoreService.save(input);
     }
 
     /** 管理列表：全量，含已关闭的模型。 */

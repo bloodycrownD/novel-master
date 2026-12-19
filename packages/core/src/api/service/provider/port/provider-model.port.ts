@@ -9,6 +9,7 @@
 import type { FetchedModel } from "@/api/model/provider/fetched-model.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { CreateSavedModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
 import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -27,11 +28,7 @@ export interface ProviderModelService {
      */
     fetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>>;
     /** 已知失败走返回值（五期门⑦）：模型名非法收 `Result.err`；未知异常仍抛。 */
-    save(
-        providerId: string,
-        vendorModelId: string,
-        modelName?: string
-    ): Promise<Result<SavedModel, AppError>>;
+    save(input: CreateSavedModelInput): Promise<Result<SavedModel, AppError>>;
     /** 管理列表：全量（含已关闭），模型管理页签消费。 */
     savedList(providerId: string): Promise<Result<SavedModel[], AppError>>;
     /** 可选列表：仅启用模型（`savedList` 过滤 `enabled`），模型选择/默认模型/智能体编辑下拉消费。 */

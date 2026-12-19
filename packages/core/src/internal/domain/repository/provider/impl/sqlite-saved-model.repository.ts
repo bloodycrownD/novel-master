@@ -20,16 +20,7 @@ const log = LogFactory.create("provider.table-snapshot");
 function rowToSaved(row: Row): Result<SavedModel, AppError> {
     const settings = SavedModelSettingsJson.fromJson(JSON.parse(String(row.settings_json)) as unknown);
     if (!settings.ok) return Result.err(settings.error);
-    return Result.ok(new SavedModel({
-        id: String(row.id),
-        providerId: String(row.provider_id),
-        vendorModelId: String(row.vendor_model_id),
-        modelName: String(row.model_name),
-        settings: settings.value,
-        enabled: Number(row.enabled) !== 0,
-        createdAtMs: Number(row.created_at_ms),
-        updatedAtMs: Number(row.updated_at_ms),
-    }));
+    return Result.ok(new SavedModel(String(row.id), String(row.provider_id), String(row.vendor_model_id), String(row.model_name), settings.value, Number(row.enabled) !== 0, Number(row.created_at_ms), Number(row.updated_at_ms)));
 }
 
 /** TDBC-backed `llm_saved_model` repository. */

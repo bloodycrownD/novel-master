@@ -112,7 +112,7 @@ export const ProviderModels = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const savedModel = await rt.providerModels.save(req.providerId, req.vendorModelId, req.modelName);
+            const savedModel = await rt.providerModels.save({ providerId: req.providerId, vendorModelId: req.vendorModelId, modelName: req.modelName });
             if (!savedModel.ok) return IpcResults.err(FormatIpcError.format(savedModel.error));
             return { ok: true, data: undefined };
         } catch (err) {

@@ -127,7 +127,7 @@ export function ProviderDetailScreen() {
         if (!providerId) {
             return;
         }
-        const savedModel = await Container.get('providerModelService').save(providerId, vendorModelId, modelName);
+        const savedModel = await Container.get('providerModelService').save({ providerId, vendorModelId, modelName });
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 .catch（失败静默保持添加弹窗打开；React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();

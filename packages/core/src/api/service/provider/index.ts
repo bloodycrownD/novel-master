@@ -18,5 +18,6 @@ export type {
 } from "./port/provider.port.js";
 export type { ProviderModelService } from "./port/provider-model.port.js";
 export type { ModelPickerRow, ModelPickerRows, ModelPickerCurrentDto } from "./port/provider-model.port.js";
+export type { CreateSavedModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
 export type { ModelRequestOptions, ModelRequestService } from "./port/model-request.port.js";
 export type { ModelRetryPolicyService } from "./port/model-retry-policy.port.js";

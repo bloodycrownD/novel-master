@@ -55,7 +55,7 @@ export class ProviderManager extends BaseManager {
             if (!name.ok) {
                 return Result.err(name.error);
             }
-            const provider = new LlmProvider({ protocol: input.protocol, baseUrl: HttpUtil.normalizeBaseUrl(input.baseUrl), displayName: name.value, headers: input.headers ?? {}, bodyParams: input.bodyParams ?? {} });
+            const provider = new LlmProvider(input.protocol, HttpUtil.normalizeBaseUrl(input.baseUrl), name.value, input.headers ?? {}, input.bodyParams ?? {});
             if (input.apiKey) {
                 const written = await self.secretManager.insertByRef(ProviderModel.apiKeyRef(provider.id), input.apiKey);
                 if (!written.ok) {

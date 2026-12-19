@@ -7,6 +7,14 @@
 import { LlmProvider } from "@/api/model/provider/provider.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
+/** 保存一个模型时要给的。 */
+export interface CreateSavedModelInput {
+    readonly providerId: string;
+    readonly vendorModelId: string;
+    /** 省略或为空白时用 vendorModelId 当展示名。 */
+    readonly modelName?: string;
+}
+
 export interface CreateProviderInput {
     readonly protocol: LlmProtocolKind;
     readonly baseUrl: string;
@@ -36,7 +44,7 @@ export class ProviderListItem extends LlmProvider {
     readonly apiKeyStatus: "set" | "not set";
 
     constructor(provider: LlmProvider, apiKeyStatus: "set" | "not set") {
-        super({ ...provider });
+        super(provider.id, provider.builtinKey, provider.protocol, provider.baseUrl, provider.displayName, provider.headers, provider.bodyParams, provider.isBuiltin, provider.createdAtMs, provider.updatedAtMs);
         this.apiKeyStatus = apiKeyStatus;
     }
 }

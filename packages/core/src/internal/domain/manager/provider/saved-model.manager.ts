@@ -11,6 +11,7 @@ import { SavedModel } from "@/api/model/provider/saved-model.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { SavedModelDefaultSettingsFactory } from "@/internal/domain/component/provider/saved-model-default-settings.factory.js";
+import type { CreateSavedModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
 import { ModelIdCodec } from "@/internal/domain/component/provider/model-id.codec.js";
 import { ProviderModelRowBuilder } from "@/internal/domain/component/provider/provider-model-row.builder.js";
 import { SavedModelInputValidator } from "@/internal/domain/component/provider/saved-model-input.validator.js";
@@ -46,7 +47,8 @@ export class SavedModelManager extends BaseManager {
         return this.savedModelRepository.queryById({ id: savedModelId });
     }
 
-    async insert(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
+    async insert(input: CreateSavedModelInput): Promise<Result<SavedModel, AppError>> {
+        const { providerId, vendorModelId, modelName } = input;
         return this.transactional(async (self) => {
             const provider = await self.providerManager.queryById(providerId);
             if (!provider.ok) {
@@ -56,7 +58,7 @@ export class SavedModelManager extends BaseManager {
             const trimmedModelName = modelName?.trim();
             if (trimmedModelName == null || trimmedModelName.length !== 0) {
                 const persistedModelName = trimmedModelName ?? normalizedVendorModelId;
-                const model = new SavedModel({ providerId, vendorModelId: normalizedVendorModelId, modelName: persistedModelName, settings: SavedModelDefaultSettingsFactory.of(normalizedVendorModelId) });
+                const model = new SavedModel(providerId, normalizedVendorModelId, persistedModelName, SavedModelDefaultSettingsFactory.of(normalizedVendorModelId));
                 const inserted = await self.savedModelRepository.insert(model);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
@@ -83,7 +85,7 @@ export class SavedModelManager extends BaseManager {
                 return Result.err(name.error);
             }
             const updatedAtMs = Date.now();
-            const updated = new SavedModel({ ...existing, modelName: name.value, updatedAtMs });
+            const updated = existing.withChanges({ modelName: name.value, updatedAtMs });
             const stored = await self.savedModelRepository.updateByParams(new SavedModelChanges({ id: savedModelId, modelName: name.value, updatedAtMs }));
             if (!stored.ok) {
                 return Result.err(stored.error);
@@ -152,7 +154,7 @@ export class SavedModelManager extends BaseManager {
                 return Result.err(merged.error);
             }
             const updatedAtMs = Date.now();
-            const updated = new SavedModel({ ...existing, settings: merged.value, updatedAtMs });
+            const updated = existing.withChanges({ settings: merged.value, updatedAtMs });
             const stored = await self.savedModelRepository.updateByParams(new SavedModelChanges({ id: savedModelId, settings: merged.value, updatedAtMs }));
             if (!stored.ok) {
                 return Result.err(stored.error);
@@ -259,7 +261,7 @@ export class SavedModelManager extends BaseManager {
                 return failure;
             }
             const updatedAtMs = Date.now();
-            const updated = new SavedModel({ ...found.value, enabled, updatedAtMs });
+            const updated = found.value.withChanges({ enabled, updatedAtMs });
             const stored = await self.savedModelRepository.updateByParams(new SavedModelChanges({ id: savedModelId, enabled, updatedAtMs }));
             if (!stored.ok) {
                 return Result.err(stored.error);

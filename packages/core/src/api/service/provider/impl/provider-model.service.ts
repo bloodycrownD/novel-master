@@ -12,6 +12,7 @@ import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-s
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
+import type { CreateSavedModelInput } from "@/internal/domain/model/provider/provider-service-types.js";
 import type { ModelPickerRows } from "@/internal/domain/model/provider/model-picker.js";
 import type { ProviderModelService } from "../port/provider-model.port.js";
 
@@ -23,8 +24,8 @@ export class DefaultProviderModelService implements ProviderModelService {
         return this.providerModelFetchManager.fetchByProviderId(providerId);
     }
 
-    save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        return this.savedModelManager.insert(providerId, vendorModelId, modelName);
+    save(input: CreateSavedModelInput): Promise<Result<SavedModel, AppError>> {
+        return this.savedModelManager.insert(input);
     }
 
     savedList(providerId: string): Promise<Result<SavedModel[], AppError>> {

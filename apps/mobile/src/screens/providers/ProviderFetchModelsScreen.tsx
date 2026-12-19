@@ -40,7 +40,7 @@ async function saveSelectedFetchModels(providerId: string, rows: readonly Sugges
     const targets = rows.filter(item => selected.has(item.vendorModelId) && !addedSet.has(item.vendorModelId));
     const savedNow: string[] = [];
     for (const item of targets) {
-        const savedModel = await Container.get('providerModelService').save(providerId, item.vendorModelId, item.displayName ?? undefined);
+        const savedModel = await Container.get('providerModelService').save({ providerId, vendorModelId: item.vendorModelId, modelName: item.displayName ?? undefined });
         if (!savedModel.ok) {
             ui.setSaveError(FormatError.format(savedModel.error));
             break;
