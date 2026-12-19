@@ -324,12 +324,13 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         async (patch: ProviderConfigPatch): Promise<Result<void, Error>> => {
             // 行内校验已经拦过空值，这里只做 trim；undefined 的字段不进 patch（保留原值）。
             const input: EditProviderPatch = {
+                id: providerId,
                 ...(patch.displayName !== undefined ? {displayName: patch.displayName.trim()} : {}),
                 ...(patch.baseUrl !== undefined ? {baseUrl: patch.baseUrl.trim()} : {}),
                 ...(patch.apiKey !== undefined ? {apiKey: patch.apiKey.trim()} : {}),
                 ...(patch.protocol !== undefined ? {protocol: patch.protocol} : {}),
             };
-            const edited = await Container.get('providerService').edit(providerId, input);
+            const edited = await Container.get('providerService').edit(input);
             if (!edited.ok) {
                 return Result.err(edited.error);
             }

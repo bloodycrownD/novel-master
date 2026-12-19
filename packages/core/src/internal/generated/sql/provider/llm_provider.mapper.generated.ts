@@ -17,7 +17,7 @@ export const LlmProviderSql = {
     VALUES ( #{id}, #{builtinKey}, #{protocol}, #{baseUrl}, #{displayName}, #{headersJson},
     #{bodyParamsJson}, #{isBuiltin}, #{createdAtMs}, #{updatedAtMs} )
 `,
-    updateById: `UPDATE llm_provider
+    updateByParams: `UPDATE llm_provider
     <trim prefix="SET " suffixOverrides=",">
       <if test="protocol !== undefined">protocol = #{protocol},</if>
       <if test="baseUrl !== undefined">base_url = #{baseUrl},</if>
@@ -57,7 +57,7 @@ export const LlmProviderSqlFragments = {
 export const LlmProviderSqlParams = {
     queryByParams: ["id", "builtinKey"],
     insert: ["id", "builtinKey", "protocol", "baseUrl", "displayName", "headersJson", "bodyParamsJson", "isBuiltin", "createdAtMs", "updatedAtMs"],
-    updateById: ["protocol", "baseUrl", "displayName", "headersJson", "bodyParamsJson", "updatedAtMs", "id"],
+    updateByParams: ["protocol", "baseUrl", "displayName", "headersJson", "bodyParamsJson", "updatedAtMs", "id"],
     deleteById: ["id"],
     seedBuiltin: ["id", "builtinKey", "protocol", "baseUrl", "displayName", "now"],
     dumpBackupRows: [],

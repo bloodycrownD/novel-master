@@ -44,9 +44,9 @@ export class SqliteProviderRepository extends BaseRepository implements Provider
         return Result.ok(undefined);
     }
 
-    async updateById(id: string, changes: ProviderChanges): Promise<Result<number, AppError>> {
-        const result = await this.tdbcTemplate.execute(LlmProviderSql.updateById, {
-            id,
+    async updateByParams(changes: ProviderChanges): Promise<Result<number, AppError>> {
+        const result = await this.tdbcTemplate.execute(LlmProviderSql.updateByParams, {
+            id: changes.id,
             protocol: changes.protocol,
             baseUrl: changes.baseUrl,
             displayName: changes.displayName,

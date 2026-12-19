@@ -26,8 +26,8 @@ export class DefaultProviderService implements ProviderService {
         return this.providerManager.insert(input);
     }
 
-    edit(id: string, patch: EditProviderPatch): Promise<Result<number, AppError>> {
-        return this.providerManager.updateById(id, patch);
+    edit(patch: EditProviderPatch): Promise<Result<number, AppError>> {
+        return this.providerManager.update(patch);
     }
 
     delete(id: string): Promise<Result<void, AppError>> {

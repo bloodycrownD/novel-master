@@ -74,7 +74,8 @@ export class ProviderManager extends BaseManager {
     }
 
     /** 只改传了值的字段；返回改到的行数。 */
-    async updateById(id: string, patch: EditProviderPatch): Promise<Result<number, AppError>> {
+    async update(patch: EditProviderPatch): Promise<Result<number, AppError>> {
+        const id = patch.id;
         return this.transactional(async (self) => {
             const got = await self.queryById(id);
             if (!got.ok) {
@@ -100,7 +101,7 @@ export class ProviderManager extends BaseManager {
                     return Result.err(written.error);
                 }
             }
-            return self.providerRepository.updateById(id, new ProviderChanges({ protocol: patch.protocol, baseUrl: patch.baseUrl === undefined ? undefined : HttpUtil.normalizeBaseUrl(patch.baseUrl), displayName: patch.displayName, headers: patch.headers, bodyParams: patch.bodyParams, updatedAtMs: Date.now() }));
+            return self.providerRepository.updateByParams(new ProviderChanges({ id, protocol: patch.protocol, baseUrl: patch.baseUrl === undefined ? undefined : HttpUtil.normalizeBaseUrl(patch.baseUrl), displayName: patch.displayName, headers: patch.headers, bodyParams: patch.bodyParams, updatedAtMs: Date.now() }));
         });
     }
 

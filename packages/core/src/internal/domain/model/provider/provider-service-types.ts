@@ -18,7 +18,9 @@ export interface CreateProviderInput {
     readonly apiKey?: string;
 }
 
+/** id 指明改哪一个；其余字段只有传了值才写。 */
 export interface EditProviderPatch {
+    readonly id: string;
     readonly protocol?: LlmProtocolKind;
     readonly baseUrl?: string;
     /** 若出现则 trim 后必须非空（禁止写回 null / 空白）。 */

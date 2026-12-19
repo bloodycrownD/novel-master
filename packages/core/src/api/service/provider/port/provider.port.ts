@@ -20,7 +20,7 @@ export interface ProviderService {
     /** 已知失败走返回值（四期门⑦）：域校验 / 跨资源写失败收 `Result.err`；未知异常仍抛。 */
     create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>>;
     /** 已知失败走返回值（四期门⑦）。 */
-    edit(id: string, patch: EditProviderPatch): Promise<Result<number, AppError>>;
+    edit(patch: EditProviderPatch): Promise<Result<number, AppError>>;
     /** 已知失败走返回值（四期门⑦）。 */
     delete(id: string): Promise<Result<void, AppError>>;
     /** 读这个服务商已保存的密钥明文（给「查看密钥」用）；没保存返回 null。 */

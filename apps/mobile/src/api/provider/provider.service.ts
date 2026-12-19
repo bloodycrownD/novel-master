@@ -27,8 +27,8 @@ export class ProviderService implements CoreProviderPort {
         return this.providerCoreService.create(input);
     }
 
-    edit(id: string, patch: EditProviderPatch): Promise<Result<number, AppError>> {
-        return this.providerCoreService.edit(id, patch);
+    edit(patch: EditProviderPatch): Promise<Result<number, AppError>> {
+        return this.providerCoreService.edit(patch);
     }
 
     delete(id: string): Promise<Result<void, AppError>> {

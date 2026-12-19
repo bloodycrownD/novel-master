@@ -226,7 +226,7 @@ export function ProvidersScreen() {
                     return;
                 }
                 // 保存成功弹「已保存」并重载列表；失败转 toast，弹窗已收起不再阻断。
-                void Container.get('providerService').edit(target.id, {displayName: name.trim()}).then(async renamed => {
+                void Container.get('providerService').edit({id: target.id, displayName: name.trim()}).then(async renamed => {
                     if (!renamed.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error), {kind: 'error'});
                         return;

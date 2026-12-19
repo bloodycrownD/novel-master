@@ -84,7 +84,7 @@ export type KeyValueListScreenProps = {
     /** 从服务商记录取本页字段（headers / bodyParams）。 */
     readEntries: (provider: LlmProvider) => Readonly<Record<string, unknown>>;
     /** 字段写回服务商：整表替换的 patch（与 core EditProviderPatch 同语义）。 */
-    toPatch: (next: Record<string, unknown>) => EditProviderPatch;
+    toPatch: (next: Record<string, unknown>) => Omit<EditProviderPatch, 'id'>;
     codec: KeyValueCodec;
     testIDPrefix: string;
 };
@@ -128,7 +128,7 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
     /** 整表替换写回；成功更新本地记录，失败弹错误（保存通道：providers.edit）。 */
     const writeMap = useCallback(
         async (next: Record<string, unknown>): Promise<boolean> => {
-            const edited = await Container.get('providerService').edit(providerId, toPatch(next));
+            const edited = await Container.get('providerService').edit({ ...toPatch(next), id: providerId });
             if (!edited.ok) {
                 showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), edited.error), {kind: 'error'});
                 return false;
@@ -202,7 +202,7 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
                 if (!got.ok) return Result.err(got.error);
                 const next = {...readEntries(got.value)};
                 delete next[name];
-                const edited = await Container.get('providerService').edit(providerId, toPatch(next));
+                const edited = await Container.get('providerService').edit({ ...toPatch(next), id: providerId });
                 if (!edited.ok) return Result.err(edited.error);
                 const saved = await Container.get('providerService').get(providerId);
                 if (!saved.ok) return Result.err(saved.error);

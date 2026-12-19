@@ -9,11 +9,6 @@ import { Result } from "@/api/common/errors/result.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
-/** 列里存的 JSON 根必须是对象；根不对（不是对象、解析失败）时当成空对象，不抛错。 */
-function jsonObjectOf(json: string): Record<string, unknown> {
-    return Coerce.record(json) ?? {};
-}
-
 export class LlmProvider {
     readonly id: string;
     /** 仅内置行非空：openai / anthropic / …；自定义为 null。 */
@@ -50,7 +45,8 @@ export class LlmProvider {
             return failure;
         }
         const headers: Record<string, string> = {};
-        for (const [key, value] of Object.entries(jsonObjectOf(String(row.headers_json ?? "{}")))) {
+        // 列里的 JSON 根不对（不是对象、解析失败）时当成空对象，不抛错。
+        for (const [key, value] of Object.entries(Coerce.record(String(row.headers_json ?? "{}")) ?? {})) {
             if (typeof value === "string") {
                 headers[key] = value;
             }
@@ -62,7 +58,7 @@ export class LlmProvider {
             baseUrl: String(row.base_url),
             displayName,
             headers,
-            bodyParams: jsonObjectOf(String(row.body_params_json ?? "{}")),
+            bodyParams: Coerce.record(String(row.body_params_json ?? "{}")) ?? {},
             isBuiltin: Number(row.is_builtin) === 1,
             createdAtMs: Number(row.created_at_ms),
             updatedAtMs: Number(row.updated_at_ms),

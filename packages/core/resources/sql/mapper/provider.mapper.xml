@@ -21,7 +21,7 @@
   </insert>
 
   <!-- 选择性更新：只改传了值的列。 -->
-  <update id="updateById">
+  <update id="updateByParams">
     UPDATE llm_provider
     <trim prefix="SET " suffixOverrides=",">
       <if test="protocol !== undefined">protocol = #{protocol},</if>

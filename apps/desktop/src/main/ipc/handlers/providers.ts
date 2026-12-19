@@ -109,8 +109,7 @@ export const Providers = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const { providerId, ...patch } = req;
-            const edited = await rt.providers.edit(providerId, patch);
+            const edited = await rt.providers.edit({ ...req, id: req.providerId });
             if (!edited.ok) return IpcResults.err(FormatIpcError.format(edited.error));
             return { ok: true, data: undefined };
         } catch (err) {
