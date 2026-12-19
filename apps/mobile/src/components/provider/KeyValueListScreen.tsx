@@ -133,7 +133,12 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
                 showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), edited.error), {kind: 'error'});
                 return false;
             }
-            setProvider(edited.value);
+            const saved = await Container.get('providers').providers.get(providerId);
+            if (!saved.ok) {
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), saved.error), {kind: 'error'});
+                return false;
+            }
+            setProvider(saved.value);
             return true;
         },
         [providerId, toPatch, showToast],
@@ -199,7 +204,9 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
                 delete next[name];
                 const edited = await Container.get('providers').providers.edit(providerId, toPatch(next));
                 if (!edited.ok) return Result.err(edited.error);
-                setProvider(edited.value);
+                const saved = await Container.get('providers').providers.get(providerId);
+                if (!saved.ok) return Result.err(saved.error);
+                setProvider(saved.value);
                 return Result.ok(undefined);
             },
             [providerId, readEntries, toPatch],

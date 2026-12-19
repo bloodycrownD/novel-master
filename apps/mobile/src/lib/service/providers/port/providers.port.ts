@@ -17,7 +17,7 @@ export interface ProviderServiceHandle {
     list(): Promise<Result<ProviderListItem[], AppError>>;
     get(id: string): Promise<Result<LlmProvider, AppError>>;
     create(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>>;
-    edit(id: string, patch: EditProviderPatch): Promise<Result<LlmProvider, AppError>>;
+    edit(id: string, patch: EditProviderPatch): Promise<Result<number, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
     /** 读这个服务商已保存的密钥明文；没保存返回 null。 */
     queryApiKeyByProviderId(id: string): Promise<Result<string | null, AppError>>;

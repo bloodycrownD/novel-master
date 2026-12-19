@@ -1695,6 +1695,12 @@
       "line": 51,
       "disposition": "KEEP",
       "reason": "加密零件是平台驱动，SecretCipher 端口契约用抛错表示失败（无 Result 通道）；密钥管理器在调用处接住并转成 Result（写失败返回 SECRET_WRITE_FAILED，读失败当作没配置并记日志）。"
+    },
+    "apps/mobile/src/lib/infra/db/connection.ts#throw secretCipher.error;": {
+      "form": "T1",
+      "line": 74,
+      "disposition": "KEEP",
+      "reason": "开库的边界：拿不到本平台加密零件时数据库不能开，没有可返回 Result 的上层；调用方在应用启动处接住。"
     }
   }
 }

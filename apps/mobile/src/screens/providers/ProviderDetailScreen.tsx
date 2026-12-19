@@ -333,8 +333,12 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
             if (!edited.ok) {
                 return Result.err(edited.error);
             }
-            setProvider(edited.value);
-            onEdited(edited.value);
+            const saved = await Container.get('providers').providers.get(providerId);
+            if (!saved.ok) {
+                return Result.err(saved.error);
+            }
+            setProvider(saved.value);
+            onEdited(saved.value);
             if (patch.apiKey !== undefined) {
                 setApiKeyInput(patch.apiKey.trim());
                 setApiKeyStatus('set');
