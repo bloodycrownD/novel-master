@@ -7,7 +7,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Random } from "@/api/common/util/random.js";
 import { SavedModel } from "@/api/model/provider/saved-model.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
@@ -76,17 +75,7 @@ export class SavedModelManager extends BaseManager {
             const trimmedModelName = modelName?.trim();
             if (trimmedModelName == null || trimmedModelName.length !== 0) {
                 const persistedModelName = trimmedModelName ?? normalizedVendorModelId;
-                const now = Date.now();
-                const model = new SavedModel({
-                    id: Random.uuid(),
-                    providerId,
-                    vendorModelId: normalizedVendorModelId,
-                    modelName: persistedModelName,
-                    settings: self.defaultSettings.of(normalizedVendorModelId),
-                    enabled: true,
-                    createdAtMs: now,
-                    updatedAtMs: now,
-                });
+                const model = new SavedModel({ providerId, vendorModelId: normalizedVendorModelId, modelName: persistedModelName, settings: self.defaultSettings.of(normalizedVendorModelId) });
                 const inserted = await self.savedModelRepository.insert(model);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);

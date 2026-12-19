@@ -6,7 +6,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Random } from "@/api/common/util/random.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { LlmProvider, ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
@@ -56,11 +55,9 @@ export class ProviderManager extends BaseManager {
             if (!name.ok) {
                 return Result.err(name.error);
             }
-            const id = Random.uuid();
-            const now = Date.now();
-            const provider = new LlmProvider({ id, builtinKey: null, protocol: input.protocol, baseUrl: HttpUtil.normalizeBaseUrl(input.baseUrl), displayName: name.value, headers: input.headers ?? {}, bodyParams: input.bodyParams ?? {}, isBuiltin: false, createdAtMs: now, updatedAtMs: now });
+            const provider = new LlmProvider({ protocol: input.protocol, baseUrl: HttpUtil.normalizeBaseUrl(input.baseUrl), displayName: name.value, headers: input.headers ?? {}, bodyParams: input.bodyParams ?? {} });
             if (input.apiKey) {
-                const written = await self.secretManager.insertByRef(ProviderModel.apiKeyRef(id), input.apiKey);
+                const written = await self.secretManager.insertByRef(ProviderModel.apiKeyRef(provider.id), input.apiKey);
                 if (!written.ok) {
                     return Result.err(written.error);
                 }
