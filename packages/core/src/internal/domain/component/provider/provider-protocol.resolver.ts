@@ -1,5 +1,5 @@
 /**
- * LLM 协议推断：内置服务商按固定 UUID、builtin_key 或行上的 protocol 解析，缺省 anthropic。
+ * LLM 协议推断：内置服务商按固定 UUID、builtin_key 或行上的 protocol 解析，缺省 openai。
  *
  * @module domain/component/provider/provider-protocol.resolver
  */
@@ -14,7 +14,7 @@ export const ProviderProtocolResolver = {
         return BUILTIN_PROVIDER_UUID_PROTOCOLS[providerId];
     },
 
-    /** 按已保存模型所属服务商推断协议；服务商不存在时回落 anthropic。 */
+    /** 按已保存模型所属服务商推断协议；服务商不存在时回落 openai。 */
     resolve(providerId: string | null, provider: Pick<LlmProvider, "builtinKey" | "protocol"> | null): LlmProtocolKind {
         if (providerId != null) {
             const byUuid = BUILTIN_PROVIDER_UUID_PROTOCOLS[providerId];
@@ -25,6 +25,6 @@ export const ProviderProtocolResolver = {
                 return provider.builtinKey != null ? BUILTIN_PROVIDER_PROTOCOLS[provider.builtinKey] ?? provider.protocol : provider.protocol;
             }
         }
-        return "anthropic";
+        return "openai";
     },
 } as const;

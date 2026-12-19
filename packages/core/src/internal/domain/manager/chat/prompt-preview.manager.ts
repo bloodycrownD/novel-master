@@ -19,6 +19,7 @@ import { AssertionError } from "@/api/common/util/assert.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repository/provider/impl/sqlite-saved-model.repository.js";
+import { ProviderProtocolResolver } from "@/internal/domain/component/provider/provider-protocol.resolver.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/tool.manager.js";
@@ -79,7 +80,7 @@ export class PreviewThinkingContext {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
             }
         }
-        let protocol: LlmProtocolKind = "anthropic";
+        let protocol: LlmProtocolKind = ProviderProtocolResolver.resolve(null, null);
         if (savedModelId != null && savedModelId !== "") {
             protocol = await CoreContainer.get("llmProtocolManager").fromSavedModelId(savedModelId);
         }

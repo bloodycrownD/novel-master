@@ -20,7 +20,8 @@ export class ProviderModelFetchManager extends BaseManager {
     private readonly inFlight = new Map<string, Promise<InFlightRequest<FetchedModel[]>>>();
 
     /**
-     * 同一服务商已有在途拉取时返回同一个结果，不重复发网络请求。
+     * 同一个服务商正在拉取时又发起一次，返回的是同一个在途请求，不重复发网络请求；
+     * 上一次拉取结束后不再保留任何东西。
      * 拿到返回值时已经拿到真正的在途请求，终止权直接交给调用方。
      */
     fetchByProviderId(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
