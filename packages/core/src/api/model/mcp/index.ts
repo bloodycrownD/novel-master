@@ -8,6 +8,8 @@
  */
 
 export type { McpToolSnapshot, McpServerStatus } from "./mcp-tool-snapshot.js";
+export { McpServer } from "./mcp-server.js";
+export type { McpToolStatus, McpServerSettings, McpQueryParams, McpChanges, McpDeleteParams } from "./mcp-server.js";
 export type { McpServerConfig, McpTransportType, McpAuthType, McpAuthConfig, McpTransportConfig, McpServerConfigInput } from "./mcp-server-config.js";
 export { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS } from "./mcp-server-config.js";
 export type { McpSaveServerInput, McpUpsertOutcome } from "./mcp-server-upsert.js";

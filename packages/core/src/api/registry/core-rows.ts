@@ -65,6 +65,7 @@ import { SqliteProviderRepository } from "@/internal/domain/repository/provider/
 import { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
 import { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
 import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
+import { McpServerRepository } from "@/internal/domain/repository/mcp/impl/mcp-server.repository.js";
 import { PersistentStateRepository } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
@@ -195,6 +196,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsEntryRepository",
     "providerRepository",
     "modelRepository",
+    "mcpServerRepository",
     "secretRepository",
     "secretManager",
     "vfsRevisionRepository",
@@ -359,6 +361,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
     modelRepository: repositoryRow(SqliteModelRepository),
+    mcpServerRepository: repositoryRow(McpServerRepository),
     secretRepository: repositoryRow(SecretRepository),
     secretManager: () => new SecretManager(),
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),

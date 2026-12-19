@@ -26,6 +26,7 @@ import {
     CHAT_SCHEMA_STATEMENTS,
     FILE_CACHE_SCHEMA_STATEMENTS,
     KKV_SCHEMA_STATEMENTS,
+    MCP_SCHEMA_STATEMENTS,
     MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
     PROVIDER_SCHEMA_STATEMENTS,
     SESSION_KKV_SCHEMA_STATEMENTS,
@@ -72,7 +73,7 @@ const log = LogFactory.create("bootstrap");
  * - SQLite 的 CHECK 约束变更对已存在的表不生效，须配 migration rebuild（如规则表 sort_field 扩枚举）。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 28;
+export const SCHEMA_BOOT_VERSION = 29;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
@@ -91,6 +92,7 @@ export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
     ...SKILLS_SCHEMA_STATEMENTS,
     ...SECRET_SCHEMA_STATEMENTS,
     ...PROVIDER_SCHEMA_STATEMENTS,
+    ...MCP_SCHEMA_STATEMENTS,
     // 正则系统已移除：幂等 DROP 清理老库残留两表（idx_regex_rule_group_sort 随表消亡）；
     // 先子表后父表，避免未来开启 FK 约束时 DROP 顺序问题。
     "DROP TABLE IF EXISTS regex_rule;",

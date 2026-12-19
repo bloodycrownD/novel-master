@@ -42,7 +42,11 @@ export class ProviderTableBackupManager {
         if (!savedModelRows.ok) {
             return Result.err(savedModelRows.error);
         }
-        return Result.ok({ secret: secretRows.value, llm_provider: providerRows.value, llm_saved_model: savedModelRows.value });
+        const mcpServerRows = await scope.get("mcpServerRepository").dumpBackupRows();
+        if (!mcpServerRows.ok) {
+            return Result.err(mcpServerRows.error);
+        }
+        return Result.ok({ secret: secretRows.value, llm_provider: providerRows.value, llm_saved_model: savedModelRows.value, mcp_server: mcpServerRows.value });
     }
 
     // nm-style: keep-public — 主库三表清空的 fixture 接缝（自 provider-table-snapshot 同名成员随迁）：生产清空走 scrubInDatabase（ATTACH 副本路径）与 restore（事务内 scrubAll），主库裸清空仅测试 setup 消费；生产没有等价入口，测试经它隔离表状态。
@@ -72,23 +76,29 @@ export class ProviderTableBackupManager {
             for (const statement of SECRET_SCHEMA_STATEMENTS) {
                 await tx.execute(statement);
             }
-            // 先子后父清空（savedModel → provider → secret，scrubAll 同序），再按先父后子写回。
+            // 先子后父清空（savedModel / mcpServer → provider → secret，scrubAll 同序），再按先父后子写回。
             const scope = Transactional.scoped(tx);
             TdbcTransaction.unwrapOrRollback(await scope.get("modelRepository").scrubBackupRows());
+            TdbcTransaction.unwrapOrRollback(await scope.get("mcpServerRepository").scrubBackupRows());
             TdbcTransaction.unwrapOrRollback(await scope.get("providerRepository").scrubBackupRows());
             TdbcTransaction.unwrapOrRollback(await scope.get("secretRepository").scrubBackupRows());
             TdbcTransaction.unwrapOrRollback(await scope.get("providerRepository").restoreBackupRows(snapshot.llm_provider));
             TdbcTransaction.unwrapOrRollback(await scope.get("modelRepository").restoreBackupRows(snapshot.llm_saved_model));
+            TdbcTransaction.unwrapOrRollback(await scope.get("mcpServerRepository").restoreBackupRows(snapshot.mcp_server));
             TdbcTransaction.unwrapOrRollback(await scope.get("secretRepository").restoreBackupRows(snapshot.secret));
         });
     }
 
-    /** 按先子后父的顺序清空连接（或 ATTACH 前缀）下的三张表，避免 FK 约束。 */
+    /** 按先子后父的顺序清空连接（或 ATTACH 前缀）下的三张表与 mcp_server，避免 FK 约束。 */
     private async scrubAll(conn: TdbcConnection, alias?: string): Promise<Result<void, AppError>> {
         const scope = Transactional.scoped(conn);
         const savedModelsCleared = await scope.get("modelRepository").scrubBackupRows(alias);
         if (!savedModelsCleared.ok) {
             return Result.err(savedModelsCleared.error);
+        }
+        const mcpServersCleared = await scope.get("mcpServerRepository").scrubBackupRows(alias);
+        if (!mcpServersCleared.ok) {
+            return Result.err(mcpServersCleared.error);
         }
         const providersCleared = await scope.get("providerRepository").scrubBackupRows(alias);
         if (!providersCleared.ok) {

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- mcp_server 表的 SQL mapper（schema 见 resources/sql/schema/mcp.sql）。 -->
+<mapper namespace="mcp_server">
+
+  <sql id="selectColumns">id, description, enabled, transport_type, url, auth_type, secret_ref, config_json, tools_json, created_at_ms, updated_at_ms</sql>
+
+  <!-- 读查询：可选 id / ids / enabled 条件，按 created_at_ms 排序，投影取全。 -->
+  <select id="queryByParams">
+    SELECT <include ref="selectColumns"/> FROM mcp_server
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="enabled != null"> AND enabled = #{enabled}</if>
+    </where>
+    ORDER BY created_at_ms
+  </select>
+
+  <insert id="insert">
+    INSERT INTO mcp_server (<include ref="selectColumns"/>)
+    VALUES ( #{id}, #{description}, #{enabled}, #{transportType}, #{url}, #{authType}, #{secretRef}, #{configJson}, #{toolsJson}, #{createdAtMs}, #{updatedAtMs} )
+  </insert>
+
+  <!-- 选择性更新：只改传了值的列；authType 与 secretRef 一起写（secretRef 可为 null）。 -->
+  <update id="updateByParams">
+    UPDATE mcp_server
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="description !== undefined">description = #{description},</if>
+      <if test="enabled !== undefined">enabled = #{enabled},</if>
+      <if test="transportType !== undefined">transport_type = #{transportType},</if>
+      <if test="url !== undefined">url = #{url},</if>
+      <if test="authType != null">auth_type = #{authType}, secret_ref = #{secretRef},</if>
+      <if test="configJson !== undefined">config_json = #{configJson},</if>
+      <if test="toolsJson !== undefined">tools_json = #{toolsJson},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
+    WHERE id = #{id}
+  </update>
+
+  <!-- 按可选条件删：id / ids。 -->
+  <delete id="deleteByParams">
+    DELETE FROM mcp_server
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+    </where>
+  </delete>
+
+  <!-- 数据库备份：整表读、清空、快照写回（alias 缺省清主库，给了清 alias.table）。 -->
+  <select id="dumpBackupRows">
+    SELECT * FROM mcp_server
+  </select>
+
+  <select id="backupRestoreColumns">
+    SELECT name FROM pragma_table_info('mcp_server')
+  </select>
+
+  <insert id="backupRestoreRows">
+    INSERT INTO mcp_server (<foreach collection="columns" item="c" separator=", ">${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
+  </insert>
+
+  <delete id="scrubBackupRows">
+    DELETE FROM <if test="alias">${alias}.</if>mcp_server
+  </delete>
+
+</mapper>

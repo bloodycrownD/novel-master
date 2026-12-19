@@ -104,15 +104,34 @@ async function seedTestProviderData(conn: TdbcConnection): Promise<void> {
             NOW_MS,
         ],
     );
+    await conn.execute(
+        `INSERT INTO mcp_server ( id, description, enabled, transport_type, url, auth_type, secret_ref, config_json,
+    tools_json, created_at_ms, updated_at_ms )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+            "test-mcp",
+            "Test MCP",
+            1,
+            "http",
+            "https://mcp.example.com/mcp",
+            "bearer",
+            "mcp/test-mcp/bearer",
+            '{"timeoutMs":120000}',
+            "{}",
+            NOW_MS,
+            NOW_MS,
+        ],
+    );
 }
 
-/** 统计三张服务商表总行数。 */
+/** 统计服务商三表与 MCP 表总行数。 */
 async function countProviderRows(conn: TdbcConnection): Promise<number> {
     let total = 0;
     for (const table of [
         "secret",
         "llm_provider",
         "llm_saved_model",
+        "mcp_server",
     ] as const) {
         const rows = await conn.query<{ count: number }>(
             `SELECT COUNT(*) AS count FROM ${table}`,
@@ -129,6 +148,7 @@ function normalizeSnapshot(snapshot: ProviderTableSnapshot): string {
         "secret",
         "llm_provider",
         "llm_saved_model",
+        "mcp_server",
     ] as const) {
         normalized[table] = [...snapshot[table]].sort((a, b) =>
             JSON.stringify(a).localeCompare(JSON.stringify(b)),
@@ -171,6 +191,21 @@ function buildValidSnapshot(): ProviderTableSnapshot {
                 ref: "provider/custom-openai/apiKey",
                 ciphertext: "ciphertext-test",
                 algo: "dpapi-v1",
+                updated_at_ms: NOW_MS,
+            },
+        ],
+        mcp_server: [
+            {
+                id: "test-mcp",
+                description: "Test MCP",
+                enabled: 1,
+                transport_type: "http",
+                url: "https://mcp.example.com/mcp",
+                auth_type: "bearer",
+                secret_ref: "mcp/test-mcp/bearer",
+                config_json: '{"timeoutMs":120000}',
+                tools_json: "{}",
+                created_at_ms: NOW_MS,
                 updated_at_ms: NOW_MS,
             },
         ],

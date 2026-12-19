@@ -103,6 +103,24 @@ export const KKV_SCHEMA_STATEMENTS: readonly string[] = [
 `,
 ] as const;
 
+/** mcp.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
+export const MCP_SCHEMA_STATEMENTS: readonly string[] = [
+    `CREATE TABLE IF NOT EXISTS mcp_server (
+    id TEXT NOT NULL PRIMARY KEY,
+    description TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    transport_type TEXT NOT NULL,
+    url TEXT NOT NULL,
+    auth_type TEXT NOT NULL,
+    secret_ref TEXT,
+    config_json TEXT NOT NULL,
+    tools_json TEXT NOT NULL DEFAULT '{}',
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+)
+`,
+] as const;
+
 /** message-checkpoint.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS message_checkpoint (

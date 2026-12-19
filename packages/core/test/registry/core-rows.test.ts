@@ -166,6 +166,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             manualCompactionRunService: true,
             mcpConfigService: true,
             mcpRuntime: true,
+            mcpServerRepository: true,
             messageCheckpointManager: true,
             messageCheckpointRepository: true,
             messageDeletionChain: true,

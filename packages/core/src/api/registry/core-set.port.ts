@@ -23,6 +23,7 @@ import type { SecretRepository } from "@/internal/domain/repository/secret/impl/
 import type { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
 import type { SecretCipher } from "@/api/driver/secret-cipher.js";
 import type { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
+import type { McpServerRepository } from "@/internal/domain/repository/mcp/impl/mcp-server.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -267,6 +268,7 @@ export interface CoreContainerRows {
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly providerRepository: SqliteProviderRepository;
     readonly modelRepository: SqliteModelRepository;
+    readonly mcpServerRepository: McpServerRepository;
     readonly secretRepository: SecretRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
