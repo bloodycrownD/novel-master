@@ -494,3 +494,13 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 我自己重写了 `McpClient`：`listTools` / `callTool` 公开，`openSession` / `request` / `post` / `rawError` / `failure` 为类内私有方法；响应解析与续用会话（各一个调用点）内联；参数对象（`McpHandshakeParams` / `McpPostParams` / `McpRpcParams`）改成直接传参。344 行 -> 251 行，顶层函数 0 个。
 - 冒烟我自己重跑通过，全量验证通过并已提交。
 - 以后派单措辞：「只有一个调用点的方法先内联」，不要写成「类里不写 private 方法」。
+
+## user
+
+「`sessionId: string | null` 不在 McpServer 里吗？我记得不是放 json 字段中了吗？」；「既然是 http 请求，我觉得返回就应该是 InFlightRequest，http client 不就是吗？」
+
+## assistant
+
+- 核对：会话编号在 `McpServerDto` 上（与 `authToken` 并排）；存储在密钥表（`mcp/{id}/session`），不是服务器行的 JSON 字段。`LlmHttpClient` 的 `getJson` / `postJson` / `postSse` 本来就返回 `InFlightRequest`，只有上一轮为 MCP 新加的 `fetchRaw` 收信号、返回 Promise——不统一的是我加的那个。我之前用「内部一步不需要第二个终止把手」来解释，站不住。
+- 已改：`McpClient.listTools(server)` / `callTool(server, toolName, args)` 返回 `InFlightRequest<Sessioned<T>>`（`InFlightRequest` 的结果本身就是三态，不要再包一层 `Outcome`）；`fetchRaw` 改回与兄弟方法同形；协议端口与客户端端口只收 `McpServerDto`，不再传 `authToken` / `sessionId`；两个调用点（`mcp-fetch.manager`、`register-builtin-tools.manager`）同步，会话失效重试时用 `{ ...server, sessionId: null }`。仓储的 `listTools` / `callTool` 只剩转手加归类（`forward`）。
+- 冒烟脚本按新调用形态改过，我自己重跑通过；全量验证通过并已提交。`check:iife` 新增 7 处（`fetchRaw` 与兄弟方法同写法）。
