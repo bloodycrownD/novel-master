@@ -25,8 +25,8 @@ export interface LlmHttpClient {
     getJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>>;
     postJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>>;
     postSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>>;
-    /** 发 POST 并返回原始响应（状态码、响应头、响应体原文，不判 2xx）。可选超时；可选上层信号，触发时终止这条请求。 */
-    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number; signal?: AbortSignal }): InFlightRequest<Result<HttpRawResponse, AppError>>;
+    /** 发 POST 并返回原始响应（状态码、响应头、响应体原文，不判 2xx）。可选超时；可选超时。 */
+    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>>;
 }
 
 function toClientError(error: unknown): AppError {
@@ -107,7 +107,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number; signal?: AbortSignal }): InFlightRequest<Result<HttpRawResponse, AppError>> {
+    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>> {
         const scope = AbortScopeFactory.create();
         let timedOut = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -116,14 +116,6 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                 timedOut = true;
                 scope.abort();
             }, p.timeoutMs);
-        }
-        const onAbort = (): void => {
-            scope.abort();
-        };
-        if (p.signal?.aborted) {
-            scope.abort();
-        } else {
-            p.signal?.addEventListener("abort", onAbort, { once: true });
         }
         const result = (async (): Promise<Outcome<Result<HttpRawResponse, AppError>>> => {
             try {
@@ -135,7 +127,6 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                 return reason != null ? new Cancelled(reason) : new Completed(Result.err(toClientError(cause)));
             } finally {
                 clearTimeout(timer);
-                p.signal?.removeEventListener("abort", onAbort);
                 scope.dispose();
             }
         })();
