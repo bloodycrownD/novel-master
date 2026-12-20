@@ -119,8 +119,7 @@ export const DesktopRuntimeFactory = {
             cloudSyncSeams,
             compactionRun: CoreServices.get("manualCompactionRunService"),
             maintenance: CoreServices.get("maintenanceService"),
-            searchConfig: CoreServices.get("searchConfigService"),
-            searchParts: CoreServices.get("searchPartsService"),
+            websiteService: CoreServices.get("websiteService"),
             mcpService,
         });
     },

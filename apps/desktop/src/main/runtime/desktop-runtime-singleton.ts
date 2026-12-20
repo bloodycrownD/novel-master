@@ -36,12 +36,12 @@ import type { PersistentPreferences } from "@novel-master/core/service/persisten
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
 import type { ModelRequestService, ModelService } from "@novel-master/core/service/model";
 import type { ProviderService } from "@novel-master/core/service/provider";
-import type { SearchConfigService } from "@novel-master/core/service/search";
 import type { SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SkillService } from "@novel-master/core/service/skills";
 import type { SmartSortRuleService } from "@novel-master/core/service/smart-sort-rule";
 import type { PromptUsageService } from "@novel-master/core/service/tokenizer";
 import type { VfsFileHistoryService, VfsIoService, VfsService } from "@novel-master/core/service/vfs";
+import type { WebsiteService } from "@novel-master/core/service/website";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
@@ -106,10 +106,8 @@ export interface DesktopNovelMasterRuntime {
     readonly compactionRun: CompactionRunService;
     /** 维护服务（备份导出 / 维护任务运行 / 取消）。 */
     readonly maintenance: CoreRows["maintenanceService"];
-    /** 搜索引擎配置（search 工具用）：核心服务行 searchConfigService。 */
-    readonly searchConfig: SearchConfigService;
-    /** 搜索零件（curl 导入解析等纯零件）。 */
-    readonly searchParts: CoreRows["searchPartsService"];
+    /** 网站站点服务（站点 CRUD / 密钥 / OAuth / curl 解析）：核心服务行 websiteService。 */
+    readonly websiteService: WebsiteService;
     /** MCP 服务（行 CRUD / 工具状态 / 换编号 / 密钥与 OAuth / 连接面）：desktop 的唯一接缝。 */
     readonly mcpService: McpService;
 }

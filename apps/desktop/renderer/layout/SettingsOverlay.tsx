@@ -28,11 +28,10 @@ import { TokenUsageStatsView } from "../features/settings/TokenUsageStatsView";
 import { WorkspaceSettingsView } from "../features/settings/WorkspaceSettingsView";
 import { SkillsManageView } from "../features/settings/SkillsManageView";
 import { SkillDetailView } from "../features/settings/SkillDetailView";
-import { SearchEnginesView } from "../features/settings/SearchEnginesView";
-import { SearchEngineDetailView } from "../features/settings/SearchEngineDetailView";
+import { WebsiteSitesView } from "../features/settings/WebsiteSitesView";
+import { WebsiteSiteDetailView } from "../features/settings/WebsiteSiteDetailView";
 import { McpServersView } from "../features/settings/McpServersView";
 import { McpServerDetailView } from "../features/settings/McpServerDetailView";
-import { engineLabel, NEW_ENGINE_SENTINEL } from "../features/settings/search-engine-meta";
 import { OPEN_SETTINGS_VIEW_EVENT, type OpenSettingsViewDetail } from "../features/skills/skill-ui";
 
 interface SettingsOverlayProps {
@@ -190,16 +189,8 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     else if (viewId === "providerCreate") mainTitle = coreT({key: "ui.provider.new_title"});
     else if (viewId === "modelSampling") mainTitle = coreT({key: "ui.nav.sampling"});
     else if (viewId === "smartSortRuleEditor") mainTitle = navState.editingSmartSortRuleId != null ? coreT({key: "ui.nav.rule_editor"}) : coreT({key: "ui.smart_sort.new_rule_title"});
-    else if (viewId === "searchEngineDetail") {
-        // 详情页复用同一 viewId：哨兵值 = 新建自定义引擎（create 模式）
-        const label = engineLabel(navState.editingEngineId);
-        if (navState.editingEngineId === NEW_ENGINE_SENTINEL) {
-            mainTitle = coreT({key: "ui.provider.custom_engine_create_title"});
-        } else if (label) {
-            mainTitle = `${coreT({key: "ui.nav.search_engines"})} · ${label}`;
-        } else {
-            mainTitle = coreT({key: "ui.nav.search_engines"});
-        }
+    else if (viewId === "websiteSiteDetail") {
+        mainTitle = coreT({key: "ui.nav.website_sites"});
     } else if (viewId === "mcpServerDetail") {
         mainTitle = coreT({key: "ui.nav.mcp_servers"});
     } else if (viewId === "skillDetail") {
@@ -226,11 +217,11 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
         case "agentEditor":
             content = <AgentEditorView nav={nav} />;
             break;
-        case "searchEngines":
-            content = <SearchEnginesView nav={nav} />;
+        case "websiteSites":
+            content = <WebsiteSitesView nav={nav} />;
             break;
-        case "searchEngineDetail":
-            content = <SearchEngineDetailView nav={nav} />;
+        case "websiteSiteDetail":
+            content = <WebsiteSiteDetailView nav={nav} />;
             break;
         case "mcpServers":
             content = <McpServersView nav={nav} />;

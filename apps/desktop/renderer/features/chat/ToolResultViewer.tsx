@@ -1,7 +1,7 @@
 /**
  * 工具结果阅读 Modal（chat 工具卡片 → 全屏结果阅读，通用兜底）。
  *
- * 所有无专属跳转目标的工具卡（fs / agent / search / curl / grep / glob …
+ * 所有无专属跳转目标的工具卡（fs / agent / website / curl / grep / glob …
  * 以及 read/write/edit 等在未挂文件回调时的回落），点击后在此展示
  * tool_result 全文——不落临时文件、不依赖 savedPath（正文就在消息里）。
  * 专属跳转（文件/子会话/技能详情）由 ToolCallCard 的优先级链前置，
@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/Button";
 export const OPEN_TOOL_RESULT_EVENT = "open-tool-result-view";
 
 type ToolResultViewDetail = {
-    /** Modal 标题（工具名，如 `search`）。 */
+    /** Modal 标题（工具名，如 `website`）。 */
     readonly title: string;
     /** tool_result 正文全文。 */
     readonly content: string;

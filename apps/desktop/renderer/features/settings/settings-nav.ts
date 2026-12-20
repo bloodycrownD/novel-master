@@ -8,8 +8,8 @@ export type SettingsViewId =
     | "dataManagement"
     | "tokenUsageStats"
     | "agentsSettings"
-    | "searchEngines"
-    | "searchEngineDetail"
+    | "websiteSites"
+    | "websiteSiteDetail"
     | "mcpServers"
     | "mcpServerDetail"
     | "agentEditor"
@@ -31,7 +31,8 @@ export const SETTINGS_NAV = [
         label: "AI",
         items: [
             { id: "agentsSettings" as const, label: coreT({key: "ui.nav.agent_settings"}), icon: "🧠" },
-            { id: "searchEngines" as const, label: coreT({key: "ui.nav.search_engines"}), icon: "🔍" },
+            // 网站站点导航项文案走 core ui 码表的 ui.nav.website_sites（与移动端页头同源）
+            { id: "websiteSites" as const, label: coreT({key: "ui.nav.website_sites"}), icon: "🌐" },
             // MCP 导航项文案走 core ui 码表的 ui.nav.mcp_servers（与移动端页头同源）
             { id: "mcpServers" as const, label: coreT({key: "ui.nav.mcp_servers"}), icon: "🧩" },
             { id: "providers" as const, label: coreT({key: "ui.nav.providers"}), icon: "🔌" },
@@ -63,7 +64,7 @@ export const SETTINGS_TOP_LEVEL: Partial<Record<SettingsViewId, string>> = {
     dataManagement: coreT({key: "ui.nav.settings_backup"}),
     tokenUsageStats: coreT({key: "ui.nav.token_stats"}),
     agentsSettings: coreT({key: "ui.nav.agent_settings"}),
-    searchEngines: coreT({key: "ui.nav.search_engines"}),
+    websiteSites: coreT({key: "ui.nav.website_sites"}),
     mcpServers: coreT({key: "ui.nav.mcp_servers"}),
     providers: coreT({key: "ui.nav.providers"}),
     smartSortRules: coreT({key: "ui.nav.settings_smart_sort"}),
@@ -72,7 +73,7 @@ export const SETTINGS_TOP_LEVEL: Partial<Record<SettingsViewId, string>> = {
 
 export function getSettingsNavHighlightId(viewId: SettingsViewId): SettingsViewId {
     if (viewId === "agentEditor") return "agentsSettings";
-    if (viewId === "searchEngineDetail") return "searchEngines";
+    if (viewId === "websiteSiteDetail") return "websiteSites";
     if (viewId === "mcpServerDetail") return "mcpServers";
     if (
         viewId === "providerDetail" ||
@@ -116,9 +117,9 @@ export interface SettingsNavState {
     editingAgentDisplayName?: string;
     /** 服务商详情/表单页定位的 provider；表单页创建成功后回写，与 editingMcpServerId 同款非 readonly。 */
     editingProviderId?: string;
-    /** 搜索引擎详情页定位的引擎（EngineId 字符串）。 */
-    editingEngineId?: string;
-    /** MCP 服务器详情页定位的 server（哨兵 = 新建）；列表页写入定位，与 editingEngineId 同款非 readonly。 */
+    /** 网站站点详情页定位的站点（哨兵 = 新建）；列表页写入定位，与 editingMcpServerId 同款非 readonly。 */
+    editingWebsiteSiteId?: string;
+    /** MCP 服务器详情页定位的 server（哨兵 = 新建）；列表页写入定位，同款非 readonly。 */
     editingMcpServerId?: string;
     /** 模型采样页定位的已存模型；详情页写入定位，同款非 readonly。 */
     editingModelId?: string;

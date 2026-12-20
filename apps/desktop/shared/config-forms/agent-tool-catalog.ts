@@ -46,9 +46,9 @@ export const BUILTIN_TOOL_CATALOG: ReadonlyArray<AgentToolCatalogEntry> = [
         description: coreT({key: "ui.agent.tool_desc_curl"}),
     },
     {
-        name: "search",
-        label: "search",
-        description: coreT({key: "ui.agent.tool_desc_search"}),
+        name: "website",
+        label: "website",
+        description: coreT({key: "ui.agent.tool_desc_website"}),
     },
     {
         name: "mcp",

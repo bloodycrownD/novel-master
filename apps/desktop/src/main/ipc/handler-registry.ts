@@ -14,7 +14,7 @@ import { AgentRegistry } from "./handlers/agent-registry.js";
 import { Backup } from "./handlers/backup.js";
 import { DbMaintenance } from "./handlers/db-maintenance.js";
 import { CloudSync } from "./handlers/cloud-sync.js";
-import { Search } from "./handlers/search.js";
+import { Website } from "./handlers/website.js";
 import { Mcp } from "./handlers/mcp.js";
 import { AppInfo } from "./handlers/app-info.js";
 import { Shell } from "./handlers/shell.js";
@@ -282,18 +282,14 @@ export const HandlerRegistry = {
         HandlerRegistry.bindNoArg(IPC_CHANNELS.CLOUD_SYNC_PULL, CloudSync.pull);
         HandlerRegistry.bindReq(IPC_CHANNELS.CLOUD_SYNC_PUSH, CloudSync.push);
 
-        HandlerRegistry.bindNoArg(IPC_CHANNELS.SEARCH_GET_CONFIG, Search.getConfig);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_SAVE_ENGINE_KEY, Search.saveEngineKey);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_CLEAR_ENGINE_KEY, Search.clearEngineKey);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_SET_ENGINE_ORDER, Search.setEngineOrder);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_SET_ENABLED, Search.setEnabled);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_SET_ENGINE_BASE_URL, Search.setEngineBaseUrl);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_CREATE_CUSTOM_ENGINE, Search.createCustomEngine);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_UPDATE_CUSTOM_ENGINE, Search.updateCustomEngine);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_DELETE_CUSTOM_ENGINE, Search.deleteCustomEngine);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_UPDATE_PRESET_OVERRIDE, Search.updatePresetOverride);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_RESET_PRESET_OVERRIDE, Search.resetPresetOverride);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_PARSE_CURL_IMPORT, Search.parseCurlImport);
+        HandlerRegistry.bindNoArg(IPC_CHANNELS.WEBSITE_LIST_SITES, Website.listSites);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WEBSITE_SAVE_SITE, Website.saveSite);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WEBSITE_DELETE_SITE, Website.deleteSite);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WEBSITE_SET_API_KEY, Website.setApiKey);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WEBSITE_CLEAR_API_KEY, Website.clearApiKey);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WEBSITE_RESTORE_PRESET, Website.restorePreset);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WEBSITE_PARSE_CURL_IMPORT, Website.parseCurlImport);
+        HandlerRegistry.bindReq(IPC_CHANNELS.WEBSITE_OAUTH_START, Website.oauthStart);
 
         // MCP 配置：CRUD / 手动刷新工具 / OAuth 发起与回调 / 授权状态读取
         HandlerRegistry.bindNoArg(IPC_CHANNELS.MCP_LIST_SERVERS, Mcp.listServers);

@@ -2,13 +2,15 @@
  * IPC channel names and serializable DTOs shared by main, preload, and renderer.
  * Single source of truth — handlers must not invent ad-hoc channel strings.
  *
- * 搜索配置的模板族（`SearchEngineTemplate` / `CustomEngineDef`）
+ * 网站站点配置的请求模板族（`WebsiteRequest` / `CurlCommandDraft`）
  * 是 core 的同一份定义——DTO 只做类型引用（type-only，运行期纯 JSON 形状），
  * 不另抄一份以免与 core 校验口径漂移。
  */
-import type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core/model/search";
+import type { WebsiteAuthType, WebsiteRequest } from "@novel-master/core/model/website";
+// 网站站点 DTO 直接引用 core 请求模板形状；re-export 供 renderer 侧 import（不直连 core）。
+export type { CurlCommandDraft, WebsiteAuthType, WebsiteRequest } from "@novel-master/core/model/website";
 import type { McpAuthType, McpToolStatus, McpTransportType } from "@novel-master/core/model/mcp";
-// MCP 响应 DTO 直接引用 core 形状（照 SearchConfigDto 引用 core 模板族的口径）；re-export 供 renderer 侧 import（不直连 core）。
+// MCP 响应 DTO 直接引用 core 形状；re-export 供 renderer 侧 import（不直连 core）。
 export type { McpAuthType, McpServer, McpToolStatus, McpTransportType } from "@novel-master/core/model/mcp";
 import type { ErrorKey, MessageLike } from "@novel-master/core/common";
 import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
@@ -241,18 +243,14 @@ export const IPC_CHANNELS = {
     CLOUD_SYNC_PULL: "nm:cloud-sync/pull",
     CLOUD_SYNC_PUSH: "nm:cloud-sync/push",
 
-    SEARCH_GET_CONFIG: "nm:search/getConfig",
-    SEARCH_SAVE_ENGINE_KEY: "nm:search/saveEngineKey",
-    SEARCH_CLEAR_ENGINE_KEY: "nm:search/clearEngineKey",
-    SEARCH_SET_ENGINE_ORDER: "nm:search/setEngineOrder",
-    SEARCH_SET_ENABLED: "nm:search/setEnabled",
-    SEARCH_SET_ENGINE_BASE_URL: "nm:search/setEngineBaseUrl",
-    SEARCH_CREATE_CUSTOM_ENGINE: "nm:search/createCustomEngine",
-    SEARCH_UPDATE_CUSTOM_ENGINE: "nm:search/updateCustomEngine",
-    SEARCH_DELETE_CUSTOM_ENGINE: "nm:search/deleteCustomEngine",
-    SEARCH_UPDATE_PRESET_OVERRIDE: "nm:search/updatePresetOverride",
-    SEARCH_RESET_PRESET_OVERRIDE: "nm:search/resetPresetOverride",
-    SEARCH_PARSE_CURL_IMPORT: "nm:search/parseCurlImport",
+    WEBSITE_LIST_SITES: "nm:website/listSites",
+    WEBSITE_SAVE_SITE: "nm:website/saveSite",
+    WEBSITE_DELETE_SITE: "nm:website/deleteSite",
+    WEBSITE_SET_API_KEY: "nm:website/setApiKey",
+    WEBSITE_CLEAR_API_KEY: "nm:website/clearApiKey",
+    WEBSITE_RESTORE_PRESET: "nm:website/restorePreset",
+    WEBSITE_PARSE_CURL_IMPORT: "nm:website/parseCurlImport",
+    WEBSITE_OAUTH_START: "nm:website/oauthStart",
 
     MCP_LIST_SERVERS: "nm:mcp/listServers",
     MCP_SAVE_SERVER: "nm:mcp/saveServer",
@@ -2155,112 +2153,70 @@ export type CloudSyncPushResult = {
     readonly rev: number;
 };
 
-/** 单引擎配置状态（形状同 core `SearchConfigPublic.engines` 项；不含 key 明文）。 */
-export type SearchEngineStatusDto = {
+// —— 网站站点配置（website；core 类型只做 type 引用，运行期纯 JSON 形状）——
+
+/**
+ * 桌面 IPC 发给渲染进程的网站站点 DTO：站点行字段 + 鉴权状态 + 可运行派生值，
+ * 不含 `config`（密钥引用与 OAuth 令牌不出主进程）。
+ */
+export type WebsiteSiteDto = {
     readonly id: string;
-    readonly name: string;
+    readonly displayName: string;
+    readonly description: string;
     readonly enabled: boolean;
-    readonly needsKey: boolean;
-    readonly hasKey: boolean;
-    readonly needsBaseUrl: boolean;
-    readonly baseUrl?: string;
-    readonly isCustom: boolean;
-    /** 参数说明（合并覆盖后的生效模板；与描述快照同源）。 */
-    readonly paramHint: string;
+    readonly authType: WebsiteAuthType;
+    readonly request: WebsiteRequest;
+    /** API Key 放在哪个请求头；缺省即 Authorization: Bearer。 */
+    readonly apiKeyHeader?: string;
+    readonly hasApiKey: boolean;
+    readonly authorized: boolean;
+    readonly runnable: boolean;
+    readonly createdAtMs: number;
+    readonly updatedAtMs: number;
 };
 
-/** 搜索引擎配置读模型（形状同 core `SearchConfigPublic`；engines 按 engineOrderV2 序、含 DDG）。 */
-export type SearchConfigDto = {
-    readonly engines: readonly SearchEngineStatusDto[];
-    readonly customEngines: readonly CustomEngineDef[];
-    /** 预置模板覆盖状态回显（键=预置 id；true = 存在覆盖副本）。 */
-    readonly presetOverrides: Readonly<Record<string, boolean>>;
-    /** enabled ∩ 配置完整（= 串行链成员），按 engineOrderV2 序。 */
-    readonly canRun: readonly string[];
+/**
+ * 新建 / 保存站点请求：`create` 为 true 走新建；否则 `previousId` 与 `id` 不同走换编号、
+ * 相同走更新。`apiKey` 非空时行写成功后写入该站点的密钥（缺省 = 保留已存密钥）。
+ */
+export type WebsiteSaveSiteRequest = {
+    readonly id: string;
+    readonly create?: boolean;
+    readonly previousId?: string;
+    readonly displayName: string;
+    readonly description: string;
+    readonly enabled: boolean;
+    readonly authType: WebsiteAuthType;
+    readonly request: WebsiteRequest;
+    /** API Key 请求头名；缺省即 Authorization: Bearer。 */
+    readonly apiKeyHeader?: string;
+    readonly apiKey?: string;
 };
 
-export type SearchSaveEngineKeyRequest = {
-    readonly engineId: string;
+export type WebsiteDeleteSiteRequest = {
+    readonly siteId: string;
+};
+
+export type WebsiteSetApiKeyRequest = {
+    readonly siteId: string;
     readonly apiKey: string;
 };
 
-export type SearchClearEngineKeyRequest = {
-    readonly engineId: string;
+export type WebsiteClearApiKeyRequest = {
+    readonly siteId: string;
 };
 
-/** 开关引擎（只动 enabledEngines，与密钥解耦；未知 id 由 core 拒绝）。 */
-export type SearchSetEnabledRequest = {
-    readonly engineId: string;
-    readonly enabled: boolean;
+export type WebsiteRestorePresetRequest = {
+    readonly siteId: string;
 };
 
-/** 引擎优先级顺序（动态已知 id 的不重复序列；core 内校验非法抛错）。 */
-export type SearchSetEngineOrderRequest = {
-    readonly engineOrder: readonly string[];
-};
-
-/** 实例地址保存（空串 = 清除；服务模板里引用 `{{baseUrl}}` 的引擎）。 */
-export type SearchSetEngineBaseUrlRequest = {
-    readonly engineId: string;
-    readonly baseUrl: string;
-};
-
-/** 新建自定义引擎（id 由 renderer 生成 `custom:{8 位}`；key/baseUrl 拆分落库）。 */
-export type SearchCreateCustomEngineRequest = {
-    readonly def: CustomEngineDef;
-    readonly apiKey?: string;
-    readonly baseUrl?: string;
-};
-
-/** 更新自定义引擎（apiKey/baseUrl 缺省保留、空串清除、非空覆盖）。 */
-export type SearchUpdateCustomEngineRequest = {
-    readonly engineId: string;
-    readonly name?: string;
-    readonly template?: SearchEngineTemplate;
-    readonly apiKey?: string;
-    readonly baseUrl?: string;
-};
-
-export type SearchDeleteCustomEngineRequest = {
-    readonly engineId: string;
-};
-
-/** 预置模板覆盖（浅合并且嵌套对象整体替换；core 内校验 + 明文检测）。 */
-export type SearchUpdatePresetOverrideRequest = {
-    readonly engineId: string;
-    readonly patch: Partial<SearchEngineTemplate>;
-};
-
-export type SearchResetPresetOverrideRequest = {
-    readonly engineId: string;
-};
-
-/** curl 导入解析请求（service-rules §一表 19：解析收 core 服务成员，纯函数无 runtime）。 */
-export type SearchParseCurlImportRequest = {
+export type WebsiteParseCurlImportRequest = {
     readonly text: string;
 };
 
-/** curl 解析草稿 DTO（与 core CurlCommandDraft 同构；renderer 不直接依赖 core）。 */
-export type SearchCurlCommandDraftDto = {
-    readonly method: "GET" | "POST";
-    readonly url: string;
-    /** 请求头；疑似密钥值已替换为 `{{apiKey}}`。 */
-    readonly headers: Readonly<Record<string, string>>;
-    /** 请求体原文（`-d` / `--data-raw`；疑似密钥值已替换为 `{{apiKey}}`）。 */
-    readonly defaultBody?: string;
-    /** 识别出的明文密钥值（保存时写入密钥管理器）。 */
-    readonly apiKey?: string;
+export type WebsiteOAuthStartRequest = {
+    readonly siteId: string;
 };
-
-/** curl 解析失败载荷（key `error.tool.search_curl_parse_failed`，params 带英文 reason；与 core CurlParseError 同构）。 */
-export type SearchCurlParseErrorDto = {
-    readonly message: MessageLike;
-};
-
-/** 解析失败是合法测试结局（失败内联 data，同 SmartSortRuleMatchResultDto 先例，不升格 IPC 错误）。 */
-export type SearchCurlImportResultDto =
-    | { readonly ok: true; readonly draft: SearchCurlCommandDraftDto }
-    | { readonly ok: false; readonly error: SearchCurlParseErrorDto };
 
 // —— MCP 服务器配置（mcp-support Step 13/14；core 类型只做 type 引用，运行期纯 JSON 形状）——
 
@@ -2285,7 +2241,7 @@ export type McpServerDto = {
 /**
  * MCP 配置保存（表单 DTO，main 处理器转成 `McpServer` 行字段）。create=true 走新建（id 撞名拒绝）；
  * 编辑带 previousId，previousId 与 id 不同即换 ID（core 管理器 rename 并迁密钥到新 ref）。
- * bearerToken undefined=保留、空串=清除、非空=覆盖，与 search 密钥语义同口径（只在 bearer 鉴权下动作）。
+ * bearerToken undefined=保留、空串=清除、非空=覆盖，与网站站点 API Key 语义同口径（只在 bearer 鉴权下动作）。
  */
 export type McpSaveServerRequest = {
     readonly id: string;
