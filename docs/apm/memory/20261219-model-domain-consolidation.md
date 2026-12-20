@@ -463,3 +463,23 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 我改了一处：两个调用点的一行函数 `absorbSessionHeaders` 内联。
 - 与旧行为的差异：`clientInfo` 由 `{name:"nm",version:"1"}` 改为 `{name:"novel-master",version:"0.0.0"}`（没有现成版本常量）；续用会话不握手时协议版本头用 `LATEST_PROTOCOL_VERSION`（"2025-11-25"），协商版本没有持久化；SDK 自己抛的错误类型不再出现，本地超时归到连接失败。
 - 全量验证通过并已提交。测试欠着。
+
+## user
+
+（指 `mcp-protocol.repository.ts`）「不要这样裸露 func 啊，你用个 class 的 client 包一下啊，是让你自己实现，没让你直接内联到一个文件啊」。
+
+## assistant
+
+- 我理解窄了：「不用 SDK」是指自己写一个客户端类替代它，仓储只做编排。
+- 派了后台子代理：新增 `McpClient`（`internal/infra/mcp/impl/mcp-client.ts`，端口在 `infra/mcp/ports/`，构造只收 `LlmHttpClient`），三个方法 `openSession` / `listTools` / `callTool`，收 `AbortSignal`、返回 `Outcome`；协议细节（请求头、JSON-RPC、两种响应格式按编号匹配、分页、握手预算、单请求超时、取消转发、断线重试一次）全部搬进客户端；客户端不归类失败，`Failed` 的 `cause` 是 `McpTransportError`。`McpProtocolRepository` 构造改回收 `McpClientPort`，`listTools` / `callTool` 只剩建取消信号 → 调客户端 → 归类 → 交还会话编号；五个 OAuth 纯请求留在仓储。顺手补上一轮欠的：协议版本跟会话走，续用时请求头带回协商版本。冒烟新增这条断言。
+
+## user
+
+（后台子代理「MCP 协议函数收进客户端类」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：新增 `McpClient`（`internal/infra/mcp/impl/mcp-client.ts`，344 行；端口 `infra/mcp/ports/mcp-client.port.ts`；`McpTransportError` 回到 `infra/mcp/ports/`，守卫允许的方向），仓储瘦到 180 行。
+- 我改了一处：子代理在仓储里放了一张内存表（`Map<sessionId, 协议版本>`），用来续用会话时带回协商版本——这正是本轮要删的内存镜像（会话编号存在库里，这张表重启就丢）。拿掉了：端口改成客户端直接收会话编号、交还「值 + 新会话编号」（与仓储对外形态一致），仓储不再需要会话对象。同一次调用里协议版本随会话带回；跨调用续用会话时协议版本按最新版本发，因为库里只存了会话编号、没存协商版本。要精确回带得把协商版本和会话编号一起存，未做。
+- 冒烟脚本改了两条断言（续用会话时的协议版本头改为最新版本），我自己重跑通过。
+- 全量验证通过并已提交。仓储最终 152 行（其中五个 OAuth 纯请求约占一半）。测试欠着。
