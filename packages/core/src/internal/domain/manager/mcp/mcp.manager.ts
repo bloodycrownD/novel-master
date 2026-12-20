@@ -14,7 +14,7 @@ import { Result } from "@/api/common/errors/result.js";
 import type { McpOAuthState } from "@/api/model/mcp/mcp-config.js";
 import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
 import { McpServer, type McpChanges, type McpDeleteParams, type McpServerOAuthState, type McpQueryParams, type McpRenameOutcome, type McpStoredTool, type McpToolStatus } from "@/api/model/mcp/mcp-server.js";
-import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
+import { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool-definition.js";
 import { McpConfigValidator } from "@/internal/domain/component/mcp/mcp-config.validator.js";
 import { McpToolSlug } from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
@@ -46,21 +46,7 @@ export class McpManager extends BaseManager {
                 // 密钥读取异常按没有令牌 / 没有会话处理。
             }
         }
-        return rows.map((row) => ({
-            id: row.id,
-            description: row.description,
-            enabled: row.enabled,
-            transportType: row.transportType,
-            url: row.url,
-            authType: row.authType,
-            secretRef: row.secretRef,
-            settings: row.settings,
-            tools: row.tools,
-            createdAtMs: row.createdAtMs,
-            updatedAtMs: row.updatedAtMs,
-            authToken: row.authType === "bearer" && row.secretRef != null ? secrets[row.secretRef] ?? null : null,
-            sessionId: secrets[McpSecretRefs.session(row.id)] ?? null,
-        }));
+        return rows.map((row) => new McpServerDto(row, row.authType === "bearer" && row.secretRef != null ? secrets[row.secretRef] ?? null : null, secrets[McpSecretRefs.session(row.id)] ?? null));
     }
 
     /** 按条件读服务器行并组装成 DTO（带已解析的 bearer 令牌与会话编号）；密钥读取失败按没有令牌 / 没有会话处理，不中断读行。 */

@@ -7,7 +7,7 @@
  */
 
 export { McpServer } from "./mcp-server.js";
-export type { McpServerDto } from "./mcp-server.dto.js";
+export { McpServerDto } from "./mcp-server.dto.js";
 export type { McpToolStatus, McpStoredTool, McpServerSettings, McpQueryParams, McpChanges, McpDeleteParams, McpRenameOutcome } from "./mcp-server.js";
 export type { McpToolDefinition, McpEnabledTool, Sessioned } from "./mcp-tool-definition.js";
 export { MCP_DEFAULT_TIMEOUT_MS, MCP_ID_PATTERN, MCP_MIN_TIMEOUT_MS } from "./mcp-server-constants.js";
