@@ -8,8 +8,9 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { CreateSmartSortRuleInput, SmartSortRule, SmartSortRuleDeleteParams, SmartSortRuleQueryParams, SmartSortRuleUpdateParams } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.js";
 import { SmartSortPatternScanner, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.js";
-import type { SmartSortRuleService } from "../port/smart-sort-rule.port.js";
+import type { SmartSortDraftFields, SmartSortRuleService } from "../port/smart-sort-rule.port.js";
 
 export class DefaultSmartSortRuleService implements SmartSortRuleService {
     private get smartSortRuleManager() { return CoreContainer.get("smartSortRuleManager"); }
@@ -40,6 +41,10 @@ export class DefaultSmartSortRuleService implements SmartSortRuleService {
 
     resetDefaults(): Promise<Result<void, AppError>> {
         return this.smartSortRuleManager.resetDefaults();
+    }
+
+    validateDraft(fields: SmartSortDraftFields, options?: { id?: number }): Result<void, AppError> {
+        return SmartSortRuleCompiler.validateDraft(fields, options);
     }
 
     matchPattern(params: SmartSortPatternMatchParams): MatchSmartSortPatternResult {

@@ -135,7 +135,6 @@ import { AgentTurnServiceImpl } from "@/api/service/agent/impl/run-agent-turn.se
 import { DefaultAgentRulesService } from "@/api/service/agent/impl/agent-parts.service.js";
 import { AgentActivityService } from "@/api/service/agent/impl/agent-activity.service.js";
 import { DefaultSearchPartsService } from "@/api/service/search/impl/search-parts.service.js";
-import { DefaultSmartSortPartsService } from "@/api/service/smart-sort-rule/impl/smart-sort-parts.service.js";
 import { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
 import { DefaultProjectService } from "@/api/service/project/impl/project.service.js";
@@ -179,7 +178,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "sessionFsOptions", "agentTurnExtr
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "smartSortPartsService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -509,7 +508,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // nm-style: keep-public — 两端经 CoreServices.get(行名) 取值（desktop handlers / mobile service 层）；按字符串键计数不可见。
     promptService: () => new DefaultPromptService(),
     searchPartsService: () => new DefaultSearchPartsService(),
-    smartSortPartsService: () => new DefaultSmartSortPartsService(),
     agentRulesService: () => new DefaultAgentRulesService(),
     agentActivityService: () => new AgentActivityService(),
 

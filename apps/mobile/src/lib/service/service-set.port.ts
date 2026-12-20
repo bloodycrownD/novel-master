@@ -55,7 +55,7 @@ import type {ModelService} from '@/api/provider/model.service';
 import type {ScopeService} from './scope/port/scope.port';
 import type {SearchService} from './search/port/search.port';
 import type {SkillsService} from './skills/port/skills.port';
-import type {SmartSortRuleDomainService} from './smart-sort-rule/port/smart-sort-rule.port';
+import type {SmartSortRuleService} from '@/api/smart-sort-rule/smart-sort-rule.service';
 import type {DbBackupService} from './storage/port/db-backup.port';
 import type {StorageService, LogExport} from './storage/port/storage.port';
 import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from './updates/port/updates.port';
@@ -138,7 +138,7 @@ export interface ServiceRows {
     /** 云同步流程壳（类 CloudSyncFlowManager 的实例；平台 IO 端口组装 + 一行转调核心 syncNow，无内存状态；cloudSync 行经本行现取——登记表唯一出口，原服务字段自造整改）。 */
     readonly cloudSyncFlowManager: CloudSyncFlowManager;
     readonly usageStats: UsageStatsDomainService;
-    readonly smartSortRule: SmartSortRuleDomainService;
+    readonly smartSortRule: SmartSortRuleService;
     /** 搜索配置域：core store 的手机端窄口（search.service 同名薄委托）。 */
     readonly search: SearchService;
     /** MCP 服务：核心包 MCP 端口的手机端实现（api/mcp），薄转发 + OAuth 浏览器跳转与 deep link 监听。 */

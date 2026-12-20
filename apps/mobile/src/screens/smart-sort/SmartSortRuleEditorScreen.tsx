@@ -25,7 +25,7 @@ import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SmartSortRule, SmartSortCaptureKind} from '@novel-master/core/model/smart-sort-rule';
-import type {MatchSmartSortPatternResult} from '@/lib/service/smart-sort-rule';
+import type {MatchSmartSortPatternResult} from '@novel-master/core/service/smart-sort-rule';
 import {PatternInput} from '@/lib/logic/smart-sort/parse-pattern-input';
 import {SmartSortHighlight} from '@/lib/logic/smart-sort/split-smart-sort-highlight-segments';
 import {Result} from '@novel-master/core/common';
@@ -145,7 +145,7 @@ export function SmartSortRuleEditorScreen() {
         setLoading(true);
         try {
             // service 只提供 queryByParams；单条按 id 查找（列表量级小）。
-            const listed = await Container.get('smartSortRule').rule.queryByParams({});
+            const listed = await Container.get('smartSortRule').queryByParams({});
             if (!listed.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), listed.error), {kind: 'error'});
                 return;
@@ -214,7 +214,7 @@ export function SmartSortRuleEditorScreen() {
             return Result.err(new Error(invalid));
         }
         try {
-            await Container.get('smartSortRule').rule.updateByParams({ids: [ruleId], ...rulePayload(normalized.fields)});
+            await Container.get('smartSortRule').updateByParams({ids: [ruleId], ...rulePayload(normalized.fields)});
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
@@ -262,7 +262,7 @@ export function SmartSortRuleEditorScreen() {
         }
         setSaving(true);
         try {
-            await Container.get('smartSortRule').rule.insert(rulePayload(normalized.fields));
+            await Container.get('smartSortRule').insert(rulePayload(normalized.fields));
             showToast(coreT({key: "ui.smart_sort.saved_done"}), {kind: 'success'});
             navigation.goBack();
         } catch (error) {

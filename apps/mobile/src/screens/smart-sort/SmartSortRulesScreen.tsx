@@ -35,7 +35,7 @@ const EMPTY_RULES: SmartSortRule[] = [];
 
 /** 确认后删除智能排序规则并静默刷新列表；失败交 .catch toast。 */
 async function deleteRuleAndReload(id: number, reload: (options?: {silent?: boolean}) => Promise<unknown>): Promise<void> {
-    await Container.get('smartSortRule').rule.deleteByParams({ids: [id]});
+    await Container.get('smartSortRule').deleteByParams({ids: [id]});
     await reload({silent: true});
 }
 
@@ -51,7 +51,7 @@ export function SmartSortRulesScreen() {
 
     const {rows, loading, reload, setRows} = useFocusListReload<SmartSortRule[]>({
         fetcher: useCallback(async () => {
-            const listed = await Container.get('smartSortRule').rule.queryByParams({});
+            const listed = await Container.get('smartSortRule').queryByParams({});
             if (!listed.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), listed.error), {kind: 'error'});
                 return EMPTY_RULES;
@@ -91,7 +91,7 @@ export function SmartSortRulesScreen() {
                 ids.splice(target, 0, id);
             }
             try {
-                await Container.get('smartSortRule').rule.reorderByIds(ids);
+                await Container.get('smartSortRule').reorderByIds(ids);
                 await reload({silent: true});
             } catch (error) {
                 showToast(ToastMessage.toast(coreT({key: "ui.smart_sort.adjust_failed"}), error), {kind: 'error'});
@@ -140,7 +140,7 @@ export function SmartSortRulesScreen() {
     const toggleEnabled = useCallback(
         (rule: SmartSortRule, next: boolean) => {
             setRows(prev => prev.map(r => (r.id === rule.id ? {...r, enabled: next} : r)));
-            Container.get('smartSortRule').rule.setEnabledByParams({ids: [rule.id], enabled: next}).catch(error => {
+            Container.get('smartSortRule').setEnabledByParams({ids: [rule.id], enabled: next}).catch(error => {
                 setRows(prev => prev.map(r => (r.id === rule.id ? {...r, enabled: rule.enabled} : r)));
                 showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
             });
@@ -156,7 +156,7 @@ export function SmartSortRulesScreen() {
         deleteOne: useCallback(
             async (idKey: string) => {
                 // 内置规则由 service 整体拒绝；这里逐条走 deleteByParams 保持部分成功语义。
-                const deleted = await Container.get('smartSortRule').rule.deleteByParams({ids: [Number(idKey)]});
+                const deleted = await Container.get('smartSortRule').deleteByParams({ids: [Number(idKey)]});
                 return deleted.map(() => undefined);
             },
             [],
@@ -182,7 +182,7 @@ export function SmartSortRulesScreen() {
             if (ids.length === 0) {
                 return;
             }
-            const setEnabledPromise = Container.get('smartSortRule').rule.setEnabledByParams({ids, enabled});
+            const setEnabledPromise = Container.get('smartSortRule').setEnabledByParams({ids, enabled});
             setEnabledPromise
                 .then(async result => {
                     if (!result.ok) {
@@ -243,7 +243,7 @@ export function SmartSortRulesScreen() {
                 if (picked !== 'confirm') {
                     return;
                 }
-                Container.get('smartSortRule').rule
+                Container.get('smartSortRule')
                     .resetDefaults()
                     .then(async result => {
                         if (!result.ok) {

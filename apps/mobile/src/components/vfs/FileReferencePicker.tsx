@@ -72,7 +72,7 @@ export function FileReferencePicker(props: Props) {
                 setRows([]);
                 return;
             }
-            const rules = await Container.get('smartSortRule').rule.queryByParams({});
+            const rules = await Container.get('smartSortRule').queryByParams({});
             if (!rules.ok) {
                 setError(FormatError.format(rules.error));
                 setRows([]);

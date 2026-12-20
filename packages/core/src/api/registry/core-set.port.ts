@@ -116,7 +116,6 @@ import type { SearchConfigService } from "@/api/service/search/port/search-confi
 import type { SearchPartsService } from "@/api/service/search/port/search-parts.port.js";
 import type { SessionRunStateService } from "@/api/service/session-run-state/port/session-run-state.port.js";
 import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/smart-sort-rule.port.js";
-import type { SmartSortPartsService } from "@/api/service/smart-sort-rule/port/smart-sort-parts.port.js";
 import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port/message-checkpoint.port.js";
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
@@ -233,7 +232,6 @@ export interface CoreRows {
     /** 类型按产物写实现类：mountOrchestration 装配接缝在类上（同 fileHistoryService 行先例），消费面满足 PromptService 端口。 */
     readonly promptService: DefaultPromptService;
     readonly searchPartsService: SearchPartsService;
-    readonly smartSortPartsService: SmartSortPartsService;
     readonly agentRulesService: AgentRulesService;
     readonly agentActivityService: AgentActivityService;
     /** 行体构造即挂载（挂 prompt 行与内部行 promptTokenUsage），缓存保证一代只挂一次。 */

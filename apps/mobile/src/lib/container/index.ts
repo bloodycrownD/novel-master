@@ -64,7 +64,7 @@ import {ScopeService} from '../service/scope/impl/scope.service';
 import {SearchService} from '../service/search/impl/search.service';
 import type {ServiceRows, ServiceSet} from '../service/service-set.port';
 import {SkillsService} from '../service/skills/impl/skills.service';
-import {SmartSortRuleService} from '../service/smart-sort-rule/impl/smart-sort-rule.service';
+import {SmartSortRuleService} from '@/api/smart-sort-rule/smart-sort-rule.service';
 import {DefaultDbBackupService} from '../service/storage/impl/db-backup.service';
 import {LogExportManager} from '@/lib/manager/log-export.manager';
 import {DefaultStorageService} from '../service/storage/impl/storage.service';
@@ -128,7 +128,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     usageStats: () => new DefaultUsageStatsService(),
-    // 类内取值属性自取 coreSmartSortRule / smartSortParts 核心行（服务三片改造），行体只剩 new
     smartSortRule: () => new SmartSortRuleService(),
     // 类内取值属性自取 searchConfig / searchParts 核心行（服务三片改造），行体只剩 new
     search: () => new SearchService(),
