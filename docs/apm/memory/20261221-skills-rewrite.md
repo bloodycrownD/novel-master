@@ -31,3 +31,14 @@ tags: [skills, 注册表, front-matter, 重写]
   - 管理器：`listSkills`/`effectiveSkills` 走仓储与计算器（不再有 disabled 名单）；`setDisabled` 定位技能自身域的文件（全局技能一律 global），无效技能拒绝；delete/move/updateSkillInfo 去掉注册表同步；其余 VFS 写路径不变。
   - 服务签名不变，`setDisabled` 的 scope 语义改为技能自身所在域；两端会话面板要改为按 `skill.domain` 传 scope（Desktop `SessionSkillPanel` 固定 project、Mobile `SkillPanelScreen` 固定 `{projectId}` 都要改）。
 - 没有动代码。
+
+## user
+
+（点评上一版设计）`SkillDomain` 不就是 `"global" | "project"` 类型？`listByDomain` 改名 `queryByParam`；`LongTaskHooks` 是干嘛的？`queryByLocation` 有需求吗，不该按 skill name + domain 查吗？`writeEntrySource` 不就是 `updateByParam`？让参考项目命名习惯。取全部条目不要 repo 引 repo，建议另写 SQL 或在 manager 编排；manager 的名字风格也不对。
+
+## assistant
+
+- 答复：`SkillDomain` 是已有类型别名（`api/model/skills/skill.schema.ts`），`SkillLocation` 已有 `domain + projectId? + name`；`LongTaskHooks` 是 `api/common/cancel/abort-scope.ts` 的长任务取消/让路钩子，挂在服务 `listSkills(scope, hooks?)` 上，不进仓储。
+- 命名按项目习惯改：仓储 `SkillPort` / `SkillRepository`（`skill.port.ts` / `skill.repository.ts`）；参数对象 `SkillQueryParams { domain, projectId?, name? }`、`SkillChanges { domain, projectId?, name, source }`；方法 `queryByParams`、`updateByParams`（返回改到行数）；DO `Skill` 放 `internal/domain/model/skills/skill.ts`；删 `queryByLocation`、`listByDomain`、`writeEntrySource`。
+- 数据访问改为技能仓储自带 mapper（`resources/sql/mapper/skill.mapper.xml` → `internal/generated/sql/skills/skill.mapper.generated.ts`），直接查/写 `vfs_entry` 与 `vfs_content_blob`，不 repo 引 repo；解压复用 `ZlibCodec`；不写 revision/不动 `head_version`。
+- 管理器公开方法名一律沿用现有 `SkillService`（listSkills / effectiveSkills / setDisabled / updateSkillInfo / deleteSkill / moveSkill 等），只换内部取数与去掉注册表同步。
