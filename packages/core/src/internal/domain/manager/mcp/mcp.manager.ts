@@ -26,10 +26,14 @@ export class McpManager extends BaseManager {
     private get mcpServerRepository() { return this.container.get("mcpServerRepository"); }
     private get secretManager() { return this.container.get("secretManager"); }
 
-    /** 把服务器行组装成读取 DTO：一批 `queryByRefs` 读出各行的 bearer 令牌（仅 bearer 鉴权且带 secretRef 的行）与会话编号；密钥读取失败（查询失败或底层异常）按没有令牌 / 没有会话处理，不中断读行。 */
-    private async toDtos(rows: readonly McpServer[]): Promise<McpServerDto[]> {
+    /** 按条件读服务器行并组装成 DTO：一批读出各行的 bearer 令牌（仅 bearer 鉴权且带 secretRef 的行）与会话编号；密钥读取失败（查询失败或底层异常）按没有令牌 / 没有会话处理，不中断读行。 */
+    async queryByParams(params: McpQueryParams = {}): Promise<Result<McpServerDto[], AppError>> {
+        const listed = await this.mcpServerRepository.queryByParams(params);
+        if (!listed.ok) {
+            return Result.err(listed.error);
+        }
         const refs = new Set<string>();
-        for (const row of rows) {
+        for (const row of listed.value) {
             if (row.authType === "bearer" && row.secretRef != null) {
                 refs.add(row.secretRef);
             }
@@ -46,29 +50,13 @@ export class McpManager extends BaseManager {
                 // 密钥读取异常按没有令牌 / 没有会话处理。
             }
         }
-        return rows.map((row) => new McpServerDto(row, row.authType === "bearer" && row.secretRef != null ? secrets[row.secretRef] ?? null : null, secrets[McpSecretRefs.session(row.id)] ?? null));
-    }
-
-    /** 按条件读服务器行并组装成 DTO（带已解析的 bearer 令牌与会话编号）；密钥读取失败按没有令牌 / 没有会话处理，不中断读行。 */
-    async queryByParams(params: McpQueryParams = {}): Promise<Result<McpServerDto[], AppError>> {
-        const listed = await this.mcpServerRepository.queryByParams(params);
-        if (!listed.ok) {
-            return Result.err(listed.error);
-        }
-        return Result.ok(await this.toDtos(listed.value));
+        return Result.ok(listed.value.map((row) => new McpServerDto(row, row.authType === "bearer" && row.secretRef != null ? secrets[row.secretRef] ?? null : null, secrets[McpSecretRefs.session(row.id)] ?? null)));
     }
 
     /** 按编号点查一行 DTO；没有返回 null。 */
     async queryById(id: string): Promise<Result<McpServerDto | null, AppError>> {
-        const found = await this.mcpServerRepository.queryById(id);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        if (found.value != null) {
-            const dtos = await this.toDtos([found.value]);
-            return Result.ok(dtos[0] ?? null);
-        }
-        return Result.ok(null);
+        const found = await this.queryByParams({ ids: [id] });
+        return found.ok ? Result.ok(found.value[0] ?? null) : Result.err(found.error);
     }
 
     /** 新建服务器行：校验 → 落库（主键拦重复）；不碰 bearer 密钥（由调用方单独写）。 */
