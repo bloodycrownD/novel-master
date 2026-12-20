@@ -16,3 +16,14 @@ tags: [search, web, 建表, 域重写, 工具]
 - 提议的形状：域叫 `web`，表 `web_site`（身份、启停、排序、鉴权方式、请求模板、入参声明、出参映射都在行上），密钥留 `secret` 表；工具改名 `web`，各站点自己声明入参与出参映射，替掉两处猜；顺位回落只保留在声明为「同类可互换」的站点之间。
 - 等负责人拍板的四件事：工具是一件（站点 + 参数）还是每站点一件；回落链留不留；DuckDuckGo 怎么归；旧的 KKV 数据迁不迁（MCP 那次是不迁）。
 - 没有动代码。
+
+## user
+
+「1 一个 web 工具，参考 MCP；2 回落链是什么？；3 单独实现一个 DuckDuckGo Manager，作为内置 web site 执行引擎；4 也不迁移。先给我 schema 看看，包括 repo service manager table 的 /plan」。
+
+## assistant
+
+- 给了方案（未动代码）：表 `web_site`（预置标记、执行器、鉴权方式、密钥引用、请求模板、入参声明、出参映射各一列）；仓储 `internal/domain/repository/web/`；管理器 `internal/domain/manager/web/`（配置管理器、请求执行管理器、DuckDuckGo 管理器）；服务 `api/service/web/`（零件服务并进去）；手机端按规范放 `apps/mobile/src/api/web/web.service.ts`。
+- 工具名 `web`，入参 `{ site, params }`，站点必填——回落链去掉（它指「一个站点失败就按顺序换下一个」，只在互相可替换的搜索站点间成立）。
+- 提醒过：旧模板注释里写过，出参映射（resultPath / fieldMap）当年被拿掉换成了「找最长对象数组」的猜法；通用网页站点上猜法不成立，所以方案里把声明式的映射加回来。
+- 等负责人看 schema 后再动手。
