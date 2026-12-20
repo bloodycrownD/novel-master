@@ -80,4 +80,9 @@ export class WebsiteSite {
         }
         [this.id, this.displayName, this.description, this.enabled, this.authType, this.config, this.request, this.createdAtMs, this.updatedAtMs] = args;
     }
+
+    /** 由这一行改出新的行：只换给出的字段，其余照旧；更新时间取当前，创建时间不传就沿用。 */
+    with(changes: Partial<Omit<WebsiteSite, "createdAtMs" | "updatedAtMs">> & { readonly createdAtMs?: number }): WebsiteSite {
+        return Object.assign(Object.create(Object.getPrototypeOf(this)), this, changes, { updatedAtMs: Date.now() });
+    }
 }

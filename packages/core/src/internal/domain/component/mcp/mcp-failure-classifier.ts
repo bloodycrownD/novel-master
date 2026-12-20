@@ -15,7 +15,7 @@ import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { Json } from "@/api/common/util/json.js";
 import { Text } from "@/api/common/util/text.js";
-import type { McpServer } from "@/api/model/mcp/mcp-server.js";
+import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpFailure, McpFailureAction, McpFailureKind } from "../../model/mcp/mcp-failure.js";
 import type { McpAuthType } from "@/api/model/mcp/mcp-server-constants.js";
 import { McpTransportError } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
@@ -97,7 +97,7 @@ export const McpFailureClassifier = {
     },
 
     /** 任意错误 → McpFailure：没有响应的传输错误归 network/retry，有响应的按 raw 四层分类；其余按文本归 unknown，最后按 server.authType 细化 action。 */
-    classifyError: (server: McpServer, error: unknown): McpFailure => {
+    classifyError: (server: McpServerDto, error: unknown): McpFailure => {
         let failure: McpFailure;
         if (error instanceof McpTransportError) {
             if (error.raw == null) {

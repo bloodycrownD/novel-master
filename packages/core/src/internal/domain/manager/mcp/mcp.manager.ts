@@ -275,7 +275,7 @@ export class McpManager extends BaseManager {
             }
             const existing = previous.value;
             const tools = existing != null && Object.keys(server.tools).length === 0 ? existing.tools : server.tools;
-            const row = new McpServer(server.id, server.description, server.enabled, server.transportType, server.url, server.authType, server.secretRef, { ...server.settings, oauth: existing?.settings.oauth }, tools, existing?.createdAtMs ?? server.createdAtMs, Date.now());
+            const row = server.with({ tools, createdAtMs: existing?.createdAtMs });
             const inserted = await self.mcpServerRepository.insert(row);
             if (!inserted.ok) {
                 return Result.err(inserted.error);

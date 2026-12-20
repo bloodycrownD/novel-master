@@ -84,4 +84,9 @@ export class McpServer {
         }
         [this.id, this.description, this.enabled, this.transportType, this.url, this.authType, this.secretRef, this.settings, this.tools, this.createdAtMs, this.updatedAtMs] = args;
     }
+
+    /** 由这一行改出新的行：只换给出的字段，其余照旧；更新时间取当前，创建时间不传就沿用。 */
+    with(changes: Partial<Omit<McpServer, "createdAtMs" | "updatedAtMs">> & { readonly createdAtMs?: number }): McpServer {
+        return Object.assign(Object.create(Object.getPrototypeOf(this)), this, changes, { updatedAtMs: Date.now() });
+    }
 }

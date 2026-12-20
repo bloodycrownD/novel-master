@@ -11,14 +11,13 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { McpFailureClassifier } from "@/internal/domain/component/mcp/mcp-failure-classifier.js";
-import type { McpServer } from "@/api/model/mcp/mcp-server.js";
 import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { McpClientPort } from "@/internal/infra/mcp/ports/mcp-client.port.js";
 import type { McpProtocolPort } from "@/internal/domain/repository/mcp/port/mcp-protocol.port.js";
 
 /** 客户端失败按服务器配置归类：detail 取分类结果的原文，cause 保留分类结果供上层读 kind / action / status。 */
-function toFailure(server: McpServer, error: AppError): Failed {
+function toFailure(server: McpServerDto, error: AppError): Failed {
     const failure = McpFailureClassifier.classifyError(server, error.cause ?? error);
     return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: failure.detail }, { cause: failure }));
 }

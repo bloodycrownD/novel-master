@@ -176,17 +176,7 @@ export class WebsiteManager extends BaseManager {
                 ...(keyPlain != null ? { apiKeyRef: newRef } : {}),
                 ...(existing.config.oauth != null ? { oauth: existing.config.oauth } : {}),
             };
-            const row = new WebsiteSite(
-                site.id,
-                site.displayName,
-                site.description,
-                site.enabled,
-                site.authType,
-                config,
-                site.request,
-                existing.createdAtMs,
-                Date.now(),
-            );
+            const row = site.with({ config, createdAtMs: existing.createdAtMs });
             const inserted = await self.websiteRepository.insert(row);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
