@@ -269,8 +269,9 @@ zh-CN:
   # —— tool：网站站点配置 ——
   tool:
     website_api_key_required: API key 不能为空
+    website_api_key_not_applicable: 该站点的鉴权方式不是 API Key：{site}
     website_template_invalid: 网站请求模板无效：{reason}
-    website_secret_detected: "检测到明文密钥（{field}），请改用 {{apiKey}} 占位符后保存"
+    website_secret_detected: "检测到明文密钥（{field}），请求模板里不要写密钥，请填到 API Key 输入框"
     website_curl_parse_failed: curl 命令解析失败：{reason}
     not_found: 工具未注册：{tool_name}
     failed: 工具执行失败：{tool_name}
@@ -500,9 +501,10 @@ en-US:
     website_invalid_argument: "Invalid website argument: {reason}"
     website_failed: Website request failed.
     website_template_invalid: "Invalid website request template: {reason}"
-    website_secret_detected: "Detected a plaintext secret ({field}); replace it with the {{apiKey}} placeholder before saving."
+    website_secret_detected: "Detected a plaintext secret ({field}); remove it from the request template and enter it in the API Key field instead."
     website_curl_parse_failed: "Failed to parse curl command: {reason}"
     website_api_key_required: API Key cannot be empty
+    website_api_key_not_applicable: "Website site does not use API Key auth: {site}"
     website_site_not_found: "Website site not found: {site}"
     website_site_not_runnable: "Website site is unavailable (disabled or authentication not configured): {site}"
     website_preset_not_found: "Preset website site not found: {site}"

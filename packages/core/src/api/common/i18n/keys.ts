@@ -336,6 +336,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.smart_sort_rule.builtin_protected",
     // tool：网站站点配置
     "error.tool.website_api_key_required",
+    "error.tool.website_api_key_not_applicable",
     "error.tool.website_template_invalid",
     "error.tool.website_secret_detected",
     "error.tool.website_curl_parse_failed",

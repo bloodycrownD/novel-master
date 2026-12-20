@@ -22,8 +22,10 @@ export type WebsiteAuthType = "none" | "apiKey" | "oauth";
 import type { OAuthState } from "@/api/model/oauth/oauth-state.js";
 import type { WebsiteRequest } from "./website-request.js";
 
-/** 站点配置列（`config_json`）：API Key 引用与 OAuth 授权状态。 */
+/** 站点配置列（`config_json`）：API Key 放哪个请求头、API Key 引用与 OAuth 授权状态。 */
 export interface WebsiteConfig {
+    /** API Key 放在哪个请求头：缺省是 `Authorization: Bearer <key>`；给了头名就把原始密钥放进该头（如 `X-Subscription-Token`）。 */
+    readonly apiKeyHeader?: string;
     /** 密钥表引用 `website/{id}/apiKey`；没有保存过密钥时缺省。 */
     readonly apiKeyRef?: string;
     readonly oauth?: OAuthState;

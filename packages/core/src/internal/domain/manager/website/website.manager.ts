@@ -76,7 +76,7 @@ export class WebsiteManager extends BaseManager {
         return this.websiteRepository.insert(site);
     }
 
-    /** 改一行：只改传了值的列；普通改配置时保留行上的 `apiKeyRef` / `oauth`。 */
+    /** 改一行：只改传了值的列；配置里能改的只有 API Key 请求头名，`apiKeyRef` / `oauth` 保留行上的。 */
     async updateByParams(changes: WebsiteChanges): Promise<Result<number, AppError>> {
         const validated = WebsiteSiteValidator.validateChanges(changes);
         if (!validated.ok) {
@@ -90,6 +90,7 @@ export class WebsiteManager extends BaseManager {
             }
             const existingConfig = existing.value?.config;
             const config: WebsiteConfig = {
+                ...(changes.config.apiKeyHeader != null ? { apiKeyHeader: changes.config.apiKeyHeader } : {}),
                 ...(existingConfig?.apiKeyRef != null ? { apiKeyRef: existingConfig.apiKeyRef } : {}),
                 ...(existingConfig?.oauth != null ? { oauth: existingConfig.oauth } : {}),
             };
@@ -173,6 +174,7 @@ export class WebsiteManager extends BaseManager {
                 }
             }
             const config: WebsiteConfig = {
+                ...(site.config.apiKeyHeader != null ? { apiKeyHeader: site.config.apiKeyHeader } : {}),
                 ...(keyPlain != null ? { apiKeyRef: newRef } : {}),
                 ...(existing.config.oauth != null ? { oauth: existing.config.oauth } : {}),
             };
@@ -208,6 +210,10 @@ export class WebsiteManager extends BaseManager {
             if (found.value == null) {
                 return Result.err(siteNotFound(siteId));
             }
+            // nm-style: keep-branch — 前置校验的错误提前返回，写密钥的事务主体放后面。
+            if (found.value.authType !== "apiKey") {
+                return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_api_key_not_applicable", params: { site: siteId } } }));
+            }
             const ref = WebsiteSecretRefs.apiKey(siteId);
             const saved = await self.secretManager.insertByRef(ref, trimmed);
             if (!saved.ok) {
@@ -229,15 +235,16 @@ export class WebsiteManager extends BaseManager {
             if (found.value == null) {
                 return Result.err(siteNotFound(siteId));
             }
-            const refs = new Set<string>([WebsiteSecretRefs.apiKey(siteId)]);
-            if (found.value.config.apiKeyRef != null) {
-                refs.add(found.value.config.apiKeyRef);
+            // nm-style: keep-branch — 前置校验的错误提前返回，清密钥的事务主体放后面。
+            if (found.value.authType !== "apiKey") {
+                return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_api_key_not_applicable", params: { site: siteId } } }));
             }
-            const deleted = await self.secretManager.deleteByRefs([...refs]);
+            const deleted = await self.secretManager.deleteByRefs(found.value.config.apiKeyRef != null ? [found.value.config.apiKeyRef] : []);
             if (!deleted.ok) {
                 return Result.err(deleted.error);
             }
             const config: WebsiteConfig = {
+                ...(found.value.config.apiKeyHeader != null ? { apiKeyHeader: found.value.config.apiKeyHeader } : {}),
                 ...(found.value.config.oauth != null ? { oauth: found.value.config.oauth } : {}),
             };
             const updated = await self.websiteRepository.updateByParams({ id: siteId, config });
@@ -264,6 +271,7 @@ export class WebsiteManager extends BaseManager {
             displayName: preset.displayName,
             description: preset.description,
             authType: preset.authType,
+            config: { ...found.value.config, apiKeyHeader: preset.config?.apiKeyHeader },
             request: preset.request,
             updatedAtMs: Date.now(),
         });

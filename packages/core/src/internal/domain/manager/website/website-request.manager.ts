@@ -2,10 +2,10 @@
  * 网站请求管理器（登记行 `websiteRequestManager`）：按站点请求模板发一次 HTTP
  * 请求并回传响应正文；`duckduckgo` 站点转交 DuckDuckGo 管理器。
  *
- * 请求模板只替换鉴权占位符 `{{apiKey}}` / `{{accessToken}}`：GET 把工具入参
- * params 拼成查询串，POST 把 params 浅合并到默认请求体（默认体先递归替换字符串
- * 值里的占位符）。统一 30 秒超时，支持父级取消；非 2xx / 超时 / 网络错误返回
- * failed，错误文本里的密钥明文经 `redactSecret` 脱敏。
+ * 请求模板里没有占位符：GET 把工具入参 params 拼成查询串，POST 把 params 浅合并到
+ * 默认请求体。鉴权由站点自己声明，发请求前加上——apiKey 按站点声明的头名放
+ * （缺省 `Authorization: Bearer`），oauth 固定 `Authorization: Bearer`。统一 30 秒超时，
+ * 支持父级取消；非 2xx / 超时 / 网络错误返回 failed，错误文本里的密钥明文打码。
  *
  * @module domain/manager/website/website-request.manager
  */
@@ -18,66 +18,15 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import { DUCKDUCKGO_SITE_ID } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
-import { WebsiteSiteValidator, WEBSITE_REQUEST_PLACEHOLDER_PATTERN } from "@/internal/domain/component/website/website-site.validator.js";
+import { WebsiteSiteValidator } from "@/internal/domain/component/website/website-site.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 const WEBSITE_REQUEST_TIMEOUT_MS = 30_000;
 
-/** 模板可替换的鉴权取值。 */
-interface PlaceholderValues {
-    readonly apiKey?: string;
-    readonly accessToken?: string;
-}
-
-/** 替换一段文本里的鉴权占位符；模板引用缺值或未知占位符返回站点失败。 */
-function substitutePlaceholders(text: string, values: PlaceholderValues, label: string): Result<string, AppError> {
-    const replacements: Record<string, string> = {};
-    if (values.apiKey != null && values.apiKey.length > 0) replacements.apiKey = values.apiKey;
-    if (values.accessToken != null && values.accessToken.length > 0) replacements.accessToken = values.accessToken;
-    for (const match of text.matchAll(WEBSITE_REQUEST_PLACEHOLDER_PATTERN)) {
-        const name = match[1] ?? "";
-        if (replacements[name] != null) continue;
-        if (name === "apiKey") {
-            return Result.err(WebsiteSiteValidator.failed(`${label} template requires {{apiKey}} but no key is configured`));
-        }
-        if (name === "accessToken") {
-            return Result.err(WebsiteSiteValidator.failed(`${label} template requires {{accessToken}} but no access token is available`));
-        }
-        return Result.err(WebsiteSiteValidator.failed(`${label} template contains unknown placeholder {{${name}}}`));
-    }
-    return Result.ok(text.replace(WEBSITE_REQUEST_PLACEHOLDER_PATTERN, (_token, placeholder: string) => replacements[placeholder] ?? ""));
-}
-
-/** 递归替换 JSON 值里字符串的占位符（默认请求体用；对象键校验期已拒绝占位符）。 */
-function substituteBodyValue(node: unknown, values: PlaceholderValues, label: string): Result<void, AppError> {
-    if (Array.isArray(node)) {
-        for (let index = 0; index < node.length; index += 1) {
-            const value: unknown = node[index];
-            if (typeof value === "string") {
-                const substituted = substitutePlaceholders(value, values, label);
-                if (!substituted.ok) return Result.err(substituted.error);
-                node[index] = substituted.value;
-            } else {
-                const nested = substituteBodyValue(value, values, label);
-                if (!nested.ok) return nested;
-            }
-        }
-        return Result.ok(undefined);
-    }
-    if (Guards.isRecord(node)) {
-        for (const key of Object.keys(node)) {
-            const value: unknown = node[key];
-            if (typeof value === "string") {
-                const substituted = substitutePlaceholders(value, values, label);
-                if (!substituted.ok) return Result.err(substituted.error);
-                node[key] = substituted.value;
-            } else {
-                const nested = substituteBodyValue(value, values, label);
-                if (!nested.ok) return nested;
-            }
-        }
-    }
-    return Result.ok(undefined);
+/** 一次请求要带的鉴权头；`value` 同时用于错误文本打码。 */
+interface AuthHeader {
+    readonly name: string;
+    readonly value: string;
 }
 
 export class WebsiteRequestManager extends BaseManager {
@@ -88,22 +37,22 @@ export class WebsiteRequestManager extends BaseManager {
     private get secretManager() { return this.container.get("secretManager"); }
     private get duckduckgoManager() { return this.container.get("duckduckgoManager"); }
 
-    /** 按站点解析鉴权取值（apiKey 读密钥表；oauth 取可用访问令牌）。 */
-    private async resolvePlaceholderValues(site: WebsiteSiteDto): Promise<Result<PlaceholderValues, AppError>> {
-        const label = site.displayName.length > 0 ? site.displayName : site.id;
+    /** 按站点解出鉴权头：apiKey 读密钥表；oauth 取可用访问令牌；无鉴权不带。 */
+    private async resolveAuthHeader(site: WebsiteSiteDto, label: string): Promise<Result<AuthHeader | null, AppError>> {
         if (site.authType === "apiKey") {
             // nm-style: keep-branch — 三种鉴权方式各自的前置检查：错误提前返回，保持三条分支平铺。
-            if (site.config.apiKeyRef == null) {
-                return Result.err(WebsiteSiteValidator.failed(`${label} requires {{apiKey}} but no key is configured`));
+            if (!site.hasApiKey || site.config.apiKeyRef == null) {
+                return Result.err(WebsiteSiteValidator.failed(`${label} requires an API key but none is configured`));
             }
             const found = await this.secretManager.queryByRef(site.config.apiKeyRef);
             if (!found.ok) {
                 return Result.err(found.error);
             }
             if (found.value == null) {
-                return Result.err(WebsiteSiteValidator.failed(`${label} requires {{apiKey}} but no key is configured`));
+                return Result.err(WebsiteSiteValidator.failed(`${label} requires an API key but none is configured`));
             }
-            return Result.ok({ apiKey: found.value });
+            const name = site.config.apiKeyHeader ?? "Authorization";
+            return Result.ok({ name, value: name === "Authorization" ? `Bearer ${found.value}` : found.value });
         }
         if (site.authType === "oauth") {
             const host = await this.websiteManager.oauthHost(site.id);
@@ -115,11 +64,11 @@ export class WebsiteRequestManager extends BaseManager {
                 return Result.err(token.error);
             }
             if (token.value == null) {
-                return Result.err(WebsiteSiteValidator.failed(`${label} requires {{accessToken}} but no access token is available`));
+                return Result.err(WebsiteSiteValidator.failed(`${label} is not authorized yet`));
             }
-            return Result.ok({ accessToken: token.value });
+            return Result.ok({ name: "Authorization", value: `Bearer ${token.value}` });
         }
-        return Result.ok({});
+        return Result.ok(null);
     }
 
     /** 发起一次站点请求；结果正文为响应文本（DuckDuckGo 为结果数组 JSON 文本）。 */
@@ -151,22 +100,17 @@ export class WebsiteRequestManager extends BaseManager {
                     return new Cancelled(cancelReason);
                 }
                 const label = site.displayName.length > 0 ? site.displayName : site.id;
-                const request = site.request;
-                const valuesResult = await this.resolvePlaceholderValues(site);
-                if (!valuesResult.ok) {
-                    return new Failed(valuesResult.error);
+                const auth = await this.resolveAuthHeader(site, label);
+                if (!auth.ok) {
+                    return new Failed(auth.error);
                 }
                 // nm-style: keep-branch — 多步请求编排：已取消就提前收尾，保持主流程平铺。
                 if (cancelReason != null) {
                     return new Cancelled(cancelReason);
                 }
-                const values = valuesResult.value;
-                const secret = values.apiKey ?? values.accessToken;
-                const urlResult = substitutePlaceholders(request.url, values, label);
-                if (!urlResult.ok) {
-                    return new Failed(urlResult.error);
-                }
-                let requestUrl = urlResult.value;
+                const secret = auth.value?.value;
+                const request = site.request;
+                let requestUrl = request.url;
                 if (request.method === "GET") {
                     try {
                         const parsedUrl = new URL(requestUrl);
@@ -183,18 +127,14 @@ export class WebsiteRequestManager extends BaseManager {
                     }
                 }
 
-                const headers: Record<string, string> = {};
-                for (const [headerName, headerValue] of Object.entries(request.headers)) {
-                    const substituted = substitutePlaceholders(headerValue, values, label);
-                    if (!substituted.ok) {
-                        return new Failed(substituted.error);
-                    }
-                    headers[headerName] = substituted.value;
+                const headers: Record<string, string> = { ...request.headers };
+                if (auth.value != null) {
+                    headers[auth.value.name] = auth.value.value;
                 }
 
                 let bodyText: string | undefined;
                 if (request.method === "POST") {
-                    let parsedDefaultBody: Record<string, unknown> = {};
+                    const merged: Record<string, unknown> = {};
                     if (request.defaultBody != null) {
                         let rawBody: unknown;
                         try {
@@ -205,13 +145,10 @@ export class WebsiteRequestManager extends BaseManager {
                         if (!Guards.isRecord(rawBody)) {
                             return new Failed(WebsiteSiteValidator.failed(`${label} template defaultBody must be a JSON object`));
                         }
-                        const substituted = substituteBodyValue(rawBody, values, label);
-                        if (!substituted.ok) {
-                            return new Failed(substituted.error);
-                        }
-                        parsedDefaultBody = rawBody;
+                        Object.assign(merged, rawBody);
                     }
-                    bodyText = JSON.stringify({ ...parsedDefaultBody, ...params });
+                    Object.assign(merged, params);
+                    bodyText = JSON.stringify(merged);
                 }
 
                 // nm-style: keep-branch — 多步请求编排：已取消就提前收尾，保持主流程平铺。

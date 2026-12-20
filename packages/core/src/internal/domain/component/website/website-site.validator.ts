@@ -14,18 +14,10 @@ import type { WebsiteRequest } from "@/api/model/website/website-request.js";
 import type { WebsiteChanges, WebsiteSite } from "@/api/model/website/website-site.js";
 
 const AUTH_TYPES: readonly WebsiteAuthType[] = ["none", "apiKey", "oauth"];
-const TEMPLATE_PLACEHOLDERS: readonly string[] = ["apiKey", "accessToken"];
-/** 占位符 token 扫描正则（带 g：只给 replace / matchAll 用；两者都会归零 lastIndex）。 */
-export const WEBSITE_REQUEST_PLACEHOLDER_PATTERN = /\{\{([^{}]*)\}\}/g;
-/** 占位符存在性判定（非全局变体，供 `test` 用）。 */
-const TEMPLATE_PLACEHOLDER_PROBE = /\{\{[^{}]*\}\}/;
+/** 模板里不许出现占位符：鉴权头由站点声明、发请求时加，参数经入参透传。 */
+const PLACEHOLDER_PROBE = /\{\{[^{}]*\}\}/;
 /** 头名字符集（RFC 7230 tchar，与 curl 导入 / 旧模板校验同口径）。 */
 const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$/;
-/** URL 校验用占位符示例值（替换后才能对模板串做 `new URL()`）。 */
-const PLACEHOLDER_EXAMPLES: Readonly<Record<string, string>> = {
-    apiKey: "example-api-key",
-    accessToken: "example-access-token",
-};
 
 /** 模板校验失败（`TOOL_WEBSITE_TEMPLATE_INVALID`，key `error.tool.website_template_invalid`）。 */
 const invalidTemplate = (reason: string): Result<never, AppError> =>
@@ -40,20 +32,19 @@ const invalidArgument = (reason: string): AppError =>
     new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_invalid_argument", params: { reason } } });
 
 export const WebsiteSiteValidator = {
-    /** 返回文本里第一个不在白名单内的占位符名字（无则 null）。 */
-    unknownPlaceholderIn(text: string): string | null {
-        for (const match of text.matchAll(WEBSITE_REQUEST_PLACEHOLDER_PATTERN)) {
-            const name = match[1] ?? "";
-            if (!TEMPLATE_PLACEHOLDERS.includes(name)) return name;
-        }
-        return null;
+    /** API Key 请求头名：不传即用缺省的 Authorization；传了必须是合法的 HTTP 头名。 */
+    validateApiKeyHeader(header: string | undefined): Result<void, AppError> {
+        // nm-style: keep-branch — 没传就是缺省头，直接放行；校验主体放后面。
+        if (header == null) return Result.ok(undefined);
+        const trimmed = header.trim();
+        if (trimmed.length === 0 || !HEADER_NAME_PATTERN.test(trimmed)) return Result.err(invalidArgument("API Key 请求头名必须是合法的 HTTP 头名"));
+        return Result.ok(undefined);
     },
 
     /**
-     * 校验并归一化请求模板：method ∈ GET/POST；url 为合法 http(s)（先替换占位符再试
-     * `new URL()`）；headers 头名合法且值为字符串；defaultBody 可选且须为合法 JSON 对象
-     * 文本（键不含占位符）；GET 不得带 defaultBody；url / headers / defaultBody / paramHint
-     * 不得含明文密钥。返回新对象，不回填未知键。
+     * 校验并归一化请求模板：method ∈ GET/POST；url 为合法 http(s)；headers 头名合法且值为
+     * 字符串；defaultBody 可选且须为合法 JSON 对象文本；三者都不许带占位符；GET 不得带
+     * defaultBody；url / headers / defaultBody / paramHint 不得含明文密钥。返回新对象，不回填未知键。
      */
     validateRequest(raw: unknown): Result<WebsiteRequest, AppError> {
         if (!Guards.isRecord(raw)) return invalidTemplate("expected an object");
@@ -63,10 +54,9 @@ export const WebsiteSiteValidator = {
 
         const url = typeof raw.url === "string" ? raw.url.trim() : "";
         if (url.length === 0) return invalidTemplate("url is required");
-        const unknownUrlPlaceholder = WebsiteSiteValidator.unknownPlaceholderIn(url);
-        if (unknownUrlPlaceholder != null) return invalidTemplate(`url contains unknown placeholder {{${unknownUrlPlaceholder}}}`);
+        if (PLACEHOLDER_PROBE.test(url)) return invalidTemplate("url must not contain placeholders");
         try {
-            const probe = new URL(url.replace(WEBSITE_REQUEST_PLACEHOLDER_PATTERN, (token, placeholder: string) => PLACEHOLDER_EXAMPLES[placeholder] ?? token));
+            const probe = new URL(url);
             if (probe.protocol !== "http:" && probe.protocol !== "https:") return invalidTemplate("url must use http or https");
         } catch {
             return invalidTemplate("url must be a valid http(s) URL");
@@ -78,8 +68,7 @@ export const WebsiteSiteValidator = {
             if (headerName.length === 0) return invalidTemplate("header name must not be empty");
             if (!HEADER_NAME_PATTERN.test(headerName)) return invalidTemplate(`header ${headerName} must be a valid HTTP token`);
             if (typeof headerValue !== "string") return invalidTemplate(`header ${headerName} must be a string`);
-            const unknownHeaderPlaceholder = WebsiteSiteValidator.unknownPlaceholderIn(headerValue);
-            if (unknownHeaderPlaceholder != null) return invalidTemplate(`header ${headerName} contains unknown placeholder {{${unknownHeaderPlaceholder}}}`);
+            if (PLACEHOLDER_PROBE.test(headerValue)) return invalidTemplate(`header ${headerName} must not contain placeholders`);
             headers[headerName] = headerValue;
         }
 
@@ -88,8 +77,7 @@ export const WebsiteSiteValidator = {
             if (typeof raw.defaultBody !== "string") return invalidTemplate("defaultBody must be JSON text");
             const text = raw.defaultBody.trim();
             if (text.length > 0) {
-                const unknownBodyPlaceholder = WebsiteSiteValidator.unknownPlaceholderIn(text);
-                if (unknownBodyPlaceholder != null) return invalidTemplate(`defaultBody contains unknown placeholder {{${unknownBodyPlaceholder}}}`);
+                if (PLACEHOLDER_PROBE.test(text)) return invalidTemplate("defaultBody must not contain placeholders");
                 let parsedBody: unknown;
                 try {
                     parsedBody = JSON.parse(text);
@@ -106,7 +94,7 @@ export const WebsiteSiteValidator = {
                     }
                     if (Guards.isRecord(node)) {
                         for (const key of Object.keys(node)) {
-                            if (TEMPLATE_PLACEHOLDER_PROBE.test(key)) return invalidTemplate(`defaultBody key ${key} must not contain a placeholder`);
+                            if (PLACEHOLDER_PROBE.test(key)) return invalidTemplate(`defaultBody key ${key} must not contain a placeholder`);
                         }
                         pending.push(...Object.values(node));
                     }
@@ -153,7 +141,8 @@ export const WebsiteSiteValidator = {
         if (!request.ok) {
             return Result.err(request.error);
         }
-        return Result.ok(undefined);
+        const header = WebsiteSiteValidator.validateApiKeyHeader(site.config.apiKeyHeader);
+        return header.ok ? Result.ok(undefined) : Result.err(header.error);
     },
 
     /** 改一行前的校验：只校验传了的鉴权方式与请求模板。 */
@@ -165,7 +154,8 @@ export const WebsiteSiteValidator = {
                     return Result.err(request.error);
                 }
             }
-            return Result.ok(undefined);
+            const header = changes.config == null ? Result.ok(undefined) : WebsiteSiteValidator.validateApiKeyHeader(changes.config.apiKeyHeader);
+            return header.ok ? Result.ok(undefined) : Result.err(header.error);
         }
         return Result.err(invalidArgument("鉴权方式必须是 none / apiKey / oauth"));
     },

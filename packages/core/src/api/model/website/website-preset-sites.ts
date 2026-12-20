@@ -1,14 +1,12 @@
 /**
  * 网站站点出厂定义：表空时种入的 7 个站点。
  *
- * 请求模板沿用旧 preset-templates 的端点 / method / 鉴权头 / 默认 body，
- * 但移除了按参数名的 `{{query}}` / `{{count}}` 占位符（参数经工具入参
- * params 透传），只保留鉴权占位符 `{{apiKey}}`；鉴权方式按端点对应配置。
+ * 请求模板沿用旧 preset-templates 的端点 / method / 默认 body；模板里没有任何占位符（参数经工具入参 params 透传，鉴权头由站点声明、发请求时加）。
  *
  * @module api/model/website/website-preset-sites
  */
 
-import type { WebsiteAuthType } from "./website-site.js";
+import type { WebsiteAuthType, WebsiteConfig } from "./website-site.js";
 import type { WebsiteRequest } from "./website-request.js";
 
 /** 一条出厂站点定义（不含启用状态与密钥配置；种入后就是普通站点行）。 */
@@ -17,6 +15,8 @@ export interface WebsitePresetSite {
     readonly displayName: string;
     readonly description: string;
     readonly authType: WebsiteAuthType;
+    /** 随出厂定义带上的配置（只有密钥放哪个请求头）。 */
+    readonly config?: WebsiteConfig;
     readonly request: WebsiteRequest;
 }
 
@@ -31,7 +31,6 @@ export const WEBSITE_PRESET_SITES: readonly WebsitePresetSite[] = [
             method: "POST",
             url: "https://api.bochaai.com/v1/web-search",
             headers: {
-                Authorization: "Bearer {{apiKey}}",
                 "Content-Type": "application/json",
                 Accept: "application/json",
             },
@@ -49,7 +48,6 @@ export const WEBSITE_PRESET_SITES: readonly WebsitePresetSite[] = [
             method: "POST",
             url: "https://api.tavily.com/search",
             headers: {
-                Authorization: "Bearer {{apiKey}}",
                 "Content-Type": "application/json",
                 Accept: "application/json",
             },
@@ -63,11 +61,11 @@ export const WEBSITE_PRESET_SITES: readonly WebsitePresetSite[] = [
         displayName: "Brave 搜索",
         description: "Brave Search API",
         authType: "apiKey",
+        config: { apiKeyHeader: "X-Subscription-Token" },
         request: {
             method: "GET",
             url: "https://api.search.brave.com/res/v1/web/search",
             headers: {
-                "X-Subscription-Token": "{{apiKey}}",
                 Accept: "application/json",
             },
             paramHint:
@@ -96,7 +94,6 @@ export const WEBSITE_PRESET_SITES: readonly WebsitePresetSite[] = [
             method: "POST",
             url: "https://api.deepseek.com/v1/tools/search",
             headers: {
-                Authorization: "Bearer {{apiKey}}",
                 "Content-Type": "application/json",
                 Accept: "application/json",
             },
@@ -114,7 +111,6 @@ export const WEBSITE_PRESET_SITES: readonly WebsitePresetSite[] = [
             method: "POST",
             url: "https://open.bigmodel.cn/api/paas/v4/web_search",
             headers: {
-                Authorization: "Bearer {{apiKey}}",
                 "Content-Type": "application/json",
                 Accept: "application/json",
             },

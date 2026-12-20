@@ -34,7 +34,7 @@ export const WebsiteV1: SchemaMigration = {
                 description: preset.description,
                 enabled: 1,
                 authType: preset.authType,
-                configJson: JSON.stringify({}),
+                configJson: JSON.stringify(preset.config ?? {}),
                 requestJson: JSON.stringify(preset.request),
                 createdAtMs: now,
                 updatedAtMs: now,
