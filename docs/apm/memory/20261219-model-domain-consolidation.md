@@ -576,3 +576,15 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 五个私有方法全部内联（错误构造用现成的 `Errors.text` 取文案）；OAuth 管理器现在只有两个公开方法，没有私有方法。
 - `toDtos` 删除：补令牌与会话编号是查询的职责，并进 `queryByParams`（读行 → 收集密钥引用 → 批量读 → `new McpServerDto`）；`queryById` 改为 `queryByParams({ ids: [id] })` 取第一条。组装本身一行，不抽。
 - 全量验证通过并已提交。
+
+## user
+
+「`smart-sort-parts.service.ts` 没用了吧？规则服务有同步到 mobile 的 api 吗？是不是还在 domain 那里？」→「可以合并」；「什么叫页面用核心包？你 tm 乱搞啊，不看项目规范？`apps/mobile/src/api`」。
+
+## assistant
+
+- 我答错了两处：说手机端那层包装多余、建议「页面直接取核心包的服务入口」——违反手机端规范（`nm-tmp-rule` §1.5：一个功能一个服务，文件在 `apps/mobile/src/api/<功能>/<功能>.service.ts`，一个类 `implements` 核心包导出的端口，不写端口文件和 index，服务里用 `CoreServices.get` 取核心包服务，仍登记进 Container；手机端的 `src/api` 是「访问核心包」的那一层）。提出建议前没读规范，也没先看 `apps/mobile/src/api` 目录下现成的范例（mcp / vfs / provider）。
+- 已按规范改：`validateDraft` 并进核心包 `SmartSortRuleService`，零件服务的端口 / 实现 / 容器行删除；桌面 `shared/logic` 改取规则服务；手机端新增 `apps/mobile/src/api/smart-sort-rule/smart-sort-rule.service.ts`（直接实现核心端口，十个方法薄转发），`lib/service/smart-sort-rule/` 整个删除，页面调用由 `.rule.x()` 改为 `.x()`；容器行名仍是 `smartSortRule`。
+- 核实过的事实：手机端之前也不碰域层（包装 → 容器行 `coreSmartSortRule` → 核心服务 → 管理器）；运行时里的 `smartSortRule` 经 RENAMED 改名登记成 `coreSmartSortRule`，`vfs-list.service` 在用，不是没人读——我上一轮说「没人读」是错的。
+- 全量验证通过并已提交。
+- 教训：涉及手机端怎么接核心包，先读 `nm-tmp-rule` §1.5 和 `apps/mobile/src/api` 下同类服务的写法，再开口。
