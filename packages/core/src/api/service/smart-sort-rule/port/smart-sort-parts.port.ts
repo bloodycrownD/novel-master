@@ -23,6 +23,6 @@ export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/inter
  * `Result` 通道回传，错误码与文案不变；方法体是原调用表达式逐字转调。
  */
 export interface SmartSortPartsService {
-    /** 草稿校验（name/flags/正则可编译/smart 档捕获组）。 */
-    validateDraft(fields: { readonly name: string; readonly pattern: string; readonly flags: string; readonly captureKind?: SmartSortCaptureKind }, options?: { ruleId?: string }): Result<void, AppError>;
+    /** 草稿校验（name/pattern/flags/正则可编译/smart 档捕获组）。 */
+    validateDraft(fields: { readonly name: string; readonly pattern: string; readonly flags: string; readonly captureKind?: SmartSortCaptureKind }, options?: { id?: number }): Result<void, AppError>;
 }

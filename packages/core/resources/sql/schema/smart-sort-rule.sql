@@ -1,7 +1,7 @@
 -- Smart sort rule table DDL.
 
 CREATE TABLE IF NOT EXISTS smart_sort_rule (
-    rule_id TEXT NOT NULL PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     pattern TEXT NOT NULL,
     flags TEXT NOT NULL DEFAULT '' CHECK (flags NOT GLOB '*[^gimsuy]*'),
@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS smart_sort_rule (
     description TEXT,
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     sort_order INTEGER NOT NULL,
+    builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1)),
     created_at_ms INTEGER NOT NULL,
     updated_at_ms INTEGER NOT NULL
   );

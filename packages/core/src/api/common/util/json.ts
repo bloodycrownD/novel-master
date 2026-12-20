@@ -1,5 +1,5 @@
 /**
- * JSON 类工具：文本解析（BOM 剥离、Either 化）、RFC 7396 Merge Patch、多行缩进展开。
+ * JSON 类工具：文本解析（BOM 剥离、Either 化、按形状收窄）、RFC 7396 Merge Patch、多行缩进展开。
  *
  * @module api/common/util/json
  */
@@ -83,6 +83,21 @@ export const Json = {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
     },
+
+    /**
+     * 解析 JSON 文本并按 `is` 判定形状：解析失败或形状不符都返回 Err，不抛。
+     * 类型在运行时不存在，所以「按类型解析」要传一个类型守卫（zod 的 `.safeParse` 也可以包成守卫）。
+     */
+    parseAs: <T>(text: string, is: (value: unknown) => value is T): Result<T, Error> => {
+        const parsed = Json.parseText(text);
+        return parsed.ok && is(parsed.value) ? Result.ok(parsed.value) : Result.err(new Error("JSON text does not match the expected shape"));
+    },
+
+    /** 解析 JSON 文本并要求是对象。 */
+    parseObject: (text: string): Result<Record<string, unknown>, Error> => Json.parseAs(text, Guards.isRecord),
+
+    /** 解析 JSON 文本并要求是数组。 */
+    parseArray: (text: string): Result<unknown[], Error> => Json.parseAs(text, Array.isArray),
 
     /**
      * 把 patch 合并进 current，返回新对象（不修改入参）。

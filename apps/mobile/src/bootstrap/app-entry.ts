@@ -10,14 +10,13 @@
  * onGenerationChange 供 React 之外的消费方预留。
  *
  * 行为契约：
- * - 重建前先按「先 detach」收旧资源（dispose 管理器 → 关 MCP 常驻连接 → 关数据库连接）；
+ * - 重建前先按「先 detach」收旧资源（dispose 管理器 → 关数据库连接）；
  * - 登记表 install/register 在会话装载之前发生（§4.2 步骤 3/5）；
  * - 各装配步失败沿 Result.err 上行，调用方走失败终屏并 reject 重建等待者；
  * - 取消轮询（isCancelled）命中时收尾并返回取消错误，调用方 reject 等待者、不动 UI 状态；
  * - 函数体内不抛业务异常，平台级 reject 仍沿 Promise 通道由调用方 catch。
  */
 import {Result} from '@novel-master/core/common';
-import {CoreServices} from '@novel-master/core/registry';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {MobileDb} from '@/lib/infra/db/connection';
@@ -79,10 +78,6 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         // 拆卸来源是模块级自管的 runtimeSlot（裁决 2：上一份 runtime 由 bootstrap 自管，
         // 界面壳不持有，§4.2 步骤 0-1）。
         runtimeSlot.current?.sessionStreamUnitManager.dispose();
-        // MCP 常驻连接随旧 runtime 一起收：显式关闭并向服务器发会话结束请求
-        // （经核心 mcpService 行 closeAll）。移动端没有「应用退出」钩子，进程被
-        // 系统回收时连接随进程结束。
-        await CoreServices.get('mcpService').closeAll();
         await MobileDb.closeMobileConnection();
     }
     const rtResult = await MobileRuntimeFactory.create();

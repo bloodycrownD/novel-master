@@ -1,65 +1,45 @@
 /**
- * Smart sort rule application service port（对外服务接口；数据类型在
- * `domain/model/smart-sort-rule/smart-sort-rule-service-types`）。
+ * 智能排序规则应用服务端口（对外服务接口；数据类型在 model/smart-sort-rule）。
  *
  * @module api/service/smart-sort-rule/port/smart-sort-rule.port
  */
 
-import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
+import type { CreateSmartSortRuleInput, SmartSortRule, SmartSortRuleDeleteParams, SmartSortRuleQueryParams, SmartSortRuleUpdateParams } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { MatchSmartSortPatternResult, SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.js";
-import type { SmartSortImportOutcome } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
-import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
-export type { SmartSortRuleMoveTarget, SmartSortRulePreviewDraft, SmartSortRulePreviewLine, SmartSortRulePreviewResult } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
-/** R5 编排成员的出入类型（internal 同居转出，既有导入路径不变）。 */
-export type { SmartSortImportOutcome } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
+export type { CreateSmartSortRuleInput, SmartSortRuleDeleteParams, SmartSortRuleQueryParams, SmartSortRuleUpdateParams, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /**
- * Application service for smart sort rules (flat table, spec D2).
+ * 智能排序规则服务：规则表的增删改查、启停、整表重排、恢复默认与
+ * 正则匹配测试预览。
  *
- * @remarks 已知失败（校验不通过、规则不存在、builtin 保护、撞号）走
- * `Result.err(AppError)`；未知异常（含事务回滚）仍走 throw。
+ * @remarks 已知失败走 `Result.err(AppError)`；未知异常（含事务回滚）仍走 throw。
  */
 export interface SmartSortRuleService {
-    listRules(): Promise<Result<SmartSortRule[], AppError>>;
+    /** 按条件查询规则，固定按 sortOrder 升序；条件都可省略。 */
+    queryByParams(params: SmartSortRuleQueryParams): Promise<Result<SmartSortRule[], AppError>>;
 
-    createRule(input: CreateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>>;
+    /** 新建规则：构造实例 → 校验 → 排到末尾 → 落库（编号由数据库发）。 */
+    insert(input: CreateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>>;
 
-    updateRule(ruleId: string, patch: UpdateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>>;
+    /** 改规则：只改传了的列；编号不存在报 SMART_SORT_RULE_NOT_FOUND。 */
+    updateByParams(params: SmartSortRuleUpdateParams): Promise<Result<void, AppError>>;
 
-    /** 删除用户规则；`builtin-` 前缀一律拒绝（仅可禁用，spec D3）。 */
-    deleteRule(ruleId: string): Promise<Result<void, AppError>>;
+    /** 按条件删规则；内置规则不可删除，编号不存在报 SMART_SORT_RULE_NOT_FOUND。 */
+    deleteByParams(params: SmartSortRuleDeleteParams): Promise<Result<void, AppError>>;
 
-    /** 批量删除；任一 `builtin-` 前缀则整体拒绝。 */
-    deleteBatch(ruleIds: readonly string[]): Promise<Result<void, AppError>>;
-
-    setEnabled(ruleId: string, enabled: boolean): Promise<Result<SmartSortRule, AppError>>;
-
-    setEnabledBatch(ruleIds: readonly string[], enabled: boolean): Promise<Result<void, AppError>>;
-
-    /** 调序（整表重编号，D2）；返回重排后的全量列表。 */
-    moveRule(ruleId: string, to: SmartSortRuleMoveTarget): Promise<Result<SmartSortRule[], AppError>>;
+    /** 批量启停；编号不存在报 SMART_SORT_RULE_NOT_FOUND。 */
+    setEnabledByParams(params: { readonly ids: readonly number[]; readonly enabled: boolean }): Promise<Result<void, AppError>>;
 
     /** 按给定 id 顺序整表重排（须恰好覆盖全部规则）。 */
-    reorderRules(orderedIds: readonly string[]): Promise<Result<SmartSortRule[], AppError>>;
+    reorderByIds(orderedIds: readonly number[]): Promise<Result<void, AppError>>;
 
-    /** 删除 `builtin-%` 后重灌内置规则，用户规则不动。 */
+    /** 清空全部规则并重新种入出厂内置规则。 */
     resetDefaults(): Promise<Result<void, AppError>>;
 
-    /** 全量导出为 YAML 字符串（bundle → yaml，R5；对话框与文件名是两端平台壳）。 */
-    exportYaml(): Promise<Result<string, AppError>>;
-
-    /**
-     * 解析 YAML 文本并替换式导入（parse→importRules→错误归一串进核心，R5）。
-     * 失败载荷与两端原编排逐字同构（`Errors.normalizeSmartSortImport` 产物，
-     * 存储/事务类故障原样上抛、其余套「YAML 无效」前缀——红线 R8 文案不变）。
-     */
-    importYaml(text: string): Promise<Result<SmartSortImportOutcome, Error>>;
-
-    /** 正则匹配测试预览（R5；签名以 match-smart-sort-pattern 零件成员为准，非法正则内联 ok:false）。 */
+    /** 正则匹配测试预览。 */
     matchPattern(params: SmartSortPatternMatchParams): MatchSmartSortPatternResult;
 }

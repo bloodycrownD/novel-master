@@ -3,8 +3,8 @@
  * resource_link / embedded resource 降级为占位文本（占位里尽量带 mimeType /
  * uri 这类零成本元数据）；embedded resource 自带 text 时直接透出原文。
  *
- * 输出是拼接全文、不在此截断——50KB 预算由 to-nm-tool 的 run 经 OverflowSink
- * 落盘（全文落盘的前提是这里不丢尾部）。未知类型输出占位说明，不 throw。
+ * 输出是拼接全文、不在此截断——50KB 预算由内置工具装配的 MCP 工具 run 经
+ * OverflowSink 落盘（全文落盘的前提是这里不丢尾部）。未知类型输出占位说明，不 throw。
  *
  * @module domain/component/mcp/mcp-tool-result-formatter
  */

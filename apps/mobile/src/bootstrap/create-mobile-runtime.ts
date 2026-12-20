@@ -10,12 +10,9 @@ import {TokenizerRegistry} from '@novel-master/core/driver/nmtp';
 import {ObjectStorageRegistry} from '@novel-master/core/driver/cloud-sync';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
-import {NativeModules} from 'react-native';
-import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileSecretCipher} from '@/lib/utils/mobile-secret-cipher';
 import {LlmFetchSetup} from '@/lib/utils/setup-llm-fetch';
-import {McpRequestAdapter} from '@/lib/logic/mcp/mcp-request-adapter';
 import {rollbackTimingLog} from '@/lib/utils/run-timing';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
@@ -71,15 +68,9 @@ export const MobileRuntimeFactory = {
         // 手机不装 agentTurnExtras（turn 不注入 streamRegistry）；sessionFsOptions 只在
         // 开发版装回滚探针（片间让步是运行时能力，由顶层 yieldFn 条目承载，不再进
         // sessionFsOptions）。
-        const nativeLlmModule = NativeModules.LlmSseNative as LlmSseNativeModule | undefined;
-        const nativeRequest = nativeLlmModule != null && typeof nativeLlmModule.request === 'function' ? nativeLlmModule.request.bind(nativeLlmModule) : null;
-        const nativeRequestAbort = nativeLlmModule != null && typeof nativeLlmModule.requestAbort === 'function' ? nativeLlmModule.requestAbort.bind(nativeLlmModule) : null;
         CoreServices.install({
             conn,
             eventBus,
-            // MCP 单请求预算 → 请求函数（整调用 callTimeout 由核心 mcp 行按各 server
-            // 的 timeoutMs 选建；iOS / Jest 原生未注册时 adapter 内部回落 fetch）。
-            requestFnFor: timeoutMs => McpRequestAdapter.create({request: nativeRequest, ...(nativeRequestAbort == null ? {} : {requestAbort: nativeRequestAbort}), timeoutMs}),
             yieldFn: messageParseYield,
             secretCipher: secretCipher.value,
             sessionFsOptions: typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {},
@@ -90,9 +81,7 @@ export const MobileRuntimeFactory = {
         // 时重复 mount 幂等——mount 是字段级覆盖）。
         TokenizerRnRegister.register(TokenizerRegistry, {promptUsage: CoreServices.get('promptUsageService')});
 
-        // MCP 服务行：核心行 mcpService 在核心行表内部一次装配，镜像首读 prime
-        // （读失败空镜像降级继续，红线 R2）。
-        await CoreServices.get('mcpService').prime();
+        // MCP 服务行：核心行 mcpService 在核心行表内部一次装配，读配置直接查表（无内存镜像，无需启动预热）。
 
         // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
         // 「不许工厂函数造对象」退役，kkv / secretManager / 探针改行内取值属性自取）；平台

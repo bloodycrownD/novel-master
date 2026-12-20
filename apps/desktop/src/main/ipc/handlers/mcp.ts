@@ -1,16 +1,16 @@
 /**
  * MCP 配置 IPC 处理器：绑定 main runtime 的 `mcpService`（核心 `McpService` 端口，两端唯一入口）。
  *
- * 口径：行 CRUD / 工具状态 / 换编号 / 密钥与 OAuth / 连接面都经 `mcpService` 转调，镜像刷新、
- * 连接作废、密钥迁移都在核心管理器内完成。保存（`saveServer`）把表单 DTO 归一成
- * `McpServer` 行字段，按新建（`insert`）/ 改配置（`updateByParams`）/ 换编号（`renameById`）
- * 三分支落行；行写成功后再按表单令牌字段调 `setBearerKey` / `clearBearerKey`，令牌那步失败
- * 如实返回给界面（不回滚已写入的行）。
- * 工具启停读服务器行的 `tools` 状态（没记录的按启用）；`toolList` 只读连接管理器的工具缓存，
- * 不触发任何请求。OAuth 桌面侧只经 `startOAuth` / `handleOAuthCallback` 两个入口——本文件负责
+ * 口径：行 CRUD / 工具状态 / 换编号 / 密钥与 OAuth / 工具清单刷新的原子操作都经 `mcpService`
+ * 转调，密钥迁移都在核心管理器内完成。保存（`saveServer`）把表单 DTO 归一成 `McpServer`
+ * 行字段，按新建（`insert`）/ 改配置（`updateByParams`）/ 换编号（`renameById`）三分支落行；
+ * 行写成功后再按表单令牌字段调 `setBearerKey` / `clearBearerKey`，令牌那步失败如实返回给
+ * 界面（不回滚已写入的行）。
+ * 工具定义与启停状态都存服务器行的 `tools`；`toolList` 直接读该行 `tools`，不触发任何请求。
+ * 只有 `refreshTools` 会联网拉取清单并写回服务器行（`mcpService.refreshTools`），其余动作
+ * 都不发起连接。OAuth 桌面侧只经 `startOAuth` / `handleOAuthCallback` 两个入口——本文件负责
  * loopback 回调 server（127.0.0.1 随机端口，先起 server 拿到 redirectUrl 再调 start）与打开
- * 系统浏览器（拿到 authorizeUrl 后 shell.openExternal），授权成功后的旧缓存作废在核心回调
- * 成员内部，连接由界面拿到成功结果后另调 connect 编排、失败经状态查询的 `failure.detail` 呈现。
+ * 系统浏览器（拿到 authorizeUrl 后 shell.openExternal）。
  *
  * 服务方法抛出的未知异常在边界经 `IpcResults.from` / catch 收进 `IpcResult`；已知失败沿
  * `Result` 上行、就地短路。
@@ -23,20 +23,27 @@ import type {
     McpDeleteServerRequest,
     McpOAuthStartRequest,
     McpOAuthStatusesDto,
+    McpRefreshToolsRequest,
+    McpRefreshToolsResult,
     McpSaveServerRequest,
+    McpServerDto,
     McpSetToolDisabledRequest,
-    McpConnectRequest,
     McpToolListRequest,
     McpToolRowDto,
 } from "../../../../shared/ipc-types.js";
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer, McpServerRules, type McpServerStatus } from "@novel-master/core/model/mcp";
-import { AppError, Result } from "@novel-master/core/common";
+import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer, McpServerRules } from "@novel-master/core/model/mcp";
+import { AbortError, AppError, Result } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 
 /** OAuth 授权全程的等待上限：浏览器侧超过它视为放弃（loopback server 收口、invoke 以失败返回）。 */
 const OAUTH_WAIT_TIMEOUT_MS = 5 * 60_000;
+
+/** 服务器行 `tools` 摊平成详情页工具行（名字来自 map 键，其余取核心存储形态）。 */
+function toToolRows(tools: McpServer["tools"]): readonly McpToolRowDto[] {
+    return Object.entries(tools).map(([name, tool]) => ({ name, description: tool.description, inputSchema: tool.inputSchema, status: tool.status }));
+}
 
 /** loopback 回调参数（URL query 的 code / state / error 原样透传给 core handleOAuthCallback）。 */
 type McpLoopbackCallback = { readonly code?: string; readonly state?: string; readonly error?: string };
@@ -87,12 +94,26 @@ const openLoopback = async (): Promise<McpLoopbackHandle> => {
 };
 
 export const Mcp = {
-    async listServers(): Promise<IpcResult<readonly McpServer[]>> {
+    async listServers(): Promise<IpcResult<readonly McpServerDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
-            return built.value.mcpService.queryByParams({});
+            const listed = await built.value.mcpService.queryByParams({});
+            if (!listed.ok) return Result.err(listed.error);
+            return Result.ok(listed.value.map((server) => ({
+                id: server.id,
+                description: server.description,
+                enabled: server.enabled,
+                transportType: server.transportType,
+                url: server.url,
+                authType: server.authType,
+                secretRef: server.secretRef,
+                settings: server.settings,
+                tools: server.tools,
+                createdAtMs: server.createdAtMs,
+                updatedAtMs: server.updatedAtMs,
+            })));
         });
     },
 
@@ -142,57 +163,50 @@ export const Mcp = {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
-            // 删除的连接作废与密钥清理都在核心服务内完成（写成功刷镜像 + 作废连接）。
+            // 删行的密钥清理都在核心服务内完成。
             return built.value.mcpService.deleteById(req.serverId);
         });
     },
 
-    /** 连接一次并等结果（作废旧缓存；失败原因在 `failure.detail` 原文透出）。停用的服务器不联网，直接返回当前状态。保存后连、测试连接、列表菜单都调它。 */
-    async connect(req: McpConnectRequest): Promise<IpcResult<McpServerStatus>> {
-        return IpcResults.from(async () => {
-            const built = await DesktopRuntimeSingleton.get();
-            if (!built.ok) return Result.err(built.error);
-            return Result.ok(await built.value.mcpService.connect(req.serverId));
-        });
-    },
-
-    /** 进页面触发：对从未尝试 / 已断开的服务器后台发起一轮连接；等本轮尝试结束后返回（管理器永不 reject）。 */
-    async connectUnconnected(): Promise<IpcResult<void>> {
-        return IpcResults.from(async () => {
-            const built = await DesktopRuntimeSingleton.get();
-            if (!built.ok) return Result.err(built.error);
-            await built.value.mcpService.connectUnconnected();
-            return Result.ok(undefined);
-        });
-    },
-
-    async listServerStatuses(): Promise<IpcResult<readonly McpServerStatus[]>> {
-        return IpcResults.from(async () => {
-            const built = await DesktopRuntimeSingleton.get();
-            if (!built.ok) return Result.err(built.error);
-            return Result.ok(built.value.mcpService.serverStatuses());
-        });
-    },
-
     /**
-     * 详情页「工具」卡的行清单：经 serverTools 原样读该 server 的缓存，只读缓存不触发请求。
-     * 不能用装配面的 cachedTools——它的出口滤掉了被关掉的工具，拿它当行清单，关掉的工具会从卡上消失、没法再打开。
-     * 禁用位读服务器行的 `tools` 状态（没记录的按启用）。
+     * 手动刷新工具：调核心 `refreshTools` 联网拉取并写回服务器行（含 404 清会话重发等都在核心
+     * 拉取管理器里），等 `result` 落定后映射成 IPC 结果—— Completed 成功并带回该行最新工具清单；
+     * Failed 失败带原因文案；Cancelled 按取消返回（IPC_ABORTED）；Replaced 按失败处理。
      */
+    async refreshTools(req: McpRefreshToolsRequest): Promise<McpRefreshToolsResult> {
+        const built = await DesktopRuntimeSingleton.get();
+        if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
+        try {
+            const mcpService = built.value.mcpService;
+            const request = await mcpService.refreshTools(req.serverId);
+            const outcome = await request.result;
+            switch (outcome.kind) {
+                case "cancelled":
+                    return IpcResults.err(FormatIpcError.format(AbortError.create()));
+                case "failed":
+                    return IpcResults.err(FormatIpcError.format(outcome.error));
+                case "replaced":
+                    return IpcResults.err(FormatIpcError.format(new AppError("TASK_REPLACED")));
+            }
+            const found = await mcpService.queryById(req.serverId);
+            return found.ok ? IpcResults.ok(toToolRows(found.value?.tools ?? {})) : IpcResults.err(FormatIpcError.format(found.error));
+        } catch (err) {
+            return IpcResults.err(FormatIpcError.format(err));
+        }
+    },
+
+    /** 详情页「工具」卡的行清单：直接读服务器行的 `tools`（定义 + 启停状态都在这一行），不触发请求。 */
     async toolList(req: McpToolListRequest): Promise<IpcResult<readonly McpToolRowDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
-            const mcpService = built.value.mcpService;
-            const found = await mcpService.queryById({ id: req.serverId });
+            const found = await built.value.mcpService.queryById(req.serverId);
             if (!found.ok) return Result.err(found.error);
-            const tools = found.value?.tools ?? {};
-            const cached = mcpService.serverTools(req.serverId);
-            return Result.ok(cached.map((entry) => ({ toolName: entry.toolName, toolDescription: entry.toolDescription, disabled: tools[entry.toolName]?.status === "disabled" })));
+            return Result.ok(toToolRows(found.value?.tools ?? {}));
         });
     },
 
-    /** 每工具启停：写服务器行工具状态；过滤发生在 cachedTools 出口，被关的工具下一次装配自然不注册进 agent，无需重连。 */
+    /** 每工具启停：写服务器行工具状态；被关的工具下一次装配自然不注册进 agent。 */
     async setToolDisabled(req: McpSetToolDisabledRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
@@ -205,8 +219,8 @@ export const Mcp = {
      * 发起 OAuth 授权：先起 loopback server 拿 redirectUrl，再调 `startOAuth`
      * （start 不负责选端口，spec §八端口时序）；拿到 authorizeUrl 后 main 侧
      * shell.openExternal 打开系统浏览器。invoke 挂起至回调完成——返回值即授权
-     * 成败（浏览器打不开 / 等待 / 交换任一环失败都以 err 收口）。授权成功只作废
-     * 旧缓存即返回（处理器只做原子操作），连接由界面另调 `connect` 编排。
+     * 成败（浏览器打不开 / 等待 / 交换任一环失败都以 err 收口）。授权成功只存好
+     * 令牌即返回（处理器只做原子操作），刷新工具由用户手动点「刷新工具」触发。
      */
     async oauthStart(req: McpOAuthStartRequest): Promise<IpcResult<{ readonly authorizeUrl: string }>> {
         try {
@@ -229,8 +243,7 @@ export const Mcp = {
                 const callback = await Promise.race([loopback.waitCallback(), timeoutPromise]);
                 const handled = await rt.mcpService.handleOAuthCallback(req.serverId, callback);
                 if (!handled.ok) return { ok: false, error: FormatIpcError.format(handled.error) };
-                // 授权成功即存好令牌；旧缓存的作废由核心授权回调成员内部完成（处理器不再手工补刀）。
-                // 连接是另一个原子操作（Mcp.connect），由界面拿到成功结果后自己编排——这里不连。
+                // 授权成功即存好令牌；刷新工具是另一个原子操作（Mcp.refreshTools），由用户手动触发——这里不刷新。
                 return IpcResults.ok({ authorizeUrl: started.value.authorizeUrl });
             } finally {
                 clearTimeout(waitTimer);

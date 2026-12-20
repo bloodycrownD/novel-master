@@ -1,424 +1,120 @@
 /**
- * 智能排序规则管理器：规则表的增删改查、启停、调序与整表重排、恢复默认，
- * 以及整表规则的 YAML 导出导入、启用规则预编译与编辑器匹配测试预览。
- * 多语句写入各包一条事务：校验和快照先读好留在事务外，事务里经回调给的实例
- * 取绑定事务连接的仓储。
+ * 智能排序规则管理器：规则表的校验、增删改、启停、调序与恢复默认。
+ * 多语句写入包事务（恢复默认）；单语句写口直接让仓储返回 Result。
  *
  * @module domain/manager/smart-sort-rule/smart-sort-rule.manager
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Errors } from "@/api/common/errors/index.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationParseText } from "@/api/common/serialization/serialization-parse-text.js";
-import { SerializationStringifyText } from "@/api/common/serialization/serialization-stringify-text.js";
-import { WorkplaceEval } from "@/api/common/workplace/workplace-eval.js";
 import { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
-import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
-import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
+import type { CreateSmartSortRuleInput, SmartSortRuleDeleteParams, SmartSortRuleQueryParams, SmartSortRuleUpdateParams } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/smart-sort-rule-compiler.js";
-import { SmartSortPatternScanner, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/smart-sort-pattern.scanner.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
-import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
-import { SmartSortRuleSchema } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
-import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
-
-/** {@link SmartSortRuleManager.importYaml} 的成功载荷：本次替换式导入的规则条数。 */
-export interface SmartSortImportOutcome {
-    readonly count: number;
-}
 
 export class SmartSortRuleManager extends BaseManager {
     protected readonly row = "smartSortRuleManager";
 
-    /**
-     * 规则表仓储。经 `repositoryManager` 按类取：事务外拿到的是绑当代连接的仓储，
-     * 事务内经回调给的 `self` 取到的是绑事务连接的仓储。
-     */
     private get smartSortRuleRepository() { return this.container.get("smartSortRuleRepository"); }
-    async listRules(): Promise<Result<SmartSortRule[], AppError>> {
-        return this.smartSortRuleRepository.listOrdered();
+
+    queryByParams(params: SmartSortRuleQueryParams): Promise<Result<SmartSortRule[], AppError>> {
+        return this.smartSortRuleRepository.queryByParams(params);
     }
 
-    async createRule(input: CreateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>> {
-        const parsedInput = SmartSortRuleSchema.parseCreateInput(input);
-        if (!parsedInput.ok) {
-            return Result.err(parsedInput.error);
-        }
-        const fields = parsedInput.value;
-        const draft = SmartSortRuleCompiler.validateDraft(fields);
+    /** 构造实例 → 草稿校验 → 落库（编号与末尾排序号都由数据库发）。 */
+    async insert(input: CreateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>> {
+        const rule = new SmartSortRule(input.name, input.pattern, input.flags, input.captureKind, input.description, input.enabled);
+        const draft = SmartSortRuleCompiler.validateDraft(rule);
         if (!draft.ok) {
             return Result.err(draft.error);
         }
-        // 规则 id 由时间戳和随机串拼出；撞到已有 id 就换一个，最多试五次。
-        let ruleId: string | null = null;
-        for (let attempt = 0; attempt < 5; attempt++) {
-            const candidate = `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-            const found = await this.smartSortRuleRepository.find(candidate);
-            if (!found.ok) {
-                return Result.err(found.error);
-            }
-            if (found.value == null) {
-                ruleId = candidate;
-                break;
-            }
-        }
-        if (ruleId == null) {
-            return Result.err(new AppError("SMART_SORT_RULE_CONFLICT", { detail: "Failed to generate a unique rule id" }));
-        }
-        const now = Date.now();
-        const nextOrder = await this.smartSortRuleRepository.nextSortOrder();
-        if (!nextOrder.ok) {
-            return Result.err(nextOrder.error);
-        }
-        const rule: SmartSortRule = {
-            ruleId,
-            name: fields.name,
-            pattern: fields.pattern,
-            flags: fields.flags,
-            captureKind: fields.captureKind,
-            description: fields.description,
-            enabled: fields.enabled,
-            sortOrder: nextOrder.value,
-            createdAtMs: now,
-            updatedAtMs: now,
-        };
         const inserted = await this.smartSortRuleRepository.insert(rule);
         if (!inserted.ok) {
             return Result.err(inserted.error);
         }
-        return Result.ok(rule);
+        const stored = await this.smartSortRuleRepository.queryByParams({ id: inserted.value });
+        return stored.ok ? Result.ok(stored.value[0]) : Result.err(stored.error);
     }
 
-    async updateRule(ruleId: string, patch: UpdateSmartSortRuleInput): Promise<Result<SmartSortRule, AppError>> {
-        const parsedInput = SmartSortRuleSchema.parseUpdateInput(patch);
-        if (!parsedInput.ok) {
-            return Result.err(parsedInput.error);
-        }
-        const parsed = parsedInput.value;
-        const found = await this.getRule(ruleId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const existing = found.value;
-        const updated: SmartSortRule = {
-            ...existing,
-            name: parsed.name ?? existing.name,
-            pattern: parsed.pattern ?? existing.pattern,
-            flags: parsed.flags ?? existing.flags,
-            captureKind: parsed.captureKind ?? existing.captureKind,
-            description: parsed.description !== undefined ? parsed.description : existing.description,
-            enabled: parsed.enabled ?? existing.enabled,
-            updatedAtMs: Date.now(),
-        };
-        const draft = SmartSortRuleCompiler.validateDraft(updated, { ruleId });
-        if (!draft.ok) {
-            return Result.err(draft.error);
-        }
-        const updatedResult = await this.smartSortRuleRepository.update(updated);
-        if (!updatedResult.ok) {
-            return Result.err(updatedResult.error);
-        }
-        return Result.ok(updated);
-    }
-
-    async deleteRule(ruleId: string): Promise<Result<void, AppError>> {
-        const found = await this.getRule(ruleId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const existing = found.value;
-        if (SmartSortRule.isBuiltinId(existing.ruleId)) {
-            return Result.err(new AppError("SMART_SORT_RULE_BUILTIN_PROTECTED", { detail: `Built-in rule cannot be deleted (disable it instead): ${ruleId}`, ruleId }));
-        }
-        return this.smartSortRuleRepository.delete(existing.ruleId);
-    }
-
-    async deleteBatch(ruleIds: readonly string[]): Promise<Result<void, AppError>> {
-        // 存在性与内置保护全部先校验完，失败时一条也不删；通过后再进事务批量删。
-        for (const ruleId of ruleIds) {
-            const found = await this.getRule(ruleId);
-            if (!found.ok) {
-                return Result.err(found.error);
+    /** 内容修改（pattern / flags / captureKind 任一）必须给全 name / pattern / flags / captureKind 并整体校验；其余只改传了的列，按改动行数判不存在。 */
+    async updateByParams(params: SmartSortRuleUpdateParams): Promise<Result<void, AppError>> {
+        const touchesRegex = params.pattern !== undefined || params.flags !== undefined || params.captureKind !== undefined;
+        if (touchesRegex) {
+            if (params.name === undefined || params.pattern === undefined || params.flags === undefined || params.captureKind === undefined) {
+                return Result.err(new AppError("SMART_SORT_RULE_INVALID_ARGUMENT", { detail: "修改规则内容必须给完整的名字、正则、flags、捕获方式" }));
             }
-            const existing = found.value;
-            if (SmartSortRule.isBuiltinId(existing.ruleId)) {
-                return Result.err(new AppError("SMART_SORT_RULE_BUILTIN_PROTECTED", { detail: `Built-in rule cannot be deleted (disable it instead): ${ruleId}`, ruleId }));
-            }
-        }
-        if (ruleIds.length === 0) {
-            return Result.ok(undefined);
-        }
-        return this.transactional(async (self) => {
-            for (const ruleId of ruleIds) {
-                const deleted = await self.smartSortRuleRepository.delete(ruleId);
-                if (!deleted.ok) {
-                    return Result.err(deleted.error);
-                }
-            }
-            return Result.ok(undefined);
-        });
-    }
-
-    async setEnabled(ruleId: string, enabled: boolean): Promise<Result<SmartSortRule, AppError>> {
-        const found = await this.getRule(ruleId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const existing = found.value;
-        if (existing.enabled === enabled) {
-            return Result.ok(existing);
-        }
-        const updated: SmartSortRule = { ...existing, enabled, updatedAtMs: Date.now() };
-        const updatedResult = await this.smartSortRuleRepository.update(updated);
-        if (!updatedResult.ok) {
-            return Result.err(updatedResult.error);
-        }
-        return Result.ok(updated);
-    }
-
-    async setEnabledBatch(ruleIds: readonly string[], enabled: boolean): Promise<Result<void, AppError>> {
-        if (ruleIds.length === 0) {
-            return Result.ok(undefined);
-        }
-        return this.transactional(async (self) => {
-            for (const ruleId of ruleIds) {
-                const found = await self.getRule(ruleId);
-                if (!found.ok) {
-                    return Result.err(found.error);
-                }
-                if (found.value.enabled === enabled) {
-                    continue;
-                }
-                const updatedResult = await self.smartSortRuleRepository.update({ ...found.value, enabled, updatedAtMs: Date.now() });
-                if (!updatedResult.ok) {
-                    return Result.err(updatedResult.error);
-                }
-            }
-            return Result.ok(undefined);
-        });
-    }
-
-    async moveRule(ruleId: string, to: SmartSortRuleMoveTarget): Promise<Result<SmartSortRule[], AppError>> {
-        // 先读整表快照：它既决定目标位置，也是重编号时判断原序号不变的依据。
-        const snapshotResult = await this.smartSortRuleRepository.listOrdered();
-        if (!snapshotResult.ok) {
-            return Result.err(snapshotResult.error);
-        }
-        const snapshot = snapshotResult.value;
-        const ids = snapshot.map((rule) => rule.ruleId);
-        const from = ids.indexOf(ruleId);
-        if (from < 0) {
-            return Result.err(new AppError("SMART_SORT_RULE_NOT_FOUND", { detail: `Rule not found: ${ruleId}`, ruleId }));
-        }
-        let target: number;
-        switch (to) {
-            case "top":
-                target = 0;
-                break;
-            case "bottom":
-                target = ids.length - 1;
-                break;
-            case "up":
-                target = Math.max(0, from - 1);
-                break;
-            case "down":
-                target = Math.min(ids.length - 1, from + 1);
-                break;
-            default:
-                target = Math.min(Math.max(0, to.index), ids.length - 1);
-        }
-        if (target !== from) {
-            ids.splice(from, 1);
-            ids.splice(target, 0, ruleId);
-            return this.transactional(async (self) => {
-                const renumbered = await self.renumber(snapshot, ids);
-                if (!renumbered.ok) {
-                    return Result.err(renumbered.error);
-                }
-                return self.smartSortRuleRepository.listOrdered();
-            });
-        }
-        return Result.ok(snapshot);
-    }
-
-    /** nm-style: keep-public — SmartSortRuleService 端口方法：跨层唯一入口，调用方经服务转调。 */
-    async reorderRules(orderedIds: readonly string[]): Promise<Result<SmartSortRule[], AppError>> {
-        const snapshotResult = await this.smartSortRuleRepository.listOrdered();
-        if (!snapshotResult.ok) {
-            return Result.err(snapshotResult.error);
-        }
-        const snapshot = snapshotResult.value;
-        const existingIds = new Set(snapshot.map((rule) => rule.ruleId));
-        if (new Set(orderedIds).size !== orderedIds.length) {
-            return Result.err(new AppError("SMART_SORT_RULE_INVALID_ARGUMENT", { detail: "orderedIds contains duplicates" }));
-        }
-        if (orderedIds.length !== existingIds.size || orderedIds.some((id) => !existingIds.has(id))) {
-            return Result.err(new AppError("SMART_SORT_RULE_INVALID_ARGUMENT", { detail: "orderedIds must cover exactly the full rule set" }));
-        }
-        return this.transactional(async (self) => {
-            const renumbered = await self.renumber(snapshot, orderedIds);
-            if (!renumbered.ok) {
-                return Result.err(renumbered.error);
-            }
-            return self.smartSortRuleRepository.listOrdered();
-        });
-    }
-
-    async exportRules(): Promise<Result<SmartSortRuleBundleDocument, AppError>> {
-        const listed = await this.smartSortRuleRepository.listOrdered();
-        if (!listed.ok) {
-            return Result.err(listed.error);
-        }
-        return Result.ok(SmartSortRuleIo.encodeBundle(listed.value));
-    }
-
-    async importRules(raw: unknown): Promise<Result<SmartSortRule[], AppError>> {
-        const doc = SmartSortRuleIo.decodeBundle(raw);
-        if (!doc.ok) {
-            return Result.err(doc.error);
-        }
-        const entities = SmartSortRuleIo.bundleRulesToEntities(doc.value, Date.now());
-        const seen = new Set<string>();
-        for (const entity of entities) {
-            if (seen.has(entity.ruleId)) {
-                return Result.err(new AppError("SMART_SORT_RULE_CONFLICT", { detail: `Duplicate ruleId in bundle: ${entity.ruleId}`, ruleId: entity.ruleId }));
-            }
-            seen.add(entity.ruleId);
-            const draft = SmartSortRuleCompiler.validateDraft(entity, { ruleId: entity.ruleId });
+            const draft = SmartSortRuleCompiler.validateDraft({ name: params.name, pattern: params.pattern, flags: params.flags, captureKind: params.captureKind });
             if (!draft.ok) {
                 return Result.err(draft.error);
             }
         }
-        // 校验全在事务外：失败时存量规则不被清空；通过后整表替换同生共死。
-        return this.transactional(async (self) => {
-            const deletedAll = await self.smartSortRuleRepository.deleteAll();
-            if (!deletedAll.ok) {
-                return Result.err(deletedAll.error);
-            }
-            for (const entity of entities) {
-                const inserted = await self.smartSortRuleRepository.insert(entity);
-                if (!inserted.ok) {
-                    return Result.err(inserted.error);
-                }
-            }
-            return self.smartSortRuleRepository.listOrdered();
-        });
-    }
-
-    async resetDefaults(): Promise<Result<void, AppError>> {
-        // 删除前先记下用户规则的相对顺序；重灌内置后按「内置在前、用户原序在后」重编号。
-        const snapshotResult = await this.smartSortRuleRepository.listOrdered();
-        if (!snapshotResult.ok) {
-            return Result.err(snapshotResult.error);
+        const hasField = params.name !== undefined || params.pattern !== undefined || params.flags !== undefined || params.captureKind !== undefined || params.description !== undefined || params.enabled !== undefined;
+        const updated = await this.smartSortRuleRepository.updateByParams({ ids: params.ids, name: params.name, pattern: params.pattern, flags: params.flags, captureKind: params.captureKind, description: params.description, enabled: params.enabled, updatedAtMs: params.updatedAtMs ?? (hasField ? Date.now() : undefined) });
+        if (!updated.ok) {
+            return Result.err(updated.error);
         }
-        const snapshot = snapshotResult.value;
-        const userIds = snapshot.filter((rule) => !SmartSortRule.isBuiltinId(rule.ruleId)).map((rule) => rule.ruleId);
-        return this.transactional(async (self) => {
-            for (const rule of snapshot) {
-                if (SmartSortRule.isBuiltinId(rule.ruleId)) {
-                    const deleted = await self.smartSortRuleRepository.delete(rule.ruleId);
-                    if (!deleted.ok) {
-                        return Result.err(deleted.error);
-                    }
-                }
-            }
-            const now = Date.now();
-            for (const row of BUILTIN_SMART_SORT_RULE_ROWS) {
-                const seeded: SmartSortRule = {
-                    ruleId: row.ruleId,
-                    name: row.name,
-                    pattern: row.pattern,
-                    flags: row.flags,
-                    captureKind: row.captureKind,
-                    description: row.description,
-                    enabled: true,
-                    sortOrder: row.sortOrder,
-                    createdAtMs: now,
-                    updatedAtMs: now,
-                };
-                const inserted = await self.smartSortRuleRepository.insert(seeded);
-                if (!inserted.ok) {
-                    return Result.err(inserted.error);
-                }
-            }
-            const finalOrder = [...BUILTIN_SMART_SORT_RULE_ROWS.map((row) => row.ruleId), ...userIds];
-            const renumbered = await self.renumber(snapshot, finalOrder);
-            if (!renumbered.ok) {
-                return Result.err(renumbered.error);
-            }
+        if (updated.value === params.ids.length) {
             return Result.ok(undefined);
-        });
-    }
-
-    /** nm-style: keep-public — 跨层唯一入口：WorkplaceManager 计算视图时按需调用。 */
-    async listCompiledRules(): Promise<Result<CompiledSmartSortRule[], AppError>> {
-        const listed = await this.smartSortRuleRepository.listOrdered();
-        if (!listed.ok) {
-            return Result.err(listed.error);
         }
-        return WorkplaceEval.compileSmartSortRules(listed.value);
+        return Result.err(new AppError("SMART_SORT_RULE_NOT_FOUND", { detail: `规则不存在：${params.ids.join(", ")}`, ruleId: params.ids.length === 1 ? params.ids[0] : undefined }));
     }
 
-    async exportYaml(): Promise<Result<string, AppError>> {
-        const exported = await this.exportRules();
-        if (!exported.ok) {
-            return Result.err(exported.error);
-        }
-        return Result.ok(SerializationStringifyText.stringify(exported.value, "yaml"));
-    }
-
-    async importYaml(text: string): Promise<Result<SmartSortImportOutcome, Error>> {
-        const parsed = SerializationParseText.parse(text, "yaml");
-        if (!parsed.ok) {
-            return Result.err(Errors.normalizeSmartSortImport(parsed.error));
-        }
-        try {
-            const imported = await this.importRules(parsed.value);
-            if (!imported.ok) {
-                return Result.err(Errors.normalizeSmartSortImport(imported.error));
-            }
-            return Result.ok({ count: imported.value.length });
-        } catch (error) {
-            return Result.err(Errors.normalizeSmartSortImport(error));
-        }
-    }
-
-    matchPattern(params: SmartSortPatternMatchParams): MatchSmartSortPatternResult {
-        return SmartSortPatternScanner.match(params.pattern, params.flags, params.text, params.captureKind);
-    }
-
-    private async getRule(ruleId: string): Promise<Result<SmartSortRule, AppError>> {
-        const found = await this.smartSortRuleRepository.find(ruleId);
+    /** ids 里有内置规则就拒绝（SMART_SORT_RULE_BUILTIN_PROTECTED）；删除行数对不上就报 SMART_SORT_RULE_NOT_FOUND。 */
+    async deleteByParams(params: SmartSortRuleDeleteParams): Promise<Result<void, AppError>> {
+        const found = params.ids.length === 0 ? Result.ok<SmartSortRule[]>([]) : await this.smartSortRuleRepository.queryByParams({ ids: params.ids });
         if (!found.ok) {
             return Result.err(found.error);
         }
-        if (found.value == null) {
-            return Result.err(new AppError("SMART_SORT_RULE_NOT_FOUND", { detail: `Rule not found: ${ruleId}`, ruleId }));
+        const protectedRule = found.value.find((rule) => rule.builtin);
+        if (protectedRule !== undefined) {
+            const failure = new AppError("SMART_SORT_RULE_BUILTIN_PROTECTED", { detail: `内置规则不可删除（请改为禁用）：${protectedRule.id}`, ruleId: protectedRule.id });
+            return Result.err(failure);
         }
-        return Result.ok(found.value);
+        const deleted = await this.smartSortRuleRepository.deleteByParams({ ids: params.ids });
+        if (!deleted.ok) {
+            return Result.err(deleted.error);
+        }
+        if (deleted.value === params.ids.length) {
+            return Result.ok(undefined);
+        }
+        return Result.err(new AppError("SMART_SORT_RULE_NOT_FOUND", { detail: `规则不存在：${params.ids.join(", ")}`, ruleId: params.ids.length === 1 ? params.ids[0] : undefined }));
     }
 
-    /**
-     * 把 orderedIds 映射成 sortOrder 1..N，只更新序号确实变了的行（一次批量 UPDATE，
-     * 不刷时间戳）。current 是事务外读好的旧列表，用来判断每行原序号。
-     */
-    private async renumber(current: readonly SmartSortRule[], orderedIds: readonly string[]): Promise<Result<void, AppError>> {
-        const byId = new Map(current.map((rule) => [rule.ruleId, rule]));
-        const pairs: { ruleId: string; sortOrder: number }[] = [];
-        for (const [index, ruleId] of orderedIds.entries()) {
-            const rule = byId.get(ruleId);
-            if (rule != null && rule.sortOrder !== index + 1) {
-                pairs.push({ ruleId, sortOrder: index + 1 });
-            }
+    /** 一条 UPDATE，不先读；按改动行数判不存在。 */
+    async setEnabledByParams(params: { readonly ids: readonly number[]; readonly enabled: boolean }): Promise<Result<void, AppError>> {
+        const updated = await this.smartSortRuleRepository.updateByParams({ ids: params.ids, enabled: params.enabled, updatedAtMs: Date.now() });
+        if (!updated.ok) {
+            return Result.err(updated.error);
         }
-        if (pairs.length !== 0) {
-            const updated = await this.smartSortRuleRepository.updateSortOrders(pairs);
-            if (!updated.ok) {
-                return Result.err(updated.error);
-            }
+        if (updated.value === params.ids.length) {
+            return Result.ok(undefined);
+        }
+        return Result.err(new AppError("SMART_SORT_RULE_NOT_FOUND", { detail: `规则不存在：${params.ids.join(", ")}`, ruleId: params.ids.length === 1 ? params.ids[0] : undefined }));
+    }
+
+    /** 按给定顺序重写这些规则的排序号（一条语句，不先读）。 */
+    async reorderByIds(orderedIds: readonly number[]): Promise<Result<void, AppError>> {
+        if (orderedIds.length !== 0) {
+            return this.smartSortRuleRepository.updateSortOrders(orderedIds.map((id, index) => ({ id, sortOrder: index + 1 })));
         }
         return Result.ok(undefined);
+    }
+
+    /** 事务里清空整表（deleteAll）→ 整批插入出厂内置规则（固定整数编号、builtin = 1、启用、出厂排序号、时间戳取当前）。 */
+    async resetDefaults(): Promise<Result<void, AppError>> {
+        return this.transactional(async (self) => {
+            const deleted = await self.smartSortRuleRepository.deleteAll();
+            if (!deleted.ok) {
+                return Result.err(deleted.error);
+            }
+            const now = Date.now();
+            const seeded = BUILTIN_SMART_SORT_RULE_ROWS.map((row) => new SmartSortRule(row.id, row.name, row.pattern, row.flags, row.captureKind, row.description, true, row.sortOrder, true, now, now));
+            const inserted = await self.smartSortRuleRepository.insertBatch(seeded);
+            if (!inserted.ok) {
+                return Result.err(inserted.error);
+            }
+            return Result.ok(undefined);
+        });
     }
 }

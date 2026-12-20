@@ -5,8 +5,8 @@
  * @module api/mcp/mcp.service
  */
 import {Linking} from 'react-native';
-import {AppError, Result} from '@novel-master/core/common';
-import type {McpChanges, McpOAuthState, McpQueryParams, McpRenameOutcome, McpServer, McpServerStatus, McpToolSnapshot, McpToolStatus} from '@novel-master/core/model/mcp';
+import {AppError, Result, type InFlightRequest} from '@novel-master/core/common';
+import type {McpChanges, McpEnabledTool, McpOAuthState, McpQueryParams, McpRenameOutcome, McpServer, McpServerDto, McpToolDefinition, McpToolStatus} from '@novel-master/core/model/mcp';
 import type {McpService as CoreMcpPort} from '@novel-master/core/service/mcp';
 import {CoreServices} from '@novel-master/core/registry';
 import {AppToast} from '@/lib/app-toast';
@@ -26,12 +26,12 @@ export class McpService implements CoreMcpPort {
         return CoreServices.get('mcpService');
     }
 
-    queryByParams(params: McpQueryParams): Promise<Result<readonly McpServer[], AppError>> {
+    queryByParams(params: McpQueryParams): Promise<Result<readonly McpServerDto[], AppError>> {
         return this.mcpCoreService.queryByParams(params);
     }
 
-    queryById(params: McpQueryParams): Promise<Result<McpServer | null, AppError>> {
-        return this.mcpCoreService.queryById(params);
+    queryById(id: string): Promise<Result<McpServerDto | null, AppError>> {
+        return this.mcpCoreService.queryById(id);
     }
 
     insert(server: McpServer): Promise<Result<void, AppError>> {
@@ -54,18 +54,6 @@ export class McpService implements CoreMcpPort {
         return this.mcpCoreService.renameById(oldId, server);
     }
 
-    prime(): Promise<void> {
-        return this.mcpCoreService.prime();
-    }
-
-    reload(): Promise<Result<readonly McpServer[], AppError>> {
-        return this.mcpCoreService.reload();
-    }
-
-    listServersSync(): readonly McpServer[] {
-        return this.mcpCoreService.listServersSync();
-    }
-
     setBearerKey(serverId: string, key: string): Promise<Result<void, AppError>> {
         return this.mcpCoreService.setBearerKey(serverId, key);
     }
@@ -86,24 +74,16 @@ export class McpService implements CoreMcpPort {
         return this.mcpCoreService.authorized(serverId);
     }
 
-    connect(serverId: string): Promise<McpServerStatus> {
-        return this.mcpCoreService.connect(serverId);
+    listEnabledTools(): Promise<Result<readonly McpEnabledTool[], AppError>> {
+        return this.mcpCoreService.listEnabledTools();
     }
 
-    connectUnconnected(): Promise<void> {
-        return this.mcpCoreService.connectUnconnected();
+    replaceTools(serverId: string, definitions: readonly McpToolDefinition[]): Promise<Result<void, AppError>> {
+        return this.mcpCoreService.replaceTools(serverId, definitions);
     }
 
-    serverStatuses(): readonly McpServerStatus[] {
-        return this.mcpCoreService.serverStatuses();
-    }
-
-    serverTools(serverId: string): readonly McpToolSnapshot[] {
-        return this.mcpCoreService.serverTools(serverId);
-    }
-
-    closeAll(): Promise<void> {
-        return this.mcpCoreService.closeAll();
+    refreshTools(serverId: string): Promise<InFlightRequest<readonly McpToolDefinition[]>> {
+        return this.mcpCoreService.refreshTools(serverId);
     }
 
     startOAuth(serverId: string, redirectUrl: string): Promise<Result<{readonly authorizeUrl: string}, AppError>> {
@@ -145,7 +125,7 @@ export class McpService implements CoreMcpPort {
         return () => subscription.remove();
     }
 
-    /** 处理一条回调 URL：解析 → 透传 handleOAuthCallback → toast + 触发重连。 */
+    /** 处理一条回调 URL：解析 → 透传 handleOAuthCallback → toast（授权成功不触发连接）。 */
     private async handleCallbackUrl(url: string): Promise<void> {
         // 精确 scheme + host + path（AndroidManifest 注册面同口径），其它 deep link 一律忽略。
         if (url !== MCP_OAUTH_REDIRECT_URL && !url.startsWith(`${MCP_OAUTH_REDIRECT_URL}?`)) {
@@ -178,8 +158,6 @@ export class McpService implements CoreMcpPort {
             AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}), 'error');
             return;
         }
-        // 授权成功后旧连接可能还挂着过期令牌：显式重连（不等结果，连接失败经配置页状态呈现）。
-        void this.mcpCoreService.connect(serverId).catch(() => undefined);
         AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}), 'success');
     }
 }

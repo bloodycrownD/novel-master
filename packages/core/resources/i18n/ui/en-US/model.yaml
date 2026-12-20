@@ -170,15 +170,8 @@
     delete_batch_confirm: "Delete the selected {count} rules?"
     delete_rules_done: Rules deleted
     delete_rules_count: "Deleted {count} rules"
-    import_title: Import rules
-    import_confirm: Importing replaces all existing rules (including built-in enable state). Continue?
-    import_confirm_desktop: Importing clears and replaces all rules (including built-ins). Continue?
-    imported_count: "Imported {count} rules"
-    imported_all: Imported and replaced all rules
-    exported: Rules exported
-    exported_yaml: Rules YAML exported
-    reset_confirm_mobile: This re-seeds all built-in rules (rebuilding deleted ones and restoring enable state); user-created rules are unaffected.
-    reset_confirm_desktop: This deletes and re-seeds all built-in rules (custom rules unaffected). Continue?
+    reset_confirm_mobile: This clears all rules (including custom rules) and re-seeds the factory built-in rules.
+    reset_confirm_desktop: This clears all rules (including custom rules) and re-seeds the factory built-in rules. Continue?
     reset_done: Default rules restored
     enable_batch_done: Selected rules enabled
     disable_batch_done: Selected rules disabled

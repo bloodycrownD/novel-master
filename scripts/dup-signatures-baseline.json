@@ -73,7 +73,7 @@
       "apps/mobile/src/lib/utils/llm-native-fetch-shim.ts:148",
       "packages/core/src/api/common/cancel/create-abort-scope.ts:244",
       "packages/core/src/api/common/cancel/create-abort-scope.ts:60",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:350",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:350",
       "packages/core/src/internal/domain/manager/model/model-request.manager.ts:137",
       "packages/core/src/internal/infra/mcp/impl/official-mcp-client.ts:171"
     ],
@@ -203,7 +203,7 @@
     ],
     "invalidate": [
       "packages/core/src/api/registry/core-rows.ts:225",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:392"
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:392"
     ],
     "toCallable": [
       "apps/mobile/src/lib/container/index.ts:223",
@@ -654,14 +654,14 @@
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts:173",
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts:87",
       "packages/core/src/internal/domain/manager/maintenance/purge-deleted.manager.ts:68",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:148",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:153",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:217",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:255",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:275",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:313",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:350",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:400",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:148",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:153",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:217",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:255",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:275",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:313",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:350",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:400",
       "packages/core/src/internal/domain/manager/mcp/save-mcp-server.manager.ts:72",
       "packages/core/src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts:133",
       "packages/core/src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts:312",
@@ -1006,10 +1006,10 @@
       "packages/core/src/internal/domain/manager/compaction-conditions/manual-compaction.manager.ts:83",
       "packages/core/src/internal/domain/manager/maintenance/maintenance-long-tasks.manager.ts:72",
       "packages/core/src/internal/domain/manager/maintenance/maintenance-long-tasks.manager.ts:77",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:116",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:249",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:295",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:392",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:116",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:249",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:295",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:392",
       "packages/core/src/internal/domain/manager/mcp/to-nm-tool.manager.ts:60",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:105",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:85",
@@ -1565,7 +1565,7 @@
       "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts:119",
       "packages/core/src/api/service/chat/impl/message-transcript-effects.service.ts:26",
       "packages/core/src/internal/domain/manager/chat/message-transcript-effects.manager.ts:46",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:118",
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:118",
       "packages/core/src/internal/domain/manager/message-checkpoint/restore-path.manager.ts:29",
       "packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts:499",
       "packages/core/src/internal/domain/manager/vfs/filtering-vfs.manager.ts:144",
@@ -2026,7 +2026,7 @@
     "(: McpServerConfig)": [
       "packages/core/src/api/service/mcp/impl/mcp-config.service.ts:91",
       "packages/core/src/api/service/mcp/impl/mcp-config.service.ts:95",
-      "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:202"
+      "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:202"
     ],
     "(: AgentPromptLayout, : PromptRenderContext, options?: PromptAssemblyOptions)": [
       "packages/core/src/api/service/prompt/impl/prompt.service.ts:49",

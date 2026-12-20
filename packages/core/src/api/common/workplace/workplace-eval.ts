@@ -254,10 +254,10 @@ export const WorkplaceEval = {
             }
             try {
                 const regex = new RegExp(rule.pattern, rule.flags);
-                compiled.push({ ruleId: rule.ruleId, name: rule.name, regex, captureKind: rule.captureKind });
+                compiled.push({ id: rule.id, name: rule.name, regex, captureKind: rule.captureKind });
             } catch (e: unknown) {
                 const msg = e instanceof Error ? e.message : String(e);
-                return Result.err(new AppError("SMART_SORT_RULE_INVALID_PATTERN", { detail: `Invalid regular expression in rule ${rule.ruleId}: ${msg}`, ruleId: rule.ruleId }));
+                return Result.err(new AppError("SMART_SORT_RULE_INVALID_PATTERN", { detail: `Invalid regular expression in rule ${rule.id}: ${msg}`, ruleId: rule.id }));
             }
         }
         return Result.ok(compiled);

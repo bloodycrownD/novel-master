@@ -49,7 +49,7 @@ export const Workplace = {
             if (!tree.ok) {
                 return Result.err(tree.error);
             }
-            const rules = await SmartSortRuleService.listRules();
+            const rules = await SmartSortRuleService.queryByParams({});
             if (!rules.ok) {
                 return Result.err(rules.error);
             }

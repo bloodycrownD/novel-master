@@ -67,8 +67,8 @@ export const McpFailureClassifier = {
             return buildFailure("server", detailFrom(title === "" ? prefix : `${title}\n${prefix}`), p.status);
         }
         // 第 3 层：body 形状——标准 JSON-RPC（有 jsonrpc 字段）优先于业务码形状。
-        const parsed = Json.parseText(p.body);
-        if (parsed.ok && Guards.isRecord(parsed.value)) {
+        const parsed = Json.parseObject(p.body);
+        if (parsed.ok) {
             const body = parsed.value;
             if ("jsonrpc" in body) {
                 // 标准 JSON-RPC 的 -32603 是服务端内部错误（可重试），其余错误码是协议层面的错误。

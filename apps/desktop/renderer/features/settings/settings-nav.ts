@@ -123,7 +123,7 @@ export interface SettingsNavState {
     /** 模型采样页定位的已存模型；详情页写入定位，同款非 readonly。 */
     editingModelId?: string;
     /** smartSortRuleEditor 页定位的规则（undefined = 新建）；列表页写入定位，同款非 readonly。 */
-    editingSmartSortRuleId?: string;
+    editingSmartSortRuleId?: number;
     /** skillDetail 页定位的技能（域 + 项目 + 名称）。 */
     viewingSkillRef?: import("@shared/ipc-types").SkillRefDto;
 }

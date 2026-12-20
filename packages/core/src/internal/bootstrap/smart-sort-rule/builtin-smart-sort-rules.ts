@@ -5,11 +5,10 @@
  * domain/model/smart-sort-rule/builtin-smart-sort-rules——领域常量不是种子逻辑，
  * seed 只管写入（先例：BUILTIN_PROVIDER_ROWS 住 model/provider）。
  *
- * 内置规则以 `builtin-` 前缀的固定 rule_id 标识（spec D3）：seed 每次启动
+ * 内置规则用固定整数编号（1..N）与 builtin = 1 标识：seed 每次启动
  * `INSERT OR IGNORE`——已存在的行（含被用户禁用/改名的内置规则）原样保留，
- * 不覆盖；因此「禁用某内置规则后重启保持禁用」。service 层 delete 对
- * `builtin-` 前缀拒绝（仅可禁用不可删除）；唯一删除路径是恢复默认
- * （DELETE WHERE rule_id LIKE 'builtin-%' 后重灌）。
+ * 不覆盖；因此「禁用某内置规则后重启保持禁用」。delete 对 builtin = 1 拒绝
+ * （仅可禁用不可删除）；唯一删除路径是恢复默认。
  *
  * @module bootstrap/smart-sort-rule/builtin-smart-sort-rules
  */
@@ -24,7 +23,7 @@ import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort
  */
 export const BuiltinSmartSortRules = {
     /**
-   * 幂等写入内置智能排序规则（按 rule_id 主键 INSERT OR IGNORE，不覆盖存量行）。
+   * 幂等写入内置智能排序规则（按 id 主键 INSERT OR IGNORE，不覆盖存量行）。
    *
    * 错误通道同 `BuiltinProviders.seed`：事务内 SQL 级异常靠 throw 回滚，
    * 域内没有可判失败，故不套 `Result`。
@@ -32,7 +31,7 @@ export const BuiltinSmartSortRules = {
     async seed(conn: TdbcConnection): Promise<void> {
         const now = Date.now();
         for (const row of BUILTIN_SMART_SORT_RULE_ROWS) {
-            await new TdbcTemplate(conn).execute(SmartSortRuleSql.insertBuiltinRule, { ruleId: row.ruleId, name: row.name, pattern: row.pattern, flags: row.flags, captureKind: row.captureKind, description: row.description, sortOrder: row.sortOrder, createdAtMs: now, updatedAtMs: now });
+            await new TdbcTemplate(conn).execute(SmartSortRuleSql.insertBuiltinRule, { id: row.id, name: row.name, pattern: row.pattern, flags: row.flags, captureKind: row.captureKind, description: row.description, sortOrder: row.sortOrder, createdAtMs: now, updatedAtMs: now });
         }
     },
 } as const;

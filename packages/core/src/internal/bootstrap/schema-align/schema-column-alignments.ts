@@ -206,4 +206,9 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "content_blob",
         addColumnSql: "ALTER TABLE chat_message ADD COLUMN content_blob BLOB NULL",
     },
+    {
+        table: "smart_sort_rule",
+        column: "builtin",
+        addColumnSql: "ALTER TABLE smart_sort_rule ADD COLUMN builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1))",
+    },
 ];

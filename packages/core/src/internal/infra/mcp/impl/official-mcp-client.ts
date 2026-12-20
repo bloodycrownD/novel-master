@@ -1,15 +1,15 @@
 /**
  * 官方 `@modelcontextprotocol/client` 的 `Client` 封装（spec Step 8）：一个实例对应
- * 一个 MCP server 的常驻会话，`connect(transport)` 默认 legacy 握手（2.4.0 的
- * `ClientOptions.versionNegotiation` 缺省即 legacy），握手、版本/能力协商与
- * tools/list 分页全部交给官方 Client。
+ * 一次 MCP 请求的临时会话，`connect(transport)` 默认 legacy 握手（2.4.0 的
+ * `ClientOptions.versionNegotiation` 缺省即 legacy）；传了已落库会话编号时直接续用
+ * 不握手，握手、版本/能力协商与 tools/list 分页全部交给官方 Client。
  *
  * 关键在 {@link AbortRelayTransport}：2.4.0 的 `Protocol.request` 只在 modern era +
  * per-request-stream 下才给 transport 传 `requestSignal`（legacy 握手下恒为
  * undefined），调用方 signal 中止只会被官方包成 `SdkError(REQUEST_TIMEOUT)` 并发
  * `notifications/cancelled`——底层 HTTP 请求没人收割。这层 transport 把「当前在途
- * 逻辑请求」的 signal 合并进每次 send 的 `requestSignal`，请求函数侧（移动端原生
- * `request` 适配）据此落地 requestAbort 真断连；{@link OfficialMcpClient.withSignal}
+ * 逻辑请求」的 signal 合并进每次 send 的 `requestSignal`，传输层据此取消底层 fetch
+ * （移动端原生 request 经 requestAbort 真断连）；{@link OfficialMcpClient.withSignal}
  * 再与 signal 竞速，中止时以 AbortError 原样 reject（取消不进 Result，spec §五）。
  *
  * @module infra/mcp/impl/official-mcp-client
@@ -19,9 +19,8 @@ import { Client, type CallToolResult, type JSONRPCMessage, type MessageExtraInfo
 import { Guards } from "@/api/common/util/guards.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { HttpMcpTransport } from "@/internal/infra/mcp/impl/http-mcp-transport.js";
-import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 
-/** 服务器侧工具的窄投影：快照需要 name / description / 入参 Schema，官方 Tool 类型不外泄。 */
+/** 服务器侧工具的窄投影：工具定义需要 name / description / 入参 Schema，官方 Tool 类型不外泄。 */
 export interface McpRemoteTool {
     readonly name: string;
     readonly description?: string;
@@ -29,11 +28,11 @@ export interface McpRemoteTool {
     readonly inputSchema?: Readonly<Record<string, unknown>>;
 }
 
-/** 建连依赖：端点 + 注入请求函数 + bearer token + 单请求超时（握手 / listTools / callTool 各自适用）。 */
+/** 建连依赖：端点 + bearer token + 单请求超时（握手 / listTools / callTool 各自适用）；sessionId 传了就从已落库的会话续用（首请求不握手）。 */
 export interface OfficialMcpClientDeps {
     readonly url: string;
-    readonly requestFn: McpRequestFn;
     readonly authToken?: string | null;
+    readonly sessionId?: string | null;
     readonly timeoutMs: number;
 }
 
@@ -131,18 +130,29 @@ export class OfficialMcpClient {
         this.client = client;
     }
 
-    /** 建连：new Client + HttpMcpTransport + AbortRelay + connect（默认 legacy 握手，timeoutMs 约束握手这一单请求）；signal 中止以 AbortError reject。 */
+    /** 建连：new Client + HttpMcpTransport + AbortRelay + connect；传了 sessionId 时官方 Client 看到 transport.sessionId 直接续用不握手，否则默认 legacy 握手（timeoutMs 约束握手这一单请求）。signal 中止以 AbortError reject。 */
     static async connect(deps: OfficialMcpClientDeps, signal: AbortSignal): Promise<OfficialMcpClient> {
-        const relay = new AbortRelayTransport(new HttpMcpTransport({ url: deps.url, requestFn: deps.requestFn, authToken: deps.authToken ?? null }));
+        const relay = new AbortRelayTransport(new HttpMcpTransport({ url: deps.url, authToken: deps.authToken ?? null, timeoutMs: deps.timeoutMs, ...(deps.sessionId == null ? {} : {sessionId: deps.sessionId}) }));
         const client = new Client(CLIENT_INFO);
         const instance = new OfficialMcpClient(deps, relay, client);
         await instance.withSignal(signal, () => client.connect(relay, { timeout: deps.timeoutMs }));
         return instance;
     }
 
-    /** tools/list（无参调用走官方 auto-aggregate 全量分页；cacheMode refresh 保证快照拉取不命中官方缓存），返回窄投影。 */
+    /** tools/list（无参调用走全量分页；cacheMode refresh 保证清单拉取不命中官方缓存），返回窄投影。续用会话时官方 Client 没有握手得到的 serverCapabilities，改为直接逐页发 tools/list。 */
     async listTools(signal: AbortSignal): Promise<readonly McpRemoteTool[]> {
         return this.withSignal(signal, async () => {
+            if (this.client.getServerCapabilities() === undefined) {
+                const tools: McpRemoteTool[] = [];
+                let cursor: string | undefined;
+                do {
+                    const request = cursor === undefined ? { method: "tools/list" as const } : { method: "tools/list" as const, params: { cursor } };
+                    const page = await this.client.request(request, { timeout: this.deps.timeoutMs });
+                    tools.push(...page.tools.map((tool) => ({ name: tool.name, ...(tool.description === undefined ? {} : {description: tool.description}), ...(Guards.isRecord(tool.inputSchema) ? {inputSchema: tool.inputSchema} : {}) })));
+                    cursor = page.nextCursor;
+                } while (cursor !== undefined);
+                return tools;
+            }
             const result = await this.client.listTools(undefined, { timeout: this.deps.timeoutMs, cacheMode: "refresh" });
             return result.tools.map((tool) => ({ name: tool.name, ...(tool.description === undefined ? {} : {description: tool.description}), ...(Guards.isRecord(tool.inputSchema) ? {inputSchema: tool.inputSchema} : {}) }));
         });
@@ -158,7 +168,7 @@ export class OfficialMcpClient {
         return this.withSignal(signal, () => this.client.callTool({ name: toolName, arguments: Guards.isRecord(args) ? args : {} }, { timeout: this.deps.timeoutMs }));
     }
 
-    /** 关闭会话（连接管理器 closeAll 时调）。 */
+    /** 关闭临时会话（单次请求结束由连接管理器调用；close 不发 DELETE）。 */
     async close(): Promise<void> {
         await this.client.close();
     }

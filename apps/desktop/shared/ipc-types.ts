@@ -7,9 +7,9 @@
  * 不另抄一份以免与 core 校验口径漂移。
  */
 import type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core/model/search";
-import type { McpAuthType, McpTransportType } from "@novel-master/core/model/mcp";
+import type { McpAuthType, McpToolStatus, McpTransportType } from "@novel-master/core/model/mcp";
 // MCP 响应 DTO 直接引用 core 形状（照 SearchConfigDto 引用 core 模板族的口径）；re-export 供 renderer 侧 import（不直连 core）。
-export type { McpAuthType, McpServer, McpServerStatus, McpTransportType } from "@novel-master/core/model/mcp";
+export type { McpAuthType, McpServer, McpToolStatus, McpTransportType } from "@novel-master/core/model/mcp";
 import type { ErrorKey, MessageLike } from "@novel-master/core/common";
 import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
 // AgentPromptLayout 直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
@@ -207,13 +207,9 @@ export const IPC_CHANNELS = {
     SMART_SORT_RULE_DELETE_BATCH: "nm:sort-rule/deleteBatch",
     SMART_SORT_RULE_SET_ENABLED: "nm:sort-rule/setEnabled",
     SMART_SORT_RULE_SET_ENABLED_BATCH: "nm:sort-rule/setEnabledBatch",
-    SMART_SORT_RULE_MOVE: "nm:sort-rule/move",
     SMART_SORT_RULE_REORDER: "nm:sort-rule/reorder",
     SMART_SORT_RULE_RESET_DEFAULTS: "nm:sort-rule/resetDefaults",
     SMART_SORT_RULE_MATCH: "nm:sort-rule/match",
-    /** YAML 导入导出走 main 进程系统对话框（替换式导入，D10）。 */
-    SMART_SORT_RULE_YAML_EXPORT: "nm:sort-rule/yamlExport",
-    SMART_SORT_RULE_YAML_IMPORT: "nm:sort-rule/yamlImport",
 
     SKILLS_LIST: "nm:skills/list",
     SKILLS_EFFECTIVE: "nm:skills/effective",
@@ -261,9 +257,7 @@ export const IPC_CHANNELS = {
     MCP_LIST_SERVERS: "nm:mcp/listServers",
     MCP_SAVE_SERVER: "nm:mcp/saveServer",
     MCP_DELETE_SERVER: "nm:mcp/deleteServer",
-    MCP_CONNECT: "nm:mcp/connect",
-    MCP_SERVER_STATUSES: "nm:mcp/serverStatuses",
-    MCP_CONNECT_UNCONNECTED: "nm:mcp/connectUnconnected",
+    MCP_REFRESH_TOOLS: "nm:mcp/refreshTools",
     MCP_TOOL_LIST: "nm:mcp/toolList",
     MCP_SET_TOOL_DISABLED: "nm:mcp/setToolDisabled",
     MCP_OAUTH_START: "nm:mcp/oauthStart",
@@ -1797,7 +1791,7 @@ export type AgentRegistryValidatePromptLayoutRequest = {
 /** 捕获数字三档（D13，与 core SmartSortCaptureKind 同构；renderer 经 shared 消费）。 */
 export type SmartSortCaptureKindDto = "smart" | "fixed_min" | "fixed_max";
 export type SmartSortRuleDto = {
-    readonly ruleId: string;
+    readonly id: number;
     readonly name: string;
     readonly pattern: string;
     readonly flags: string;
@@ -1806,6 +1800,8 @@ export type SmartSortRuleDto = {
     readonly description: string | null;
     readonly enabled: boolean;
     readonly sortOrder: number;
+    /** 是否内置规则（仅可禁用不可删除）。 */
+    readonly builtin: boolean;
     readonly createdAtMs: number;
     readonly updatedAtMs: number;
 };
@@ -1820,7 +1816,7 @@ export type SmartSortRuleCreateRequest = {
 };
 
 export type SmartSortRuleUpdateRequest = {
-    readonly ruleId: string;
+    readonly id: number;
     readonly patch: {
         readonly name?: string;
         readonly pattern?: string;
@@ -1832,30 +1828,25 @@ export type SmartSortRuleUpdateRequest = {
 };
 
 export type SmartSortRuleIdRequest = {
-    readonly ruleId: string;
+    readonly id: number;
 };
 
 export type SmartSortRuleSetEnabledRequest = {
-    readonly ruleId: string;
+    readonly id: number;
     readonly enabled: boolean;
 };
 
 export type SmartSortRuleSetEnabledBatchRequest = {
-    readonly ruleIds: readonly string[];
+    readonly ids: readonly number[];
     readonly enabled: boolean;
 };
 
 export type SmartSortRuleDeleteBatchRequest = {
-    readonly ruleIds: readonly string[];
-};
-
-export type SmartSortRuleMoveRequest = {
-    readonly ruleId: string;
-    readonly to: "top" | "bottom" | "up" | "down" | { readonly index: number };
+    readonly ids: readonly number[];
 };
 
 export type SmartSortRuleReorderRequest = {
-    readonly orderedIds: readonly string[];
+    readonly orderedIds: readonly number[];
 };
 
 /** 编辑器正则匹配测试的单个匹配（index = 原文起始偏移，供高亮切分；
@@ -1879,9 +1870,6 @@ export type SmartSortRuleMatchRequest = {
 
 /** 正则匹配测试结果：非法正则是合法测试结局（ok 分支内联错误文案，非 IPC 错误）。 */
 export type SmartSortRuleMatchResultDto = { readonly ok: true; readonly matches: readonly SmartSortRuleMatchDto[] } | { readonly ok: false; readonly error: string };
-
-export type SmartSortRuleYamlExportResult = "saved" | "cancelled";
-export type SmartSortRuleYamlImportResult = "imported" | "cancelled";
 
 /** 技能归属域（与 core `SkillDomain` 对齐；renderer 不直接依赖 core）。 */
 export type SkillDomainDto = "global" | "project";
@@ -2277,6 +2265,24 @@ export type SearchCurlImportResultDto =
 // —— MCP 服务器配置（mcp-support Step 13/14；core 类型只做 type 引用，运行期纯 JSON 形状）——
 
 /**
+ * 桌面 IPC 发给渲染进程的服务器行 DTO：核心服务器 DO 的全部字段，不含 bearer 令牌与
+ * 会话编号（main 逐字段映射，令牌不出主进程）。
+ */
+export type McpServerDto = {
+    readonly id: string;
+    readonly description: string;
+    readonly enabled: boolean;
+    readonly transportType: McpTransportType;
+    readonly url: string;
+    readonly authType: McpAuthType;
+    readonly secretRef: string | null;
+    readonly settings: { readonly timeoutMs: number };
+    readonly tools: Readonly<Record<string, { readonly description?: string; readonly inputSchema?: Readonly<Record<string, unknown>>; readonly status: McpToolStatus }>>;
+    readonly createdAtMs: number;
+    readonly updatedAtMs: number;
+};
+
+/**
  * MCP 配置保存（表单 DTO，main 处理器转成 `McpServer` 行字段）。create=true 走新建（id 撞名拒绝）；
  * 编辑带 previousId，previousId 与 id 不同即换 ID（core 管理器 rename 并迁密钥到新 ref）。
  * bearerToken undefined=保留、空串=清除、非空=覆盖，与 search 密钥语义同口径（只在 bearer 鉴权下动作）。
@@ -2298,7 +2304,7 @@ export type McpDeleteServerRequest = {
     readonly serverId: string;
 };
 
-export type McpConnectRequest = {
+export type McpRefreshToolsRequest = {
     readonly serverId: string;
 };
 
@@ -2306,12 +2312,16 @@ export type McpOAuthStartRequest = {
     readonly serverId: string;
 };
 
-/** 详情页「工具」卡的单行：缓存条目 + 禁用位（disabled 读服务器行 tools 状态，没记录的按启用）。 */
+/** 详情页「工具」卡的单行：服务器行 tools 摊平（名字 + 核心包工具定义 + 启停状态）。 */
 export type McpToolRowDto = {
-    readonly toolName: string;
-    readonly toolDescription?: string;
-    readonly disabled: boolean;
+    readonly name: string;
+    readonly description?: string;
+    readonly inputSchema?: Readonly<Record<string, unknown>>;
+    readonly status: McpToolStatus;
 };
+
+/** 刷新工具结果：成功经 `data` 带该服务器最新工具清单；失败经 `error.message` 带失败原因文案。 */
+export type McpRefreshToolsResult = IpcResult<readonly McpToolRowDto[]>;
 
 /** 详情页工具清单请求（指定 server）。 */
 export type McpToolListRequest = {

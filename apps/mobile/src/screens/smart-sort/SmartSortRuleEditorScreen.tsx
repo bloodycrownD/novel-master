@@ -24,7 +24,7 @@ import {ScrollView, Text, TextInput, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SmartSortRule, type SmartSortCaptureKind} from '@novel-master/core/model/smart-sort-rule';
+import type {SmartSortRule, SmartSortCaptureKind} from '@novel-master/core/model/smart-sort-rule';
 import type {MatchSmartSortPatternResult} from '@/lib/service/smart-sort-rule';
 import {PatternInput} from '@/lib/logic/smart-sort/parse-pattern-input';
 import {SmartSortHighlight} from '@/lib/logic/smart-sort/split-smart-sort-highlight-segments';
@@ -104,7 +104,7 @@ export function SmartSortRuleEditorScreen() {
     const setStackOverride = useStackOverrideSetter();
     const navigation = useNavigation<StackNav>();
     const route = useRoute<EditorRoute>();
-    const ruleId = route.params?.ruleId;
+    const ruleId = route.params?.id;
     /** 使用说明弹窗（标题栏「?」按钮，照搜索配置同款）。 */
     const [helpVisible, setHelpVisible] = useState(false);
 
@@ -126,7 +126,7 @@ export function SmartSortRuleEditorScreen() {
     const [draft, setDraft] = useState<DraftFields>(DEFAULT_DRAFT);
     const [testText, setTestText] = useState('');
     const [testOutcome, setTestOutcome] = useState<TestOutcome>(IDLE_OUTCOME);
-    const [loading, setLoading] = useState(Boolean(ruleId));
+    const [loading, setLoading] = useState(ruleId != null);
     const [saving, setSaving] = useState(false);
     // 异步提交回调读当拍草稿的镜像：排队中的第二次提交必须看到第一次已并入的字段。
     const draftRef = useRef(draft);
@@ -137,20 +137,20 @@ export function SmartSortRuleEditorScreen() {
     };
 
     const load = useCallback(async () => {
-        if (!ruleId) {
+        if (ruleId == null) {
             // 新建规则：baseline 已在 useState 初始化对齐 DEFAULT_DRAFT。
             setLoading(false);
             return;
         }
         setLoading(true);
         try {
-            // service 只提供 listRules；单条按 id 查找（列表量级小）。
-            const listed = await Container.get('smartSortRule').rule.listRules();
+            // service 只提供 queryByParams；单条按 id 查找（列表量级小）。
+            const listed = await Container.get('smartSortRule').rule.queryByParams({});
             if (!listed.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), listed.error), {kind: 'error'});
                 return;
             }
-            const rule = listed.value.find(r => r.ruleId === ruleId);
+            const rule = listed.value.find(r => r.id === ruleId);
             if (!rule) {
                 showToast(coreT({key: "ui.smart_sort.missing_toast"}));
                 navigation.goBack();
@@ -214,7 +214,7 @@ export function SmartSortRuleEditorScreen() {
             return Result.err(new Error(invalid));
         }
         try {
-            await Container.get('smartSortRule').rule.updateRule(ruleId, rulePayload(normalized.fields));
+            await Container.get('smartSortRule').rule.updateByParams({ids: [ruleId], ...rulePayload(normalized.fields)});
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
@@ -262,7 +262,7 @@ export function SmartSortRuleEditorScreen() {
         }
         setSaving(true);
         try {
-            await Container.get('smartSortRule').rule.createRule(rulePayload(normalized.fields));
+            await Container.get('smartSortRule').rule.insert(rulePayload(normalized.fields));
             showToast(coreT({key: "ui.smart_sort.saved_done"}), {kind: 'success'});
             navigation.goBack();
         } catch (error) {

@@ -139,7 +139,7 @@ describe("mcp-oauth-provider", () => {
     it("T-M22: start → handleCallback 全链——authorizeUrl 带 PKCE/state/redirect_uri，交换后 tokens 落库、一次性状态清掉", async () => {
         const store = installFakeSecretManager();
         seed(store, { client: CLIENT_INFORMATION, discovery: DISCOVERY_STATE });
-        const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig()], fetchFn: tokenFetch("at-cb", "rt-cb") });
+        const factory = McpOAuthFactory.create({ listServers: async () => [oauthConfig()], fetchFn: tokenFetch("at-cb", "rt-cb") });
         const started = unwrap(await factory.start("svc", "https://127.0.0.1:8765/callback"));
         const authorizeUrl = new URL(started.authorizeUrl);
         assert.equal(authorizeUrl.origin + authorizeUrl.pathname, "https://auth.example.com/authorize");
@@ -159,7 +159,7 @@ describe("mcp-oauth-provider", () => {
 
     it("T-M22: handleCallback 拒收——error 原样报、state 不匹配拒、code 缺失拒、无在途授权拒", async () => {
         const store = installFakeSecretManager();
-        const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig()], fetchFn: tokenFetch("at-x", "rt-x") });
+        const factory = McpOAuthFactory.create({ listServers: async () => [oauthConfig()], fetchFn: tokenFetch("at-x", "rt-x") });
         const noPending = unwrapErr(await factory.handleCallback("svc", { code: "c", state: "s" }));
         assert.match(noPending.message, /没有进行中的 OAuth 授权/);
         seed(store, { state: "pending-state", redirectUrl: "https://127.0.0.1:8765/callback" });
@@ -177,7 +177,7 @@ describe("mcp-oauth-provider", () => {
         const store = installFakeSecretManager();
         const nonHttp = new McpServer("legacy", "", true, "sse", SERVER_URL, "oauth", null, { timeoutMs: 1_000 });
         const noneAuth = new McpServer("plain", "", true, "http", SERVER_URL, "none", null, { timeoutMs: 120_000 });
-        const factory = McpOAuthFactory.create({ listServers: () => [oauthConfig(), nonHttp, noneAuth] });
+        const factory = McpOAuthFactory.create({ listServers: async () => [oauthConfig(), nonHttp, noneAuth] });
         const missing = unwrapErr(await factory.start("nope", "https://127.0.0.1:1/cb"));
         assert.match(missing.message, /未配置/);
         const notHttp = unwrapErr(await factory.start("legacy", "https://127.0.0.1:1/cb"));

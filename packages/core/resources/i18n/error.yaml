@@ -240,9 +240,8 @@ zh-CN:
     front_matter_missing: "缺少 front matter（需以 --- 包裹并含 name 与 description）"
     front_matter_unparsable: front matter 不可解析：{message}
     front_matter_field_invalid: front matter 字段不合法：{message}
-  # —— smart_sort_rule：YAML 导入错误（common/error.ts，{reason} 为嵌套错误文本）——
+  # —— smart_sort_rule：智能排序规则错误（common/error.ts）——
   smart_sort_rule:
-    import_yaml_invalid: 智能排序规则 YAML 无效：{reason}
     invalid_argument: 智能排序规则参数不合法
     invalid_pattern: 智能排序规则的正则不合法
     not_found: 智能排序规则不存在：{rule_id}

@@ -128,7 +128,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     usageStats: () => new DefaultUsageStatsService(),
-    // 类内取值属性自取 coreSmartSortRule / smartSortParts 核心行 / yamlDocumentManager（服务三片改造），行体只剩 new
+    // 类内取值属性自取 coreSmartSortRule / smartSortParts 核心行（服务三片改造），行体只剩 new
     smartSortRule: () => new SmartSortRuleService(),
     // 类内取值属性自取 searchConfig / searchParts 核心行（服务三片改造），行体只剩 new
     search: () => new SearchService(),

@@ -87,10 +87,10 @@ function textDoneResponse(text: string): LlmChatResult {
 function stubMcpManager(): McpConnectionManager {
     return {
         serverTools: () => [],
-        cachedTools: () => [{ serverId: "fs", toolName: "query", toolDescription: "查询" }],
+        cachedTools: async () => [{ serverId: "fs", toolName: "query", toolDescription: "查询" }],
         connectUnconnected: async () => {},
         connect: async () => ({ serverId: "fs", state: "pending" }),
-        serverStatuses: () => [],
+        serverStatuses: async () => [],
         callTool: async () => Result.err({ kind: "protocol", action: "report", detail: "stub: 装配测试不应触达 callTool" }),
         invalidate: () => {},
         closeAll: async () => {},

@@ -16,7 +16,7 @@ import type { SqliteProjectRepository } from "@/internal/domain/repository/proje
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
-import type { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import type { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import type { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
@@ -121,7 +121,6 @@ import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usa
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
-import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
@@ -135,7 +134,9 @@ import type { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-versio
 import type { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.manager.js";
 import type { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
 import type { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
-import type { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
+import type { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
+import type { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
+import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
@@ -168,8 +169,6 @@ import type { TemplatePullManager } from "@/internal/domain/manager/template/tem
 export interface CoreEntries {
     readonly conn: TdbcConnection;
     readonly eventBus: SimpleEventBus;
-    /** MCP 单请求预算（毫秒）→ 请求函数的适配构造（桌面传常函数、移动按预算选建原生 request）。 */
-    readonly requestFnFor: (timeoutMs: number) => McpRequestFn;
     /** 消息列表行解析的片间让步；缺省 = repository 直通同步 map（与现状逐字节等价）。 */
     readonly yieldFn?: () => Promise<void>;
     /** 本平台的密钥加密零件：启动装配时由应用按平台取出来装入，数据迁移也要用它。 */
@@ -265,7 +264,7 @@ export interface CoreContainerRows {
     readonly sessionRepository: SessionRepository;
     readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
     readonly skillRegisterRepository: SqliteSkillRegisterRepository;
-    readonly smartSortRuleRepository: SqliteSmartSortRuleRepository;
+    readonly smartSortRuleRepository: SmartSortRuleRepository;
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly providerRepository: SqliteProviderRepository;
     readonly modelRepository: SqliteModelRepository;
@@ -430,10 +429,14 @@ export interface CoreContainerRows {
     readonly templatePullManager: TemplatePullManager;
     /** 各域长任务的取消登记表（在途任务登记与取消命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
     readonly abortRegistry: AbortRegistryPort;
-    /** MCP 服务器管理器（行 CRUD、密钥读写、换编号事务与服务器镜像）。 */
+    /** MCP 服务器管理器（行 CRUD、密钥读写、换编号事务、启用工具与清单落库）。 */
     readonly mcpManager: McpManager;
-    /** MCP 运行时（连接管理器与 OAuth 接缝；核心内部消费，不交应用）。 */
-    readonly mcpRuntime: McpRuntime;
+    /** MCP 工具清单拉取管理器（在途合并、会话失效重发、清单落库）。 */
+    readonly mcpFetchManager: McpFetchManager;
+    /** MCP OAuth 授权编排管理器（start / handleCallback，读写密钥表 oauth 单键）。 */
+    readonly mcpOAuthManager: McpOAuthManager;
+    /** MCP 协议仓储（工具清单 / 调用与 OAuth 纯网络步骤，发请求经 TransportRegistry fetch）。 */
+    readonly mcpProtocolRepository: McpProtocolRepository;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——

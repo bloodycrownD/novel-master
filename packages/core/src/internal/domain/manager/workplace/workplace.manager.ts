@@ -11,6 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { WorkplaceEval } from "@/api/common/workplace/workplace-eval.js";
+import type { CompiledSmartSortRule } from "@/api/model/workplace/workplace.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/api/model/workplace/workplace-views.js";
 import { WorkplaceFileTreeFormatter } from "@/internal/domain/component/workplace/workplace-file-tree.formatter.js";
@@ -27,7 +28,7 @@ export class WorkplaceManager extends BaseManager {
 
     private get viewCache() { return this.container.get("workplaceViewCacheSlot"); }
 
-    private get smartSortRules() { return this.container.get("smartSortRuleManager"); }
+    private get smartSortRuleRepository() { return this.container.get("smartSortRuleRepository"); }
 
     /** 实现内部函数（不在对外端口上）：renderFileTree 的共享取数管线（conn 级缓存 + inFlight 去重）。 */
     async materializeLiveView(rootPath: string): Promise<Result<WorkplaceLiveView, AppError>> {
@@ -97,7 +98,7 @@ export class WorkplaceManager extends BaseManager {
             ruleSig.push([entry.path, rule.value]);
         }
         const rulesSignature = JSON.stringify(ruleSig);
-        const smartRuleRows = await this.smartSortRules.listRules();
+        const smartRuleRows = await this.smartSortRuleRepository.queryByParams({});
         if (!smartRuleRows.ok) {
             return Result.err(smartRuleRows.error);
         }
@@ -145,7 +146,14 @@ export class WorkplaceManager extends BaseManager {
         }
         // 懒加载：仅当存在 sortField='smart' 的目录规则时才查表编译。
         const hasSmartDirRule = entries.some((meta) => meta.kind === "directory" && meta.rule.kind === "directory" && meta.rule.sortField === "smart");
-        const smartRules = hasSmartDirRule ? await this.smartSortRules.listCompiledRules() : undefined;
+        let smartRules: Result<CompiledSmartSortRule[], AppError> | undefined;
+        if (hasSmartDirRule) {
+            const smartRuleRows = await this.smartSortRuleRepository.queryByParams({});
+            if (!smartRuleRows.ok) {
+                return Result.err(smartRuleRows.error);
+            }
+            smartRules = WorkplaceEval.compileSmartSortRules(smartRuleRows.value);
+        }
         if (smartRules != null && !smartRules.ok) {
             return Result.err(smartRules.error);
         }

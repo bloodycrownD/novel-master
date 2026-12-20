@@ -7,9 +7,10 @@
  * 是 no-op；`close` 不发 DELETE 终结会话，只触发 `onclose`。
  *
  * 每次请求的头表经 `McpRequestHeaders.build`（吸收到的 session 与协议版本自动带回；
- * 官方 Protocol 在 `initialize` 响应后调 `setProtocolVersion`）。请求经注入的
- * `McpRequestFn` 发出，中止以 `AbortError` reject 透传（契约在 McpRequestFn，适配器
- * 保证；transport 不包装）；非 2xx / 解析失败抛 `McpTransportError`，`raw` 带完整
+ * 官方 Protocol 在 `initialize` 响应后调 `setProtocolVersion`）。请求经
+ * TransportRegistry 登记的 fetch 发出（未登记回落全局 fetch）；单请求超时由本 transport
+ * 自己用 AbortController + 定时器管辖，默认与上层传入的 requestSignal 联动。
+ * 中止以 `AbortError` reject 透传；非 2xx / 解析失败抛 `McpTransportError`，`raw` 带完整
  * 响应原文、401 时附带 `wwwAuthenticate`。
  *
  * @module infra/mcp/impl/http-mcp-transport
@@ -18,14 +19,22 @@
 import { parseJSONRPCMessage, serializeMessage, type JSONRPCMessage, type MessageExtraInfo, type Transport, type TransportSendOptions } from "@modelcontextprotocol/client";
 import { McpRequestHeaders } from "@/internal/infra/mcp/logic/build-request-headers.js";
 import { ParseSseFrames } from "@/internal/infra/mcp/logic/parse-sse-frames.js";
-import { McpTransportError, type McpHttpRequest, type McpRequestFn, type RawMcpResponse } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
+import { McpTransportError, type McpHttpRequest, type McpHttpResponse, type RawMcpResponse } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
+import { TransportRegistry } from "@/api/driver/transport.js";
+import type { FetchFn } from "@/api/common/net/http-util.js";
 
-/** HttpMcpTransport 的装配依赖：目标端点 + 请求函数 + 可选认证与自定义头。 */
+/** 响应头里 transport 消费的四个头（键名小写）。 */
+const RESPONSE_HEADERS = ["content-type", "mcp-session-id", "mcp-protocol-version", "www-authenticate"] as const;
+
+/** HttpMcpTransport 的装配依赖：目标端点 + 可选认证、单请求超时、初始会话编号与自定义头。 */
 export interface HttpMcpTransportDeps {
     readonly url: string;
-    readonly requestFn: McpRequestFn;
     readonly authToken?: string | null;
+    /** 单请求超时（毫秒）：transport 自己经取消信号执行。 */
+    readonly timeoutMs: number;
+    /** 已持久化的会话编号；传了就从它续用（首请求直接带 Mcp-Session-Id）。 */
+    readonly sessionId?: string | null;
     readonly extraHeaders?: Readonly<Record<string, string>>;
 }
 
@@ -34,11 +43,12 @@ export class HttpMcpTransport implements Transport {
     onerror?: ((error: Error) => void) | undefined;
     onmessage?: (<T extends JSONRPCMessage>(message: T, extra?: MessageExtraInfo) => void) | undefined;
     private readonly deps: HttpMcpTransportDeps;
-    private sessionIdValue: string | null = null;
+    private sessionIdValue: string | null;
     private protocolVersion: string | null = null;
 
     constructor(deps: HttpMcpTransportDeps) {
         this.deps = deps;
+        this.sessionIdValue = deps.sessionId ?? null;
     }
 
     /** 官方 `Client.connect` 会在握手前隐式调用；POST-per-request 模型无需连接步骤。 */
@@ -64,14 +74,44 @@ export class HttpMcpTransport implements Transport {
     async send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
         const headers = McpRequestHeaders.build({ authToken: this.deps.authToken, sessionId: this.sessionIdValue, protocolVersion: this.protocolVersion, extraHeaders: options?.headers === undefined ? this.deps.extraHeaders : { ...this.deps.extraHeaders, ...options.headers } });
         const request: McpHttpRequest = { url: this.deps.url, method: "POST", headers, body: serializeMessage(message), signal: options?.requestSignal };
-        let response: Awaited<ReturnType<McpRequestFn>>;
+        const upstream = options?.requestSignal;
+        const controller = new AbortController();
+        let timedOut = false;
+        // nm-style: keep-closure — add/removeEventListener 同引用不变量，需要持引用闭包。
+        const onAbort = (): void => {
+            controller.abort();
+        };
+        if (upstream?.aborted) {
+            controller.abort();
+        } else {
+            upstream?.addEventListener("abort", onAbort, { once: true });
+        }
+        const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, this.deps.timeoutMs);
+        const fetchFn: FetchFn = TransportRegistry.get()?.fetch ?? globalThis.fetch;
+        let response: McpHttpResponse;
         try {
-            response = await this.deps.requestFn(request);
+            const fetched = await fetchFn(request.url, { method: request.method, headers: { ...request.headers }, body: request.body, signal: controller.signal });
+            const responseHeaders: Record<string, string> = {};
+            for (const name of RESPONSE_HEADERS) {
+                const value = fetched.headers.get(name);
+                if (value != null) {
+                    responseHeaders[name] = value;
+                }
+            }
+            response = { status: fetched.status, headers: responseHeaders, bodyText: await fetched.text() };
         } catch (cause) {
+            // nm-throw: keep — 官方 SDK Transport.send 只以 reject 报错（无 Result 通道），超时转 McpTransportError 归 network/retry。
+            if (timedOut) throw new McpTransportError(`MCP request timed out after ${this.deps.timeoutMs}ms`);
             // nm-throw: keep — 官方 SDK Transport.send 只以 reject 报错（无 Result 通道），abort-like / McpTransportError 原样透传。
             if (RequestAbort.isAbortLikeError(cause) || cause instanceof McpTransportError) throw cause;
             // nm-throw: keep — 官方 SDK Transport.send 只以 reject 报错（无 Result 通道），未知故障包 McpTransportError 上行。
             throw new McpTransportError(`MCP request failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+        } finally {
+            clearTimeout(timer);
+            upstream?.removeEventListener("abort", onAbort);
         }
         const session = McpRequestHeaders.pick(response.headers, "Mcp-Session-Id");
         if (session !== null) this.sessionIdValue = session;

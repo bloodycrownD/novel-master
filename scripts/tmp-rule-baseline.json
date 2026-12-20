@@ -406,8 +406,8 @@
     "file-export-name|apps/desktop/renderer/features/chat/rollback-annotate-restore.ts#AttachmentDtos,MaybeAttachments,toMessageAttachment,applyUndoAnnotateRestore（文件名里的「rollback」没出现在导出里）": {
       "line": 12
     },
-    "file-export-name|apps/desktop/renderer/features/settings/SettingsViews.tsx#Nav,LongTaskName,CloudSyncStatusState,formatStorageBytes,DataManagementView,AgentMenuState,AgentRenameState,AgentDeleteState,AgentsSettingsView,ProviderRow,ProviderMenuState,ProviderRenameState,ProviderDeleteState,ProvidersView,ProviderProtocol,ProviderFormView,ModelRow,ModelMenuState,ModelRenameState,ModelDeleteState,ProviderDetailView,SMART_SORT_BUILTIN_PREFIX,isBuiltinSmartSortRule,RuleMenuState,RuleDeleteState,MoveTo,SmartSortRulesView,SmartSortRuleDraft,DEFAULT_SMART_SORT_DRAFT,SMART_SORT_CAPTURE_KIND_OPTIONS,MatchResultState,SmartSortRuleEditorView（文件名里的「views」没出现在导出里）": {
-      "line": 104
+    "file-export-name|apps/desktop/renderer/features/settings/SettingsViews.tsx#Nav,LongTaskName,CloudSyncStatusState,formatStorageBytes,DataManagementView,AgentMenuState,AgentRenameState,AgentDeleteState,AgentsSettingsView,ProviderRow,ProviderMenuState,ProviderRenameState,ProviderDeleteState,ProvidersView,ProviderProtocol,ProviderFormView,ModelRow,ModelMenuState,ModelRenameState,ModelDeleteState,ProviderDetailView,RuleMenuState,RuleDeleteState,MoveTo,SmartSortRulesView,SmartSortRuleDraft,DEFAULT_SMART_SORT_DRAFT,SMART_SORT_CAPTURE_KIND_OPTIONS,MatchResultState,SmartSortRuleEditorView（文件名里的「views」没出现在导出里）": {
+      "line": 102
     },
     "file-export-name|apps/desktop/renderer/features/settings/mcp-server-meta.ts#NEW_MCP_SERVER_SENTINEL,mcpStatusLabel（文件名里的「meta」没出现在导出里）": {
       "line": 16
@@ -679,7 +679,7 @@
     "file-export-name|packages/core/src/internal/domain/manager/depth/resolve-hide-message-range.manager.ts#HideMessageSeqRange,HideMessageRange（文件名里的「resolve」没出现在导出里）": {
       "line": 11
     },
-    "file-export-name|packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#MCP_CONNECT_BUDGET_MS,McpConnectionEntry,McpConnectionManagerDeps,withAuthAction,failureOf,ConnectFailure,SharedHandshake,ConnectEntrance,McpConnectionManagerFactory（文件名里的「create」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#MCP_CONNECT_BUDGET_MS,McpConnectionEntry,McpConnectionManagerDeps,withAuthAction,failureOf,ConnectFailure,SharedHandshake,ConnectEntrance,McpConnectionManagerFactory（文件名里的「create」没出现在导出里）": {
       "line": 47
     },
     "file-export-name|packages/core/src/internal/domain/manager/mcp/to-nm-tool.manager.ts#TOOL_RESULT_LINE_WIDTH,McpToolCallDeps,NEVER_ABORTED_SIGNAL,NO_INPUT_JSON_SCHEMA,detailPrefix,McpToolAdapter（文件名里的「nm」没出现在导出里）": {

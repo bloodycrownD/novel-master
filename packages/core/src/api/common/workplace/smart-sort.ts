@@ -38,7 +38,7 @@ export type SmartSortKeyCache = Map<string, readonly number[] | null>;
 
 /** Which rule claimed the basename and the ordinals it yielded (preview / diagnostics). */
 interface SmartSortKeyDetail {
-    readonly ruleId: string;
+    readonly id: number;
     readonly nums: readonly number[];
 }
 
@@ -75,10 +75,10 @@ export const SmartSort = {
             }
             // fixed 档（D13）：命中即哨兵元组，忽略捕获组（pattern 有无捕获组均可）。
             if (rule.captureKind === "fixed_min") {
-                return { ruleId: rule.ruleId, nums: FIXED_MIN_SORT_TUPLE };
+                return { id: rule.id, nums: FIXED_MIN_SORT_TUPLE };
             }
             if (rule.captureKind === "fixed_max") {
-                return { ruleId: rule.ruleId, nums: FIXED_MAX_SORT_TUPLE };
+                return { id: rule.id, nums: FIXED_MAX_SORT_TUPLE };
             }
             const groups = match.slice(1);
             // Zero-capture-group patterns are rejected at compile/validate time
@@ -97,7 +97,7 @@ export const SmartSort = {
                 nums.push(value);
             }
             if (parsed) {
-                return { ruleId: rule.ruleId, nums };
+                return { id: rule.id, nums };
             }
         }
         return null;

@@ -6,59 +6,70 @@
  */
 
 export const SmartSortRuleSql = {
-    listOrdered: `SELECT rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order, created_at_ms, updated_at_ms
+    queryByParams: `SELECT id, name, pattern, flags, capture_kind, description, enabled, sort_order, builtin, created_at_ms, updated_at_ms
     FROM smart_sort_rule
-    ORDER BY sort_order ASC, rule_id ASC
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="enabled != null"> AND enabled = #{enabled}</if>
+      <if test="builtin != null"> AND builtin = #{builtin}</if>
+    </where>
+    ORDER BY sort_order ASC, id ASC
 `,
-    find: `SELECT rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order, created_at_ms, updated_at_ms
-    FROM smart_sort_rule
-    WHERE rule_id = #{ruleId}
+    insert: `INSERT INTO smart_sort_rule (id, name, pattern, flags, capture_kind, description, enabled, sort_order,
+    builtin, created_at_ms, updated_at_ms)
+    VALUES (#{id}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, #{enabled},
+    (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM smart_sort_rule),
+    #{builtin}, #{createdAtMs}, #{updatedAtMs})
 `,
-    insert: `INSERT INTO smart_sort_rule (rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order,
-    created_at_ms, updated_at_ms)
-    VALUES (#{ruleId}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, #{enabled}, #{sortOrder},
-    #{createdAtMs}, #{updatedAtMs})
+    insertBatch: `INSERT INTO smart_sort_rule (id, name, pattern, flags, capture_kind, description, enabled, sort_order, builtin, created_at_ms, updated_at_ms) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)</foreach>
 `,
-    insertBuiltinRule: `INSERT OR IGNORE INTO smart_sort_rule (rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order,
-    created_at_ms, updated_at_ms)
-    VALUES (#{ruleId}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, 1, #{sortOrder},
-    #{createdAtMs}, #{updatedAtMs})
+    insertBuiltinRule: `INSERT OR IGNORE INTO smart_sort_rule (id, name, pattern, flags, capture_kind, description, enabled, sort_order,
+    builtin, created_at_ms, updated_at_ms)
+    VALUES (#{id}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, 1, #{sortOrder},
+    1, #{createdAtMs}, #{updatedAtMs})
 `,
-    update: `UPDATE smart_sort_rule
-    SET name = #{name}, pattern = #{pattern}, flags = #{flags}, capture_kind = #{captureKind},
-    description = #{description}, enabled = #{enabled}, sort_order = #{sortOrder}, updated_at_ms = #{updatedAtMs}
-    WHERE rule_id = #{ruleId}
+    updateByParams: `UPDATE smart_sort_rule
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="name !== undefined">name = #{name},</if>
+      <if test="pattern !== undefined">pattern = #{pattern},</if>
+      <if test="flags !== undefined">flags = #{flags},</if>
+      <if test="captureKind !== undefined">capture_kind = #{captureKind},</if>
+      <if test="description !== undefined">description = #{description},</if>
+      <if test="enabled !== undefined">enabled = #{enabled},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
+    <where>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+    </where>
 `,
     updateSortOrders: `UPDATE smart_sort_rule
-    SET sort_order = CASE rule_id <foreach collection="pairs" item="pair">WHEN #{pair.ruleId} THEN #{pair.sortOrder} </foreach>ELSE sort_order END
-    WHERE rule_id IN (<foreach collection="pairs" item="pair" separator=", ">#{pair.ruleId}</foreach>)
+    SET sort_order = CASE id <foreach collection="pairs" item="pair">WHEN #{pair.id} THEN #{pair.sortOrder} </foreach>ELSE sort_order END
+    WHERE id IN (<foreach collection="pairs" item="pair" separator=", ">#{pair.id}</foreach>)
 `,
-    delete: `DELETE
-    FROM smart_sort_rule
-    WHERE rule_id = #{ruleId}
+    deleteByParams: `DELETE FROM smart_sort_rule
+    <where>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+    </where>
 `,
     deleteAll: `DELETE FROM smart_sort_rule
-`,
-    nextSortOrder: `SELECT COALESCE(MAX(sort_order), 0) AS max_sort
-    FROM smart_sort_rule
 `,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const SmartSortRuleSqlFragments = {
-    selectColumns: `rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order, created_at_ms, updated_at_ms
+    selectColumns: `id, name, pattern, flags, capture_kind, description, enabled, sort_order, builtin, created_at_ms, updated_at_ms
 `,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const SmartSortRuleSqlParams = {
-    listOrdered: [],
-    find: ["ruleId"],
-    insert: ["ruleId", "name", "pattern", "flags", "captureKind", "description", "enabled", "sortOrder", "createdAtMs", "updatedAtMs"],
-    insertBuiltinRule: ["ruleId", "name", "pattern", "flags", "captureKind", "description", "sortOrder", "createdAtMs", "updatedAtMs"],
-    update: ["name", "pattern", "flags", "captureKind", "description", "enabled", "sortOrder", "updatedAtMs", "ruleId"],
+    queryByParams: ["id", "enabled", "builtin"],
+    insert: ["id", "name", "pattern", "flags", "captureKind", "description", "enabled", "builtin", "createdAtMs", "updatedAtMs"],
+    insertBatch: [],
+    insertBuiltinRule: ["id", "name", "pattern", "flags", "captureKind", "description", "sortOrder", "createdAtMs", "updatedAtMs"],
+    updateByParams: ["name", "pattern", "flags", "captureKind", "description", "enabled", "updatedAtMs"],
     updateSortOrders: [],
-    delete: ["ruleId"],
+    deleteByParams: [],
     deleteAll: [],
-    nextSortOrder: [],
 } as const;

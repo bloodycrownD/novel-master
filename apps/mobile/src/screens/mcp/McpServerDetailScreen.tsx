@@ -4,20 +4,20 @@
  *
  * - 连接：ID（`mcp__<ID>__<tool>` 的服务器段，只允许英文字母、数字和下划线，
  *   编辑时可改——换 ID 走 `renameById` 并迁移密钥）/ 描述（选填）/ 传输类型
- *   （HTTP | SSE，SSE 归一保留但连接管理器报 unsupported）/ 地址 / 超时时间
+ *   （HTTP | SSE，SSE 归一保留但请求层报不支持）/ 地址 / 超时时间
  *   （秒；提交时 ×1000 归一，下限 1000ms）；
  * - 认证：方式（选择行：无 / API Key / OAuth）。bearer 的密钥经密钥管理器
  *   写入（ref `mcp/{id}/bearer`），不回显明文；OAuth 显示授权状态与「重新授权」
  *   （`Container.get('mcpService').startOAuthInBrowser` → 系统浏览器，回调由 deep link 监听接住）；
- * - 工具：测试连接（显式连接：作废缓存与在途尝试后连接并等结果）+ server 状态行
- *   （不可用时直显 `failure.detail` 原文，可选中复制）+ 每个工具的启停开关
- *   （工具状态存 `server.tools`，没记录按启用处理；过滤发生在连接管理器缓存出口）。
+ * - 工具：刷新工具（用户手动点才联网拉取并写回服务器行）+ 每个工具的启停开关
+ *   （工具定义与启停状态存 `server.tools`，没记录按启用处理）；没刷新过的服务器
+ *   工具列表为空，给一行提示。
  *
  * 界面说明文字按 Step 14 五条：一组只出现一次（工具组脚注），字段级 hint 只留
  * 单位与「已保存」事实。页面用 ui/preference-row 的行拼成；编辑态行组件
  * commit 模式（改了就存，不设「保存」按钮）：每行弹窗/点选确认即
- * 构建整份配置落库（`updateByParams`；换 ID 走 `renameById` 并迁移密钥，成功回列表），
- * 成功后对同 id 重连一次（保持旧「保存即连」口径）；校验失败 toast 原因、乐观值回滚。
+ * 构建整份配置落库（`updateByParams`；换 ID 走 `renameById` 并迁移密钥，成功回列表）；
+ * 保存 / 启用开关 / OAuth 授权成功不再触发连接。校验失败 toast 原因、乐观值回滚。
  * create 模式保留底部「创建」一次性提交。超时时间是步进器（5 秒一档，上限
  * 3600 秒；连点经 usePreferenceCommit 排队，最后一次为准）。
  */
@@ -25,14 +25,13 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer, McpServerRules, type McpChanges, type McpServerStatus, type McpToolSnapshot} from '@novel-master/core/model/mcp';
+import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer, McpServerRules, type McpChanges, type McpServerDto, type McpToolStatus} from '@novel-master/core/model/mcp';
 import {Result} from '@novel-master/core/common';
 import type {SettingsMessageKey} from '@novel-master/core/model/settings';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {IconButton} from '@/ui/button/IconButton';
 import {McpDeleteConfirmDialog} from '@/components/mcp/McpDeleteConfirmDialog';
-import {McpStatusLabel} from '@/lib/logic/mcp/mcp-status-label';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {DraftFields} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -52,7 +51,7 @@ import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {AppLog} from '@/lib/utils/app-log';
-import {mcpServerDetailStyles as styles, type McpStatusTone} from '@/styles/screens/mcp/McpServerDetailScreen.styles';
+import {mcpServerDetailStyles as styles} from '@/styles/screens/mcp/McpServerDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'McpServerDetail'>;
@@ -81,6 +80,13 @@ interface McpServerInput {
     readonly timeoutMs: number;
 }
 
+/** 工具卡一行：工具定义 + 启停状态（读自服务器行的 tools）。 */
+interface McpToolRow {
+    readonly name: string;
+    readonly description?: string;
+    readonly status: McpToolStatus;
+}
+
 /** 认证方式三态（与 McpAuthType 对齐，none/bearer/oauth）。 */
 type AuthTypeOption = 'none' | 'bearer' | 'oauth';
 
@@ -106,31 +112,6 @@ const log = AppLog.create('mcp.serverDetail');
 
 /** 在途写操作（互斥：同刻只允许一个；null = 空闲）。 */
 type WriteOp = 'clear_key';
-
-/** 详情页状态行：ready 带工具计数，connecting/pending/disabled 各有档位文案；不可用直显 core 事实提示。 */
-function statusLineFor(status: McpServerStatus | null, toolsCount: number): {text: string; tone: McpStatusTone} | null {
-    if (status == null) {
-        return null;
-    }
-    if (status.state === 'ready') {
-        return {text: `${settingsTranslator({key: 'settings.mcp.detail.status_ready'})} · ${settingsTranslator({key: 'settings.mcp.list.tool_count', params: {count: status.toolCount ?? toolsCount}})}`, tone: 'success' as McpStatusTone};
-    }
-    if (status.state === 'connecting') {
-        return {text: settingsTranslator({key: 'settings.mcp.detail.status_connecting'}), tone: 'secondary' as McpStatusTone};
-    }
-    if (status.state === 'pending') {
-        return {text: settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'secondary' as McpStatusTone};
-    }
-    if (status.state === 'disabled') {
-        return {text: settingsTranslator({key: 'settings.mcp.detail.status_disabled'}), tone: 'secondary' as McpStatusTone};
-    }
-    // 状态不可用：状态位置直显 core 事实提示（failure.detail），不自写文案。
-    // 已断开有原因显示原因，否则显示「已断开」。
-    if (status.state === 'disconnected') {
-        return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_disconnected'}), tone: 'danger' as McpStatusTone};
-    }
-    return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'danger' as McpStatusTone};
-}
 
 /** 发起 OAuth 重授权：失败 toast 原因，成功 toast 已发起。 */
 async function startOauthAuthorize(serverId: string, showToast: ToastContextValue['showToast']): Promise<void> {
@@ -181,17 +162,13 @@ export function McpServerDetailScreen() {
     const [hasBearerKey, setHasBearerKey] = useState(false);
     /** OAuth 授权状态（oauth 键的 tokens 判定）。 */
     const [oauthAuthorized, setOauthAuthorized] = useState(false);
-    /** 该 server 的工具缓存（连接管理器只读缓存，无过期时间）。 */
-    const [tools, setTools] = useState<readonly McpToolSnapshot[]>([]);
-    /** 该 server 的禁用工具名清单（镜像读 + 本地乐观更新）。 */
-    const [disabledTools, setDisabledTools] = useState<readonly string[]>([]);
-    /** 该 server 的连接状态（测试连接 / 加载后刷新）。 */
-    const [status, setStatus] = useState<McpServerStatus | null>(null);
-    /** 测试连接进行中（互斥连点）。 */
-    const [testing, setTesting] = useState(false);
+    /** 该 server 的工具清单（读自服务器行的 tools + 本地乐观更新）。 */
+    const [tools, setTools] = useState<readonly McpToolRow[]>([]);
+    /** 刷新工具进行中（互斥连点）。 */
+    const [refreshing, setRefreshing] = useState(false);
 
     const isCreate = serverId == null;
-    const savedConfig = useRef<McpServer | null>(null);
+    const savedConfig = useRef<McpServerDto | null>(null);
     // 异步提交回调读当拍草稿的镜像：排队中的第二次提交必须看到第一次已并入的字段。
     const draftRef = useRef(draft);
     draftRef.current = draft;
@@ -216,12 +193,6 @@ export function McpServerDetailScreen() {
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
-    /** 从该 server 的工具缓存与状态面刷新工具卡数据（同步读，不置全屏 loading）；走不过滤的 serverTools，被关掉的工具留在卡上，开关才打得回来。 */
-    const refreshTools = useCallback(() => {
-        setTools(serverId === undefined ? [] : mcpService.serverTools(serverId));
-        setStatus(mcpService.serverStatuses().find(candidate => candidate.serverId === serverId) ?? null);
-    }, [mcpService, serverId]);
-
     /** 首屏加载：表单回填立即出（先 setLoading(false)），工具 / 授权状态渐次填充。 */
     const load = useCallback(
         async (options?: {silent?: boolean}) => {
@@ -230,11 +201,19 @@ export function McpServerDetailScreen() {
                 setLoading(true);
             }
             try {
-                const servers = mcpService.listServersSync().find(candidate => candidate.id === serverId);
-                savedConfig.current = servers ?? null;
+                let servers: McpServerDto | null = null;
+                if (serverId != null) {
+                    const loaded = await mcpService.queryById(serverId);
+                    if (!loaded.ok) {
+                        // nm-throw: keep — 本项目约定：UI 回调解包边界，读失败转 throw 交调用方 catch / effect 收口
+                        throw loaded.error;
+                    }
+                    servers = loaded.value;
+                }
+                savedConfig.current = servers;
                 if (servers == null) {
                     setDraft(EMPTY_DRAFT);
-                    setDisabledTools([]);
+                    setTools([]);
                 } else {
                     setDraft({
                         id: servers.id,
@@ -244,7 +223,7 @@ export function McpServerDetailScreen() {
                         timeoutSeconds: String(Math.round(servers.settings.timeoutMs / 1000)),
                         authType: servers.authType,
                     });
-                    setDisabledTools(Object.entries(servers.tools).filter(([, tool]) => tool.status === 'disabled').map(([name]) => name));
+                    setTools(Object.entries(servers.tools).map(([name, tool]) => ({name, description: tool.description, status: tool.status})));
                 }
                 setApiKeyDraft('');
             } finally {
@@ -261,10 +240,8 @@ export function McpServerDetailScreen() {
                 setHasBearerKey(false);
                 setOauthAuthorized(false);
             }
-            // 工具卡读缓存与状态（同步读，不联网）：failed 无缓存所以工具为空、原因由状态行直显；disconnected 缓存保留，工具照常显示。
-            refreshTools();
         },
-        [mcpService, refreshTools, serverId],
+        [mcpService, serverId],
     );
 
     useEffect(() => {
@@ -304,8 +281,8 @@ export function McpServerDetailScreen() {
         }
     };
 
-    /** 草稿 → 归一服务器输入（id 必填/合法/不撞名、url 必填、超时归一、auth 组装）。 */
-    const buildServerInput = (source: McpServerDraft): {ok: true; input: McpServerInput} | {ok: false; message: string} => {
+    /** 草稿 → 归一服务器输入（id 必填/合法/不撞名（异步查表）、url 必填、超时归一、auth 组装）。 */
+    const buildServerInput = async (source: McpServerDraft): Promise<{ok: true; input: McpServerInput} | {ok: false; message: string}> => {
         const id = source.id.trim();
         const description = source.description.trim();
         const url = source.url.trim();
@@ -315,12 +292,18 @@ export function McpServerDetailScreen() {
         if (!McpServerRules.isValidId(id)) {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_invalid'})};
         }
-        // 换 ID / 新建撞已有 ID 拦在 UI（镜像同步读）；核心包的 insert / renameById 再兜底
-        if (id !== serverId && mcpService.listServersSync().some(candidate => candidate.id === id)) {
-            return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_exists'})};
-        }
         if (url === '') {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.url_required'})};
+        }
+        // 换 ID / 新建撞已有 ID 拦在 UI（保存前异步查表）；核心包的 insert / renameById 再兜底
+        if (id !== serverId) {
+            const existing = await mcpService.queryById(id);
+            if (!existing.ok) {
+                return {ok: false, message: existing.error.message};
+            }
+            if (existing.value != null) {
+                return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_exists'})};
+            }
         }
         const timeoutSeconds = Number.parseInt(source.timeoutSeconds.trim(), 10);
         const parsed = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
@@ -344,21 +327,11 @@ export function McpServerDetailScreen() {
         return Result.ok(undefined);
     };
 
-    /** 连接某台服务器并回读页面；业务失败不走 reject，原因由状态行直显，编程错误留给调用方记日志。 */
-    const connectQuietly = async (id: string): Promise<void> => {
-        try {
-            await mcpService.connect(id);
-            await load({silent: true});
-        } catch (error: unknown) {
-            log.warn(`MCP 连接意外中止: ${id} ${String(error)}`);
-        }
-    };
-
     /**
      * 编辑态字段逐字段提交（行组件 commit 模式）：合并当拍草稿 → 构建校验 →
-     * 同 id 走 updateByParams 并重连一次（保持旧「保存即连」口径）；换 ID 走 renameById
-     * （密钥迁移在核心回滚链内）并回列表；行写成功后按用户填没填令牌调
-     * setBearerKey / clearBearerKey。失败沿 Result 交 usePreferenceCommit toast 原因并回滚。
+     * 同 id 走 updateByParams；换 ID 走 renameById（密钥迁移在核心回滚链内）并回列表；
+     * 行写成功后按用户填没填令牌调 setBearerKey / clearBearerKey。失败沿 Result 交
+     * usePreferenceCommit toast 原因并回滚。保存不触发连接。
      * 行组件在确认时已弹「已保存」，这里不再叠通用 toast。
      */
     const commitField = async <K extends keyof McpServerDraft>(key: K, next: McpServerDraft[K]): Promise<Result<void, Error>> => {
@@ -366,7 +339,7 @@ export function McpServerDetailScreen() {
             return Result.err(new Error('create mode submits via the create button'));
         }
         const merged = {...draftRef.current, [key]: next};
-        const built = buildServerInput(merged);
+        const built = await buildServerInput(merged);
         if (!built.ok) {
             return Result.err(new Error(built.message));
         }
@@ -396,11 +369,10 @@ export function McpServerDetailScreen() {
             navigation.goBack();
             return Result.ok(undefined);
         }
-        await connectQuietly(input.id);
         return Result.ok(undefined);
     };
 
-    /** 编辑态 bearer 密钥提交：非空即写密钥管理器（ref 按当前 id）并重连应用；留空 = 不改。 */
+    /** 编辑态 bearer 密钥提交：非空即写密钥管理器（ref 按当前 id）；留空 = 不改。 */
     const commitApiKey = async (next: string): Promise<Result<void, Error>> => {
         const keyDraft = next.trim();
         if (serverId == null || keyDraft.length === 0) {
@@ -411,14 +383,13 @@ export function McpServerDetailScreen() {
             return Result.err(saved.error);
         }
         setApiKeyDraft('');
-        await connectQuietly(serverId);
         return Result.ok(undefined);
     };
 
     /** 新建模式「创建」：一次性提交整份草稿，撞名被拒时不留孤儿密钥；成功回列表。 */
     // nm-style: keep-local — create 分支（校验 + insert + 令牌收尾 + toast + 导航）逾 15 行，内联进 footer 的 onPress prop 会把生命周期塞进 prop
     const handleCreate = async () => {
-        const built = buildServerInput(draft);
+        const built = await buildServerInput(draft);
         if (!built.ok) {
             showToast(built.message, {kind: 'error'});
             return;
@@ -460,8 +431,6 @@ export function McpServerDetailScreen() {
     const patchDraft = (patch: Partial<McpServerDraft>) => setDraft(current => ({...current, ...patch}));
     const isBearer = draft.authType === 'bearer';
     const isOauth = draft.authType === 'oauth';
-    // 测试连接 / 工具卡只在编辑模式出现（create 模式配置未落库，连接管理器查不到）。
-    const statusLine = statusLineFor(status, tools.length);
 
 
     return (
@@ -482,8 +451,6 @@ export function McpServerDetailScreen() {
             <PreferenceGroup testID="mcp-server-connection">
                 <PreferenceGroupHeader
                     title={settingsTranslator({key: 'settings.mcp.detail.connection_section'})}
-                    status={isCreate || status == null ? undefined : settingsTranslator({key: McpStatusLabel.key(status)})}
-                    statusTone={status?.state === 'ready' ? 'success' : 'tertiary'}
                     testID="mcp-server-connection-header"
                 />
                 <PreferenceTextRow testID="mcp-server-id" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.id_label'})} title={settingsTranslator({key: 'settings.mcp.detail.id_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.id_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={isCreate ? DraftFields.of(draft, patchDraft, 'id') : {mode: 'commit', value: draft.id, onCommit: next => commitField('id', next)}} />
@@ -546,41 +513,58 @@ export function McpServerDetailScreen() {
                 <PreferenceGroup testID="mcp-server-tools">
                     <PreferenceGroupHeader title={settingsTranslator({key: 'settings.mcp.detail.tools_section'})} testID="mcp-server-tools-header" />
                     <PreferenceRow
-                        testID="mcp-server-test-connection"
-                        accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.test_connection'})}
-                            icon="plug"
-                        title={settingsTranslator({key: testing ? 'settings.mcp.detail.testing' : 'settings.mcp.detail.test_connection'})}
-                        disabled={testing}
-                        onPress={() => {
-                            // 测试连接 = 连一次并显示结果（编辑态表单已逐字段落库，无需先保存；失败由状态行直显）。
-                            if (serverId == null || testing) {
-                                return;
+                        testID="mcp-server-refresh-tools"
+                        accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.refresh_tools'})}
+                        icon="refresh"
+                        title={settingsTranslator({key: refreshing ? 'settings.mcp.detail.refreshing' : 'settings.mcp.detail.refresh_tools'})}
+                        disabled={refreshing}
+                        onPress={async () => {
+                            // 刷新工具：拉取清单并落库；Completed 重读服务器行，Failed 提示原因，Cancelled 静默，Replaced 按失败处理。
+                            if (!refreshing && serverId != null) {
+                                setRefreshing(true);
+                                try {
+                                    const request = await mcpService.refreshTools(serverId);
+                                    const outcome = await request.result;
+                                    switch (outcome.kind) {
+                                        case 'completed':
+                                            await load({silent: true});
+                                            break;
+                                        case 'failed':
+                                            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.load_failed.mobile'}), outcome.error), {kind: 'error'});
+                                            break;
+                                        case 'cancelled':
+                                            break;
+                                        case 'replaced':
+                                            showToast(settingsTranslator({key: 'settings.mcp.toast.load_failed.mobile'}), {kind: 'error'});
+                                            break;
+                                    }
+                                } catch (error: unknown) {
+                                    log.warn(`MCP 刷新工具意外中止: ${serverId} ${String(error)}`);
+                                } finally {
+                                    setRefreshing(false);
+                                }
                             }
-                            setTesting(true);
-                            void connectQuietly(serverId).then(() => refreshTools()).catch((error: unknown) => {
-                                // 业务失败不走 reject（由状态行直显）；这里只会接到「服务器不在配置里」这类编程错误，留一条日志，不静默吞掉。
-                                log.warn(`MCP 测试连接意外中止: ${serverId} ${String(error)}`);
-                            }).finally(() => setTesting(false));
                         }}
                     />
-                    {statusLine != null ? <Text selectable testID="mcp-server-status" style={styles.statusLine(statusLine.tone)}>{statusLine.text}</Text> : null}
+                    {tools.length === 0 ? <Text testID="mcp-server-tools-empty" style={styles.hintLine}>{settingsTranslator({key: 'settings.mcp.detail.tools_empty'})}</Text> : null}
                     {tools.map(tool => (
                         <PreferenceSwitchRow
-                            key={`${tool.serverId}:${tool.toolName}`}
-                            testID={`mcp-server-tool-${tool.toolName}`}
-                            accessibilityLabel={tool.toolName}
+                            key={tool.name}
+                            testID={`mcp-server-tool-${tool.name}`}
+                            accessibilityLabel={tool.name}
                             icon="sliders"
-                            title={tool.toolName}
-                            help={tool.toolDescription}
-                            preference={{mode: 'draft', value: !disabledTools.includes(tool.toolName), onChange: next => {
-                                // 工具启停乐观更新：本地翻转 + 行写（连接管理器快照出口即时生效）+ 失败回滚；!isCreate 分支内 serverId 必有值。
-                                const previous = disabledTools;
-                                setDisabledTools(next ? previous.filter(name => name !== tool.toolName) : [...previous, tool.toolName]);
+                            title={tool.name}
+                            help={tool.description}
+                            preference={{mode: 'draft', value: tool.status !== 'disabled', onChange: next => {
+                                // 工具启停乐观更新：本地翻转 + 行写 + 失败回滚；!isCreate 分支内 serverId 必有值。
+                                const previous = tool.status;
+                                const nextStatus: McpToolStatus = next ? 'enabled' : 'disabled';
+                                setTools(current => current.map(row => (row.name === tool.name ? {...row, status: nextStatus} : row)));
                                 const rollback = () => {
-                                    setDisabledTools(previous);
+                                    setTools(current => current.map(row => (row.name === tool.name ? {...row, status: previous} : row)));
                                     showToast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), {kind: 'error'});
                                 };
-                                void mcpService.updateToolStatus(serverId!, tool.toolName, next ? 'enabled' : 'disabled').then(result => {
+                                void mcpService.updateToolStatus(serverId!, tool.name, nextStatus).then(result => {
                                     if (!result.ok) {
                                         rollback();
                                     }

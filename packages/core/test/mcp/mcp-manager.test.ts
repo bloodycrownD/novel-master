@@ -1,5 +1,5 @@
 /**
- * MCP 管理器与服务测试：行 CRUD、镜像刷新、密钥读写与失败回滚、工具启停、
+ * MCP 管理器与服务测试：行 CRUD、密钥读写与失败回滚、工具启停、
  * 换编号的三类密钥迁移与事务回滚、OAuth 搬迁降级、迁移旧形态解析由相邻用例覆盖。
  *
  * @module test/mcp/mcp-manager.test
@@ -54,7 +54,7 @@ function bearerServer(id: string, overrides: Parameters<typeof server>[1] = {}):
 }
 
 describe("McpManager", () => {
-    it("insert → queryByParams / queryById 往返，写成功刷镜像；reload / prime 重读镜像", async () => {
+    it("insert → queryByParams / queryById 往返，写后直读表即见", async () => {
         const h = await openHarness();
         try {
             const first = server("zhiyu", { description: "智语", timeoutMs: 45_000 });
@@ -64,12 +64,8 @@ describe("McpManager", () => {
             assert.deepEqual(unwrap(await h.manager.queryById({ id: "zhiyu" })), first);
             assert.deepEqual(unwrap(await h.manager.queryByParams({})).map((row) => row.id), ["zhiyu", "other"]);
             assert.deepEqual(unwrap(await h.manager.queryByParams({ enabled: true })).map((row) => row.id), ["zhiyu", "other"]);
-            assert.deepEqual(h.manager.listServersSync().map((row) => row.id), ["zhiyu", "other"], "写成功刷镜像");
-            assert.deepEqual(unwrap(await h.manager.reload()).map((row) => row.id), ["zhiyu", "other"]);
             unwrap(await h.repository.deleteByParams({ id: "other" }));
-            assert.deepEqual(h.manager.listServersSync().map((row) => row.id), ["zhiyu", "other"], "reload 前镜像仍是上一份");
-            await h.manager.prime();
-            assert.deepEqual(h.manager.listServersSync().map((row) => row.id), ["zhiyu"], "prime 重读库后镜像跟上");
+            assert.deepEqual(unwrap(await h.manager.queryByParams({})).map((row) => row.id), ["zhiyu"], "删行后直接读表即跟上");
         } finally {
             await h.close();
         }
@@ -140,7 +136,7 @@ describe("McpManager", () => {
         }
     });
 
-    it("updateByParams 只改传了的列并刷镜像；落库失败不改行也不碰密钥", async () => {
+    it("updateByParams 只改传了的列；落库失败不改行也不碰密钥", async () => {
         const h = await openHarness();
         try {
             const bearerRef = McpSecretRefs.bearer("a");
@@ -154,7 +150,6 @@ describe("McpManager", () => {
             assert.equal(after?.authType, "bearer");
             assert.equal(after?.secretRef, bearerRef);
             assert.deepEqual(after?.settings, { timeoutMs: 5_000 });
-            assert.equal(h.manager.listServersSync().find((row) => row.id === "a")?.description, "改过");
             assert.equal(unwrap(await h.secretManager.queryByRef(bearerRef)), "old-token", "成功改行也不碰密钥");
             assert.equal(unwrap(await h.manager.updateByParams({ id: "missing", description: "x" })), 0);
 
@@ -179,7 +174,7 @@ describe("McpManager", () => {
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("a"))), null);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.headers("a"))), null);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.oauth("a"))), null);
-            assert.deepEqual(h.manager.listServersSync(), []);
+            assert.deepEqual(unwrap(await h.manager.queryByParams({})), []);
             const invalid = unwrapErr(await h.manager.deleteByParams({}));
             assert.ok(AppErrorOps.is(invalid, "INFRA_VALIDATION_FAILED"));
         } finally {
@@ -187,13 +182,12 @@ describe("McpManager", () => {
         }
     });
 
-    it("updateToolStatus 写工具状态（enabled / disabled）并刷镜像；服务器不存在报错", async () => {
+    it("updateToolStatus 写工具状态（enabled / disabled）；服务器不存在报错", async () => {
         const h = await openHarness();
         try {
             unwrap(await h.repository.insert(server("a")));
             unwrap(await h.manager.updateToolStatus("a", "write", "disabled"));
             assert.deepEqual(unwrap(await h.manager.queryById({ id: "a" }))?.tools, { write: { status: "disabled" } });
-            assert.deepEqual(h.manager.listServersSync().find((row) => row.id === "a")?.tools, { write: { status: "disabled" } });
             unwrap(await h.manager.updateToolStatus("a", "write", "enabled"));
             assert.deepEqual(unwrap(await h.manager.queryById({ id: "a" }))?.tools, { write: { status: "enabled" } });
             const missing = unwrapErr(await h.manager.updateToolStatus("missing", "read", "disabled"));
@@ -226,7 +220,7 @@ describe("McpManager", () => {
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("old"))), null);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.headers("old"))), null);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.oauth("old"))), null);
-            assert.deepEqual(h.manager.listServersSync().map((row) => row.id), ["new"]);
+            assert.deepEqual(unwrap(await h.manager.queryByParams({})).map((row) => row.id), ["new"]);
         } finally {
             await h.close();
         }
@@ -329,15 +323,13 @@ describe("McpManager", () => {
 });
 
 describe("DefaultMcpService", () => {
-    it("服务逐方法转调管理器与运行时面：CRUD、镜像、密钥、OAuth 状态与连接面", async () => {
+    it("服务逐方法转调管理器与运行时面：CRUD、密钥、OAuth 状态与连接面", async () => {
         const h = await openHarness();
         try {
             const first = server("svc");
             unwrap(await h.service.insert(first));
             assert.deepEqual(unwrap(await h.service.queryById({ id: "svc" })), first);
             assert.equal(unwrap(await h.service.queryByParams({})).length, 1);
-            assert.deepEqual(h.service.listServersSync().map((row) => row.id), ["svc"]);
-            assert.deepEqual(unwrap(await h.service.reload()).map((row) => row.id), ["svc"]);
 
             unwrap(await h.service.updateByParams({ id: "svc", description: "服务改" }));
             assert.equal(unwrap(await h.service.queryById({ id: "svc" }))?.description, "服务改");
@@ -349,7 +341,7 @@ describe("DefaultMcpService", () => {
             assert.equal(unwrap(await h.service.hasBearerKey("svc")), false);
             assert.deepEqual(unwrap(await h.service.oauthStates()), []);
             assert.equal(h.service.serverTools("svc").length, 0);
-            assert.deepEqual(h.service.serverStatuses().map((status) => status.state), ["pending"]);
+            assert.deepEqual((await h.service.serverStatuses()).map((status) => status.state), ["pending"]);
             unwrap(await h.service.deleteById("svc"));
             assert.equal(unwrap(await h.service.queryById({ id: "svc" })), null);
         } finally {

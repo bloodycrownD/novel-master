@@ -1,5 +1,5 @@
 /**
- * Mobile YAML 导入导出的公共编排（agents / stats-rules 两个域共用）。
+ * Mobile YAML 导入导出的公共编排（agents 域使用）。
  *
  * 选择器的 save/pick/keepLocalCopy 编排统一走 `document-io`；
  * 具体每个 schema 的 decode/encode 和落库逻辑交给调用方以回调注入，避免
@@ -61,8 +61,8 @@ export class YamlDocumentManager {
      * 失败通道（与 desktop 对齐）：consume 的已知失败沿 `Result.err` 接力给
      * 调用方；pick/读文件的平台异常仍走 reject（调用方 catch 收口）。
      * ⚠️ 载荷是 `Error` 而非 `AppError`：core `Errors.normalizeYaml` 的字符串前缀
-     * 分支产出普通 `Error`，`normalizeSmartSortImport` 还可能原样透传 `TdbcError`；
-     * 强改成 AppError 会改掉 formatError 的 messageKey 分派与文案（见本轮 notes）。
+     * 分支产出普通 `Error`；强改成 AppError 会改掉 formatError 的 messageKey 分派
+     * 与文案（见本轮 notes）。
      */
     async importWithDialog(consume: (yamlText: string) => Promise<Result<void, Error>>): Promise<Result<void, Error>> {
         const pickOptions: PickLocalFileOptions = {
@@ -77,7 +77,7 @@ export class YamlDocumentManager {
                 // nm-throw: keep — 本项目内部约定，非平台强制：document-io 端口 PickLocalFileOptions 的
                 // assertFileName 校验槽位（类型 `=> void`，见 lib/repository/document-io/port/document-io.port.ts）只认
                 // throw 表达校验失败；消费方 document-io.repository 裸调本槽位不 catch，异常沿
-                // pickAndReadText 的 reject 传给上层调用方（agents / smart-sort-rule 服务及其界面侧）catch 收口。
+                // pickAndReadText 的 reject 传给上层调用方（agents 服务及其界面侧）catch 收口。
                 throw new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.vfs.select_yaml'})});
             },
             // nm-style: keep-public — 同 assertFileName：document-io 端口槽位成员，消费方是端口实现

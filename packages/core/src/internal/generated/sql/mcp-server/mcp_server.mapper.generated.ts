@@ -8,7 +8,6 @@
 export const McpServerSql = {
     queryByParams: `SELECT id, description, enabled, transport_type, url, auth_type, secret_ref, config_json, tools_json, created_at_ms, updated_at_ms FROM mcp_server
     <where>
-      <if test="id != null"> AND id = #{id}</if>
       <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="enabled != null"> AND enabled = #{enabled}</if>
     </where>
@@ -54,7 +53,7 @@ export const McpServerSqlFragments = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const McpServerSqlParams = {
-    queryByParams: ["id", "enabled"],
+    queryByParams: ["enabled"],
     insert: ["id", "description", "enabled", "transportType", "url", "authType", "secretRef", "configJson", "toolsJson", "createdAtMs", "updatedAtMs"],
     updateByParams: ["description", "enabled", "transportType", "url", "authType", "secretRef", "configJson", "toolsJson", "updatedAtMs", "id"],
     deleteByParams: ["id"],

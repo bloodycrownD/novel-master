@@ -8,8 +8,7 @@
  * 可选条目（yieldFn / sessionFsOptions / agentTurnExtras）在引擎里
  * 「值为 undefined 视同未装」，经 optionalEntry 容缺读取——未登记的
  * AssertionError 即「没装」，按 undefined 选用（桌面/手机两代形态两端都不变）。
- * 行体纪律（沿用手机端既有裁决）：纯装配、零外部副作用、不抛、不订阅、不定时；
- * MCP 的预热（await mcpService.prime()）仍由两端组装根取行后调。
+ * 行体纪律（沿用手机端既有裁决）：纯装配、零外部副作用、不抛、不订阅、不定时。
  *
  * @module api/registry/core-rows
  */
@@ -72,8 +71,10 @@ import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
+import { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
+import { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
 import { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
+import { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import { DefaultMcpService } from "@/api/service/mcp/impl/mcp.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
@@ -163,7 +164,7 @@ import { SqliteProjectRepository } from "@/internal/domain/repository/project/im
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
-import { SqliteSmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
@@ -199,6 +200,8 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "modelRepository",
     "mcpServerRepository",
     "mcpManager",
+    "mcpFetchManager",
+    "mcpOAuthManager",
     "secretRepository",
     "secretManager",
     "vfsRevisionRepository",
@@ -271,12 +274,12 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     modelService: () => new DefaultModelService(),
     modelRequestService: () => new DefaultModelRequestService(),
 
-    // 来自 createMcpRuntime（api/factory/mcp/create-mcp-runtime.ts）：连接管理器 / OAuth 装配与
-    // 请求函数缓存收进 McpRuntime 类（读 mcpManager 镜像），行体只剩 new。
-    mcpRuntime: () => new McpRuntime(),
-
-    // 内部行（manager/mcp 域）：服务器行 + 密钥 + 镜像是管理器；服务层只做转手。
+    // 内部行（mcp 域）：服务器行 + 密钥由管理器管；工具请求与 OAuth 纯网络走仓储；
+    // 清单拉取经 McpFetchManager，OAuth 编排经 McpOAuthManager；服务层只做转手。
     mcpManager: () => new McpManager(),
+    mcpFetchManager: () => new McpFetchManager(),
+    mcpOAuthManager: () => new McpOAuthManager(),
+    mcpProtocolRepository: () => new McpProtocolRepository(),
     mcpService: () => new DefaultMcpService(),
 
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
@@ -352,7 +355,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionRepository: repositoryRow(SessionRepository),
     sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
     skillRegisterRepository: repositoryRow(SqliteSkillRegisterRepository),
-    smartSortRuleRepository: repositoryRow(SqliteSmartSortRuleRepository),
+    smartSortRuleRepository: repositoryRow(SmartSortRuleRepository),
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
     modelRepository: repositoryRow(SqliteModelRepository),

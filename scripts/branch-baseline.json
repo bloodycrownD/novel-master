@@ -3704,31 +3704,31 @@
       "form": "ternary",
       "line": 156
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#isStale(config.id, generation)": {
+    "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#isStale(config.id, generation)": {
       "form": "guard",
       "line": 166
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!handshake.ok": {
+    "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#!handshake.ok": {
       "form": "guard",
       "line": 184
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!listed.ok": {
+    "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#!listed.ok": {
       "form": "guard",
       "line": 192
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#signal.aborted": {
+    "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#signal.aborted": {
       "form": "ternary",
       "line": 340
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#state === \"pending\" || state === \"failed\"": {
+    "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#state === \"pending\" || state === \"failed\"": {
       "form": "guard",
       "line": 368
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!connectionLost && !sessionExpired": {
+    "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#!connectionLost && !sessionExpired": {
       "form": "guard",
       "line": 420
     },
-    "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts#!reconnected.ok": {
+    "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts#!reconnected.ok": {
       "form": "guard",
       "line": 426
     },

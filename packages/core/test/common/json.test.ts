@@ -18,6 +18,34 @@ describe("common/json · Json.parseText", () => {
     });
 });
 
+describe("common/json · Json.parseAs / parseObject / parseArray", () => {
+    it("parseObject 收窄成对象，BOM 同样剥掉", () => {
+        const result = Json.parseObject(`﻿{"tokens": {}}`);
+        assert.equal(result.ok, true);
+        assert.deepEqual(result.ok && result.value, {tokens: {}});
+    });
+
+    it("parseObject 遇到数组、标量、损坏文本都返回 Err", () => {
+        assert.equal(Json.parseObject("[1]").ok, false);
+        assert.equal(Json.parseObject("null").ok, false);
+        assert.equal(Json.parseObject("{").ok, false);
+    });
+
+    it("parseArray 收窄成数组", () => {
+        const result = Json.parseArray("[1, 2]");
+        assert.equal(result.ok, true);
+        assert.deepEqual(result.ok && result.value, [1, 2]);
+        assert.equal(Json.parseArray("{}").ok, false);
+    });
+
+    it("parseAs 按传入的守卫收窄", () => {
+        const isToken = (value: unknown): value is string => typeof value === "string";
+        const ok = Json.parseAs(`"abc"`, isToken);
+        assert.equal(ok.ok && ok.value, "abc");
+        assert.equal(Json.parseAs("123", isToken).ok, false);
+    });
+});
+
 describe("common/json · Json.prettyJson", () => {
     it("对象 / 数组加两空格缩进，空容器留在同一行", () => {
         assert.equal(Json.prettyJson('{"a":1,"b":[1,2],"c":{},"d":[]}', 300), '{\n  "a": 1,\n  "b": [\n    1,\n    2\n  ],\n  "c": {},\n  "d": []\n}');

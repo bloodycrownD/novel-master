@@ -1,11 +1,21 @@
 /**
- * MCP 服务器模型：`mcp_server` 表的一行。
+ * MCP 服务器模型：`mcp_server` 表的一行（DO）。
+ *
+ * DO 只存密钥引用（`authType` / `secretRef`），不带明文令牌与会话编号；管理器对外
+ * 读出的 `McpServerDto` 在这一行的字段之上附带已解析的 bearer 令牌与会话编号。
  *
  * @module api/model/mcp/mcp-server
  */
 
 /** 工具状态：没记录的按启用处理。 */
 export type McpToolStatus = "enabled" | "disabled";
+
+/** `tools_json` 里单个工具的落库形态：完整定义 + 用户启停状态。 */
+export interface McpStoredTool {
+    readonly description?: string;
+    readonly inputSchema?: Readonly<Record<string, unknown>>;
+    readonly status: McpToolStatus;
+}
 
 /** 一台服务器的配置项（现在只有单次 HTTP 请求超时）。 */
 export interface McpServerSettings {
@@ -14,7 +24,6 @@ export interface McpServerSettings {
 
 /** 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
 export interface McpQueryParams {
-    readonly id?: string;
     readonly ids?: readonly string[];
     readonly enabled?: boolean;
 }
@@ -31,7 +40,7 @@ export interface McpChanges {
     /** 与 authType 一起写：null 表示清空密钥引用。 */
     readonly secretRef?: string | null;
     readonly settings?: McpServerSettings;
-    readonly tools?: Readonly<Record<string, { readonly status: McpToolStatus }>>;
+    readonly tools?: Readonly<Record<string, McpStoredTool>>;
     readonly updatedAtMs?: number;
 }
 
@@ -56,15 +65,15 @@ export class McpServer {
     readonly authType: "none" | "bearer" | "oauth";
     readonly secretRef: string | null;
     readonly settings: McpServerSettings;
-    readonly tools: Readonly<Record<string, { readonly status: McpToolStatus }>>;
+    readonly tools: Readonly<Record<string, McpStoredTool>>;
     readonly createdAtMs: number;
     readonly updatedAtMs: number;
 
     /** 新建一行：id 由调用方给，工具表为空，创建与更新时间都取当前时间。 */
     constructor(id: string, description: string, enabled: boolean, transportType: "http" | "sse", url: string, authType: "none" | "bearer" | "oauth", secretRef: string | null, settings: McpServerSettings);
     /** 已有的一行：库里的行，或由它改出来的行。 */
-    constructor(id: string, description: string, enabled: boolean, transportType: "http" | "sse", url: string, authType: "none" | "bearer" | "oauth", secretRef: string | null, settings: McpServerSettings, tools: Readonly<Record<string, { readonly status: McpToolStatus }>>, createdAtMs: number, updatedAtMs: number);
-    constructor(...args: [string, string, boolean, "http" | "sse", string, "none" | "bearer" | "oauth", string | null, McpServerSettings, Readonly<Record<string, { readonly status: McpToolStatus }>>, number, number] | [string, string, boolean, "http" | "sse", string, "none" | "bearer" | "oauth", string | null, McpServerSettings]) {
+    constructor(id: string, description: string, enabled: boolean, transportType: "http" | "sse", url: string, authType: "none" | "bearer" | "oauth", secretRef: string | null, settings: McpServerSettings, tools: Readonly<Record<string, McpStoredTool>>, createdAtMs: number, updatedAtMs: number);
+    constructor(...args: [string, string, boolean, "http" | "sse", string, "none" | "bearer" | "oauth", string | null, McpServerSettings, Readonly<Record<string, McpStoredTool>>, number, number] | [string, string, boolean, "http" | "sse", string, "none" | "bearer" | "oauth", string | null, McpServerSettings]) {
         if (args.length === 8) {
             const now = Date.now();
             args = [args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], {}, now, now];

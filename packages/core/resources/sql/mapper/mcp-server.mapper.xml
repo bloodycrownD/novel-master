@@ -4,11 +4,10 @@
 
   <sql id="selectColumns">id, description, enabled, transport_type, url, auth_type, secret_ref, config_json, tools_json, created_at_ms, updated_at_ms</sql>
 
-  <!-- 读查询：可选 id / ids / enabled 条件，按 created_at_ms 排序，投影取全。 -->
+  <!-- 读查询：可选 ids / enabled 条件，按 created_at_ms 排序，投影取全。 -->
   <select id="queryByParams">
     SELECT <include ref="selectColumns"/> FROM mcp_server
     <where>
-      <if test="id != null"> AND id = #{id}</if>
       <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
       <if test="enabled != null"> AND enabled = #{enabled}</if>
     </where>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- smart-sort-rule-autoincrement-v1 迁移专用：旧 smart_sort_rule（rule_id 主键）的探测、读行与搬行。 -->
+<mapper namespace="smart_sort_rule_migration">
+
+  <select id="countRuleIdColumn">
+    SELECT COUNT(*) AS n FROM pragma_table_info('smart_sort_rule') WHERE name = 'rule_id'
+  </select>
+
+  <select id="listLegacyRules">
+    SELECT rule_id AS ruleId, name, pattern, flags, capture_kind AS captureKind, description, enabled,
+           sort_order AS sortOrder, created_at_ms AS createdAtMs, updated_at_ms AS updatedAtMs
+      FROM smart_sort_rule
+     ORDER BY sort_order ASC, rule_id ASC
+  </select>
+
+  <insert id="insertMappedRule">
+    INSERT INTO smart_sort_rule_new (id, name, pattern, flags, capture_kind, description, enabled, sort_order,
+    builtin, created_at_ms, updated_at_ms)
+    VALUES (#{id}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, #{enabled}, #{sortOrder},
+    #{builtin}, #{createdAtMs}, #{updatedAtMs})
+  </insert>
+
+</mapper>

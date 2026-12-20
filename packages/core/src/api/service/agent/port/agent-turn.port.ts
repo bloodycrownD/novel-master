@@ -35,7 +35,7 @@ import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/c
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
-import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
+import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
@@ -222,14 +222,13 @@ export interface AgentTurnDeps {    /**
      */
     readonly preferences?: AgentTurnPreferences;
     /**
-     * MCP 运行时切片（spec §D / Step 10）：装配期经 `connectionManager.
-     * cachedTools()` 读工具缓存（同步、不联网），在名单筛选后把 `mcp` 占位
-     * 替换成实际注册的 `mcp__` 复合名工具（子 run 复用同一份缓存，天然不重复
-     * tools/list），工具 run 经 `callTool` 调用。可选照 preferences 先例——不强制旧测试 mock 补字段；未注入 = 无 MCP 能力，
-     * 筛选后只注销占位（回滚口径：移除装配即回到「无 MCP」状态，core 其余
-     * 功能零影响）。
+     * MCP 管理器切片：装配期经 `listEnabledTools()` 读落库的启用工具（不联网，条目
+     * 里的服务器是读取 DTO），在名单筛选后把 `mcp` 占位替换成实际注册的 `mcp__` 复合名
+     * 工具；工具 run 经 `registerMcpTools` 里绑定的调用通道执行。可选照 preferences
+     * 先例——不强制旧测试 mock 补字段；未注入 = 无 MCP 能力，筛选后只注销占位（回滚
+     * 口径：移除装配即回到「无 MCP」状态，core 其余功能零影响）。
      */
-    readonly mcp?: { readonly connectionManager: McpConnectionManager };
+    readonly mcp?: { listEnabledTools(): Promise<Result<readonly McpEnabledTool[], AppError>> };
 }
 
 /**

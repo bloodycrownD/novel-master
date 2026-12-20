@@ -11,7 +11,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/regist
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import type { McpConnectionManager } from "../../src/internal/domain/repository/mcp/port/mcp-connection.port.js";
+import type { McpConnectionManager } from "../../src/internal/domain/manager/mcp/mcp-connection-manager.manager.js";
 import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { Result } from "../../src/api/common/errors/result.js";
@@ -42,7 +42,7 @@ const mockToolCtx: BuiltinToolContext = {
 };
 
 /** 注册测试不触达调用通道的 stub 管理器（callTool 恒失败，防误用静默通过）。 */
-const stubManager = (): McpConnectionManager => ({cachedTools: () => [], serverTools: () => [], connectUnconnected: async () => {}, connect: async () => ({serverId: "stub", state: "pending"}), serverStatuses: () => [], callTool: async () => Result.err({kind: "protocol", action: "report", detail: "stub: 注册测试不应触达 callTool"}), invalidate: () => {}, closeAll: async () => {}});
+const stubManager = (): McpConnectionManager => ({cachedTools: async () => [], serverTools: () => [], connectUnconnected: async () => {}, connect: async () => ({serverId: "stub", state: "pending"}), serverStatuses: async () => [], callTool: async () => Result.err({kind: "protocol", action: "report", detail: "stub: 注册测试不应触达 callTool"}), invalidate: () => {}, closeAll: async () => {}});
 
 /** 缓存条目工厂：本组用例只关心 serverId 与工具名。 */
 const mcpSnapshot = (serverId: string, toolNames: readonly string[], toolDescription?: string): readonly McpToolSnapshot[] => toolNames.map((toolName) => ({ serverId, toolName, ...(toolDescription === undefined ? {} : {toolDescription}) }));

@@ -232,7 +232,7 @@ export const SKILLS_SCHEMA_STATEMENTS: readonly string[] = [
 /** smart-sort-rule.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const SMART_SORT_RULE_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS smart_sort_rule (
-    rule_id TEXT NOT NULL PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     pattern TEXT NOT NULL,
     flags TEXT NOT NULL DEFAULT '' CHECK (flags NOT GLOB '*[^gimsuy]*'),
@@ -240,6 +240,7 @@ export const SMART_SORT_RULE_SCHEMA_STATEMENTS: readonly string[] = [
     description TEXT,
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     sort_order INTEGER NOT NULL,
+    builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1)),
     created_at_ms INTEGER NOT NULL,
     updated_at_ms INTEGER NOT NULL
   )

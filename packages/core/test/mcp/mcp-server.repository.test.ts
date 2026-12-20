@@ -60,6 +60,24 @@ describe("McpServerRepository", () => {
         }
     });
 
+    it("insert 主键冲突翻译为 INFRA_VALIDATION_FAILED；其余 SQL 失败翻译为 INFRA_UNEXPECTED_ERROR", async () => {
+        const { conn, repo } = await openRepo();
+        try {
+            unwrap(await repo.insert(server("zhiyu")));
+            const duplicated = unwrapErr(await repo.insert(server("zhiyu")));
+            assert.ok(AppErrorOps.is(duplicated, "INFRA_VALIDATION_FAILED"));
+            assert.equal(duplicated.message, "MCP ID 已存在: zhiyu");
+            assert.equal(unwrap(await repo.queryById({ id: "zhiyu" }))?.description, "zhiyu description", "撞名不覆盖已有行");
+
+            await conn.execute("CREATE TRIGGER fail_mcp_insert BEFORE INSERT ON mcp_server WHEN NEW.id = 'boom' BEGIN SELECT RAISE(ABORT, 'inject-insert'); END;");
+            const failure = unwrapErr(await repo.insert(server("boom")));
+            assert.ok(AppErrorOps.is(failure, "INFRA_UNEXPECTED_ERROR"));
+            assert.ok(failure.message.includes("inject-insert"));
+        } finally {
+            await conn.close();
+        }
+    });
+
     it("updateByParams：只改传了的列；authType 与 secretRef 一起写，secretRef=null 能清空", async () => {
         const { conn, repo } = await openRepo();
         try {
@@ -84,6 +102,11 @@ describe("McpServerRepository", () => {
             assert.equal(afterClear?.description, "改过", "没传的列保持不变");
             assert.deepEqual(afterClear?.tools, { write: { status: "disabled" } });
             assert.equal(unwrap(await repo.updateByParams({ id: "missing", description: "x" })), 0);
+
+            await conn.execute("CREATE TRIGGER fail_update BEFORE UPDATE ON mcp_server BEGIN SELECT RAISE(ABORT, 'inject-update'); END;");
+            const failed = unwrapErr(await repo.updateByParams({ id: "zhiyu", description: "不应落库" }));
+            assert.ok(AppErrorOps.is(failed, "INFRA_UNEXPECTED_ERROR"));
+            assert.ok(failed.message.includes("inject-update"));
         } finally {
             await conn.close();
         }

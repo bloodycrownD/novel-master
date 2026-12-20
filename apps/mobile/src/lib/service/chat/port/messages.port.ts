@@ -2,7 +2,7 @@
  * 消息/运行侧服务的手机端端口：界面与 hooks 只调这里的方法，不直接持有
  * runtime（mobile-boundary 片5：runtime 上游总切断）。成员 = 界面与 hooks
  * 实际调用过的 runtime.messages / 压缩取消（compactionRepository，R21）/
- * sessionStreamUnitManager / MCP 后台补连并集，逐调用点镜像。
+ * sessionStreamUnitManager 并集，逐调用点镜像。
  * 实现住 `../impl/messages.service.ts`（MessagesService 类，登记行
  * chatMessages，spec §3.2）。
  */
@@ -25,6 +25,4 @@ export interface MessagesService {
     runManualCompaction(scope: {readonly projectId: string; readonly sessionId: string}, hooks?: ManualCompactionHooks): Promise<Outcome<void>>;
     /** 会话流式单元编排器（mobile 自有 manager 的统一出口）：投影订阅、tail 水合、句柄 attach、startRun/stop。 */
     streamUnits(): SessionStreamUnitManager;
-    /** MCP 后台补连（进聊天页触发，spec MCP 连接模型）：不等结果、不引入 state（永不 reject）。 */
-    backgroundConnectMcp(): Promise<void>;
 }

@@ -254,18 +254,22 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
 /**
  * MCP 占位展开（spec §D / Step 10）：在名单筛选**之后**调用。本回合名单含
  * 占位 `mcp` 时，把它从名字集合摘掉，交给 `BuiltinTools.registerMcpTools`
- * 按 `cachedTools()` 同步缓存（不联网；工具定义只在「连接」成功时整体替换，
- * 主 / 子 run 读到的是同一份缓存）注册 `mcp__` 复合名工具，并把注册名并进
- * 本回合名单。mcp 切片未注入（CLI / 旧 mock 兼容，同 skills / searchConfig
- * 口径）时只摘占位——占位不能因为没有东西可替换就留在本回合名单里。名单
- * 不含占位（deny 含 mcp 或 allow 未列）时什么都不做。
+ * 按 `listEnabledTools()` 读落库的启用工具（不联网）注册 `mcp__` 复合名工具，
+ * 并把注册名并进本回合名单。mcp 切片未注入（CLI / 旧 mock 兼容，同 skills /
+ * searchConfig 口径）时只摘占位——占位不能因为没有东西可替换就留在本回合名单里。
+ * 名单不含占位（deny 含 mcp 或 allow 未列）时什么都不做。
  */
 // assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
-function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): void {
+async function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): Promise<void> {
     if (!toolNames.has("mcp")) return;
     toolNames.delete("mcp");
     if (mcp == null) return;
-    for (const name of BuiltinTools.registerMcpTools(mcp.connectionManager.cachedTools())) {
+    const enabled = await mcp.listEnabledTools();
+    if (!enabled.ok) {
+        log.warn("读取启用 MCP 工具失败，回退到无 MCP 工具", { detail: enabled.error.message });
+        return;
+    }
+    for (const name of BuiltinTools.registerMcpTools(enabled.value)) {
         toolNames.add(name);
     }
 }
@@ -297,8 +301,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get skills() { return CoreContainer.get("skillsService"); }
     // nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。
     private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreContainer.get("persistentPreferencesManager"); }
-    /** MCP 运行时行（内部行 mcpRuntime，满足 {connectionManager} 窄切片）。 */
-    private get mcp() { return CoreContainer.get("mcpRuntime"); }
+    /** MCP 管理器行（内部行 mcpManager，满足 {listEnabledTools} 窄切片）。 */
+    private get mcp() { return CoreContainer.get("mcpManager"); }
     /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
     private get extras() { return CoreContainer.get("agentTurnExtras"); }
     /** 会话 KKV（内部行；同一代共享行实例）。 */
@@ -541,9 +545,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         const toolNames = CoreContainer.get("agentTools").resolveNames(def, {
             depth: childDepth,
         });
-        // 占位展开在筛选之后，与主 run 同口径（子 run 复用同一份 MCP 缓存，
-        // cachedTools 同步读，不重复 tools/list）。
-        assembleMcpTools(this.mcp, toolNames);
+        // 占位展开在筛选之后，与主 run 同口径（读落库的启用工具清单，不联网）。
+        await assembleMcpTools(this.mcp, toolNames);
 
         // skill（D2）：子代理同样注入，清单按父会话 projectId 解析——
         // 与「子代理共享父工作区」语义一致。子 agent 自己的 policy 同样生效（deny 时不注入）。
@@ -1176,9 +1179,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const toolNames = CoreContainer.get("agentTools").resolveNames(definition, {
                 depth: 0,
             });
-            // 占位展开在筛选之后：名单含 mcp → 注册 mcp__ 工具并并进名单（读同步缓存）；
+            // 占位展开在筛选之后：名单含 mcp → 注册 mcp__ 工具并并进名单（读落库清单）；
             // this.mcp 未注入 → 只摘占位；筛选掉 mcp → 什么都不做（§D）。
-            assembleMcpTools(this.mcp, toolNames);
+            await assembleMcpTools(this.mcp, toolNames);
             // skill 工具读取：装配期预算生效技能清单（description lambda 用）。
             // deny 后名单不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
             // 装配失败（effectiveSkills Err）交统一失败收尾：原 throw 进主 catch 的

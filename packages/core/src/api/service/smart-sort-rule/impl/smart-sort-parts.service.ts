@@ -14,8 +14,7 @@ import type { SmartSortPartsService } from "../port/smart-sort-parts.port.js";
 
 /** 无状态纯规则服务（renderer / 编辑界面直连，无 conn 依赖）。 */
 export class DefaultSmartSortPartsService implements SmartSortPartsService {
-    validateDraft(fields: { readonly name: string; readonly pattern: string; readonly flags: string; readonly captureKind?: SmartSortCaptureKind }, options?: { ruleId?: string }) {
+    validateDraft(fields: { readonly name: string; readonly pattern: string; readonly flags: string; readonly captureKind?: SmartSortCaptureKind }, options?: { id?: number }) {
         return SmartSortRuleCompiler.validateDraft(fields, options);
     }
 }
-

@@ -40,30 +40,18 @@ export const DesktopRuntimeFactory = {
         // setTimeout(0) 宏任务让步等价达成「片间交还事件循环」，messages 行体内接
         // 给消息仓储。agentTurnExtras 的 streamRegistry 条目在 install 之后经
         // register 补登（同一 install 实参里 get 取不到尚未就位的行条目）。
-        // 桌面请求函数：Node 22 全局 fetch → McpRequestFn（响应头收全头小写表、
-        // bodyText 完整读回——「原文透出」只在 transport 能看到 raw body 时成立）。
-        // 超时由连接管理器按各 server timeoutMs 造 signal 透传（request.signal），
-        // 适配器本身不按预算选建，requestFnFor 恒返回这一份 fetch 适配函数。
         CoreServices.install({
             conn,
             eventBus,
-            requestFnFor: () => async (request) => {
-                const response = await fetch(request.url, { method: request.method, headers: { ...request.headers }, body: request.body, signal: request.signal ?? null });
-                const headers: Record<string, string> = {};
-                response.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
-                return { status: response.status, headers, bodyText: await response.text() };
-            },
             yieldFn: () => new Promise((resolve) => setTimeout(resolve, 0)),
             secretCipher: secretCipher.value,
         });
         CoreServices.register("agentTurnExtras", { streamRegistry: CoreServices.get("agentStreamRegistry") });
 
-        // MCP 域装配：服务行（`mcpService`）是两端唯一入口，管理器 / 运行时 / 仓储都在核心行表
-        // 一次装配；桌面只注入平台端口（请求函数、密钥加密零件，经条目），MCP 密钥由核心
-        // 管理器经 secretManager 行自取。装配期首读服务器镜像（首读失败空镜像继续，不阻断
-        // 启动——本进程无 MCP 工具，配置页读时再刷新）。
+        // MCP 域装配：服务行（`mcpService`）是两端唯一入口，管理器 / 仓储都在核心行表
+        // 一次装配；桌面只注入密钥加密零件（经条目），MCP 网络请求经 TransportRegistry
+        // 登记的 fetch 走；密钥由核心管理器经 secretManager 行自取；服务器配置每次直接查表。
         const mcpService = CoreServices.get("mcpService");
-        await mcpService.prime();
 
         // chatBundle 行已删除（方案名字表）：projects / sessions / messages / usageStats 一行一个真行，短名取值。
         const projects = CoreServices.get("projectService");

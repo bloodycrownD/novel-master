@@ -58,7 +58,7 @@ export type RootStackParamList = {
     GlobalTemplate: undefined;
     /** 智能排序规则列表（spec smart-filename-sort Step 13）。 */
     SmartSortRules: undefined;
-    SmartSortRuleEditor: {ruleId?: string} | undefined;
+    SmartSortRuleEditor: {id?: number} | undefined;
     FileEditor: {
         path: string;
         /**

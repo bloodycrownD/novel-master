@@ -177,10 +177,6 @@ app.whenReady().then(async () => {
             forwarderSlots.coreEvent = CoreEventForwarder.attach(runtime.eventBus);
             forwarderSlots.agentRunLifecycle = Agent.attachRunLifecycleListeners(runtime.eventBus);
             forwarderSlots.agentActivity = AgentActivityForwarder.attach();
-            // 启动后触发一轮 MCP 进页连接（桌面没有「进聊天页」钩子，用启动兜底）：
-            // 对从未尝试 / 已断开的服务器后台连接，不等结果、不阻塞窗口就绪。
-            // 连接管理器是有状态运行时对象，不交应用（裁决③同款）——经核心服务方法使用。
-            void runtime.mcpService.connectUnconnected();
         }
     } catch (error) {
         log.error("bootstrap failed", { error });
@@ -201,22 +197,8 @@ app.on("window-all-closed", () => {
     }
 });
 
-/** 退出收尾状态（对象管理）：MCP 常驻连接是否已随本次退出关闭——第一次 before-quit 拦下退出等连接关完，关完后再 quit 时放行。 */
-const mcpQuitState = { connectionsClosed: false };
-/** 退出时等 MCP 连接关闭的上限：超过就不再等，直接退出，不让应用退不出去。 */
-const MCP_QUIT_CLOSE_TIMEOUT_MS = 1_500;
-
-app.on("before-quit", (event) => {
+app.on("before-quit", () => {
     detachMainEventBusListeners();
     void DesktopDb.close();
-    // MCP 连接跨回合常驻，退出时显式关（向服务器发会话结束请求）；运行时尚未装配或已关过就直接放行。
-    const runtime = DesktopRuntimeSingleton.peek();
-    if (runtime === undefined || mcpQuitState.connectionsClosed) {
-        return;
-    }
-    event.preventDefault();
-    mcpQuitState.connectionsClosed = true;
-    const closeTimeout = new Promise<undefined>((resolve) => setTimeout(resolve, MCP_QUIT_CLOSE_TIMEOUT_MS));
-    void Promise.race([runtime.mcpService.closeAll(), closeTimeout]).finally(() => app.quit());
 });
 

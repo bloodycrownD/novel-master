@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { McpConfigParser } from "../../src/internal/domain/component/mcp/mcp-config.parser.js";
-import { McpConfigValidator } from "../../src/internal/domain/component/mcp/mcp-config.validator.js";
 import { McpServer } from "../../src/api/model/mcp/mcp-server.js";
 import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerRules } from "../../src/api/model/mcp/mcp-server-rules.js";
 import { McpFailureOps } from "../../src/internal/domain/model/mcp/mcp-failure.js";
@@ -97,22 +96,22 @@ describe("parse-mcp-server-config", () => {
     });
 });
 
-describe("McpConfigValidator.isValidId", () => {
+describe("McpServerRules.isValidId", () => {
     it("合法：英文字母 / 数字，单个下划线分隔", () => {
         for (const id of ["a", "Z", "notes_db", "Acme2_kb", "a1_b2_C3"]) {
-            assert.equal(McpConfigValidator.isValidId(id), true, `id=${id}`);
+            assert.equal(McpServerRules.isValidId(id), true, `id=${id}`);
         }
     });
 
     it("非法：空串 / 连字符 / 空格 / 中文 / 点 / 其它符号", () => {
         for (const id of ["", "a-b", "a b", "知识库", "a.b", "mcp:abc", "a/b", "a+b"]) {
-            assert.equal(McpConfigValidator.isValidId(id), false, `id=${id}`);
+            assert.equal(McpServerRules.isValidId(id), false, `id=${id}`);
         }
     });
 
     it("非法：连续下划线或首尾下划线（`__` 是工具名里 ID 与工具名的分隔符，ID 里不能出现）", () => {
         for (const id of ["_", "a__b", "_a", "a_", "__"]) {
-            assert.equal(McpConfigValidator.isValidId(id), false, `id=${id}`);
+            assert.equal(McpServerRules.isValidId(id), false, `id=${id}`);
         }
     });
 });

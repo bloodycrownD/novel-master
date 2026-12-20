@@ -23,7 +23,7 @@ const MCP_ID_PATTERN = /^[A-Za-z0-9]+(_[A-Za-z0-9]+)*$/;
 
 /** MCP 服务器的纯规则判定。 */
 export const McpServerRules = {
-    /** 传输可用性判定：首版只有 http 可连，sse 由连接管理器报 `unsupported`。 */
+    /** 传输可用性判定：首版只有 http 可连，sse 由请求层报不支持。 */
     isTransportSupported: (server: McpServer): boolean => server.transportType === "http",
     // nm-style: keep-public — 双端表单共用的 ID 规则契约（桌面另有跨 bundle 同值副本）。表单判定先剥边缘空白（容忍首尾空格）；
     // 强制校验在 app 表单层，读路径宽容不在此拦。

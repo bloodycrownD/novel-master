@@ -148,14 +148,6 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts",
-      "symbol": "importRulesFromYaml",
-      "category": "rule-conflict",
-      "reason": "具名回调是 importYamlWithDialog 多行实参拆 VARDECL 的唯一出路；内联回调用点会让 consume 回调与窗口实参重新跨行（check-signatures ARGS/VARDECL），两条规则互斥。函数体约 13 行不满足 keep-local 的 >20 行豁免。",
-      "basis": "smart-sort-rule.ts:191（keep-local）、:192-204（importRulesFromYaml 定义与单调用点 :205）；check-inline.mjs:130（>20 行才认 keep-local）；check-signatures.mjs VARDECL 判据。"
-    },
-    {
-      "rule": "hygiene",
       "file": "apps/desktop/src/main/ipc/handlers/agent.ts",
       "symbol": "Agent.registerTrackedRunForTests",
       "category": "test-seam",
@@ -1446,6 +1438,15 @@
       "line": 148,
       "category": "relocate-scan-surface",
       "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。（retired 2026-12-10：文件已删除（技能导入链改体），条目不再触发）"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts",
+      "symbol": "importRulesFromYaml",
+      "category": "rule-conflict",
+      "reason": "具名回调是 importYamlWithDialog 多行实参拆 VARDECL 的唯一出路；内联回调用点会让 consume 回调与窗口实参重新跨行（check-signatures ARGS/VARDECL），两条规则互斥。函数体约 13 行不满足 keep-local 的 >20 行豁免。",
+      "basis": "smart-sort-rule.ts:191（keep-local）、:192-204（importRulesFromYaml 定义与单调用点 :205）；check-inline.mjs:130（>20 行才认 keep-local）；check-signatures.mjs VARDECL 判据。",
+      "retiredReason": "智能排序规则 YAML 导入导出已整体删除（importRulesFromYaml 随 importYaml handler 一并移除），条目不再触发"
     }
   ]
 }

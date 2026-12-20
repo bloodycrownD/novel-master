@@ -4,9 +4,9 @@ import { AbortError } from "../../src/internal/infra/abort/create-abort-error.js
 import { AssertionError } from "../../src/api/common/util/assert.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 import { McpServer } from "../../src/api/model/mcp/mcp-server.js";
-import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
-import { McpConnectionManagerFactory } from "../../src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js";
-import type { McpConnectionManager } from "../../src/internal/domain/repository/mcp/port/mcp-connection.port.js";
+import type { McpServerStatus, McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
+import { McpConnectionManagerFactory } from "../../src/internal/domain/manager/mcp/mcp-connection-manager.manager.js";
+import type { McpConnectionManager } from "../../src/internal/domain/manager/mcp/mcp-connection-manager.manager.js";
 import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { Result } from "../../src/api/common/errors/result.js";
 import { type Interrupt, Cancelled } from "../../src/api/common/errors/outcome.js";
@@ -118,7 +118,7 @@ const makeHarness = (specs: readonly StubSpec[], options: {readonly now?: () => 
         }
         return statusReply(500, `mock: 未覆盖的方法 ${message.method}`);
     };
-    const manager = McpConnectionManagerFactory.create({listServers: () => specs.map((spec) => configFor(spec, disabled)), requestFn, ...(options.now === undefined ? {} : {now: options.now}), ...(options.connectBudgetMs === undefined ? {} : {connectBudgetMs: options.connectBudgetMs})});
+    const manager = McpConnectionManagerFactory.create({listServers: async () => specs.map((spec) => configFor(spec, disabled)), requestFn, ...(options.now === undefined ? {} : {now: options.now}), ...(options.connectBudgetMs === undefined ? {} : {connectBudgetMs: options.connectBudgetMs})});
     return {
         manager,
         callsOf: (serverId) => requests.get(serverId) ?? [],
@@ -133,7 +133,7 @@ const makeHarness = (specs: readonly StubSpec[], options: {readonly now?: () => 
     };
 };
 
-const statusOf = (manager: McpConnectionManager, serverId: string): (ReturnType<McpConnectionManager["serverStatuses"]>[number]) | undefined => manager.serverStatuses().find((status) => status.serverId === serverId);
+const statusOf = async (manager: McpConnectionManager, serverId: string): Promise<McpServerStatus | undefined> => (await manager.serverStatuses()).find((status) => status.serverId === serverId);
 
 /** callTool 返回 union 的收窄：钉住不是取消中断再走 Result 断言（assert.fail 返回 never，出 if 即收窄）。 */
 const asResult = (outcome: Result<unknown, McpFailure> | Interrupt, label: string): Result<unknown, McpFailure> => {
@@ -142,17 +142,18 @@ const asResult = (outcome: Result<unknown, McpFailure> | Interrupt, label: strin
 };
 
 describe("McpConnectionManagerFactory.create", () => {
-    it("T-C1: cachedTools() 同步返回且不发任何请求", () => {
+    it("T-C1: cachedTools() 异步返回且不发任何请求", async () => {
         let requests = 0;
-        const manager = McpConnectionManagerFactory.create({listServers: () => [configFor({id: "srv"})], requestFn: async () => {
+        const manager = McpConnectionManagerFactory.create({listServers: async () => [configFor({id: "srv"})], requestFn: async () => {
             requests += 1;
             throw new Error("不应发请求");
         }});
-        // 返回值直接按数组标注：cachedTools 若还是 Promise，这一行在类型检查就红（同步契约的编译期锁定）。
-        const tools: readonly McpToolSnapshot[] = manager.cachedTools();
+        const pending = manager.cachedTools();
+        assert.ok(pending instanceof Promise, "cachedTools 返回 Promise");
+        const tools: readonly McpToolSnapshot[] = await pending;
         assert.deepEqual(tools, []);
         assert.equal(requests, 0);
-        assert.equal(statusOf(manager, "srv")?.state, "pending");
+        assert.equal((await statusOf(manager, "srv"))?.state, "pending");
     });
 
     it("T-C2: connectUnconnected() 只对 pending 发起连接；ready / connecting / failed / disabled / unsupported 不动", async () => {
@@ -161,15 +162,15 @@ describe("McpConnectionManagerFactory.create", () => {
         const connectingRound = harness.manager.connect("connecting-srv");
         await harness.gateReady("connecting-srv");
         await harness.manager.connect("failed-srv");
-        assert.equal(statusOf(harness.manager, "fresh")?.state, "pending");
-        assert.equal(statusOf(harness.manager, "ready-srv")?.state, "ready");
-        assert.equal(statusOf(harness.manager, "connecting-srv")?.state, "connecting");
-        assert.equal(statusOf(harness.manager, "failed-srv")?.state, "failed");
-        assert.equal(statusOf(harness.manager, "off-srv")?.state, "disabled");
-        assert.equal(statusOf(harness.manager, "sse-srv")?.state, "unsupported");
+        assert.equal((await statusOf(harness.manager, "fresh"))?.state, "pending");
+        assert.equal((await statusOf(harness.manager, "ready-srv"))?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "connecting-srv"))?.state, "connecting");
+        assert.equal((await statusOf(harness.manager, "failed-srv"))?.state, "failed");
+        assert.equal((await statusOf(harness.manager, "off-srv"))?.state, "disabled");
+        assert.equal((await statusOf(harness.manager, "sse-srv"))?.state, "unsupported");
         const round = harness.manager.connectUnconnected();
         // 同步落表：调用一返回，fresh 已是 connecting（请求此时尚未上线，计数断言放在轮次结束后）。
-        assert.equal(statusOf(harness.manager, "fresh")?.state, "connecting");
+        assert.equal((await statusOf(harness.manager, "fresh"))?.state, "connecting");
         harness.release("connecting-srv");
         await Promise.all([connectingRound, round]);
         // 只有 fresh 被触发；其余各状态的原请求计数不变（connecting 撞上的在途尝试也不重发）。
@@ -179,20 +180,20 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.equal(harness.countOf("failed-srv", "initialize"), 1);
         assert.equal(harness.countOf("off-srv", "initialize"), 0);
         assert.equal(harness.countOf("sse-srv", "initialize"), 0);
-        assert.equal(statusOf(harness.manager, "fresh")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "fresh"))?.state, "ready");
     });
 
     it("T-C3: connectUnconnected() 对 disconnected 发起连接，成功后缓存整体替换", async () => {
         const harness = makeHarness([{id: "srv", toolCalls: ["refused"], failInitializeAt: [1]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         await harness.manager.callTool("srv", "read", {}, new AbortController().signal);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "disconnected");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"], "已断开期间缓存保留");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "disconnected");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"], "已断开期间缓存保留");
         harness.setTools("srv", ["read", "write"]);
         await harness.manager.connectUnconnected();
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read", "write"], "重连成功后缓存整体替换");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read", "write"], "重连成功后缓存整体替换");
         assert.equal(harness.countOf("srv", "initialize"), 3, "首次连接 + 调用时重连失败 + 本轮重连");
         assert.equal(harness.countOf("srv", "tools/list"), 2);
     });
@@ -225,16 +226,16 @@ describe("McpConnectionManagerFactory.create", () => {
         await background;
         assert.equal(harness.countOf("srv", "initialize"), 2);
         assert.equal(harness.countOf("srv", "tools/list"), 1, "被作废的旧尝试不再 tools/list");
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
     });
 
     it("T-C6: pending 连接失败 → failed 且缓存为空；之后再 connectUnconnected() 不重试", async () => {
         const harness = makeHarness([{id: "srv", failInitializeAt: [0]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        const status = statusOf(harness.manager, "srv");
+        const status = await statusOf(harness.manager, "srv");
         assert.equal(status?.state, "failed");
         assert.equal(status?.failure?.kind, "server");
-        assert.deepEqual(harness.manager.cachedTools(), []);
+        assert.deepEqual(await harness.manager.cachedTools(), []);
         const before = harness.countOf("srv", "initialize");
         await harness.manager.connectUnconnected();
         assert.equal(harness.countOf("srv", "initialize"), before, "failed 之后进页面不重试");
@@ -244,9 +245,9 @@ describe("McpConnectionManagerFactory.create", () => {
         let clock = 1_000_000;
         const harness = makeHarness([{id: "srv"}], {now: () => clock, connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         clock += 600_000;
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         assert.equal(harness.countOf("srv", "tools/list"), 1);
         await harness.manager.connectUnconnected();
         assert.equal(harness.countOf("srv", "initialize"), 1, "ready 不重连");
@@ -260,7 +261,7 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.deepEqual(outcome.value, {content: [{type: "text", text: "done"}], isError: false});
         assert.equal(harness.countOf("srv", "tools/call"), 2);
         assert.equal(harness.countOf("srv", "initialize"), 2);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
     });
 
     it("T-C8b: 重连成功但重试的调用又失败 → 按那次失败原样返回，状态 ready，不再第二次重连", async () => {
@@ -271,7 +272,7 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.equal(outcome.error.kind, "server");
         assert.equal(harness.countOf("srv", "tools/call"), 2);
         assert.equal(harness.countOf("srv", "initialize"), 2);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
     });
 
     it("T-C9: 握手下发过会话编号后调用遇 404 → 视为会话失效，走重连重试", async () => {
@@ -280,7 +281,7 @@ describe("McpConnectionManagerFactory.create", () => {
         const outcome = asResult(await harness.manager.callTool("srv", "read", {}, new AbortController().signal), "T-C9");
         assert.ok(outcome.ok, "404 且此前持有会话 → 重连后重试成功");
         assert.equal(harness.countOf("srv", "tools/call"), 2);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
     });
 
     it("T-C10: 从未下发会话编号时调用遇 404 → 不重连，按普通失败分类返回", async () => {
@@ -292,23 +293,23 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.equal(outcome.error.status, 404);
         assert.equal(harness.countOf("srv", "tools/call"), 1);
         assert.equal(harness.countOf("srv", "initialize"), 1, "地址配错的 404 不重连");
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
     });
 
     it("T-C11: 调用重连失败 → 状态 disconnected，缓存条目与之前逐条深相等", async () => {
         const harness = makeHarness([{id: "srv", toolCalls: ["refused"], failInitializeAt: [1]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        const before = harness.manager.cachedTools();
+        const before = await harness.manager.cachedTools();
         const outcome = asResult(await harness.manager.callTool("srv", "read", {}, new AbortController().signal), "T-C11");
         assert.ok(!outcome.ok);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "disconnected");
-        assert.deepEqual(harness.manager.cachedTools(), before);
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "disconnected");
+        assert.deepEqual(await harness.manager.cachedTools(), before);
     });
 
     it("T-C12: 服务器报的错（401/403/429/5xx/isError）不重连，状态与缓存不变", async () => {
         const harness = makeHarness([{id: "auth-srv", toolCalls: ["http401"]}, {id: "permission-srv", toolCalls: ["http403"]}, {id: "rate-srv", toolCalls: ["http429"]}, {id: "server-srv", toolCalls: ["http500"]}, {id: "is-error-srv", toolCalls: ["is-error"]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        const cacheBefore = harness.manager.cachedTools();
+        const cacheBefore = await harness.manager.cachedTools();
         const signal = new AbortController().signal;
         const expectedKinds = ["auth", "permission", "rate-limit", "server"];
         const servers = ["auth-srv", "permission-srv", "rate-srv", "server-srv"];
@@ -317,24 +318,24 @@ describe("McpConnectionManagerFactory.create", () => {
             assert.ok(!outcome.ok);
             assert.equal(outcome.error.kind, expectedKinds[index]);
             assert.equal(harness.countOf(serverId, "tools/call"), 1, `${serverId} 不重连`);
-            assert.equal(statusOf(harness.manager, serverId)?.state, "ready", `${serverId} 状态不变`);
+            assert.equal((await statusOf(harness.manager, serverId))?.state, "ready", `${serverId} 状态不变`);
         }
         const isError = asResult(await harness.manager.callTool("is-error-srv", "read", {}, signal), "T-C12 isError");
         assert.ok(isError.ok, "isError 原样返回，不在管理器层转失败");
         assert.equal(harness.countOf("is-error-srv", "tools/call"), 1);
-        assert.deepEqual(harness.manager.cachedTools().length, cacheBefore.length);
+        assert.deepEqual((await harness.manager.cachedTools()).length, cacheBefore.length);
     });
 
     it("T-C13: 调用与重试期间用户取消 → Interrupt.cancelled，状态不变", async () => {
         // 调用期间取消：hang 的调用被 signal 中止，状态与缓存都不动。
         const hanging = makeHarness([{id: "srv", toolCalls: ["hang"]}], {connectBudgetMs: 5_000});
         await hanging.manager.connectUnconnected();
-        assert.deepEqual(hanging.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.deepEqual((await hanging.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         const controller = new AbortController();
         setTimeout(() => controller.abort(), 50);
         assert.deepEqual(await hanging.manager.callTool("srv", "read", {}, controller.signal), new Cancelled("user-stop"));
-        assert.equal(statusOf(hanging.manager, "srv")?.state, "ready");
-        assert.deepEqual(hanging.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.equal((await statusOf(hanging.manager, "srv"))?.state, "ready");
+        assert.deepEqual((await hanging.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         assert.equal(hanging.countOf("srv", "tools/call"), 1);
         // 重试期间取消：第一次调用 refused 触发重连，重连成功后的重试调用挂起时中止。
         const retried = makeHarness([{id: "srv", toolCalls: ["refused", "hang"]}], {connectBudgetMs: 5_000});
@@ -344,7 +345,7 @@ describe("McpConnectionManagerFactory.create", () => {
         while (retried.countOf("srv", "tools/call") < 2) await sleep(5);
         retryController.abort();
         assert.deepEqual(await pending, new Cancelled("user-stop"));
-        assert.equal(statusOf(retried.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(retried.manager, "srv"))?.state, "ready");
     });
 
     it("T-C13b: 取消落在本调用发起的重连握手期间 → Interrupt.cancelled，状态 disconnected，缓存保留；之后 connectUnconnected() 会再次尝试", async () => {
@@ -353,14 +354,14 @@ describe("McpConnectionManagerFactory.create", () => {
         const controller = new AbortController();
         const pending = harness.manager.callTool("srv", "read", {}, controller.signal);
         await harness.gateReady("srv");
-        assert.equal(statusOf(harness.manager, "srv")?.state, "connecting");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "connecting");
         controller.abort();
         assert.deepEqual(await pending, new Cancelled("user-stop"));
-        assert.equal(statusOf(harness.manager, "srv")?.state, "disconnected");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "disconnected");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         harness.release("srv");
         await harness.manager.connectUnconnected();
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready", "不会卡在连接中");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready", "不会卡在连接中");
     });
 
     it("T-C32: 调用时发起的重连握手因连接预算到点而中止（调用方没取消）→ 按失败返回 network，状态 disconnected，缓存保留", async () => {
@@ -372,10 +373,10 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.equal(outcome.ok, false, "预算到点不是用户取消，不走 Interrupt");
         if (outcome.ok) return;
         assert.equal(outcome.error.kind, "network");
-        const status = statusOf(harness.manager, "srv");
+        const status = await statusOf(harness.manager, "srv");
         assert.equal(status?.state, "disconnected");
         assert.equal(status?.failure?.kind, "network", "返回给模型的失败与状态页显示的是同一个");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
     });
 
     it("T-C13c: 调用时撞上后台入口的在途握手，期间用户取消 → Interrupt.cancelled，状态由那次握手的结果决定", async () => {
@@ -389,7 +390,7 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.deepEqual(await pending, new Cancelled("user-stop"));
         harness.release("srv");
         await background;
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready", "后台握手按自己的结果写回，不受本调用影响");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready", "后台握手按自己的结果写回，不受本调用影响");
     });
 
     it("T-C14: disconnected 经 connectUnconnected() 再失败 → 仍 disconnected，缓存保留，原因更新", async () => {
@@ -397,16 +398,16 @@ describe("McpConnectionManagerFactory.create", () => {
         const harness = makeHarness([{id: "srv", toolCalls: ["refused"], failInitializeAt: [1], gateInitializeAt: [2]}], {connectBudgetMs: 200});
         await harness.manager.connectUnconnected();
         await harness.manager.callTool("srv", "read", {}, new AbortController().signal);
-        const first = statusOf(harness.manager, "srv");
+        const first = await statusOf(harness.manager, "srv");
         assert.equal(first?.state, "disconnected");
         assert.ok(first?.failure?.detail.includes("boom from stub"));
         const round = harness.manager.connectUnconnected();
         await harness.gateReady("srv");
         await round;   // 不放行：连接预算 200ms 到点把挂起的握手收割掉
-        const second = statusOf(harness.manager, "srv");
+        const second = await statusOf(harness.manager, "srv");
         assert.equal(second?.state, "disconnected");
         assert.ok(second?.failure?.detail.includes("预算内未完成"), "失败原因随最近一次尝试更新");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         assert.equal(harness.countOf("srv", "initialize"), 3, "首次连接 + 调用时重连 + 本轮重连");
     });
 
@@ -420,8 +421,8 @@ describe("McpConnectionManagerFactory.create", () => {
         const outcome = asResult(await pending, "T-C15");
         assert.ok(!outcome.ok);
         assert.ok(outcome.error.detail.includes("已被更新的配置取代"));
-        assert.equal(statusOf(harness.manager, "srv")?.state, "pending");
-        assert.deepEqual(harness.manager.cachedTools(), []);
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "pending");
+        assert.deepEqual(await harness.manager.cachedTools(), []);
     });
 
     it("T-C16: 从未连上的起点在连接预算内未完成 → failed，不拖慢其余 server", async () => {
@@ -431,8 +432,8 @@ describe("McpConnectionManagerFactory.create", () => {
         await harness.manager.connectUnconnected();
         const elapsed = Date.now() - startedAt;
         assert.ok(elapsed < budgetMs + 2_000, `connectUnconnected 应在预算附近返回，实测 ${elapsed}ms`);
-        assert.equal(statusOf(harness.manager, "ok-server")?.state, "ready");
-        const hung = statusOf(harness.manager, "hung-server");
+        assert.equal((await statusOf(harness.manager, "ok-server"))?.state, "ready");
+        const hung = await statusOf(harness.manager, "hung-server");
         assert.equal(hung?.state, "failed");
         assert.equal(hung?.failure?.kind, "network");
         assert.equal(hung?.failure?.action, "retry");
@@ -446,9 +447,9 @@ describe("McpConnectionManagerFactory.create", () => {
     it("T-C17: 撞名 server 标 failed{protocol,report}，缓存条目保留，cachedTools 不返回其工具；检测不联网", async () => {
         const harness = makeHarness([{id: "a.b", tools: ["read"]}, {id: "a_b", tools: ["read"]}, {id: "ok", tools: ["query"]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        const tools = harness.manager.cachedTools();
+        const tools = await harness.manager.cachedTools();
         assert.deepEqual(tools.map((tool) => [tool.serverId, tool.toolName]), [["ok", "query"]], "读取即检测，撞名 server 的工具不返回");
-        const statuses = Object.fromEntries(harness.manager.serverStatuses().map((status) => [status.serverId, status]));
+        const statuses = Object.fromEntries((await harness.manager.serverStatuses()).map((status) => [status.serverId, status]));
         for (const serverId of ["a.b", "a_b"]) {
             const status = statuses[serverId];
             assert.equal(status?.state, "failed");
@@ -459,8 +460,8 @@ describe("McpConnectionManagerFactory.create", () => {
         }
         assert.equal(statuses["ok"]?.state, "ready");
         const listCalls = harness.countOf("a.b", "tools/list") + harness.countOf("a_b", "tools/list") + harness.countOf("ok", "tools/list");
-        void harness.manager.cachedTools();
-        void harness.manager.serverStatuses();
+        await harness.manager.cachedTools();
+        await harness.manager.serverStatuses();
         assert.equal(harness.countOf("a.b", "tools/list") + harness.countOf("a_b", "tools/list") + harness.countOf("ok", "tools/list"), listCalls, "反复读取不联网");
     });
 
@@ -469,11 +470,11 @@ describe("McpConnectionManagerFactory.create", () => {
         await harness.manager.connectUnconnected();
         await harness.manager.callTool("a.b", "read", {}, new AbortController().signal);
         // 冲突仍在：每次读取都会把涉事双方标回 failed（起点 disconnected 也一样），所以「断开」状态只在冲突消失后才观测得到。
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.serverId), [], "读取即检测，冲突仍在");
-        assert.equal(statusOf(harness.manager, "a.b")?.state, "failed");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.serverId), [], "读取即检测，冲突仍在");
+        assert.equal((await statusOf(harness.manager, "a.b"))?.state, "failed");
         harness.manager.invalidate("a_b");
-        assert.equal(statusOf(harness.manager, "a.b")?.state, "disconnected", "冲突消失后按连接是否还在恢复");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.serverId), ["a.b"]);
+        assert.equal((await statusOf(harness.manager, "a.b"))?.state, "disconnected", "冲突消失后按连接是否还在恢复");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.serverId), ["a.b"]);
     });
 
     it("T-C18: closeAll 后在途的 connectUnconnected 结果不写回", async () => {
@@ -483,27 +484,27 @@ describe("McpConnectionManagerFactory.create", () => {
         await harness.manager.closeAll();
         harness.release("srv");
         await pending;
-        assert.equal(statusOf(harness.manager, "srv")?.state, "pending");
-        assert.deepEqual(harness.manager.cachedTools(), []);
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "pending");
+        assert.deepEqual(await harness.manager.cachedTools(), []);
     });
 
     it("T-C19: disconnected 的服务器调 connect(id) 失败 → failed，缓存清空（显式动作等同全新连接）", async () => {
         const harness = makeHarness([{id: "srv", toolCalls: ["refused"], failInitializeAt: [1, 2]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
         await harness.manager.callTool("srv", "read", {}, new AbortController().signal);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "disconnected");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "disconnected");
         const status = await harness.manager.connect("srv");
         assert.equal(status.state, "failed");
-        assert.deepEqual(harness.manager.cachedTools(), []);
+        assert.deepEqual(await harness.manager.cachedTools(), []);
     });
 
     it("T-C20: A 先连上并缓存，B 后连上且撞名 → 读取时 A、B 都标 failed{protocol,report}，工具都不返回", async () => {
         const harness = makeHarness([{id: "a.b", tools: ["read"]}, {id: "a_b", tools: ["read", "write"]}], {connectBudgetMs: 2_000});
         await harness.manager.connect("a.b");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"], "B 连上之前没有冲突");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"], "B 连上之前没有冲突");
         await harness.manager.connect("a_b");
-        assert.deepEqual(harness.manager.cachedTools(), []);
-        const states = Object.fromEntries(harness.manager.serverStatuses().map((status) => [status.serverId, status.state]));
+        assert.deepEqual(await harness.manager.cachedTools(), []);
+        const states = Object.fromEntries((await harness.manager.serverStatuses()).map((status) => [status.serverId, status.state]));
         assert.equal(states["a.b"], "failed");
         assert.equal(states["a_b"], "failed");
     });
@@ -512,13 +513,13 @@ describe("McpConnectionManagerFactory.create", () => {
         const disabled = new Map<string, readonly string[]>([["a_b", ["read"]]]);
         const harness = makeHarness([{id: "a.b", tools: ["read", "write"]}, {id: "a_b", tools: ["read"]}, {id: "ok", tools: ["query"]}], {connectBudgetMs: 2_000, disabledTools: disabled});
         await harness.manager.connectUnconnected();
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => [tool.serverId, tool.toolName]), [["a.b", "read"], ["a.b", "write"], ["ok", "query"]], "检测前先按 disabledTools 过滤：a_b 的 read 被关掉不参与撞名，a.b 的工具照常返回");
-        const states = Object.fromEntries(harness.manager.serverStatuses().map((status) => [status.serverId, status.state]));
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => [tool.serverId, tool.toolName]), [["a.b", "read"], ["a.b", "write"], ["ok", "query"]], "检测前先按 disabledTools 过滤：a_b 的 read 被关掉不参与撞名，a.b 的工具照常返回");
+        const states = Object.fromEntries((await harness.manager.serverStatuses()).map((status) => [status.serverId, status.state]));
         assert.equal(states["a.b"], "ready");
         assert.equal(states["a_b"], "ready");
         disabled.set("a_b", []);
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.serverId), ["ok"], "把撞名工具打开后再读即标记");
-        const marked = Object.fromEntries(harness.manager.serverStatuses().map((status) => [status.serverId, status.state]));
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.serverId), ["ok"], "把撞名工具打开后再读即标记");
+        const marked = Object.fromEntries((await harness.manager.serverStatuses()).map((status) => [status.serverId, status.state]));
         assert.equal(marked["a.b"], "failed");
         assert.equal(marked["a_b"], "failed");
     });
@@ -531,12 +532,12 @@ describe("McpConnectionManagerFactory.create", () => {
         await harness.manager.connectUnconnected();
         assert.deepEqual(harness.manager.serverTools("a.b").map((tool) => tool.toolName), ["read", "write"], "关掉的工具照样看得到，开关才打得回来");
         assert.deepEqual(harness.manager.serverTools("a_b").map((tool) => tool.toolName), ["read"]);
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => [tool.serverId, tool.toolName]), [["a.b", "read"], ["a.b", "write"]], "装配面照旧滤掉被关的工具");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => [tool.serverId, tool.toolName]), [["a.b", "read"], ["a.b", "write"]], "装配面照旧滤掉被关的工具");
         disabled.set("a_b", []);
-        void harness.manager.cachedTools();
-        assert.equal(statusOf(harness.manager, "a.b")?.state, "failed", "装配面一读即标记撞名");
+        await harness.manager.cachedTools();
+        assert.equal((await statusOf(harness.manager, "a.b"))?.state, "failed", "装配面一读即标记撞名");
         assert.deepEqual(harness.manager.serverTools("a.b").map((tool) => tool.toolName), ["read", "write"], "撞名标记成 failed 后，详情页仍看得到工具，才能关掉其中一个");
-        assert.deepEqual(harness.manager.cachedTools(), [], "装配面不注册撞名服务器的工具");
+        assert.deepEqual(await harness.manager.cachedTools(), [], "装配面不注册撞名服务器的工具");
         harness.manager.invalidate("a.b");
         assert.deepEqual(harness.manager.serverTools("a.b"), [], "作废后缓存条目一并删除");
     });
@@ -544,7 +545,7 @@ describe("McpConnectionManagerFactory.create", () => {
     it("T-C22: connectUnconnected() 调用后立刻读状态，被触发的服务器已是 connecting（同步落表）", async () => {
         const harness = makeHarness([{id: "srv", gateInitializeAt: [0]}], {connectBudgetMs: 5_000});
         const round = harness.manager.connectUnconnected();
-        assert.equal(statusOf(harness.manager, "srv")?.state, "connecting");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "connecting");
         harness.release("srv");
         await round;
     });
@@ -556,18 +557,18 @@ describe("McpConnectionManagerFactory.create", () => {
         ok.setTools("srv", ["read", "write"]);
         const good = asResult(await ok.manager.callTool("srv", "read", {}, new AbortController().signal), "T-C23 成功");
         assert.ok(good.ok);
-        assert.equal(statusOf(ok.manager, "srv")?.state, "ready");
-        assert.deepEqual(ok.manager.cachedTools().map((tool) => tool.toolName), ["read", "write"], "重连时缓存已替换");
+        assert.equal((await statusOf(ok.manager, "srv"))?.state, "ready");
+        assert.deepEqual((await ok.manager.cachedTools()).map((tool) => tool.toolName), ["read", "write"], "重连时缓存已替换");
         assert.equal(ok.countOf("srv", "initialize"), 2);
         assert.equal(ok.countOf("srv", "tools/call"), 2);
         // 失败分支：重连握手失败 → 仍 disconnected、缓存保留、调用按失败返回。
         const bad = makeHarness([{id: "srv", toolCalls: ["refused"], failInitializeAt: [1]}], {connectBudgetMs: 2_000});
         await bad.manager.connectUnconnected();
-        const before = bad.manager.cachedTools();
+        const before = await bad.manager.cachedTools();
         const failure = asResult(await bad.manager.callTool("srv", "read", {}, new AbortController().signal), "T-C23 失败");
         assert.ok(!failure.ok);
-        assert.equal(statusOf(bad.manager, "srv")?.state, "disconnected");
-        assert.deepEqual(bad.manager.cachedTools(), before);
+        assert.equal((await statusOf(bad.manager, "srv"))?.state, "disconnected");
+        assert.deepEqual(await bad.manager.cachedTools(), before);
     });
 
     it("T-C24: 单次请求超时（RequestTimeout）不重连：tools/call 只 1 次，状态与缓存不变", async () => {
@@ -578,17 +579,17 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.equal(outcome.error.kind, "network");
         assert.equal(harness.countOf("srv", "tools/call"), 1);
         assert.equal(harness.countOf("srv", "initialize"), 1);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
     });
 
     it("T-C25: 撞名双方标 failed 后停用一方 → 另一方恢复 ready、无需重连、工具重新出现", async () => {
         const harness = makeHarness([{id: "a.b", tools: ["read"]}, {id: "a_b", tools: ["read", "write"]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        assert.deepEqual(harness.manager.cachedTools(), []);
+        assert.deepEqual(await harness.manager.cachedTools(), []);
         harness.manager.invalidate("a_b");
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => [tool.serverId, tool.toolName]), [["a.b", "read"]]);
-        assert.equal(statusOf(harness.manager, "a.b")?.state, "ready");
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => [tool.serverId, tool.toolName]), [["a.b", "read"]]);
+        assert.equal((await statusOf(harness.manager, "a.b"))?.state, "ready");
         assert.equal(harness.countOf("a.b", "initialize"), 1, "恢复来自标记清除，不重连");
     });
 
@@ -596,22 +597,22 @@ describe("McpConnectionManagerFactory.create", () => {
         const disabled = new Map<string, readonly string[]>();
         const harness = makeHarness([{id: "srv", tools: ["dup", "dup"]}], {connectBudgetMs: 2_000, disabledTools: disabled});
         await harness.manager.connectUnconnected();
-        void harness.manager.cachedTools();
-        assert.equal(statusOf(harness.manager, "srv")?.state, "failed");
+        await harness.manager.cachedTools();
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "failed");
         disabled.set("srv", ["dup"]);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready", "被关掉的工具不参与撞名，连接还在 → ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready", "被关掉的工具不参与撞名，连接还在 → ready");
         disabled.set("srv", []);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "failed", "再打开后再读即标记");
-        assert.equal(statusOf(harness.manager, "srv")?.failure?.kind, "protocol");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "failed", "再打开后再读即标记");
+        assert.equal((await statusOf(harness.manager, "srv"))?.failure?.kind, "protocol");
     });
 
     it("T-C26: ready 的服务器调 connect(id) 失败 → failed，缓存清空", async () => {
         const harness = makeHarness([{id: "srv", failInitializeAt: [1]}], {connectBudgetMs: 2_000});
         await harness.manager.connectUnconnected();
-        assert.deepEqual(harness.manager.cachedTools().map((tool) => tool.toolName), ["read"]);
+        assert.deepEqual((await harness.manager.cachedTools()).map((tool) => tool.toolName), ["read"]);
         const status = await harness.manager.connect("srv");
         assert.equal(status.state, "failed");
-        assert.deepEqual(harness.manager.cachedTools(), []);
+        assert.deepEqual(await harness.manager.cachedTools(), []);
     });
 
     it("T-C27: 对 disabled / unsupported 的服务器调 connect(id) → 不发请求，原样返回当前状态", async () => {
@@ -646,7 +647,7 @@ describe("McpConnectionManagerFactory.create", () => {
     it("T-C30: 对 pending / failed 的服务器调 callTool → 不发请求、状态不变、返回 unknown「未连接」", async () => {
         const harness = makeHarness([{id: "fresh"}, {id: "broken", failInitializeAt: [0]}], {connectBudgetMs: 2_000});
         await harness.manager.connect("broken");
-        assert.equal(statusOf(harness.manager, "broken")?.state, "failed");
+        assert.equal((await statusOf(harness.manager, "broken"))?.state, "failed");
         const signal = new AbortController().signal;
         for (const serverId of ["fresh", "broken"]) {
             const outcome = asResult(await harness.manager.callTool(serverId, "read", {}, signal), `T-C30 ${serverId}`);
@@ -657,8 +658,8 @@ describe("McpConnectionManagerFactory.create", () => {
         }
         assert.equal(harness.countOf("fresh", "initialize"), 0, "pending 起点不悄悄连上");
         assert.equal(harness.countOf("broken", "initialize"), 1, "failed 起点不发新请求");
-        assert.equal(statusOf(harness.manager, "fresh")?.state, "pending");
-        assert.equal(statusOf(harness.manager, "broken")?.state, "failed");
+        assert.equal((await statusOf(harness.manager, "fresh"))?.state, "pending");
+        assert.equal((await statusOf(harness.manager, "broken"))?.state, "failed");
     });
 
     it("T-C30b: 服务器处于 connecting（后台握手在途）时调 callTool → 只有一次握手；握手成功后照常执行调用", async () => {
@@ -672,7 +673,7 @@ describe("McpConnectionManagerFactory.create", () => {
         assert.ok(outcome.ok);
         assert.equal(harness.countOf("srv", "initialize"), 1);
         assert.equal(harness.countOf("srv", "tools/call"), 1);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
     });
 
     it("T-C31: callTool 触发重连的握手期间读 serverStatuses() 为 connecting", async () => {
@@ -680,11 +681,11 @@ describe("McpConnectionManagerFactory.create", () => {
         await harness.manager.connectUnconnected();
         const pending = harness.manager.callTool("srv", "read", {}, new AbortController().signal);
         await harness.gateReady("srv");
-        assert.equal(statusOf(harness.manager, "srv")?.state, "connecting");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "connecting");
         harness.release("srv");
         const outcome = asResult(await pending, "T-C31");
         assert.ok(outcome.ok);
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
     });
 
     it("invalidate 与在途 connectUnconnected 交错：旧配置的结果不写回，下一次连接走新握手", async () => {
@@ -694,9 +695,9 @@ describe("McpConnectionManagerFactory.create", () => {
         harness.manager.invalidate("srv");
         harness.release("srv");
         await first;
-        assert.equal(statusOf(harness.manager, "srv")?.state, "pending");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "pending");
         await harness.manager.connectUnconnected();
-        assert.equal(statusOf(harness.manager, "srv")?.state, "ready");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "ready");
         assert.equal(harness.countOf("srv", "initialize"), 2);
     });
 
@@ -709,13 +710,13 @@ describe("McpConnectionManagerFactory.create", () => {
         harness.release("srv");
         const outcome = asResult(await call, "invalidate 交错");
         assert.ok(!outcome.ok, "invalidate 先关旧连接，在途调用随之失败");
-        assert.equal(statusOf(harness.manager, "srv")?.state, "pending", "结果不写回状态（条目已被作废）");
+        assert.equal((await statusOf(harness.manager, "srv"))?.state, "pending", "结果不写回状态（条目已被作废）");
     });
 
     it("请求函数自身失败（没有响应）归 network / retry，不落 unknown", async () => {
-        const manager = McpConnectionManagerFactory.create({listServers: () => [configFor({id: "srv"})], requestFn: async () => { throw new Error("ECONNREFUSED"); }});
+        const manager = McpConnectionManagerFactory.create({listServers: async () => [configFor({id: "srv"})], requestFn: async () => { throw new Error("ECONNREFUSED"); }});
         await manager.connectUnconnected();
-        const status = statusOf(manager, "srv");
+        const status = await statusOf(manager, "srv");
         assert.equal(status?.state, "failed");
         assert.equal(status?.failure?.kind, "network");
         assert.equal(status?.failure?.action, "retry");

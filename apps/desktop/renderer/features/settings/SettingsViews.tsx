@@ -61,15 +61,12 @@ import {
     ipcSmartSortRuleDelete,
     ipcSmartSortRuleDeleteBatch,
     ipcSmartSortRuleList,
-    ipcSmartSortRuleMove,
     ipcSmartSortRuleMatch,
     ipcSmartSortRuleReorder,
     ipcSmartSortRuleResetDefaults,
     ipcSmartSortRuleSetEnabled,
     ipcSmartSortRuleSetEnabledBatch,
     ipcSmartSortRuleUpdate,
-    ipcSmartSortRuleYamlExport,
-    ipcSmartSortRuleYamlImport,
 } from "@/ipc/client";
 import { PatternInput, SmartSortHighlight } from "@shared/logic/smart-sort";
 import { agentModeMatchesTab } from "@shared/config-forms/agent";
@@ -98,7 +95,6 @@ import type {
     SmartSortCaptureKindDto,
     SmartSortRuleDto,
     SmartSortRuleMatchResultDto,
-    SmartSortRuleMoveRequest,
 } from "@shared/ipc-types";
 
 type Nav = SettingsNavHandle;
@@ -1815,19 +1811,12 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
 
 // ===== 智能排序规则（spec Step 11）=====
 
-/** 内置规则固定前缀（与 core `BUILTIN_SMART_SORT_RULE_ID_PREFIX` 对齐；renderer 不依赖 core）。 */
-const SMART_SORT_BUILTIN_PREFIX = "builtin-";
-
-function isBuiltinSmartSortRule(ruleId: string): boolean {
-    return ruleId.startsWith(SMART_SORT_BUILTIN_PREFIX);
-}
-
-type RuleMenuState = { ruleId: string; x: number; y: number } | null;
+type RuleMenuState = { id: number; x: number; y: number } | null;
 type RuleDeleteState =
-    | { kind: "single"; ruleId: string; label: string }
+    | { kind: "single"; id: number; label: string }
     | { kind: "batch"; count: number }
     | null;
-type MoveTo = SmartSortRuleMoveRequest["to"];
+type MoveTo = "top" | "bottom" | "up" | "down";
 
 export function SmartSortRulesView({ nav }: { nav: Nav }) {
     const batch = useBatchSelection();
@@ -1838,9 +1827,8 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
     const [ruleMenu, setRuleMenu] = useState<RuleMenuState>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<RuleDeleteState>(null);
     const [resetConfirm, setResetConfirm] = useState(false);
-    const [importConfirm, setImportConfirm] = useState(false);
-    const [dragRuleId, setDragRuleId] = useState<string | null>(null);
-    const [dragOverRuleId, setDragOverRuleId] = useState<string | null>(null);
+    const [dragRuleId, setDragRuleId] = useState<number | null>(null);
+    const [dragOverRuleId, setDragOverRuleId] = useState<number | null>(null);
 
     // nm-style: keep-local — useCallback 回调带 deps 且函数体多语句；prettier 强制展开，单行化会改语义
     const reload = useCallback(async () => {
@@ -1862,33 +1850,52 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
 
     useEffect(() => void reload().catch(() => undefined), [reload]);
 
-    const openEditor = (ruleId?: string) => {
-        nav.navState.editingSmartSortRuleId = ruleId;
+    const openEditor = (id?: number) => {
+        nav.navState.editingSmartSortRuleId = id;
         nav.push("smartSortRuleEditor");
     };
 
-    const moveRule = async (ruleId: string, to: MoveTo) => {
-        const res = await ipcSmartSortRuleMove({ ruleId, to });
+    const moveRule = async (id: number, to: MoveTo) => {
+        const ids = rules.map((r) => r.id);
+        const from = ids.indexOf(id);
+        if (from < 0) {
+            return;
+        }
+        let target = from;
+        if (to === "top") {
+            target = 0;
+        } else if (to === "bottom") {
+            target = ids.length - 1;
+        } else if (to === "up") {
+            target = Math.max(0, from - 1);
+        } else {
+            target = Math.min(ids.length - 1, from + 1);
+        }
+        if (target !== from) {
+            ids.splice(from, 1);
+            ids.splice(target, 0, id);
+        }
+        const res = await ipcSmartSortRuleReorder({ orderedIds: ids });
         if (!res.ok) {
             toastSettingsError(res.error.message);
             return;
         }
-        setRules([...res.data]);
+        await reload();
     };
 
-    const runDeleteRules = async (ruleIds: readonly string[]) => {
+    const runDeleteRules = async (ids: readonly number[]) => {
         let res;
-        if (ruleIds.length === 1) {
-            res = await ipcSmartSortRuleDelete({ ruleId: ruleIds[0]! });
+        if (ids.length === 1) {
+            res = await ipcSmartSortRuleDelete({ id: ids[0]! });
         } else {
-            res = await ipcSmartSortRuleDeleteBatch({ ruleIds });
+            res = await ipcSmartSortRuleDeleteBatch({ ids });
         }
         if (!res.ok) {
             toastSettingsError(res.error.message);
             return;
         }
         batch.exit();
-        const count = ruleIds.length;
+        const count = ids.length;
         const message = count > 1 ? coreT({key: "ui.smart_sort.delete_rules_count", params: {count}}) : coreT({key: "ui.smart_sort.delete_rules_done"});
         toastSettingsSuccess(message);
         await reload();
@@ -1898,7 +1905,7 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
         if (batch.selectedCount === 0) {
             return;
         }
-        const args = { ruleIds: [...batch.selectedIds], enabled };
+        const args = { ids: [...batch.selectedIds].map(Number), enabled };
         const res = await ipcSmartSortRuleSetEnabledBatch(args);
         if (!res.ok) {
             toastSettingsError(res.error.message);
@@ -1906,44 +1913,6 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
         }
         toastSettingsSuccess(enabled ? coreT({key: "ui.smart_sort.enable_batch_done"}) : coreT({key: "ui.smart_sort.disable_batch_done"}));
         await reload();
-    };
-
-    // nm-style: keep-local — 导出流程含 busy 状态与取消分支，内联进 JSX 会净增 >12 行
-    const runExportYaml = async () => {
-        setBusy(true);
-        try {
-            const res = await ipcSmartSortRuleYamlExport();
-            if (res.ok) {
-                const message = res.data === "saved" ? coreT({key: "ui.smart_sort.exported_yaml"}) : coreT({key: "ui.common.cancelled"});
-                toastSettingsSuccess(message);
-            } else {
-                toastSettingsError(res.error.message);
-            }
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    // nm-style: keep-local — 导入流程含确认态、batch 退出与分支提示，内联进 JSX 会净增 >12 行
-    const runImportYaml = async () => {
-        setImportConfirm(false);
-        setBusy(true);
-        try {
-            const res = await ipcSmartSortRuleYamlImport();
-            if (res.ok) {
-                if (res.data === "imported") {
-                    batch.exit();
-                    toastSettingsSuccess(coreT({key: "ui.smart_sort.imported_all"}));
-                    await reload();
-                } else {
-                    toastSettingsSuccess(coreT({key: "ui.common.cancelled"}));
-                }
-            } else {
-                toastSettingsError(res.error.message);
-            }
-        } finally {
-            setBusy(false);
-        }
     };
 
     // nm-style: keep-local — 恢复默认含确认态与 busy/回读，内联进 JSX 会净增 >12 行
@@ -1970,34 +1939,34 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
         if (!menu) {
             return;
         }
-        const rule = rules.find((r) => r.ruleId === menu.ruleId);
+        const rule = rules.find((r) => r.id === menu.id);
         if (!rule) {
             return;
         }
         if (action === "edit") {
-            openEditor(rule.ruleId);
+            openEditor(rule.id);
             return;
         }
         if (action === "move-top") {
-            void moveRule(rule.ruleId, "top");
+            void moveRule(rule.id, "top");
             return;
         }
         if (action === "move-up") {
-            void moveRule(rule.ruleId, "up");
+            void moveRule(rule.id, "up");
             return;
         }
         if (action === "move-down") {
-            void moveRule(rule.ruleId, "down");
+            void moveRule(rule.id, "down");
             return;
         }
         if (action === "move-bottom") {
-            void moveRule(rule.ruleId, "bottom");
+            void moveRule(rule.id, "bottom");
             return;
         }
         if (action === "delete") {
             setDeleteConfirm({
                 kind: "single",
-                ruleId: rule.ruleId,
+                id: rule.id,
                 label: rule.name,
             });
         }
@@ -2008,16 +1977,17 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
    * 源 id 优先读 dataTransfer（与 WorkspaceTree 惯例一致），state 闭包兜底。
    */
     // nm-style: keep-local — 拖拽含拖动态清理与下标重排，内联进 onDrop 会拆散拖拽状态机
-    const handleDrop = async (e: React.DragEvent, targetRuleId: string) => {
-        const sourceId = e.dataTransfer.getData("text/plain") || dragRuleId;
+    const handleDrop = async (e: React.DragEvent, targetId: number) => {
+        const rawSourceId = e.dataTransfer.getData("text/plain");
+        const sourceId = rawSourceId !== "" ? Number(rawSourceId) : dragRuleId;
         setDragRuleId(null);
         setDragOverRuleId(null);
-        if (!sourceId || sourceId === targetRuleId) {
+        if (sourceId == null || sourceId === targetId) {
             return;
         }
-        const ids = rules.map((r) => r.ruleId);
+        const ids = rules.map((r) => r.id);
         const from = ids.indexOf(sourceId);
-        const to = ids.indexOf(targetRuleId);
+        const to = ids.indexOf(targetId);
         if (from < 0 || to < 0) {
             return;
         }
@@ -2027,16 +1997,16 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
             toastSettingsError(res.error.message);
             return;
         }
-        setRules([...res.data]);
+        await reload();
     };
 
-    const menuRuleId = ruleMenu?.ruleId;
-    const menuRule = rules.find((r) => r.ruleId === menuRuleId);
+    const menuRuleId = ruleMenu?.id;
+    const menuRule = rules.find((r) => r.id === menuRuleId);
     // 内置规则仅可禁用不可删除（spec D3），隐藏删除项
-    const builtin = menuRule != null && isBuiltinSmartSortRule(menuRule.ruleId);
+    const builtin = menuRule?.builtin === true;
     const deleteItem = { label: coreT({key: "ui.common.delete"}), action: "delete", danger: true };
     const menuItems = builtin ? [] : [deleteItem];
-    const everySelected = rules.every((r) => batch.selectedIds.has(r.ruleId));
+    const everySelected = rules.every((r) => batch.selectedIds.has(String(r.id)));
     const allSelected = rules.length > 0 && everySelected;
 
     return (
@@ -2051,13 +2021,13 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                         onCancelBatch={batch.exit}
                         allSelected={allSelected}
                         onSelectAll={() =>
-                            batch.selectRange(allSelected ? [] : rules.map((r) => r.ruleId))
+                            batch.selectRange(allSelected ? [] : rules.map((r) => String(r.id)))
                         }
                         onDelete={() => {
                             if (batch.selectedCount === 0) {
                                 return;
                             }
-                            if ([...batch.selectedIds].some(isBuiltinSmartSortRule)) {
+                            if (rules.some((r) => batch.selectedIds.has(String(r.id)) && r.builtin)) {
                                 toastSettingsError(coreT({key: "ui.smart_sort.builtin_delete_block_desktop"}));
                                 return;
                             }
@@ -2080,22 +2050,6 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                         hint={coreT({key: "ui.smart_sort.builtin_delete_block_desktop2"})}
                         normalActions={
                             <>
-                                <button
-                                    type="button"
-                                    className="list-manage-header__btn"
-                                    disabled={busy}
-                                    onClick={() => setImportConfirm(true)}
-                                >
-                                    {coreT({key: "ui.agent.import_yaml"})}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="list-manage-header__btn"
-                                    disabled={busy}
-                                    onClick={() => void runExportYaml()}
-                                >
-                                    {coreT({key: "ui.agent.export_yaml"})}
-                                </button>
                                 <button
                                     type="button"
                                     className="list-manage-header__btn"
@@ -2127,31 +2081,31 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                 ) : null}
                 {rules.map((rule) => (
                     <div
-                        key={rule.ruleId}
+                        key={rule.id}
                         className={`settings-list-item-row${
-              dragRuleId === rule.ruleId ? " is-dragging" : ""
+              dragRuleId === rule.id ? " is-dragging" : ""
             }${
-              dragOverRuleId === rule.ruleId && dragRuleId !== rule.ruleId
+              dragOverRuleId === rule.id && dragRuleId !== rule.id
                 ? " is-drag-over"
                 : ""
             }`}
                         draggable={!batch.active}
                         onDragStart={(e) => {
-                            setDragRuleId(rule.ruleId);
+                            setDragRuleId(rule.id);
                             e.dataTransfer.effectAllowed = "move";
-                            e.dataTransfer.setData("text/plain", rule.ruleId);
+                            e.dataTransfer.setData("text/plain", String(rule.id));
                         }}
                         onDragOver={(e) => {
-                            if (dragRuleId == null || dragRuleId === rule.ruleId) {
+                            if (dragRuleId == null || dragRuleId === rule.id) {
                                 return;
                             }
                             e.preventDefault();
                             e.dataTransfer.dropEffect = "move";
-                            setDragOverRuleId(rule.ruleId);
+                            setDragOverRuleId(rule.id);
                         }}
                         onDrop={(e) => {
                             e.preventDefault();
-                            void handleDrop(e, rule.ruleId);
+                            void handleDrop(e, rule.id);
                         }}
                         onDragEnd={() => {
                             setDragRuleId(null);
@@ -2163,16 +2117,16 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                             className="settings-list-item"
                             onClick={() => {
                                 if (batch.active) {
-                                    batch.toggle(rule.ruleId);
+                                    batch.toggle(String(rule.id));
                                     return;
                                 }
-                                openEditor(rule.ruleId);
+                                openEditor(rule.id);
                             }}
                         >
                             {batch.active ? (
                                 <BatchCheckbox
-                                    checked={batch.isSelected(rule.ruleId)}
-                                    onToggle={() => batch.toggle(rule.ruleId)}
+                                    checked={batch.isSelected(String(rule.id))}
+                                    onToggle={() => batch.toggle(String(rule.id))}
                                 />
                             ) : (
                                 <span
@@ -2185,7 +2139,7 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                             <span className="settings-list-item__label">
                                 <span className="settings-list-item__meta-row">
                                     {rule.name}
-                                    {isBuiltinSmartSortRule(rule.ruleId) ? (
+                                    {rule.builtin ? (
                                         <span className="settings-tag settings-tag--muted">
                                             {coreT({key: "ui.common.builtin"})}
                                         </span>
@@ -2206,18 +2160,13 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                                 <Switch
                                     checked={rule.enabled}
                                     onChange={async (next) => {
-                                        const args = { ruleId: rule.ruleId, enabled: next };
+                                        const args = { id: rule.id, enabled: next };
                                         const res = await ipcSmartSortRuleSetEnabled(args);
                                         if (!res.ok) {
                                             toastSettingsError(res.error.message);
                                             return;
                                         }
-                                        const updated = res.data;
-                                        setRules((prev) =>
-                                            prev.map((r) =>
-                                                r.ruleId === updated.ruleId ? updated : r
-                                            )
-                                        );
+                                        await reload();
                                     }}
                                     aria-label={`${coreT({key: "ui.common.enable"})} ${rule.name}`}
                                 />
@@ -2231,7 +2180,7 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                                 onClick={(e) => {
                                     const rect = e.currentTarget.getBoundingClientRect();
                                     setRuleMenu({
-                                        ruleId: rule.ruleId,
+                                        id: rule.id,
                                         x: Math.max(8, rect.left),
                                         y: Math.max(8, rect.bottom + 4),
                                     });
@@ -2274,20 +2223,12 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
                         return;
                     }
                     if (target.kind === "batch") {
-                        void runDeleteRules([...batch.selectedIds]);
+                        void runDeleteRules([...batch.selectedIds].map(Number));
                         return;
                     }
-                    void runDeleteRules([target.ruleId]);
+                    void runDeleteRules([target.id]);
                 }}
                 onCancel={() => setDeleteConfirm(null)}
-            />
-            <ConfirmModal
-                open={importConfirm}
-                title={coreT({key: "ui.agent.import_yaml"})}
-                message={coreT({key: "ui.smart_sort.import_confirm_desktop"})}
-                danger
-                onConfirm={() => void runImportYaml()}
-                onCancel={() => setImportConfirm(false)}
             />
             <ConfirmModal
                 open={resetConfirm}
@@ -2356,8 +2297,8 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
                 toastSettingsError(res.error.message);
                 return;
             }
-            if (ruleId) {
-                const rule = res.data.find((r) => r.ruleId === ruleId);
+            if (ruleId != null) {
+                const rule = res.data.find((r) => r.id === ruleId);
                 if (rule) {
                     setDraft({
                         name: rule.name,
@@ -2376,7 +2317,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
                     toastSettingsError(coreT({key: "ui.smart_sort.rule_missing"}));
                     // navState 字段为 readonly，断言写入以同步 overlay 标题基线，不新增 TS2540 实例。
                     (
-                        nav.navState as { editingSmartSortRuleId?: string }
+                        nav.navState as { editingSmartSortRuleId?: number }
                     ).editingSmartSortRuleId = undefined;
                     setRuleId(undefined);
                 }
@@ -2457,8 +2398,8 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
             description,
             enabled: draft.enabled,
         };
-        if (ruleId) {
-            const res = await ipcSmartSortRuleUpdate({ ruleId, patch: payload });
+        if (ruleId != null) {
+            const res = await ipcSmartSortRuleUpdate({ id: ruleId, patch: payload });
             if (res.ok) {
                 toastSettingsSuccess(coreT({key: "ui.common.saved"}));
                 nav.pop();
@@ -2482,7 +2423,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
     const matches = matchResult?.ok ? matchResult.matches : null;
     const segments = matches && SmartSortHighlight.splitSegments(testText, matches);
 
-    const ruleDesc = draft.name.trim() || (ruleId ? coreT({key: "ui.smart_sort.unnamed_rule"}) : coreT({key: "ui.smart_sort.new_rule_title"}));
+    const ruleDesc = draft.name.trim() || (ruleId != null ? coreT({key: "ui.smart_sort.unnamed_rule"}) : coreT({key: "ui.smart_sort.new_rule_title"}));
 
     let captureHint: string;
     switch (draft.captureKind) {

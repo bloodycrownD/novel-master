@@ -189,7 +189,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     else if (viewId === "providerDetail") mainTitle = coreT({key: "ui.nav.model_management"});
     else if (viewId === "providerCreate") mainTitle = coreT({key: "ui.provider.new_title"});
     else if (viewId === "modelSampling") mainTitle = coreT({key: "ui.nav.sampling"});
-    else if (viewId === "smartSortRuleEditor") mainTitle = navState.editingSmartSortRuleId ? coreT({key: "ui.nav.rule_editor"}) : coreT({key: "ui.smart_sort.new_rule_title"});
+    else if (viewId === "smartSortRuleEditor") mainTitle = navState.editingSmartSortRuleId != null ? coreT({key: "ui.nav.rule_editor"}) : coreT({key: "ui.smart_sort.new_rule_title"});
     else if (viewId === "searchEngineDetail") {
         // 详情页复用同一 viewId：哨兵值 = 新建自定义引擎（create 模式）
         const label = engineLabel(navState.editingEngineId);

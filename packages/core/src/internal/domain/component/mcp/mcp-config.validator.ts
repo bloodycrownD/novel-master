@@ -12,9 +12,6 @@ import { McpServerRules } from "@/api/model/mcp/mcp-server-rules.js";
 const HTTP_URL_PATTERN = /^https?:\/\//i;
 
 export const McpConfigValidator = {
-    /** ID 规则（表单判定先剥边缘空白由调用方完成，这里与旧 `isValidId` 同口径）。 */
-    isValidId: (id: string): boolean => McpServerRules.isValidId(id),
-
     /** 新建一行前的校验：ID 合法、地址以 http(s):// 开头。 */
     validateServer: (server: McpServer): Result<void, AppError> => {
         if (!McpServerRules.isValidId(server.id)) {

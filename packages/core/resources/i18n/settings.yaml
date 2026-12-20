@@ -33,18 +33,13 @@ zh-CN:
   mcp.detail.oauth_status_label: 授权状态
   mcp.detail.reauthorize.desktop: 发起授权
   mcp.detail.reauthorize.mobile: 重新授权
+  mcp.detail.refresh_tools: 刷新工具
+  mcp.detail.refreshing: 刷新中…
   mcp.detail.save_action: 保存
   mcp.detail.saving.desktop: 保存中…
-  mcp.detail.status_disabled: 已停用
-  mcp.detail.status_pending: 未连接
-  mcp.detail.status_connecting: 连接中
-  mcp.detail.status_ready: 连接正常
-  mcp.detail.status_disconnected: 已断开
-  mcp.detail.test_connection: 测试连接
-  mcp.detail.testing: 测试中…
   mcp.detail.timeout_hint.desktop: 单位：毫秒
   mcp.detail.timeout_label: 超时时间
-  mcp.detail.tools_hint: 关闭的工具不会出现在 AI 的工具列表里
+  mcp.detail.tools_empty: 还没有拉取工具，点刷新
   mcp.detail.tools_section: 工具
   mcp.detail.transport_http: HTTP
   mcp.detail.transport_label: 传输类型
@@ -61,11 +56,7 @@ zh-CN:
   mcp.help.tools.body.desktop: 服务器提供的工具以 mcp__服务器__工具 的命名出现在 agent 工具列表，受 agent 的工具白名单/黑名单约束。
   mcp.help.tools.title.desktop: 工具接入
   mcp.list.cancel: 取消
-  mcp.list.connected: 已连接
   mcp.list.create: 新建服务器
-  mcp.list.deleting.mobile: 删除中…
-  mcp.list.disconnected: 未连接
-  mcp.list.connecting: 连接中
   mcp.list.empty: 还没有服务器；点「新建服务器」添加一个
   mcp.list.loading.desktop: 加载中…
   mcp.list.menu.delete: 删除
@@ -268,18 +259,13 @@ en-US:
   mcp.detail.oauth_status_label: Authorization
   mcp.detail.reauthorize.desktop: Start authorization
   mcp.detail.reauthorize.mobile: Re-authorize
+  mcp.detail.refresh_tools: Refresh tools
+  mcp.detail.refreshing: Refreshing…
   mcp.detail.save_action: Save
   mcp.detail.saving.desktop: Saving…
-  mcp.detail.status_disabled: Disabled
-  mcp.detail.status_pending: Not connected
-  mcp.detail.status_connecting: Connecting
-  mcp.detail.status_ready: Connected
-  mcp.detail.status_disconnected: Disconnected
-  mcp.detail.test_connection: Test connection
-  mcp.detail.testing: Testing…
   mcp.detail.timeout_hint.desktop: In milliseconds
   mcp.detail.timeout_label: Timeout
-  mcp.detail.tools_hint: Tools turned off are not shown in the AI's tool list
+  mcp.detail.tools_empty: No tools fetched yet; click refresh
   mcp.detail.tools_section: Tools
   mcp.detail.transport_http: HTTP
   mcp.detail.transport_label: Transport
@@ -296,11 +282,7 @@ en-US:
   mcp.help.tools.body.desktop: Tools provided by servers appear in the agent tool list as mcp__server__tool, subject to each agent's tool allow/deny list.
   mcp.help.tools.title.desktop: Tool access
   mcp.list.cancel: Cancel
-  mcp.list.connected: Connected
   mcp.list.create: New server
-  mcp.list.deleting.mobile: Deleting…
-  mcp.list.disconnected: Not connected
-  mcp.list.connecting: Connecting
   mcp.list.empty: No servers yet; tap "New server" to add one
   mcp.list.loading.desktop: Loading…
   mcp.list.menu.delete: Delete

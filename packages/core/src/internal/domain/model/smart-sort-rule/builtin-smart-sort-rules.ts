@@ -1,11 +1,10 @@
 /**
  * 内置智能排序规则出厂常量（领域常量，model 层）。
  *
- * 内置规则以 `builtin-` 前缀的固定 rule_id 标识（spec D3）：seed 每次启动
+ * 内置规则用固定整数编号（1..N）与 builtin = 1 标识：seed 每次启动
  * `INSERT OR IGNORE`——已存在的行（含被用户禁用/改名的内置规则）原样保留，
- * 不覆盖；因此「禁用某内置规则后重启保持禁用」。service 层 delete 对
- * `builtin-` 前缀拒绝（仅可禁用不可删除）；唯一删除路径是恢复默认
- * （DELETE WHERE rule_id LIKE 'builtin-%' 后重灌）。
+ * 不覆盖；因此「禁用某内置规则后重启保持禁用」。delete 对 builtin = 1 拒绝
+ * （仅可禁用不可删除）；唯一删除路径是恢复默认。
  *
  * 出厂行常量不是种子逻辑，住 model（先例：BUILTIN_PROVIDER_ROWS 住
  * model/provider）；幂等写入（seed 函数）留 bootstrap/smart-sort-rule/builtin-smart-sort-rules。
@@ -21,7 +20,7 @@ import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sor
  * nm-style: keep-public — 导出常量的声明类型，撤导出会触发声明发射对私有类型的引用错误。
  */
 export interface BuiltinSmartSortRuleSeedRow {
-    readonly ruleId: string;
+    readonly id: number;
     readonly name: string;
     readonly pattern: string;
     readonly flags: string;
@@ -35,14 +34,11 @@ const NUM_CLASS = "[0-9〇零一二两三四五六七八九十百千万壹贰叁
 
 /**
  * 内置规则集（D13 后 4→7 条）：sort_order 即默认优先级（小者先试、首命中
- * 负责提取）。存量库重跑 seed 时三条新行按新 sortOrder 1..3 插入，与存量
- * 四行的旧 sort_order 1..4 撞号——listOrdered 以 (sort_order, rule_id)
- * 全序决胜，固定档特殊词与数字规则无抢占冲突，语义不受影响；调序/恢复
- * 默认会整表重编号收敛。
+ * 负责提取），固定编号 1..7 与出厂排序号一致。
  */
 export const BUILTIN_SMART_SORT_RULE_ROWS: readonly BuiltinSmartSortRuleSeedRow[] = [
     {
-        ruleId: "builtin-zh-prologue",
+        id: 1,
         name: "序章/开篇",
         pattern: `^(序章?|楔子|引子|前言|开篇)`,
         flags: "",
@@ -51,7 +47,7 @@ export const BUILTIN_SMART_SORT_RULE_ROWS: readonly BuiltinSmartSortRuleSeedRow[
         sortOrder: 1,
     },
     {
-        ruleId: "builtin-zh-finale",
+        id: 2,
         name: "终章/收尾",
         pattern: `^(终章|尾声|后记|完结|finale)`,
         flags: "",
@@ -60,7 +56,7 @@ export const BUILTIN_SMART_SORT_RULE_ROWS: readonly BuiltinSmartSortRuleSeedRow[
         sortOrder: 2,
     },
     {
-        ruleId: "builtin-zh-extra",
+        id: 3,
         name: "番外/外传",
         pattern: `^(番外|外传|if篇?)`,
         flags: "",
@@ -69,7 +65,7 @@ export const BUILTIN_SMART_SORT_RULE_ROWS: readonly BuiltinSmartSortRuleSeedRow[
         sortOrder: 3,
     },
     {
-        ruleId: "builtin-zh-volume-chapter",
+        id: 4,
         name: "中文卷章复合",
         pattern: `第[ \\t]{0,2}(${NUM_CLASS})[ \\t]{0,2}卷[ \\t]*[-—·.、]?[ \\t]*第[ \\t]{0,2}(${NUM_CLASS})[ \\t]{0,2}章`,
         flags: "",
@@ -78,7 +74,7 @@ export const BUILTIN_SMART_SORT_RULE_ROWS: readonly BuiltinSmartSortRuleSeedRow[
         sortOrder: 4,
     },
     {
-        ruleId: "builtin-zh-chapter",
+        id: 5,
         name: "中文序号章节",
         pattern: `第[ \\t]{0,2}(${NUM_CLASS})[ \\t]{0,2}(?:章|节|集|部|篇|回|卷)`,
         flags: "",
@@ -87,7 +83,7 @@ export const BUILTIN_SMART_SORT_RULE_ROWS: readonly BuiltinSmartSortRuleSeedRow[
         sortOrder: 5,
     },
     {
-        ruleId: "builtin-en-chapter",
+        id: 6,
         name: "英文章节",
         pattern: `(?:chapter|section|part|episode)[ \\t]*[.．]?[ \\t]*([0-9]{1,6})`,
         flags: "i",
@@ -96,7 +92,7 @@ export const BUILTIN_SMART_SORT_RULE_ROWS: readonly BuiltinSmartSortRuleSeedRow[
         sortOrder: 6,
     },
     {
-        ruleId: "builtin-numeric",
+        id: 7,
         name: "数字序号开头",
         pattern: `^[ \\t]*([0-9]{1,6})[ \\t]*(?:[、.．\\-—_]|$)`,
         flags: "",

@@ -246,12 +246,9 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_DELETE_BATCH, SmartSortRule.deleteBatch);
         HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_SET_ENABLED, SmartSortRule.setEnabled);
         HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_SET_ENABLED_BATCH, SmartSortRule.setEnabledBatch);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_MOVE, SmartSortRule.move);
         HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_REORDER, SmartSortRule.reorder);
         HandlerRegistry.bindNoArg(IPC_CHANNELS.SMART_SORT_RULE_RESET_DEFAULTS, SmartSortRule.resetDefaults);
         HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_MATCH, SmartSortRule.match);
-        HandlerRegistry.bindNoArg(IPC_CHANNELS.SMART_SORT_RULE_YAML_EXPORT, SmartSortRule.exportYaml);
-        HandlerRegistry.bindNoArg(IPC_CHANNELS.SMART_SORT_RULE_YAML_IMPORT, SmartSortRule.importYaml);
 
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_LIST, Skills.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_EFFECTIVE, Skills.effective);
@@ -298,13 +295,11 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_RESET_PRESET_OVERRIDE, Search.resetPresetOverride);
         HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_PARSE_CURL_IMPORT, Search.parseCurlImport);
 
-        // MCP 配置（mcp-connect-model）：CRUD / 测试连接与进页连接 / OAuth 发起与回调 / 状态读取
+        // MCP 配置：CRUD / 手动刷新工具 / OAuth 发起与回调 / 授权状态读取
         HandlerRegistry.bindNoArg(IPC_CHANNELS.MCP_LIST_SERVERS, Mcp.listServers);
         HandlerRegistry.bindReq(IPC_CHANNELS.MCP_SAVE_SERVER, Mcp.saveServer);
         HandlerRegistry.bindReq(IPC_CHANNELS.MCP_DELETE_SERVER, Mcp.deleteServer);
-        HandlerRegistry.bindReq(IPC_CHANNELS.MCP_CONNECT, Mcp.connect);
-        HandlerRegistry.bindNoArg(IPC_CHANNELS.MCP_SERVER_STATUSES, Mcp.listServerStatuses);
-        HandlerRegistry.bindNoArg(IPC_CHANNELS.MCP_CONNECT_UNCONNECTED, Mcp.connectUnconnected);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MCP_REFRESH_TOOLS, Mcp.refreshTools);
         HandlerRegistry.bindReq(IPC_CHANNELS.MCP_TOOL_LIST, Mcp.toolList);
         HandlerRegistry.bindReq(IPC_CHANNELS.MCP_SET_TOOL_DISABLED, Mcp.setToolDisabled);
         HandlerRegistry.bindReq(IPC_CHANNELS.MCP_OAUTH_START, Mcp.oauthStart);

@@ -173,15 +173,8 @@
     delete_batch_confirm: "确定删除选中的 {count} 条规则？"
     delete_rules_done: 已删除规则
     delete_rules_count: "已删除 {count} 条规则"
-    import_title: 导入规则
-    import_confirm: 导入将替换全部现有规则（含内置规则的启停状态），确定继续？
-    import_confirm_desktop: 导入将清空并替换当前全部规则（含内置规则），确定继续？
-    imported_count: "已导入 {count} 条规则"
-    imported_all: 已导入并替换全部规则
-    exported: 已导出规则
-    exported_yaml: 已导出规则 YAML
-    reset_confirm_mobile: 将重灌全部内置规则（含删除后重建、恢复启用），用户自建规则不受影响。
-    reset_confirm_desktop: 将删除并重灌全部内置规则（自定义规则不受影响），确定继续？
+    reset_confirm_mobile: 将清空全部规则（含用户自建规则）并重新种入出厂内置规则。
+    reset_confirm_desktop: 将清空全部规则（含自定义规则）并重新种入出厂内置规则，确定继续？
     reset_done: 已恢复默认规则
     enable_batch_done: 已启用所选规则
     disable_batch_done: 已禁用所选规则

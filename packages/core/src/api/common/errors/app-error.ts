@@ -139,11 +139,11 @@ export interface ErrorParamsMap {
     PROMPT_UNKNOWN_FIELD: { readonly offset?: number };
     PROMPT_UNSUPPORTED_SYNTAX: { readonly offset?: number };
     PROMPT_INVALID_MACRO: { readonly cause?: unknown };
-    SMART_SORT_RULE_INVALID_ARGUMENT: { readonly ruleId?: string; readonly issues?: readonly ZodIssue[] };
-    SMART_SORT_RULE_INVALID_PATTERN: { readonly ruleId?: string };
-    SMART_SORT_RULE_NOT_FOUND: { readonly ruleId?: string };
-    SMART_SORT_RULE_CONFLICT: { readonly ruleId?: string };
-    SMART_SORT_RULE_BUILTIN_PROTECTED: { readonly ruleId?: string };
+    SMART_SORT_RULE_INVALID_ARGUMENT: { readonly ruleId?: number; readonly issues?: readonly ZodIssue[] };
+    SMART_SORT_RULE_INVALID_PATTERN: { readonly ruleId?: number };
+    SMART_SORT_RULE_NOT_FOUND: { readonly ruleId?: number };
+    SMART_SORT_RULE_CONFLICT: { readonly ruleId?: number };
+    SMART_SORT_RULE_BUILTIN_PROTECTED: { readonly ruleId?: number };
     SECRET_INVALID_REF: { readonly ref: string };
     SECRET_WRITE_FAILED: { readonly ref: string; readonly cause?: unknown };
     KKV_NOT_FOUND: { readonly module: string; readonly key: string };

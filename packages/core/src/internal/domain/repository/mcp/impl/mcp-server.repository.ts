@@ -10,7 +10,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { Json } from "@/api/common/util/json.js";
 import { McpServer } from "@/api/model/mcp/mcp-server.js";
-import type { McpChanges, McpDeleteParams, McpQueryParams, McpServerSettings, McpToolStatus } from "@/api/model/mcp/mcp-server.js";
+import type { McpChanges, McpDeleteParams, McpQueryParams, McpServerSettings } from "@/api/model/mcp/mcp-server.js";
 import { McpServerSql } from "@/internal/generated/sql/mcp-server/mcp_server.mapper.generated.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { McpServerPort } from "../port/mcp-server.port.js";
@@ -22,7 +22,6 @@ export class McpServerRepository extends BaseRepository implements McpServerPort
     async queryByParams(params: McpQueryParams): Promise<Result<McpServer[], AppError>> {
         if (params.ids?.length !== 0) {
             const rows = await this.tdbcTemplate.query(McpServerSql.queryByParams, {
-                id: params.id,
                 ids: params.ids,
                 enabled: params.enabled === undefined ? undefined : Number(params.enabled),
             });
@@ -33,50 +32,63 @@ export class McpServerRepository extends BaseRepository implements McpServerPort
                 if (!settings.ok || !tools.ok) {
                     return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `mcp_server ${String(row.id)} JSON 列损坏` }));
                 }
-                servers.push(new McpServer(String(row.id), String(row.description), Number(row.enabled) !== 0, row.transport_type as "http" | "sse", String(row.url), row.auth_type as "none" | "bearer" | "oauth", row.secret_ref == null ? null : String(row.secret_ref), settings.value as McpServerSettings, tools.value as Readonly<Record<string, { readonly status: McpToolStatus }>>, Number(row.created_at_ms), Number(row.updated_at_ms)));
+                servers.push(new McpServer(String(row.id), String(row.description), Number(row.enabled) !== 0, row.transport_type as "http" | "sse", String(row.url), row.auth_type as "none" | "bearer" | "oauth", row.secret_ref == null ? null : String(row.secret_ref), settings.value as McpServerSettings, tools.value as McpServer["tools"], Number(row.created_at_ms), Number(row.updated_at_ms)));
             }
             return Result.ok(servers);
         }
         return Result.ok([]);
     }
 
-    async queryById(params: McpQueryParams): Promise<Result<McpServer | null, AppError>> {
-        const rows = await this.queryByParams(params);
-        if (!rows.ok) { return Result.err(rows.error); }
+    async queryById(id: string): Promise<Result<McpServer | null, AppError>> {
+        const rows = await this.queryByParams({ ids: [id] });
+        if (!rows.ok) {
+            return Result.err(rows.error);
+        }
         return Result.ok(rows.value[0] ?? null);
     }
 
     async insert(server: McpServer): Promise<Result<void, AppError>> {
-        await this.tdbcTemplate.execute(McpServerSql.insert, {
-            id: server.id,
-            description: server.description,
-            enabled: Number(server.enabled),
-            transportType: server.transportType,
-            url: server.url,
-            authType: server.authType,
-            secretRef: server.secretRef,
-            configJson: JSON.stringify(server.settings),
-            toolsJson: JSON.stringify(server.tools),
-            createdAtMs: server.createdAtMs,
-            updatedAtMs: server.updatedAtMs,
-        });
+        try {
+            await this.tdbcTemplate.execute(McpServerSql.insert, {
+                id: server.id,
+                description: server.description,
+                enabled: Number(server.enabled),
+                transportType: server.transportType,
+                url: server.url,
+                authType: server.authType,
+                secretRef: server.secretRef,
+                configJson: JSON.stringify(server.settings),
+                toolsJson: JSON.stringify(server.tools),
+                createdAtMs: server.createdAtMs,
+                updatedAtMs: server.updatedAtMs,
+            });
+        } catch (error) {
+            if (!(error instanceof Error && /UNIQUE constraint failed/i.test(error.message))) {
+                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            }
+            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP ID 已存在: ${server.id}` }));
+        }
         return Result.ok(undefined);
     }
 
     async updateByParams(changes: McpChanges): Promise<Result<number, AppError>> {
-        const result = await this.tdbcTemplate.execute(McpServerSql.updateByParams, {
-            id: changes.id,
-            description: changes.description,
-            enabled: changes.enabled === undefined ? undefined : Number(changes.enabled),
-            transportType: changes.transportType,
-            url: changes.url,
-            authType: changes.authType,
-            secretRef: changes.secretRef ?? null,
-            configJson: changes.settings === undefined ? undefined : JSON.stringify(changes.settings),
-            toolsJson: changes.tools === undefined ? undefined : JSON.stringify(changes.tools),
-            updatedAtMs: changes.updatedAtMs,
-        });
-        return Result.ok(result.changes);
+        try {
+            const result = await this.tdbcTemplate.execute(McpServerSql.updateByParams, {
+                id: changes.id,
+                description: changes.description,
+                enabled: changes.enabled === undefined ? undefined : Number(changes.enabled),
+                transportType: changes.transportType,
+                url: changes.url,
+                authType: changes.authType,
+                secretRef: changes.secretRef ?? null,
+                configJson: changes.settings === undefined ? undefined : JSON.stringify(changes.settings),
+                toolsJson: changes.tools === undefined ? undefined : JSON.stringify(changes.tools),
+                updatedAtMs: changes.updatedAtMs,
+            });
+            return Result.ok(result.changes);
+        } catch (error) {
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+        }
     }
 
     async deleteByParams(params: McpDeleteParams): Promise<Result<number, AppError>> {

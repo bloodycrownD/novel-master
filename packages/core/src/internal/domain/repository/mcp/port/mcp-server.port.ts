@@ -13,8 +13,8 @@ export interface McpServerPort {
     /** 按条件列行，按 created_at_ms 排序；条件都可省略。 */
     queryByParams(params: McpQueryParams): Promise<Result<McpServer[], AppError>>;
 
-    /** 条件同 queryByParams，取排在第一的行；没有返回 null。 */
-    queryById(params: McpQueryParams): Promise<Result<McpServer | null, AppError>>;
+    /** 按编号取一行；没有返回 null。 */
+    queryById(id: string): Promise<Result<McpServer | null, AppError>>;
 
     insert(server: McpServer): Promise<Result<void, AppError>>;
 

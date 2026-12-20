@@ -20,8 +20,8 @@ export type WorkplaceDisplayStatus = Exclude<DisplayState, "hidden">;
 
 /** 运行时编译后的智能排序规则（regex 由 `new RegExp(pattern, flags)` 构建）。 */
 export interface CompiledSmartSortRule {
-    /** Stable rule id (e.g. `builtin-zh-chapter`). */
-    readonly ruleId: string;
+    /** 规则编号（smart_sort_rule.id）。 */
+    readonly id: number;
     /** Human-readable rule name. */
     readonly name: string;
     /** Pre-compiled pattern; each capture group is one ordinal component (D6). */

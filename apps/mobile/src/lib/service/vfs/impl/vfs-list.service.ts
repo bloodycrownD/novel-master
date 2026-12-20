@@ -41,7 +41,7 @@ export class VfsListManager implements VfsListService {
             if (!entries.ok) {
                 return Result.err(entries.error);
             }
-            const rules = await this.coreSmartSortRule.listRules();
+            const rules = await this.coreSmartSortRule.queryByParams({});
             if (!rules.ok) {
                 return Result.err(rules.error);
             }

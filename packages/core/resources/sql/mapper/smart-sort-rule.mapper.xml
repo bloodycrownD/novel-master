@@ -3,69 +3,85 @@
   smart_sort_rule 表的 SQL mapper（DDL 见 resources/sql/schema/smart-sort-rule.sql）。
 
   结构约定（与 chat-message.mapper.xml 样板一致）：
-  - 语句 id 与 SqliteSmartSortRuleRepository 方法同名（camelCase）；列清单走
+  - 语句 id 与 SmartSortRuleRepository 方法同名（camelCase）；列清单走
     <sql id> 片段 + <include ref> 展开，生成物里每条语句都是完整字面量。
-  - updateSortOrders 的动态维度走 <foreach>：分片仍由 repo 侧按 200 对切（老版本
-    SQLite 999 变量上限），mapper 只负责把一片 pairs 展开成 CASE 与 IN 列表。
+  - 读查询统一走动态 queryByParams（投影列固定取全）；写入口收敛为选择性 insert /
+    insertBatch（多值 INSERT）/ updateByParams（<set> + <if>）/ deleteByParams / deleteAll / updateSortOrders。
+  - IN 清单走 <foreach in="json">；updateSortOrders 的动态维度走 <foreach>：分片仍由 repo
+    侧按 200 对切（老版本 SQLite 999 变量上限），mapper 只负责把一片 pairs 展开成 CASE 与 IN 列表。
 -->
 <mapper namespace="smart_sort_rule">
 
-  <sql id="selectColumns">rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order, created_at_ms, updated_at_ms</sql>
+  <sql id="selectColumns">id, name, pattern, flags, capture_kind, description, enabled, sort_order, builtin, created_at_ms, updated_at_ms</sql>
 
-  <select id="listOrdered">
+  <!-- 条件都可省略：id / ids / enabled / builtin，固定按 sort_order 升序、同序按 id 稳定。 -->
+  <select id="queryByParams">
     SELECT <include ref="selectColumns"/>
     FROM smart_sort_rule
-    ORDER BY sort_order ASC, rule_id ASC
-  </select>
-
-  <select id="find">
-    SELECT <include ref="selectColumns"/>
-    FROM smart_sort_rule
-    WHERE rule_id = #{ruleId}
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="enabled != null"> AND enabled = #{enabled}</if>
+      <if test="builtin != null"> AND builtin = #{builtin}</if>
+    </where>
+    ORDER BY sort_order ASC, id ASC
   </select>
 
   <insert id="insert">
-    INSERT INTO smart_sort_rule (rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order,
-    created_at_ms, updated_at_ms)
-    VALUES (#{ruleId}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, #{enabled}, #{sortOrder},
-    #{createdAtMs}, #{updatedAtMs})
+    INSERT INTO smart_sort_rule (id, name, pattern, flags, capture_kind, description, enabled, sort_order,
+    builtin, created_at_ms, updated_at_ms)
+    VALUES (#{id}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, #{enabled},
+    (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM smart_sort_rule),
+    #{builtin}, #{createdAtMs}, #{updatedAtMs})
   </insert>
 
-  <!-- builtin seed 专用：enabled 字面 1（内置规则默认启用），主键冲突整行忽略（幂等重灌） -->
+  <!-- 批量插入：占位符组写死一份，insertMultiValues 按行参数展开分块；列序同 selectColumns。 -->
+  <insert id="insertBatch">
+    INSERT INTO smart_sort_rule (<include ref="selectColumns"/>) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)</foreach>
+  </insert>
+
+  <!-- builtin seed 专用：enabled 字面 1（内置规则默认启用）、builtin 字面 1，主键冲突整行忽略（幂等重灌） -->
   <insert id="insertBuiltinRule">
-    INSERT OR IGNORE INTO smart_sort_rule (rule_id, name, pattern, flags, capture_kind, description, enabled, sort_order,
-    created_at_ms, updated_at_ms)
-    VALUES (#{ruleId}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, 1, #{sortOrder},
-    #{createdAtMs}, #{updatedAtMs})
+    INSERT OR IGNORE INTO smart_sort_rule (id, name, pattern, flags, capture_kind, description, enabled, sort_order,
+    builtin, created_at_ms, updated_at_ms)
+    VALUES (#{id}, #{name}, #{pattern}, #{flags}, #{captureKind}, #{description}, 1, #{sortOrder},
+    1, #{createdAtMs}, #{updatedAtMs})
   </insert>
 
-  <update id="update">
+  <!-- 选择性更新：只改传了值的列；ids 为条件（空数组不发语句由 repo 拦）。 -->
+  <update id="updateByParams">
     UPDATE smart_sort_rule
-    SET name = #{name}, pattern = #{pattern}, flags = #{flags}, capture_kind = #{captureKind},
-    description = #{description}, enabled = #{enabled}, sort_order = #{sortOrder}, updated_at_ms = #{updatedAtMs}
-    WHERE rule_id = #{ruleId}
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="name !== undefined">name = #{name},</if>
+      <if test="pattern !== undefined">pattern = #{pattern},</if>
+      <if test="flags !== undefined">flags = #{flags},</if>
+      <if test="captureKind !== undefined">capture_kind = #{captureKind},</if>
+      <if test="description !== undefined">description = #{description},</if>
+      <if test="enabled !== undefined">enabled = #{enabled},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
+    <where>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+    </where>
   </update>
 
-  <!-- 占位符按出现顺序绑定：CASE 里先绑每对 rid/ord，WHERE 的 IN 再绑一遍 rid。 -->
+  <!-- 占位符按出现顺序绑定：CASE 里先绑每对 id/ord，WHERE 的 IN 再绑一遍 id。 -->
   <update id="updateSortOrders">
     UPDATE smart_sort_rule
-    SET sort_order = CASE rule_id <foreach collection="pairs" item="pair">WHEN #{pair.ruleId} THEN #{pair.sortOrder} </foreach>ELSE sort_order END
-    WHERE rule_id IN (<foreach collection="pairs" item="pair" separator=", ">#{pair.ruleId}</foreach>)
+    SET sort_order = CASE id <foreach collection="pairs" item="pair">WHEN #{pair.id} THEN #{pair.sortOrder} </foreach>ELSE sort_order END
+    WHERE id IN (<foreach collection="pairs" item="pair" separator=", ">#{pair.id}</foreach>)
   </update>
 
-  <delete id="delete">
-    DELETE
-    FROM smart_sort_rule
-    WHERE rule_id = #{ruleId}
+  <!-- 按 ids 删除；空列表不发语句由 repo 拦。 -->
+  <delete id="deleteByParams">
+    DELETE FROM smart_sort_rule
+    <where>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+    </where>
   </delete>
 
   <delete id="deleteAll">
     DELETE FROM smart_sort_rule
   </delete>
-
-  <select id="nextSortOrder">
-    SELECT COALESCE(MAX(sort_order), 0) AS max_sort
-    FROM smart_sort_rule
-  </select>
 
 </mapper>
