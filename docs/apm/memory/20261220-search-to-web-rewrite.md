@@ -27,3 +27,14 @@ tags: [search, web, 建表, 域重写, 工具]
 - 工具名 `web`，入参 `{ site, params }`，站点必填——回落链去掉（它指「一个站点失败就按顺序换下一个」，只在互相可替换的搜索站点间成立）。
 - 提醒过：旧模板注释里写过，出参映射（resultPath / fieldMap）当年被拿掉换成了「找最长对象数组」的猜法；通用网页站点上猜法不成立，所以方案里把声明式的映射加回来。
 - 等负责人看 schema 后再动手。
+
+## user
+
+「移除回落，对我们没有意义。web_site 应该有 displayName 字段，id 应该类似 MCP 那种 uk id。preset 那列干嘛的？表示内置服务？sort_order 没用了，既然没有回落链就不需要顺序。executor 不需要这个字段，duckduckgo 也只是一个模版，只不过是我们内置的模版。auth_type 感觉可以参考 MCP，支持 oauth2，正好基建都能复用？secret_ref 改成 json 字段吧，和 MCP 相似。input_json 没必要，现在都是直接透传的，让 agent 自己处理，我们就是把 param 转换成 get 请求的参数或者 post 的 body。output_json 也不要，agent 自己直接读取。路径命名写成 website，写全名，web 容易以为是网络包，其他 service manager 也一样。工具壳正常放 tool 下的 website。智能体工具名单里的旧名字：同样不迁移。你看看还有问题吗？」
+
+## assistant
+
+- 收下的：回落去掉；加 `display_name`；id 用 MCP 那种用户起的唯一编号；去掉 `sort_order`、`executor`、`input_json`、`output_json`；鉴权方式留 `none` / `apiKey` / `oauth`；密钥引用挪进 JSON 列；域路径一律 `website`；工具壳放 `tool/website/`；旧工具名不迁。
+- 核实：全仓现有代码里没有任何 `website` 标识符，命名不会撞。
+- 我提回去的问题：DuckDuckGo 返回的是整页 HTML，纯模板只会把网页原文丢给模型（会超 50KB 落盘），和「它只是一个模板」有出入；内置站点还要不要「不可删、可恢复默认」（`preset` 列）——建议不要，内置就是首次种进表的普通行；MCP 的 bearer 其实是 `secret_ref` 列、JSON 列里放的是 OAuth 状态，长期密钥建议仍加密放密钥表、JSON 里只放引用；OAuth 管理器现在绑在 MCP 的行和协议仓储上，复用要先把它抽成「带地址和 OAuth 状态的宿主」；参数透传后模型怎么知道站点收哪些参数（靠模板里的 `paramHint` 进工具描述）；工具对模型暴露的名字是 `web` 还是 `website`。
+- 没有动代码。
