@@ -13,24 +13,10 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { WebsiteSecretRefs } from "@/api/model/website/website-secret-refs.js";
 import { WEBSITE_PRESET_SITES } from "@/api/model/website/website-preset-sites.js";
-import { WebsiteSite, type WebsiteAuthType, type WebsiteChanges, type WebsiteConfig, type WebsiteDeleteParams, type WebsiteQueryParams } from "@/api/model/website/website-site.js";
+import { WebsiteSite, type WebsiteChanges, type WebsiteConfig, type WebsiteDeleteParams, type WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 import { WebsiteSiteValidator } from "@/internal/domain/component/website/website-site.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-
-/** 按鉴权方式只留匹配的凭证：`apiKeyRef` 只在 apiKey 下保留，`oauth` 只在 oauth 下保留；`apiKeyHeader` 始终保留。 */
-function configForAuth(authType: WebsiteAuthType, base: WebsiteConfig): WebsiteConfig {
-    return {
-        ...(base.apiKeyHeader != null ? { apiKeyHeader: base.apiKeyHeader } : {}),
-        ...(authType === "apiKey" && base.apiKeyRef != null ? { apiKeyRef: base.apiKeyRef } : {}),
-        ...(authType === "oauth" && base.oauth != null ? { oauth: base.oauth } : {}),
-    };
-}
-
-/** 鉴权方式从 API Key 切走时要删掉的密钥引用；不涉及切走返回 undefined。 */
-function leavingApiKeyRef(currentAuth: WebsiteAuthType, nextAuth: WebsiteAuthType, config: WebsiteConfig): string | undefined {
-    return currentAuth === "apiKey" && nextAuth !== "apiKey" ? config.apiKeyRef : undefined;
-}
 
 export class WebsiteManager extends BaseManager {
     protected readonly row = "websiteManager";
@@ -113,8 +99,8 @@ export class WebsiteManager extends BaseManager {
         }
         const nextAuth = changes.authType ?? current.authType;
         const base: WebsiteConfig = { ...current.config, ...(changes.config?.apiKeyHeader != null ? { apiKeyHeader: changes.config.apiKeyHeader } : {}) };
-        const request = { ...changes, config: configForAuth(nextAuth, base) };
-        const staleRef = leavingApiKeyRef(current.authType, nextAuth, current.config);
+        const request = { ...changes, config: WebsiteSiteValidator.configForAuth(nextAuth, base) };
+        const staleRef = current.authType === "apiKey" && nextAuth !== "apiKey" ? current.config.apiKeyRef : undefined;
         // nm-style: keep-branch — 多步改行：不涉及切走 API Key 鉴权的直接落库，清密钥的事务放后面。
         if (staleRef == null) {
             return this.websiteRepository.updateByParams(request);
@@ -170,8 +156,8 @@ export class WebsiteManager extends BaseManager {
             }
             if (oldId === site.id) {
                 const base: WebsiteConfig = { ...existing.config, ...(site.config.apiKeyHeader != null ? { apiKeyHeader: site.config.apiKeyHeader } : {}) };
-                const config = configForAuth(site.authType, base);
-                const staleRef = leavingApiKeyRef(existing.authType, site.authType, existing.config);
+                const config = WebsiteSiteValidator.configForAuth(site.authType, base);
+                const staleRef = existing.authType === "apiKey" && site.authType !== "apiKey" ? existing.config.apiKeyRef : undefined;
                 if (staleRef != null) {
                     const cleared = await self.secretManager.deleteByRefs([staleRef]);
                     if (!cleared.ok) {
@@ -214,7 +200,7 @@ export class WebsiteManager extends BaseManager {
                     return Result.err(copied.error);
                 }
             }
-            const config = configForAuth(site.authType, { ...site.config, ...(keyPlain != null ? { apiKeyRef: newRef } : {}), ...(existing.config.oauth != null ? { oauth: existing.config.oauth } : {}) });
+            const config = WebsiteSiteValidator.configForAuth(site.authType, { ...site.config, ...(keyPlain != null ? { apiKeyRef: newRef } : {}), ...(existing.config.oauth != null ? { oauth: existing.config.oauth } : {}) });
             const row = site.with({ config, createdAtMs: existing.createdAtMs });
             const inserted = await self.websiteRepository.insert(row);
             if (!inserted.ok) {
@@ -248,7 +234,7 @@ export class WebsiteManager extends BaseManager {
                 return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
             }
             const base: WebsiteConfig = { ...found.value.config, apiKeyHeader: preset.config?.apiKeyHeader };
-            const staleRef = leavingApiKeyRef(found.value.authType, preset.authType, found.value.config);
+            const staleRef = found.value.authType === "apiKey" && preset.authType !== "apiKey" ? found.value.config.apiKeyRef : undefined;
             if (staleRef != null) {
                 const cleared = await self.secretManager.deleteByRefs([staleRef]);
                 if (!cleared.ok) {
@@ -260,7 +246,7 @@ export class WebsiteManager extends BaseManager {
                 displayName: preset.displayName,
                 description: preset.description,
                 authType: preset.authType,
-                config: configForAuth(preset.authType, base),
+                config: WebsiteSiteValidator.configForAuth(preset.authType, base),
                 request: preset.request,
                 updatedAtMs: Date.now(),
             });

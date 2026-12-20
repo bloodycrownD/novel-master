@@ -9,7 +9,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CurlImportParser } from "./curl-import.parser.js";
-import { WEBSITE_ID_PATTERN, type WebsiteAuthType } from "@/api/model/website/website-site.js";
+import { WEBSITE_ID_PATTERN, type WebsiteAuthType, type WebsiteConfig } from "@/api/model/website/website-site.js";
 import type { WebsiteRequest } from "@/api/model/website/website-request.js";
 import type { WebsiteChanges, WebsiteSite } from "@/api/model/website/website-site.js";
 
@@ -40,6 +40,15 @@ export const WebsiteSiteValidator = {
     /** 对鉴权方式不是 API Key 的站点写 / 清密钥的报错。 */
     apiKeyNotApplicable(siteId: string): AppError {
         return new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_api_key_not_applicable", params: { site: siteId } } });
+    },
+
+    /** 按鉴权方式只留匹配的凭证：apiKeyRef 只在 apiKey 下保留，oauth 只在 oauth 下保留；apiKeyHeader 始终保留。 */
+    configForAuth(authType: WebsiteAuthType, base: WebsiteConfig): WebsiteConfig {
+        return {
+            ...(base.apiKeyHeader != null ? { apiKeyHeader: base.apiKeyHeader } : {}),
+            ...(authType === "apiKey" && base.apiKeyRef != null ? { apiKeyRef: base.apiKeyRef } : {}),
+            ...(authType === "oauth" && base.oauth != null ? { oauth: base.oauth } : {}),
+        };
     },
 
     /** API Key 请求头名：不传即用缺省的 Authorization；传了必须是合法的 HTTP 头名。 */
