@@ -9,8 +9,8 @@
  * 预算时按 UTF-8 字节截断并附截断标注。响应没有对象数组按引擎失败处理。
  */
 
-import { TransportRegistry } from "@/api/driver/transport.js";
 import { Encoding } from "@/api/common/util/encoding.js";
+import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -70,7 +70,7 @@ function substitutePlaceholders(text: string, values: TemplatePlaceholderValues,
 export const TemplateEngine = {
     /** 网络传输取件：走已登记的传输驱动，未登记回落全局 fetch。 */
     get fetch(): FetchFn {
-        return TransportRegistry.get()?.fetch ?? globalThis.fetch;
+        return HttpUtil.fetchFn();
     },
 
     /** 按模板发起一次搜索；失败沿 Result.err 返回供串行链降级。 */

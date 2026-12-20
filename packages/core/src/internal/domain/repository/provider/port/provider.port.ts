@@ -1,6 +1,5 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Row } from "@/api/driver/tdbc.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 
@@ -40,13 +39,4 @@ export interface ProviderPort {
 
     /** 按 id 删除一行；返回是否删到行。 */
     deleteById(id: string): Promise<Result<boolean, AppError>>;
-
-    /** 整表读出全量行（备份导出）。 */
-    dumpBackupRows(): Promise<Result<Row[], AppError>>;
-
-    /** 清空整表（`alias` 缺省清主库，给了清 ATTACH 副本的 `alias.table`）。 */
-    scrubBackupRows(alias?: string): Promise<Result<void, AppError>>;
-
-    /** 快照行写回（列交集过滤后批量插入）。 */
-    restoreBackupRows(rows: readonly Row[]): Promise<Result<void, AppError>>;
 }

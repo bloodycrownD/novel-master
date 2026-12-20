@@ -28,7 +28,7 @@ import { Coerce } from "@/api/common/util/coerce.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
-import type { ProviderBackupTableName, ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
+import type { BackupTableName, BackupTableSnapshot } from "@/api/model/backup/backup-tables.js";
 import { SqliteBackupHeader } from "@/internal/infra/db-backup/sqlite-backup-header.js";
 
 const log = LogFactory.create("core.maintenance.import");
@@ -134,7 +134,7 @@ export class ImportDatabaseBackup {
         const dbPath = await deps.resolveDbPath();
         const bakPath = `${dbPath}.nmbackup.bak`;
         const liveConn = await deps.getLiveConnection();
-        const dumped = await CoreContainer.get("providerTableBackupManager").dump(liveConn);
+        const dumped = await CoreContainer.get("backupTableManager").dump(liveConn);
         if (!dumped.ok) {
             return new Failed(dumped.error);
         }
@@ -169,7 +169,7 @@ export class ImportDatabaseBackup {
                     // （DB_BACKUP_REPLACE_INCOMPLETE 链路），本层为事务前置的校验门（error-matrix-final W4 定性）。
                     throw validation.error;
                 }
-                const restored = await CoreContainer.get("providerTableBackupManager").restore(restoreConn, providerSnapshot);
+                const restored = await CoreContainer.get("backupTableManager").restore(restoreConn, providerSnapshot);
                 if (!restored.ok) {
                     keepBakForRecovery = true;
                     return this.replaceIncomplete(bakPath, bakCreated, restored.error);
@@ -238,9 +238,9 @@ export class ImportDatabaseBackup {
      * settings_json 非空）；secret 的 ref、ciphertext、algo 必填。
      */
     // nm-style: keep-local — 校验序列「首错即止」的错误优先级是既定行为（T-SC12 系列逐键钉住），内联进 importToPath 会把整段校验埋进替换/回滚状态机里拆散顺序不变量。
-    private validateSnapshot(snapshot: ProviderTableSnapshot): Result<void, AppError> {
+    private validateSnapshot(snapshot: BackupTableSnapshot): Result<void, AppError> {
         for (const [rowIndex, row] of snapshot.llm_provider.entries()) {
-            const table: ProviderBackupTableName = "llm_provider";
+            const table: BackupTableName = "llm_provider";
             const id = Coerce.nonEmptyText(row.id);
             if (id == null) {
                 return Result.err(new AppError("DB_BACKUP_PROVIDER_ROW_ID_MISSING", { row_index: rowIndex, table }));
@@ -264,7 +264,7 @@ export class ImportDatabaseBackup {
         }
         const knownProviderIds = new Set(snapshot.llm_provider.map((row) => Coerce.nonEmptyText(row.id)).filter((id): id is string => id != null));
         for (const [rowIndex, row] of snapshot.llm_saved_model.entries()) {
-            const table: ProviderBackupTableName = "llm_saved_model";
+            const table: BackupTableName = "llm_saved_model";
             const providerId = Coerce.nonEmptyText(row.provider_id);
             if (providerId == null) {
                 return Result.err(new AppError("DB_BACKUP_SAVED_MODEL_ROW_PROVIDER_ID_EMPTY", { row_index: rowIndex, table }));
@@ -280,7 +280,7 @@ export class ImportDatabaseBackup {
             }
         }
         for (const [rowIndex, row] of snapshot.secret.entries()) {
-            const table: ProviderBackupTableName = "secret";
+            const table: BackupTableName = "secret";
             const ref = Coerce.nonEmptyText(row.ref);
             if (ref == null) {
                 return Result.err(new AppError("DB_BACKUP_SECRET_ROW_REF_MISSING", { row_index: rowIndex, table }));

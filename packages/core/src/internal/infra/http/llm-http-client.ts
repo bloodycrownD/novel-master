@@ -10,7 +10,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
-import { HttpUtil, type FetchFn } from "@/api/common/net/http-util.js";
+import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "@/api/common/errors/outcome.js";
 import { TransportRegistry } from "@/api/driver/transport.js";
@@ -43,17 +43,13 @@ function cancelledReason(error: unknown, reason: AbortReason | null): AbortReaso
     }
 }
 
-/** 默认 HTTP 客户端：非流式走 HttpTransport.fetch（未登记回落全局 fetch），流式走 postSse。 */
+/** 默认 HTTP 客户端：非流式走 HttpUtil（取登记的传输 fetch，未登记回落全局 fetch），流式走 postSse。 */
 export class DefaultLlmHttpClient implements LlmHttpClient {
-    private get fetchFn(): FetchFn {
-        return TransportRegistry.get()?.fetch ?? globalThis.fetch;
-    }
-
     getJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>> {
         const scope = AbortScopeFactory.create({ timeoutMs: GET_JSON_TIMEOUT_MS });
         const result = (async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
-                const fetched = await HttpUtil.fetchJson(this.fetchFn, p.url, { method: "GET", headers: p.headers, signal: scope.signal });
+                const fetched = await HttpUtil.fetchJson(p.url, { method: "GET", headers: p.headers, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
             } catch (error) {
                 const reason = cancelledReason(error, scope.reason);
@@ -69,7 +65,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         const scope = AbortScopeFactory.create();
         const result = (async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
-                const fetched = await HttpUtil.fetchJson(this.fetchFn, p.url, { method: "POST", headers: p.headers, body: p.body, signal: scope.signal });
+                const fetched = await HttpUtil.fetchJson(p.url, { method: "POST", headers: p.headers, body: p.body, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
             } catch (error) {
                 const reason = cancelledReason(error, scope.reason);

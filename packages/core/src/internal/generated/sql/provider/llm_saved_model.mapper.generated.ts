@@ -38,14 +38,6 @@ export const LlmSavedModelSql = {
       <if test="providerIds != null and providerIds.length != 0"> AND provider_id IN <foreach collection="providerIds" item="v" in="json"> </foreach></if>
     </where>
 `,
-    dumpBackupRows: `SELECT * FROM llm_saved_model
-`,
-    backupRestoreColumns: `SELECT name FROM pragma_table_info('llm_saved_model')
-`,
-    backupRestoreRows: `INSERT INTO llm_saved_model (<foreach collection="columns" item="c" separator=", ">\${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
-`,
-    scrubBackupRows: `DELETE FROM <if test="alias">\${alias}.</if>llm_saved_model
-`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
@@ -60,8 +52,4 @@ export const LlmSavedModelSqlParams = {
     insert: ["id", "providerId", "vendorModelId", "modelName", "settingsJson", "enabled", "createdAtMs", "updatedAtMs"],
     updateByParams: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
     deleteByParams: ["id", "providerId"],
-    dumpBackupRows: [],
-    backupRestoreColumns: [],
-    backupRestoreRows: [],
-    scrubBackupRows: [],
 } as const;

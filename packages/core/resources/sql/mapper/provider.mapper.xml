@@ -48,21 +48,4 @@
     WHERE builtin_key = #{builtinKey})
   </insert>
 
-  <!-- 数据库备份：整表读、清空、快照写回（alias 缺省清主库，给了清 alias.table）。 -->
-  <select id="dumpBackupRows">
-    SELECT * FROM llm_provider
-  </select>
-
-  <select id="backupRestoreColumns">
-    SELECT name FROM pragma_table_info('llm_provider')
-  </select>
-
-  <insert id="backupRestoreRows">
-    INSERT INTO llm_provider (<foreach collection="columns" item="c" separator=", ">${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
-  </insert>
-
-  <delete id="scrubBackupRows">
-    DELETE FROM <if test="alias">${alias}.</if>llm_provider
-  </delete>
-
 </mapper>

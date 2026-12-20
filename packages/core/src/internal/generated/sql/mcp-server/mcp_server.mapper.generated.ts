@@ -35,14 +35,6 @@ export const McpServerSql = {
       <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
     </where>
 `,
-    dumpBackupRows: `SELECT * FROM mcp_server
-`,
-    backupRestoreColumns: `SELECT name FROM pragma_table_info('mcp_server')
-`,
-    backupRestoreRows: `INSERT INTO mcp_server (<foreach collection="columns" item="c" separator=", ">\${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
-`,
-    scrubBackupRows: `DELETE FROM <if test="alias">\${alias}.</if>mcp_server
-`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
@@ -57,8 +49,4 @@ export const McpServerSqlParams = {
     insert: ["id", "description", "enabled", "transportType", "url", "authType", "secretRef", "configJson", "toolsJson", "createdAtMs", "updatedAtMs"],
     updateByParams: ["description", "enabled", "transportType", "url", "authType", "secretRef", "configJson", "toolsJson", "updatedAtMs", "id"],
     deleteByParams: ["id"],
-    dumpBackupRows: [],
-    backupRestoreColumns: [],
-    backupRestoreRows: [],
-    scrubBackupRows: [],
 } as const;

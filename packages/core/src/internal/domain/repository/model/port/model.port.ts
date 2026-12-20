@@ -6,7 +6,6 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Row } from "@/api/driver/tdbc.js";
 import type { Model } from "@/api/model/provider/model.js";
 import type { ModelSettings } from "@/api/model/provider/model-settings.js";
 import type { ModelQueryParams } from "@/internal/domain/model/model/model-service-types.js";
@@ -42,13 +41,4 @@ export interface ModelPort {
 
     /** 按条件删除；返回删掉的行数。 */
     deleteByParams(params: ModelDeleteParams): Promise<Result<number, AppError>>;
-
-    /** 整表读出全量行（备份导出）。 */
-    dumpBackupRows(): Promise<Result<Row[], AppError>>;
-
-    /** 清空整表（`alias` 缺省清主库，给了清 ATTACH 副本的 `alias.table`）。 */
-    scrubBackupRows(alias?: string): Promise<Result<void, AppError>>;
-
-    /** 快照行写回（列交集过滤后批量插入）。 */
-    restoreBackupRows(rows: readonly Row[]): Promise<Result<void, AppError>>;
 }

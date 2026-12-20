@@ -24,14 +24,6 @@ export const SecretSql = {
       <if test="refs != null and refs.length != 0"> ref IN <foreach collection="refs" item="v" in="json"> </foreach></if>
     </where>
 `,
-    dumpBackupRows: `SELECT * FROM secret
-`,
-    backupRestoreColumns: `SELECT name FROM pragma_table_info('secret')
-`,
-    backupRestoreRows: `INSERT INTO secret (<foreach collection="columns" item="c" separator=", ">\${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
-`,
-    scrubBackupRows: `DELETE FROM <if test="alias">\${alias}.</if>secret
-`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
@@ -45,8 +37,4 @@ export const SecretSqlParams = {
     queryByRefs: [],
     insert: ["ref", "ciphertext", "algo", "updatedAtMs"],
     deleteByRefs: [],
-    dumpBackupRows: [],
-    backupRestoreColumns: [],
-    backupRestoreRows: [],
-    scrubBackupRows: [],
 } as const;

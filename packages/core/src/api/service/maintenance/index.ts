@@ -4,7 +4,7 @@
  * 调度器已随删除事务 after-commit 钩子收回核心（H2 §4-03，apps 撤 schedulePurge
  * 注入），不再从出口转出——核心内部消费方一律走
  * `@/internal/domain/manager/maintenance` 桶。备份两件已归位（§4-05）：
- * DatabaseBackupExport / ProviderTableSnapshotIo → maintenance 登记表行（原
+ * DatabaseBackupExport / BackupTableSnapshotIo → maintenance 登记表行（原
  * 出口单例 MaintenanceService 随「不许模块级导出实例」退役，apps 经
  * `@novel-master/core/registry` 的 `CoreServices.get("maintenanceService")` 调服务
  * 方法）；R10 起导入替换/回滚事务下沉 `importBackupToPath`，R11 起

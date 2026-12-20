@@ -24,6 +24,7 @@ import type { SecretManager } from "@/internal/domain/manager/secret/secret.mana
 import type { SecretCipher } from "@/api/driver/secret-cipher.js";
 import type { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import type { McpServerRepository } from "@/internal/domain/repository/mcp/impl/mcp-server.repository.js";
+import type { BackupRepository } from "@/internal/domain/repository/backup/impl/backup.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -126,7 +127,7 @@ import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js"
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { AgentDefinitionPort } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
-import type { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
+import type { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.js";
 import type { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.manager.js";
@@ -136,6 +137,7 @@ import type { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.
 import type { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import type { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
 import type { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
+import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
@@ -268,6 +270,7 @@ export interface CoreContainerRows {
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly providerRepository: SqliteProviderRepository;
     readonly modelRepository: SqliteModelRepository;
+    readonly backupRepository: BackupRepository;
     readonly mcpServerRepository: McpServerRepository;
     readonly secretRepository: SecretRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
@@ -317,7 +320,7 @@ export interface CoreContainerRows {
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
     readonly databaseBackupExport: DatabaseBackupExport;
     /** 服务商三表备份快照读写编排管理器（dump(conn) / scrub(conn) / ATTACH 副本清空 scrubInDatabase(conn,…) / 单事务 restore(conn,…)；连接是调用时才知道的值，各方法首参收）。 */
-    readonly providerTableBackupManager: ProviderTableBackupManager;
+    readonly backupTableManager: BackupTableManager;
     /** LLM 协议管理器：按协议种类路由到协议仓储，并承担已保存模型的协议推断。 */
     readonly llmProtocolManager: LlmProtocolManager;
     /** 协议仓储共用的 HTTP 客户端（取消作用域在这里创建和持有）。 */
@@ -435,7 +438,9 @@ export interface CoreContainerRows {
     readonly mcpFetchManager: McpFetchManager;
     /** MCP OAuth 授权编排管理器（start / handleCallback，读写密钥表 oauth 单键）。 */
     readonly mcpOAuthManager: McpOAuthManager;
-    /** MCP 协议仓储（工具清单 / 调用与 OAuth 纯网络步骤，发请求经 TransportRegistry fetch）。 */
+    /** MCP 客户端（打开临时客户端会话：续用 / 握手预算 / 取消与失败区分）。 */
+    readonly mcpClient: McpClient;
+    /** MCP 协议仓储（工具清单 / 调用与 OAuth 纯网络步骤，发请求经 HttpUtil 取传输 fetch）。 */
     readonly mcpProtocolRepository: McpProtocolRepository;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；

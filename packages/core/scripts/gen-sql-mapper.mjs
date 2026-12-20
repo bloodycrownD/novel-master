@@ -54,7 +54,7 @@ const NAMESPACE_TARGETS = {
     kkv: "internal/generated/sql/kkv",
     llm_provider: "internal/generated/sql/provider",
     llm_saved_model: "internal/generated/sql/provider",
-    provider_backup: "internal/generated/sql/provider",
+    backup: "internal/generated/sql/backup",
     mcp_server: "internal/generated/sql/mcp-server",
     message_checkpoint: "internal/generated/sql/message-checkpoint",
     session_run_state: "internal/generated/sql/session-run-state",

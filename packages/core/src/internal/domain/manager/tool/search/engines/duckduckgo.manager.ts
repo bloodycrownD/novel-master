@@ -11,8 +11,8 @@
  * 可解析结果时返回引擎失败（invalid response）。
  */
 
-import { TransportRegistry } from "@/api/driver/transport.js";
 import { AppError } from "@/api/common/errors/app-error.js";
+import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Text } from "@/api/common/util/text.js";
 import { SearchEngineValidator, type FetchFn, type ResolvedEngineConfig, type SearchResponse, type SearchResult, type SearchToolOptions } from "../../../../component/tool/search/search-engine.validator.js";
@@ -57,7 +57,7 @@ function findAnchorByClass(blockHtml: string, className: string): AnchorMatch | 
 export const Duckduckgo = {
     /** 网络传输取件：走已登记的传输驱动，未登记回落全局 fetch。 */
     get fetch(): FetchFn {
-        return TransportRegistry.get()?.fetch ?? globalThis.fetch;
+        return HttpUtil.fetchFn();
     },
 
     /** 发起一次 DuckDuckGo HTML 搜索；失败走 Result.err（父级取消返回 TOOL_CANCELLED）。 */

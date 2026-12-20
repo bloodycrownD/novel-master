@@ -1,6 +1,6 @@
 /**
  * MCP 协议仓储端口：工具清单拉取 / 工具调用的网络层与 OAuth 纯网络步骤。
- * 发请求能力由实现从 TransportRegistry 取 fetch（未登记回落全局 fetch）；
+ * 发请求能力由实现从 HttpUtil 取传输 fetch（未登记回落全局 fetch）；
  * 端口方法只收调用方传入的参数，不读表、不读密钥。
  *
  * @module domain/repository/mcp/port/mcp-protocol.port

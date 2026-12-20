@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  数据库备份语句 mapper：ATTACH / DETACH（备份导出清副本用）与按表名的通用整表读 / 列查询 / 快照写回 / 清空。
+  调用方：domain/manager/db-backup/backup-table.manager.ts（ATTACH / DETACH）与
+  domain/repository/backup/impl/backup.repository.ts（按表读写，表名来自备份登记表常量）。
+
+  本 mapper 的 ${name} 只做标识符原样替换，值全部来自代码侧固定清单，不收外部输入：
+  - ${table}：备份登记表（api/model/backup/backup-tables.ts 的 DB_BACKUP_TABLES）里的表名常量；
+  - ${alias}：ATTACH 别名，唯一生产调用方传 export-database-backup.manager 的
+    EXPORT_ATTACH_ALIAS 常量（"export_db"），非外部输入；
+  - ATTACH 路径与列查询的表名走 #{...} 绑定防注入。ATTACH/DETACH 非 SELECT/DML，
+    按 MyBatis 惯例挂 <update> 标签（生成器只认四类标签，标签不参与语义）。
+-->
+<mapper namespace="backup">
+
+  <update id="attachDatabase">
+    ATTACH DATABASE #{attachPath} AS ${alias}
+  </update>
+  <update id="detachDatabase">
+    DETACH DATABASE ${alias}
+  </update>
+
+  <!-- 通用按表语句：表名只来自备份登记表常量，列名来自目标表现有列。 -->
+  <select id="dumpBackupRows">
+    SELECT * FROM ${table}
+  </select>
+
+  <select id="backupRestoreColumns">
+    SELECT name FROM pragma_table_info(#{table})
+  </select>
+
+  <insert id="backupRestoreRows">
+    INSERT INTO ${table} (<foreach collection="columns" item="c" separator=", ">${c}</foreach>) VALUES (<foreach collection="columns" item="c" separator=", ">?</foreach>)
+  </insert>
+
+  <delete id="scrubBackupRows">
+    DELETE FROM <if test="alias">${alias}.</if>${table}
+  </delete>
+</mapper>

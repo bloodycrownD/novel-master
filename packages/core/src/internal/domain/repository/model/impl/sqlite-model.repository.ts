@@ -8,21 +8,11 @@ import type { Row } from "@/api/driver/tdbc.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { LogFactory } from "@/api/common/log/log-factory.js";
 import { ModelSettingsJson } from "../../../model/provider/model-settings-from-json.js";
 import { Model } from "@/api/model/provider/model.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { type ModelChanges, type ModelDeleteParams, type ModelPort } from "../port/model.port.js";
 import type { ModelQueryParams } from "@/internal/domain/model/model/model-service-types.js";
-
-const log = LogFactory.create("provider.table-snapshot");
-
-/** 行 → 实体：settings 解码失败时原样返回失败。 */
-function rowToSaved(row: Row): Result<Model, AppError> {
-    const settings = ModelSettingsJson.fromJson(JSON.parse(String(row.settings_json)) as unknown);
-    if (!settings.ok) return Result.err(settings.error);
-    return Result.ok(new Model(String(row.id), String(row.provider_id), String(row.vendor_model_id), String(row.model_name), settings.value, Number(row.enabled) !== 0, Number(row.created_at_ms), Number(row.updated_at_ms)));
-}
 
 /** TDBC-backed `llm_saved_model` repository. */
 export class SqliteModelRepository extends BaseRepository implements ModelPort {
@@ -86,36 +76,12 @@ export class SqliteModelRepository extends BaseRepository implements ModelPort {
         return failure;
     }
 
-    async dumpBackupRows(): Promise<Result<Row[], AppError>> {
-        const rows = await this.tdbcTemplate.query(LlmSavedModelSql.dumpBackupRows, {});
-        return Result.ok(rows);
-    }
-
-    async scrubBackupRows(alias?: string): Promise<Result<void, AppError>> {
-        await this.tdbcTemplate.execute(LlmSavedModelSql.scrubBackupRows, { alias });
-        return Result.ok(undefined);
-    }
-
-    async restoreBackupRows(rows: readonly Row[]): Promise<Result<void, AppError>> {
-        if (rows.length !== 0) {
-            const tableColumns = new Set((await this.tdbcTemplate.query<{ name: string }>(LlmSavedModelSql.backupRestoreColumns, {})).map((r) => r.name));
-            const columns = Object.keys(rows[0]!).filter((column) => {
-                if (tableColumns.has(column)) return true;
-                log.warn("restore 丢弃目标表不认识的列", { table: "llm_saved_model", column });
-                return false;
-            });
-            const parametersList = rows.map((row) => columns.map((column) => row[column] ?? null));
-            await this.tdbcTemplate.batch(LlmSavedModelSql.backupRestoreRows, { columns }, parametersList);
-        }
-        return Result.ok(undefined);
-    }
-
     private toModels(rows: readonly Row[]): Result<Model[], AppError> {
         const out: Model[] = [];
         for (const row of rows) {
-            const saved = rowToSaved(row);
-            if (!saved.ok) return Result.err(saved.error);
-            out.push(saved.value);
+            const settings = ModelSettingsJson.fromJson(JSON.parse(String(row.settings_json)) as unknown);
+            if (!settings.ok) return Result.err(settings.error);
+            out.push(new Model(String(row.id), String(row.provider_id), String(row.vendor_model_id), String(row.model_name), settings.value, Number(row.enabled) !== 0, Number(row.created_at_ms), Number(row.updated_at_ms)));
         }
         return Result.ok(out);
     }

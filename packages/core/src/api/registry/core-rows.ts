@@ -22,7 +22,7 @@ import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
-import { ProviderTableBackupManager } from "@/internal/domain/manager/db-backup/provider-table-backup.manager.js";
+import { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
 import { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
 import { DefaultLlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
@@ -65,6 +65,7 @@ import { SecretRepository } from "@/internal/domain/repository/secret/impl/secre
 import { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
 import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { McpServerRepository } from "@/internal/domain/repository/mcp/impl/mcp-server.repository.js";
+import { BackupRepository } from "@/internal/domain/repository/backup/impl/backup.repository.js";
 import { PersistentStateRepository } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
@@ -75,6 +76,7 @@ import { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager
 import { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
 import { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
+import { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import { DefaultMcpService } from "@/api/service/mcp/impl/mcp.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
@@ -198,6 +200,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsEntryRepository",
     "providerRepository",
     "modelRepository",
+    "backupRepository",
     "mcpServerRepository",
     "mcpManager",
     "mcpFetchManager",
@@ -279,7 +282,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     mcpManager: () => new McpManager(),
     mcpFetchManager: () => new McpFetchManager(),
     mcpOAuthManager: () => new McpOAuthManager(),
-    mcpProtocolRepository: () => new McpProtocolRepository(),
+    mcpClient: () => new McpClient(),
+    mcpProtocolRepository: (get) => new McpProtocolRepository(get("mcpClient")),
     mcpService: () => new DefaultMcpService(),
 
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
@@ -359,6 +363,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
     modelRepository: repositoryRow(SqliteModelRepository),
+    backupRepository: repositoryRow(BackupRepository),
     mcpServerRepository: repositoryRow(McpServerRepository),
     secretRepository: repositoryRow(SecretRepository),
     secretManager: () => new SecretManager(),
@@ -396,7 +401,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 内部行（manager/db-backup 域）：服务商三表备份快照读写编排管理器（dump(conn) /
     // scrub(conn) / ATTACH 副本清空 / 单事务 restore；export / import-database-backup
     // 两管理器经本行取，连接是调用时才知道的值、各方法首参收）。
-    providerTableBackupManager: () => new ProviderTableBackupManager(),
+    backupTableManager: () => new BackupTableManager(),
     llmProtocolManager: () => new LlmProtocolManager(),
     llmHttpClient: () => new DefaultLlmHttpClient(),
     openaiProtocolRepository: (get) => new OpenaiProtocolRepository(get("llmHttpClient")),

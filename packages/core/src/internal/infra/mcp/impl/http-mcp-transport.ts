@@ -7,8 +7,8 @@
  * 是 no-op；`close` 不发 DELETE 终结会话，只触发 `onclose`。
  *
  * 每次请求的头表经 `McpRequestHeaders.build`（吸收到的 session 与协议版本自动带回；
- * 官方 Protocol 在 `initialize` 响应后调 `setProtocolVersion`）。请求经
- * TransportRegistry 登记的 fetch 发出（未登记回落全局 fetch）；单请求超时由本 transport
+ * 官方 Protocol 在 `initialize` 响应后调 `setProtocolVersion`）。请求经 HttpUtil.fetchRaw
+ * 发出（取登记的传输 fetch，未登记回落全局 fetch）；单请求超时由本 transport
  * 自己用 AbortController + 定时器管辖，默认与上层传入的 requestSignal 联动。
  * 中止以 `AbortError` reject 透传；非 2xx / 解析失败抛 `McpTransportError`，`raw` 带完整
  * 响应原文、401 时附带 `wwwAuthenticate`。
@@ -21,8 +21,7 @@ import { McpRequestHeaders } from "@/internal/infra/mcp/logic/build-request-head
 import { ParseSseFrames } from "@/internal/infra/mcp/logic/parse-sse-frames.js";
 import { McpTransportError, type McpHttpRequest, type McpHttpResponse, type RawMcpResponse } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
-import { TransportRegistry } from "@/api/driver/transport.js";
-import type { FetchFn } from "@/api/common/net/http-util.js";
+import { HttpUtil } from "@/api/common/net/http-util.js";
 
 /** 响应头里 transport 消费的四个头（键名小写）。 */
 const RESPONSE_HEADERS = ["content-type", "mcp-session-id", "mcp-protocol-version", "www-authenticate"] as const;
@@ -90,10 +89,9 @@ export class HttpMcpTransport implements Transport {
             timedOut = true;
             controller.abort();
         }, this.deps.timeoutMs);
-        const fetchFn: FetchFn = TransportRegistry.get()?.fetch ?? globalThis.fetch;
         let response: McpHttpResponse;
         try {
-            const fetched = await fetchFn(request.url, { method: request.method, headers: { ...request.headers }, body: request.body, signal: controller.signal });
+            const fetched = await HttpUtil.fetchRaw(request.url, { method: request.method, headers: { ...request.headers }, body: request.body, signal: controller.signal });
             const responseHeaders: Record<string, string> = {};
             for (const name of RESPONSE_HEADERS) {
                 const value = fetched.headers.get(name);
@@ -101,7 +99,7 @@ export class HttpMcpTransport implements Transport {
                     responseHeaders[name] = value;
                 }
             }
-            response = { status: fetched.status, headers: responseHeaders, bodyText: await fetched.text() };
+            response = { status: fetched.status, headers: responseHeaders, bodyText: fetched.bodyText };
         } catch (cause) {
             // nm-throw: keep — 官方 SDK Transport.send 只以 reject 报错（无 Result 通道），超时转 McpTransportError 归 network/retry。
             if (timedOut) throw new McpTransportError(`MCP request timed out after ${this.deps.timeoutMs}ms`);
