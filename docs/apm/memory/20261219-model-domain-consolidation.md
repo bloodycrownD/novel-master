@@ -515,3 +515,13 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 已改：`LlmHttpClient.fetchRaw` 增加可选 `timeoutMs` 与 `signal`（超时按请求失败交还，不冒充取消；上层信号触发时终止这条请求）。`McpClient` 删掉 `post`，`request` 直接透传 HTTP 客户端的在途请求（`abort: request.abort`，结果上挂解析）；`openSession` 也返回在途请求；`listTools` / `callTool` 两个多步流程各自持一个取消信号，传给每一步。`rawError` / `failure` 内联。
 - 多步流程（握手两步、分页、断线重试）仍需要「当前在哪一步就终止哪一步」，这是信号参数存在的理由；单步请求是从 HTTP 客户端一路透传的。
 - 冒烟里超时的报错文案变了（改为「MCP request failed: 请求超时（…ms）」），断言跟着改；我自己重跑通过，全量验证通过并已提交。`check:iife` 仍是新增 7 处。
+
+## user
+
+（指 `private openSession(server: McpServerDto, signal: AbortSignal): InFlightRequest<McpSession>`）「都返回 InFlightRequest 了，还用传 abort 作为参数吗？」
+
+## assistant
+
+- 多余。已去掉：`openSession` / `request` 不收信号；`listTools` / `callTool` / `openSession` 各持一个「当前在途请求」，对外 `abort` 就是终止它。`fetchRaw` 的信号选项没有调用方了，一并去掉，只留可选超时。
+- 握手预算到期与调用方终止靠「到期标记」区分：到期时终止当前请求并置标记，结果是被取消且标记已置则算握手失败，否则原样交还取消。
+- 冒烟我自己重跑通过，全量验证通过并已提交。
