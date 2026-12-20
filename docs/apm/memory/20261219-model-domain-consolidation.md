@@ -566,3 +566,13 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 已改：`McpServerDto` 由接口改为类，声明字段 + 构造函数逐字段赋值：`constructor(server: McpServer, authToken: string | null, sessionId: string | null)`；`toDtos` 改为 `new McpServerDto(row, …)`；`api/model/mcp/index.ts` 与 `api/service/mcp/index.ts` 由 `export type` 改为 `export`。
 - 「假装构造函数」指两种都不算：函数里返回对象字面量、类里用 `Object.assign` 糊字段。
 - 全量验证通过并已提交。
+
+## user
+
+（指 `McpOAuthManager` 的五个私有方法）「这种有必要抽取吗？内联一样吧？」；（指 `McpManager.toDtos`）「为啥还要 toDtos 要负责补全秘钥？这不是 query 应该负责的吗？toDtos 应该是简单的 map 构造吧。事实上我觉得一个简单构造本来就不需要抽取，是你把补字段工作放到这个方法了」。
+
+## assistant
+
+- 五个私有方法全部内联（错误构造用现成的 `Errors.text` 取文案）；OAuth 管理器现在只有两个公开方法，没有私有方法。
+- `toDtos` 删除：补令牌与会话编号是查询的职责，并进 `queryByParams`（读行 → 收集密钥引用 → 批量读 → `new McpServerDto`）；`queryById` 改为 `queryByParams({ ids: [id] })` 取第一条。组装本身一行，不抽。
+- 全量验证通过并已提交。
