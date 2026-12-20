@@ -39,47 +39,27 @@ interface DuckduckgoResult {
     readonly snippet: string;
 }
 
-/** 锚文本清洗：去内嵌标签 → 实体解码 → 折叠空白 → trim。 */
-function cleanAnchorText(innerHtml: string): string {
-    const stripped = Text.decodeHtmlEntities(innerHtml.replace(/<[^>]*>/g, ""));
-    return stripped.replace(/\s+/g, " ").trim();
-}
-
-/** 在块内找第一个 class token 精确等于 `className` 的锚。 */
-function findAnchorByClass(blockHtml: string, className: string): AnchorMatch | null {
-    for (const match of blockHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)) {
-        const attrs = match[1] ?? "";
-        const classAttr = attrs.match(/\bclass\s*=\s*"([^"]*)"/);
-        const tokens = (classAttr?.[1] ?? "").split(/\s+/);
-        if (tokens.includes(className)) {
-            return { attrs, innerHtml: match[2] ?? "" };
-        }
-    }
-    return null;
-}
-
-/** 结果条数归一：缺省 / 非有限 / 小于 1 → 5，其余向下取整并 clamp 1..20。 */
-function normalizeMaxResults(value: unknown): number {
-    return Number.clampIntOrDefault(typeof value === "number" ? value : undefined, {
-        fallback: DUCKDUCKGO_DEFAULT_MAX_RESULTS,
-        min: 1,
-        max: DUCKDUCKGO_MAX_RESULTS_LIMIT,
-    });
-}
-
-/** 从 params 取搜索词：按 q / query / search_query 找第一个非空 string。 */
-function pickQuery(params: Readonly<Record<string, unknown>>): string {
-    for (const termKey of ["q", "query", "search_query"]) {
-        const termValue = params[termKey];
-        if (typeof termValue === "string" && termValue.trim().length > 0) {
-            return termValue;
-        }
-    }
-    return "";
-}
-
 export class DuckduckgoManager extends BaseManager {
     protected readonly row = "duckduckgoManager";
+
+    /** 锚文本清洗：去内嵌标签 → 实体解码 → 折叠空白 → trim。 */
+    private cleanAnchorText(innerHtml: string): string {
+        const stripped = Text.decodeHtmlEntities(innerHtml.replace(/<[^>]*>/g, ""));
+        return stripped.replace(/\s+/g, " ").trim();
+    }
+
+    /** 在块内找第一个 class token 精确等于 `className` 的锚。 */
+    private findAnchorByClass(blockHtml: string, className: string): AnchorMatch | null {
+        for (const match of blockHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)) {
+            const attrs = match[1] ?? "";
+            const classAttr = attrs.match(/\bclass\s*=\s*"([^"]*)"/);
+            const tokens = (classAttr?.[1] ?? "").split(/\s+/);
+            if (tokens.includes(className)) {
+                return { attrs, innerHtml: match[2] ?? "" };
+            }
+        }
+        return null;
+    }
 
     /** 发起一次 DuckDuckGo 网页搜索；结果正文为结果数组的 JSON 文本。 */
     run(params: Readonly<Record<string, unknown>>, signal?: AbortSignal): InFlightRequest<string> {
@@ -105,14 +85,26 @@ export class DuckduckgoManager extends BaseManager {
                 if (cancelReason != null) {
                     return new Cancelled(cancelReason);
                 }
-                const query = pickQuery(params);
+                let query = "";
+                for (const termKey of ["q", "query", "search_query"]) {
+                    const termValue = params[termKey];
+                    if (typeof termValue === "string" && termValue.trim().length > 0) {
+                        query = termValue;
+                        break;
+                    }
+                }
                 // nm-style: keep-branch — 参数不合法提前返回，保持抓取与解析的主流程平铺。
                 if (query.length === 0) {
                     return new Failed(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", {
                         descriptor: { key: "error.tool.website_invalid_argument", params: { reason: "params 缺少搜索词：请传 q / query / search_query 之一" } },
                     }));
                 }
-                const numResults = normalizeMaxResults(params.count ?? params.max_results ?? params.maxResults);
+                const requestedCount = params.count ?? params.max_results ?? params.maxResults;
+                const numResults = Number.clampIntOrDefault(typeof requestedCount === "number" ? requestedCount : undefined, {
+                    fallback: DUCKDUCKGO_DEFAULT_MAX_RESULTS,
+                    min: 1,
+                    max: DUCKDUCKGO_MAX_RESULTS_LIMIT,
+                });
                 const url = new URL(DUCKDUCKGO_SEARCH_URL);
                 url.searchParams.set("q", query);
 
@@ -154,8 +146,8 @@ export class DuckduckgoManager extends BaseManager {
                         continue;
                     }
                     const blockHtml = html.slice(block.contentStart, blockIndex + 1 < blocks.length ? blocks[blockIndex + 1]!.tagStart : html.length);
-                    const anchor = findAnchorByClass(blockHtml, "result__a");
-                    const title = anchor == null ? "" : cleanAnchorText(anchor.innerHtml);
+                    const anchor = this.findAnchorByClass(blockHtml, "result__a");
+                    const title = anchor == null ? "" : this.cleanAnchorText(anchor.innerHtml);
                     const href = anchor?.attrs.match(/\bhref\s*=\s*"([^"]*)"/)?.[1] ?? "";
                     let resultUrl: string | null = null;
                     if (href.length > 0) {
@@ -173,8 +165,8 @@ export class DuckduckgoManager extends BaseManager {
                         continue;
                     }
                     parseableResults++;
-                    const snippetAnchor = findAnchorByClass(blockHtml, "result__snippet");
-                    results.push({ title, url: resultUrl, snippet: snippetAnchor == null ? "" : cleanAnchorText(snippetAnchor.innerHtml) });
+                    const snippetAnchor = this.findAnchorByClass(blockHtml, "result__snippet");
+                    results.push({ title, url: resultUrl, snippet: snippetAnchor == null ? "" : this.cleanAnchorText(snippetAnchor.innerHtml) });
                     if (results.length >= numResults) {
                         break;
                     }
