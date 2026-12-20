@@ -544,3 +544,15 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 多余的绕路（把全部行拉出来再按编号找），是原实现为了「读配置失败时按空列表降级并记告警」留下的。已改成 `this.mcpManager.queryById(serverId)`，`pickServer` 删除。
 - 一处行为变化：读配置失败时交还真实错误，不再吞掉后报「MCP 服务器未配置」；对应的告警日志与日志实例一并删除。
 - 全量验证通过并已提交。
+
+## user
+
+（指 `McpOAuthManager.loadRecord`）「你把 oauth2 全部信息都放 secret manager 了？那 mcp server 表的 auth json 字段你拿来干嘛？」→「没有迁移哈，不用管。另外我觉得 auth2 不用 secret manager，又不是 bearer 或 ak/sk，oauth2 总过期的，放 db 问题不大。而且全放 db 后，代码改起来也简单，而不是一半 secret manager 一半 db」。
+
+## assistant
+
+- 核实：`mcp_server` 没有单独的 auth 列；`secret_ref` 只在 bearer 时有值，`config_json` 只装了超时；OAuth 的六样东西（令牌、校验码、回调校验串、回调地址、客户端信息、发现缓存）全在密钥表单键 `mcp/{id}/oauth`，是照搬旧实现。我先建议「秘密留密钥表、其余进 config_json」，负责人否了：OAuth 状态会过期，不是长期凭证，整块放数据库，不要一半一半；不做迁移。
+- 已改：`McpServerSettings.oauth`（`McpServerOAuthState`）存 `config_json`；`McpManager.saveOAuth` 读改写；`authorized` / `oauthStates` 改读行；改编号不再搬 oauth 密钥；`McpSecretRefs.oauth` 删除；OAuth 管理器去掉记录读写方法。
+- 我补的一条规矩：OAuth 状态只由授权流程写——`updateByParams`、同编号保存、换编号三条写行路径都带上行上已有的 OAuth 状态，否则界面保存（只带超时）会把它冲掉。
+- 影响要记：`mcp_server` 进备份，现在备份文件里会带 OAuth 令牌；`oauthMigrated` 恒为 true（桌面端还读它）。
+- 全量验证通过并已提交。OAuth 流程没有冒烟，只做了类型和门禁检查。
