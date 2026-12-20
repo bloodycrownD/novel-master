@@ -24,10 +24,12 @@ export interface CurlCommandDraft {
     readonly method: "GET" | "POST";
     /** 请求 URL（含 `-G` 时已并入 data 查询串）。 */
     readonly url: string;
-    /** 请求头；疑似密钥值已替换为 `{{apiKey}}`。 */
+    /** 请求头；携带密钥的那个鉴权头已摘掉，由站点的鉴权方式负责。 */
     readonly headers: Readonly<Record<string, string>>;
-    /** 请求体原文（`-d` / `--data-raw`；疑似密钥值已替换为 `{{apiKey}}`）。 */
+    /** 请求体原文（`-d` / `--data-raw`）。 */
     readonly defaultBody?: string;
-    /** 识别出的明文密钥值（保存时落密钥表；模板里只有 `{{apiKey}}` 占位符）。 */
+    /** 识别出的明文密钥值（保存时落密钥表）。 */
     readonly apiKey?: string;
+    /** 密钥所在请求头的头名；密钥在 `Authorization: Bearer` 里时缺省。 */
+    readonly apiKeyHeader?: string;
 }

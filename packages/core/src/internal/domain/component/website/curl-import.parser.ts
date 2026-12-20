@@ -42,13 +42,6 @@ export const CurlImportParser = {
         return secrets;
     },
 
-    /** 把文本中所有命中的密钥值替换为 `{{apiKey}}`。 */
-    replaceSecrets(text: string, secrets: readonly string[]): string {
-        let replaced = text;
-        for (const secret of secrets) replaced = replaced.split(secret).join("{{apiKey}}");
-        return replaced;
-    },
-
     /** 取 `-X` / `--request` 等带值选项的下一个 token（缺值返回 undefined）。 */
     readOptionValue(tokens: readonly string[], index: number): string | undefined {
         return tokens[index + 1];
@@ -60,8 +53,8 @@ export const CurlImportParser = {
      * 支持选项：`-X` / `--request`、`-H` / `--header`、`-d` / `--data` /
      * `--data-raw` / `--data-binary`、`-G` / `--get`、`--url`；其余选项整体拒绝
      * （不做半填）。`-G` 时 data 并入 URL 查询串、method 归 GET；`-d` 与无 `-X`
-     * 时 method 缺省 POST。headers / body / url 中的疑似密钥值统一识别并替换为
-     * `{{apiKey}}`，明文随 `apiKey` 字段携带。
+     * 时 method 缺省 POST。疑似密钥只能由请求头携带：那个头从模板里摘掉，明文随
+     * `apiKey` 字段携带，头名随 `apiKeyHeader`（`Authorization: Bearer` 即缺省，不带）。
      *
      * 分词支持单 / 双引号、反斜杠转义与反斜杠换行续行；引号未闭合整体失败。
      */
@@ -212,18 +205,30 @@ export const CurlImportParser = {
         if (data != null) {
             for (const secret of CurlImportParser.findPlaintextSecrets(data)) Arrays.pushIfAbsent(secrets, secret);
         }
+        // nm-style: keep-branch — 入参不合法提前返回，拼草稿的主体放后面。
         if (secrets.length > 1) return parseFail("multiple distinct plaintext secrets detected; import them one at a time");
+        const secret = secrets[0];
+        // nm-style: keep-branch — 明文密钥只能由请求头携带，提前返回，拼草稿的主体放后面。
+        if (secret != null && (url.includes(secret) || (data != null && data.includes(secret)))) return parseFail("plaintext secret must be carried by a request header, not the URL or body");
 
         const headers: Record<string, string> = {};
-        for (const header of headerPairs) headers[header.name] = CurlImportParser.replaceSecrets(header.value, secrets);
-        const replacedUrl = CurlImportParser.replaceSecrets(url, secrets);
-        const replacedBody = data == null ? undefined : CurlImportParser.replaceSecrets(data, secrets);
+        let apiKeyHeader: string | undefined;
+        for (const header of headerPairs) {
+            if (secret != null && header.value.includes(secret)) {
+                const scheme = header.value.replace(secret, "").trim().toLowerCase();
+                // nm-style: keep-branch — 鉴权头的值只认「密钥」或「Bearer 密钥」，不认识的提前返回。
+                if (scheme !== "" && !(scheme === "bearer" && header.name.toLowerCase() === "authorization")) return parseFail(`unsupported auth header (expected the key alone or "Bearer <key>"): ${header.name}`);
+                if (header.name.toLowerCase() !== "authorization") apiKeyHeader = header.name;
+                continue;
+            }
+            headers[header.name] = header.value;
+        }
         return Result.ok({
             method: normalizedMethod,
-            url: replacedUrl,
+            url,
             headers,
-            ...(replacedBody == null ? {} : { defaultBody: replacedBody }),
-            ...(secrets.length === 0 ? {} : { apiKey: secrets[0] }),
+            ...(data == null ? {} : { defaultBody: data }),
+            ...(secret == null ? {} : { apiKey: secret, ...(apiKeyHeader == null ? {} : { apiKeyHeader }) }),
         });
     },
 } as const;
