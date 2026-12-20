@@ -71,27 +71,55 @@ export class WebsiteManager extends BaseManager {
         return this.websiteRepository.insert(site);
     }
 
-    /** 改一行：只改传了值的列；配置里能改的只有 API Key 请求头名，`apiKeyRef` / `oauth` 保留行上的。 */
+    /**
+     * 改一行：只改传了值的列；配置里能改的只有 API Key 请求头名，`apiKeyRef` / `oauth` 保留行上的。
+     * 鉴权方式从 API Key 切走时，同一事务删掉密钥并去掉行上的 `apiKeyRef`。
+     */
     async updateByParams(changes: WebsiteChanges): Promise<Result<number, AppError>> {
         const validated = WebsiteSiteValidator.validateChanges(changes);
         if (!validated.ok) {
             return Result.err(validated.error);
         }
         let next = changes;
+        const touchesAuth = changes.config !== undefined || changes.authType !== undefined;
+        // nm-style: keep-branch — 多步改行：不碰鉴权的单列更新直接落库，读行与切换鉴权的逻辑放后面。
+        if (!touchesAuth) {
+            return this.websiteRepository.updateByParams(next);
+        }
+        const existing = await this.websiteRepository.queryById(changes.id);
+        if (!existing.ok) {
+            return Result.err(existing.error);
+        }
+        const current = existing.value;
         if (changes.config !== undefined) {
-            const existing = await this.websiteRepository.queryById(changes.id);
-            if (!existing.ok) {
-                return Result.err(existing.error);
-            }
-            const existingConfig = existing.value?.config;
             const config: WebsiteConfig = {
                 ...(changes.config.apiKeyHeader != null ? { apiKeyHeader: changes.config.apiKeyHeader } : {}),
-                ...(existingConfig?.apiKeyRef != null ? { apiKeyRef: existingConfig.apiKeyRef } : {}),
-                ...(existingConfig?.oauth != null ? { oauth: existingConfig.oauth } : {}),
+                ...(current?.config.apiKeyRef != null ? { apiKeyRef: current.config.apiKeyRef } : {}),
+                ...(current?.config.oauth != null ? { oauth: current.config.oauth } : {}),
             };
             next = { ...changes, config };
         }
-        return this.websiteRepository.updateByParams(next);
+        const nextAuth = changes.authType ?? current?.authType;
+        // nm-style: keep-branch — 多步改行：不涉及切走 API Key 鉴权的直接落库，清密钥的事务放后面。
+        if (current?.authType !== "apiKey" || nextAuth === undefined || nextAuth === "apiKey") {
+            return this.websiteRepository.updateByParams(next);
+        }
+        const ref = current.config.apiKeyRef;
+        return this.transactional(async (self) => {
+            if (ref != null) {
+                const cleared = await self.secretManager.deleteByRefs([ref]);
+                if (!cleared.ok) {
+                    return Result.err(cleared.error);
+                }
+            }
+            const base = next.config ?? current.config;
+            const config: WebsiteConfig = {
+                ...(base.apiKeyHeader != null ? { apiKeyHeader: base.apiKeyHeader } : {}),
+                ...(base.oauth != null ? { oauth: base.oauth } : {}),
+            };
+            const updated = await self.websiteRepository.updateByParams({ ...next, config });
+            return updated.ok ? Result.ok(updated.value) : Result.err(updated.error);
+        });
     }
 
     /** 按条件删行：同一事务清掉这些行上登记的 API Key 密钥（OAuth 状态在行上，随行一起没了）。 */
@@ -116,7 +144,7 @@ export class WebsiteManager extends BaseManager {
         });
     }
 
-    /** 换编号：同一事务搬 API Key 引用、改主键行并清旧引用；任何一步失败整体回滚。 */
+    /** 换编号：同一事务搬 API Key 引用（API Key 鉴权才搬，换了鉴权方式则只清旧密钥）、改主键行并清旧引用；任何一步失败整体回滚。 */
     async renameById(oldId: string, site: WebsiteSite): Promise<Result<void, AppError>> {
         const validated = WebsiteSiteValidator.validateSite(site);
         if (!validated.ok) {
@@ -133,13 +161,26 @@ export class WebsiteManager extends BaseManager {
                 return Result.err(WebsiteSiteValidator.siteNotFound(oldId));
             }
             if (oldId === site.id) {
+                const leavesApiKey = existing.authType === "apiKey" && site.authType !== "apiKey";
+                if (leavesApiKey && existing.config.apiKeyRef != null) {
+                    const cleared = await self.secretManager.deleteByRefs([existing.config.apiKeyRef]);
+                    if (!cleared.ok) {
+                        return Result.err(cleared.error);
+                    }
+                }
+                const keptRef = leavesApiKey ? undefined : existing.config.apiKeyRef;
+                const config: WebsiteConfig = {
+                    ...(site.config.apiKeyHeader != null ? { apiKeyHeader: site.config.apiKeyHeader } : {}),
+                    ...(keptRef != null ? { apiKeyRef: keptRef } : {}),
+                    ...(existing.config.oauth != null ? { oauth: existing.config.oauth } : {}),
+                };
                 const updated = await self.websiteRepository.updateByParams({
                     id: site.id,
                     displayName: site.displayName,
                     description: site.description,
                     enabled: site.enabled,
                     authType: site.authType,
-                    config: existing.config,
+                    config,
                     request: site.request,
                     updatedAtMs: Date.now(),
                 });
@@ -152,10 +193,11 @@ export class WebsiteManager extends BaseManager {
             if (target.value != null) {
                 return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { detail: `网站站点 ID 已存在: ${site.id}` }));
             }
-            const oldRef = existing.config.apiKeyRef;
+            const oldRef = existing.authType === "apiKey" ? existing.config.apiKeyRef : undefined;
             const newRef = WebsiteSecretRefs.apiKey(site.id);
+            const keepsKey = oldRef != null && site.authType === "apiKey";
             let keyPlain: string | null = null;
-            if (oldRef != null) {
+            if (keepsKey) {
                 const oldSecret = await self.secretManager.queryByRef(oldRef);
                 if (!oldSecret.ok) {
                     return Result.err(oldSecret.error);
