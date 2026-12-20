@@ -76,7 +76,6 @@ import { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager
 import { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
 import { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
-import { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import { DefaultMcpService } from "@/api/service/mcp/impl/mcp.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
@@ -282,8 +281,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     mcpManager: () => new McpManager(),
     mcpFetchManager: () => new McpFetchManager(),
     mcpOAuthManager: () => new McpOAuthManager(),
-    mcpClient: () => new McpClient(),
-    mcpProtocolRepository: (get) => new McpProtocolRepository(get("mcpClient")),
+    mcpProtocolRepository: (get) => new McpProtocolRepository(get("llmHttpClient")),
     mcpService: () => new DefaultMcpService(),
 
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；

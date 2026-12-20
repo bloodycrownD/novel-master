@@ -137,7 +137,6 @@ import type { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.
 import type { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import type { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
 import type { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
-import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
@@ -438,9 +437,7 @@ export interface CoreContainerRows {
     readonly mcpFetchManager: McpFetchManager;
     /** MCP OAuth 授权编排管理器（start / handleCallback，读写密钥表 oauth 单键）。 */
     readonly mcpOAuthManager: McpOAuthManager;
-    /** MCP 客户端（打开临时客户端会话：续用 / 握手预算 / 取消与失败区分）。 */
-    readonly mcpClient: McpClient;
-    /** MCP 协议仓储（工具清单 / 调用与 OAuth 纯网络步骤，发请求经 HttpUtil 取传输 fetch）。 */
+    /** MCP 协议仓储（工具清单 / 调用与 OAuth 纯网络步骤，工具请求经 LlmHttpClient 发 JSON-RPC）。 */
     readonly mcpProtocolRepository: McpProtocolRepository;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；

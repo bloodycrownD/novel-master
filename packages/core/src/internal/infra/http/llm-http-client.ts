@@ -11,6 +11,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import type { HttpRawResponse } from "@/api/common/net/http-util.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "@/api/common/errors/outcome.js";
 import { TransportRegistry } from "@/api/driver/transport.js";
@@ -24,6 +25,8 @@ export interface LlmHttpClient {
     getJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>>;
     postJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>>;
     postSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>>;
+    /** 发 POST 并返回原始响应（状态码、响应头、响应体原文）；取消由调用方传入的 signal 驱动。 */
+    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; signal: AbortSignal }): Promise<Result<HttpRawResponse, AppError>>;
 }
 
 function toClientError(error: unknown): AppError {
@@ -102,5 +105,14 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
             }
         })();
         return { result, abort: () => scope.abort() };
+    }
+
+    // nm-style: keep-public — LlmHttpClient 接口方法实现，MCP 协议仓储经接口注入调用（按名计数只看得到接口派发的一处）。
+    async fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; signal: AbortSignal }): Promise<Result<HttpRawResponse, AppError>> {
+        try {
+            return Result.ok(await HttpUtil.fetchRaw(p.url, { method: "POST", headers: p.headers, body: p.body, signal: p.signal }));
+        } catch (error) {
+            return Result.err(toClientError(error));
+        }
     }
 }

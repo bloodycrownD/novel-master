@@ -11,7 +11,6 @@
  * @module domain/component/mcp/mcp-failure-classifier
  */
 
-import { SdkError, SdkErrorCode } from "@modelcontextprotocol/client";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { Json } from "@/api/common/util/json.js";
@@ -19,7 +18,7 @@ import { Text } from "@/api/common/util/text.js";
 import type { McpServer } from "@/api/model/mcp/mcp-server.js";
 import type { McpFailure, McpFailureAction, McpFailureKind } from "../../model/mcp/mcp-failure.js";
 import type { McpAuthType } from "@/api/model/mcp/mcp-server-constants.js";
-import { McpTransportError } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
+import { McpTransportError } from "../../model/mcp/mcp-transport-error.js";
 
 /** `classify` 入参：一次 HTTP 响应（或 CallToolResult 原文）的分类现场。 */
 export interface McpFailureClassifyParams {
@@ -97,7 +96,7 @@ export const McpFailureClassifier = {
         return buildFailure("unknown", detailFrom(p.body), p.status);
     },
 
-    /** 任意错误 → McpFailure：没有响应的传输错误归 network/retry，有响应的按 raw 四层分类；官方超时归 network/retry；其余按文本归 unknown，最后按 server.authType 细化 action。 */
+    /** 任意错误 → McpFailure：没有响应的传输错误归 network/retry，有响应的按 raw 四层分类；其余按文本归 unknown，最后按 server.authType 细化 action。 */
     classifyError: (server: McpServer, error: unknown): McpFailure => {
         let failure: McpFailure;
         if (error instanceof McpTransportError) {
@@ -106,9 +105,6 @@ export const McpFailureClassifier = {
             } else {
                 failure = McpFailureClassifier.classify({ status: error.raw.status, contentType: error.raw.contentType, body: error.raw.body ?? error.message, wwwAuthenticate: error.wwwAuthenticate });
             }
-        } else if (SdkError.isInstance(error)) {
-            const kind = error.code === SdkErrorCode.RequestTimeout ? "network" : "protocol";
-            failure = { kind, action: kind === "network" ? "retry" : "report", detail: error.message };
         } else {
             failure = McpFailureClassifier.classify({ body: error instanceof Error ? error.message : String(error) });
         }

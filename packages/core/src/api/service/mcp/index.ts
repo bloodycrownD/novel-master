@@ -8,7 +8,6 @@
 
 export type { McpService } from "./port/mcp.port.js";
 export { DefaultMcpService } from "./impl/mcp.service.js";
-export type { McpHttpRequest, McpHttpResponse } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 export type { McpOAuthState, McpSecretRefKind } from "@/api/model/mcp/mcp-config.js";
 export type { McpRenameOutcome } from "@/api/model/mcp/mcp-server.js";
 export type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
