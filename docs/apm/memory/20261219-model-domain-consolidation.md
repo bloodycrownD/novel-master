@@ -440,3 +440,26 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 子代理放错一层，我改了：它把 `McpClient` 放进管理器目录（因为基础设施层不许引用失败分类器）。正确解法是客户端只交还原始错误、由仓储归类，于是把它挪回 `internal/infra/mcp/impl/mcp-client.ts`（端口在 `infra/mcp/ports/`），仓储用一个 `toFailure` 统一归类。
 - 备份命名我改了：去掉旧的 Provider 前缀（`BackupTableName` / `BackupSql` / `BackupTableManager` / 行 `backupTableManager` / 模型 `backup-tables.ts` / 映射 `backup.mapper.xml` 与生成目录 `generated/sql/backup/`）。`DB_BACKUP_PROVIDER_ROW_*` 这组错误码确实是校验服务商行的，保留。
 - 全量验证通过并已提交。测试欠着（又多了引用旧备份方法与旧命名的测试）。
+
+## user
+
+（指 `this.mcpClient.open(...)` 被直接 `await`）「这么控制吗？不应该返回 InFlightRequest 吗？」；（指 `handshakeWithBudget` 与 `OfficialMcpClient.connect` 那几层）「为什么不内联？为什么套好几层？为什么 mcp client 设计的这么复杂？我理解在 repo 层使用 http client 不就行吗？model 不就这么做的吗？mcp 和 model 区别在哪？」；「我是这么理解的，用 sdk 的目的是简化代码，不能说用 sdk 反而复杂了，这不是本末倒置吗？」
+
+## assistant
+
+- `open` 不该返回 `InFlightRequest`：终止权属于外层（`listTools` / `callTool` 返回的那个），`open` 是内部一步，收外层的信号即可；再返回一个会多出第二个终止把手。
+- 说明了复杂度的来源：不是协议要求，而是用官方 SDK 的 `Client` 之后，为它要求的传输接口逐层适配（`HttpMcpTransport` / `AbortRelayTransport` / `OfficialMcpClient` / `McpClient`，约 430 行）。MCP 与模型的真正区别只有两点：多一次握手与会话编号；协议是 JSON-RPC 且响应用事件流格式包着。
+- 负责人定了原则：SDK 是为了简化，用 SDK 反而更复杂就是本末倒置。
+- 派了后台子代理：`McpProtocolRepository` 构造只收一个 HTTP 客户端（与模型仓储同形），自己发 JSON-RPC——`initialize` + `notifications/initialized` 通知、`tools/list` 带分页、`tools/call`；带 `Mcp-Session-Id` 与 `Mcp-Protocol-Version` 头；响应按 `Content-Type` 分 JSON 与事件流两种，按 `id` 匹配；四个基础设施文件与两个端口删除；对外签名与行为不变；要求起本地假 MCP 服务器做两种响应格式的端到端冒烟。OAuth 的纯请求仍用 SDK 的独立函数。
+
+## user
+
+（后台子代理「MCP 协议去掉 SDK 自写」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：改 12 个文件。`McpProtocolRepository` 构造只收 `LlmHttpClient`，自己发 JSON-RPC（`initialize` + `notifications/initialized`、`tools/list` 分页、`tools/call`；带 `Mcp-Session-Id` / `MCP-Protocol-Version` 头；响应按 content-type 分 JSON 与事件流，按请求编号匹配）；四层适配与两个端口删除；`McpTransportError` 挪到 `internal/domain/model/mcp/`；`DefaultLlmHttpClient` / `HttpUtil` 补 `fetchRaw`。仓储 456 行（其中五个 OAuth 纯请求约占一半）。
+- 我自己重跑了子代理的本地假服务器冒烟（`%TEMP%\w10-mcp-smoke.mjs`）：两种响应格式各走通握手、两页清单、调工具、带会话编号不握手、404 原样交还、中途终止得 `Cancelled`。
+- 我改了一处：两个调用点的一行函数 `absorbSessionHeaders` 内联。
+- 与旧行为的差异：`clientInfo` 由 `{name:"nm",version:"1"}` 改为 `{name:"novel-master",version:"0.0.0"}`（没有现成版本常量）；续用会话不握手时协议版本头用 `LATEST_PROTOCOL_VERSION`（"2025-11-25"），协商版本没有持久化；SDK 自己抛的错误类型不再出现，本地超时归到连接失败。
+- 全量验证通过并已提交。测试欠着。
