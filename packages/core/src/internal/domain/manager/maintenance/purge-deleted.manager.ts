@@ -24,7 +24,6 @@ import { Result } from "@/api/common/errors/result.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
-import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -200,12 +199,6 @@ export class PurgeDeletedSoft extends BaseManager {
                 const sessionRowsDeleted = await tx.get(SessionRepository).deleteByProject(projectId);
                 if (!sessionRowsDeleted.ok) {
                     return Result.err(sessionRowsDeleted.error);
-                }
-                // 项目 scope 只剩 meta（会话都有自己的 scope）；技能注册表行一并清理，
-                // 避免留下指向已删项目的孤儿行。
-                const removedScope = await tx.get(SqliteSkillRegisterRepository).removeScope(`project:${projectId}`);
-                if (!removedScope.ok) {
-                    return Result.err(removedScope.error);
                 }
                 // 统一路径模型：项目 workplace 与 meta 的版本行随整体删除按前缀直接删
                 // （整体删除不走保留上限，blob 由触发器在删行时接管回收），

@@ -10,15 +10,14 @@
  *   与「全部文件」页一致）。
  * - 多选走统一多选框架（BatchMode：长按进入，底部操作胶囊 移动/删除）；SKILL.md 是技能
  *   入口，删除/重命名/移动（含批量）由浏览器的 isProtectedPath 通道拦截。
- * - 列表数据来自 listSkills（按域），找不到技能（被并行删除等）时安全踢回管理页；
+ * - 列表数据来自 queryByParams（按域），找不到技能（被并行删除等）时安全踢回管理页；
  *   打开文件跳 FileEditor（统一路径模型：路径即身份）。
  */
 import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState, type ReactNode} from 'react';
 import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SKILL_ENTRY_FILE} from '@novel-master/core/model/skills';
-import {type SkillListItem} from '@novel-master/core/service/skills';
+import {SKILL_ENTRY_FILE, type Skill} from '@novel-master/core/model/skills';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import type {VfsService} from '@/api/vfs/vfs.service';
 import {Path} from '@novel-master/core/common';
@@ -99,7 +98,7 @@ export function SkillDetailScreen() {
     const route = useRoute<DetailRoute>();
     const {domain, name, projectId} = route.params;
 
-    const [item, setItem] = useState<SkillListItem | null>(null);
+    const [item, setItem] = useState<Skill | null>(null);
     const [loading, setLoading] = useState(true);
     // 踢回只做一次：reload 多次 notFound 也只弹一次 toast + goBack
     const kickedRef = useRef(false);
@@ -111,12 +110,16 @@ export function SkillDetailScreen() {
     const reload = useCallback(async () => {
         setLoading(true);
         try {
-            const list = await Container.get('skills').service().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
+            const list = await Container.get('skills').queryByParams({
+                domain,
+                ...(domain === 'project' ? {projectId: projectId!} : {}),
+                name,
+            }).result;
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（React 回调，调用方改不动）
             if (list.kind === 'failed') throw list.error;
             // 未注入 hooks：中断分支不可达；真出现时按「清单不可用」收尾，不伪造空清单。
             if (list.kind !== 'completed') return;
-            const found = list.value.find(entry => entry.name === name) ?? null;
+            const found = list.value.find(entry => entry.name === name) ?? list.value[0] ?? null;
             setItem(found);
             if (found == null && !kickedRef.current) {
                 kickedRef.current = true;

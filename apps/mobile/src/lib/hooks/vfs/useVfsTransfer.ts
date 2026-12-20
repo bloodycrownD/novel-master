@@ -270,7 +270,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
         if (!begin({kind: 'export'})) {
             return;
         }
-        void (async () => {
+        const run = async () => {
             try {
                 const io = Container.get('vfsIoService');
                 const document = Container.get('vfsIoDocumentManager');
@@ -325,7 +325,8 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
             } finally {
                 end();
             }
-        })();
+        };
+        void run();
     }, [begin, end, showToast]);
 
     return {

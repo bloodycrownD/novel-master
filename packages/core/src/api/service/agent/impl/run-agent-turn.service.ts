@@ -220,7 +220,7 @@ function syntheticCancelledResult(): AgentRunResult {
  *
  * 清单按传入 projectId 解析（子代理传父会话 projectId，与「子代理共享
  * 父工作区」语义一致）。resolve 后名单不含 skill（policy deny，
- * D4）时跳过 effectiveSkills 预算、返回 `Result.ok(undefined)`——工具仍
+ * D4）时跳过 queryValidSkillByProjectId 预算、返回 `Result.ok(undefined)`——工具仍
  * 在册（表里永远有），但本 run 的 toolCtx 不带 skills 闭包，LLM 也看不到该工具。
  * effectiveSkills 读取失败沿 `Result.err` 交回，由调用方收口（主装配点交
  * finishTurnFailure、子装配点交 task 工具），不静默降级成「无技能工具」。
@@ -232,7 +232,7 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
     const service = skills?.();
     if (service == null) return Result.ok(undefined);
     if (!toolNames.has(SKILL_TOOL_NAME)) return Result.ok(undefined);
-    const effective = await service.effectiveSkills(projectId);
+    const effective = await service.queryValidSkillByProjectId(projectId);
     if (!effective.ok) return Result.err(effective.error);
     // referencedNames：seen 共享（方向 A）的可变集合，runner 每步 prepare 后回填
     return Result.ok({service, projectId, effective: effective.value, referencedNames: new Set<string>()});

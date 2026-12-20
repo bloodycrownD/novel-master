@@ -11,13 +11,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
 import type {
     ProjectDto,
-    SkillListItemDto,
+    SkillDto,
     SkillRefDto,
 } from "@shared/ipc-types";
 import {
     ipcProjectsList,
     ipcSkillsDelete,
-    ipcSkillsList,
+    ipcSkillsQuery,
     ipcVfsPath,
     ipcVfsResolveRoot,
     ipcVfsZipExport,
@@ -43,13 +43,13 @@ type SkillTab = "global" | "project";
 
 type ProjectGroup = {
     readonly project: ProjectDto;
-    readonly rows: readonly SkillListItemDto[];
+    readonly rows: readonly SkillDto[];
 };
 
 export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
     const [tab, setTab] = useState<SkillTab>("global");
     const [projects, setProjects] = useState<ProjectDto[]>([]);
-    const [globalRows, setGlobalRows] = useState<SkillListItemDto[]>([]);
+    const [globalRows, setGlobalRows] = useState<SkillDto[]>([]);
     const [projectGroups, setProjectGroups] = useState<ProjectGroup[]>([]);
     const [error, setError] = useState<string | undefined>();
     const [createOpen, setCreateOpen] = useState(false);
@@ -84,9 +84,9 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         }
         const projectList = [...projectsRes.data];
         const [globalRes, ...projectResults] = await Promise.all([
-            ipcSkillsList({ domain: "global" }),
+            ipcSkillsQuery({ domain: "global" }),
             ...projectList.map((p) =>
-                ipcSkillsList({ domain: "project", projectId: p.id }),
+                ipcSkillsQuery({ domain: "project", projectId: p.id }),
             ),
         ]);
         if (!globalRes.ok) {
@@ -249,7 +249,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         });
     };
 
-    const renderRow = (row: SkillListItemDto, ref: SkillRefDto) => {
+    const renderRow = (row: SkillDto, ref: SkillRefDto) => {
         // 列表 key（原 skillKey 内联）：`global/{name}` 或 `project/{projectId}/{name}`
         const key = ref.domain === "global" ? `global/${ref.name}` : `project/${ref.projectId ?? ""}/${ref.name}`;
         // 展示名贯通（M1-38/39）：标题一律显示 displayName，缺省回落 name。

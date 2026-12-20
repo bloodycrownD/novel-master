@@ -411,7 +411,7 @@ export const Vfs = {
         }
     },
 
-    /** 弹框选 zip 读字节：技能新建弹窗预检用，预检（previewSkillZip）在 Renderer。 */
+    /** 弹框选 zip 读字节：技能新建弹窗预检用，预检（SkillZip 纯解析）在 Renderer。 */
     async pickZip(): Promise<IpcResult<VfsZipPickResult>> {
         try {
             const picked = await pickZipBytesWithDialog(focusedWindow());

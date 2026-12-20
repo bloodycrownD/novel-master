@@ -1,6 +1,6 @@
 /**
- * 以提交值为准重写 SKILL.md front matter 的 name / description 行
- * （保留其余键与正文），供「编辑信息」（重命名 + 描述编辑）与 ZIP 导入
+ * 以提交值为准重写 SKILL.md front matter 的 name / description / displayName / status 行
+ * （保留其余键与正文），供更新技能信息（改名 / 描述 / 展示名 / 启停）与 ZIP 导入
  * front matter 回写共用。
  *
  * 语义对齐原 desktop / mobile 两份 UI 私有实现（回收为单源）：
@@ -10,7 +10,7 @@
  * - 值一律写 YAML 双引号标量（JSON 字符串即合法 double-quoted scalar），
  *   含冒号 / 引号 / 换行的描述不会破坏解析。
  *
- * 注意：本函数不做解析校验——调用方（updateSkillInfo）先过
+ * 注意：本函数不做解析校验——调用方先过
  * `SkillFrontMatterParser.parse`，invalid 技能跳过重写，避免改名顺手「治好」
  * 无效技能。
  *
@@ -24,6 +24,7 @@ export interface SkillFrontMatterValues {
     readonly name?: string;
     readonly description?: string;
     readonly displayName?: string;
+    readonly status?: "enabled" | "disabled";
 }
 
 export const SkillFrontMatterRewriter = {
@@ -42,6 +43,9 @@ export const SkillFrontMatterRewriter = {
         }
         if (values.displayName != null) {
             entries.push(["displayName", values.displayName]);
+        }
+        if (values.status != null) {
+            entries.push(["status", values.status]);
         }
         if (entries.length === 0) {
             return source;

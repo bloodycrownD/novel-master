@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  技能仓储（SkillRepository）自带的 SQL mapper：直接查/写 vfs_entry 与 vfs_content_blob，
+  不依赖 VFS 仓储。技能根固定为 /meta/skills 或 /projects/{pid}/meta/skills。
+-->
+<mapper namespace="skill">
+
+  <!-- 按技能根前缀查条目行（含根目录自身与子目录；文件行才有正文/版本）。 -->
+  <select id="queryEntries">
+    SELECT path, entry_kind, content_hash, head_version, mtime_ms
+    FROM vfs_entry
+    WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+    ORDER BY path
+  </select>
+
+  <!-- 按内容哈希批量读 SKILL.md 正文压缩块。 -->
+  <select id="queryContents">
+    SELECT content_hash, encoding, bytes
+    FROM vfs_content_blob
+    WHERE content_hash IN <foreach collection="hashes" item="h" in="json"> </foreach>
+  </select>
+
+  <!-- 内容寻址写入：同 hash 已存在则跳过。 -->
+  <insert id="insertContent">
+    INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len)
+    VALUES (#{contentHash}, #{encoding}, #{bytes}, #{byteLen})
+  </insert>
+
+  <!-- 只更新既有文件条目的正文哈希与修改时间（不记版本历史）。 -->
+  <update id="updateEntry">
+    UPDATE vfs_entry
+    SET content_hash = #{contentHash}, mtime_ms = #{mtimeMs}
+    WHERE path = #{path} AND entry_kind = 'file'
+  </update>
+
+</mapper>

@@ -42,6 +42,13 @@ export const SkillRegisterV1: SchemaMigration = {
             log.error("自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op");
             return;
         }
+        // 目标注册表已退役（canonical DDL 不再建 skill_register）时直接 no-op：
+        // 老库不做禁用记录迁移，避免 INSERT 撞不存在的表。
+        const newTables = await tdbcTemplate.query<{ n: number }>(SkillRegisterMigrationSql.countRegisterTable, {});
+        if (Number(newTables[0]?.n ?? 0) === 0) {
+            log.error("自检：skill_register 不存在（已退役）→ no-op，旧负清单不迁移");
+            return;
+        }
         // 步骤通知：只供测试注入（hooks 由 bootstrap 调用方传入），生产为 no-op。
         hooks?.onStep?.("1");
         // 搬行：读旧表全量 → 批量插注册表（enabled 列恒绑 0；INSERT OR IGNORE 兜重复执行）。

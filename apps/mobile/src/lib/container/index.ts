@@ -62,7 +62,7 @@ import {VfsMarkdownPreviewEngine} from '../service/files/impl/vfs-markdown-previ
 import {ProjectComposerStatusService} from '../service/projects/impl/project-composer-status.service';
 import {ScopeService} from '../service/scope/impl/scope.service';
 import type {ServiceRows, ServiceSet} from '../service/service-set.port';
-import {SkillsService} from '../service/skills/impl/skills.service';
+import {SkillsService} from '@/api/skills/skills.service';
 import {SmartSortRuleService} from '@/api/smart-sort-rule/smart-sort-rule.service';
 import {DefaultDbBackupService} from '../service/storage/impl/db-backup.service';
 import {LogExportManager} from '@/lib/manager/log-export.manager';

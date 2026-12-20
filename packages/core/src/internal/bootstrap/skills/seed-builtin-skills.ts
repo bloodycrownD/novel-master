@@ -27,8 +27,10 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
 
 /**
  * 内置 agent-config 技能正文：智能体定义文件（meta/agents/*.yaml）管理指南。
@@ -179,26 +181,31 @@ export const BuiltinSkills = {
         // core 内部装配不受公开面约束）；「管理器全部托管」——生产代码不 new 管理器类，
         // 这里经内部行 skillsManager 取（与 skills 服务行同一实例，行为与原现造一致）。
         const manager = CoreContainer.get("skillsManager");
-        // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
-        // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。
-        const existing = await manager.readSkillFile("global", "agent-config");
-        let exists = true;
-        if (!existing.ok) {
-            if (!AppErrorOps.is(existing.error, "SKILL_NOT_FOUND")) {
-                return Result.err(existing.error);
-            }
-            exists = false;
+        const existing = await manager.queryByParams({ domain: "global", name: "agent-config" }).result;
+        if (existing.kind === "failed") {
+            return Result.err(existing.error);
         }
+        if (existing.kind === "cancelled" || existing.kind === "replaced") {
+            return Result.err(new AppError("SKILL_NOT_FOUND", { detail: "builtin skill query interrupted", skillName: "agent-config" }));
+        }
+        const exists = existing.value.some((skill) => skill.source != null);
         // 台账已当前版且技能还在 → 快路径无事可做；技能缺失（被删）即使版本
         // 当前也落到下方补种（T-AG2 的「删除 agent-config 后启动补种」）。
         if (exists && appliedVersion != null && appliedVersion >= AGENT_CONFIG_SEED_VERSION) {
             return Result.ok(undefined);
         }
-        // 版本落后或技能缺失：写当前文案（存在性只决定是否需要 seed 特权豁免
-        // 新建拦截——首种/补种时目录必不存在；版本落后重种走整文件覆盖）。
-        const written = await manager.writeSkillFile({ domain: "global", name: "agent-config", content: AGENT_CONFIG_SKILL_MD, builtinSeed: !exists });
-        if (!written.ok) {
-            return Result.err(written.error);
+        // 版本落后或技能缺失：写当前文案（首种/补种经 VFS 直接写出内置正文；
+        // 版本落后重种经管理器的 SKILL.md 原文更新通道覆盖，不保留 status）。
+        if (exists) {
+            const updated = await manager.updateByParams({ location: { domain: "global", name: "agent-config" }, source: AGENT_CONFIG_SKILL_MD });
+            if (!updated.ok) {
+                return Result.err(updated.error);
+            }
+        } else {
+            const written = await CoreContainer.get("vfsManager").write(`${SKILLS_ROOT}/agent-config/${SKILL_ENTRY_FILE}`, AGENT_CONFIG_SKILL_MD);
+            if (!written.ok) {
+                return Result.err(written.error);
+            }
         }
         await new TdbcTemplate(conn).execute(KkvSql.upsert, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY, value: String(AGENT_CONFIG_SEED_VERSION) });
         return Result.ok(undefined);

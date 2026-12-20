@@ -2,7 +2,7 @@
  * 会话技能面板（SessionDetailDrawer 内嵌视图）。
  *
  * 当前项目的合并视图（global ∪ project、同名项目副本覆盖）：
- * 域徽标 / 覆盖 / 无效标签 + 启用开关（固定写当前项目注册表行，仅对本项目生效）。
+ * 域徽标 / 覆盖 / 无效标签 + 启用开关（写技能文件自身所在域的 status）。
  * 头部动作：「‹返回」回抽屉默认视图、「整理」跳设置·技能管理页、「新建」默认项目域；
  * 点行（开关区域外）跳设置·技能详情页。
  */
@@ -12,7 +12,7 @@ import type { EffectiveSkillDto, ProjectDto } from "@shared/ipc-types";
 import {
     ipcProjectsList,
     ipcSkillsEffective,
-    ipcSkillsToggle,
+    ipcSkillsUpdate,
 } from "@/ipc/client";
 import { Switch } from "@/components/ui/Switch";
 import { showToast } from "@/components/ui/show-toast";
@@ -61,12 +61,11 @@ export function SessionSkillPanel({ projectId, onClose }: SessionSkillPanelProps
     const toggle = async (row: EffectiveSkillDto, next: boolean) => {
         setBusyNames((prev) => new Set(prev).add(row.name));
         try {
-            const res = await ipcSkillsToggle({
-                // 固定 project 域：合并视图里 global 条目的开关写当前项目行
-                //（只本项目禁用，其他项目不受影响）；全局开关入口归技能管理页。
-                domain: "project",
-                projectId,
-                name: row.name,
+            const res = await ipcSkillsUpdate({
+                // 开关写技能文件自身所在域：全局技能一律改全局那份
+                location: row.domain === "project"
+                    ? { domain: "project", projectId, name: row.name }
+                    : { domain: "global", name: row.name },
                 disabled: !next,
             });
             if (!res.ok) {
@@ -169,12 +168,14 @@ export function SessionSkillPanel({ projectId, onClose }: SessionSkillPanelProps
                                 {row.description ?? ""}
                             </span>
                         </button>
-                        <Switch
-                            checked={!row.disabled}
-                            disabled={busyNames.has(row.name) || !row.valid}
-                            aria-label={coreT({key: "ui.skills.session_toggle_aria", params: {action: row.disabled ? coreT({key: "ui.common.enable"}) : coreT({key: "ui.common.turn_off"}), name: row.name}})}
-                            onChange={(next) => void toggle(row, next)}
-                        />
+                        {row.valid ? (
+                            <Switch
+                                checked={!row.disabled}
+                                disabled={busyNames.has(row.name)}
+                                aria-label={coreT({key: "ui.skills.session_toggle_aria", params: {action: row.disabled ? coreT({key: "ui.common.enable"}) : coreT({key: "ui.common.turn_off"}), name: row.name}})}
+                                onChange={(next) => void toggle(row, next)}
+                            />
+                        ) : null}
                     </li>
                 ))}
             </ul>

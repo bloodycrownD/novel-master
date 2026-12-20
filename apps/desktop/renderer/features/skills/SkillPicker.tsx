@@ -2,7 +2,7 @@
  * `$` 引用技能选择器（composer 工具栏按钮入口）：平铺列表，非层级浏览器。
  *
  * 合并视图（同名项目副本覆盖、标覆盖）；无效技能不出现；
- * 已关闭技能可选但标注关闭态（显式引用优先于负清单，PRD 拍板）。
+ * 已关闭技能可选但标注关闭态（显式引用优先于关闭状态）。
  * 形态对齐 FileReferencePicker 弹层（多选 + 确认插入 token）。
  */
 import { useCallback, useEffect, useState } from "react";

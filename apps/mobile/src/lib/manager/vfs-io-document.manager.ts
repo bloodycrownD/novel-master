@@ -108,7 +108,8 @@ export class VfsIoDocumentManager {
                 assertFileName: name => {
                     const check = assertCharacterCardFileName(name);
                     if (!check.ok) {
-                                                throw check.error;
+                        // nm-throw: keep — pickImportBytes 的 assertFileName 槽位契约只认 throw：校验失败转 throw 中止导入。
+                        throw check.error;
                     }
                 },
                 // 读取前 stat 预检：巨型卡片不进整读/解析链，避免原生 OOM；与 core 的 bytes.length 闸门同阈值双保险。

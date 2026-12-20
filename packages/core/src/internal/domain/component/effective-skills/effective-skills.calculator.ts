@@ -1,30 +1,18 @@
 /**
- * 技能合并视图（纯函数）：global ∪ project、同名覆盖、按「范围 + 名」的关闭判定。
+ * 技能合并视图（纯函数）：global ∪ project、同名覆盖、状态取各技能文件自身。
  *
  * 供索引预算 / `$` 候选 / 面板共用；不做任何 IO。
  *
  * @module domain/component/effective-skills/effective-skills.calculator
  */
 
-import type { SkillSummary } from "@/api/model/skills/skill.schema.js";
+import type { Skill } from "@/api/model/skills/skill.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 
-/** 合并输入：两域清单 + 两份关闭名单（不并集，判定按条目范围分走）。 */
+/** 合并输入：两域清单。 */
 export interface EffectiveSkillsInput {
-    readonly global: readonly SkillSummary[];
-    readonly project: readonly SkillSummary[];
-    /**
-   * global 域已关闭的技能名（`skill_register` 的 'global' 行，enabled=0）。
-   */
-    readonly globalDisabledNames?: ReadonlySet<string> | readonly string[];
-    /**
-   * 当前项目已关闭的技能名（`skill_register` 的 `project:{pid}` 行，enabled=0）。
-   *
-   * 判定按条目范围分走：project 条目只看本名单；global 条目对两份名单并查——
-   * 后者专为保住「会话技能页对全局条目拨开关写当前项目行」的现状行为
-   * （关全局只关全局那份，项目同名副本不受影响）。
-   */
-    readonly projectDisabledNames?: ReadonlySet<string> | readonly string[];
+    readonly global: readonly Skill[];
+    readonly project: readonly Skill[];
 }
 
 export const EffectiveSkillsCalculator = {
@@ -32,23 +20,15 @@ export const EffectiveSkillsCalculator = {
    * 计算当前项目可见的技能合并视图。
    *
    * 规则：global ∪ project；同名时 project 副本覆盖 global 版（标
-   * `overridden`，global 原件不出现在结果里）；关闭判定按条目范围分走
-   * （project 条目只看项目名单，global 条目两份名单并查）；无效技能保留但
-   * `effective=false`。结果按名称排序，输出稳定。
-   *
-   * nm-style: keep-public — 技能索引 / `$` 候选 / 面板共用的唯一合并入口（public/skills.ts 导出）。
+   * `overridden`，global 原件不出现在结果里）；禁用状态取自各技能自身的
+   * `status` 字段；无效技能保留但 `effective=false`。结果按名称排序，输出稳定。
    */
     compute(input: EffectiveSkillsInput): EffectiveSkill[] {
-        const globalDisabled = new Set(input.globalDisabledNames ?? []);
-        const projectDisabled = new Set(input.projectDisabledNames ?? []);
-
         const projectNames = new Set(input.project.map((s) => s.name));
-        const merged: SkillSummary[] = [...input.global.filter((s) => !projectNames.has(s.name)), ...input.project];
+        const merged: readonly Skill[] = [...input.global.filter((s) => !projectNames.has(s.name)), ...input.project];
 
         return merged
             .map((s): EffectiveSkill => {
-                const disabledByGlobal = s.domain === "global" && globalDisabled.has(s.name);
-                const isDisabled = s.domain === "project" ? projectDisabled.has(s.name) : disabledByGlobal || projectDisabled.has(s.name);
                 const overridden = s.domain === "project" && input.global.some((g) => g.name === s.name);
                 return {
                     name: s.name,
@@ -56,11 +36,11 @@ export const EffectiveSkillsCalculator = {
                     displayName: s.displayName ?? null,
                     domain: s.domain,
                     overridden,
-                    disabled: isDisabled,
-                    disabledByGlobal,
+                    disabled: s.disabled,
+                    disabledByGlobal: s.domain === "global" && s.disabled,
                     valid: s.valid,
                     ...(s.invalidReason != null ? { invalidReason: s.invalidReason } : {}),
-                    effective: s.valid && !isDisabled,
+                    effective: s.valid && !s.disabled,
                 };
             })
             .sort((a, b) => a.name.localeCompare(b.name));

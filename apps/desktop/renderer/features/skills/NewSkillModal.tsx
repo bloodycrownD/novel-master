@@ -1,23 +1,18 @@
 /**
  * 新建技能弹窗：手进模板或从 ZIP 导入预填（技能名 + 描述 + 存储域分段 + 项目下拉）。
  *
- * 导入 = 选 zip（本产品导出格式：根即技能目录）→ 预检预填 name/description
- * （可改）→ 提交一次 importZip IPC：查重、保留名门、技能根 join、zip 落盘、
+ * 导入 = 选 zip（本产品导出格式：根即技能目录）→ 本地 SkillZip 纯解析预填 name/description
+ * （可改）→ 提交一次 insert IPC：查重、保留名门、技能根 join、zip 落盘、
  * SKILL.md front matter 以表单最终值为准重写（表单未改则不重写）全在 core
- * importSkillZip 编排内。手进创建 = 提交一次 createDoc IPC，core 向目标域写
+ * SkillsManager.insert 编排内。手进创建 = 提交一次 insert IPC，core 向目标域写
  * 仅含 SKILL.md 的新目录（模板变体缺省 desktop）。
  * 会话技能面板（默认项目域）与设置·技能管理页（预选当前 tab 域）共用。
  */
 import { useEffect, useState } from "react";
 import { validateSkillName } from "@shared/logic/skills";
-import type { ProjectDto, SkillDomainDto, SkillRefDto, SkillZipPreviewDto } from "@shared/ipc-types";
-import {
-    ipcSkillsCreateDoc,
-    ipcSkillsImportZip,
-    ipcSkillsList,
-    ipcSkillsPreviewZip,
-    ipcVfsZipPick,
-} from "@/ipc/client";
+import type { ProjectDto, SkillDomainDto, SkillRefDto } from "@shared/ipc-types";
+import { SkillZip, type SkillZipInfo } from "@novel-master/core/model/skills";
+import { ipcSkillsInsert, ipcSkillsQuery, ipcVfsZipPick } from "@/ipc/client";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { coreT } from "@shared/logic/core-i18n";
 import { toSkillRef } from "./skill-ui";
@@ -25,7 +20,7 @@ import { toSkillRef } from "./skill-ui";
 /** 导入态：zip 字节（创建时落盘）+ 预检结果（预填与 front matter 重写判定）。 */
 type ImportedSkill = {
     readonly bytes: Uint8Array;
-    readonly preview: SkillZipPreviewDto;
+    readonly preview: SkillZipInfo;
 };
 
 type NewSkillModalProps = {
@@ -91,12 +86,12 @@ export function NewSkillModal({
             if (pickRes.data == null) {
                 return;
             }
-            const previewRes = await ipcSkillsPreviewZip({ bytes: pickRes.data });
+            const previewRes = SkillZip.parse(pickRes.data);
             if (!previewRes.ok) {
                 setError(previewRes.error.message);
                 return;
             }
-            const preview = previewRes.data;
+            const preview = previewRes.value;
             if (preview.skillMd == null) {
                 setError(coreT({key: "ui.skills.zip_root_missing"}));
                 return;
@@ -130,42 +125,27 @@ export function NewSkillModal({
         setError(undefined);
         try {
             // 域内查重（后端也会拒，但这里先给出行级报错）
-            const listRes = await ipcSkillsList( domain === "global" ? { domain } : { domain, projectId } );
+            const listRes = await ipcSkillsQuery( domain === "global" ? { domain } : { domain, projectId } );
             if (listRes.ok) {
                 if (listRes.data.some((s) => s.name === trimmedName)) {
                     setError(coreT({key: "ui.skills.domain_name_conflict", params: {name: trimmedName}}));
                     return;
                 }
             }
-            if (imported != null) {
-                // 导入创建：一次 IPC 完成全链（core importSkillZip 编排：域内查重 →
-                // 预检 → 保留名门（拒绝时不落盘，CR D-1）→ 技能根 join → zip 全部
-                // 文件落入新技能目录（目录新建为空，无覆盖风险）→ 表单值与 zip 元
-                // 数据不一致时重写 SKILL.md front matter（保留正文））。
-                const importRes = await ipcSkillsImportZip({
-                    domain,
-                    ...(domain === "project" ? { projectId } : {}),
-                    bytes: imported.bytes,
-                    name: trimmedName,
-                    description: trimmedDesc,
-                });
-                if (!importRes.ok) {
-                    setError(importRes.error.message);
-                    return;
-                }
-            } else {
-                // 手进创建：一次 IPC，core createSkillDoc 查重后写仅含 SKILL.md 的
-                // 新目录；模板变体缺省 desktop（desktop 不传，两端差异由参数承载）。
-                const res = await ipcSkillsCreateDoc({
+            const res = await ipcSkillsInsert({
+                location: {
                     domain,
                     ...(domain === "project" ? { projectId } : {}),
                     name: trimmedName,
-                    description: trimmedDesc,
-                });
-                if (!res.ok) {
-                    setError(res.error.message);
-                    return;
-                }
+                },
+                description: trimmedDesc,
+                ...(imported != null
+                    ? { source: { kind: "zip" as const, bytes: imported.bytes } }
+                    : { source: { kind: "doc" as const } }),
+            });
+            if (!res.ok) {
+                setError(res.error.message);
+                return;
             }
             onCreated(toSkillRef(domain, trimmedName, projectId));
             onClose();

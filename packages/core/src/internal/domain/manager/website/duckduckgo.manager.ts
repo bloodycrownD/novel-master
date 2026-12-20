@@ -54,7 +54,7 @@ export class DuckduckgoManager extends BaseManager {
             signal?.addEventListener("abort", onParentAbort, { once: true });
         }
 
-        const result = (async (): Promise<Outcome<string>> => {
+        const execute = async (): Promise<Outcome<string>> => {
             try {
                 // nm-style: keep-branch — 多步请求编排：已取消就提前收尾，保持主流程平铺。
                 if (cancelReason != null) {
@@ -151,7 +151,8 @@ export class DuckduckgoManager extends BaseManager {
                 clearTimeout(timer);
                 signal?.removeEventListener("abort", onParentAbort);
             }
-        })();
+        };
+        const result = execute();
         return {
             result,
             abort: () => {

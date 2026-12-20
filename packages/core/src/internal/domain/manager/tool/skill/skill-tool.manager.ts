@@ -10,9 +10,9 @@ import { z } from "zod";
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Outcome } from "@/api/common/errors/outcome.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
-import type { SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import type { SkillQueryParams } from "@/api/model/skills/skill.js";
 import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
 import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
@@ -90,41 +90,50 @@ ${availableSkills}
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
         }
         const skillId = resolved.name;
-        const result = await skills.service.readSkillFile(undefined, skillId, undefined, skills.projectId);
-        if (!result.ok) {
-            return Result.err(result.error);
+        const entry = skills.effective.find((s) => s.name === skillId);
+        // nm-style: keep-branch — 生效技能清单缺少条目时提前返回，后续读取主体保持平铺。
+        if (entry == null) {
+            return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
+        }
+        let query: SkillQueryParams;
+        if (entry.domain === "project") {
+            query = { domain: "project", projectId: skills.projectId, name: skillId };
+        } else {
+            query = { domain: "global", name: skillId };
+        }
+        const found = await skills.service.queryByParams(query).result;
+        if (found.kind === "failed") {
+            return Result.err(found.error);
+        }
+        if (found.kind === "cancelled" || found.kind === "replaced") {
+            return Result.err(new AppError("TOOL_CANCELLED", { toolName: SKILL_TOOL_NAME }));
+        }
+        const skill = found.value[0];
+        if (skill == null || skill.source == null) {
+            return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
         }
         if (skills.referencedNames?.has(skillId)) {
             return Result.ok({
                 action: "load",
                 name: skillId,
-                domain: result.value.domain,
-                path: result.value.path,
+                domain: skill.domain,
+                path: SKILL_ENTRY_FILE,
                 content: SKILL_LOAD_SEEN_TIP,
-                version: result.value.version,
+                version: skill.version,
                 files: [],
                 truncated: false,
                 alreadyReferenced: true,
             });
         }
-        const { content, truncated } = SkillTruncationCalculator.deriveLoad(result.value.content);
-        const listed = Outcome.match<SkillListItem[], Result<SkillListItem[], AppError>>(await skills.service.listSkills(result.value.domain === "global" ? "global" : { projectId: skills.projectId }), {
-            completed: Result.ok,
-            cancelled: () => Result.err(new AppError("TOOL_CANCELLED", { toolName: SKILL_TOOL_NAME })),
-            replaced: () => Result.err(new AppError("TOOL_CANCELLED", { toolName: SKILL_TOOL_NAME })),
-            failed: Result.err,
-        });
-        if (!listed.ok) {
-            return Result.err(listed.error);
-        }
-        const files = listed.value.find((entry) => entry.name === skillId)?.files.filter((f) => f !== "SKILL.md") ?? [];
+        const { content, truncated } = SkillTruncationCalculator.deriveLoad(skill.source);
+        const files = skill.files.filter((f) => f !== SKILL_ENTRY_FILE);
         return Result.ok({
             action: "load",
             name: skillId,
-            domain: result.value.domain,
-            path: result.value.path,
+            domain: skill.domain,
+            path: SKILL_ENTRY_FILE,
             content,
-            version: result.value.version,
+            version: skill.version,
             files,
             truncated,
         });

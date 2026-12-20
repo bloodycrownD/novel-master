@@ -2,10 +2,10 @@
  * 会话技能面板：当前项目合并视图（全局 ∪ 项目、同名项目覆盖）。
  *
  * - 列表行：技能名 + 域徽标三态 + 无效原因（进小字）+ 描述 + 启用开关；
- *   开关写当前项目的注册表行（关闭只影响当前项目）。
+ *   开关写技能文件自身所在域的 status（全局技能改全局文件）。
  * - 开关禁用两档：失效行（valid:false）；「因全局关闭而关闭」的条目
- *   （disabledByGlobal——全局技能被全局页签关闭后拨「开」只会写本项目行、
- *   条目仍关闭，开关会弹回，故置不可拨；全局启停入口在管理页全局页签）。
+ *   （disabledByGlobal——全局文件自身禁用，当前项目改项目行无法解除，
+ *   故置不可拨；全局启停入口在管理页全局页签）。
  * - 点行（开关区域外）进技能详情页；关闭态或失效行点击不进详情；
  *   「新建」在顶栏动作位。
  */
@@ -52,7 +52,7 @@ export function SkillPanelScreen() {
         setRows: setSkills,
     } = useFocusListReload<EffectiveSkill[]>({
         fetcher: useCallback(async () => {
-            const list = await Container.get('skills').service().effectiveSkills(projectId);
+            const list = await Container.get('skills').queryValidSkillByProjectId(projectId);
             if (!list.ok) {
                 // 与服务层向 NOT_FOUND 语义对齐：技能根目录不存在 = 空列表
                 if (AppErrorOps.is(list.error, 'VFS_NOT_FOUND')) {
@@ -107,7 +107,12 @@ export function SkillPanelScreen() {
             try {
                 // 乐观翻转先行；写库失败回滚——业务失败（Result.err resolve）与 reject 都
                 // 进 catch（核心层失败分支不 throw，不解包就会乐观态滞留）。
-                const r = await Container.get('skills').service().setDisabled({projectId}, skill.name, !nextEnabled);
+                const r = await Container.get('skills').updateByParams({
+                    location: skill.domain === 'project'
+                        ? {domain: 'project', projectId, name: skill.name}
+                        : {domain: 'global', name: skill.name},
+                    disabled: !nextEnabled,
+                });
                 if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交 catch 回滚 + toast（乐观翻转靠 catch 复位；React 回调，调用方改不动）
             } catch (error) {
                 flip(!nextEnabled);
@@ -158,9 +163,9 @@ export function SkillPanelScreen() {
                                 }
                                 openDetail(item);
                             }}
-                            // 开关禁用两档：失效行；「因全局关闭而关闭」的条目（拨开也弹回，
-                            // 见文件头）。其余条目（含仅被本项目行关闭的）可拨，写当前项目行。
-                            trailing={<PreferenceSwitch value={!item.disabled} onChange={next => toggleDisabled(item, next).catch(() => undefined)} disabled={!item.valid || item.disabledByGlobal} accessibilityLabel={label} testID={`skill-panel-switch-${item.name}`} />}
+                            // 有效技能才显示开关；「因全局关闭而关闭」的条目禁用（拨开也弹回，
+                            // 见文件头）。其余条目按自身所在域写对应 SKILL.md 的 status。
+                            trailing={item.valid ? <PreferenceSwitch value={!item.disabled} onChange={next => toggleDisabled(item, next).catch(() => undefined)} disabled={item.disabledByGlobal} accessibilityLabel={label} testID={`skill-panel-switch-${item.name}`} /> : undefined}
                         />
                     );
                 })}

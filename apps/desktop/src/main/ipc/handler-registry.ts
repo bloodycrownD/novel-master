@@ -250,18 +250,11 @@ export const HandlerRegistry = {
         HandlerRegistry.bindNoArg(IPC_CHANNELS.SMART_SORT_RULE_RESET_DEFAULTS, SmartSortRule.resetDefaults);
         HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_MATCH, SmartSortRule.match);
 
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_LIST, Skills.list);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_QUERY, Skills.query);
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_EFFECTIVE, Skills.effective);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_READ, Skills.read);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_WRITE, Skills.write);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_TOGGLE, Skills.toggle);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_INSERT, Skills.insert);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_UPDATE, Skills.update);
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_DELETE, Skills.remove);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_ASSERT_CREATE_NAME, Skills.assertCreateName);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_UPDATE_INFO, Skills.updateInfo);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_MOVE, Skills.move);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_PREVIEW_ZIP, Skills.previewZip);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_IMPORT_ZIP, Skills.importZip);
-        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_CREATE_DOC, Skills.createDoc);
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.COMPACTION_CONDITIONS_GET, CompactionConditions.get);
         HandlerRegistry.bindReq(IPC_CHANNELS.COMPACTION_CONDITIONS_SET, CompactionConditions.set);

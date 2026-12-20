@@ -29,7 +29,7 @@ export class ModelFetchManager extends BaseManager {
     }
 
     private startFetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
-        const requestPromise = (async (): Promise<InFlightRequest<FetchedModel[]>> => {
+        const execute = async (): Promise<InFlightRequest<FetchedModel[]>> => {
             const got = await this.providerManager.queryById(providerId);
             if (!got.ok) {
                 const failure: InFlightRequest<FetchedModel[]> = { result: Promise.resolve(new Failed(got.error)), abort: () => {} };
@@ -54,7 +54,8 @@ export class ModelFetchManager extends BaseManager {
                     return outcome;
                 }),
             };
-        })();
+        };
+        const requestPromise = execute();
         this.inFlight.set(providerId, requestPromise);
         void requestPromise.then((request) => request.result).finally(() => {
             this.inFlight.delete(providerId);

@@ -9,7 +9,8 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { coreT } from "@shared/logic/core-i18n";
-import { ipcProjectsList, ipcSkillsList, ipcSkillsRead, ipcSkillsWrite, ipcVfsDelete, ipcVfsPath, ipcVfsResolveRoot } from "@/ipc/client";
+import type { SkillsQueryRequest } from "@shared/ipc-types";
+import { ipcProjectsList, ipcSkillsQuery, ipcSkillsUpdate, ipcVfsDelete, ipcVfsPath, ipcVfsRead, ipcVfsResolveRoot, ipcVfsWrite } from "@/ipc/client";
 import { CodeEditor } from "@/components/ui/CodeEditor";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -58,7 +59,12 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
     const [visiblePath, setVisiblePath] = useState("");
 
     const domain = ref?.domain ?? "global";
-    const listRequest = domain === "global" ? { domain: "global" as const } : { domain: "project" as const, projectId: ref?.projectId };
+    let listRequest: SkillsQueryRequest;
+    if (domain === "global") {
+        listRequest = { domain: "global", ...(ref?.name != null ? { name: ref.name } : {}) };
+    } else {
+        listRequest = { domain: "project", projectId: ref?.projectId, ...(ref?.name != null ? { name: ref.name } : {}) };
+    }
 
     const resolveVisiblePath = useCallback(async (isCancelled: () => boolean): Promise<void> => {
         const root = await ipcVfsResolveRoot({ scope: "skills", skillDomain: domain, projectId: ref?.projectId });
@@ -86,12 +92,12 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
         if (ref == null) {
             return;
         }
-        const res = await ipcSkillsList(listRequest);
+        const res = await ipcSkillsQuery(listRequest);
         if (!res.ok) {
             showToast(res.error.message);
             return;
         }
-        const entry = res.data.find((s) => s.name === ref.name);
+        const entry = res.data.find((s) => s.name === ref.name) ?? res.data[0];
         if (entry == null) {
             // 技能已被删除（或正被覆盖复制途中）→ 安全踢回
             setMissing(true);
@@ -101,6 +107,24 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
         setFiles(sortSkillFiles(entry.files));
     }, [ref, listRequest]);
 
+    const resolveSkillFilePath = useCallback(async (path: string): Promise<string | null> => {
+        // nm-style: keep-branch — 技能引用缺失时提前返回 null，解析路径主体保持平铺。
+        if (ref == null) {
+            return null;
+        }
+        const root = await ipcVfsResolveRoot({ scope: "skills", skillDomain: domain, projectId: ref.projectId });
+        if (!root.ok) {
+            showToast(root.error.message);
+            return null;
+        }
+        const target = await ipcVfsPath({ op: "join", base: root.data.rootPath, segments: [path] });
+        if (!target.ok || target.data.path == null) {
+            showToast(target.ok ? coreT({key: "ui.vfs.invalid_action"}) : target.error.message);
+            return null;
+        }
+        return target.data.path;
+    }, [ref, domain]);
+
     const loadFile = useCallback(
         async (path: string) => {
             if (ref == null) {
@@ -108,23 +132,23 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
             }
             setLoading(true);
             try {
-                const res = await ipcSkillsRead({
-                    domain: ref.domain,
-                    ...(ref.domain === "project" ? { projectId: ref.projectId } : {}),
-                    name: ref.name,
-                    path,
-                });
+                const target = await resolveSkillFilePath(path);
+                if (target == null) {
+                    return;
+                }
+                const res = await ipcVfsRead({ path: target });
                 if (!res.ok) {
                     showToast(res.error.message);
                     return;
                 }
-                setContent(res.data.content);
-                setSavedContent(res.data.content);
+                const next = res.data.content;
+                setContent(next);
+                setSavedContent(next);
             } finally {
                 setLoading(false);
             }
         },
-        [ref],
+        [ref, resolveSkillFilePath],
     );
 
     useEffect(() => {
@@ -188,23 +212,36 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
         }
         setSaving(true);
         try {
-            const res = await ipcSkillsWrite({
-                domain: ref.domain,
-                ...(ref.domain === "project" ? { projectId: ref.projectId } : {}),
-                name: ref.name,
-                path: selected,
-                content,
-            });
-            if (!res.ok) {
-                showToast(`${coreT({key: "ui.common.save_failed"})}：${res.error.message}`);
-                return;
+            if (selected === SKILL_ENTRY_FILE) {
+                const res = await ipcSkillsUpdate({
+                    location: {
+                        domain: ref.domain,
+                        ...(ref.domain === "project" && ref.projectId != null ? { projectId: ref.projectId } : {}),
+                        name: ref.name,
+                    },
+                    source: content,
+                });
+                if (!res.ok) {
+                    showToast(`${coreT({key: "ui.common.save_failed"})}：${res.error.message}`);
+                    return;
+                }
+            } else {
+                const target = await resolveSkillFilePath(selected);
+                if (target == null) {
+                    return;
+                }
+                const res = await ipcVfsWrite({ path: target, content, lastKnownContent: savedContent });
+                if (!res.ok) {
+                    showToast(`${coreT({key: "ui.common.save_failed"})}：${res.error.message}`);
+                    return;
+                }
             }
             setSavedContent(content);
             showToast(coreT({key: "ui.skills.file_saved"}));
         } finally {
             setSaving(false);
         }
-    }, [ref, isDirty, selected, content]);
+    }, [ref, isDirty, selected, content, savedContent, resolveSkillFilePath]);
 
     const createFile = async (rawPath: string) => {
         const path = rawPath.trim().replace(/^\/+/, "");
@@ -224,13 +261,11 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
             showToast(coreT({key: "ui.skills.file_exists"}));
             return;
         }
-        const res = await ipcSkillsWrite({
-            domain,
-            ...(domain === "project" ? { projectId: ref?.projectId } : {}),
-            name: ref?.name ?? "",
-            path,
-            content: "",
-        });
+        const target = await resolveSkillFilePath(path);
+        if (target == null) {
+            return;
+        }
+        const res = await ipcVfsWrite({ path: target, content: "" });
         if (!res.ok) {
             showToast(res.error.message);
             return;

@@ -119,7 +119,7 @@ export class PromptPreviewManager {
         const previewToolNames = CoreContainer.get("agentTools").resolveNames(definition);
         let skillsIndex: readonly PromptSkillIndexEntry[] | undefined = undefined;
         if (previewToolNames.has(SKILL_TOOL_NAME)) {
-            const effective = await this.skills.effectiveSkills(scope.projectId);
+            const effective = await this.skills.queryValidSkillByProjectId(scope.projectId);
             if (!effective.ok) { return Result.err(effective.error); }
             skillsIndex = effective.value
                 .filter((s) => s.effective)

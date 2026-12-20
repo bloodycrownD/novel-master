@@ -25,7 +25,7 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { Path } from "@/api/common/util/path.js";
 import { Random } from "@/api/common/util/random.js";
-import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
+import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
 import { SkillFrontMatterRewriter } from "@/internal/domain/component/skills/skill-front-matter.rewriter.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";

@@ -40,7 +40,7 @@ export function SkillPicker({
     const load = useCallback(async (): Promise<
         Result<PickerListLoadResult<EffectiveSkill>, AppError>
     > => {
-        const list = await Container.get('skills').service().effectiveSkills(projectId);
+        const list = await Container.get('skills').queryValidSkillByProjectId(projectId);
         if (!list.ok) return Result.err(list.error);
         return Result.ok({rows: list.value.filter(s => s.valid)});
     }, [projectId]);

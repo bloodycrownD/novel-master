@@ -328,6 +328,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.skill.front_matter_field_invalid",
     "error.skill.invalid_name",
     "error.skill.invalid_path",
+    "error.skill.invalid",
     // smart_sort_rule
     "error.smart_sort_rule.invalid_argument",
     "error.smart_sort_rule.invalid_pattern",

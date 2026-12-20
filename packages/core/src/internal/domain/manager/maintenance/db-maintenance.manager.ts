@@ -33,8 +33,8 @@ export class DbMaintenance implements DbMaintenanceService {
     }
 
     /**
-   * 启动维护链（项目删除/复制整改 §4 拆分）：顺序执行「技能注册表孤儿行清理
-   * → 缓存 GC → 防御性 checkpoint → VACUUM」，即拆分前手动链的步骤原样。
+   * 启动维护链（项目删除/复制整改 §4 拆分）：顺序执行「缓存 GC
+   * → 防御性 checkpoint → VACUUM」，即拆分前手动链去掉注册表清理后的步骤。
    *
    * 与 {@link DbMaintenance.runDatabaseMaintenance} 的差别只在**不含「清理已
    * 软删数据」**——删除只做标记、数据留到用户手动点「数据清理」才真删，
@@ -42,13 +42,6 @@ export class DbMaintenance implements DbMaintenanceService {
    */
     // nm-style: keep-public — 启动维护链本体：bootstrap/测试消费，与手动链路分开的公开入口。
     async runStartupChain(): Promise<Result<DatabaseMaintenanceResult, AppError>> {
-        // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
-        //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
-        const purgedOrphans = await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
-        if (!purgedOrphans.ok) {
-            return Result.err(purgedOrphans.error);
-        }
-
         // 2. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
         //    （语句单点在 SqliteSessionKkvRepository.deleteOrphanBlobs，手动链直调
         //    同一条）。删除释放的页挂 freelist，因此 before 采样放在 GC 之后，
@@ -89,21 +82,14 @@ export class DbMaintenance implements DbMaintenanceService {
     }
 
     /**
-   * 顺序执行完整数据清理链（手动「数据清理」）：「技能注册表孤儿行清理 →
-   * 清理已软删数据 → 缓存 GC → blob GC / 版本清理 / 检查点记录回收 →
+   * 顺序执行完整数据清理链（手动「数据清理」）：「清理已软删数据 →
+   * 缓存 GC → blob GC / 版本清理 / 检查点记录回收 →
    * 防御性 checkpoint → VACUUM」。VACUUM **必须事务外直调 conn**（SQLite
    * 原生拒绝事务内 VACUUM，包 transaction 反而制造误用面），也不得与其它
    * 语句组合进批量执行——每步单独 await，出错即中止并透传错误。
    */
     // nm-style: keep-public — 手动「数据清理」链本体：MaintenanceLongTasks 经登记行 dbMaintenance 单点调用，事务边界无法内联。
     async runDatabaseMaintenance(): Promise<Result<DatabaseMaintenanceResult, AppError>> {
-        // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
-        //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
-        const purgedOrphans = await CoreContainer.get("skillRegisterGc").purgeOrphanRows();
-        if (!purgedOrphans.ok) {
-            return Result.err(purgedOrphans.error);
-        }
-
         // 2. 清理已软删数据：软删标记过的项目与会话真删（PurgeDeletedSoft.runAll，
         //    返回删掉的项目数——本链不消费返回值，失败项保留软删标记下次再清）。
         const purgedDeleted = await CoreContainer.get("purgeDeletedSoft").runAll();

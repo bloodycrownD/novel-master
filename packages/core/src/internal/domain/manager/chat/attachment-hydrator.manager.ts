@@ -17,18 +17,15 @@ type HydratorVfs = Pick<VfsManager, "ls" | "read">;
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import type { SkillQueryParams } from "@/api/model/skills/skill.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 
 /** hydrate 链消费的技能读窄切片（SkillService 两读口；接口本体在 service/skills/port）。 */
 export interface HydratorSkillServiceSlice {
-    effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
-    readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
-    listSkills(scope: "global" | { readonly projectId: string }, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
+    queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
+    queryByParams(params: SkillQueryParams): InFlightRequest<import("@/api/model/skills/skill.js").Skill[]>;
 }
 import { Guards } from "@/api/common/util/guards.js";
 
@@ -269,15 +266,19 @@ export class AttachmentHydrator {
         if (round.runtime.skills == null || round.runtime.projectId == null) { return attachment; }
         const projectId = round.runtime.projectId;
         const skills = round.runtime.skills;
-        round.skillSnapshot ??= (async () => {
-            const effective = await skills.effectiveSkills(projectId);
-            // 清单读取失败（已知失败）与旧 catch 同款兜底：按空清单收口，走「不存在提示」。
-            return effective.ok ? effective.value : [];
-        })();
+        if (round.skillSnapshot == null) {
+            const load = async () => {
+                const effective = await skills.queryValidSkillByProjectId(projectId);
+                // 清单读取失败（已知失败）与旧 catch 同款兜底：按空清单收口，走「不存在提示」。
+                return effective.ok ? effective.value : [];
+            };
+            round.skillSnapshot = load();
+        }
+        const effectiveSkills = await round.skillSnapshot;
         // 双名归一：先按展示名精确匹配、再按 name 匹配，
         // 归一目标 name 与 seen 去重键同键——否则迁移后 `$中文名` 引用在
         // hydration 报「技能不存在」。未命中统一报「技能不存在」。
-        const resolved = EffectiveSkillsCalculator.resolveRef(await round.skillSnapshot, ref);
+        const resolved = EffectiveSkillsCalculator.resolveRef(effectiveSkills, ref);
         if (resolved.name == null) {
             return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
         }
@@ -293,18 +294,23 @@ export class AttachmentHydrator {
         }
         // 读盘竞态兜底（判定存在但读取抛错）：Err 分支与 throw 透传都按
         // 「不存在提示」收口，不写 seen——与 Result 化前的 catch-all 同语义。
-        let file: SkillFileContent;
+        let content: string;
         try {
-            const fileResult = await skills.readSkillFile(undefined, name, undefined, projectId);
-            if (!fileResult.ok) {
+            const entry = effectiveSkills.find((s) => s.name === name);
+            if (entry == null) {
                 return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
             }
-            file = fileResult.value;
+            const params: SkillQueryParams = entry.domain === "project" ? { domain: "project", projectId, name } : { domain: "global", name };
+            const found = await skills.queryByParams(params).result;
+            if (found.kind !== "completed" || found.value[0]?.source == null) {
+                return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
+            }
+            content = found.value[0].source;
         } catch {
             return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
         }
         round.seen.add(key);
-        const oversized = !round.budget.tryConsume(file.content.length);
+        const oversized = !round.budget.tryConsume(content.length);
         return {
             // 附件字段同步归一为身份 name：agent-runner 每步把 skillAttach 的
             // skillName 回填进 referencedNames，归一后 $ 引用与 load 天然共享 seen。
@@ -313,7 +319,7 @@ export class AttachmentHydrator {
             action: "skillAttach",
             content: UserVfsActionXmlCodec.build("skillAttach", {
                 name,
-                content: oversized ? OVERSIZED_ATTACH_NOTE : file.content,
+                content: oversized ? OVERSIZED_ATTACH_NOTE : content,
                 ...(resolved.ambiguous ? { ambiguousDisplayName: ref } : {}),
                 ...(oversized ? { display: "filename" as const } : {}),
             }),

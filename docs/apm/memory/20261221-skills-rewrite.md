@@ -1,6 +1,6 @@
 ---
 date: 2026-12-21
-topic: skills 管理器重写（设计讨论，未动手）
+topic: skills 管理器重写（设计讨论 + 落地）
 tags: [skills, 注册表, front-matter, 重写]
 ---
 
@@ -77,3 +77,17 @@ tags: [skills, 注册表, front-matter, 重写]
 - 纯解析放对外 model 组件：`api/model/skills/skill-zip.ts` 导出 `SkillZip.parse(bytes): Result<SkillZipInfo, AppError>`（类型由 `SkillZipPreview` 改名、字段不变：name/description/skillMd/fileCount/valid）；`SkillFrontMatterParser` 从 `internal/domain/component/skills` 迁到 `api/model/skills/skill-front-matter.ts` 同一份，内部 repo/manager/迁移与纯解析共用；旧 `SkillZipScanner` 删除。
 - app 流程：拉取 zip 字节（桌面 `ipcVfsZipPick`、手机 `pickImportBytes('zip')`）→ 本端直接 `SkillZip.parse(bytes)` 解析并预填表单，无 IPC/服务调用；确认后 `insert({source: {kind:"zip", bytes}})` 后端再 `ZipParse.parse` 全量落盘。桌面经 `shared/logic/skills` 再导出，手机直接 import `@novel-master/core/model/skills`。
 - 删桌面 `SKILLS_PREVIEW_ZIP` 通道/handler/client/`SkillsPreviewZipRequest`/`SkillZipPreviewDto`，删 mobile `SkillsServicePort.previewSkillZip` 句柄。
+
+## user
+
+「这回差不多了，开工吧」
+
+## assistant
+
+- 落地核心包：`Skill` DO 与纯解析 `SkillZip.parse` / `SkillFrontMatterParser` 收进 `api/model/skills`；`Skill` 新增 `version`，服务导出 5 方法（`queryByParams` 返回 `InFlightRequest<Skill[]>`、`queryValidSkillByProjectId`、`insert`、`updateByParams`、`deleteByParams`）。
+- 自建技能仓储：`SkillPort` / `SkillRepository`（`skill.mapper.xml` → `SkillSql`），直查 `vfs_entry` 与 `vfs_content_blob`，固定根 `/meta/skills`、`/projects/{pid}/meta/skills`；只按 SKILL.md content_hash 批量取正文；更新只插内容 blob 并改 entry 的 content_hash/mtime，不写 revision、不动 head_version。
+- 去掉 `skill_register` 概念与全部连带（SQL DDL / mapper / 端口 / 实现 / GC / db-maintenance / purge-deleted / project copy）；新增 `skill-register-drop-v1` DROP TABLE 迁移并 bump `SCHEMA_BOOT_VERSION=32`；历史 `skill-register-v1` 保留。
+- front matter `status` 弱校验：仅字符串 `disabled` 为禁用，其他值/缺省按启用，不判无效；`SkillFrontMatterRewriter` 支持写 `status`；启用写回 `status: enabled`。
+- `SkillsManager` 重写为 5 个公开方法，拆掉旧管理器冗余；内置技能 seed 走 `queryByParams` + `updateByParams(source)` / 直接 VFS 写；核心内部（skill tool、attachment hydrator、agent turn、prompt preview）改新 API。
+- 两端：桌面 IPC 通道/客户端/共享类型同步改名（`ipcSkillsQuery/Insert/Update/Delete/Effective`）；`SkillDetailView` 的 SKILL.md 保存走 `updateByParams(source)`、辅助文件走 VFS；新建/导入用纯 `SkillZip.parse` 预检；手机端服务迁到 `src/api/skills/skills.service.ts`（按规范路径落位）；`SkillPanelScreen/SkillFormScreen/SkillsSettingsScreen` 改新接口；无效技能不显示启停开关。
+- 顺手清掉门禁里基线的 IIFE/throw-audit 旧站点（具名本地函数 / `nm-throw: keep`），相关文件名字注释同步；核心包/桌面/手机 typecheck 与全部门禁通过。未跑旧 skills 测试（按负责人此前「不用管测试」口径）。

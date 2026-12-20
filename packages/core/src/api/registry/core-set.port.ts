@@ -15,7 +15,7 @@ import type { AgentRegistryService } from "@/api/service/agent/port/agent-regist
 import type { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
-import type { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import type { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
@@ -88,7 +88,6 @@ import type { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenan
 import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import type { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
-import type { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
 import type { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import type { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import type { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
@@ -268,7 +267,7 @@ export interface CoreContainerRows {
     readonly projectRepository: SqliteProjectRepository;
     readonly sessionRepository: SessionRepository;
     readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
-    readonly skillRegisterRepository: SqliteSkillRegisterRepository;
+    readonly skillRepository: SkillRepository;
     readonly smartSortRuleRepository: SmartSortRuleRepository;
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
     readonly providerRepository: SqliteProviderRepository;
@@ -384,8 +383,6 @@ export interface CoreContainerRows {
     readonly dbMaintenance: DbMaintenance;
     /** 数据库备份导入替换/回滚事务（R10；原 ImportDatabaseBackup 对象字面量补成类，平台依赖是调用方逐次传入的数据形参）。 */
     readonly importDatabaseBackup: ImportDatabaseBackup;
-    /** 技能注册表孤儿行清理（原 SkillRegisterGc 对象字面量补成类；dbMaintenance 行的手动链调用）。 */
-    readonly skillRegisterGc: SkillRegisterGc;
     /** blob 回收任务（blob-gc；项目删除/复制整改 §4 由 bootstrap 装配点现造改登记行，手动清理链逐个调 run）。 */
     readonly blobGcTask: BlobGcTask;
     /** 版本清理任务（version-cleanup；同 blobGc 口径改登记行）。 */

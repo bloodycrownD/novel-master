@@ -213,18 +213,11 @@ export const IPC_CHANNELS = {
     SMART_SORT_RULE_RESET_DEFAULTS: "nm:sort-rule/resetDefaults",
     SMART_SORT_RULE_MATCH: "nm:sort-rule/match",
 
-    SKILLS_LIST: "nm:skills/list",
+    SKILLS_QUERY: "nm:skills/query",
     SKILLS_EFFECTIVE: "nm:skills/effective",
-    SKILLS_READ: "nm:skills/read",
-    SKILLS_WRITE: "nm:skills/write",
-    SKILLS_TOGGLE: "nm:skills/toggle",
+    SKILLS_INSERT: "nm:skills/insert",
+    SKILLS_UPDATE: "nm:skills/update",
     SKILLS_DELETE: "nm:skills/delete",
-    SKILLS_ASSERT_CREATE_NAME: "nm:skills/assert-create-name",
-    SKILLS_UPDATE_INFO: "nm:skills/update-info",
-    SKILLS_MOVE: "nm:skills/move",
-    SKILLS_PREVIEW_ZIP: "nm:skills/preview-zip",
-    SKILLS_IMPORT_ZIP: "nm:skills/import-zip",
-    SKILLS_CREATE_DOC: "nm:skills/create-doc",
 
     COMPACTION_CONDITIONS_GET: "nm:compactionConditions/get",
     COMPACTION_CONDITIONS_SET: "nm:compactionConditions/set",
@@ -1872,7 +1865,7 @@ export type SmartSortRuleMatchResultDto = { readonly ok: true; readonly matches:
 /** 技能归属域（与 core `SkillDomain` 对齐；renderer 不直接依赖 core）。 */
 export type SkillDomainDto = "global" | "project";
 
-/** 技能定位引用（跳详情 / 卡片透传 / copy-delete 入参）。 */
+/** 技能定位引用（跳详情 / 卡片透传 / 更新删除入参）。 */
 export type SkillRefDto = {
     readonly domain: SkillDomainDto;
     /** project 域必带；global 域缺省。 */
@@ -1880,22 +1873,32 @@ export type SkillRefDto = {
     readonly name: string;
 };
 
-/** 技能清单条目（listSkills）：front matter 元数据 + 有效性 + 文件列表。 */
-export type SkillListItemDto = {
-    readonly name: string;
-    /** 展示名（frontmatter displayName）；未写时为 null，界面回落 name。 */
-    readonly displayName: string | null;
-    readonly description: string | null;
+/** 查询条件（对应 core SkillQueryParams）。 */
+export type SkillsQueryRequest = {
     readonly domain: SkillDomainDto;
-    readonly valid: boolean;
-    readonly invalidReason?: string;
-    /** 本范围内此技能是否启用（注册表 enabled；无行 = 启用），只看本范围行。 */
-    readonly enabled: boolean;
-    /** 相对技能目录的文件路径（含 SKILL.md，若有）。 */
-    readonly files: readonly string[];
+    readonly projectId?: string;
+    readonly name?: string;
 };
 
-/** 合并视图条目（effectiveSkills）：同名项目副本覆盖 global、按「范围 + 名」判定关闭。 */
+/** 技能实体（SKILL.md 解析结果 + 文件列表；renderer 只读消费）。 */
+export type SkillDto = {
+    readonly name: string;
+    readonly domain: SkillDomainDto;
+    readonly projectId: string | null;
+    /** 技能目录内文件相对路径，字典序。 */
+    readonly files: readonly string[];
+    /** SKILL.md 原文；缺失为 null。 */
+    readonly source: string | null;
+    readonly version: number;
+    readonly description: string | null;
+    readonly displayName: string | null;
+    /** SKILL.md front matter 的 status 恰好为 disabled。 */
+    readonly disabled: boolean;
+    readonly valid: boolean;
+    readonly invalidReason?: string;
+};
+
+/** 合并视图条目（queryValidSkillByProjectId）：同名项目副本覆盖 global。 */
 export type EffectiveSkillDto = {
     readonly name: string;
     /** 展示名（frontmatter displayName）；未写时为 null，界面回落 name。 */
@@ -1904,9 +1907,9 @@ export type EffectiveSkillDto = {
     readonly domain: SkillDomainDto;
     /** project 副本覆盖同名 global 技能时为 true。 */
     readonly overridden: boolean;
-    /** 命中本条目范围的关闭行时为 true（global 条目对全局/项目两份名单并查）。 */
+    /** 技能自身文件状态为 disabled。 */
     readonly disabled: boolean;
-    /** 该名字命中全局关闭行；仅 global 条目有意义，project 条目恒为 false。 */
+    /** global 条目自身禁用（project 条目恒为 false；保留字段兼容界面）。 */
     readonly disabledByGlobal: boolean;
     readonly valid: boolean;
     readonly invalidReason?: string;
@@ -1914,150 +1917,36 @@ export type EffectiveSkillDto = {
     readonly effective: boolean;
 };
 
-/** 清单查询域：global 全局域，或某个项目域。 */
-export type SkillsListRequest = {
-    readonly domain: SkillDomainDto;
-    /** domain === 'project' 时必带。 */
-    readonly projectId?: string;
-};
-
 export type SkillsEffectiveRequest = {
     readonly projectId: string;
 };
 
-/**
- * 读取技能文件。`domain` 缺省按生效副本解析（同名项目副本优先，
- * `projectId` 提供解析上下文）；显式传 domain 时读对应域原件。
- */
-export type SkillsReadRequest = {
-    readonly domain?: SkillDomainDto;
-    readonly name: string;
-    /** 相对技能目录，缺省 SKILL.md。 */
-    readonly path?: string;
-    readonly projectId?: string;
+/** 新建技能（模板文档 / ZIP 导入）。 */
+export type SkillsInsertRequest = {
+    readonly location: SkillRefDto;
+    readonly description: string;
+    readonly displayName?: string;
+    readonly source:
+        | { readonly kind: "doc"; readonly bodyVariant?: "desktop" | "mobile" }
+        | { readonly kind: "zip"; readonly bytes: Uint8Array };
 };
 
-export type SkillsReadResponse = {
-    /** 实际命中的域（生效副本解析后）。 */
-    readonly domain: SkillDomainDto;
-    readonly name: string;
-    readonly path: string;
-    readonly content: string;
-    readonly version: number;
-};
-
-/** 写技能文件（整文件覆盖）；新建技能 = 写新目录的 SKILL.md。 */
-export type SkillsWriteRequest = {
-    /** 写入必须显式域（core 缺域报错）。 */
-    readonly domain?: SkillDomainDto;
-    readonly name: string;
-    readonly path?: string;
-    readonly content: string;
-    readonly projectId?: string;
-};
-
-/** 技能启停（注册表 enabled 开关）：global 域关全局那份，project 域只写当前项目行。 */
-export type SkillsToggleRequest = {
-    readonly domain: SkillDomainDto;
-    /** domain === 'project' 时必带；缺省/空串由 core 拒绝（SKILL_MISSING_PROJECT_ID）。 */
-    readonly projectId?: string;
-    readonly name: string;
-    readonly disabled: boolean;
-};
-
-/**
- * 新建前保留名校验（ZIP 导入等不经 writeSkillFile 的新建通道落盘前调用，
- * D2② 门独立暴露）。名单外放行；名单内且该域目录不存在时拒绝（中文 message）。
- */
-export type SkillsAssertCreateNameRequest = {
-    /** 须显式域（project 域必带 projectId）。 */
-    readonly domain: SkillDomainDto;
-    readonly name: string;
-    readonly projectId?: string;
-};
-
-export type SkillsDeleteRequest = SkillRefDto;
-
-/**
- * 跨范围移动技能（全局 ↔ 项目、项目 A → 项目 B）：技能目录整体（含 SKILL.md
- * 与附属文件）搬到目标技能根下，名字不变；注册表行随迁（enabled 带过去，
- * 目标已有行时保留目标行）。单事务；目标已有同名目录拒
- * （SKILL_ALREADY_EXISTS，文案「目标范围已存在同名技能」）。
- */
-export type SkillsMoveRequest = SkillRefDto & {
-    /** 目标范围；project 域必带 projectId（缺省/空串由 core 拒绝）。 */
-    readonly to: {
+/** 改技能：按 location 定位，只提交要改的字段。 */
+export type SkillsUpdateRequest = {
+    readonly location: SkillRefDto;
+    readonly newName?: string;
+    readonly description?: string;
+    readonly displayName?: string;
+    readonly disabled?: boolean;
+    readonly moveTo?: {
         readonly domain: SkillDomainDto;
         readonly projectId?: string;
     };
+    /** 整篇 SKILL.md 新原文。 */
+    readonly source?: string;
 };
 
-/**
- * 编辑技能信息（改名 + 展示名 + 描述同一提交）：单事务完成目录迁移 / front matter
- * 同步 / 负清单迁移；至少提交一项。
- */
-export type SkillsUpdateInfoRequest = SkillRefDto & {
-    /** 新技能名；缺省或与现名相同 = 不改名。 */
-    readonly newName?: string;
-    /** 新展示名（frontmatter displayName）；缺省表示不改。 */
-    readonly displayName?: string;
-    /** 新描述；缺省表示不改描述。 */
-    readonly description?: string;
-};
-
-/**
- * 技能 zip 预检结果（desktop 本地声明，形状与 core api/model/skills 单源镜像；
- * `skillMd == null` 表示 zip 根缺少 SKILL.md）。
- */
-export type SkillZipPreviewDto = {
-    /** front matter 的 name（可空）。 */
-    readonly name: string | null;
-    /** front matter 的 description（可空）。 */
-    readonly description: string | null;
-    /** SKILL.md 全文（zip 根缺 SKILL.md 时为 null）。 */
-    readonly skillMd: string | null;
-    /** zip 内文件数（不含目录标记条目）。 */
-    readonly fileCount: number;
-    /** front matter 是否合法（供 UI 提示「将补全元数据」）。 */
-    readonly valid: boolean;
-};
-
-/** 技能 zip 导入 / 新建落盘结果（与 VFS zip 导入 done 形态同构：写入 / 跳过计数）。 */
-export type SkillImportOutcomeDto = {
-    readonly written: number;
-    readonly skipped: number;
-};
-
-/** 技能 zip 预检（只读，不落盘、不校验技能名合法性）。 */
-export type SkillsPreviewZipRequest = {
-    readonly bytes: Uint8Array;
-};
-
-/**
- * 技能 zip 导入创建（一次 IPC：域内查重 → 预检 → 保留名门 → 技能根 join →
- * zip 落盘 → front matter 重写，编排住 core importSkillZip）。desktop 不传
- * displayName——两端差异由参数承载。
- */
-export type SkillsImportZipRequest = {
-    readonly domain: SkillDomainDto;
-    /** domain === 'project' 时必带；缺省/空串由 core 拒绝（SKILL_MISSING_PROJECT_ID）。 */
-    readonly projectId?: string;
-    readonly bytes: Uint8Array;
-    readonly name: string;
-    readonly description: string;
-};
-
-/**
- * 新建技能文档（一次 IPC：域内查重 → SKILL.md 模板落盘，编排住 core
- * createSkillDoc；bodyVariant 缺省 desktop，desktop 不传）。
- */
-export type SkillsCreateDocRequest = {
-    readonly domain: SkillDomainDto;
-    /** domain === 'project' 时必带；缺省/空串由 core 拒绝（SKILL_MISSING_PROJECT_ID）。 */
-    readonly projectId?: string;
-    readonly name: string;
-    readonly description: string;
-};
+export type SkillsDeleteRequest = SkillRefDto;
 
 export type CompactionConditionsDto = {
     readonly schemaVersion: number;

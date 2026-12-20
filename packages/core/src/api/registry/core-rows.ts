@@ -125,7 +125,6 @@ import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manage
 import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
-import { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
 import { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
@@ -170,7 +169,7 @@ import { repositoryRow, type RegistryRow } from "@/api/common/registry/registry.
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { SqliteSkillRegisterRepository } from "@/internal/domain/repository/skills/impl/sqlite-skill-register.repository.js";
+import { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
 import { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -194,7 +193,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "projectRepository",
     "sessionRepository",
     "sessionRunStateRepository",
-    "skillRegisterRepository",
+    "skillRepository",
     "smartSortRuleRepository",
     "vfsManager",
     "vfsVersionManager",
@@ -245,7 +244,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionWorkspacePush",
     "purgeDeletedSoft",
     "sessionDataPurge",
-    "skillRegisterGc",
     "versionCleanup",
     "providerManager",
     "modelManager",
@@ -375,7 +373,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     projectRepository: repositoryRow(SqliteProjectRepository),
     sessionRepository: repositoryRow(SessionRepository),
     sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
-    skillRegisterRepository: repositoryRow(SqliteSkillRegisterRepository),
+    skillRepository: repositoryRow(SkillRepository),
     smartSortRuleRepository: repositoryRow(SmartSortRuleRepository),
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
@@ -562,7 +560,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 过渡口径，事务入口迁移六片统一改 this.repos）。
     dbMaintenance: () => new DbMaintenance(),
     importDatabaseBackup: () => new ImportDatabaseBackup(),
-    skillRegisterGc: () => new SkillRegisterGc(),
     // 三个 GC 维护任务改登记行（项目删除/复制整改 §4）：手动清理链（db-maintenance 的
     // runDatabaseMaintenance）逐个 await 本行的 run 同步执行；写入后不再自动安排。
     blobGcTask: () => new BlobGcTask(),

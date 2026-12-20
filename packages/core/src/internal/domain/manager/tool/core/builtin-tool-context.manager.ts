@@ -11,8 +11,7 @@ import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
-import type { SkillFileContent, SkillListScope, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
+import type { Skill, SkillQueryParams } from "@/api/model/skills/skill.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
@@ -38,10 +37,9 @@ interface SubagentSessionsSlice {
     get(id: string): Promise<Result<Session, AppError>>;
 }
 
-/** skill 工具消费的服务窄切片（SkillService 两读口）。 */
+/** skill 工具消费的服务窄切片（按位置查询技能实体）。 */
 interface SkillToolServiceSlice {
-    listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
-    readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
+    queryByParams(params: SkillQueryParams): InFlightRequest<Skill[]>;
 }
 
 /** `runChildAgent` 透传给子 agent run 的解析后模型信息。 */

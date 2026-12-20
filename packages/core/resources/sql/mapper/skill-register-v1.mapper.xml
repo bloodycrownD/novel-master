@@ -20,6 +20,12 @@
     WHERE type = 'table' AND name = 'skill_disabled_rule'
   </select>
 
+  <!-- 自检：新注册表是否还存在（canonical DDL 已移除该表；老库可能从未跑过本迁移）。 -->
+  <select id="countRegisterTable">
+    SELECT COUNT(*) AS n FROM sqlite_master
+    WHERE type = 'table' AND name = 'skill_register'
+  </select>
+
   <!-- 步骤 3 搬行：读旧表全量（负清单只有被关过的技能，行数极小）。 -->
   <select id="listOldDisabledRows">
     SELECT scope_key AS scopeKey, skill_name AS skillName

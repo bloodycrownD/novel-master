@@ -233,6 +233,7 @@ zh-CN:
     "invalid_name.pattern": 技能名只能使用小写字母、数字与连字符（1-64 字符）
     "invalid_name.slash": 技能名不能包含 /
     invalid_path: 技能路径不合法：{path}
+    invalid: 技能无效，不能启停：{skill_name}
     "invalid_path.empty": 技能文件路径不能为空
     "invalid_path.dotdot": 技能文件路径不得包含 ..
     "invalid_path.escape": 技能文件路径必须位于技能目录内
@@ -486,6 +487,7 @@ en-US:
     "invalid_name.pattern": Skill name may only use lowercase letters, digits and hyphens (1-64 chars)
     "invalid_name.slash": Skill name must not contain /
     invalid_path: "Invalid skill path: {path}"
+    invalid: "Invalid skill cannot be enabled or disabled: {skill_name}"
   smart_sort_rule:
     invalid_argument: Invalid smart sort rule argument.
     invalid_pattern: Invalid smart sort rule pattern.

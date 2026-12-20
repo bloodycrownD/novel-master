@@ -190,6 +190,8 @@ export const AgentPromptLayoutValidator = {
             }
         }
 
+        const prefixRaw = options?.skillsPrefix;
+        const skillsPrefix = typeof prefixRaw === "string" && prefixRaw.trim().length > 0 ? prefixRaw : undefined;
         return Result.ok({
             ...(system != null && system.trim() !== "" ? { system } : {}),
             ...(persistEnabled ? { persistEnabled: true } : {}),
@@ -197,10 +199,7 @@ export const AgentPromptLayoutValidator = {
             ...(workplace != null ? { workplace } : {}),
             ...(customAttach != null ? { customAttach } : {}),
             ...(options?.skillsEnabled === false ? { skillsEnabled: false } : {}),
-            ...(() => {
-                const prefixRaw = options?.skillsPrefix;
-                return typeof prefixRaw === "string" && prefixRaw.trim().length > 0 ? { skillsPrefix: prefixRaw } : {};
-            })(),
+            ...(skillsPrefix != null ? { skillsPrefix } : {}),
             persist,
             dynamic,
         });

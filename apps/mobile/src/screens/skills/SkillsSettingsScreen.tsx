@@ -8,8 +8,8 @@
  *   「仅该项目生效」。多选态卡头不动，行尾开关换成勾选圈。
  * - 行交互：有效技能行点击进 SkillForm 编辑页，无效行整行不可点；行上常显
  *   「有效 / 无效」徽标（无效行沿用「无效 · 原因」，被项目副本覆盖的行仍显示
- *   覆盖档）；行尾启用开关正极性直读 item.enabled，写库成功只翻本行、不重拉
- *   列表（失败 toast、开关保持原值），无效行的开关照常可拨（重新启用的唯一入口）。
+ *   覆盖档）；行尾启用开关正极性直读 !item.disabled（无效技能不显示开关），写库成功只翻本行、不重拉
+ *   列表（失败 toast、开关保持原值）。
  * - 多选胶囊「删除 / 导出」两颗（删除在前）：导出仅在恰好选中 1 个有效技能时可用。
  * - 顶栏「新建」加号点开浮窗菜单两项：新建技能 / 导入 ZIP（导入先选 zip 再进表单页）。
  * - D5：全局 tab「被项目副本覆盖」按「任意项目存在同名副本」判定；页签行尾的
@@ -21,7 +21,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {Project} from '@novel-master/core/model/project';
 import {type SkillDomain} from '@novel-master/core/model/skills';
-import {type SkillListItem} from '@novel-master/core/service/skills';
+import {type Skill} from '@novel-master/core/model/skills';
 import {Path} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {AppConfirm} from '@/lib/app-confirm';
@@ -60,13 +60,13 @@ type SkillRow = {
     name: string;
     projectId?: string;
     projectName?: string;
-    item: SkillListItem;
+    item: Skill;
 };
 
 /** useFocusListReload 的行集：一个屏要同时维护三份列表，打包成一个 payload。 */
 interface SkillsPayload {
     projects: Project[];
-    globalSkills: SkillListItem[];
+    globalSkills: Skill[];
     projectSkills: SkillRow[];
 }
 
@@ -109,7 +109,10 @@ export function SkillsSettingsScreen() {
         setRows,
     } = useFocusListReload<SkillsPayload>({
         fetcher: useCallback(async () => {
-            const [projectListResult, globalList] = await Promise.all([Container.get('skills').projects.list(), Container.get('skills').service().listSkills('global')]);
+            const [projectListResult, globalList] = await Promise.all([
+                Container.get('projectService').list(),
+                Container.get('skills').queryByParams({domain: 'global'}).result,
+            ]);
             if (!projectListResult.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), projectListResult.error), {kind: 'error'});
                 return EMPTY_PAYLOAD;
@@ -120,7 +123,7 @@ export function SkillsSettingsScreen() {
             // 未注入 hooks：中断分支不可达；真出现时按空清单收尾，业务失败仍走 throw 通道。
             if (globalList.kind !== 'completed') return EMPTY_PAYLOAD;
             const projectSkillRows = projectList.map(async p => {
-                const list = await Container.get('skills').service().listSkills({projectId: p.id});
+                const list = await Container.get('skills').queryByParams({domain: 'project', projectId: p.id}).result;
                 // nm-throw: keep — fetcher 槽位契约：同上，业务失败抛错收进 hook error 态
                 if (list.kind === 'failed') throw list.error;
                 // 同一口径：单项目清单被中断时跳过该项目，不返回半份行。
@@ -180,20 +183,24 @@ export function SkillsSettingsScreen() {
     };
 
     // 行尾启用开关（正极性：nextEnabled = 用户想让它变成的启用状态）：写库成功才翻
-    // 本行的 item.enabled，不调 reload（重载会拉起加载指示，被开关本身挡住）；失败
+    // 本行的 item.disabled，不调 reload（重载会拉起加载指示，被开关本身挡住）；失败
     // toast「启用失败 / 关闭失败」，开关保持原值（受控组件，不做乐观翻转）。
     const toggleLoad = async (row: SkillRow, nextEnabled: boolean) => {
-        if (togglingRef.current) {
+        if (togglingRef.current || !row.item.valid) {
             return;
         }
         togglingRef.current = true;
         try {
-            const scope = row.domain === 'global' ? ('global' as const) : ({projectId: row.projectId!} as const);
-            const r = await Container.get('skills').service().setDisabled(scope, row.name, !nextEnabled);
+            const r = await Container.get('skills').updateByParams({
+                location: row.domain === 'global'
+                    ? {domain: 'global', name: row.name}
+                    : {domain: 'project', projectId: row.projectId!, name: row.name},
+                disabled: !nextEnabled,
+            });
             if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 catch toast（React 回调，调用方改不动）
             setRows(prev => (row.domain === 'global'
-                ? {...prev, globalSkills: prev.globalSkills.map(s => (s.name === row.name ? {...s, enabled: nextEnabled} : s))}
-                : {...prev, projectSkills: prev.projectSkills.map(t => (t.projectId === row.projectId && t.name === row.name ? {...t, item: {...t.item, enabled: nextEnabled}} : t))}));
+                ? {...prev, globalSkills: prev.globalSkills.map(s => (s.name === row.name ? {...s, disabled: !nextEnabled} : s))}
+                : {...prev, projectSkills: prev.projectSkills.map(t => (t.projectId === row.projectId && t.name === row.name ? {...t, item: {...t.item, disabled: !nextEnabled}} : t))}));
         } catch (cause) {
             showToast(ToastMessage.toast(coreT({key: nextEnabled ? 'ui.skills.enable_failed' : 'ui.skills.disable_failed'}), cause), {kind: 'error'});
         } finally {
@@ -219,7 +226,7 @@ export function SkillsSettingsScreen() {
         },
         deleteOne: useCallback(
             async (t: SkillRow) => {
-                return Container.get('skills').service().deleteSkill({
+                return Container.get('skills').deleteByParams({
                     domain: t.domain,
                     name: t.name,
                     ...(t.domain === 'project' && t.projectId != null ? {projectId: t.projectId} : {}),
@@ -404,15 +411,15 @@ export function SkillsSettingsScreen() {
                                 help={helpParts.filter(part => part != null).join(' · ') || undefined}
                                 badge={badge}
                                 badgeTone={badgeTone}
-                                trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : (
-                                    // 行尾启用开关：正极性直读 item.enabled；无效行的开关照常可拨（重新启用的唯一入口）。
+                                trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : row.item.valid ? (
+                                    // 行尾启用开关：正极性直读 !item.disabled；无效技能不显示开关。
                                     <PreferenceSwitch
-                                        value={row.item.enabled}
+                                        value={!row.item.disabled}
                                         onChange={next => { void toggleLoad(row, next); }}
                                         accessibilityLabel={coreT({key: row.domain === 'global' ? 'ui.skills.load_switch_aria_global' : 'ui.skills.load_switch_aria', params: {name: row.name}})}
                                         testID={`${rowTestID}-switch`}
                                     />
-                                )}
+                                ) : undefined}
                                 onPress={() => {
                                     if (batch.active) {
                                         batch.toggle(key);
@@ -456,15 +463,15 @@ export function SkillsSettingsScreen() {
                     // 始终传回调：多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉；batch.longPress 在多选态不响应。
                     onLongPress={() => batch.longPress(key)}
                     badges={badge ? <Badge tone={badgeTone} variant="soft">{badge}</Badge> : undefined}
-                    trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : (
-                        // 行尾启用开关：正极性直读 item.enabled；无效行的开关照常可拨（重新启用的唯一入口）。
+                    trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : row.item.valid ? (
+                        // 行尾启用开关：正极性直读 !item.disabled；无效技能不显示开关。
                         <PreferenceSwitch
-                            value={row.item.enabled}
+                            value={!row.item.disabled}
                             onChange={next => { void toggleLoad(row, next); }}
                             accessibilityLabel={coreT({key: row.domain === 'global' ? 'ui.skills.load_switch_aria_global' : 'ui.skills.load_switch_aria', params: {name: row.name}})}
                             testID={`${rowTestID}-switch`}
                         />
-                    )}
+                    ) : undefined}
                 />
             );
         })}</View>;

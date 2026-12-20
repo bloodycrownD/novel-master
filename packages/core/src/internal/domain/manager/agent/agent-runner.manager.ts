@@ -27,8 +27,8 @@ import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-d
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
-import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import type { Skill, SkillQueryParams } from "@/api/model/skills/skill.js";
 import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
 import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -100,11 +100,10 @@ export interface AgentRunOptions {
  * （签名照抄原 port；值由 bootstrap 在装配期注入，单例依赖由 createRunner 默认填充）。
  */
 
-/** skillAttach 附件 hydrate 消费的技能读窄切片（SkillService 三读口，签名照抄 service/skills/port）。 */
+/** skillAttach 附件 hydrate 消费的技能读窄切片（SkillService 两读口，签名照抄 service/skills/port）。 */
 export interface AgentRunnerSkills {
-    effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
-    readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
-    listSkills(scope: "global" | { readonly projectId: string }, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
+    queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
+    queryByParams(params: SkillQueryParams): InFlightRequest<Skill[]>;
 }
 
 /** 压缩执行所需的消息服务切片（MessageService 全部成员，签名照抄 api/service/chat/port）。 */

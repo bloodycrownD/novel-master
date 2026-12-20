@@ -53,7 +53,7 @@ import type {ProjectService} from '@/api/project/project.service';
 import type {ProviderService} from '@/api/provider/provider.service';
 import type {ModelService} from '@/api/provider/model.service';
 import type {ScopeService} from './scope/port/scope.port';
-import type {SkillsService} from './skills/port/skills.port';
+import type {SkillsService} from '@/api/skills/skills.service';
 import type {SmartSortRuleService} from '@/api/smart-sort-rule/smart-sort-rule.service';
 import type {DbBackupService} from './storage/port/db-backup.port';
 import type {StorageService, LogExport} from './storage/port/storage.port';

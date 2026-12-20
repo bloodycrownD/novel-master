@@ -218,17 +218,6 @@ export const SESSION_RUN_STATE_SCHEMA_STATEMENTS: readonly string[] = [
 `,
 ] as const;
 
-/** skills.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
-export const SKILLS_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS skill_register (
-    scope_key TEXT NOT NULL,
-    skill_name TEXT NOT NULL,
-    enabled INTEGER NOT NULL,
-    PRIMARY KEY (scope_key, skill_name)
-  )
-`,
-] as const;
-
 /** smart-sort-rule.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const SMART_SORT_RULE_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS smart_sort_rule (

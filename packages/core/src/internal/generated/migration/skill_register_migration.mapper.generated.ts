@@ -9,6 +9,9 @@ export const SkillRegisterMigrationSql = {
     countOldTable: `SELECT COUNT(*) AS n FROM sqlite_master
     WHERE type = 'table' AND name = 'skill_disabled_rule'
 `,
+    countRegisterTable: `SELECT COUNT(*) AS n FROM sqlite_master
+    WHERE type = 'table' AND name = 'skill_register'
+`,
     listOldDisabledRows: `SELECT scope_key AS scopeKey, skill_name AS skillName
     FROM skill_disabled_rule
     ORDER BY scope_key, skill_name
@@ -24,6 +27,7 @@ export const SkillRegisterMigrationSql = {
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const SkillRegisterMigrationSqlParams = {
     countOldTable: [],
+    countRegisterTable: [],
     listOldDisabledRows: [],
     insertRegisterRows: [],
     countOldRows: [],

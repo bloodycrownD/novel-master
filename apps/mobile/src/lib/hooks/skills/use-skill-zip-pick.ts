@@ -1,10 +1,11 @@
 /**
  * 选 zip + 预检的前置动作（管理页「导入 ZIP」入口与表单页「压缩包」换文件共用）：
- * vfsIoDocumentManager.pickImportBytes('zip') → skills 服务行 previewSkillZip（R2 预检编排住核心）→ 校验 zip 根带
+ * vfsIoDocumentManager.pickImportBytes('zip') → 纯解析 SkillZip.parse → 校验 zip 根带
  * SKILL.md，产出导入表单载荷。
  * 用户取消选择返回 cancelled（表单不动）；预检失败返回 failed（调用方就地展示）。
  */
 import {useCallback, useState} from 'react';
+import {SkillZip} from '@novel-master/core/model/skills';
 import {coreT} from '@/lib/utils/i18n/core';
 import {Container} from '@/lib/container';
 import type {SkillImportPayload, SkillZipPick} from '@/lib/model/skills/skill-import';
@@ -22,7 +23,7 @@ export function useSkillZipPick() {
                 return {kind: 'cancelled'};
             }
             const {bytes, fileName} = picked.value.value;
-            const preview = await Container.get('skills').service().previewSkillZip(bytes);
+            const preview = SkillZip.parse(bytes);
             if (!preview.ok) {
                 return {kind: 'failed', message: preview.error.message};
             }

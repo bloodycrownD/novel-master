@@ -50,7 +50,7 @@ function cancelledReason(error: unknown, reason: AbortReason | null): AbortReaso
 export class DefaultLlmHttpClient implements LlmHttpClient {
     getJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>> {
         const scope = AbortScopeFactory.create({ timeoutMs: GET_JSON_TIMEOUT_MS });
-        const result = (async (): Promise<Outcome<Result<unknown, AppError>>> => {
+        const run = async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
                 const fetched = await HttpUtil.fetchJson(p.url, { method: "GET", headers: p.headers, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
@@ -60,13 +60,14 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
             } finally {
                 scope.dispose();
             }
-        })();
+        };
+        const result = run();
         return { result, abort: () => scope.abort() };
     }
 
     postJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>> {
         const scope = AbortScopeFactory.create();
-        const result = (async (): Promise<Outcome<Result<unknown, AppError>>> => {
+        const run = async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
                 const fetched = await HttpUtil.fetchJson(p.url, { method: "POST", headers: p.headers, body: p.body, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
@@ -76,13 +77,14 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
             } finally {
                 scope.dispose();
             }
-        })();
+        };
+        const result = run();
         return { result, abort: () => scope.abort() };
     }
 
     postSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>> {
         const scope = AbortScopeFactory.create();
-        const result = (async (): Promise<Outcome<Result<void, AppError>>> => {
+        const run = async (): Promise<Outcome<Result<void, AppError>>> => {
             try {
                 const transport = TransportRegistry.get();
                 if (transport == null) {
@@ -103,7 +105,8 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
             } finally {
                 scope.dispose();
             }
-        })();
+        };
+        const result = run();
         return { result, abort: () => scope.abort() };
     }
 
@@ -117,7 +120,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                 scope.abort();
             }, p.timeoutMs);
         }
-        const result = (async (): Promise<Outcome<Result<HttpRawResponse, AppError>>> => {
+        const run = async (): Promise<Outcome<Result<HttpRawResponse, AppError>>> => {
             try {
                 const fetched = await HttpUtil.fetchRaw(p.url, { method: "POST", headers: p.headers, body: p.body, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(Result.ok(fetched));
@@ -129,7 +132,8 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                 clearTimeout(timer);
                 scope.dispose();
             }
-        })();
+        };
+        const result = run();
         return { result, abort: () => scope.abort() };
     }
 }

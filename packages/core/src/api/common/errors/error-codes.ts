@@ -166,6 +166,7 @@ export const ErrorCodes = {
     SKILL_BUILTIN_RENAME: {code: 107008, desc: "builtin skill rename rejected", messageKey: "error.skill.builtin_rename_forbidden"},
     SKILL_ALREADY_EXISTS: {code: 107009, desc: "skill already exists", messageKey: "error.skill.already_exists"},
     SKILL_DISPLAY_NAME_DUPLICATE: {code: 107010, desc: "skill display name duplicate", messageKey: "error.skill.display_name_duplicate"},
+    SKILL_INVALID: {code: 107011, desc: "skill is invalid and cannot be toggled", messageKey: "error.skill.invalid"},
 
     // 108 COMPACTION_CONDITIONS 001-499 + SMART_SORT_RULE 500-999。
     COMPACTION_CONDITIONS_INVALID_SCHEMA: {code: 108001, desc: "invalid compaction conditions schema", messageKey: "error.compaction.invalid_schema"},

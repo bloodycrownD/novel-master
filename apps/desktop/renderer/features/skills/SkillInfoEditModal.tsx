@@ -1,8 +1,7 @@
 /**
  * 编辑技能信息弹窗（改名 + 展示名 + 描述编辑同一提交）。
  *
- * - 提交走 ipcSkillsUpdateInfo（core 单事务：目录迁移 + front matter 同步
- *   + 负清单迁移）；仅提交真正变更的字段（判定与提交值均先 trim）。
+ * - 提交走 ipcSkillsUpdate（core 单事务：目录迁移 + front matter 同步）；仅提交真正变更的字段（判定与提交值均先 trim）。
  * - 技能名校验消费 core validateSkillName（与 mobile 同口径，含保留名
  *   SKILL.md 与空白全口径），输入期以 reason 作内联提示。
  * - 展示名（displayName，A-1）：任意文字可填；保存校验（非法字符/重名）在
@@ -16,7 +15,7 @@
 import { useEffect, useState } from "react";
 import { BUILTIN_SKILL_NAMES, validateSkillName } from "@shared/logic/skills";
 import type { SkillRefDto } from "@shared/ipc-types";
-import { ipcSkillsUpdateInfo } from "@/ipc/client";
+import { ipcSkillsUpdate } from "@/ipc/client";
 import { toSkillRef } from "./skill-ui";
 import { coreT } from "@shared/logic/core-i18n";
 
@@ -83,12 +82,14 @@ export function SkillInfoEditModal({
         setSaving(true);
         setError(undefined);
         try {
-            const res = await ipcSkillsUpdateInfo({
-                domain: skillRef.domain,
-                ...(skillRef.domain === "project" && skillRef.projectId != null
-                    ? { projectId: skillRef.projectId }
-                    : {}),
-                name: skillRef.name,
+            const res = await ipcSkillsUpdate({
+                location: {
+                    domain: skillRef.domain,
+                    ...(skillRef.domain === "project" && skillRef.projectId != null
+                        ? { projectId: skillRef.projectId }
+                        : {}),
+                    name: skillRef.name,
+                },
                 ...(nameChanged ? { newName: trimmedName } : {}),
                 ...(displayNameChanged ? { displayName: trimmedDisplayName } : {}),
                 ...(descChanged ? { description: trimmedDesc } : {}),
