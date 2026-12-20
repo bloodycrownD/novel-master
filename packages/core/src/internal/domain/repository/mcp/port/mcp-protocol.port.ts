@@ -9,7 +9,7 @@
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { McpServer } from "@/api/model/mcp/mcp-server.js";
+import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { AuthorizationServerMetadata, OAuthClientMetadata, OAuthDiscoveryState, StoredOAuthClientInformation, StoredOAuthTokens } from "@modelcontextprotocol/client";
 
@@ -62,9 +62,9 @@ export interface McpOAuthRefreshParams {
 /** MCP 协议网络层：工具请求 + OAuth 授权流程的网络与协议步骤。 */
 export interface McpProtocolPort {
     /** 拉工具清单：有会话编号直接请求，没有就先握手。返回新会话编号（有变化时）与工具定义。 */
-    listTools(server: McpServer, authToken: string | null, sessionId: string | null): InFlightRequest<Sessioned<readonly McpToolDefinition[]>>;
+    listTools(server: McpServerDto): InFlightRequest<Sessioned<readonly McpToolDefinition[]>>;
     /** 调用 MCP 工具：没有会话编号先握手；连接级失败重握手重试一次；会话失效失败交还调用方处理。 */
-    callTool(server: McpServer, authToken: string | null, sessionId: string | null, toolName: string, args: unknown): InFlightRequest<Sessioned<unknown>>;
+    callTool(server: McpServerDto, toolName: string, args: unknown): InFlightRequest<Sessioned<unknown>>;
     /** 取授权服务器元数据（传入缓存态时沿缓存补齐），不读写存储。 */
     discoverOAuth(serverUrl: string, cached?: OAuthDiscoveryState): Promise<Result<OAuthDiscoveryState, AppError>>;
     /** 动态注册客户端。 */

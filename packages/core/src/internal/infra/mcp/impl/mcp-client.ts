@@ -3,19 +3,19 @@
  * 握手（initialize + notifications/initialized，套握手预算）、普通请求带会话与协商的协议版本、
  * 响应按 content-type 解析 JSON 或 SSE 并按编号取对应消息、工具清单分页、
  * 单请求超时、调用方取消与断线重握手重试一次都在这里完成。
- * 失败只交还带原始响应的 McpTransportError，归类由调用方做。
+ * 对外与 HTTP 客户端同形：返回在途请求。失败只交还带原始响应的 McpTransportError，归类由调用方做。
  *
  * @module infra/mcp/impl/mcp-client
  */
 
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/client";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/result.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Cancelled, Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";
 import type { HttpRawResponse } from "@/api/common/net/http-util.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
-import type { McpServer } from "@/api/model/mcp/mcp-server.js";
+import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import { McpRequestHeaders } from "@/internal/infra/mcp/logic/build-request-headers.js";
 import { ParseSseFrames } from "@/internal/infra/mcp/logic/parse-sse-frames.js";
@@ -49,70 +49,78 @@ export class McpClient implements McpClientPort {
     constructor(private readonly http: LlmHttpClient) {}
 
     /** 拉工具清单：没有会话编号先握手，分页拉完，交还工具定义与新会话编号（有变化时）。 */
-    async listTools(server: McpServer, authToken: string | null, sessionId: string | null, signal: AbortSignal): Promise<Outcome<Sessioned<readonly McpToolDefinition[]>>> {
-        let session: McpSession | null = sessionId === null ? null : { sessionId, protocolVersion: LATEST_PROTOCOL_VERSION };
-        if (session === null) {
-            const opened = await this.openSession(server, authToken, signal);
-            if (opened.kind !== "completed") {
-                return opened;
-            }
-            session = opened.value;
-        }
-        const tools: McpToolDefinition[] = [];
-        let cursor: string | undefined;
-        while (true) {
-            const listed = await this.request(server, authToken, session, "tools/list", cursor === undefined ? undefined : { cursor }, signal);
-            if (listed.kind !== "completed") {
-                return listed;
-            }
-            session = { sessionId: listed.value.sessionId ?? session.sessionId, protocolVersion: listed.value.protocolVersion ?? session.protocolVersion };
-            const result = listed.value.result;
-            if (!Guards.isRecord(result) || !Array.isArray(result.tools)) {
-                return this.failure(this.rawError("MCP tools/list result has no tools array", listed.value.raw));
-            }
-            for (const tool of result.tools) {
-                if (Guards.isRecord(tool) && typeof tool.name === "string") {
-                    tools.push({ name: tool.name, ...(typeof tool.description === "string" ? { description: tool.description } : {}), ...(Guards.isRecord(tool.inputSchema) ? { inputSchema: tool.inputSchema } : {}) });
-                }
-            }
-            if (typeof result.nextCursor === "string") {
-                cursor = result.nextCursor;
-                continue;
-            }
-            break;
-        }
-        const finalSessionId = session.sessionId;
-        return new Completed({ value: tools, sessionId: finalSessionId === sessionId ? null : finalSessionId });
-    }
-
-    /** 调工具：没有会话编号先握手；连接断了（没有 HTTP 响应）重新握手再试一次。 */
-    async callTool(server: McpServer, authToken: string | null, sessionId: string | null, toolName: string, args: unknown, signal: AbortSignal): Promise<Outcome<Sessioned<unknown>>> {
-        let session: McpSession | null = sessionId === null ? null : { sessionId, protocolVersion: LATEST_PROTOCOL_VERSION };
-        let retried = false;
-        while (true) {
+    listTools(server: McpServerDto): InFlightRequest<Sessioned<readonly McpToolDefinition[]>> {
+        const controller = new AbortController();
+        const attempt = async (): Promise<Outcome<Sessioned<readonly McpToolDefinition[]>>> => {
+            let session: McpSession | null = server.sessionId == null ? null : { sessionId: server.sessionId, protocolVersion: LATEST_PROTOCOL_VERSION };
             if (session === null) {
-                const opened = await this.openSession(server, authToken, signal);
+                const opened = await this.openSession(server, controller.signal);
                 if (opened.kind !== "completed") {
                     return opened;
                 }
                 session = opened.value;
             }
-            const called = await this.request(server, authToken, session, "tools/call", { name: toolName, arguments: Guards.isRecord(args) ? args : {} }, signal);
-            if (called.kind === "completed") {
-                const finalSessionId = called.value.sessionId ?? session.sessionId;
-                return new Completed({ value: called.value.result, sessionId: finalSessionId === sessionId ? null : finalSessionId });
+            const tools: McpToolDefinition[] = [];
+            let cursor: string | undefined;
+            while (true) {
+                const listed = await this.request(server, session, "tools/list", cursor === undefined ? undefined : { cursor }, controller.signal);
+                if (listed.kind !== "completed") {
+                    return listed;
+                }
+                session = { sessionId: listed.value.sessionId ?? session.sessionId, protocolVersion: listed.value.protocolVersion ?? session.protocolVersion };
+                const result = listed.value.result;
+                if (!Guards.isRecord(result) || !Array.isArray(result.tools)) {
+                    return this.failure(this.rawError("MCP tools/list result has no tools array", listed.value.raw));
+                }
+                for (const tool of result.tools) {
+                    if (Guards.isRecord(tool) && typeof tool.name === "string") {
+                        tools.push({ name: tool.name, ...(typeof tool.description === "string" ? { description: tool.description } : {}), ...(Guards.isRecord(tool.inputSchema) ? { inputSchema: tool.inputSchema } : {}) });
+                    }
+                }
+                if (typeof result.nextCursor === "string") {
+                    cursor = result.nextCursor;
+                    continue;
+                }
+                break;
             }
-            const cause = called.kind === "failed" ? called.error.cause : null;
-            if (retried || !(cause instanceof McpTransportError) || cause.raw !== null) {
-                return called;
+            const finalSessionId = session.sessionId;
+            return new Completed({ value: tools, sessionId: finalSessionId === server.sessionId ? null : finalSessionId });
+        };
+        return { result: attempt(), abort: () => controller.abort() };
+    }
+
+    /** 调工具：没有会话编号先握手；连接断了（没有 HTTP 响应）重新握手再试一次。 */
+    callTool(server: McpServerDto, toolName: string, args: unknown): InFlightRequest<Sessioned<unknown>> {
+        const controller = new AbortController();
+        const attempt = async (): Promise<Outcome<Sessioned<unknown>>> => {
+            let session: McpSession | null = server.sessionId == null ? null : { sessionId: server.sessionId, protocolVersion: LATEST_PROTOCOL_VERSION };
+            let retried = false;
+            while (true) {
+                if (session === null) {
+                    const opened = await this.openSession(server, controller.signal);
+                    if (opened.kind !== "completed") {
+                        return opened;
+                    }
+                    session = opened.value;
+                }
+                const called = await this.request(server, session, "tools/call", { name: toolName, arguments: Guards.isRecord(args) ? args : {} }, controller.signal);
+                if (called.kind === "completed") {
+                    const finalSessionId = called.value.sessionId ?? session.sessionId;
+                    return new Completed({ value: called.value.result, sessionId: finalSessionId === server.sessionId ? null : finalSessionId });
+                }
+                const cause = called.kind === "failed" ? called.error.cause : null;
+                if (retried || !(cause instanceof McpTransportError) || cause.raw !== null) {
+                    return called;
+                }
+                retried = true;
+                session = null;
             }
-            retried = true;
-            session = null;
-        }
+        };
+        return { result: attempt(), abort: () => controller.abort() };
     }
 
     /** 握手建会话：在预算内发 initialize 与 initialized 通知，交还会话编号与协商的协议版本。 */
-    private async openSession(server: McpServer, authToken: string | null, signal: AbortSignal): Promise<Outcome<McpSession>> {
+    private async openSession(server: McpServerDto, signal: AbortSignal): Promise<Outcome<McpSession>> {
         const budgetMs = Math.min(server.settings.timeoutMs, HANDSHAKE_BUDGET_MS);
         const budget = new AbortController();
         let expired = false;
@@ -129,7 +137,7 @@ export class McpClient implements McpClientPort {
             budget.abort();
         }, budgetMs);
         try {
-            const initialized = await this.request(server, authToken, null, "initialize", { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO }, budget.signal);
+            const initialized = await this.request(server, null, "initialize", { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO }, budget.signal);
             if (initialized.kind === "cancelled" && signal.aborted) {
                 return new Cancelled("user-stop");
             }
@@ -144,7 +152,7 @@ export class McpClient implements McpClientPort {
                 protocolVersion = initialized.value.protocolVersion;
             }
             const session: McpSession = { sessionId: initialized.value.sessionId, protocolVersion };
-            const headers = McpRequestHeaders.build({ authToken, sessionId: session.sessionId, protocolVersion: session.protocolVersion });
+            const headers = McpRequestHeaders.build({ authToken: server.authToken, sessionId: session.sessionId, protocolVersion: session.protocolVersion });
             const notified = await this.post(server, headers, JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }), budget.signal);
             if (notified.kind === "cancelled" && signal.aborted) {
                 return new Cancelled("user-stop");
@@ -160,8 +168,8 @@ export class McpClient implements McpClientPort {
     }
 
     /** 发一条 JSON-RPC 请求并取回与请求编号对应的那条响应。 */
-    private async request(server: McpServer, authToken: string | null, session: McpSession | null, method: string, params: unknown, signal: AbortSignal): Promise<Outcome<McpRpcReply>> {
-        const headers = McpRequestHeaders.build({ authToken, sessionId: session?.sessionId ?? null, protocolVersion: session?.protocolVersion ?? null });
+    private async request(server: McpServerDto, session: McpSession | null, method: string, params: unknown, signal: AbortSignal): Promise<Outcome<McpRpcReply>> {
+        const headers = McpRequestHeaders.build({ authToken: server.authToken, sessionId: session?.sessionId ?? null, protocolVersion: session?.protocolVersion ?? null });
         const body = JSON.stringify({ jsonrpc: "2.0", id: REQUEST_ID, method, ...(params === undefined ? {} : { params }) });
         const posted = await this.post(server, headers, body, signal);
         if (posted.kind === "completed") {
@@ -198,41 +206,40 @@ export class McpClient implements McpClientPort {
     }
 
     /** 发一条原始 POST：自己管单请求超时与调用方取消，非 2xx 带原文失败。 */
-    private async post(server: McpServer, headers: Readonly<Record<string, string>>, body: string, signal: AbortSignal): Promise<Outcome<HttpRawResponse>> {
+    private async post(server: McpServerDto, headers: Readonly<Record<string, string>>, body: string, signal: AbortSignal): Promise<Outcome<HttpRawResponse>> {
         if (signal.aborted) {
             return new Cancelled("user-stop");
         }
         const timeoutMs = server.settings.timeoutMs;
-        const controller = new AbortController();
+        const request = this.http.fetchRaw({ url: server.url, headers, body });
         let timedOut = false;
         const onAbort = (): void => {
-            controller.abort();
+            request.abort();
         };
         signal.addEventListener("abort", onAbort, { once: true });
         const timer = setTimeout(() => {
             timedOut = true;
-            controller.abort();
+            request.abort();
         }, timeoutMs);
         try {
-            let fetched: Result<HttpRawResponse, AppError>;
-            try {
-                fetched = await this.http.fetchRaw({ url: server.url, headers, body, signal: controller.signal });
-            } catch (error) {
-                fetched = Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
-            }
+            const fetched = await request.result;
             if (signal.aborted) {
                 return new Cancelled("user-stop");
             }
             if (timedOut) {
                 return this.failure(new McpTransportError(`MCP request timed out after ${timeoutMs}ms`));
             }
-            if (!fetched.ok) {
-                return this.failure(new McpTransportError(`MCP request failed: ${fetched.error.message}`));
+            if (fetched.kind !== "completed") {
+                return this.failure(new McpTransportError(`MCP request ended without a response (${fetched.kind})`));
             }
-            if (fetched.value.status < 200 || fetched.value.status >= 300) {
-                return this.failure(this.rawError(`MCP server returned HTTP ${fetched.value.status}`, fetched.value));
+            if (!fetched.value.ok) {
+                return this.failure(new McpTransportError(`MCP request failed: ${fetched.value.error.message}`));
             }
-            return new Completed(fetched.value);
+            const raw = fetched.value.value;
+            if (raw.status < 200 || raw.status >= 300) {
+                return this.failure(this.rawError(`MCP server returned HTTP ${raw.status}`, raw));
+            }
+            return new Completed(raw);
         } finally {
             clearTimeout(timer);
             signal.removeEventListener("abort", onAbort);

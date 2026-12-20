@@ -26,7 +26,7 @@ export interface LlmHttpClient {
     postJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>>;
     postSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>>;
     /** 发 POST 并返回原始响应（状态码、响应头、响应体原文）；取消由调用方传入的 signal 驱动。 */
-    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; signal: AbortSignal }): Promise<Result<HttpRawResponse, AppError>>;
+    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<HttpRawResponse, AppError>>;
 }
 
 function toClientError(error: unknown): AppError {
@@ -107,12 +107,19 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    // nm-style: keep-public — LlmHttpClient 接口方法实现，MCP 协议仓储经接口注入调用（按名计数只看得到接口派发的一处）。
-    async fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; signal: AbortSignal }): Promise<Result<HttpRawResponse, AppError>> {
-        try {
-            return Result.ok(await HttpUtil.fetchRaw(p.url, { method: "POST", headers: p.headers, body: p.body, signal: p.signal }));
-        } catch (error) {
-            return Result.err(toClientError(error));
-        }
+    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<HttpRawResponse, AppError>> {
+        const scope = AbortScopeFactory.create();
+        const result = (async (): Promise<Outcome<Result<HttpRawResponse, AppError>>> => {
+            try {
+                const fetched = await HttpUtil.fetchRaw(p.url, { method: "POST", headers: p.headers, body: p.body, signal: scope.signal });
+                return scope.reason != null ? new Cancelled(scope.reason) : new Completed(Result.ok(fetched));
+            } catch (error) {
+                const reason = cancelledReason(error, scope.reason);
+                return reason != null ? new Cancelled(reason) : new Completed(Result.err(toClientError(error)));
+            } finally {
+                scope.dispose();
+            }
+        })();
+        return { result, abort: () => scope.abort() };
     }
 }

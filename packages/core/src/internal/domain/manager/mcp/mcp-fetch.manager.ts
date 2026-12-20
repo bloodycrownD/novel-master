@@ -43,12 +43,11 @@ export class McpFetchManager extends BaseManager {
                 return { result: Promise.resolve(new Failed(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器不存在: ${serverId}` }))), abort: () => {} };
             }
             const server = got.value;
-            const authToken = server.authToken;
             const initialSession = server.sessionId;
             let active: InFlightRequest<Sessioned<readonly McpToolDefinition[]>> | null = null;
             let aborted = false;
             const runRequest = (sessionId: string | null): Promise<Outcome<Sessioned<readonly McpToolDefinition[]>>> => {
-                const request = this.mcpProtocolRepository.listTools(server, authToken, sessionId);
+                const request = this.mcpProtocolRepository.listTools(sessionId === server.sessionId ? server : { ...server, sessionId });
                 active = request;
                 if (aborted) {
                     request.abort();

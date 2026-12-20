@@ -11,11 +11,12 @@ import { discoverAuthorizationServerMetadata, discoverOAuthProtectedResourceMeta
 import type { OAuthDiscoveryState, StoredOAuthClientInformation, StoredOAuthTokens } from "@modelcontextprotocol/client";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Failed, type Outcome } from "@/api/common/errors/outcome.js";
+import { Failed } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { McpFailureClassifier } from "@/internal/domain/component/mcp/mcp-failure-classifier.js";
 import type { McpServer } from "@/api/model/mcp/mcp-server.js";
+import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { McpClientPort } from "@/internal/infra/mcp/ports/mcp-client.port.js";
 import type { McpOAuthAuthorization, McpOAuthAuthorizeParams, McpOAuthExchangeParams, McpOAuthRefreshParams, McpOAuthRegisterParams, McpProtocolPort } from "@/internal/domain/repository/mcp/port/mcp-protocol.port.js";
@@ -30,27 +31,22 @@ export class McpProtocolRepository implements McpProtocolPort {
     constructor(private readonly mcpClient: McpClientPort) {}
 
     /** 拉工具清单：有会话编号直接续用，没有就先握手；分页拉完拼成一份。返回新会话编号（有变化时）与工具定义。 */
-    listTools(server: McpServer, authToken: string | null, sessionId: string | null): InFlightRequest<Sessioned<readonly McpToolDefinition[]>> {
-        const controller = new AbortController();
-        const attempt = async (): Promise<Outcome<Sessioned<readonly McpToolDefinition[]>>> => {
-            const listed = await this.mcpClient.listTools(server, authToken, sessionId, controller.signal);
-            return listed.kind === "failed" ? toFailure(server, listed.error) : listed;
-        };
-        return { result: attempt(), abort: () => controller.abort() };
+    listTools(server: McpServerDto): InFlightRequest<Sessioned<readonly McpToolDefinition[]>> {
+        return this.forward(server, this.mcpClient.listTools(server));
     }
 
     /** 调用 MCP 工具：停用的服务器前置短路；没有会话编号先握手；连接断了就重新握手再试一次。 */
-    callTool(server: McpServer, authToken: string | null, sessionId: string | null, toolName: string, args: unknown): InFlightRequest<Sessioned<unknown>> {
-        const controller = new AbortController();
-        const attempt = async (): Promise<Outcome<Sessioned<unknown>>> => {
-            if (server.enabled === false) {
-                const detail = `MCP 服务器 ${server.id} 已停用`;
-                return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: { kind: "server", action: "fix-config", detail } }));
-            }
-            const called = await this.mcpClient.callTool(server, authToken, sessionId, toolName, args, controller.signal);
-            return called.kind === "failed" ? toFailure(server, called.error) : called;
-        };
-        return { result: attempt(), abort: () => controller.abort() };
+    callTool(server: McpServerDto, toolName: string, args: unknown): InFlightRequest<Sessioned<unknown>> {
+        if (server.enabled === false) {
+            const detail = `MCP 服务器 ${server.id} 已停用`;
+            return { result: Promise.resolve(new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: { kind: "server", action: "fix-config", detail } }))), abort: () => undefined };
+        }
+        return this.forward(server, this.mcpClient.callTool(server, toolName, args));
+    }
+
+    /** 转手客户端的在途请求：失败按服务器配置归类，取消与成功原样交还。 */
+    forward<T>(server: McpServerDto, request: InFlightRequest<Sessioned<T>>): InFlightRequest<Sessioned<T>> {
+        return { result: request.result.then((outcome) => (outcome.kind === "failed" ? toFailure(server, outcome.error) : outcome)), abort: request.abort };
     }
 
     async discoverOAuth(serverUrl: string, cached?: OAuthDiscoveryState): Promise<Result<OAuthDiscoveryState, AppError>> {

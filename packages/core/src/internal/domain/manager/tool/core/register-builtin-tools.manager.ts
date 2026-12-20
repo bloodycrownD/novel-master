@@ -111,11 +111,10 @@ export const BuiltinTools = {
                         return Result.err({ kind: "unknown", action: "report", detail: `MCP 服务器不存在: ${entry.server.id}` });
                     }
                     const server = found.value;
-                    const authToken = server.authToken;
                     const initialSession = server.sessionId;
                     // nm-style: keep-local — 每次尝试都要把运行器信号桥到当次请求的 abort 并清理监听；命名局部闭包复用两次重发。
                     const invoke = async (sessionId: string | null) => {
-                        const request = this.mcpProtocolRepository.callTool(server, authToken, sessionId, toolName, args);
+                        const request = this.mcpProtocolRepository.callTool(sessionId === server.sessionId ? server : { ...server, sessionId }, toolName, args);
                         // nm-style: keep-closure — add/removeEventListener 同引用不变量，需要持引用闭包。
                         const onAbort = (): void => {
                             request.abort();
