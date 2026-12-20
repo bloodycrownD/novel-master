@@ -525,3 +525,12 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 多余。已去掉：`openSession` / `request` 不收信号；`listTools` / `callTool` / `openSession` 各持一个「当前在途请求」，对外 `abort` 就是终止它。`fetchRaw` 的信号选项没有调用方了，一并去掉，只留可选超时。
 - 握手预算到期与调用方终止靠「到期标记」区分：到期时终止当前请求并置标记，结果是被取消且标记已置则算握手失败，否则原样交还取消。
 - 冒烟我自己重跑通过，全量验证通过并已提交。
+
+## user
+
+（指 `mcp-oauth.manager.ts`）「一样的问题，这个零散函数能不能放类内部」。
+
+## assistant
+
+- 已改：八个模块级函数（`loadOAuthRecord` / `saveOAuthRecord` / `pickServer` / `issuersMatch` / `discardClientIfIssuerMismatch` / `resolveOAuthResource` / `discoveryChanged` / `oauthFailure`）改成 `McpOAuthManager` 的私有方法（`loadRecord` / `saveRecord` / `pickServer` / `issuersMatch` / `discardClientIfIssuerMismatch` / `resolveResource` / `discoveryChanged` / `failure`）；密钥管理器从容器取值属性上拿，不再当参数传；两个方法开头重复的「读配置、降级、找服务器」合成 `pickServer`；`McpOAuthSecretStore` 参数接口删除。文件顶层函数 0 个。
+- 全量验证通过并已提交。
