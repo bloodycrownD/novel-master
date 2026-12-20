@@ -556,3 +556,13 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 我补的一条规矩：OAuth 状态只由授权流程写——`updateByParams`、同编号保存、换编号三条写行路径都带上行上已有的 OAuth 状态，否则界面保存（只带超时）会把它冲掉。
 - 影响要记：`mcp_server` 进备份，现在备份文件里会带 OAuth 令牌；`oauthMigrated` 恒为 true（桌面端还读它）。
 - 全量验证通过并已提交。OAuth 流程没有冒烟，只做了类型和门禁检查。
+
+## user
+
+（指 `McpManager.toDtos`）「改成 class 和构造函数，注意不是假装构造函数」。
+
+## assistant
+
+- 已改：`McpServerDto` 由接口改为类，声明字段 + 构造函数逐字段赋值：`constructor(server: McpServer, authToken: string | null, sessionId: string | null)`；`toDtos` 改为 `new McpServerDto(row, …)`；`api/model/mcp/index.ts` 与 `api/service/mcp/index.ts` 由 `export type` 改为 `export`。
+- 「假装构造函数」指两种都不算：函数里返回对象字面量、类里用 `Object.assign` 糊字段。
+- 全量验证通过并已提交。
