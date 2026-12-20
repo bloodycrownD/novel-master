@@ -13,7 +13,9 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { McpOAuthState } from "@/api/model/mcp/mcp-config.js";
 import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
-import { McpServer, type McpChanges, type McpDeleteParams, type McpServerOAuthState, type McpQueryParams, type McpRenameOutcome, type McpStoredTool, type McpToolStatus } from "@/api/model/mcp/mcp-server.js";
+import type { OAuthState } from "@/api/model/oauth/oauth-state.js";
+import type { OAuthHost } from "@/internal/domain/manager/oauth/oauth.manager.js";
+import { McpServer, type McpChanges, type McpDeleteParams, type McpQueryParams, type McpRenameOutcome, type McpStoredTool, type McpToolStatus } from "@/api/model/mcp/mcp-server.js";
 import { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool-definition.js";
 import { McpConfigValidator } from "@/internal/domain/component/mcp/mcp-config.validator.js";
@@ -312,7 +314,7 @@ export class McpManager extends BaseManager {
     }
 
     /** 读改写某台服务器的 OAuth 状态（合并字段后写回行；字段给 undefined 即清除）；返回合并后的状态。 */
-    async saveOAuth(serverId: string, fields: Partial<McpServerOAuthState>): Promise<Result<McpServerOAuthState, AppError>> {
+    async saveOAuth(serverId: string, fields: Partial<OAuthState>): Promise<Result<OAuthState, AppError>> {
         const found = await this.mcpServerRepository.queryById(serverId);
         if (found.ok) {
             if (found.value != null) {
@@ -321,6 +323,20 @@ export class McpManager extends BaseManager {
                 return updated.ok ? Result.ok(oauth) : Result.err(updated.error);
             }
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器不存在: ${serverId}` }));
+        }
+        return Result.err(found.error);
+    }
+
+    /** 把一台 OAuth 鉴权的服务器包成 OAuth 流程的宿主：给出地址、当前授权状态与写回状态的办法。 */
+    async oauthHost(serverId: string): Promise<Result<OAuthHost, AppError>> {
+        const found = await this.mcpServerRepository.queryById(serverId);
+        if (found.ok) {
+            const server = found.value;
+            // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
+            if (server == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
+            // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
+            if (server.authType !== "oauth") return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${serverId} 未配置 OAuth 鉴权` }));
+            return Result.ok({ url: server.url, state: server.settings.oauth ?? {}, save: (fields) => this.saveOAuth(serverId, fields) });
         }
         return Result.err(found.error);
     }

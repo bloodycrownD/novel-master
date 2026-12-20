@@ -1,6 +1,6 @@
 /**
- * MCP 服务实现（登记行 `mcpService`）：逐方法转调 `mcpManager`、`mcpFetchManager`
- * 与 `mcpOAuthManager`，不持有状态、不做编排。
+ * MCP 服务实现（登记行 `mcpService`）：逐方法转调 `mcpManager`、`mcpFetchManager`；
+ * OAuth 发起与回调把服务器包成宿主后交通用 `oauthManager`。
  *
  * @module service/mcp/impl/mcp.service
  */
@@ -9,7 +9,8 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { McpOAuthCallback, McpOAuthState } from "@/api/model/mcp/mcp-config.js";
+import type { McpOAuthState } from "@/api/model/mcp/mcp-config.js";
+import type { OAuthCallback } from "@/api/model/oauth/oauth-state.js";
 import type { McpChanges, McpQueryParams, McpRenameOutcome, McpServer, McpToolStatus } from "@/api/model/mcp/mcp-server.js";
 import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool-definition.js";
@@ -18,7 +19,7 @@ import type { McpService } from "../port/mcp.port.js";
 export class DefaultMcpService implements McpService {
     private get mcpManager() { return CoreContainer.get("mcpManager"); }
     private get mcpFetchManager() { return CoreContainer.get("mcpFetchManager"); }
-    private get mcpOAuthManager() { return CoreContainer.get("mcpOAuthManager"); }
+    private get oauthManager() { return CoreContainer.get("oauthManager"); }
 
     queryByParams(params: McpQueryParams): Promise<Result<readonly McpServerDto[], AppError>> {
         return this.mcpManager.queryByParams(params);
@@ -81,11 +82,13 @@ export class DefaultMcpService implements McpService {
         return this.mcpFetchManager.fetchToolsByServerId(serverId);
     }
 
-    startOAuth(serverId: string, redirectUrl: string): Promise<Result<{ readonly authorizeUrl: string }, AppError>> {
-        return this.mcpOAuthManager.start(serverId, redirectUrl);
+    async startOAuth(serverId: string, redirectUrl: string): Promise<Result<{ readonly authorizeUrl: string }, AppError>> {
+        const host = await this.mcpManager.oauthHost(serverId);
+        return host.ok ? this.oauthManager.start(host.value, redirectUrl) : Result.err(host.error);
     }
 
-    handleOAuthCallback(serverId: string, callback: McpOAuthCallback): Promise<Result<void, AppError>> {
-        return this.mcpOAuthManager.handleCallback(serverId, callback);
+    async handleOAuthCallback(serverId: string, callback: OAuthCallback): Promise<Result<void, AppError>> {
+        const host = await this.mcpManager.oauthHost(serverId);
+        return host.ok ? this.oauthManager.handleCallback(host.value, callback) : Result.err(host.error);
     }
 }

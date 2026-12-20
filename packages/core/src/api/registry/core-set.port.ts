@@ -135,7 +135,8 @@ import type { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.
 import type { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
 import type { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import type { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
-import type { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
+import type { OauthManager } from "@/internal/domain/manager/oauth/oauth.manager.js";
+import type { OAuthClientPort } from "@/internal/infra/oauth/port/oauth-client.port.js";
 import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
@@ -435,11 +436,12 @@ export interface CoreContainerRows {
     /** MCP 工具清单拉取管理器（在途合并、会话失效重发、清单落库）。 */
     readonly mcpFetchManager: McpFetchManager;
     /** MCP OAuth 授权编排管理器（start / handleCallback，读写密钥表 oauth 单键）。 */
-    readonly mcpOAuthManager: McpOAuthManager;
+    readonly oauthManager: OauthManager;
     /** MCP 客户端（工具请求的 JSON-RPC 传输、握手、分页与断线重试；OAuth 纯网络步骤仍由协议仓储做）。 */
     readonly mcpClient: McpClient;
     /** MCP 协议仓储（工具清单 / 调用编排与 OAuth 纯网络步骤，工具请求经 McpClient 发 JSON-RPC）。 */
     readonly mcpProtocolRepository: McpProtocolRepository;
+    readonly oauthClient: OAuthClientPort;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——

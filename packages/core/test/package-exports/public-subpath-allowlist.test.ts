@@ -45,6 +45,7 @@ const SUBPATHS = [
     "model/compaction-conditions",
     "model/events",
     "model/mcp",
+    "model/oauth",
     "model/persistent-preferences",
     "model/prompt",
     "model/provider",

@@ -8,7 +8,8 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { McpOAuthCallback, McpOAuthState } from "@/api/model/mcp/mcp-config.js";
+import type { McpOAuthState } from "@/api/model/mcp/mcp-config.js";
+import type { OAuthCallback } from "@/api/model/oauth/oauth-state.js";
 import type { McpChanges, McpQueryParams, McpRenameOutcome, McpServer, McpToolStatus } from "@/api/model/mcp/mcp-server.js";
 import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool-definition.js";
@@ -51,5 +52,5 @@ export interface McpService {
     /** 发起 OAuth 授权（返回 authorizeUrl 由调用方开浏览器）。 */
     startOAuth(serverId: string, redirectUrl: string): Promise<Result<{ readonly authorizeUrl: string }, AppError>>;
     /** 接住 OAuth 回调完成 code 换 token。 */
-    handleOAuthCallback(serverId: string, callback: McpOAuthCallback): Promise<Result<void, AppError>>;
+    handleOAuthCallback(serverId: string, callback: OAuthCallback): Promise<Result<void, AppError>>;
 }

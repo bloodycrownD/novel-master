@@ -72,7 +72,8 @@ import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
+import { OauthManager } from "@/internal/domain/manager/oauth/oauth.manager.js";
+import { SdkOAuthClient } from "@/internal/infra/oauth/impl/sdk-oauth-client.js";
 import { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
 import { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
@@ -201,9 +202,10 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "modelRepository",
     "backupRepository",
     "mcpServerRepository",
+    "oauthClient",
     "mcpManager",
     "mcpFetchManager",
-    "mcpOAuthManager",
+    "oauthManager",
     "secretRepository",
     "secretManager",
     "vfsRevisionRepository",
@@ -276,13 +278,14 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     modelService: () => new DefaultModelService(),
     modelRequestService: () => new DefaultModelRequestService(),
 
-    // 内部行（mcp 域）：服务器行 + 密钥由管理器管；工具请求与 OAuth 纯网络走仓储；
-    // 清单拉取经 McpFetchManager，OAuth 编排经 McpOAuthManager；服务层只做转手。
+    // 内部行：mcp 域的服务器行与密钥由管理器管、工具请求走仓储、清单拉取经 McpFetchManager；
+    // OAuth 与域无关——网络步骤在 infra（oauthClient），流程编排在 oauthManager；服务层只做转手。
     mcpManager: () => new McpManager(),
     mcpFetchManager: () => new McpFetchManager(),
-    mcpOAuthManager: () => new McpOAuthManager(),
+    oauthManager: () => new OauthManager(),
     mcpClient: (get) => new McpClient(get("llmHttpClient")),
     mcpProtocolRepository: (get) => new McpProtocolRepository(get("mcpClient")),
+    oauthClient: () => new SdkOAuthClient(),
     mcpService: () => new DefaultMcpService(),
 
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；

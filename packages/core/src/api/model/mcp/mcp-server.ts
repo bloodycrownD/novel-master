@@ -7,7 +7,7 @@
  * @module api/model/mcp/mcp-server
  */
 
-import type { OAuthDiscoveryState, StoredOAuthClientInformation, StoredOAuthTokens } from "@modelcontextprotocol/client";
+import type { OAuthState } from "@/api/model/oauth/oauth-state.js";
 import type { McpTransportType } from "./mcp-server-constants.js";
 
 /** 工具状态：没记录的按启用处理。 */
@@ -20,20 +20,10 @@ export interface McpStoredTool {
     readonly status: McpToolStatus;
 }
 
-/** OAuth 授权状态：存在行的配置里。令牌会过期，不是长期凭证，所以不进密钥表；字段缺省即没有。 */
-export interface McpServerOAuthState {
-    readonly client?: StoredOAuthClientInformation;
-    readonly tokens?: StoredOAuthTokens;
-    readonly codeVerifier?: string;
-    readonly state?: string;
-    readonly redirectUrl?: string;
-    readonly discovery?: OAuthDiscoveryState;
-}
-
 /** 一台服务器的配置项（存 `config_json`）：单次 HTTP 请求超时，以及 OAuth 鉴权服务器的授权状态。 */
 export interface McpServerSettings {
     readonly timeoutMs: number;
-    readonly oauth?: McpServerOAuthState;
+    readonly oauth?: OAuthState;
 }
 
 /** 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
