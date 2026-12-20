@@ -192,7 +192,7 @@ type ChatConversationWebViewProps = {
     readonly onLinkClick?: (href: string) => void;
     readonly onOpenSubagentSession?: (sessionId: string) => void;
     readonly onOpenSkillDetail?: (ref: TranscriptSkillRef) => void;
-    /** 工具结果阅读（search/curl/grep/glob 卡片点击 → 全屏阅读页）。 */
+    /** 工具结果阅读（website/curl/grep/glob 卡片点击 → 全屏阅读页）。 */
     readonly onOpenToolResult?: (payload: {
         title: string;
         content: string;

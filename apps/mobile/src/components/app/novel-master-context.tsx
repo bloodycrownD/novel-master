@@ -263,16 +263,21 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         });
     }, [generation, refreshScope]);
 
-    // MCP OAuth deep link 监听（spec mcp-support Step 13）：装配就绪后挂全局
+    // MCP / 网站站点 OAuth deep link 监听：装配就绪后挂全局
     // url 监听（含冷启动 getInitialURL 兜进程被回收后的浏览器回跳）；retry 重建
-    // 后本 effect 重跑，先解绑旧监听再对当前代 mcpService 行重挂。
+    // 后本 effect 重跑，先解绑旧监听再对当前代 mcpService / websiteService 行重挂。
     useEffect(() => {
         if (generation === 0) {
             return;
         }
         // 登记表在 boot effect 里先于 setStatus('ready') install/register，本 effect
-        // 随代次落定的那次提交才跑（mcpService 行按当前代连接处理回调）。
-        return Container.get('mcpService').listenOAuthCallback();
+        // 随代次落定的那次提交才跑（两行服务按当前代连接处理回调）。
+        const stopMcp = Container.get('mcpService').listenOAuthCallback();
+        const stopWebsite = Container.get('websiteService').listenOAuthCallback();
+        return () => {
+            stopMcp();
+            stopWebsite();
+        };
     }, [generation]);
 
     // 实时 token 估算的编码提示预热（stream-metrics-native ②）：会话切换时经

@@ -36,6 +36,15 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="nm" android:host="oauth" android:path="/callback" />
         </intent-filter>
+        <!-- 网站站点 OAuth deep link 回调：系统浏览器授权完成后经
+             nm://website/oauth/callback 回跳；scheme/host/path 与
+             api/website/website.service 的 WEBSITE_OAUTH_REDIRECT_URL 逐字一致。 -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="nm" android:host="website" android:path="/oauth/callback" />
+        </intent-filter>
       </activity>
 
       <!-- notifee 前台服务覆写：声明 dataSync 类型（Android 14+ 必需；

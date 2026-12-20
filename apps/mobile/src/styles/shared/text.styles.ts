@@ -28,7 +28,7 @@ export const rowHint = (theme: ThemeTokens) => ({color: theme.textTertiary, font
 /** 空态提示：上距 32 居中（3 处，session-list-panel / project-drawer / vfs-file-manager 的 empty）。 */
 export const emptyHint = (theme: ThemeTokens) => ({color: theme.textSecondary, marginTop: 32, textAlign: 'center' as const});
 
-/** 设置页分节标题：17 号加粗、下距 14（4 处，McpServers / SearchEngines / SmartSortRuleEditor / mcp-delete-confirm-dialog 的 helpTitle·title；原 S8 片内同名函数并入于此）。 */
+/** 设置页分节标题：17 号加粗、下距 14（4 处，McpServers / WebsiteSites / SmartSortRuleEditor / mcp-delete-confirm-dialog 的 helpTitle·title；原 S8 片内同名函数并入于此）。 */
 export const sectionTitle = (theme: ThemeTokens) => ({color: theme.text, fontSize: 17, fontWeight: '600' as const, marginBottom: 14});
 
 /** 对话框标题：18 号加粗、下距 12、居中（3 处，message-edit-modal / update-check-result-modal / TextPromptModal 的 title）。 */

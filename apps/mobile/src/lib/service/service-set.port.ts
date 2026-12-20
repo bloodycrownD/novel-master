@@ -53,7 +53,6 @@ import type {ProjectService} from '@/api/project/project.service';
 import type {ProviderService} from '@/api/provider/provider.service';
 import type {ModelService} from '@/api/provider/model.service';
 import type {ScopeService} from './scope/port/scope.port';
-import type {SearchService} from './search/port/search.port';
 import type {SkillsService} from './skills/port/skills.port';
 import type {SmartSortRuleService} from '@/api/smart-sort-rule/smart-sort-rule.service';
 import type {DbBackupService} from './storage/port/db-backup.port';
@@ -68,6 +67,7 @@ import type {VfsIoService} from '@/api/vfs/vfs-io.service';
 import type {VfsListService} from './vfs/port/vfs-list.port';
 import type {FilesService} from './files/port/files.port';
 import type {VfsMarkdownPreviewEngineService} from './files/port/vfs-markdown-preview-engine.port';
+import type {WebsiteService} from '@/api/website/website.service';
 
 /**
  * 条目行名单（真源；spec 守卫节「服务实现取条目行按 MobileEntryRows 类型判」，服务层
@@ -96,7 +96,6 @@ export type MobileEntryRows =
     | 'models'
     | 'modelRequests'
     | 'agentRegistry'
-    | 'searchConfig'
     | 'cloudSyncSeams'
     | 'compactionRun'
     | 'compactionConditions'
@@ -139,8 +138,8 @@ export interface ServiceRows {
     readonly cloudSyncFlowManager: CloudSyncFlowManager;
     readonly usageStats: UsageStatsDomainService;
     readonly smartSortRule: SmartSortRuleService;
-    /** 搜索配置域：core store 的手机端窄口（search.service 同名薄委托）。 */
-    readonly search: SearchService;
+    /** 网站站点服务：核心包 WebsiteService 端口的手机端实现（api/website），薄转发 + OAuth 浏览器跳转与 deep link 监听。 */
+    readonly websiteService: WebsiteService;
     /** MCP 服务：核心包 MCP 端口的手机端实现（api/mcp），薄转发 + OAuth 浏览器跳转与 deep link 监听。 */
     readonly mcpService: McpService;
     readonly skills: SkillsService;

@@ -660,7 +660,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         [navigation, projectId],
     );
 
-    // 工具结果阅读（search/curl/grep/glob 等兜底卡片）：复用「预览提示词」的
+    // 工具结果阅读（website/curl/grep/glob 等兜底卡片）：复用「预览提示词」的
     // PromptTurnDetail 阅读页（纯文本铺开）。正文不走路由参数（可达数百
     // KB），照 useOpenPromptDetail 先例写模块级单例、挂载时读走即清；
     // turnId 作伪 path 稳定 key。title 兜底在 webview 侧（rows-click 的

@@ -61,7 +61,6 @@ import {FilesService} from '../service/files/impl/files.service';
 import {VfsMarkdownPreviewEngine} from '../service/files/impl/vfs-markdown-preview-engine.service';
 import {ProjectComposerStatusService} from '../service/projects/impl/project-composer-status.service';
 import {ScopeService} from '../service/scope/impl/scope.service';
-import {SearchService} from '../service/search/impl/search.service';
 import type {ServiceRows, ServiceSet} from '../service/service-set.port';
 import {SkillsService} from '../service/skills/impl/skills.service';
 import {SmartSortRuleService} from '@/api/smart-sort-rule/smart-sort-rule.service';
@@ -76,6 +75,7 @@ import {VfsMetaService} from '@/api/vfs/vfs-meta.service';
 import {VfsIoService} from '@/api/vfs/vfs-io.service';
 import {VfsListManager} from '../service/vfs/impl/vfs-list.service';
 import {WorkplaceBlockManager} from '../service/vfs/impl/workplace-block.service';
+import {WebsiteService} from '@/api/website/website.service';
 
 /** 行体内取件器（引擎形态 RegistryAccessor<ServiceSet> 的本端别名）：get('name') 直调现取条目（组装侧专用，构造期绑定；允许范围逐行登记进 spec §3.2 构造期绑定清单）；get.pick(...) 返回 getter 对象，impl 方法体读 deps.X 的那一刻才查表拿当前那套（懒解析主通道）。 */
 export type ServiceAccessor = RegistryAccessor<ServiceSet>;
@@ -129,8 +129,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     usageStats: () => new DefaultUsageStatsService(),
     smartSortRule: () => new SmartSortRuleService(),
-    // 类内取值属性自取 searchConfig / searchParts 核心行（服务三片改造），行体只剩 new
-    search: () => new SearchService(),
+    // 网站站点服务：核心包 WebsiteService 端口的手机端实现（api/website），薄转发 + OAuth 浏览器跳转与 deep link 监听
+    websiteService: () => new WebsiteService(),
     // MCP 服务：核心包 MCP 端口的手机端实现（api/mcp），薄转发 + OAuth 浏览器跳转与 deep link 监听
     mcpService: () => new McpService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；原 ◆ 构造期绑定与撞名键映射（skills←coreSkills）随取值属性退役

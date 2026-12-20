@@ -118,7 +118,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
     ) : (
         <View style={appHeaderStyles.iconPlaceholder} />
     );
-    // 顶栏有动作位（「新建」）且同时有菜单按钮（MCP / 搜索引擎的「?」）时，两者并排成一组；
+    // 顶栏有动作位（「新建」）且同时有菜单按钮（MCP / 网站站点的「?」）时，两者并排成一组；
     // 没有动作位时这一槽就是菜单按钮本身。
     // 动作位里的图标按钮自带 6 的外边距：抵消掉，顶栏这一行有没有动作位高度、宽度都不变
     // （否则切页签时动作位出现 / 消失，标题会上下左右各跳 6）。

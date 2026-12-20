@@ -72,7 +72,7 @@ export function ToolGroup({
                 const skillRef = tool.skillRef ?? SkillToolRefResolver.fromInput(tool.name || '', tool.input);
                 const hasSkill = !hasSubagent && skillRef != null;
                 // 结果阅读兜底：无专属跳转（文件/子会话/技能）而有可读结果时点击进
-                // 阅读页——任何工具通用（fs/agent/search/…），点了至少有反应。
+                // 阅读页——任何工具通用（fs/agent/website/…），点了至少有反应。
                 // 可读结果判定/回落 summary 单源在 readableToolResult（与 rows-click 共用）。
                 // prettier-ignore
                 const hasResult = filePath == null && !hasSkill && ToolLogic.readableResult(tool) != null;

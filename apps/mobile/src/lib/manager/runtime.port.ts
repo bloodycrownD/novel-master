@@ -2,9 +2,9 @@
  * Mobile Novel Master runtime types (CLI-equivalent services).
  *
  * 契约只留装配真正需要的字段（service-rules §4.2，裁决②）：存储与登记表
- * （kkv/sessionKkv/abortRegistry/agentAbortRegistry/streamRegistry/searchConfig
+ * （kkv/sessionKkv/abortRegistry/agentAbortRegistry/streamRegistry
  * store/tokenCounters/compaction 面）不再交应用持有，装配期作为条目装入核心包
- * 登记表（CoreServices.install）。MCP 由手机端 `mcpService` 行提供。
+ * 登记表（CoreServices.install）。MCP 与网站站点由手机端 `mcpService` / `websiteService` 行提供。
  *
  * @module lib/manager/runtime.port
  */
@@ -26,7 +26,6 @@ import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-r
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
 import type {SkillService} from '@novel-master/core/service/skills';
-import type {SearchConfigService} from '@novel-master/core/service/search';
 import type {CloudSyncStorageCreate} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 import type {SessionStreamUnitManager} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
@@ -55,8 +54,6 @@ export interface MobileNovelMasterRuntime {
     /** 智能排序规则：CRUD/调序/批量/导入导出/预览（spec smart-filename-sort）。 */
     readonly smartSortRule: SmartSortRuleService;
     readonly agentRegistry: AgentRegistryService;
-    /** 搜索引擎配置服务（search 工具 run 内现读引擎与 key；搜索配置页（列表+详情）消费）。 */
-    readonly searchConfig: SearchConfigService;
     /** 云同步装配缝（R12）：核心服务实例（探针/存储工厂经平台 IO 注入）+ pull/push 用的 SK 闭包存储组装口。 */
     readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
     /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepository 行通道）。 */

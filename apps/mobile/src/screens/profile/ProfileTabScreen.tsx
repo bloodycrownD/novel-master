@@ -217,7 +217,7 @@ export function ProfileTabScreen() {
                     <PreferenceLinkRow testID="profile-mcp" accessibilityLabel={coreT({key: "ui.nav.mcp_servers"})} title={coreT({key: "ui.nav.mcp_servers"})} icon="sliders" onPress={() => navigateTo('McpServers')} />
                 </PreferenceGroup>
                 <PreferenceGroup>
-                    <PreferenceLinkRow testID="profile-search" accessibilityLabel={coreT({key: "ui.nav.search_engines"})} title={coreT({key: "ui.nav.search_engines"})} icon="search" onPress={() => navigateTo('SearchEngines')} />
+                    <PreferenceLinkRow testID="profile-website" accessibilityLabel={coreT({key: "ui.nav.website_sites"})} title={coreT({key: "ui.nav.website_sites"})} icon="globe" onPress={() => navigateTo('WebsiteSites')} />
                 </PreferenceGroup>
                 <PreferenceGroup>
                     <PreferenceLinkRow testID="profile-skills" accessibilityLabel={coreT({key: "ui.nav.skills_manage"})} title={coreT({key: "ui.nav.skills_manage"})} icon="sparkles" onPress={() => navigateTo('SkillsSettings')} />

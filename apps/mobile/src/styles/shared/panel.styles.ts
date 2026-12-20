@@ -16,5 +16,5 @@ import type {ThemeTokens} from '@/ui/theme/tokens';
 /** 聊天思考 / 工具组气泡底：bgSecondary + hairline 边 + 10 圆角 + 限宽 85%（2 处，thinking-block-card / tool-call-group-card 的 card）。 */
 export const chatBubble = (theme: ThemeTokens) => ({maxWidth: '85%' as const, marginVertical: theme.spaceXs, paddingHorizontal: theme.spaceMd, paddingVertical: 10, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, backgroundColor: theme.bgSecondary, borderColor: theme.borderLight});
 
-/** 设置页帮助面板：16 圆角、满宽、上与左右 20 下 8 内边距（4 处，McpServers / SearchEngines / SmartSortRuleEditor 的 helpPanel、mcp-delete-confirm-dialog 的 panel；原 S8 片内同名函数并入于此）。 */
+/** 设置页帮助面板：16 圆角、满宽、上与左右 20 下 8 内边距（4 处，McpServers / WebsiteSites / SmartSortRuleEditor 的 helpPanel、mcp-delete-confirm-dialog 的 panel；原 S8 片内同名函数并入于此）。 */
 export const helpPanel = (theme: ThemeTokens) => ({borderRadius: theme.radiusLg, width: '100%' as const, paddingHorizontal: 20, paddingTop: 20, paddingBottom: theme.spaceSm});

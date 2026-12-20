@@ -84,7 +84,7 @@ const CAPTURE_KIND_OPTIONS: ReadonlyArray<PreferencePickerItem<SmartSortCaptureK
     {value: 'fixed_min', label: coreT({key: "ui.smart_sort.capture_kind_fixed_min"})},
 ];
 
-/** 使用说明四段：规则优先级 / 智能数字 / 固定档 / 正则格式（照搜索配置同款）。 */
+/** 使用说明四段：规则优先级 / 智能数字 / 固定档 / 正则格式（照网站站点配置同款）。 */
 const HELP_SECTIONS: ReadonlyArray<{title: string; body: string}> = [
     {title: coreT({key: "ui.smart_sort.help_priority_title"}), body: coreT({key: "ui.smart_sort.help_priority_body"})},
     {title: coreT({key: "ui.smart_sort.help_smart_title"}), body: coreT({key: "ui.smart_sort.help_smart_body"})},
@@ -105,10 +105,10 @@ export function SmartSortRuleEditorScreen() {
     const navigation = useNavigation<StackNav>();
     const route = useRoute<EditorRoute>();
     const ruleId = route.params?.id;
-    /** 使用说明弹窗（标题栏「?」按钮，照搜索配置同款）。 */
+    /** 使用说明弹窗（标题栏「?」按钮，照网站站点配置同款）。 */
     const [helpVisible, setHelpVisible] = useState(false);
 
-    // 标题栏菜单位换「?」帮助按钮（照 SearchEnginesScreen 先例；useFocusEffect
+    // 标题栏菜单位换「?」帮助按钮（照 WebsiteSitesScreen 先例；useFocusEffect
     // 保证其它屏覆盖/返回后重新聚焦时按钮不丢，卸载时一并关闭帮助弹窗）。
     const onScreenFocus = useCallback(() => {
         setStackOverride({
@@ -374,7 +374,7 @@ export function SmartSortRuleEditorScreen() {
                     <View style={styles.resultBox}>{resultNode}</View>
                 </SettingsCard>
             </SettingsPage>
-            {/* 使用说明弹窗：规则优先级 / 智能数字 / 固定档 / 正则格式四段，各一张卡片，照搜索配置同款。 */}
+            {/* 使用说明弹窗：规则优先级 / 智能数字 / 固定档 / 正则格式四段，各一张卡片，照网站站点配置同款。 */}
             <ModalShell visible={helpVisible} onClose={() => setHelpVisible(false)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
                 <Text style={styles.helpTitle}>{coreT({key: "ui.smart_sort.help_title"})}</Text>
                 <ScrollView style={styles.helpScroll}>

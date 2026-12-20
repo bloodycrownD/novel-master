@@ -47,10 +47,10 @@ export type RootStackParamList = {
     CloudSyncConfig: undefined;
     /** 云端存储设置：同步状态卡、云存储配置入口与拉取/推送操作。 */
     CloudSyncStorage: undefined;
-    /** 搜索配置：引擎列表（排序即串行链优先级，无参数）。 */
-    SearchEngines: undefined;
-    /** 搜索引擎详情：单引擎表单；无参数 = 新建自定义引擎（create 模式）。 */
-    SearchEngineDetail: {engineId: string} | undefined;
+    /** 网站站点列表（无参数）。 */
+    WebsiteSites: undefined;
+    /** 网站站点详情：编号 / 显示名 / 说明 / 请求模板 / 鉴权表单；无参数 = 新建站点（create 模式）。 */
+    WebsiteSiteDetail: {siteId: string} | undefined;
     /** MCP 服务器列表（spec mcp-support Step 14，无参数）。 */
     McpServers: undefined;
     /** MCP 服务器详情：连接/认证/工具分组表单；无参数 = 新建服务器（create 模式）。 */

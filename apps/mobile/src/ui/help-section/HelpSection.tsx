@@ -1,5 +1,5 @@
 /**
- * 帮助弹窗的一段说明：小标题 + 正文（搜索配置 / 智能排序规则共用）。
+ * 帮助弹窗的一段说明：小标题 + 正文（网站站点配置 / 智能排序规则共用）。
  * 颜色走 unistyles 主题（styles/ui/help-section/HelpSection.styles）。
  */
 import React from 'react';

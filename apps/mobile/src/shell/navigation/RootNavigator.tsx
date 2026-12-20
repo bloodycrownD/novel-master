@@ -31,8 +31,8 @@ import {ProviderFetchModelsScreen} from '@/screens/providers/ProviderFetchModels
 
 import {CloudSyncConfigScreen} from '@/screens/cloud-sync/CloudSyncConfigScreen';
 import {CloudSyncStorageScreen} from '@/screens/cloud-sync/CloudSyncStorageScreen';
-import {SearchEnginesScreen} from '@/screens/search/SearchEnginesScreen';
-import {SearchEngineDetailScreen} from '@/screens/search/SearchEngineDetailScreen';
+import {WebsiteSitesScreen} from '@/screens/website/WebsiteSitesScreen';
+import {WebsiteSiteDetailScreen} from '@/screens/website/WebsiteSiteDetailScreen';
 import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
 import {McpServerDetailScreen} from '@/screens/mcp/McpServerDetailScreen';
 import {StorageConfigScreen} from '@/screens/storage/StorageConfigScreen';
@@ -121,8 +121,8 @@ const ChatConfigStackScreen = withStackLayout('ChatConfig', ChatConfigScreen);
 const ThemePickerStackScreen = withStackLayout('ThemePicker', ThemePickerScreen);
 const CloudSyncConfigStackScreen = withStackLayout('CloudSyncConfig', CloudSyncConfigScreen);
 const CloudSyncStorageStackScreen = withStackLayout('CloudSyncStorage', CloudSyncStorageScreen);
-const SearchEnginesStackScreen = withStackLayout('SearchEngines', SearchEnginesScreen);
-const SearchEngineDetailStackScreen = withStackLayout('SearchEngineDetail', SearchEngineDetailScreen);
+const WebsiteSitesStackScreen = withStackLayout('WebsiteSites', WebsiteSitesScreen);
+const WebsiteSiteDetailStackScreen = withStackLayout('WebsiteSiteDetail', WebsiteSiteDetailScreen);
 const McpServersStackScreen = withStackLayout('McpServers', McpServersScreen);
 const McpServerDetailStackScreen = withStackLayout('McpServerDetail', McpServerDetailScreen);
 const GlobalTemplateStackScreen = withStackLayout('GlobalTemplate', GlobalTemplateScreen);
@@ -186,8 +186,8 @@ export function RootNavigator() {
                         <Stack.Screen name="ThemePicker" component={ThemePickerStackScreen} />
                         <Stack.Screen name="CloudSyncConfig" component={CloudSyncConfigStackScreen} />
                         <Stack.Screen name="CloudSyncStorage" component={CloudSyncStorageStackScreen} />
-                        <Stack.Screen name="SearchEngines" component={SearchEnginesStackScreen} />
-                        <Stack.Screen name="SearchEngineDetail" component={SearchEngineDetailStackScreen} />
+                        <Stack.Screen name="WebsiteSites" component={WebsiteSitesStackScreen} />
+                        <Stack.Screen name="WebsiteSiteDetail" component={WebsiteSiteDetailStackScreen} />
                         <Stack.Screen name="McpServers" component={McpServersStackScreen} />
                         <Stack.Screen name="McpServerDetail" component={McpServerDetailStackScreen} />
                         <Stack.Screen name="GlobalTemplate" component={GlobalTemplateStackScreen} />

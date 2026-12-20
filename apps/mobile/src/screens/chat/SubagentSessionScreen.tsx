@@ -241,7 +241,7 @@ export function SubagentSessionScreen() {
         [navigation, projectId],
     );
 
-    // 工具结果阅读（search/curl/grep/glob 等无专属跳转的卡片）：同样复用
+    // 工具结果阅读（website/curl/grep/glob 等无专属跳转的卡片）：同样复用
     // PromptTurnDetail 阅读页。正文不走路由参数（可达数百 KB），照主会话
     // useOpenPromptDetail 先例写模块级单例、挂载时读走即清；turnId 作伪 path
     // 稳定 key。有 inputJson（卡片带入参）时铺「【输入】+【输出】」两段。

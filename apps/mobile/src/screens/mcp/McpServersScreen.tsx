@@ -5,7 +5,7 @@
  * 单个服务器的删除入口在详情页顶栏。
  *
  * 工具清单落在服务器行里，仅由详情页「刷新工具」手动拉取；列表页不做任何连接、
- * 不展示连接状态。长说明收进标题栏「?」帮助弹窗（照 SearchEnginesScreen 先例）。
+ * 不展示连接状态。长说明收进标题栏「?」帮助弹窗（照 WebsiteSitesScreen 先例）。
  */
 import React, {useCallback, useState} from 'react';
 import {RefreshControl, Text, View} from 'react-native';
