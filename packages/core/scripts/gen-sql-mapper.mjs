@@ -56,6 +56,7 @@ const NAMESPACE_TARGETS = {
     llm_saved_model: "internal/generated/sql/provider",
     backup: "internal/generated/sql/backup",
     mcp_server: "internal/generated/sql/mcp-server",
+    website_site: "internal/generated/sql/website",
     message_checkpoint: "internal/generated/sql/message-checkpoint",
     session_run_state: "internal/generated/sql/session-run-state",
     skill_register: "internal/generated/sql/skills",

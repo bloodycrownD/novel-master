@@ -79,6 +79,11 @@ import { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import { DefaultMcpService } from "@/api/service/mcp/impl/mcp.service.js";
+import { WebsiteSiteRepository } from "@/internal/domain/repository/website/impl/website-site.repository.js";
+import { WebsiteManager } from "@/internal/domain/manager/website/website.manager.js";
+import { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
+import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
+import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
@@ -127,7 +132,6 @@ import { DefaultKkvService } from "@/api/service/kkv/impl/kkv.service.js";
 import { DefaultPersistentPreferences } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import { PersistentStateServiceImpl } from "@/api/service/persistent-state/impl/persistent-state.service.js";
 import { DefaultSmartSortRuleService } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
-import { DefaultSearchConfigService } from "@/api/service/search/impl/search-config.service.js";
 import { DefaultProviderService } from "@/api/service/provider/impl/default-provider.service.js";
 import { DefaultModelService } from "@/api/service/model/impl/model.service.js";
 import { DefaultCompactionConditionsService } from "@/api/service/compaction-conditions/impl/compaction-conditions.service.js";
@@ -135,7 +139,6 @@ import { DefaultCompactionRunServiceImpl, ManualCompactionRunService } from "@/a
 import { AgentTurnServiceImpl } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import { DefaultAgentRulesService } from "@/api/service/agent/impl/agent-parts.service.js";
 import { AgentActivityService } from "@/api/service/agent/impl/agent-activity.service.js";
-import { DefaultSearchPartsService } from "@/api/service/search/impl/search-parts.service.js";
 import { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
 import { DefaultProjectService } from "@/api/service/project/impl/project.service.js";
@@ -179,7 +182,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "sessionFsOptions", "agentTurnExtr
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "searchPartsService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -202,10 +205,14 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "modelRepository",
     "backupRepository",
     "mcpServerRepository",
+    "websiteRepository",
     "oauthClient",
     "mcpManager",
     "mcpFetchManager",
     "oauthManager",
+    "websiteManager",
+    "websiteRequestManager",
+    "duckduckgoManager",
     "secretRepository",
     "secretManager",
     "vfsRevisionRepository",
@@ -263,9 +270,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 类内取值属性（对象装配拍板②），行体只剩 new
     smartSortRuleService: () => new DefaultSmartSortRuleService(),
 
-    // 来自 SearchConfigFactory.createStore（api/factory/search/search-config-factory.ts）；
-    // kkv 依赖收进 DefaultSearchConfigService 类内取值属性（对象装配拍板②），行体只剩 new
-    searchConfigService: () => new DefaultSearchConfigService(),
+    // 网站站点服务（站点读写 / 密钥 / OAuth 启停门面）；数据契约走 model/website。
+    websiteService: () => new DefaultWebsiteService(),
 
     // 方案行表「providerBundle、chatBundle 两行删除；providers / models / modelRequests
     // 成为一行一个的真行」：原 providerBundle 行（ProviderServiceFactory.create +
@@ -282,6 +288,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // OAuth 与域无关——网络步骤在 infra（oauthClient），流程编排在 oauthManager；服务层只做转手。
     mcpManager: () => new McpManager(),
     mcpFetchManager: () => new McpFetchManager(),
+    websiteManager: () => new WebsiteManager(),
+    websiteRequestManager: () => new WebsiteRequestManager(),
+    duckduckgoManager: () => new DuckduckgoManager(),
     oauthManager: () => new OauthManager(),
     mcpClient: (get) => new McpClient(get("llmHttpClient")),
     mcpProtocolRepository: (get) => new McpProtocolRepository(get("mcpClient")),
@@ -319,7 +328,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 装配工厂随「不许工厂函数造对象」红线退役）：行体只剩 new；依赖构造参数（AgentTurnDeps）
     // 改 AgentTurnServiceImpl 类内取值属性——条目与行在用的时候才经 CoreContainer 取
     // （compactionConditionEvaluator ← compactionConditions 行、mcp ← mcp 行、skills 懒提供者
-    // ← skills 行）；streamRegistry / searchConfig 三个可选成员只在装了
+    // ← skills 行）；streamRegistry / websiteConfig 三个可选成员只在装了
     // agentTurnExtras 条目的代生效（桌面装、手机不装，两端各自不变，同原行注入口径）。
     agentTurnService: () => new AgentTurnServiceImpl(),
 
@@ -367,6 +376,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     modelRepository: repositoryRow(SqliteModelRepository),
     backupRepository: repositoryRow(BackupRepository),
     mcpServerRepository: repositoryRow(McpServerRepository),
+    websiteRepository: repositoryRow(WebsiteSiteRepository),
     secretRepository: repositoryRow(SecretRepository),
     secretManager: () => new SecretManager(),
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
@@ -510,7 +520,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // （prompt 的 R6/R7 编排挂载状态跨代保留；agentActivity 的计数经内部行 agentActivityTracker）。
     // nm-style: keep-public — 两端经 CoreServices.get(行名) 取值（desktop handlers / mobile service 层）；按字符串键计数不可见。
     promptService: () => new DefaultPromptService(),
-    searchPartsService: () => new DefaultSearchPartsService(),
     agentRulesService: () => new DefaultAgentRulesService(),
     agentActivityService: () => new AgentActivityService(),
 

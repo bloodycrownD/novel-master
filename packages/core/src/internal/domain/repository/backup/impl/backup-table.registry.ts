@@ -19,4 +19,5 @@ export const BackupTableRegistry: Readonly<Record<BackupTableName, BackupTableSc
     llm_provider: { statement: BackupSql.scrubBackupRows, params: { table: "llm_provider" } },
     llm_saved_model: { statement: BackupSql.scrubBackupRows, params: { table: "llm_saved_model" } },
     mcp_server: { statement: BackupSql.scrubBackupRows, params: { table: "mcp_server" } },
+    web_site: { statement: BackupSql.scrubBackupRows, params: { table: "web_site" } },
 };

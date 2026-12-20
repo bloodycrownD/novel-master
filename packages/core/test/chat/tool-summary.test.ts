@@ -206,45 +206,49 @@ describe("summarizeToolInput（core 单源）", () => {
         assert.ok(summary.startsWith("GET https://example.com/"));
     });
 
-    it("T-TS-25: search / 只给 query → query 本身（maxResults 不进摘要）", () => {
+    it("T-TS-25: website / 带 site 与 params 搜索词 → `site · query`", () => {
         assert.equal(
-            ToolSummary.summarizeInput("search", { query: "novel master", maxResults: 8 }),
-            "novel master"
+            ToolSummary.summarizeInput("website", { site: "bocha", params: { query: "novel master", maxResults: 8 } }),
+            "bocha · novel master"
+        );
+        assert.equal(
+            ToolSummary.summarizeInput("website", { site: "brave", params: { q: "rust async", count: 5 } }),
+            "brave · rust async"
         );
     });
 
-    it("T-TS-26: search / 带 engine → `query · engine`（engine 缺省不拼）", () => {
+    it("T-TS-26: website / 带 site 无搜索词 → 仅 site；不带 site → 回落公共尾巴", () => {
         assert.equal(
-            ToolSummary.summarizeInput("search", { query: "小说大纲", engine: "bocha" }),
-            "小说大纲 · bocha"
+            ToolSummary.summarizeInput("website", { site: "searxng", params: { categories: "general" } }),
+            "searxng"
         );
         assert.equal(
-            ToolSummary.summarizeInput("search", { query: "小说大纲", engine: "" }),
-            "小说大纲"
+            ToolSummary.summarizeInput("website", { params: { q: "小说大纲" } }),
+            '{"params":{"q":"小说大纲"}}'
         );
     });
 
-    it("T-TS-27: search / query 缺失或空串 → 回落公共尾巴（JSON 兜底）", () => {
+    it("T-TS-27: website / 空 site → 回落公共尾巴（JSON 兜底）", () => {
         assert.equal(
-            ToolSummary.summarizeInput("search", { maxResults: 3 }),
-            '{"maxResults":3}'
+            ToolSummary.summarizeInput("website", { site: "" }),
+            '{"site":""}'
         );
-        assert.equal(ToolSummary.summarizeInput("search", { query: "" }), '{"query":""}');
+        assert.equal(ToolSummary.summarizeInput("website", { site: "  " }), '{"site":"  "}');
     });
 
-    it("T-TS-28: search / query 超长 → 120 口径截断（保留 query 开头，不带 JSON 括号）", () => {
-        const summary = ToolSummary.summarizeInput("search", {
-            query: "词".repeat(300),
-            engine: "bocha",
+    it("T-TS-28: website / query 超长 → 120 口径截断（保留 site · query 开头，不带 JSON 括号）", () => {
+        const summary = ToolSummary.summarizeInput("website", {
+            site: "bocha",
+            params: { query: "词".repeat(300) },
         });
         assert.ok(summary.length <= 118, `实际长度 ${summary.length}`);
         assert.ok(summary.endsWith("…"));
-        // 变异自证：拿掉 search 分支时会退化成 `{"query":"词…"}`，开头不是「词」。
-        assert.ok(summary.startsWith("词"), `实际开头 ${summary.slice(0, 12)}`);
+        // 变异自证：拿掉 website 分支时会退化成 `{"params":{"query":"词…"}}`，开头不是「bocha」。
+        assert.ok(summary.startsWith("bocha · 词"), `实际开头 ${summary.slice(0, 12)}`);
     });
 
-    it("T-TS-29: 118 字 query 也收敛到 118 并补省略号（复用 truncateText）", () => {
-        const summary = ToolSummary.summarizeInput("search", { query: "字".repeat(118) });
+    it("T-TS-29: website / 118 字 query 也收敛到 118 并补省略号（复用 truncateText）", () => {
+        const summary = ToolSummary.summarizeInput("website", { site: "bocha", params: { q: "字".repeat(300) } });
         assert.equal(summary.length, 118);
         assert.ok(summary.endsWith("…"));
     });

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- web_site 表的 SQL mapper（schema 见 resources/sql/schema/website.sql）。 -->
+<mapper namespace="website_site">
+
+  <sql id="selectColumns">id, display_name, description, enabled, auth_type, config_json, request_json, created_at_ms, updated_at_ms</sql>
+
+  <!-- 读查询：可选 ids / enabled 条件，按创建时间排序，投影取全。 -->
+  <select id="queryByParams">
+    SELECT <include ref="selectColumns"/> FROM web_site
+    <where>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+      <if test="enabled != null"> AND enabled = #{enabled}</if>
+    </where>
+    ORDER BY created_at_ms
+  </select>
+
+  <insert id="insert">
+    INSERT INTO web_site (<include ref="selectColumns"/>)
+    VALUES ( #{id}, #{displayName}, #{description}, #{enabled}, #{authType}, #{configJson}, #{requestJson}, #{createdAtMs}, #{updatedAtMs} )
+  </insert>
+
+  <!-- 选择性更新：只改传了值的列。 -->
+  <update id="updateByParams">
+    UPDATE web_site
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="displayName !== undefined">display_name = #{displayName},</if>
+      <if test="description !== undefined">description = #{description},</if>
+      <if test="enabled !== undefined">enabled = #{enabled},</if>
+      <if test="authType !== undefined">auth_type = #{authType},</if>
+      <if test="configJson !== undefined">config_json = #{configJson},</if>
+      <if test="requestJson !== undefined">request_json = #{requestJson},</if>
+      <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+    </trim>
+    WHERE id = #{id}
+  </update>
+
+  <!-- 按可选条件删：id / ids。 -->
+  <delete id="deleteByParams">
+    DELETE FROM web_site
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN <foreach collection="ids" item="v" in="json"> </foreach></if>
+    </where>
+  </delete>
+
+</mapper>

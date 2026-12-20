@@ -110,9 +110,9 @@ export const ErrorCodes = {
 
     // 104 TOOL 001-999：工具入参（phase 2 logic）、搜索配置/引擎失败与工具取消。
     TOOL_INVALID_ARGUMENT: {code: 104001, desc: "invalid tool argument", messageKey: "error.tool.invalid_argument"},
-    TOOL_SEARCH_INVALID_ARGUMENT: {code: 104002, desc: "invalid search configuration argument", messageKey: "error.tool.search_invalid_argument"},
-    TOOL_SEARCH_FAILED: {code: 104003, desc: "search engine request failed", messageKey: "error.tool.search_failed"},
-    TOOL_SEARCH_TEMPLATE_INVALID: {code: 104004, desc: "invalid search engine template", messageKey: "error.tool.search_template_invalid"},
+    TOOL_WEBSITE_INVALID_ARGUMENT: {code: 104002, desc: "invalid website argument", messageKey: "error.tool.website_invalid_argument"},
+    TOOL_WEBSITE_FAILED: {code: 104003, desc: "website request failed", messageKey: "error.tool.website_failed"},
+    TOOL_WEBSITE_TEMPLATE_INVALID: {code: 104004, desc: "invalid website request template", messageKey: "error.tool.website_template_invalid"},
     TOOL_NOT_FOUND: {code: 104005, desc: "tool not registered", messageKey: "error.tool.not_found"},
     TOOL_FAILED: {code: 104007, desc: "tool execution failed", messageKey: "error.tool.failed"},
     TOOL_FORBIDDEN: {code: 104008, desc: "tool path outside allowed scope", messageKey: "error.tool.forbidden"},

@@ -1,6 +1,6 @@
 /**
  * 内置工具共享上下文（BuiltinToolContext）：注入到内置工具 `run()` 的运行时依赖
- * ——vfs、会话/范围、回合工具名单、取消信号，以及 task / skill / search / curl
+ * ——vfs、会话/范围、回合工具名单、取消信号，以及 task / skill / website / curl
  * 各自的窄切片闭包（对 service 层的引用以就地窄切片声明，装配点传完整实现按结构兼容）。
  */
 
@@ -19,7 +19,8 @@ import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/po
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine.validator.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 
 /** task 工具消费的智能体清单窄切片（AgentRegistryService.list）。 */
 interface SubagentRegistrySlice {
@@ -99,17 +100,16 @@ export interface BuiltinToolSkillsContext {
     readonly referencedNames?: Set<string>;
 }
 
-/** `search` 工具读取的搜索闭包；装配点（runAgentTurn / runChildAgent）注入。 */
-export interface BuiltinToolSearchContext {
-    /**
-     * 解析本次调用的串行引擎链（enabled ∩ 配置完整，按引擎优先级序；显式 inputEngine 时钉链首或顺位回落）。
-     * 无效引擎名返回 `Result.err`；链空返回空数组。
-     */
-    readonly resolveEngineChain: (inputEngine?: string) => Promise<Result<ResolvedEngineConfig[], AppError>>;
-    /** 装配期描述快照（id / name / paramHint）；空数组表示当前没有可跑引擎。 */
-    readonly engineSnapshot: readonly {
+/** `website` 工具读取的网站闭包；装配点（runAgentTurn / runChildAgent）注入。 */
+export interface BuiltinToolWebsiteContext {
+    /** 按站点编号点查站点 DTO（含可运行判定）；不存在返回 null。 */
+    readonly queryById: (id: string) => Promise<Result<WebsiteSiteDto | null, AppError>>;
+    /** 发一次站点请求（DuckDuckGo 由管理器内置解析，其余走请求模板）。 */
+    readonly run: (site: WebsiteSiteDto, params: Readonly<Record<string, unknown>>, signal?: AbortSignal) => InFlightRequest<string>;
+    /** 装配期描述快照（id / displayName / paramHint）；空数组表示当前没有可运行站点。 */
+    readonly siteSnapshot: readonly {
         readonly id: string;
-        readonly name: string;
+        readonly displayName: string;
         readonly paramHint: string;
     }[];
 }
@@ -133,8 +133,8 @@ export type BuiltinToolContext = {
     readonly subagent?: BuiltinToolSubagentContext;
     /** 可选：仅 `skill` 工具读取；未注入时 skill 的 run 返回 FAILED 错误，是否对 LLM 可见由 tools.allow/deny 控制。 */
     readonly skills?: BuiltinToolSkillsContext;
-    /** 可选：仅 `search` 工具读取，未注入时 run 返回 FAILED 错误、描述走中性「未装配搜索能力」文案。 */
-    readonly search?: BuiltinToolSearchContext;
+    /** 可选：仅 `website` 工具读取，未注入时 run 返回 FAILED 错误、描述走中性「未装配网站能力」文案。 */
+    readonly website?: BuiltinToolWebsiteContext;
     /** 可选：仅 `curl` 工具读取；缺省回落 `globalThis.fetch`（类型就地定义，不跨层 import FetchFn）。 */
     readonly fetchFn?: typeof globalThis.fetch;
     /** 回合级取消信号：用户点停止 / 回合中断时 abort；长耗时工具须监听它并 abort 在途请求。 */

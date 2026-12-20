@@ -1,5 +1,5 @@
 /**
- * 工具输出格式化（ToolOutput）：按输出形状守卫识别 read / grep / glob / search /
+ * 工具输出格式化（ToolOutput）：按输出形状守卫识别 read / grep / glob / website /
  * curl 等形态，生成给模型看的成功文本与失败文案，并整理落库内容的展示文本。
  */
 
@@ -18,17 +18,11 @@ type GrepMatchShape = {
     readonly excerpt: string;
 };
 
-type SearchResultShape = {
-    readonly title: string;
-    readonly url: string;
-    readonly snippet: string;
-};
-
 /**
  * Tool output shape guards + LLM 侧格式化（本文件裸函数统一收口于此）。
  *
  * 守卫分派顺序即 {@link ToolOutput.formatForLlm} 的分派顺序：read → entries 列表 →
- * grep → glob → search → curl。
+ * grep → glob → website → curl。
  */
 export const ToolOutput = {
     /** Formats read output with 6-digit right-aligned line numbers. */
@@ -89,36 +83,12 @@ export const ToolOutput = {
     isGlob: (rec: Record<string, unknown>): boolean => Array.isArray(rec.paths) && typeof rec.total === "number" && typeof rec.truncated === "boolean" && !Array.isArray(rec.entries) && !Array.isArray(rec.matches),
 
     /**
-     * Detects search tool output（正常 results 形态 / 超预算落盘 savedPath 形态）。
+     * Detects website tool output（超 50KB 落盘形态：site + savedPath + message）。
      *
-     * 正常形态：`engine` 字符串 + `results` 数组（空结果集也算正常；非空时首元素须有
-     * title/url/snippet）或 `results` 字符串（模板引擎透传的 JSON 文本）。
-     * 落盘形态：`savedPath` + `message` + `engine`。纯字符串（未配置提示）不经过本守卫。
+     * 正文正常形态是纯字符串，由 formatForLlm 的字符串早返回直接透传。
      */
-    // nm-style: keep-public — search 双形态契约谓词（正常 results 形态 / savedPath 落盘形态 / results 字符串透传形态三选一）：search-tool.test 直接锁守卫真值（空结果集命中、curl 形态不误撞）；多分支守卫内联进 formatForLlm 承载不了。
-    isSearch: (rec: Record<string, unknown>): boolean => {
-        if (typeof rec.engine !== "string") {
-            return false;
-        }
-        if (typeof rec.savedPath === "string" && typeof rec.message === "string") {
-            return true;
-        }
-        if (typeof rec.results === "string") {
-            return true;
-        }
-        if (!Array.isArray(rec.results)) {
-            return false;
-        }
-        if (rec.results.length === 0) {
-            return true;
-        }
-        const first = rec.results[0];
-        if (first == null || typeof first !== "object") {
-            return false;
-        }
-        const item = first as Record<string, unknown>;
-        return typeof item.title === "string" && typeof item.url === "string" && typeof item.snippet === "string";
-    },
+    // nm-style: keep-public — website 落盘形态契约谓词（site + savedPath + message）：formatForLlm 分派序中的互斥判定，website 测试直接锁守卫真值。
+    isWebsite: (rec: Record<string, unknown>): boolean => typeof rec.site === "string" && typeof rec.savedPath === "string" && typeof rec.message === "string",
 
     /** Detects curl tool output（url + finalUrl + status + body + truncated 同时类型匹配）。 */
     // nm-style: keep-public — curl 形态契约谓词（url+finalUrl+status+body+truncated 同型才算 curl）：与 read 形态的互斥性由 curl-tool.test / search-tool.test 双向反向断言锁定。
@@ -128,7 +98,7 @@ export const ToolOutput = {
      * Compact tool success text for the model (e.g. write → `ok`).
      *
      * 分派顺序：read → entries 列表（fs ls / skill list / agent list）→ grep → glob →
-     * search → curl → skill load → mutation 回执 → 泛化 version 形态。
+     * website → curl → skill load → mutation 回执 → 泛化 version 形态。
      */
     formatForLlm: (out: unknown): string => {
         if (typeof out === "string") {
@@ -184,32 +154,9 @@ export const ToolOutput = {
                 return displayed;
             }
 
-            if (ToolOutput.isSearch(rec)) {
-                if (typeof rec.savedPath === "string") {
-                    const message = typeof rec.message === "string" && rec.message.length > 0 ? `\n${rec.message}` : "";
-                    return `已落盘 ${rec.savedPath}${message}`;
-                }
-                const engine = rec.engine as string;
-                if (typeof rec.results === "string") {
-                    const parts: string[] = [`search ${engine} · 响应文本`];
-                    if (typeof rec.attempts === "string" && rec.attempts.length > 0) {
-                        parts.push(`尝试轨迹: ${rec.attempts}`);
-                    }
-                    parts.push(rec.results);
-                    return parts.join("\n");
-                }
-                const results = rec.results as ReadonlyArray<SearchResultShape>;
-                const parts: string[] = [`search ${engine} · ${results.length} 条结果`];
-                if (typeof rec.attempts === "string" && rec.attempts.length > 0) {
-                    parts.push(`尝试轨迹: ${rec.attempts}`);
-                }
-                if (typeof rec.answer === "string" && rec.answer.length > 0) {
-                    parts.push("", rec.answer);
-                }
-                for (const item of results) {
-                    parts.push(`- ${item.title} — ${item.url} — ${item.snippet}`);
-                }
-                return parts.join("\n");
+            if (ToolOutput.isWebsite(rec)) {
+                const message = typeof rec.message === "string" && rec.message.length > 0 ? `\n${rec.message}` : "";
+                return `已落盘 ${rec.savedPath}${message}`;
             }
 
             if (ToolOutput.isCurl(rec)) {

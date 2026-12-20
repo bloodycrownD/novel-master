@@ -364,6 +364,22 @@ export const VFS_SCHEMA_STATEMENTS: readonly string[] = [
 `,
 ] as const;
 
+/** website.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
+export const WEBSITE_SCHEMA_STATEMENTS: readonly string[] = [
+    `CREATE TABLE IF NOT EXISTS web_site (
+    id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    auth_type TEXT NOT NULL,
+    config_json TEXT NOT NULL,
+    request_json TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+)
+`,
+] as const;
+
 /** workplace.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const WORKPLACE_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS workplace_dir_rule (

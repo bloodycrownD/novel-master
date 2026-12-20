@@ -15,6 +15,7 @@
  */
 
 import { Text } from "@/api/common/util/text.js";
+import { Guards } from "@/api/common/util/guards.js";
 
 /** 摘要入参（取三份旧签名的并集：WebView 侧允许 null/undefined）。 */
 export type ToolInput = Record<string, unknown> | null | undefined;
@@ -28,7 +29,7 @@ export const ToolSummary = {
    *
    * 分支顺序：`!input` → `""`；`skill` → skill 摘要；`task` → `@agent · desc`；
    * `fs` → `action path`（mv/cp 带 `from → to`）；`agent` → `action name`；
-   * `curl` → `METHOD url`；`search` → `query`（带 engine 时 `query · engine`）；
+   * `curl` → `METHOD url`；`website` → `site`（params 带搜索词时 `site · query`）；
    * 其余走公共尾巴（path/dir/from → 120 字符截断的 JSON → 键名列表）。
    *
    * @param name 工具名
@@ -112,16 +113,16 @@ export const ToolSummary = {
             }
             // url 缺失：回落公共尾巴（JSON 截断兜底）
         }
-        // search 摘要：`query`（显式指定 engine 时补 ` · engine`）。同 curl 的理由——
-        // maxResults/engine 裸 JSON 无信息量。engine 缺省即按优先级链自动降级，
-        // 没有明确引擎可写，此时只显示 query。
-        if (name === "search") {
-            const query = typeof input.query === "string" ? input.query : "";
-            if (query !== "") {
-                const engine = typeof input.engine === "string" ? input.engine.trim() : "";
-                return ToolSummary.clampSummary(engine !== "" ? `${query} · ${engine}` : query);
+        // website 摘要：`site`（params 里带常见搜索词时补 ` · query`）。同 curl 的理由——
+        // params 裸 JSON 无信息量。
+        if (name === "website") {
+            const site = typeof input.site === "string" ? input.site.trim() : "";
+            if (site !== "") {
+                const params: Record<string, unknown> = Guards.isRecord(input.params) ? input.params : {};
+                const query = ["q", "query", "search_query"].map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
+                return ToolSummary.clampSummary(query == null ? site : `${site} 路 ${query.trim()}`);
             }
-            // query 缺失：回落公共尾巴（JSON 截断兜底）
+            // site 缺失：回落公共尾巴（JSON 截断兜底）
         }
         const path = input.path ?? input.dir ?? input.from;
         if (typeof path === "string") {
@@ -141,7 +142,7 @@ export const ToolSummary = {
     /**
    * 摘要长度收敛：复用 `Text.truncate(raw, 117)`，总长上限 118。
    *
-   * 公共尾巴的 JSON 兜底与 curl/search 分支共用；此前这里手写
+   * 公共尾巴的 JSON 兜底与 curl/website 分支共用；此前这里手写
    * `raw.slice(0, 117)`，与 common/text 的截断口径重复。
    */
     clampSummary(raw: string): string {
@@ -151,7 +152,7 @@ export const ToolSummary = {
     /**
    * 工具卡片一行摘要（**三端单源**）：失败摘要首行 → 入参摘要 → 结果正文首段 → 空串。
    *
-   * 失败摘要只取首行（搜索链聚合错误等多行诊断全文见工具详情）；两处截断口径
+   * 失败摘要只取首行（多行诊断全文见工具详情）；两处截断口径
    * 一致（> 120 字符取前 117 + `…`）。此前 RN `components/chat/message-blocks.ts`
    * 与 WebView `runtime/render/tool-logic.ts` 各持一份逐字相同的副本，现只此一份。
    */

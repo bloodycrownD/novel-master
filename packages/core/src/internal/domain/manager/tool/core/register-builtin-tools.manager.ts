@@ -1,6 +1,6 @@
 /**
  * 内置工具装配入口（BuiltinTools）：静态内置工具清单（vfs 文件工具 + task /
- * skill / curl / search + `mcp` 占位）的注册与幂等补注册，以及把已启用的 MCP
+ * skill / curl / website + `mcp` 占位）的注册与幂等补注册，以及把已启用的 MCP
  * 工具条目转成 `mcp__*` 工具注册进全局表（适配逻辑在 `registerMcpTools` 里，
  * `mcp` 占位对象直接列在内置清单）。
  */
@@ -24,7 +24,7 @@ import { FileTools } from "../vfs/vfs-tools.manager.js";
 import { subagentTool } from "../subagent/subagent-tool.manager.js";
 import { skillTool } from "../skill/skill-tool.manager.js";
 import { curlTool } from "../curl/curl-tool.manager.js";
-import { searchTool } from "../search/search-tool.manager.js";
+import { websiteTool } from "../website/website-tool.manager.js";
 
 const log = LogFactory.create("tool.mcp");
 
@@ -43,7 +43,7 @@ const builtinTools = (): RegisteredTool<BuiltinToolContext>[] => [
     subagentTool,
     skillTool,
     curlTool,
-    searchTool,
+    websiteTool,
     {
         name: "mcp",
         description: () => "MCP 服务器提供的工具",

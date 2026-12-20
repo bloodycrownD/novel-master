@@ -112,8 +112,11 @@ import type { PersistentPreferences } from "@/api/service/persistent-preferences
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import type { MessageRollbackService, SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";
 import type { SessionCacheService } from "@/api/service/session-cache/port/session-cache.port.js";
-import type { SearchConfigService } from "@/api/service/search/port/search-config.port.js";
-import type { SearchPartsService } from "@/api/service/search/port/search-parts.port.js";
+import type { WebsiteService } from "@/api/service/website/port/website.port.js";
+import type { WebsiteSiteRepository } from "@/internal/domain/repository/website/impl/website-site.repository.js";
+import type { WebsiteManager } from "@/internal/domain/manager/website/website.manager.js";
+import type { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
+import type { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import type { SessionRunStateService } from "@/api/service/session-run-state/port/session-run-state.port.js";
 import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/smart-sort-rule.port.js";
 import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port/message-checkpoint.port.js";
@@ -187,7 +190,7 @@ export interface CoreRows {
     readonly persistentPreferences: PersistentPreferences;
     readonly persistentStateService: PersistentStateService;
     readonly smartSortRuleService: SmartSortRuleService;
-    readonly searchConfigService: SearchConfigService;
+    readonly websiteService: WebsiteService;
     readonly providerService: ProviderService;
     readonly modelService: ModelService;
     readonly modelRequestService: ModelRequestService;
@@ -229,10 +232,9 @@ export interface CoreRows {
     /** 云同步服务（负责人拍板新增行：原两端装配段经 CloudSyncServiceFactory 造，工厂退役）。 */
     readonly cloudSyncService: CloudSyncService;
     readonly promptUsageService: PromptUsageService;
-    /** 方案行表「新增（公开）」：api/service/{agent,search,smart-sort-rule,prompt}/impl 的模块级单例改行；常驻行（CORE_STICKY_KEYS），行为与原进程级单例一致。 */
+    /** 方案行表「新增（公开）」：api/service/{agent,smart-sort-rule,prompt}/impl 的模块级单例改行；常驻行（CORE_STICKY_KEYS），行为与原进程级单例一致。 */
     /** 类型按产物写实现类：mountOrchestration 装配接缝在类上（同 fileHistoryService 行先例），消费面满足 PromptService 端口。 */
     readonly promptService: DefaultPromptService;
-    readonly searchPartsService: SearchPartsService;
     readonly agentRulesService: AgentRulesService;
     readonly agentActivityService: AgentActivityService;
     /** 行体构造即挂载（挂 prompt 行与内部行 promptTokenUsage），缓存保证一代只挂一次。 */
@@ -271,6 +273,7 @@ export interface CoreContainerRows {
     readonly modelRepository: SqliteModelRepository;
     readonly backupRepository: BackupRepository;
     readonly mcpServerRepository: McpServerRepository;
+    readonly websiteRepository: WebsiteSiteRepository;
     readonly secretRepository: SecretRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
@@ -442,6 +445,12 @@ export interface CoreContainerRows {
     /** MCP 协议仓储（工具清单 / 调用编排与 OAuth 纯网络步骤，工具请求经 McpClient 发 JSON-RPC）。 */
     readonly mcpProtocolRepository: McpProtocolRepository;
     readonly oauthClient: OAuthClientPort;
+    /** 网站站点管理器（行 CRUD、密钥 / OAuth 授权态、换编号事务与出厂定义恢复）。 */
+    readonly websiteManager: WebsiteManager;
+    /** 网站请求管理器（按站点请求模板发 HTTP，DuckDuckGo 转交管理器）。 */
+    readonly websiteRequestManager: WebsiteRequestManager;
+    /** DuckDuckGo 网站管理器（内置站点 HTML 抓取解析）。 */
+    readonly duckduckgoManager: DuckduckgoManager;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——

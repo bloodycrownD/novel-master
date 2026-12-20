@@ -116,14 +116,8 @@ export const ToolResultBlock = {
             }
         }
 
-        // search：引擎 · N 条结果；模板引擎透传形态 results 为 JSON 文本 → 「引擎 · 响应文本」；落盘形态显示路径。
-        if (name === "search") {
-            if (typeof output.engine === "string" && Array.isArray(output.results)) {
-                return `${output.engine} · ${output.results.length} 条结果`;
-            }
-            if (typeof output.engine === "string" && typeof output.results === "string") {
-                return `${output.engine} · 响应文本`;
-            }
+        // website：落盘形态显示路径（正文正常形态是纯字符串，不会进本守卫）。
+        if (name === "website") {
             if (typeof output.savedPath === "string") {
                 return `已落盘 ${output.savedPath}`;
             }

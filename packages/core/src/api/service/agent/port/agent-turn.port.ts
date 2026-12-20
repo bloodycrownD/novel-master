@@ -6,7 +6,7 @@
  * 属性取（对象装配拍板②）。
  *
  * 存储与登记表随裁决②收回核心：savedModelRepo / providerRepo / sessionKkv /
- * searchConfig / agentAbortRegistry / agentRegistry / workplace 七项从应用装配
+ * websiteConfig / agentAbortRegistry / agentRegistry / workplace 七项从应用装配
  * 参数撤除，实现类内部经取值属性自取仓储、行与管理器；应用只装平台端口条目
  * （连接、mcp seams、事件总线）。R14 扩员：run 生命周期
  * 与 run 态持久化（受理门禁/状态机/写通/水合）经本服务成员出（编排住
@@ -28,8 +28,8 @@ import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.j
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import type { SearchConfigPublic } from "@/api/model/search/search-config-store.js";
-import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/search-engine.validator.js";
+import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
+import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
@@ -140,16 +140,14 @@ type AgentTurnPreferences = {
 };
 
 /**
- * 搜索配置读口（签名照抄 search 域服务接口，只收 search 工具装配消费的两成员）：
- * 为的是不跨域直引别域 port（架构守卫规则①），且声明面不出现存储类型名
- * （守卫 G-E 面① denylist，service-rules spec §六）——搜索配置存储本体留在
- * 核心内部，登记表 agentTurn 行间取喂入（拍板③：实现类不自建也不引登记表）。
+ * 网站站点读口（签名照抄 website 域服务接口，只收 website 工具装配与点查消费的
+ * 两成员）：为的是不跨域直引别域 port（架构守卫规则①）。
  */
-export type AgentTurnSearchConfig = {
-    /** 读取对外配置（不含 key 明文）；KKV infra 失败沿 Err 接力（四期门⑦）。 */
-    readConfig(): Promise<Result<SearchConfigPublic, AppError>>;
-    /** 解析串行引擎链（语义同 core 管理器 SearchConfig.resolveEngineChain）。 */
-    resolveEngineChain(inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>>;
+export type AgentTurnWebsiteConfig = {
+    /** 读取站点 DTO 列表（含密钥 / OAuth 判定与 runnable）。 */
+    queryByParams(params: WebsiteQueryParams): Promise<Result<readonly WebsiteSiteDto[], AppError>>;
+    /** 按编号点查站点 DTO；不存在返回 null。 */
+    queryById(id: string): Promise<Result<WebsiteSiteDto | null, AppError>>;
 };
 
 /**
@@ -172,16 +170,15 @@ type AgentTurnCheckpointOps = {
  * 存储与登记表不进装配参数（裁决②）：savedModelRepo / providerRepo /
  * sessionKkv / agentAbortRegistry / agentRegistry / workplace 由实现类按
  * `conn` 现取组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
- * workplace 管理器）；searchConfig 只在装了 agentTurnExtras 条目的代经
- * `get("searchConfigService")` 行间取（见下方成员注释）。
+ * workplace 管理器）；websiteConfig 只在装了 agentTurnExtras 条目的代经
+ * `get("websiteService")` 行间取（见下方成员注释）。
  */
 export interface AgentTurnDeps {    /**
-     * 搜索配置存储（search 工具的引擎/密钥读口）：实现类在装了 agentTurnExtras
-     * 条目的代（桌面）经 `CoreContainer.get("searchConfigService")` 行间取，手机代不装
-     * extras 则为 undefined（search 工具不可用，与现状一致）。
+     * 网站站点读口（website 工具的站点列表与点查）：实现类经
+     * `CoreContainer.get("websiteService")` 行间取。
      * 可选照 preferences 先例——不强制旧测试 mock 补字段。
      */
-    readonly searchConfig?: AgentTurnSearchConfig;
+    readonly websiteConfig?: AgentTurnWebsiteConfig;
     /**
      * 会话服务（run 时段读口：SessionService 端口面 ∪ agent 链建子会话的
      * `createSubSession`）。

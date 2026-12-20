@@ -3340,31 +3340,31 @@
       "form": "guard",
       "line": 34
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#quote != null": {
+    "packages/core/src/internal/domain/component/website/curl-import.parser.ts#quote != null": {
       "form": "guard",
       "line": 164
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#tokens.length === 0": {
+    "packages/core/src/internal/domain/component/website/curl-import.parser.ts#tokens.length === 0": {
       "form": "guard",
       "line": 166
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#executable !== \"curl\" && executable !== \"curl.exe\"": {
+    "packages/core/src/internal/domain/component/website/curl-import.parser.ts#executable !== \"curl\" && executable !== \"curl.exe\"": {
       "form": "guard",
       "line": 168
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#url == null || url.trim().length === 0": {
+    "packages/core/src/internal/domain/component/website/curl-import.parser.ts#url == null || url.trim().length === 0": {
       "form": "guard",
       "line": 227
     },
-    "packages/core/src/internal/domain/component/tool/search/curl-import.parser.ts#secrets.length > 1": {
+    "packages/core/src/internal/domain/component/website/curl-import.parser.ts#secrets.length > 1": {
       "form": "guard",
       "line": 246
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#secret == null || secret.length === 0": {
+    "packages/core/src/internal/domain/component/website/website-site.validator.ts#secret == null || secret.length === 0": {
       "form": "ternary",
       "line": 153
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#!Guards.isRecord(raw)": {
+    "packages/core/src/internal/domain/component/website/website-site.validator.ts#!Guards.isRecord(raw)": {
       "form": "guard",
       "line": 211
     },
@@ -3372,19 +3372,19 @@
       "form": "guard",
       "line": 214
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#method !== \"GET\" && method !== \"POST\"": {
+    "packages/core/src/internal/domain/component/website/website-site.validator.ts#method !== \"GET\" && method !== \"POST\"": {
       "form": "guard",
       "line": 217
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#url.length === 0": {
+    "packages/core/src/internal/domain/component/website/website-site.validator.ts#url.length === 0": {
       "form": "guard",
       "line": 220
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#unknownUrlPlaceholder != null": {
+    "packages/core/src/internal/domain/component/website/website-site.validator.ts#unknownUrlPlaceholder != null": {
       "form": "guard",
       "line": 222
     },
-    "packages/core/src/internal/domain/component/tool/search/search-engine.validator.ts#!Guards.isRecord(raw.headers)": {
+    "packages/core/src/internal/domain/component/website/website-site.validator.ts#!Guards.isRecord(raw.headers)": {
       "form": "guard",
       "line": 230
     },
@@ -4004,11 +4004,11 @@
       "form": "guard",
       "line": 49
     },
-    "packages/core/src/internal/domain/manager/tool/search/engines/duckduckgo.manager.ts#!response.ok": {
+    "packages/core/src/internal/domain/manager/website/duckduckgo.manager.ts#!response.ok": {
       "form": "guard",
       "line": 93
     },
-    "packages/core/src/internal/domain/manager/tool/search/engines/template-engine.manager.ts#!response.ok": {
+    "packages/core/src/internal/domain/manager/website/website-request.manager.ts#!response.ok": {
       "form": "guard",
       "line": 204
     },

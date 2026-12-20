@@ -26,13 +26,13 @@ import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {BuiltinTools} from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import type {
     BuiltinToolContext,
-    BuiltinToolSearchContext,
+    BuiltinToolWebsiteContext,
     BuiltinToolSkillsContext,
     RunChildAgentOptions
 } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
-import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
+import { WEBSITE_TOOL_NAME } from "@/api/model/website/website-site.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
@@ -56,7 +56,7 @@ import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-sessi
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
 import type {
     AgentTurnDeps,
-    AgentTurnSearchConfig,
+    AgentTurnWebsiteConfig,
     AgentTurnService,
     AgentTurnScope,
     RunAgentTurnOptions,
@@ -72,7 +72,7 @@ import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
 const log = LogFactory.create("agent.turn");
-const searchLog = LogFactory.create("tool.search");
+const websiteLog = LogFactory.create("tool.website");
 
 // nm-style: keep-tmp-rule — 文件名 run-agent-turn 的 run 是动作词，导出是装配函数与类型，不为文件名另造假导出。
 /** 子代理模型解析结果（与 `BuiltinToolSubagentContext.resolveChildModelId` 的返回形状一致）。 */
@@ -108,68 +108,55 @@ function offsetToSourceLineCol(sourceText: string, offset: number): { readonly l
 }
 
 /**
- * 装配 `search` 工具闭包（主 / 子两个装配点共用）：绑定 runtime 的
- * SearchConfigStore，并装配期预读一次 `readConfig()` 拼描述快照
- * （照 `skills.effective` 先例——工具 description 是同步 lambda，逐引擎
- * 参数说明只能在装配期预算）。
+ * 装配 `website` 工具闭包（主 / 子两个装配点共用）：绑定网站服务读口与请求
+ * 管理器，并装配期读一次站点列表拼描述快照（只列可运行站点）。
  *
- * 快照口径 = 串行链同款：`canRun`（enabled ∩ 配置完整，含 key / baseUrl
- * 就绪）∩ 按 engineOrderV2 序；paramHint 不限长，装配期原样透传（v3 起已
- * 废除「保存拒绝 + 装配期截断 500」双道限长，保存路径只扫密钥不扫长度）。
- *
- * 装配失败降级：`readConfig` 的 Err（四期门⑦沿返回值到达）→ 空快照 +
- * 一条 warn，search 工具照旧装配（引擎链解析在 run 内自会报错），不让
- * 搜索配置读取失败击穿整个 agent turn。
+ * 读取失败降级空快照 + warn，website 工具照旧装配（列表为空时工具从本回合
+ * 名单摘掉）。
  */
-// nm-style: keep-public — 19 处测试直接 import 锁装配期快照口径（本片禁改测试）；生产侧主 / 子两个装配点直接调用。
+// nm-style: keep-public — 测试直接 import 锁装配期快照口径（本片禁改测试）；生产侧主 / 子两个装配点直接调用。
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export async function assembleSearchToolContext(store: AgentTurnSearchConfig): Promise<BuiltinToolSearchContext> {
-    let engineSnapshot: BuiltinToolSearchContext["engineSnapshot"] = [];
-    // 已知失败沿 Result 到达（四期门⑦）：读取失败降级空快照 + warn，search
-    // 工具照旧装配（引擎链解析在 run 内自会报错），不让配置读取失败击穿 turn。
-    const config = await store.readConfig();
-    if (!config.ok) {
-        searchLog.warn("读取搜索配置失败，search 工具描述快照降级为空", {error: config.error});
+export async function assembleWebsiteToolContext(service: AgentTurnWebsiteConfig): Promise<BuiltinToolWebsiteContext> {
+    let siteSnapshot: BuiltinToolWebsiteContext["siteSnapshot"] = [];
+    const listed = await service.queryByParams({ enabled: true });
+    if (!listed.ok) {
+        websiteLog.warn("读取网站站点失败，website 工具描述快照降级为空", { error: listed.error });
     } else {
-        const runnable = new Set(config.value.canRun);
-        engineSnapshot = config.value.engines
-            .filter((engine) => runnable.has(engine.id))
-            .map((engine) => ({
-                id: engine.id,
-                name: engine.name,
-                paramHint: engine.paramHint,
+        siteSnapshot = listed.value
+            .filter((site) => site.runnable)
+            .map((site) => ({
+                id: site.id,
+                displayName: site.displayName,
+                paramHint: site.request.paramHint,
             }));
-        // 排障插桩（正式包也可观测）：装配期读模型的逐引擎状态 + canRun + 快照。
-        searchLog.info("搜索上下文装配", {
-            engines: config.value.engines.map((engine) => ({
-                id: engine.id,
-                enabled: engine.enabled,
-                needsKey: engine.needsKey,
-                hasKey: engine.hasKey,
-                needsBaseUrl: engine.needsBaseUrl
+        websiteLog.info("网站上下文装配", {
+            sites: listed.value.map((site) => ({
+                id: site.id,
+                enabled: site.enabled,
+                authType: site.authType,
+                hasApiKey: site.hasApiKey,
+                authorized: site.authorized,
+                runnable: site.runnable,
             })),
-            canRun: config.value.canRun,
-            snapshot: engineSnapshot.map((engine) => engine.id),
+            snapshot: siteSnapshot.map((site) => site.id),
         });
     }
     return {
-        // nm-style: keep-public — 保留 store 方法调用的 this 绑定语义，不作为纯转手删除。
-        resolveEngineChain: (inputEngine) => store.resolveEngineChain(inputEngine),
-        engineSnapshot,
+        queryById: (id) => service.queryById(id),
+        run: (site, params, signal) => CoreContainer.get("websiteRequestManager").run(site, params, signal),
+        siteSnapshot,
     };
 }
 
 /**
- * 没有可用引擎时把 `search` 从本回合可用名单摘掉（主 / 子两个装配点都调）：可用引擎 =
- * 快照里那些「已启用且配置完整」的；全部关闭（或一个都没配好）时快照为空，此时对模型
- * 来说就和没添加搜索工具一样——不出现在工具列表、不占上下文，而不是留一个只会回复
- * 「当前没有可用引擎」的空壳。读取配置失败同样是空快照，一并按不可用处理。
- * 没注入搜索配置的宿主（searchCtx 为空）不在这里判断，工具照旧。
+ * 没有可运行站点时把 `website` 从本回合可用名单摘掉（主 / 子两个装配点都调）：
+ * 快照只含启用且鉴权要件齐备的站点，为空就对模型不可见。未注入网站上下文
+ * （websiteCtx 为空）时不在这里判断，工具照旧。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function applySearchToolAvailability(toolNames: Set<string>, searchCtx: BuiltinToolSearchContext | undefined): void {
-    if (searchCtx != null && searchCtx.engineSnapshot.length === 0) {
-        toolNames.delete(SEARCH_TOOL_NAME);
+export function applyWebsiteToolAvailability(toolNames: Set<string>, websiteCtx: BuiltinToolWebsiteContext | undefined): void {
+    if (websiteCtx != null && websiteCtx.siteSnapshot.length === 0) {
+        toolNames.delete(WEBSITE_TOOL_NAME);
     }
 }
 
@@ -224,7 +211,7 @@ function syntheticCancelledResult(): AgentRunResult {
 /**
  * 聊天发送编排服务（编排 + runner 装配 + 子代理派生 + 前奏收口）：纯 helper 为
  * 模块级导出函数（mapResolveError 经 `@novel-master/core/service/agent` 出口转出；
- * assembleSearchToolContext 为测试锁定装配期快照口径的入口），依赖在类内经取值属性取的
+ * assembleWebsiteToolContext 为测试锁定装配期快照口径的入口），依赖在类内经取值属性取的
  * 编排本体住 `AgentTurnServiceImpl` 类（对象装配拍板②）——`run` 不再收
  * 运行时形参（§8.2 C 组工厂化）。
  */
@@ -255,8 +242,8 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
  * MCP 占位展开（spec §D / Step 10）：在名单筛选**之后**调用。本回合名单含
  * 占位 `mcp` 时，把它从名字集合摘掉，交给 `BuiltinTools.registerMcpTools`
  * 按 `listEnabledTools()` 读落库的启用工具（不联网）注册 `mcp__` 复合名工具，
- * 并把注册名并进本回合名单。mcp 切片未注入（CLI / 旧 mock 兼容，同 skills /
- * searchConfig 口径）时只摘占位——占位不能因为没有东西可替换就留在本回合名单里。
+ * 并把注册名并进本回合名单。mcp 切片未注入（CLI / 旧 mock 兼容）时只摘占位——
+ * 占位不能因为没有东西可替换就留在本回合名单里。
  * 名单不含占位（deny 含 mcp 或 allow 未列）时什么都不做。
  */
 // assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
@@ -596,14 +583,13 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 出口收编（与改前异常通道同口），finally 反注册照跑。
             if (!appended.ok) return Result.err(appended.error);
         }
-        // search 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
-        const childSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfigService")) : undefined;
-        applySearchToolAvailability(toolNames, childSearchCtx);
-        searchLog.info("search 装配点结果", {
+        // website 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
+        const childWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
+        applyWebsiteToolAvailability(toolNames, childWebsiteCtx);
+        websiteLog.info("website 装配点结果", {
             point: "child",
-            hasStore: this.extras != null,
-            hasCtx: childSearchCtx != null,
-            snapshot: childSearchCtx?.engineSnapshot.map((engine) => engine.id) ?? null,
+            hasCtx: true,
+            snapshot: childWebsiteCtx.siteSnapshot.map((site) => site.id),
         });
         const toolCtx: BuiltinToolContext = {
             vfs,
@@ -614,11 +600,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             sessionKkv: this.sessionKkv,
             // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
             ...(skillsCtx != null ? {skills: skillsCtx} : {}),
-            // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + search 可用性的产物。
+            // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + website 可用性的产物。
             toolNames,
-            // search：子代理同主代理注入（引擎配置全局共享；描述快照装配期预算，
-            // 链解析与凭据读取仍在 run 内）。
-            ...(childSearchCtx != null ? {search: childSearchCtx} : {}),
+            // website：子代理同主代理注入（站点配置全局共享；描述快照装配期预算）。
+            website: childWebsiteCtx,
             // 子 agent 也有 subagent 闭包：递归 depth=childDepth，孙 agent 装配的 registry 已 deny task。
             subagent: {
                 agentRegistry: this.agentRegistryManager,
@@ -670,9 +655,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
         // 装配期 false：子 agent run 不走压缩编排。
         // 排障插桩：子 run 的 toolCtx 对账点。
-        searchLog.info("toolCtx 构造完成", {
+        websiteLog.info("toolCtx 构造完成", {
             point: "child",
-            hasSearch: toolCtx.search != null,
+            hasWebsite: toolCtx.website != null,
             keys: Object.keys(toolCtx)
         });
         // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
@@ -1205,32 +1190,27 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 不能被丢掉）。这里取它的 signal：toolCtx.signal 用它，同时作为 task 工具
             // 内子 agent run 的 parentSignal，让 registry.abort(sessionId) 也能级联到子 run。
             const parentSignal = rootScope.signal;
-            // search 装配前置（排障插桩版）：先算出 ctx 再展开进 toolCtx，装配结果自身
-            // 打一条日志——「assembleSearchToolContext 打了日志但 toolCtx 里没有」这类
-            // 悬空现象可以靠这一条与下面「toolCtx 构造完成」的对账直接定位。
-            const mainSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreContainer.get("searchConfigService")) : undefined;
-            applySearchToolAvailability(toolNames, mainSearchCtx);
-            searchLog.info("search 装配点结果", {
+            // website 装配前置：先算出 ctx 再展开进 toolCtx。
+            const mainWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
+            applyWebsiteToolAvailability(toolNames, mainWebsiteCtx);
+            websiteLog.info("website 装配点结果", {
                 point: "main",
-                hasStore: this.extras != null,
-                hasCtx: mainSearchCtx != null,
-                snapshot: mainSearchCtx?.engineSnapshot.map((engine) => engine.id) ?? null,
+                hasCtx: true,
+                snapshot: mainWebsiteCtx.siteSnapshot.map((site) => site.id),
             });
             const toolCtx: BuiltinToolContext = {
                 vfs,
                 projectId: scope.projectId,
                 sessionId: scope.sessionId,
                 // 回合取消信号：ToolRunner 用它做取消竞速（所有工具的兜底），
-                // curl / search 还把它透传给 fetch，让在途请求同步 abort。
+                // curl / website 还把它透传给 fetch，让在途请求同步 abort。
                 signal: parentSignal,
                 sessionKkv: this.sessionKkv,
                 // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
                 ...(skillsCtx != null ? {skills: skillsCtx} : {}),
-                // search 工具读取：闭包绑定 searchConfig 行 + 装配期 readConfig 拼
-                // 描述快照（readConfig 失败降级空快照，不击穿 turn）；CLI / 旧 mock 未
-                // 注入时不装配，工具 run 返回可读错误。
-                ...(mainSearchCtx != null ? {search: mainSearchCtx} : {}),
-                // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + search 可用性的产物。
+                // website 工具读取：站点读口 + 请求管理器 + 装配期站点描述快照。
+                website: mainWebsiteCtx,
+                // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + website 可用性的产物。
                 toolNames,
                 // task 工具读取：depth=0，捕获主 agent run 的 savedModelId/workspaceModelId/signal。
                 subagent: {
@@ -1282,10 +1262,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // ToolPathPolicy 第二道闸，越界 tool input 报 TOOL_FORBIDDEN。
                 allowedPaths,
             };
-            // 排障插桩：toolCtx 构造完成后的对账点（与上面的「search 装配点结果」配对）。
-            searchLog.info("toolCtx 构造完成", {
+            websiteLog.info("toolCtx 构造完成", {
                 point: "main",
-                hasSearch: toolCtx.search != null,
+                hasWebsite: toolCtx.website != null,
                 keys: Object.keys(toolCtx)
             });
             // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run

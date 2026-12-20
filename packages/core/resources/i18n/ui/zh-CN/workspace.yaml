@@ -14,7 +14,7 @@
     cloud_sync: 云同步
     cloud_storage: 云存储配置
     cloud_storage_setup: 云端存储设置
-    search_engines: 搜索配置
+    website_sites: 网站配置
     mcp_servers: MCP 配置
     file_browser: 文件浏览器
     smart_sort_rules: 智能排序规则

@@ -593,9 +593,8 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
 
     it("结构②：domain/repo/<功能>/ 一级子目录只允许 port/ 与 impl/", () => {
         // 豁免子组（显式登记，带理由）：chat/usage-stats 是 Step 8 统计仓储组
-        // （port/impl 孙目录 + 自有 mapper 生成物）；tool/search 是搜索引擎组
-        // （engines 三层分组，非旧层目录）。其余功能一律只有 port/ 与 impl/。
-        const EXEMPT_SUBGROUPS = new Set(["usage-stats", "search"]);
+        // （port/impl 孙目录 + 自有 mapper 生成物）。其余功能一律只有 port/ 与 impl/。
+        const EXEMPT_SUBGROUPS = new Set(["usage-stats"]);
         const repoDir = join(SRC_ROOT, "internal/domain/repository");
         const offenders = readdirSync(repoDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())

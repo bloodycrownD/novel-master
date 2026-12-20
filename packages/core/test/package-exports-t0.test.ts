@@ -70,11 +70,11 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "service/session-run-state", "service/skills",
             "service/smart-sort-rule", "service/workplace", "service/tokenizer",
             "service/vfs", "service/prompt", "service/mcp", "service/maintenance",
-            "service/cloud-sync", "service/search", "service/persistent-state",
+            "service/cloud-sync", "service/website", "service/persistent-state",
             "service/persistent-preferences",
             "model/agent", "model/chat", "model/compaction-conditions", "model/events",
             "model/mcp", "model/persistent-preferences", "model/prompt", "model/provider",
-            "model/search", "model/session-kkv", "model/session-run-state", "model/settings",
+            "model/website", "model/session-kkv", "model/session-run-state", "model/settings",
             "model/skills", "model/smart-sort-rule", "model/tokenizer", "model/vfs",
             "model/workplace", "model/abort", "model/backup",
             // driver-system 一轮：sksp-node 桶并进 driver/driver-kit/sksp-node、llm-protocol 桶随服务

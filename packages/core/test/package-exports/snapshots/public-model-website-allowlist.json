@@ -1,0 +1,10 @@
+[
+  "DUCKDUCKGO_ENGINE_META",
+  "DUCKDUCKGO_SITE_ID",
+  "WEBSITE_ID_PATTERN",
+  "WEBSITE_PRESET_SITES",
+  "WEBSITE_TOOL_NAME",
+  "WebsiteSecretRefs",
+  "WebsiteSite",
+  "WebsiteSiteDto"
+]
