@@ -15,19 +15,12 @@ import { Cancelled, Completed, Failed, type AbortReason, type Outcome } from "@/
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Guards } from "@/api/common/util/guards.js";
-import { Result } from "@/api/common/errors/result.js";
 import { DUCKDUCKGO_SITE_ID } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 import { WebsiteSiteValidator } from "@/internal/domain/component/website/website-site.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 const WEBSITE_REQUEST_TIMEOUT_MS = 30_000;
-
-/** 一次请求要带的鉴权头；`value` 同时用于错误文本打码。 */
-interface AuthHeader {
-    readonly name: string;
-    readonly value: string;
-}
 
 export class WebsiteRequestManager extends BaseManager {
     protected readonly row = "websiteRequestManager";
@@ -36,41 +29,6 @@ export class WebsiteRequestManager extends BaseManager {
     private get oauthManager() { return this.container.get("oauthManager"); }
     private get secretManager() { return this.container.get("secretManager"); }
     private get duckduckgoManager() { return this.container.get("duckduckgoManager"); }
-
-    /** 按站点解出鉴权头：apiKey 读密钥表；oauth 取可用访问令牌；无鉴权不带。 */
-    private async resolveAuthHeader(site: WebsiteSiteDto): Promise<Result<AuthHeader | null, AppError>> {
-        const label = site.displayName.length > 0 ? site.displayName : site.id;
-        if (site.authType === "apiKey") {
-            // nm-style: keep-branch — 三种鉴权方式各自的前置检查：错误提前返回，保持三条分支平铺。
-            if (!site.hasApiKey || site.config.apiKeyRef == null) {
-                return Result.err(WebsiteSiteValidator.failed(`${label} requires an API key but none is configured`));
-            }
-            const found = await this.secretManager.queryByRef(site.config.apiKeyRef);
-            if (!found.ok) {
-                return Result.err(found.error);
-            }
-            if (found.value == null) {
-                return Result.err(WebsiteSiteValidator.failed(`${label} requires an API key but none is configured`));
-            }
-            const name = site.config.apiKeyHeader ?? "Authorization";
-            return Result.ok({ name, value: name === "Authorization" ? `Bearer ${found.value}` : found.value });
-        }
-        if (site.authType === "oauth") {
-            const host = await this.websiteOauthManager.oauthHost(site.id);
-            if (!host.ok) {
-                return Result.err(host.error);
-            }
-            const token = await this.oauthManager.accessToken(host.value);
-            if (!token.ok) {
-                return Result.err(token.error);
-            }
-            if (token.value == null) {
-                return Result.err(WebsiteSiteValidator.failed(`${label} is not authorized yet`));
-            }
-            return Result.ok({ name: "Authorization", value: `Bearer ${token.value}` });
-        }
-        return Result.ok(null);
-    }
 
     /** 发起一次站点请求；结果正文为响应文本（DuckDuckGo 为结果数组 JSON 文本）。 */
     run(site: WebsiteSiteDto, params: Readonly<Record<string, unknown>>, signal?: AbortSignal): InFlightRequest<string> {
@@ -101,15 +59,40 @@ export class WebsiteRequestManager extends BaseManager {
                     return new Cancelled(cancelReason);
                 }
                 const label = site.displayName.length > 0 ? site.displayName : site.id;
-                const auth = await this.resolveAuthHeader(site);
-                if (!auth.ok) {
-                    return new Failed(auth.error);
+                let authHeader: { readonly name: string; readonly value: string } | null = null;
+                if (site.authType === "apiKey") {
+                    // nm-style: keep-branch — 三种鉴权方式各自的前置检查：错误提前收尾，保持三条分支平铺。
+                    if (!site.hasApiKey || site.config.apiKeyRef == null) {
+                        return new Failed(WebsiteSiteValidator.failed(`${label} requires an API key but none is configured`));
+                    }
+                    const found = await this.secretManager.queryByRef(site.config.apiKeyRef);
+                    if (!found.ok) {
+                        return new Failed(found.error);
+                    }
+                    if (found.value == null) {
+                        return new Failed(WebsiteSiteValidator.failed(`${label} requires an API key but none is configured`));
+                    }
+                    const authName = site.config.apiKeyHeader ?? "Authorization";
+                    authHeader = { name: authName, value: authName === "Authorization" ? `Bearer ${found.value}` : found.value };
+                } else if (site.authType === "oauth") {
+                    const host = await this.websiteOauthManager.oauthHost(site.id);
+                    if (!host.ok) {
+                        return new Failed(host.error);
+                    }
+                    const token = await this.oauthManager.accessToken(host.value);
+                    if (!token.ok) {
+                        return new Failed(token.error);
+                    }
+                    if (token.value == null) {
+                        return new Failed(WebsiteSiteValidator.failed(`${label} is not authorized yet`));
+                    }
+                    authHeader = { name: "Authorization", value: `Bearer ${token.value}` };
                 }
                 // nm-style: keep-branch — 多步请求编排：已取消就提前收尾，保持主流程平铺。
                 if (cancelReason != null) {
                     return new Cancelled(cancelReason);
                 }
-                const secret = auth.value?.value;
+                const secret = authHeader?.value;
                 const request = site.request;
                 let requestUrl = request.url;
                 if (request.method === "GET") {
@@ -129,8 +112,8 @@ export class WebsiteRequestManager extends BaseManager {
                 }
 
                 const headers: Record<string, string> = { ...request.headers };
-                if (auth.value != null) {
-                    headers[auth.value.name] = auth.value.value;
+                if (authHeader != null) {
+                    headers[authHeader.name] = authHeader.value;
                 }
 
                 let bodyText: string | undefined;

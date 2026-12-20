@@ -318,9 +318,13 @@ export class McpManager extends BaseManager {
         if (found.ok) {
             const server = found.value;
             // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
-            if (server == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
+            if (server == null) {
+                return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
+            }
             // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
-            if (server.authType !== "oauth") return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${serverId} 未配置 OAuth 鉴权` }));
+            if (server.authType !== "oauth") {
+                return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${serverId} 未配置 OAuth 鉴权` }));
+            }
             return Result.ok({
                 url: server.url,
                 state: server.settings.oauth ?? {},
@@ -328,9 +332,13 @@ export class McpManager extends BaseManager {
                 save: async (fields) => {
                     const current = await this.mcpServerRepository.queryById(serverId);
                     // nm-style: keep-branch — 授权状态读改写：前置校验错误提前返回，主体放后面。
-                    if (!current.ok) return Result.err(current.error);
+                    if (!current.ok) {
+                        return Result.err(current.error);
+                    }
                     // nm-style: keep-branch — 授权状态读改写：前置校验错误提前返回，主体放后面。
-                    if (current.value == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器不存在: ${serverId}` }));
+                    if (current.value == null) {
+                        return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器不存在: ${serverId}` }));
+                    }
                     const oauth = { ...current.value.settings.oauth, ...fields };
                     const updated = await this.mcpServerRepository.updateByParams({ id: serverId, settings: { ...current.value.settings, oauth } });
                     return updated.ok ? Result.ok(oauth) : Result.err(updated.error);

@@ -21,12 +21,18 @@ export class WebsiteOauthManager extends BaseManager {
     async oauthHost(siteId: string): Promise<Result<OAuthHost, AppError>> {
         const found = await this.websiteRepository.queryById(siteId);
         // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
-        if (!found.ok) return Result.err(found.error);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
         const site = found.value;
         // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
-        if (site == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点未配置: ${siteId}` }));
+        if (site == null) {
+            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点未配置: ${siteId}` }));
+        }
         // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
-        if (site.authType !== "oauth") return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点 ${siteId} 未配置 OAuth 鉴权` }));
+        if (site.authType !== "oauth") {
+            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点 ${siteId} 未配置 OAuth 鉴权` }));
+        }
         return Result.ok({
             url: site.request.url,
             state: site.config.oauth ?? {},
@@ -34,9 +40,13 @@ export class WebsiteOauthManager extends BaseManager {
             save: async (fields) => {
                 const current = await this.websiteRepository.queryById(siteId);
                 // nm-style: keep-branch — 授权状态读改写：前置校验错误提前返回，主体放后面。
-                if (!current.ok) return Result.err(current.error);
+                if (!current.ok) {
+                    return Result.err(current.error);
+                }
                 // nm-style: keep-branch — 授权状态读改写：前置校验错误提前返回，主体放后面。
-                if (current.value == null) return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
+                if (current.value == null) {
+                    return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
+                }
                 const oauth: OAuthState = { ...current.value.config.oauth, ...fields };
                 const updated = await this.websiteRepository.updateByParams({ id: siteId, config: { ...current.value.config, oauth } });
                 return updated.ok ? Result.ok(oauth) : Result.err(updated.error);

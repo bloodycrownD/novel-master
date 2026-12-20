@@ -28,11 +28,17 @@ export class WebsiteApiKeyManager extends BaseManager {
         return this.transactional(async (self) => {
             const found = await self.websiteRepository.queryById(siteId);
             // nm-style: keep-branch — 前置校验的错误提前返回，写密钥的事务主体放后面。
-            if (!found.ok) return Result.err(found.error);
+            if (!found.ok) {
+                return Result.err(found.error);
+            }
             // nm-style: keep-branch — 前置校验的错误提前返回，写密钥的事务主体放后面。
-            if (found.value == null) return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
+            if (found.value == null) {
+                return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
+            }
             // nm-style: keep-branch — 前置校验的错误提前返回，写密钥的事务主体放后面。
-            if (found.value.authType !== "apiKey") return Result.err(WebsiteSiteValidator.apiKeyNotApplicable(siteId));
+            if (found.value.authType !== "apiKey") {
+                return Result.err(WebsiteSiteValidator.apiKeyNotApplicable(siteId));
+            }
             const ref = WebsiteSecretRefs.apiKey(siteId);
             const saved = await self.secretManager.insertByRef(ref, trimmed);
             if (!saved.ok) {
@@ -49,11 +55,17 @@ export class WebsiteApiKeyManager extends BaseManager {
         return this.transactional(async (self) => {
             const found = await self.websiteRepository.queryById(siteId);
             // nm-style: keep-branch — 前置校验的错误提前返回，清密钥的事务主体放后面。
-            if (!found.ok) return Result.err(found.error);
+            if (!found.ok) {
+                return Result.err(found.error);
+            }
             // nm-style: keep-branch — 前置校验的错误提前返回，清密钥的事务主体放后面。
-            if (found.value == null) return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
+            if (found.value == null) {
+                return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
+            }
             // nm-style: keep-branch — 前置校验的错误提前返回，清密钥的事务主体放后面。
-            if (found.value.authType !== "apiKey") return Result.err(WebsiteSiteValidator.apiKeyNotApplicable(siteId));
+            if (found.value.authType !== "apiKey") {
+                return Result.err(WebsiteSiteValidator.apiKeyNotApplicable(siteId));
+            }
             const deleted = await self.secretManager.deleteByRefs(found.value.config.apiKeyRef != null ? [found.value.config.apiKeyRef] : []);
             if (!deleted.ok) {
                 return Result.err(deleted.error);
