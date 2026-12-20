@@ -356,3 +356,147 @@ assistant:
 - 我认下全部点评：zip 零件去掉 Vfs 前缀成为通用工具；导出用条目表连接正文表的一条查询；导入管理器和导出管理器各一个，服务层组合并在成功后清会话缓存；补规则、快慢路径、自适应分片、失败补偿全部删除；归档检查并进 zip 解析并取消两个档位；测试钩子连同它的抛错分支删除；正文类改名仓储。
 user: 一个事务，另外 push 下，开工。
 assistant: 推送了 29 个提交。导入导出重写按一个事务开工：先写一页纸方案和名字表，再用工作流分三波并发——核心包底座（通用 zip、正文仓储改名与批量读写、会话通道批量写入）、核心包重写（导入管理器、导出管理器、服务与类型）、两端跟上（桌面端两条线、手机端两条线），最后统一检查核心包构建、两端类型检查和两个门禁。工作流运行号 dwfrun-3e0e6f6a。整个导入一个事务；会话子树内导入走会话通道的 writeBatch，一轮操作记进会话。
+
+## user
+
+（2026-12-20，指着 `smart-sort-rule.manager.ts`）「我理解我们 vfs 完全重构后，rule 直接就在 ls/tree 等返回了，完全不需要一个 rulemanager 吧？写入也有 meta manager，既然这样智能排序应该只有排序计算组件给 UI 使用？感觉这个 manager 整体应该删除？」
+
+## assistant
+
+- 只做了调查、没改代码。先分清两张表：`workplace_dir_rule` 是目录规则（文件树裁剪），它确实随文件树接口返回、由工作区管理器写；`smart_sort_rule` 是智能排序规则，是设置页里用户自己写的正则规则，独立一张表，和目录规则不是一回事。
+- `SmartSortRuleManager` 管的是智能排序规则表：增删改、启停、调序与整表重排、恢复默认、YAML 导入导出。调用方两个：设置页的 `SmartSortRuleService`（两端都在用），以及 `WorkplaceManager` 算文件树视图时读规则来编译。所以它不是只剩一个排序计算组件，删不掉整张。
+- 能瘦的部分：`matchPattern` 是对 `SmartSortPatternScanner` 的单行转手；`listCompiledRules` 只是「读表 + 编译」；`exportYaml` / `importYaml` 是薄壳；`updateRule` 在管理器里做「不传保持」的补丁合并；两个 private 方法、英文注释和英文报错、按类取仓储的旧写法，都是旧风格。等负责人定要不要按新仓储风格重写一轮。
+
+## user
+
+「我知道你意思了，如果是智能排序规则本身的增删改查，需要这么复杂冗余的代码吗？我理解按照 queryByParam、updateByParam 的思路重写应该非常简单？」「给我 manager 的 schema，我看看你的设计」。
+
+## assistant
+
+- 给出了设计稿（未实现）：仓储五个通用方法（`queryByParams`、`insert`、`insertBatch`、`updateByParams`、`updateSortOrders`、`deleteByParams`、`maxSortOrder`），管理器十个方法（`queryByParams`、`insert`、`updateByParams`、`deleteByParams`、`setEnabledByParams`、`moveById`、`reorderByIds`、`importRules`、`resetBuiltin`），`matchPattern`、YAML 导入导出、编译三样移出管理器。估管理器从四百多行降到一百五十行左右。
+- 与 MCP 去镜像那波都要碰核心包的行登记和架构守卫清单，建议等 MCP 那波回来再派。等负责人看设计稿。
+
+## user
+
+「`moveById` 感觉没必要返回列表，这不算原子操作，移动成功后 app 端自己选择重查询更好。」「`reorderByIds(orderedIds)` 是干嘛的？没看懂。」「`resetBuiltin()` 这又干嘛的？」
+
+## assistant
+
+- 认了：写方法只报成没成（或改了几行），不回读列表，界面成功后自己重查。
+- 解释了两个方法：`reorderByIds` 是桌面设置页拖拽整表排序（把整份新顺序一次交上来）；`resetBuiltin` 是设置页的「恢复默认」按钮，只把内置的几条规则换回出厂内容，用户自己写的规则不动。
+
+## user
+
+「`moveById` 和 `reorderByIds` 有必要两个接口吗？都是返回完整 id 顺序不就行了？纯冗余吧？」
+
+## assistant
+
+- 认了：只留一个。上下移、置顶置底由界面在已有的列表上算出新顺序，和拖拽一样交整份编号名单；`moveById` 和 `SmartSortRuleMoveTarget` 类型删除，手机端原来调的 `moveRule` 改成算顺序后调同一个方法。
+
+## user
+
+（2026-12-20，指着智能排序的 `ruleId = \`rule-${Date.now()...}-${Math.random()...}\``）「这个什么鬼？db id 用自增主键不就好了，这是搞毛呢？」
+
+## assistant
+
+- 只调查、没改代码。现状：`smart_sort_rule` 的主键是 `rule_id TEXT`；仓里文本主键的惯例是 `Random.uuid()`（项目、服务商、模型、消息都这样），只有三张表用 `INTEGER PRIMARY KEY AUTOINCREMENT`。
+- 这个编号还有三个牵连：内置规则靠 `builtin-` 前缀识别（`isBuiltinId`）、启动时按固定编号种入；YAML 导出导入带着规则编号、导入时查重。
+- 判断：这行拼接确实该换。两条路：A 改自增整数主键——语义最干净，但要重建表（主键类型变更）、内置规则改成单独的标记列或保留的固定编号、导入导出不再带编号；B 保持文本主键、换成 `Random.uuid()`——改一行，零迁移。等负责人定。
+
+## user
+
+「迁移，还有 `SmartSortRuleSchema.parseUpdateInput({...})` 这又是什么玩意？又不是 json 串搞什么解析？不就是一个 class 构造函数吗？」
+
+## assistant
+
+- 解释：那行是把已带类型的对象重新过一遍 zod，类型本来就从同一份定义推出，多做的只有非空、flags 字符、默认值三样。
+- 负责人定了：智能排序规则主键改自增整数并做迁移；去掉对类型化输入的 zod 解析，`SmartSortRule` 改成只有构造的类。
+- 派了后台子代理（与 MCP 的工具清单落库改造并行，注意行登记文件的并发）：主键 `id INTEGER PRIMARY KEY AUTOINCREMENT`，新增 `builtin` 标记列取代 `builtin-` 前缀，内置规则用固定整数编号种入；迁移把旧数据搬过去（内置按固定编号、其余按排序号依次自增），建表版本 29→30；YAML 导出导入不再带编号；`parseCreateInput` / `parseUpdateInput` 与 zod 定义删除，非空与 flags 检查并入草稿校验；两端调用点跟随。只写源码，测试欠着。
+
+## user
+
+（指着 `updateByParams` 里先查再校验那段）「这又是啥？草稿验证又是干嘛的？updateByParams 不是根据 id 更新吗？如果 id 不存在不就更新错误吗？为什么要 query 一次？」
+
+## assistant
+
+- 解释：草稿验证是保存前检查规则写得对不对（正则能否编译、flags 合法、捕获方式与捕获组相配）；先查一次只是为了把「只传了正则」和旧的 flags 拼起来一起验证；编号不存在时现在不报错、返回 0。
+- 负责人问到了点子上，已给后台子代理追加口径：更新规则内容必须交完整字段（名字、正则、flags、捕获方式），直接按传入内容校验、不读旧行；`updateByParams` / `setEnabledByParams` / `deleteByParams` 改动行数为零就报 `SMART_SORT_RULE_NOT_FOUND`，返回类型改为 `Result<void>`，两端调用点跟随。
+
+## user
+
+（指着 `deleteByParams` 里合并 `ruleId` / `ruleIds` 的那一行）「这又是啥？为啥取个 rulesId 这么费劲？」
+
+## assistant
+
+- 认了：是我把删除参数设计成 `ruleId` 和 `ruleIds` 两个字段且可同时传（照 MCP 的样板），管理器才需要合并去重。
+- 已给后台子代理追加口径：`SmartSortRuleDeleteParams` 只留 `ids: readonly number[]`，空数组不发语句，仓储与两端调用点跟随。
+- MCP 的 `McpDeleteParams`、`McpQueryParams` 是同一个毛病，已向负责人提出要不要一起收，等答复。
+
+## user
+
+「`queryByParams()` 这怎么还能空查呢？不应该单独的 queryAll 吗？」「这个事务又是干嘛？就一条语句」（`reorderByIds`）。
+
+## assistant
+
+- 解释：仓储规矩是条件全可选、不给条件即查全部，所以出现了不带参数的调用；事务只包一条语句，留着是因为仓储那条语句没自己处理失败。
+- 已追加口径：`reorderByIds` 去事务，`updateSortOrders` 自己返回 Result，管理器里凡事务只含一条语句的一律去事务；`queryByParams` 的参数改为必填，查全部明写 `queryByParams({})`，不另起 `queryAll`（单行转手）。已告知负责人若更想要 `queryAll` 这个名字可以换。
+
+## user
+
+「importRules 这里也是，由于 id 不是自增 id，搞得导入麻烦又冗余」。
+
+## assistant
+
+- 认了：编号是客户端生成的字符串时，导入要查清单编号重复、进事务先读现有编号再删。
+- 已追加口径：YAML 清单只含用户规则、不带编号；导入 = 事务外逐条草稿校验 → 事务里删掉全部用户规则 → 按清单顺序整批插入，编号由数据库发；查询与删除条件各加一个可选的 `builtin` 条件。
+- 代负责人做的一个产品选择（已告知，可改）：导出只导用户规则，导入只替换用户规则，内置规则不动。原行为是整表替换、连内置一起换。
+
+## user
+
+「resetDefaults 这里也是，直接清空表然后 batch insert 就完事了，这里啰嗦的不知道在干嘛」。
+
+## assistant
+
+- 已追加口径：`resetDefaults` 事务里只做两步——删掉全部内置行、整批插回出厂内置规则；不读表、不整表重排序号。
+- 待负责人确认的一点：原话「清空表」若指整张表，会连用户自己写的规则一起删；我先按「只清内置行」让子代理实现，已向负责人说明，若确认要整表清空再改一个条件。
+
+## user
+
+「恢复默认这个功能的指向是谁？是全体 rules 吗？那就应该清空。如果是单个内置规则，那当前代码也不对。」
+
+## assistant
+
+- 核实：两端「恢复默认」都在规则列表顶部菜单、带确认框、不带规则编号 → 指向全体规则。
+- 已改口径：`resetDefaults` = 事务里无条件清空整张表 → 整批插入出厂内置规则；仓储加独立的 `deleteAll`；两端确认框文案要写明会删除全部现有规则（含用户自建的）。
+
+## user
+
+（后台子代理「智能排序规则改自增主键」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：主键 `id INTEGER PRIMARY KEY AUTOINCREMENT` 加 `builtin` 列；迁移 `smart-sort-rule-autoincrement-v1`（旧内置映射固定编号 1..7、其余按排序号从 8 起、幂等）；建表版本 29→30；`SmartSortRule` 改为只有构造的类，zod 解析删除；两端切到数字编号与 `builtin` 标记；恢复默认文案改为「清空全部规则（含用户自建规则）」。
+- 子代理动过三个门禁基线文件（`tmp-rule-baseline.json` 等）：我核过，只是跟着改名 / 改行的文件更新键名与行号，没有藏新站点。
+- 我又收了三处「先查再写」：`insert` 的末尾排序号改由 INSERT 语句里 `(SELECT COALESCE(MAX(sort_order), 0) + 1 ...)` 自己算，删掉 `maxSortOrder`；`reorderByIds` 不再先读整表校验覆盖，直接一条语句写序号；管理器的 `deleteByParams` 参数收成只有 `ids`，导入用的「删全部用户规则」下沉为仓储层条件（`SmartSortRuleDeleteWhere`）。
+- 保留的一处先查再写：删除前读一次是为了认出内置规则并拒绝删除；不读就只能把「内置」和「不存在」混成一个错误码，留给负责人定。
+- 验证：核心包类型检查与构建通过，`check:tmp-rule` / `check:branch` / `check:namespace` 通过，`check:iife` 仍是 6 处存量；桌面 9 处、手机 0 处非 MCP 的类型错误。
+- 两个核心波次都收工后，派了桌面与移动两个子代理并行跟进 MCP 的两端调用点。
+
+## user
+
+「importRules 感觉没必要，没有需要导入的场合，而且现在也没有导出，做导入干嘛。」
+
+## assistant
+
+- 认了：导入导出是照别的域的样子带上的，没有真实使用场合。说明导出其实存在（服务层 `exportYaml`），只有导出没有导入等于半截功能，所以一对一起删。
+- 派了后台子代理：删除核心包 `importRules`、`importYaml` / `exportYaml`、`SmartSortRuleIo` 及专属类型 / 错误码；两端菜单项、IPC 通道、处理器、手机端文件选择与分享辅助、专属文案 key 一并清理；仓储里只为导入存在的 `builtin` 删除条件回退（`insertBatch` 仍被恢复默认使用则保留）。只写源码，测试欠着。
+
+## user
+
+（后台子代理「删除智能排序导入导出」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：改 29 个文件。核心包 `importRules`、`importYaml` / `exportYaml`、`SmartSortRuleIo` 与专属类型删除；两端菜单项、通道、处理器、手机端选文件与分享辅助、专属文案清理；仓储里只为导入存在的 `builtin` 删除条件回退，`SmartSortRuleDeleteWhere` 合并回 `SmartSortRuleDeleteParams`（只有 `ids`）。
+- 现在管理器只剩七个方法：`queryByParams / insert / updateByParams / deleteByParams / setEnabledByParams / reorderByIds / resetDefaults`；仓储端口同样七个。全仓生产源码里剩下的导入导出字样都属于智能体域，没动。
+- 我顺手把文件头注释里过期的「整表重排」改成「调序」。

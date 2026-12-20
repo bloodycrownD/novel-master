@@ -120,3 +120,284 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 第二波子代理在 insert / updateByParams / renameById 上加了三态 bearerToken 入参，违反规则 3.7，已改掉：行写入不碰密钥，令牌走 setBearerKey / clearBearerKey。代价：保存配置和写令牌是两步、不在同一事务（与旧 KKV 时代相同）。
 - 验证：核心包 3854 条里 3837 过（剩 15 条架构守卫存量 + 2 条错误码存量），桌面 864 全过，手机 3648 全过；五个门禁无新增。
 - 待负责人定：要不要把「带令牌保存」做成服务层显式编排以获得原子性；导入备份对 mcp_server 还没有行级前置校验；桌面端把鉴权从 bearer 改成别的时不会清掉旧 bearer 密钥（手机端会清），两端不一致。
+
+## user
+
+「`isOAuthAuthorized` 这个我怎么感觉是常见的工具呢？之前没有吗？」「不能直接 `parsed?.value?.tokens` 这样写吗？」「搞几个通用方法吧，ts 没法写出像 java 那样的 `Json.parseArray`、`Json.parse(str, type)` 这种操作吗？非得一个原始用法？然后包好几层？」
+
+## assistant
+
+- 说明了两层原因：`parseText` 返回 Either，`parsed.ok` 是走到成功那支的条件；`value` 是 `unknown`，可选链管运行时空值、管不了编译期类型，`isRecord` 才是收窄。
+- TS 类型在运行时被擦掉，所以「传类型」要换成传运行时的类型守卫（zod schema 也可包成守卫）。在 `Json` 上加了三个：`parseAs(text, is)`、`parseObject(text)`、`parseArray(text)`，解析失败和形状不符都返回 Err。
+- 换掉了两处调用：`mcp.manager.ts` 的 `isOAuthAuthorized`、`mcp-failure-classifier.ts` 的响应体解析。其余 `parseText` 调用点（约 13 处）没动。
+- 改动未提交；核心包源码与测试类型检查通过，`json.test.ts` 19 条全过。
+
+## user
+
+（指着 `McpConfigValidator.validateServer`）「这些实体不能用 zod 建吗？感觉很多 validator 有点多余，还是说 zod 没法配合 Either 使用？」
+
+## assistant
+
+- 只做了调查、没改代码。zod 和 Either 早就接上了：`SerializationDecode.decode(raw, schema)` 返回 `Result<T, AppError>`，8 个文件在用、`api/model` 下有 5 个 schema 文件。
+- 判断：zod 适合「进来的是 unknown」的场合（落盘 JSON、IPC、模型输出）；这几个校验器收的已经是带类型的值（`McpServer` 类、string），只查一两条业务规则。给每个实体再配一份 zod schema 等于字段定义写两遍，而且 schema 出来的是普通对象不是实体类。
+- MCP 这处确实有赘余：`McpConfigValidator.isValidId` 是对 `McpServerRules.isValidId` 的单行转手；ID 正则住在 `api/model/mcp/mcp-server-rules.ts`（模型层放了判定，违反规则 1.6），校验器再包一层，一个正则拆在两个文件里。
+- 待负责人定：要不要把 ID 正则并进校验器、删掉转手；要不要对「实体一律 zod」另作决定。
+
+## user
+
+「按你建议来」。
+
+## assistant
+
+- 数调用方后发现原建议做不了：`McpServerRules.isValidId` 有两个真实调用方（桌面主进程 `ipc/handlers/mcp.ts`、手机端 `McpServerDetailScreen.tsx` 的表单校验），桌面 `shared/logic/mcp-id.ts` 还有一份同正则的副本；组件目录不对两端公开，正则搬进校验器两端就取不到。
+- 实际改动：只删了 `McpConfigValidator.isValidId` 这个单行转手，`validateServer` 直接调 `McpServerRules.isValidId`；测试的三组 ID 用例改成断言 `McpServerRules.isValidId`，并去掉已无用的导入。
+- 没动的：ID 正则仍在 `api/model/mcp/mcp-server-rules.ts`（层归属问题待定，因为两端表单要用）；实体不推广 zod。
+- 连同上一轮的 `Json.parseObject / parseArray / parseAs` 一起未提交；核心包源码类型检查通过，两个测试文件 28 条全过。
+
+## user
+
+（指着 `McpManager.insert`）「这个事务很奇怪，没有必要吧？query 和 insert 本身就挺原子的，另外 afterWrite 是干嘛的？」
+
+## assistant
+
+- 只做了调查、没改代码。结论：`insert` 和 `updateByParams` 两处的事务确实多余——前者只为了把主键冲突换成人话「MCP ID 已存在」而先查后插，后者只包一条 UPDATE。
+- 但有一个隐藏作用：仓储的 `insert` 不接错，`tdbcTemplate.execute` 对 SQL 失败是 reject，把 reject 变成 `Result.err` 的只有 `Transactional.execute` 边界的 catch（包成 INFRA_UNEXPECTED_ERROR）；核心包里没有任何「唯一约束冲突」的错误归类。所以直接去掉事务前，得先补这两样，否则主键冲突会以 reject 漏出管理器。
+- `afterWrite` 是提交后的两个副作用：重读全部行刷新内存镜像 `servers`（连接管理器 / OAuth / 同步读共用），以及对传入的服务器编号作废已缓存的连接。删行、换编号（旧新两个编号）、改行都调；改工具状态传空名单。
+- 建议：`insert` 去事务去预查、靠主键拦截并翻译冲突；`updateByParams` 去事务；删行、换编号、改工具状态（读改写）的事务保留。等负责人定。
+
+## user
+
+「其实我有个问题，内存 MCP？真有必要吗？直接就用 sqlite 的底表就够吧？维护两个真实实例纯粹绕弯子吧？」
+
+## assistant
+
+- 只做了调查、没改代码。镜像存在的唯一理由是三个**同步**读口：连接管理器的 `cachedTools()`、`serverStatuses()` 和内部的撞名检测，它们没有 `await`，只能读内存。`cachedTools()` 被 `run-agent-turn.service.ts` 在装配内置工具时同步调用，`serverStatuses()` 被桌面处理器和手机端两个页面同步调用。
+- 其余读取方都是异步的，本来可以直接查表：`connect`、`callTool`、`connectUnconnected`、OAuth 的 `httpServer`、按地址查超时的请求函数。
+- 现在的代价：启动要 `prime()`、六个写路径都要 `afterWrite` 重读全表、读失败时「按空镜像降级」（界面会看到服务器全没了）、服务层为了列表页专门留了 `listServersSync` 和 `reload` 两个转手。
+- 建议：镜像可以删，但前提是把那三个同步口改成异步——`cachedTools` 牵动智能体每一步的工具装配，`serverStatuses` 牵动桌面一个处理器和手机端两个页面。属于要单独立项的重写，不是顺手能删的。等负责人定。
+
+## user
+
+「后台 MCP 怎么再搞 test？先不处理 test，源码写完后，我之后让你们统一处理」「第一波完事，那么现在你可以编码智能排序和第二波了，这样不会有冲突问题了吧？」
+
+## assistant
+
+- 口径：源码先写完，测试欠着，由负责人之后统一安排。三波子代理都照此执行，没有修改未动过的测试文件。
+- MCP 去镜像三波完成：核心包 13 个源码文件、桌面 3 个、手机 5 个。镜像、`refreshMirror`、`prime`、`reload`、`listServersSync`、`afterWrite` 删除；`afterWrite` 的五个调用点内联成 `invalidate`；连接管理器的 `cachedTools`、`serverStatuses` 与服务端口改异步；`McpManager.insert` / `updateByParams` 去事务，仓储 `insert` 按 `UNIQUE constraint failed` 文本判主键冲突并翻译成 `INFRA_VALIDATION_FAILED`（两个驱动都不带 SQLite 错误码，只能看文本）。
+- 智能排序规则重写完成（负责人定稿设计）：仓储通用化（`queryByParams` / `insert` / `insertBatch` / `updateByParams` / `updateSortOrders` / `deleteByParams` / `maxSortOrder`），实现改名 `SmartSortRuleRepository`；管理器 425 行降到 191 行，八个方法（`queryByParams` / `insert` / `updateByParams` / `deleteByParams` / `setEnabledByParams` / `reorderByIds` / `importRules` / `resetDefaults`）；`moveRule` 与 `SmartSortRuleMoveTarget` 删除，两端上下移改为界面算顺序后调 `reorderByIds`；`matchPattern`、YAML、编译移出管理器；写方法不回读列表。共 28 个文件。替负责人定的名字：保留 `resetDefaults`，合并后的重排叫 `reorderByIds`。
+- 验证：核心包源码类型检查通过并已重建 dist；桌面两侧类型检查零错误；手机 93 条错误全在测试文件和既有的 web 配置问题（TS6307、MermaidViewerOverlay、TrustedHtml），MCP 与智能排序的生产源码零错误；`check:tmp-rule`、`check:branch` 均 PASS。测试按约定未跑。
+- 全部改动未提交（59 个文件，另有 1 个新增仓储文件）。
+
+## user
+
+「`this.mcpRuntime.connectionManager.invalidate(server.id)` 是什么」「`McpConnectionManager` 在哪实现的？为什么放 repo 却叫 manager」
+
+## assistant
+
+- 解释了 `invalidate`：关掉该服务器的连接、代号加一（让在途的旧连接结果作废）、删掉缓存条目（工具清单与状态）。
+- 调查结论：实现在 `internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts`（管理器目录，没错）；放错位置的是**接口文件** `internal/domain/repository/mcp/port/mcp-connection.port.ts`——连接管理器不是表访问，却住在仓储目录下，同文件还装着 `McpOAuth` 接口，文件头注释写的模块路径和实现位置都已过期。导入方只有核心包三个 MCP 管理器文件。建议把接口搬到管理器目录、和实现放一起，并把 `McpOAuth` 拆到自己的文件。未改，等负责人定。
+
+## user
+
+「改」（把 `McpConnectionManager` 接口搬到管理器目录）。
+
+## assistant
+
+- `McpConnectionManager` 接口搬进实现文件，`McpOAuth` 接口搬进 `mcp-oauth.manager.ts`，`mcp-runtime.manager.ts` 改从这两处导入并转出，放错位置的 `repository/mcp/port/mcp-connection.port.ts` 删除。仓储目录下只剩 `mcp-server.port.ts` 和它的实现。
+- 顺手做了一件派单外的事：实现文件改名为 `mcp-connection-manager.manager.ts`（去掉动词 `create`）。原因是「文件名里的词要出现在导出里」的门禁：搬进接口后该文件的导出清单变了，旧基线条目对不上被算成新增；改名后名字和导出对得上，是真修。两个测试文件的导入路径跟着改（只动路径），四份基线清单里的旧路径做了机械替换。
+- 验证：核心包类型检查通过并重建，桌面两侧零错误，手机端没有涉及这些文件的错误；`check:tmp-rule`、`check:branch`、`check:namespace`、`check:encoding`、`check:public-ownership` 通过。`check:iife` 报 7 处新增：6 处在本会话没碰过的文件里，1 处是 MCP 连接管理器里原有的那个立即执行函数（注释文字和基线键对不上），判断为存量问题，没动。`check:throw-audit` 的 2 处是子代理之前就报过的存量。
+- 全部仍未提交。
+
+## user
+
+（指着 `mcp-connection-manager.manager.ts`）「这个到底是 manager 还是 factory？作用是什么？为什么不是 class？」
+
+## assistant
+
+- 只回答、没改代码。事实：文件导出的是对象 `McpConnectionManagerFactory`，唯一成员 `create(deps)`；`create` 里用四个闭包内的 Map / 常量保管状态（连接客户端、工具清单、状态标签、在途握手、代号），返回一组闭包函数组成的对象。所以名义上是工厂，实际是「用工厂函数写出来的管理器」，叫 manager 没错、写法是 factory。
+- 作用：一台 MCP 服务器一条连接与缓存，负责连接（进页面后台连、显式连、调用时重连）、读工具清单、调工具、作废、全部关闭。
+- 为什么不是 class：没有登记成行，由 `McpRuntime` 构造时现造一个并作为字段持有，状态必须全应用只有一份。写法是历史遗留，和仓里「管理器是 class」的风格不一致。
+- 建议：改成 class `McpConnectionManager`（构造收依赖，状态放私有字段，方法即现在的那组函数），由运行时 `new` 出来；接口类型由类本身充当。约 450 行的搬迁，测试 `client-connection-manager.test.ts` 走工厂入口，需随之改（已在欠着的测试清单里）。等负责人定。
+
+## user
+
+「重写吧，重写我再看看」（把 MCP 连接管理器从工厂函数 + 闭包改写成 class）。
+
+## assistant
+
+- 子代理重写完成，我通读后核对：`class McpConnectionManager`，六个私有字段（连接条目表、代号表、永不触发的 signal、时钟、连接预算）加两个依赖字段；八个公开方法对应原来的八个闭包函数；接口与 `McpConnectionManagerFactory` 删除，运行时改 `new`；486 行降到 459 行。
+- 保留了唯一一个私有方法 `connectServer`（带 keep-local）：握手 + tools/list 的统一连接步骤，被进页面、显式连接、调用时重连三个入口共用，内联会把同一套状态机复制三份。
+- 我顺手修了两处：`cachedTools`、`serverStatuses` 各查了两遍服务器表，改成查一次复用；一行残缺注释补全。
+- 验证：核心包类型检查通过并重建，桌面两侧零错误，`check:tmp-rule` / `check:branch` / `check:namespace` 通过；`check:iife` 剩 6 处全是别的文件里的存量。
+- 留给负责人审时看的两点：私有方法 `connectServer` 是否接受；它内部「握手失败」和「tools/list 失败」两段各二十多行的失败写回几乎一模一样（原子代理为了不内联失败而把原来的 `failWith` 拆成了两份）。
+- 欠的测试：`client-connection-manager.test.ts` 仍走工厂入口；两个测试桩用对象字面量充当类类型，类有了私有字段后不再结构兼容；手机 `test-utils/core-shim.ts` 指向已改名的旧 dist 路径。
+
+## user
+
+（指着 `cachedTools`）「这个逻辑是干什么的？」之后：「这不应该是 McpManager 的功能吗？而且我理解不是一个很简单的 select 吗？enable 的 server 中 enable 的 tool，一个 sql 全能查出来，现在是在干什么？我觉得目前 MCP 服务器的网络请求和持久化存储有点打架，非常混乱。我理解 MCP 和模型服务一样，listmodels 和 mcp 的 list tools 是一样的，我不觉得有频繁刷新的必要，你觉得呢？」
+
+## assistant
+
+- 核实的事实：工具定义（名字、描述、入参 schema）只存在连接管理器的内存里，`tools_json` 只存用户动过的工具的启停状态。所以 `cachedTools` 不是一条查询，而是「内存里的工具清单，按表里的配置过滤」。
+- 由此产生的现状：应用每次启动、每次进 MCP 页面都要对所有启用的服务器发起后台连接（桌面 `main.ts:183`），否则智能体没有 MCP 工具可用。频繁刷新正是因为工具清单没有落库。
+- 判断：同意负责人。工具清单应当像拉取模型名单一样，只在显式动作时拉（保存、测试连接、手动刷新、授权成功），结果连同启停状态一起写进服务器行；智能体装配工具变成一次查询；连接管理器收缩成纯网络件（调用时懒连接 + 常驻连接），不再自己读表、不再自己取密钥、不再有工具缓存、状态机和撞名检测。
+- 代价：失去启动和进页面时的自动后台连接；界面的状态标签要改为读行里的「上次连接时间 / 上次失败」或纯内存状态。未改代码，等负责人定方案。
+
+## user
+
+「简化吧，只保留手动刷新这个触发」「1、2 全部移除吧，确实没什么必要了」。
+
+## assistant
+
+- 口径确定：拉工具清单只有「手动刷新」一个触发（保存、测试连接、授权成功都不再触发）；启动与进页面的自动后台连接、界面上的连接状态标签（七种状态与上次连接时间）全部移除。
+- 给出了方案稿（未实现）：`tools_json` 改存完整工具定义（描述、入参 schema、启停状态）；管理器新增 `listEnabledTools()` 与 `replaceTools(serverId, tools)`，服务层新增 `refreshTools(serverId)`（网络 + 落库的编排）；删除 `connect`、`connectUnconnected`、`serverStatuses`、`serverTools`；连接管理器收缩为 `listTools`、`callTool`、`invalidate`、`closeAll` 四个方法，不再读表、不再有工具缓存与状态机；撞名检测改为装配工具时对查出来的行做纯计算。等负责人看方案。
+
+## user
+
+「参考 model fetch，网络请求应该用 InFlightRequest 作为返回值，支持终止信号」。
+
+## assistant
+
+- 看了 `model-fetch.manager.ts` 与 `in-flight-request.ts` 的形态：`Promise<InFlightRequest<T>>`，`result` 是四个分支的 Outcome、`abort` 交出终止权；同一目标在途时重复发起返回同一个请求；拉取管理器自己读服务商与密钥，把凭证往下传给纯网络层。
+- 方案稿据此修订：新增 `McpFetchManager.fetchToolsByServerId(serverId): Promise<InFlightRequest<readonly McpToolDefinition[]>>`，完成后落库 `replaceTools`；连接管理器的 `listTools`、`callTool` 都返回 `InFlightRequest`、不再收 AbortSignal；工具适配器把运行器的取消信号桥接到 `abort()`。等负责人确认。
+
+## user
+
+「`invalidate` / `closeAll` 是干什么的？」「其实我有点没明白，这个连接是什么？http 长连接吗？还是什么？model fetch / chat 为什么没有？」
+
+## assistant
+
+- 解释了 `invalidate`（改配置后扔掉某台的连接）与 `closeAll`（应用退出时关掉全部）。
+- 核实事实：MCP 走 Streamable HTTP 的「一请求一 POST」形态（`http-mcp-transport.ts`），不开 GET 推送流，`close` 也不发 DELETE。所谓「连接」不是长连接，而是一次 initialize 握手之后服务器发的会话编号（`Mcp-Session-Id`）加客户端里的协议状态；每次拉清单、调工具都是独立的 HTTP 请求，只是带着这个会话编号。模型拉取和对话是无状态的普通接口，密钥每次随请求带，没有握手也没有会话，所以没有「连接」这个概念。
+
+## user
+
+「为什么不直接放到 sqlite 持久化？看起来这个会话是可以复用的，放到 sqlite 管理更方便吧？保持内存和 db 两套存储太难维护。」
+
+## assistant
+
+- 说明不建议持久化会话编号：它是服务器发的临时凭据，服务器随时可以让它失效，应用重启后十有八九已经过期，落库后第一次调用会先吃一个 404 再重新握手；它性质上接近凭据，明文落盘不妥。它和表里存的工具清单不是同一件事的两个副本：工具清单是耐久数据，会话编号是临时的网络状态，相当于 HTTP 的连接池。
+- 给出两个选项：A 保留内存里一张「服务器编号 → 会话」的表（现状，省一次握手）；B 完全不留，每次调工具先握手（多一个来回，但连接管理器没有任何跨调用的状态）。等负责人定。
+
+## user
+
+「你没懂我意思，会话编号完全可以放到 auth 那个 json 字段，什么时候清、过期了怎么更新，内存怎么清怎么更新，sqlite 就怎么清啊，404 了就尝试刷新呗，理论上 tool 还随时会过期呢。内存模型唯一的优点是重启刷新，但这对我们来说并不是必须的吧？」
+
+## assistant
+
+- 认了：会话编号和工具清单一样会过期，处理办法同为「失效就重拉」，没有理由一个落库一个放内存；只留一套存储。
+- 给后台子代理追发了改口径：会话编号存进密钥表（加密，与令牌、OAuth 状态同处），新引用 `mcp/{serverId}/session`；`McpManager` 加 `querySession` / `saveSession`，删行、换编号、改地址或鉴权时随其他密钥一起清；连接管理器变成无状态，`listTools` / `callTool` 由调用方传入会话编号、结果里交回新编号；失效（404 且带着会话）就清掉重发一次；`invalidate`、`closeAll` 删除。
+- 代负责人做的一个选择：会话编号放密钥表（加密）而不是明文的 `config_json`；已告知，可改。
+
+## user
+
+（后台子代理「MCP 工具清单落库核心包改造」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：核心包 29 个文件。连接管理器 462 行 → 215 行，只剩 `listTools` / `callTool`，无状态；新增 `McpFetchManager`（在途合并、404 清会话重发、成功落会话与清单）；`McpManager` 删掉服务器镜像，加 `replaceTools` / `listEnabledTools` / `querySession` / `saveSession` / `clearSession`；会话存密钥表 `mcp/{id}/session`。
+- 我修了一处：运行时的请求函数原来每个 HTTP 请求前都异步查一遍服务器表按地址找超时时间；改为 `McpRequestFn` 收第二个参数 `timeoutMs`，由传输层随请求交出，不再读表。
+- 验证：核心包类型检查与构建通过；`check:tmp-rule` / `check:namespace` 通过，`check:iife` 仍是 6 处存量，`check:branch` 的 1 处新增在并行任务的智能排序文件里。
+- 子代理发现的存量缺口：OAuth 鉴权的服务器，握手和调用从来没带过访问令牌（令牌存在密钥表里但没人读），也就是 OAuth 服务器实际连不上；本轮没改行为。
+- 两端尚未跟上（桌面主进程 9 处、渲染进程 11 处类型错误，全是 MCP 调用点）；等智能排序那波改完两端再派，避免同文件并发。
+
+## user
+
+（后台子代理「移动端跟进 MCP 端口改造」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：手机端改 10 个文件（9 改 1 删）。服务层删掉 `connect / connectUnconnected / serverStatuses / serverTools / closeAll` 的转调，加 `refreshTools / listEnabledTools / replaceTools`；`app-entry.ts` 删重建前的 `closeAll`；聊天页进页不再后台补连；列表页去掉状态标签与进页连接；详情页「测试连接」换成「刷新工具」（按在途请求四个分支处理），工具列表改读服务器行的 `tools`，空时显示「还没有拉取工具，点刷新」；`mcp-status-label.ts` 整文件删除。
+- 验证：`tsc -p tsconfig.build.json` 零错误；`apps/mobile/src` 里旧成员零残留；门禁通过（`check:branch` 当时报的 3 处在并行桌面波的文件里，待桌面波收工后复核）。
+- 小问题：刷新失败的提示复用了「加载失败」文案，语义偏宽；帮助文案里还写着「关闭的服务器不参与连接」。都记着，等负责人要不要顺手改。
+
+## user
+
+（后台子代理「桌面端跟进 MCP 端口改造」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：桌面端改 13 个文件，另按需改了核心包 3 个文案真源文件（YAML、settings keys、生成目录）。删 `MCP_CONNECT / MCP_SERVER_STATUSES / MCP_CONNECT_UNCONNECTED` 通道与对应处理器，新增刷新工具通道；`main.ts` 删启动自动连接与退出前 `closeAll`；两个设置页去掉状态标签、进页连接、保存后连接，「测试连接」换「刷新工具」，空工具列表显示提示。
+- 全量验证：核心包类型检查与构建通过；桌面主进程、渲染进程、手机端生产代码零类型错误；`check:tmp-rule` / `check:branch` / `check:namespace` / `check:encoding` / `check:public-ownership` 通过；`check:iife` 仍是 6 处存量。
+- 至此 MCP「工具清单落库、只在手动刷新时联网、会话编号存密钥表、连接管理器无状态」和智能排序「自增主键 + 迁移 + 去掉 zod 解析」两条线的生产源码都改完，全部未提交。
+- 仍待负责人决定：删除规则前那次读去不去；MCP 删除 / 查询参数是否也收成 `ids`；OAuth 服务器不带访问令牌的存量缺口是否现在修。测试两条线都欠着。
+
+## user
+
+（指着 `McpFetchManager` 里 `private get mcpRuntime()` 上方的 `// nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11），单使用点也保留`）「这是干嘛的？」
+
+## assistant
+
+- 解释：这行是「容器依赖写成私有取值属性」（规矩 3.11）；注释是给 `nm-style` 检查工具看的保留标记，工具会把「只被用一次的私有取值属性」报成内联候选，子代理加标记压住并在后面复述规矩。
+- 我的判断：标记后半句是复述规矩，已提交代码里没有先例（只有这次新文件里两处）；已把这两条缩成只留 `// nm-style: keep-public — 容器依赖的取值属性。`。
+- 提给负责人的事：工具对「容器依赖取值属性」的判定和规矩 3.11 是拧着的，靠到处贴标记不如让工具别把这类取值属性算内联候选；等负责人看完再定。
+
+## user
+
+「如果它不发起请求，它叫什么 fetch？McpRuntime 就几行代码，谁在用？不能内联到 Fetch Manager 吗？」
+
+## assistant
+
+- 解释：名字对齐 `ModelFetchManager`（同样自己不发 HTTP）。「fetch 管理器」指负责拉取这件事的编排：在途合并、读行与令牌、带会话、失效重发、落库；发包的是连接管理器。
+- 核实：`McpRuntime` 只有三个使用方（服务层取 OAuth；拉取管理器与工具注册取连接管理器），自己不做事。
+- 派了后台子代理删除 `McpRuntime` 与行 `mcpRuntime`：连接管理器成为登记行 `mcpConnectionManager`（请求函数的包装与缓存搬进类里，用私有取值属性取 `requestFnFor`）；OAuth 从「接口 + 工厂」改成 class `McpOAuthManager`，登记行 `mcpOAuthManager`，内部自己读服务器表；三个使用方直接取行。与删除智能排序导入导出的子代理并行。
+
+## user
+
+「`mcp-oauth.manager.ts` 它怎么不是类的样子？漏了？」「McpToolAdapter 这个也是。」
+
+## assistant
+
+- 说明 OAuth 文件是子代理还没改到（刚启动四分钟），派单里已要求改成 class `McpOAuthManager`。
+- `McpToolAdapter`（`to-nm-tool.manager.ts`）确实是「对象字面量包两个函数」的老写法，唯一消费方是 `register-builtin-tools.manager.ts`。已追加给同一个子代理：优先直接内联进工具注册、删掉该文件；只有内联会让注册文件明显变重时才保留为独立类并登记成行。
+
+## user
+
+「McpRequestFn 又是什么？为什么需要作为构造参数？McpConnectionManager 和 McpOAuthFactory 作为真的网络 IO 应该放到 repo 吧？就像 model 一样，且不应该有任何依赖，因为就是网络请求，现在这是啥。」
+
+## assistant
+
+- 核实：模型那边两端启动时只登记一次网络传输驱动（`TransportRegistry`），`DefaultLlmHttpClient` 自己取、未登记回落全局 fetch，协议仓储的构造参数是 HTTP 客户端、不碰容器。MCP 的 `requestFnFor` / `McpRequestFn` 是一套多余的平行注入。
+- 已给后台子代理改口径（覆盖上一条「登记成行」）：连接管理器的 `listTools` / `callTool` 并入仓储层的 `McpProtocolRepository`（端口 + 实现），类里不取容器、不读表、不读密钥、不收请求函数；删 `McpRequestFn` / `requestFnFor` 与两端启动装配里的注入、手机端 `McpRequestAdapter`，传输层自己取 fetch 并用取消信号实现单请求超时；OAuth 拆成纯网络（进仓储）与编排（`McpOAuthManager` 读行、落令牌）；`McpRuntime` 与 `mcp-connection-manager.manager.ts` 删除。
+
+## user
+
+（后台子代理「删除 McpRuntime 中间层 + 网络层挪到仓储层」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：改 23 个文件。`McpRuntime` 与行 `mcpRuntime`、`mcp-connection-manager.manager.ts`、`McpRequestFn` / `requestFnFor`、两端启动装配里的请求函数注入、手机端 `McpRequestAdapter`、`to-nm-tool.manager.ts`（`McpToolAdapter` 内联进工具注册）全部删除。
+- 现在的分层：仓储层 `repository/mcp/`（`port/mcp-protocol.port.ts` + `impl/mcp-protocol.repository.ts`，307 行）——`listTools` / `callTool` 与 OAuth 的纯网络（发现、注册、换令牌、刷新），类里唯一的依赖是 `TransportRegistry` 取 fetch，无容器、无读表、无密钥、无构造参数；管理器层 `manager/mcp/` 只剩 `mcp.manager.ts`、`mcp-fetch.manager.ts`、`mcp-oauth.manager.ts`（class，`start` / `handleCallback`，三个取值属性）。
+- 子代理核对了手机端：传输驱动登记在 `apps/mobile/src/lib/utils/setup-llm-fetch.ts:76`，MCP 只用 JSON-RPC POST、字符串 body、请求头，原生取数垫片都支持，没有降级。
+- 我又收了两处：工具注册文件头里一句讲来历的注释；仓储端口的一处相对路径导入改成别名路径。
+- 全量验证：核心包类型检查与构建通过；桌面主进程、渲染进程、手机端生产代码零类型错误；`check:tmp-rule` / `check:branch` / `check:namespace` / `check:encoding` / `check:public-ownership` 通过；`check:iife` 仍是 6 处存量。
+
+## user
+
+（指着 `component/mcp/mcp-auth-token.reader.ts`）「这个有抽组件的意义吗？」
+
+## assistant
+
+- 认了：组件层只放纯计算，这个却要读密钥表，还为此发明了 `McpSecretQuery` 接口让调用方把密钥管理器塞进来。读密钥是 `McpManager` 的职责。
+- 已改：删掉该组件与 `McpSecretQuery`，`McpManager` 加 `queryBearerToken(server): Promise<string | null>`（非 bearer、无密钥引用、读失败都返回 null）；拉取管理器与工具注册直接调它，各自去掉对密钥管理器的依赖。
+- 验证：核心包类型检查与构建通过，门禁通过。`component/mcp/` 下还剩 `mcp-config.parser.ts`、`mcp-config.validator.ts`、`mcp-failure-classifier.ts`、`mcp-tool-name-formatter.ts`、`mcp-tool-result-formatter.ts` 五个，待负责人过目。
+
+## user
+
+（指 `fetchToolsByServerId` 里的 `.then(async (got): Promise<...> =>`）「这写法是因为不能有 try catch 吗？否则为啥不用 await？」→「那不改了」。
+（指调工具前 `queryBearerToken` 又查一次）「为什么还要再查一次？query 的时候不应该直接带出 token 吗？」→「行里没令牌和 manager 查的实体没令牌是两回事，manager 又不是 repo，它应该组装为实体吧」→「神经吧，McpServer 是 DO 还是 DTO？DO 可以没有 token，但是 DTO 应该有 token，一次 query 同时把 token 带出来很难吗？为什么要加方法？」
+
+## assistant
+
+- `.then(async ...)`：不是 try catch 的问题，是「方法要立刻返回 Promise、又要先 await 读行」的写法之争；立即执行的异步函数被规矩和门禁拦着，参照物 `ModelFetchManager` 用的恰恰是它。建议放开，负责人决定不改。
+- 令牌：我先提「加一个一次读出令牌与会话的方法」，被否。负责人的口径是 `McpServer` 是 DO（只存引用），管理器对外返回的该是 DTO，带已解析的令牌与会话编号，用现有读方法返回，不加方法。
+- 已派后台子代理：核心包新增 `McpServerDto`；`queryByParams` / `queryById` / `listEnabledTools` 返回 DTO（读行后一次 `queryByRefs` 批量取密钥）；删 `querySession` / `queryBearerToken`；拉取管理器与工具调用不再单独读；工具调用每次现读 DTO（会话可能在两次调用之间变）；桌面 IPC 处理器改成逐字段映射、不把令牌发给渲染进程；手机端三个文件换类型。
+
+## user
+
+（指 `queryById(params: McpQueryParams)`）「这是 byId 吗？签名对不上吧？入参应该是 id。」
+
+## assistant
+
+- 认了：是我定签名时图省事让「按编号点查」收整个查询条件，名不副实。
+- 已追加给后台子代理：`queryById(id: string)`，管理器、仓储、服务端口三处签名一起改，所有调用点传编号；`McpQueryParams.id` 这个可选条件若无人再用就从参数、仓储与 SQL 模板里去掉。
