@@ -2,8 +2,8 @@
  * 设置 · MCP 服务器详情页（两级结构第二级，照搜索引擎详情页同构）：
  * `navState.editingMcpServerId` 定位单 server，编辑 + create 模式（哨兵复用本 viewId）。
  * 表单（字段按 `McpServer` 行的形状平铺）：ID（`mcp__<ID>__<tool>` 的服务器段，只允许英文字母、
- * 数字和下划线，编辑时可改——换 ID 由 main 侧 rename 并迁移密钥）/ 描述（选填）/ 传输类型
- * （HTTP / SSE——与移动端同选项集）/ 地址 / 超时时间 / 认证三态（无 / Bearer / OAuth）。
+ * 数字和下划线，编辑时可改——换 ID 由 main 侧 rename 并迁移密钥）/ 描述（选填）/
+ * 地址 / 超时时间 / 认证三态（无 / Bearer / OAuth）。
  * Bearer 明文只在输入框停留，保存经 IPC 写入密钥管理器（留空保留、清除按钮传空串）；OAuth 区
  * 显示授权状态并在「发起授权」时走 main 侧 loopback 回调（invoke 挂起至浏览器授权完成），
  * 授权成功只更新授权态；保存、授权、切换启用都不触发任何连接或工具刷新。
@@ -14,8 +14,8 @@
  * 成功后重读工具列表，失败把原因提示一次。
  */
 import { useCallback, useEffect, useState } from "react";
-import { McpId } from "@shared/logic/mcp-id";
-import type { McpAuthType, McpToolRowDto, McpTransportType } from "@shared/ipc-types";
+import { MCP_ID_PATTERN } from "@shared/logic/mcp-id";
+import type { McpAuthType, McpToolRowDto } from "@shared/ipc-types";
 import { ipcMcpListServers, ipcMcpOAuthStart, ipcMcpOAuthStatuses, ipcMcpRefreshTools, ipcMcpSaveServer, ipcMcpSetToolDisabled, ipcMcpToolList, isIpcAborted } from "@/ipc/client";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
@@ -30,13 +30,12 @@ import { SettingsField, SettingsFormSection, SettingsPanel, SettingsSection, Set
 type McpServerFormState = {
     id: string;
     description: string;
-    transportType: McpTransportType;
     url: string;
     timeoutText: string;
     authType: McpAuthType;
 };
 
-const EMPTY_FORM: McpServerFormState = { id: "", description: "", transportType: "http", url: "", timeoutText: "", authType: "none" };
+const EMPTY_FORM: McpServerFormState = { id: "", description: "", url: "", timeoutText: "", authType: "none" };
 
 export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
     const serverId = nav.navState.editingMcpServerId;
@@ -74,7 +73,7 @@ export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
         }
         const entry = res.data.find((server) => server.id === serverId);
         if (entry != null) {
-            setForm({ id: entry.id, description: entry.description, transportType: entry.transportType, url: entry.url, timeoutText: String(entry.settings.timeoutMs), authType: entry.authType });
+            setForm({ id: entry.id, description: entry.description, url: entry.url, timeoutText: String(entry.settings.timeoutMs), authType: entry.authType });
             if (entry.authType === "oauth") void reloadOAuth(entry.id);
         }
         // 工具行渐次填充（读服务器行的 tools，不触发请求）；拉取失败不阻断表单，保持旧列表。
@@ -139,7 +138,7 @@ export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
         try {
             const timeoutValue = Number(form.timeoutText.trim());
             const nextId = form.id.trim();
-            if (!McpId.isValid(nextId)) {
+            if (!MCP_ID_PATTERN.test(nextId)) {
                 setError(settingsTranslator({ key: nextId === "" ? "settings.mcp.validation.id_required" : "settings.mcp.validation.id_invalid" }));
                 return null;
             }
@@ -160,7 +159,7 @@ export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
                 id: nextId,
                 ...(isCreate ? { create: true } : { previousId: effectiveId }),
                 description: form.description.trim(),
-                transportType: form.transportType,
+                transportType: "http",
                 url: form.url.trim(),
                 timeoutMs: form.timeoutText.trim() !== "" && Number.isFinite(timeoutValue) && timeoutValue > 0 ? timeoutValue : undefined,
                 authType: form.authType,
@@ -200,12 +199,6 @@ export function McpServerDetailView({ nav }: { nav: SettingsNavHandle }) {
                 </SettingsField>
                 <SettingsField label={settingsTranslator({ key: "settings.mcp.detail.description_label" })}>
                     <input type="text" value={form.description} placeholder={settingsTranslator({ key: "settings.mcp.detail.description_placeholder" })} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-                </SettingsField>
-                <SettingsField label={settingsTranslator({ key: "settings.mcp.detail.transport_label" })}>
-                    <select value={form.transportType} onChange={(e) => setForm({ ...form, transportType: e.target.value as McpTransportType })}>
-                        <option value="http">{settingsTranslator({ key: "settings.mcp.detail.transport_http" })}</option>
-                        <option value="sse">{settingsTranslator({ key: "settings.mcp.detail.transport_sse" })}</option>
-                    </select>
                 </SettingsField>
                 <SettingsField label={settingsTranslator({ key: "settings.mcp.detail.url_label" })}>
                     <input type="text" value={form.url} placeholder={settingsTranslator({ key: "settings.mcp.detail.url_placeholder" })} onChange={(e) => setForm({ ...form, url: e.target.value })} />

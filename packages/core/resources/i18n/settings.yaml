@@ -41,9 +41,6 @@ zh-CN:
   mcp.detail.timeout_label: 超时时间
   mcp.detail.tools_empty: 还没有拉取工具，点刷新
   mcp.detail.tools_section: 工具
-  mcp.detail.transport_http: HTTP
-  mcp.detail.transport_label: 传输类型
-  mcp.detail.transport_sse: SSE
   mcp.detail.url_label: 地址
   mcp.detail.url_placeholder: https://example.com/mcp
   mcp.delete_notice: "「{id}」的配置与密钥会一并清除，不可恢复。"
@@ -267,9 +264,6 @@ en-US:
   mcp.detail.timeout_label: Timeout
   mcp.detail.tools_empty: No tools fetched yet; click refresh
   mcp.detail.tools_section: Tools
-  mcp.detail.transport_http: HTTP
-  mcp.detail.transport_label: Transport
-  mcp.detail.transport_sse: SSE
   mcp.detail.url_label: URL
   mcp.detail.url_placeholder: https://example.com/mcp
   mcp.delete_notice: "The configuration and keys of \"{id}\" will be removed. This cannot be undone."

@@ -68,16 +68,10 @@ const saveOAuthRecord = async (secrets: McpOAuthSecretStore, ref: string, fields
     return saved.ok ? Result.ok(next) : Result.err(saved.error);
 };
 
-/** 读服务器行列表并收窄成 HTTP server（配置缺失 / 非 HTTP 都回校验失败）。 */
-const pickHttpServer = (serverId: string, servers: readonly McpServerDto[]): Result<McpServerDto, AppError> => {
+/** 读服务器行列表并收窄成指定 server（配置缺失回校验失败）。 */
+const pickServer = (serverId: string, servers: readonly McpServerDto[]): Result<McpServerDto, AppError> => {
     const config = servers.find((candidate) => candidate.id === serverId);
-    if (config == null) {
-        return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
-    }
-    if (config.transportType !== "http") {
-        return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${config.id} 不是 HTTP 传输，无法走 OAuth 授权` }));
-    }
-    return Result.ok(config);
+    return config != null ? Result.ok(config) : Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
 };
 
 /** issuer 比较（容忍单侧尾部斜杠，与 SDK SEP-2352 同口径）。 */
@@ -120,7 +114,7 @@ export class McpOAuthManager extends BaseManager {
         if (!listed.ok) {
             log.warn(`MCP 配置读取失败，按空列表降级: ${listed.error.message}`);
         }
-        const server = pickHttpServer(serverId, listed.ok ? listed.value : []);
+        const server = pickServer(serverId, listed.ok ? listed.value : []);
         if (!server.ok) {
             return Result.err(server.error);
         }
@@ -221,7 +215,7 @@ export class McpOAuthManager extends BaseManager {
         if (!listed.ok) {
             log.warn(`MCP 配置读取失败，按空列表降级: ${listed.error.message}`);
         }
-        const server = pickHttpServer(serverId, listed.ok ? listed.value : []);
+        const server = pickServer(serverId, listed.ok ? listed.value : []);
         if (!server.ok) {
             return Result.err(server.error);
         }

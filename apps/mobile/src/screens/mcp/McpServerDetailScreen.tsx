@@ -3,8 +3,7 @@
  * create 模式（无 route 参数）。
  *
  * - 连接：ID（`mcp__<ID>__<tool>` 的服务器段，只允许英文字母、数字和下划线，
- *   编辑时可改——换 ID 走 `renameById` 并迁移密钥）/ 描述（选填）/ 传输类型
- *   （HTTP | SSE，SSE 归一保留但请求层报不支持）/ 地址 / 超时时间
+ *   编辑时可改——换 ID 走 `renameById` 并迁移密钥）/ 描述（选填）/ 地址 / 超时时间
  *   （秒；提交时 ×1000 归一，下限 1000ms）；
  * - 认证：方式（选择行：无 / API Key / OAuth）。bearer 的密钥经密钥管理器
  *   写入（ref `mcp/{id}/bearer`），不回显明文；OAuth 显示授权状态与「重新授权」
@@ -25,7 +24,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer, McpServerRules, type McpChanges, type McpServerDto, type McpToolStatus} from '@novel-master/core/model/mcp';
+import {MCP_DEFAULT_TIMEOUT_MS, MCP_ID_PATTERN, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer, type McpChanges, type McpServerDto, type McpToolStatus, type McpTransportType} from '@novel-master/core/model/mcp';
 import {Result} from '@novel-master/core/common';
 import type {SettingsMessageKey} from '@novel-master/core/model/settings';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
@@ -39,7 +38,6 @@ import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow, type PreferencePickerItem} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
-import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
@@ -56,12 +54,11 @@ import {mcpServerDetailStyles as styles} from '@/styles/screens/mcp/McpServerDet
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'McpServerDetail'>;
 
-/** 表单草稿：提交前解析/归一（超时秒 → 毫秒，传输类型 → transport 联合）。 */
+/** 表单草稿：提交前解析/归一（超时秒 → 毫秒）。 */
 interface McpServerDraft {
     /** 用户填的服务器 ID（`mcp__<ID>__<tool>` 的服务器段）；编辑时可改（换 ID 走 rename）。 */
     id: string;
     description: string;
-    transport: 'http' | 'sse';
     url: string;
     /** 输入框原始文本（秒）；保存时解析，非法 / 缺失回缺省预算。 */
     timeoutSeconds: string;
@@ -73,7 +70,7 @@ interface McpServerInput {
     readonly id: string;
     readonly description: string;
     readonly enabled: boolean;
-    readonly transportType: 'http' | 'sse';
+    readonly transportType: McpTransportType;
     readonly url: string;
     readonly authType: 'none' | 'bearer' | 'oauth';
     readonly secretRef: string | null;
@@ -90,11 +87,6 @@ interface McpToolRow {
 /** 认证方式三态（与 McpAuthType 对齐，none/bearer/oauth）。 */
 type AuthTypeOption = 'none' | 'bearer' | 'oauth';
 
-const TRANSPORT_OPTIONS: ReadonlyArray<{value: 'http' | 'sse'; label: string}> = [
-    {value: 'http', label: settingsTranslator({key: 'settings.mcp.detail.transport_http'})},
-    {value: 'sse', label: 'SSE'},
-];
-
 /** 认证方式三档（选择行的选项，顺序与文案不变）。 */
 const AUTH_OPTIONS: ReadonlyArray<PreferencePickerItem<AuthTypeOption>> = [
     {value: 'none', label: settingsTranslator({key: 'settings.mcp.detail.auth_none'}), icon: 'ban'},
@@ -107,7 +99,7 @@ const TIMEOUT_MIN_SECONDS = MCP_MIN_TIMEOUT_MS / 1000;
 const TIMEOUT_MAX_SECONDS = 3600;
 const TIMEOUT_STEP_SECONDS = 5;
 
-const EMPTY_DRAFT: McpServerDraft = {id: '', description: '', transport: 'http', url: '', timeoutSeconds: '120', authType: 'none'};
+const EMPTY_DRAFT: McpServerDraft = {id: '', description: '', url: '', timeoutSeconds: '120', authType: 'none'};
 const log = AppLog.create('mcp.serverDetail');
 
 /** 在途写操作（互斥：同刻只允许一个；null = 空闲）。 */
@@ -218,7 +210,6 @@ export function McpServerDetailScreen() {
                     setDraft({
                         id: servers.id,
                         description: servers.description,
-                        transport: servers.transportType,
                         url: servers.url,
                         timeoutSeconds: String(Math.round(servers.settings.timeoutMs / 1000)),
                         authType: servers.authType,
@@ -289,7 +280,7 @@ export function McpServerDetailScreen() {
         if (id === '') {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_required'})};
         }
-        if (!McpServerRules.isValidId(id)) {
+        if (!MCP_ID_PATTERN.test(id)) {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_invalid'})};
         }
         if (url === '') {
@@ -310,7 +301,7 @@ export function McpServerDetailScreen() {
         const timeoutMs = parsed != null && Number.isFinite(parsed) && parsed > 0 ? Math.max(MCP_MIN_TIMEOUT_MS, Math.trunc(parsed)) : MCP_DEFAULT_TIMEOUT_MS;
         const authType = source.authType;
         const secretRef = authType === 'bearer' ? McpSecretRefs.bearer(id) : null;
-        return {ok: true, input: {id, description, enabled: savedConfig.current?.enabled ?? true, transportType: source.transport, url, authType, secretRef, timeoutMs}};
+        return {ok: true, input: {id, description, enabled: savedConfig.current?.enabled ?? true, transportType: savedConfig.current?.transportType ?? 'http', url, authType, secretRef, timeoutMs}};
     };
 
     /** 行写成功后的令牌步骤：bearer 填了令牌就写，非 bearer 清掉旧 bearer 引用；失败原样交还。 */
@@ -455,7 +446,6 @@ export function McpServerDetailScreen() {
                 />
                 <PreferenceTextRow testID="mcp-server-id" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.id_label'})} title={settingsTranslator({key: 'settings.mcp.detail.id_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.id_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={isCreate ? DraftFields.of(draft, patchDraft, 'id') : {mode: 'commit', value: draft.id, onCommit: next => commitField('id', next)}} />
                 <PreferenceLongTextBoxRow testID="mcp-server-description" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.description_label'})} title={settingsTranslator({key: 'settings.mcp.detail.description_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.description_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={isCreate ? DraftFields.of(draft, patchDraft, 'description') : {mode: 'commit', value: draft.description, onCommit: next => commitField('description', next)}} />
-                <PreferenceSegmentRow testID="mcp-server-transport" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} title={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} options={TRANSPORT_OPTIONS} preference={isCreate ? DraftFields.of(draft, patchDraft, 'transport') : {mode: 'commit', value: draft.transport, onCommit: next => commitField('transport', next)}} />
                 <PreferenceTextRow testID="mcp-server-url" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.url_label'})} title={settingsTranslator({key: 'settings.mcp.detail.url_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.url_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={isCreate ? DraftFields.of(draft, patchDraft, 'url') : {mode: 'commit', value: draft.url, onCommit: next => commitField('url', next)}} dialogOptions={{monospace: true, paste: true}} />
                 <PreferenceStepperRow testID="mcp-server-timeout" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} title={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} min={TIMEOUT_MIN_SECONDS} max={TIMEOUT_MAX_SECONDS} step={TIMEOUT_STEP_SECONDS} preference={isCreate ? {mode: 'draft', value: Number.parseInt(draft.timeoutSeconds, 10) || MCP_DEFAULT_TIMEOUT_MS / 1000, onChange: next => patchDraft({timeoutSeconds: String(next)})} : {mode: 'commit', value: Number.parseInt(draft.timeoutSeconds, 10) || MCP_DEFAULT_TIMEOUT_MS / 1000, onCommit: next => commitField('timeoutSeconds', String(next))}} />
             </PreferenceGroup>

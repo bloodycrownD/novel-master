@@ -16,7 +16,6 @@ import type { McpOAuthState } from "@/api/model/mcp/mcp-config.js";
 import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
 import { McpServer, type McpChanges, type McpDeleteParams, type McpQueryParams, type McpRenameOutcome, type McpStoredTool, type McpToolStatus } from "@/api/model/mcp/mcp-server.js";
 import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
-import { McpServerRules } from "@/api/model/mcp/mcp-server-rules.js";
 import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool-definition.js";
 import { McpConfigValidator } from "@/internal/domain/component/mcp/mcp-config.validator.js";
 import { McpToolSlug } from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
@@ -210,9 +209,6 @@ export class McpManager extends BaseManager {
         }
         const tools: McpEnabledTool[] = [];
         for (const server of listed.value) {
-            if (!McpServerRules.isTransportSupported(server)) {
-                continue;
-            }
             for (const [name, stored] of Object.entries(server.tools)) {
                 if (stored.status === "disabled") {
                     continue;

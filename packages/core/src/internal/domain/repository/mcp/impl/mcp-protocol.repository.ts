@@ -16,9 +16,8 @@ import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { TransportRegistry } from "@/api/driver/transport.js";
 import type { FetchFn } from "@/api/common/net/http-util.js";
 import { McpFailureClassifier } from "@/internal/domain/component/mcp/mcp-failure-classifier.js";
-import { McpFailureOps, type McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
+import type { McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 import type { McpServer } from "@/api/model/mcp/mcp-server.js";
-import { McpServerRules } from "@/api/model/mcp/mcp-server-rules.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import { OfficialMcpClient } from "@/internal/infra/mcp/impl/official-mcp-client.js";
 import { McpTransportError } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
@@ -123,10 +122,6 @@ export class McpProtocolRepository implements McpProtocolPort {
         const initialSession = normalizeSessionId(sessionId);
         // nm-style: keep-local — 请求必须立即开跑，同时把 abort 交给调用方；命名局部 async 闭包避免立即执行函数形态。
         const attempt = async (): Promise<Outcome<Sessioned<readonly McpToolDefinition[]>>> => {
-            // nm-style: keep-branch — sse 不支持在发起前短路，后续拉取主体保持平铺。
-            if (!McpServerRules.isTransportSupported(server)) {
-                return new Failed(failureError(McpFailureOps.unsupportedTransport(server.transportType)));
-            }
             const opened = await openClient(server, authToken, initialSession, controller.signal);
             // nm-style: keep-branch — 没打开 client 先把取消 / 失败交还，后续请求主体保持平铺。
             if (!opened.ok) {
@@ -158,11 +153,9 @@ export class McpProtocolRepository implements McpProtocolPort {
         const initialSession = normalizeSessionId(sessionId);
         // nm-style: keep-local — 请求必须立即开跑，同时把 abort 交给调用方；命名局部 async 闭包避免立即执行函数形态。
         const attempt = async (): Promise<Outcome<Sessioned<unknown>>> => {
+            // nm-style: keep-branch — 停用检查是入口前置短路，后续调用与重试主体保持平铺。
             if (server.enabled === false) {
                 return new Failed(failureError({ kind: "server", action: "fix-config", detail: `MCP 服务器 ${server.id} 已停用` }));
-            }
-            if (!McpServerRules.isTransportSupported(server)) {
-                return new Failed(failureError(McpFailureOps.unsupportedTransport(server.transportType)));
             }
             const opened = await openClient(server, authToken, initialSession, controller.signal);
             // nm-style: keep-branch — 没打开 client 先把取消 / 失败交还，后续调用与重试主体保持平铺。

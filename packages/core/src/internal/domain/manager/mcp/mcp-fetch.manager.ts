@@ -11,8 +11,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
-import { McpServerRules } from "@/api/model/mcp/mcp-server-rules.js";
-import { McpFailureOps, type McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
+import type { McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class McpFetchManager extends BaseManager {
@@ -44,10 +43,6 @@ export class McpFetchManager extends BaseManager {
                 return { result: Promise.resolve(new Failed(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器不存在: ${serverId}` }))), abort: () => {} };
             }
             const server = got.value;
-            // nm-style: keep-branch — sse 不支持在发起前短路，后续会话与拉取主体保持平铺。
-            if (!McpServerRules.isTransportSupported(server)) {
-                return { result: Promise.resolve(new Failed(new AppError("INFRA_VALIDATION_FAILED", { detail: McpFailureOps.unsupportedTransport(server.transportType).detail }))), abort: () => {} };
-            }
             const authToken = server.authToken;
             const initialSession = server.sessionId;
             let active: InFlightRequest<Sessioned<readonly McpToolDefinition[]>> | null = null;

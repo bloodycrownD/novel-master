@@ -8,6 +8,7 @@
  * @module api/model/mcp/mcp-server.dto
  */
 
+import type { McpTransportType } from "./mcp-server-constants.js";
 import type { McpServerSettings, McpStoredTool } from "./mcp-server.js";
 
 /** 一台 MCP 服务器的读取 DTO：DO 全部字段 + 已解析的 bearer 令牌与会话编号。 */
@@ -15,7 +16,7 @@ export interface McpServerDto {
     readonly id: string;
     readonly description: string;
     readonly enabled: boolean;
-    readonly transportType: "http" | "sse";
+    readonly transportType: McpTransportType;
     readonly url: string;
     readonly authType: "none" | "bearer" | "oauth";
     readonly secretRef: string | null;

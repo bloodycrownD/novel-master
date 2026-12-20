@@ -9,7 +9,7 @@
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { Json } from "@/api/common/util/json.js";
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, type McpTransportType } from "@/api/model/mcp/mcp-server-rules.js";
+import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, type McpTransportType } from "@/api/model/mcp/mcp-server-constants.js";
 
 /** 旧存储里的传输类型（含已废弃的 stdio，迁移时跳过）。 */
 export type McpLegacyTransportType = McpTransportType | "stdio";
@@ -23,8 +23,7 @@ export type McpLegacyAuthConfig =
 /** 旧存储里的传输形态。 */
 export type McpLegacyTransportConfig =
     | { readonly type: "stdio" }
-    | { readonly type: "http"; readonly url: string }
-    | { readonly type: "sse"; readonly url: string };
+    | { readonly type: "http"; readonly url: string };
 
 /** 旧 KKV 里的一台 MCP 服务器（迁移输入形态）。 */
 export interface McpLegacyServerConfig {
@@ -43,10 +42,9 @@ const TYPE_ALIASES: Readonly<Record<string, McpLegacyTransportType>> = {
     "streamable-http": "http",
     streamable_http: "http",
     stdio: "stdio",
-    sse: "sse",
 };
 
-/** 单条归一：id 缺失 / 类型认不出 / http·sse 缺 url 的条目跳过（返回 null 被过滤）。 */
+/** 单条归一：id 缺失 / 类型认不出 / http 缺 url 的条目跳过（返回 null 被过滤）。 */
 const parseServerEntry = (entry: unknown): McpLegacyServerConfig | null => {
     if (Guards.isRecord(entry)) {
         const id = Coerce.strictText(entry.id)?.trim() ?? "";
@@ -73,8 +71,6 @@ const parseServerEntry = (entry: unknown): McpLegacyServerConfig | null => {
             let transport: McpLegacyTransportConfig;
             if (type === "stdio") {
                 transport = { type: "stdio" };
-            } else if (type === "sse") {
-                transport = { type: "sse", url };
             } else {
                 transport = { type: "http", url };
             }

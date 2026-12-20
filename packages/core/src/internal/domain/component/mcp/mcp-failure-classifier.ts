@@ -16,7 +16,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Json } from "@/api/common/util/json.js";
 import { Text } from "@/api/common/util/text.js";
 import type { McpFailure, McpFailureAction, McpFailureKind } from "../../model/mcp/mcp-failure.js";
-import type { McpAuthType } from "@/api/model/mcp/mcp-server-rules.js";
+import type { McpAuthType } from "@/api/model/mcp/mcp-server-constants.js";
 
 /** `classify` 入参：一次 HTTP 响应（或 CallToolResult 原文）的分类现场。 */
 export interface McpFailureClassifyParams {

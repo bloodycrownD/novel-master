@@ -7,6 +7,8 @@
  * @module api/model/mcp/mcp-server
  */
 
+import type { McpTransportType } from "./mcp-server-constants.js";
+
 /** 工具状态：没记录的按启用处理。 */
 export type McpToolStatus = "enabled" | "disabled";
 
@@ -33,7 +35,7 @@ export interface McpChanges {
     readonly id: string;
     readonly description?: string;
     readonly enabled?: boolean;
-    readonly transportType?: "http" | "sse";
+    readonly transportType?: McpTransportType;
     readonly url?: string;
     /** 与 secretRef 一起写：改鉴权必须同时给新的密钥引用。 */
     readonly authType?: "none" | "bearer" | "oauth";
@@ -55,12 +57,12 @@ export interface McpRenameOutcome {
     readonly oauthMigrated: boolean;
 }
 
-/** 一台 MCP 服务器：传输只有 http / sse，鉴权一种，密钥只存引用。 */
+/** 一台 MCP 服务器：传输只有 http，鉴权一种，密钥只存引用。 */
 export class McpServer {
     readonly id: string;
     readonly description: string;
     readonly enabled: boolean;
-    readonly transportType: "http" | "sse";
+    readonly transportType: McpTransportType;
     readonly url: string;
     readonly authType: "none" | "bearer" | "oauth";
     readonly secretRef: string | null;
@@ -70,10 +72,10 @@ export class McpServer {
     readonly updatedAtMs: number;
 
     /** 新建一行：id 由调用方给，工具表为空，创建与更新时间都取当前时间。 */
-    constructor(id: string, description: string, enabled: boolean, transportType: "http" | "sse", url: string, authType: "none" | "bearer" | "oauth", secretRef: string | null, settings: McpServerSettings);
+    constructor(id: string, description: string, enabled: boolean, transportType: McpTransportType, url: string, authType: "none" | "bearer" | "oauth", secretRef: string | null, settings: McpServerSettings);
     /** 已有的一行：库里的行，或由它改出来的行。 */
-    constructor(id: string, description: string, enabled: boolean, transportType: "http" | "sse", url: string, authType: "none" | "bearer" | "oauth", secretRef: string | null, settings: McpServerSettings, tools: Readonly<Record<string, McpStoredTool>>, createdAtMs: number, updatedAtMs: number);
-    constructor(...args: [string, string, boolean, "http" | "sse", string, "none" | "bearer" | "oauth", string | null, McpServerSettings, Readonly<Record<string, McpStoredTool>>, number, number] | [string, string, boolean, "http" | "sse", string, "none" | "bearer" | "oauth", string | null, McpServerSettings]) {
+    constructor(id: string, description: string, enabled: boolean, transportType: McpTransportType, url: string, authType: "none" | "bearer" | "oauth", secretRef: string | null, settings: McpServerSettings, tools: Readonly<Record<string, McpStoredTool>>, createdAtMs: number, updatedAtMs: number);
+    constructor(...args: [string, string, boolean, McpTransportType, string, "none" | "bearer" | "oauth", string | null, McpServerSettings, Readonly<Record<string, McpStoredTool>>, number, number] | [string, string, boolean, McpTransportType, string, "none" | "bearer" | "oauth", string | null, McpServerSettings]) {
         if (args.length === 8) {
             const now = Date.now();
             args = [args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], {}, now, now];

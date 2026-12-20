@@ -7,14 +7,14 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { McpChanges, McpServer } from "@/api/model/mcp/mcp-server.js";
-import { McpServerRules } from "@/api/model/mcp/mcp-server-rules.js";
+import { MCP_ID_PATTERN } from "@/api/model/mcp/mcp-server-constants.js";
 
 const HTTP_URL_PATTERN = /^https?:\/\//i;
 
 export const McpConfigValidator = {
     /** 新建一行前的校验：ID 合法、地址以 http(s):// 开头。 */
     validateServer: (server: McpServer): Result<void, AppError> => {
-        if (!McpServerRules.isValidId(server.id)) {
+        if (!MCP_ID_PATTERN.test(server.id.trim())) {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "ID 只能使用英文字母、数字和下划线" }));
         }
         if (!HTTP_URL_PATTERN.test(server.url.trim())) {

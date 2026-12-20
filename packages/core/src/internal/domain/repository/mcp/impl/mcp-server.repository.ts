@@ -32,7 +32,8 @@ export class McpServerRepository extends BaseRepository implements McpServerPort
                 if (!settings.ok || !tools.ok) {
                     return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `mcp_server ${String(row.id)} JSON 列损坏` }));
                 }
-                servers.push(new McpServer(String(row.id), String(row.description), Number(row.enabled) !== 0, row.transport_type as "http" | "sse", String(row.url), row.auth_type as "none" | "bearer" | "oauth", row.secret_ref == null ? null : String(row.secret_ref), settings.value as McpServerSettings, tools.value as McpServer["tools"], Number(row.created_at_ms), Number(row.updated_at_ms)));
+                // 历史行可能存着已废弃的传输值，读行时统一按 http 处理（打开编辑再保存会写回 http）。
+                servers.push(new McpServer(String(row.id), String(row.description), Number(row.enabled) !== 0, row.transport_type as "http", String(row.url), row.auth_type as "none" | "bearer" | "oauth", row.secret_ref == null ? null : String(row.secret_ref), settings.value as McpServerSettings, tools.value as McpServer["tools"], Number(row.created_at_ms), Number(row.updated_at_ms)));
             }
             return Result.ok(servers);
         }

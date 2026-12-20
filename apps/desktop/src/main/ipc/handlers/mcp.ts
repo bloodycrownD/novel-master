@@ -31,7 +31,7 @@ import type {
     McpToolListRequest,
     McpToolRowDto,
 } from "../../../../shared/ipc-types.js";
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer, McpServerRules } from "@novel-master/core/model/mcp";
+import { MCP_DEFAULT_TIMEOUT_MS, MCP_ID_PATTERN, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServer } from "@novel-master/core/model/mcp";
 import { AbortError, AppError, Result } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
@@ -123,7 +123,7 @@ export const Mcp = {
             if (!built.ok) return Result.err(built.error);
             const mcpService = built.value.mcpService;
             const id = req.id.trim();
-            if (McpServerRules.isValidId(id)) {
+            if (MCP_ID_PATTERN.test(id)) {
                 let timeoutMs = MCP_DEFAULT_TIMEOUT_MS;
                 if (req.timeoutMs != null && Number.isFinite(req.timeoutMs) && req.timeoutMs > 0) {
                     timeoutMs = Math.max(MCP_MIN_TIMEOUT_MS, Math.trunc(req.timeoutMs));
