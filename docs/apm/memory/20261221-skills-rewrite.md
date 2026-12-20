@@ -42,3 +42,15 @@ tags: [skills, 注册表, front-matter, 重写]
 - 命名按项目习惯改：仓储 `SkillPort` / `SkillRepository`（`skill.port.ts` / `skill.repository.ts`）；参数对象 `SkillQueryParams { domain, projectId?, name? }`、`SkillChanges { domain, projectId?, name, source }`；方法 `queryByParams`、`updateByParams`（返回改到行数）；DO `Skill` 放 `internal/domain/model/skills/skill.ts`；删 `queryByLocation`、`listByDomain`、`writeEntrySource`。
 - 数据访问改为技能仓储自带 mapper（`resources/sql/mapper/skill.mapper.xml` → `internal/generated/sql/skills/skill.mapper.generated.ts`），直接查/写 `vfs_entry` 与 `vfs_content_blob`，不 repo 引 repo；解压复用 `ZlibCodec`；不写 revision/不动 `head_version`。
 - 管理器公开方法名一律沿用现有 `SkillService`（listSkills / effectiveSkills / setDisabled / updateSkillInfo / deleteSkill / moveSkill 等），只换内部取数与去掉注册表同步。
+
+## user
+
+「LongTaskHooks这种入参不能改成InFlightRequest返回吗？我觉得终止不要在传入签名体现，应该在返回值上体现」「公开方法名一个不改？我说了要改，这tm是重写，而且很多方法很冗余」。
+
+## assistant
+
+- 取消改为返回值表达：`queryByParams(params)` 返回 `InFlightRequest<Skill[]>`（`result: Promise<Outcome<Skill[]>>` + `abort()`），去掉 `hooks?: LongTaskHooks` 入参；调用方 `await req.result`，要取消就 `req.abort()`（参照 McpService.refreshTools / ModelService.fetchByProviderId / DuckDuckgoManager.run）。
+- 服务面收成 8 个方法：`queryByParams`（原 listSkills）、`effectiveByProjectId`（原 effectiveSkills）、`readFile` / `writeFile`（原 readSkillFile / writeSkillFile，改参数对象）、`previewZip`、`create`（合并 createSkillDoc + importSkillZip，source 判别 doc/zip，返回 void，删 SkillImportOutcome）、`updateByParams`（合并 setDisabled + updateSkillInfo + moveSkill，changes 带 location / newName / description / displayName / disabled / moveTo）、`deleteByParams`（原 deleteSkill）。删 `assertSkillNameNotReservedForCreate`（UI 未调用，校验留在 create/writeFile 内部）。
+- DO `Skill` 放 `api/model/skills/skill.ts`（对齐 WebsiteSite / McpServer），服务直接返回 `Skill[]`；删 `SkillListItem` / `SkillSummary`；`SkillChanges` 改为服务面统一补丁对象。
+- manager 公开方法名与服务一一同名；repo 仍是 `SkillPort` / `SkillRepository` 的 `queryByParams` / `updateByParams`（自带 mapper 直读 vfs_entry / vfs_content_blob，不 repo 引 repo）；表与 front matter schema 口径不变（不建表、drop skill_register、status 弱校验）。
+- 两端 IPC / mobile service handle / 屏幕调用点按新方法名改；会话技能面板开关改传技能自身位置。
