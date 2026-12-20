@@ -1,5 +1,43 @@
+---
+date: 2026-12-20
+topic: search 域重写与改名 web（设计讨论，未动手）
+tags: [search, web, 建表, 域重写, 工具]
+---
 
 ## user
+
+（指 `packages/core/src/api/service/search`）「看下 search 对应的 service 和 manager，问题非常大，search 的 manager 没有建对应的包，都在 tool 下面。另外 search 竟没有自己的 schema 底表？纯 KKV？这可不行，必须是要重写的，就和 MCP 差不多。重写之前我有个想更改的设计，我想把 search 工具这个名字改成 web 工具，因为实际这个 search 工具更像一个 web 请求 token 托管工具，方便 agent 使用，并不是只能用来搜索。虽然现在只内置搜索引擎了。我还是希望更通用些，你看看这个思路，看能不能理解」。
+
+## assistant
+
+- 现状核实（子代理探查）：管理器在 `internal/domain/manager/tool/search/`（配置、工具、分发、DuckDuckGo、模板引擎共 5 个文件），没有仓储、没有表、没有自己的包。数据是 `kkv_entry` 里模块 `nm-search` 的 5 个键（`enabledEngines` / `engineOrderV2` / `customEngines` / `presetOverrides` / `engineBaseUrls`），密钥在 `secret` 表、引用 `search/{engineId}/apiKey`。预置模板 6 份写在代码里。服务 12 个方法纯转调；`SearchPartsService` 两个方法纯转调（和刚合并掉的智能排序零件服务同款）。
+- 工具现状：工具名 `search`，入参 `{engine?, params?}`，搜索词靠 `q`/`query`/`search_query` 猜；出参靠「找最长的对象数组」猜；DuckDuckGo 是分发里写死的 HTML 抓取分支；给模型的描述是 TS 里写死的中文；没有可用引擎时工具会从本回合工具名单里摘掉。
+- 我对改名思路的理解：站点的本质是「带密钥托管的 HTTP 请求模板 + 启停与排序 + 失败顺位回落」，名字该跟职责走，叫 web。真正只属于搜索的是四处：入参约定、出参约定、DuckDuckGo 分支、以及「搜索引擎之间可互换所以能顺位回落」这个语义——通用的网页站点之间不互换，回落链不能原样带过去。
+- 提议的形状：域叫 `web`，表 `web_site`（身份、启停、排序、鉴权方式、请求模板、入参声明、出参映射都在行上），密钥留 `secret` 表；工具改名 `web`，各站点自己声明入参与出参映射，替掉两处猜；顺位回落只保留在声明为「同类可互换」的站点之间。
+- 等负责人拍板的四件事：工具是一件（站点 + 参数）还是每站点一件；回落链留不留；DuckDuckGo 怎么归；旧的 KKV 数据迁不迁（MCP 那次是不迁）。
+- 没有动代码。
+
+## user
+
+「1 一个 web 工具，参考 MCP；2 回落链是什么？；3 单独实现一个 DuckDuckGo Manager，作为内置 web site 执行引擎；4 也不迁移。先给我 schema 看看，包括 repo service manager table 的 /plan」。
+
+## assistant
+
+- 给了方案（未动代码）：表 `web_site`（预置标记、执行器、鉴权方式、密钥引用、请求模板、入参声明、出参映射各一列）；仓储 `internal/domain/repository/web/`；管理器 `internal/domain/manager/web/`（配置管理器、请求执行管理器、DuckDuckGo 管理器）；服务 `api/service/web/`（零件服务并进去）；手机端按规范放 `apps/mobile/src/api/web/web.service.ts`。
+- 工具名 `web`，入参 `{ site, params }`，站点必填——回落链去掉（它指「一个站点失败就按顺序换下一个」，只在互相可替换的搜索站点间成立）。
+- 提醒过：旧模板注释里写过，出参映射（resultPath / fieldMap）当年被拿掉换成了「找最长对象数组」的猜法；通用网页站点上猜法不成立，所以方案里把声明式的映射加回来。
+- 等负责人看 schema 后再动手。
+
+## user
+
+「移除回落，对我们没有意义。web_site 应该有 displayName 字段，id 应该类似 MCP 那种 uk id。preset 那列干嘛的？表示内置服务？sort_order 没用了，既然没有回落链就不需要顺序。executor 不需要这个字段，duckduckgo 也只是一个模版，只不过是我们内置的模版。auth_type 感觉可以参考 MCP，支持 oauth2，正好基建都能复用？secret_ref 改成 json 字段吧，和 MCP 相似。input_json 没必要，现在都是直接透传的，让 agent 自己处理，我们就是把 param 转换成 get 请求的参数或者 post 的 body。output_json 也不要，agent 自己直接读取。路径命名写成 website，写全名，web 容易以为是网络包，其他 service manager 也一样。工具壳正常放 tool 下的 website。智能体工具名单里的旧名字：同样不迁移。你看看还有问题吗？」
+
+## assistant
+
+- 收下的：回落去掉；加 `display_name`；id 用 MCP 那种用户起的唯一编号；去掉 `sort_order`、`executor`、`input_json`、`output_json`；鉴权方式留 `none` / `apiKey` / `oauth`；密钥引用挪进 JSON 列；域路径一律 `website`；工具壳放 `tool/website/`；旧工具名不迁。
+- 核实：全仓现有代码里没有任何 `website` 标识符，命名不会撞。
+- 我提回去的问题：DuckDuckGo 返回的是整页 HTML，纯模板只会把网页原文丢给模型（会超 50KB 落盘），和「它只是一个模板」有出入；内置站点还要不要「不可删、可恢复默认」（`preset` 列）——建议不要，内置就是首次种进表的普通行；MCP 的 bearer 其实是 `secret_ref` 列、JSON 列里放的是 OAuth 状态，长期密钥建议仍加密放密钥表、JSON 里只放引用；OAuth 管理器现在绑在 MCP 的行和协议仓储上，复用要先把它抽成「带地址和 OAuth 状态的宿主」；参数透传后模型怎么知道站点收哪些参数（靠模板里的 `paramHint` 进工具描述）；工具对模型暴露的名字是 `web` 还是 `website`。
+- 没有动代码。
 
 「DuckDuckGo：既然是内置的，说明 id 都是固定的一个，我们直接走 duckduckgo，根本不用看模版，也不用改 schema。密钥听你的，和 MCP 一样就行。OAuth 我觉得应该先拆，事实上 OAuth 本来就应该在 infra 层，而不是绑定 MCP。工具名叫 website 吧，统一。没有能跑的站点时摘掉工具：是的。」
 
