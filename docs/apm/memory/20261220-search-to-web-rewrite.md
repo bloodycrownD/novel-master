@@ -81,3 +81,12 @@ tags: [search, web, 建表, 域重写, 工具]
 - 文件名按门禁需写 `website-api-key.manager.ts`（「apikey」拆词后不出现在导出里会被 file-export-name 拦）。
 - 已提交；三端类型检查、核心构建与全部门禁通过。
 - 踩坑记：Bash 工具里过长的 heredoc 会被截断，长脚本改用 Write 工具落盘再跑。
+
+## user
+
+「（renameById 里清旧密钥）为啥不判断授权类型？确定是 apikey 才处理呢？现在这种报错也不准吧？或者说不应该报错？」→「其他方法有类似问题吗？」
+
+## assistant
+
+- 立不变量：行上凭证只属于它的鉴权方式（apiKeyRef / 密钥表只在 apiKey；oauth 状态只在 oauth）。抽出 `configForAuth(authType, config)` 与 `leavingApiKeyRef(current, next, config)`，在 updateByParams、renameById 两个分支、restorePreset 里统一按新鉴权方式重算配置；切走 apiKey 同事务删密钥，切走 oauth 写掉授权状态；insert 拒绝带凭证的行。写 / 清密钥对非 apiKey 站点仍报错（调用方用错）。
+- 全量验证通过并提交。
