@@ -504,3 +504,14 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 - 核对：会话编号在 `McpServerDto` 上（与 `authToken` 并排）；存储在密钥表（`mcp/{id}/session`），不是服务器行的 JSON 字段。`LlmHttpClient` 的 `getJson` / `postJson` / `postSse` 本来就返回 `InFlightRequest`，只有上一轮为 MCP 新加的 `fetchRaw` 收信号、返回 Promise——不统一的是我加的那个。我之前用「内部一步不需要第二个终止把手」来解释，站不住。
 - 已改：`McpClient.listTools(server)` / `callTool(server, toolName, args)` 返回 `InFlightRequest<Sessioned<T>>`（`InFlightRequest` 的结果本身就是三态，不要再包一层 `Outcome`）；`fetchRaw` 改回与兄弟方法同形；协议端口与客户端端口只收 `McpServerDto`，不再传 `authToken` / `sessionId`；两个调用点（`mcp-fetch.manager`、`register-builtin-tools.manager`）同步，会话失效重试时用 `{ ...server, sessionId: null }`。仓储的 `listTools` / `callTool` 只剩转手加归类（`forward`）。
 - 冒烟脚本按新调用形态改过，我自己重跑通过；全量验证通过并已提交。`check:iife` 新增 7 处（`fetchRaw` 与兄弟方法同写法）。
+
+## user
+
+（指 `McpClient` 的 `rawError` / `failure`）「这有抽象的必要吗？直接内联不就好了？」；「为啥 post 和 request 不返回 InFlightRequest 呢？InFlightRequest 没法直接透传吗？」；（指 `post`）「这个 post 和 HttpUtil 的 post 有区别吗？我怎么没看出是个 MCP 专属的？」；「其实 request 我也没看出 MCP 专属，openSession 你说是 MCP 协议吧，request 和 post 好像不是吧？」
+
+## assistant
+
+- 划线：`post` 只比通用 POST 多了超时和上层取消，不是 MCP 的，不该存在；`request` 是 MCP 的（JSON-RPC 请求体、按编号取响应、会话与协议版本请求头），只是不叫握手。
+- 已改：`LlmHttpClient.fetchRaw` 增加可选 `timeoutMs` 与 `signal`（超时按请求失败交还，不冒充取消；上层信号触发时终止这条请求）。`McpClient` 删掉 `post`，`request` 直接透传 HTTP 客户端的在途请求（`abort: request.abort`，结果上挂解析）；`openSession` 也返回在途请求；`listTools` / `callTool` 两个多步流程各自持一个取消信号，传给每一步。`rawError` / `failure` 内联。
+- 多步流程（握手两步、分页、断线重试）仍需要「当前在哪一步就终止哪一步」，这是信号参数存在的理由；单步请求是从 HTTP 客户端一路透传的。
+- 冒烟里超时的报错文案变了（改为「MCP request failed: 请求超时（…ms）」），断言跟着改；我自己重跑通过，全量验证通过并已提交。`check:iife` 仍是新增 7 处。
