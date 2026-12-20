@@ -1,7 +1,7 @@
 /**
  * MCP OAuth 授权管理器（登记行 `mcpOAuthManager`）：start 发起授权跳转，
  * handleCallback 接住回调并完成 code 换 token，一次性授权状态无论成败都在收尾时清掉。
- * 编排在本管理器：读服务器行、读写密钥表单键 `mcp/{id}/oauth`、校验回调（记录的读写、issuer 比对、资源校验都是本类的方法）；
+ * 编排在本管理器：读服务器行、读写服务器行上的 OAuth 状态、校验回调（记录的读写、issuer 比对、资源校验都是本类的方法）；
  * 纯网络步骤（discovery / DCR / 授权 URL / code 换 token / 刷新）委托给
  * `McpProtocolRepository`，仓储只收参数、只返回结果。
  *
@@ -9,31 +9,18 @@
  */
 
 import { checkResourceAllowed, resolveClientMetadata, resourceUrlFromServerUrl } from "@modelcontextprotocol/client";
-import type { OAuthDiscoveryState, OAuthProtectedResourceMetadata, StoredOAuthClientInformation, StoredOAuthTokens } from "@modelcontextprotocol/client";
+import type { OAuthDiscoveryState, OAuthProtectedResourceMetadata, StoredOAuthClientInformation } from "@modelcontextprotocol/client";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Guards } from "@/api/common/util/guards.js";
-import { Json } from "@/api/common/util/json.js";
 import { Random } from "@/api/common/util/random.js";
 import type { McpOAuthCallback } from "@/api/model/mcp/mcp-config.js";
-import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
+import type { McpServerOAuthState } from "@/api/model/mcp/mcp-server.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-
-/** `mcp/{serverId}/oauth` 单键的持久化形状；undefined 字段经 JSON.stringify 消失即删除语义。 */
-interface McpOAuthRecord {
-    readonly client?: StoredOAuthClientInformation;
-    readonly tokens?: StoredOAuthTokens;
-    readonly codeVerifier?: string;
-    readonly state?: string;
-    readonly redirectUrl?: string;
-    readonly discovery?: OAuthDiscoveryState;
-}
 
 export class McpOAuthManager extends BaseManager {
     protected readonly row = "mcpOAuthManager";
 
     private get mcpManager() { return this.container.get("mcpManager"); }
-    private get secretManager() { return this.container.get("secretManager"); }
     private get mcpProtocolRepository() { return this.container.get("mcpProtocolRepository"); }
 
     /** 发起授权：`redirectUrl` 由调用方先定好（桌面先起本地 server 拿端口再调；start 不负责选端口）。 */
@@ -48,14 +35,9 @@ export class McpOAuthManager extends BaseManager {
         if (server.authType !== "oauth") {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${serverId} 未配置 OAuth 鉴权` }));
         }
-        const loaded = await this.loadRecord(serverId);
-        // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
-        if (!loaded.ok) {
-            return Result.err(this.failure("OAuth 授权发起失败", loaded.error));
-        }
-        let record = loaded.value;
+        let record: Partial<McpServerOAuthState> = server.settings.oauth ?? {};
         if (record.redirectUrl !== redirectUrl) {
-            const saved = await this.saveRecord(serverId, { redirectUrl });
+            const saved = await this.mcpManager.saveOAuth(serverId, { redirectUrl });
             if (!saved.ok) {
                 return Result.err(this.failure("OAuth 授权发起失败", saved.error));
             }
@@ -69,7 +51,7 @@ export class McpOAuthManager extends BaseManager {
         }
         const discovery = discovered.value;
         if (this.discoveryChanged(record.discovery, discovery)) {
-            const saved = await this.saveRecord(serverId, { discovery });
+            const saved = await this.mcpManager.saveOAuth(serverId, { discovery });
             if (!saved.ok) {
                 return Result.err(this.failure("OAuth 授权发起失败", saved.error));
             }
@@ -95,7 +77,7 @@ export class McpOAuthManager extends BaseManager {
                 return Result.err(this.failure("OAuth 授权发起失败", registered.error));
             }
             clientInformation = { ...registered.value, issuer };
-            const saved = await this.saveRecord(serverId, { client: clientInformation });
+            const saved = await this.mcpManager.saveOAuth(serverId, { client: clientInformation });
             if (!saved.ok) {
                 return Result.err(this.failure("OAuth 授权发起失败", saved.error));
             }
@@ -104,7 +86,7 @@ export class McpOAuthManager extends BaseManager {
             clientInformation = existingClient;
             if (typeof clientInformation.issuer !== "string") {
                 clientInformation = { ...clientInformation, issuer };
-                const saved = await this.saveRecord(serverId, { client: clientInformation });
+                const saved = await this.mcpManager.saveOAuth(serverId, { client: clientInformation });
                 if (!saved.ok) {
                     return Result.err(this.failure("OAuth 授权发起失败", saved.error));
                 }
@@ -112,7 +94,7 @@ export class McpOAuthManager extends BaseManager {
             }
         }
         const state = Random.uuid();
-        const stateSaved = await this.saveRecord(serverId, { state });
+        const stateSaved = await this.mcpManager.saveOAuth(serverId, { state });
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
         if (!stateSaved.ok) {
             return Result.err(this.failure("OAuth 授权发起失败", stateSaved.error));
@@ -123,7 +105,7 @@ export class McpOAuthManager extends BaseManager {
         if (!started.ok) {
             return Result.err(this.failure("OAuth 授权发起失败", started.error));
         }
-        const verifierSaved = await this.saveRecord(serverId, { codeVerifier: started.value.codeVerifier });
+        const verifierSaved = await this.mcpManager.saveOAuth(serverId, { codeVerifier: started.value.codeVerifier });
         if (!verifierSaved.ok) {
             return Result.err(this.failure("OAuth 授权发起失败", verifierSaved.error));
         }
@@ -142,23 +124,19 @@ export class McpOAuthManager extends BaseManager {
             return Result.err(found.ok ? new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }) : found.error);
         }
         const server = found.value;
-        const loaded = await this.loadRecord(serverId);
-        // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
-        if (!loaded.ok) {
-            return Result.err(loaded.error);
-        }
+        const stored: Partial<McpServerOAuthState> = server.settings.oauth ?? {};
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
         if (callback.error != null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `授权服务器返回错误: ${callback.error}` }));
-        const pending = loaded.value.state;
+        const pending = stored.state;
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
-        if (pending == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `没有进行中的 OAuth 授权: ${McpSecretRefs.oauth(serverId)}` }));
+        if (pending == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `没有进行中的 OAuth 授权: ${serverId}` }));
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
         if (callback.state !== pending) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "OAuth state 与发起时不一致，可能为 CSRF 或过期回调" }));
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
         if (callback.code == null) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "回调缺少授权 code" }));
         const code = callback.code;
         try {
-            const cachedDiscovery = loaded.value.discovery;
+            const cachedDiscovery = stored.discovery;
             const discovered = await this.mcpProtocolRepository.discoverOAuth(server.url, cachedDiscovery);
             // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
             if (!discovered.ok) {
@@ -174,9 +152,9 @@ export class McpOAuthManager extends BaseManager {
             if (!this.issuersMatch(recordedIssuer, issuer)) {
                 return Result.err(this.failure("OAuth code 换 token 失败", new Error(`OAuth authorization server mismatch: recorded ${recordedIssuer}, resolved ${issuer}`)));
             }
-            let record = loaded.value;
+            let record: Partial<McpServerOAuthState> = stored;
             if (this.discoveryChanged(record.discovery, discovery)) {
-                const saved = await this.saveRecord(serverId, { discovery });
+                const saved = await this.mcpManager.saveOAuth(serverId, { discovery });
                 if (!saved.ok) {
                     return Result.err(this.failure("OAuth code 换 token 失败", saved.error));
                 }
@@ -195,7 +173,7 @@ export class McpOAuthManager extends BaseManager {
             let stampedClient = clientInformation;
             if (typeof stampedClient.issuer !== "string") {
                 stampedClient = { ...stampedClient, issuer };
-                const saved = await this.saveRecord(serverId, { client: stampedClient });
+                const saved = await this.mcpManager.saveOAuth(serverId, { client: stampedClient });
                 if (!saved.ok) {
                     return Result.err(this.failure("OAuth code 换 token 失败", saved.error));
                 }
@@ -209,14 +187,14 @@ export class McpOAuthManager extends BaseManager {
             const verifier = record.codeVerifier;
             // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
             if (verifier == null) {
-                return Result.err(this.failure("OAuth code 换 token 失败", new Error(`缺少 PKCE codeVerifier：${McpSecretRefs.oauth(serverId)}（授权发起记录丢失，请重新发起授权）`)));
+                return Result.err(this.failure("OAuth code 换 token 失败", new Error(`缺少 PKCE codeVerifier：${serverId}（授权发起记录丢失，请重新发起授权）`)));
             }
             const exchanged = await this.mcpProtocolRepository.exchangeOAuthCode({ authorizationServerUrl: discovery.authorizationServerUrl, ...(metadata === undefined ? {} : { metadata }), clientInformation: stampedClient, authorizationCode: code, codeVerifier: verifier, redirectUri: redirectUrl, ...(resource.value === undefined ? {} : { resource: resource.value }) });
             // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
             if (!exchanged.ok) {
                 return Result.err(this.failure("OAuth code 换 token 失败", exchanged.error));
             }
-            const savedTokens = await this.saveRecord(serverId, { tokens: { ...exchanged.value, issuer } });
+            const savedTokens = await this.mcpManager.saveOAuth(serverId, { tokens: { ...exchanged.value, issuer } });
             // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
             if (!savedTokens.ok) {
                 return Result.err(this.failure("OAuth code 换 token 失败", savedTokens.error));
@@ -224,44 +202,12 @@ export class McpOAuthManager extends BaseManager {
             return Result.ok(undefined);
         } finally {
             try {
-                await this.saveRecord(serverId, { codeVerifier: undefined, state: undefined });
+                await this.mcpManager.saveOAuth(serverId, { codeVerifier: undefined, state: undefined });
             } catch {
                 // 清理失败不覆盖主结果：残留的 verifier / state 会被下次授权覆盖。
             }
         }
     }
-    /** 读授权记录并容错归一：缺失回空对象，损坏 JSON / 字段形状不认识按未知丢弃。 */
-    private async loadRecord(serverId: string): Promise<Result<McpOAuthRecord, AppError>> {
-        const found = await this.secretManager.queryByRef(McpSecretRefs.oauth(serverId));
-        if (found.ok) {
-            const parsed = Json.parseText(found.value ?? "");
-            if (found.value != null && parsed.ok && Guards.isRecord(parsed.value)) {
-                const value = parsed.value;
-                return Result.ok({
-                    client: Guards.isRecord(value.client) ? (value.client as StoredOAuthClientInformation) : undefined,
-                    tokens: Guards.isRecord(value.tokens) ? (value.tokens as StoredOAuthTokens) : undefined,
-                    discovery: Guards.isRecord(value.discovery) ? (value.discovery as unknown as OAuthDiscoveryState) : undefined,
-                    codeVerifier: typeof value.codeVerifier === "string" ? value.codeVerifier : undefined,
-                    state: typeof value.state === "string" ? value.state : undefined,
-                    redirectUrl: typeof value.redirectUrl === "string" ? value.redirectUrl : undefined,
-                });
-            }
-            return Result.ok({});
-        }
-        return Result.err(found.error);
-    }
-
-    /** 读改写授权记录（合并字段后整体写回）；返回合并后的记录供后续步骤继续用。 */
-    private async saveRecord(serverId: string, fields: Partial<McpOAuthRecord>): Promise<Result<McpOAuthRecord, AppError>> {
-        const loaded = await this.loadRecord(serverId);
-        if (loaded.ok) {
-            const next = { ...loaded.value, ...fields };
-            const saved = await this.secretManager.insertByRef(McpSecretRefs.oauth(serverId), JSON.stringify(next));
-            return saved.ok ? Result.ok(next) : Result.err(saved.error);
-        }
-        return Result.err(loaded.error);
-    }
-
     /** 资源指示器校验：元数据里的 resource 必须与服务器 URL 匹配，返回它（没有元数据就不带）。 */
     private resolveResource(serverUrl: string, resourceMetadata: OAuthProtectedResourceMetadata | undefined): Result<string | undefined, AppError> {
         if (resourceMetadata != null) {

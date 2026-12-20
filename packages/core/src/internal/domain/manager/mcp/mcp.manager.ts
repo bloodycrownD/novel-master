@@ -11,24 +11,14 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Json } from "@/api/common/util/json.js";
 import type { McpOAuthState } from "@/api/model/mcp/mcp-config.js";
 import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
-import { McpServer, type McpChanges, type McpDeleteParams, type McpQueryParams, type McpRenameOutcome, type McpStoredTool, type McpToolStatus } from "@/api/model/mcp/mcp-server.js";
+import { McpServer, type McpChanges, type McpDeleteParams, type McpServerOAuthState, type McpQueryParams, type McpRenameOutcome, type McpStoredTool, type McpToolStatus } from "@/api/model/mcp/mcp-server.js";
 import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool-definition.js";
 import { McpConfigValidator } from "@/internal/domain/component/mcp/mcp-config.validator.js";
 import { McpToolSlug } from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-
-/** 密钥管理器里 oauth 单键 JSON 的授权判定：缺失 / 非对象 / 损坏 JSON 按未授权（`tokens` 键即已授权）。 */
-const isOAuthAuthorized = (raw: string | null): boolean => {
-    if (raw != null) {
-        const parsed = Json.parseObject(raw);
-        return parsed.ok && parsed.value.tokens != null;
-    }
-    return false;
-};
 
 export class McpManager extends BaseManager {
     protected readonly row = "mcpManager";
@@ -114,11 +104,21 @@ export class McpManager extends BaseManager {
         if (!validated.ok) {
             return Result.err(validated.error);
         }
+        // OAuth 状态只由授权流程写：改配置时带上行上已有的，不让表单发来的配置把它冲掉。
+        let settings = changes.settings;
+        if (settings !== undefined) {
+            const existing = await this.mcpServerRepository.queryById(changes.id);
+            if (!existing.ok) {
+                return Result.err(existing.error);
+            }
+            settings = { ...settings, oauth: existing.value?.settings.oauth };
+        }
+        const request = settings === undefined ? changes : { ...changes, settings };
         const clearsSession = changes.url !== undefined || changes.authType !== undefined || changes.secretRef !== undefined;
         let written: Result<number, AppError>;
         if (clearsSession) {
             written = await this.transactional(async (self) => {
-                const updated = await self.mcpServerRepository.updateByParams(changes);
+                const updated = await self.mcpServerRepository.updateByParams(request);
                 if (!updated.ok) {
                     return Result.err(updated.error);
                 }
@@ -126,7 +126,7 @@ export class McpManager extends BaseManager {
                 return cleared.ok ? Result.ok(updated.value) : Result.err(cleared.error);
             });
         } else {
-            written = await this.mcpServerRepository.updateByParams(changes);
+            written = await this.mcpServerRepository.updateByParams(request);
         }
         if (!written.ok) {
             return Result.err(written.error);
@@ -134,7 +134,7 @@ export class McpManager extends BaseManager {
         return Result.ok(written.value);
     }
 
-    /** 按条件删行：同一事务清掉每台服务器的 bearer / headers / oauth / session 密钥。 */
+    /** 按条件删行：同一事务清掉每台服务器的 bearer / headers / session 密钥。 */
     async deleteByParams(params: McpDeleteParams): Promise<Result<number, AppError>> {
         const ids = params.id != null ? [params.id] : params.ids ?? [];
         const deleted = await this.transactional(async (self) => {
@@ -143,7 +143,7 @@ export class McpManager extends BaseManager {
                 return Result.err(removed.error);
             }
             if (ids.length !== 0) {
-                const cleared = await self.secretManager.deleteByRefs(ids.flatMap((id) => [McpSecretRefs.bearer(id), McpSecretRefs.headers(id), McpSecretRefs.oauth(id), McpSecretRefs.session(id)]));
+                const cleared = await self.secretManager.deleteByRefs(ids.flatMap((id) => [McpSecretRefs.bearer(id), McpSecretRefs.headers(id), McpSecretRefs.session(id)]));
                 if (!cleared.ok) {
                     return Result.err(cleared.error);
                 }
@@ -241,7 +241,7 @@ export class McpManager extends BaseManager {
     }
 
     /**
-     * 换编号：同一事务里校验新编号、迁移四类密钥引用（oauth 搬迁失败降级不阻断）、
+     * 换编号：同一事务里校验新编号、迁移三类密钥引用、
      * 改主键行（插新行 + 删旧行）、清旧密钥引用；任何一步失败整体回滚。
      */
     async renameById(oldId: string, server: McpServer): Promise<Result<McpRenameOutcome, AppError>> {
@@ -261,7 +261,7 @@ export class McpManager extends BaseManager {
                     return inserted.ok ? Result.ok({ oauthMigrated: true }) : Result.err(inserted.error);
                 }
                 const tools = Object.keys(server.tools).length === 0 ? existing.tools : server.tools;
-                const updated = await self.mcpServerRepository.updateByParams({ id: server.id, description: server.description, enabled: server.enabled, transportType: server.transportType, url: server.url, authType: server.authType, secretRef: server.secretRef, settings: server.settings, tools, updatedAtMs: Date.now() });
+                const updated = await self.mcpServerRepository.updateByParams({ id: server.id, description: server.description, enabled: server.enabled, transportType: server.transportType, url: server.url, authType: server.authType, secretRef: server.secretRef, settings: { ...server.settings, oauth: existing.settings.oauth }, tools, updatedAtMs: Date.now() });
                 return updated.ok ? Result.ok({ oauthMigrated: true }) : Result.err(updated.error);
             }
             const target = await self.mcpServerRepository.queryById(server.id);
@@ -271,12 +271,11 @@ export class McpManager extends BaseManager {
             if (target.value != null) {
                 return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP ID 已存在: ${server.id}` }));
             }
-            const oldRefs = [McpSecretRefs.bearer(oldId), McpSecretRefs.headers(oldId), McpSecretRefs.oauth(oldId), McpSecretRefs.session(oldId)];
+            const oldRefs = [McpSecretRefs.bearer(oldId), McpSecretRefs.headers(oldId), McpSecretRefs.session(oldId)];
             const oldKeys = await self.secretManager.queryByRefs(oldRefs);
             if (!oldKeys.ok) {
                 return Result.err(oldKeys.error);
             }
-            let oauthMigrated = true;
             const bearerPlain = oldKeys.value[McpSecretRefs.bearer(oldId)];
             if (bearerPlain != null) {
                 const copied = await self.secretManager.insertByRef(McpSecretRefs.bearer(server.id), bearerPlain);
@@ -298,20 +297,9 @@ export class McpManager extends BaseManager {
                     return Result.err(copied.error);
                 }
             }
-            const oauthPlain = oldKeys.value[McpSecretRefs.oauth(oldId)];
-            if (oauthPlain != null) {
-                try {
-                    const copied = await self.secretManager.insertByRef(McpSecretRefs.oauth(server.id), oauthPlain);
-                    if (!copied.ok) {
-                        oauthMigrated = false;
-                    }
-                } catch {
-                    oauthMigrated = false;
-                }
-            }
             const existing = previous.value;
             const tools = existing != null && Object.keys(server.tools).length === 0 ? existing.tools : server.tools;
-            const row = new McpServer(server.id, server.description, server.enabled, server.transportType, server.url, server.authType, server.secretRef, server.settings, tools, existing?.createdAtMs ?? server.createdAtMs, Date.now());
+            const row = new McpServer(server.id, server.description, server.enabled, server.transportType, server.url, server.authType, server.secretRef, { ...server.settings, oauth: existing?.settings.oauth }, tools, existing?.createdAtMs ?? server.createdAtMs, Date.now());
             const inserted = await self.mcpServerRepository.insert(row);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
@@ -324,7 +312,7 @@ export class McpManager extends BaseManager {
             if (!cleared.ok) {
                 return Result.err(cleared.error);
             }
-            return Result.ok({ oauthMigrated });
+            return Result.ok({ oauthMigrated: true });
         });
         if (!renamed.ok) {
             return Result.err(renamed.error);
@@ -349,23 +337,32 @@ export class McpManager extends BaseManager {
         return found.ok ? Result.ok(found.value != null) : Result.err(found.error);
     }
 
-    /** 单 server 授权态判定（缺失 / 损坏 JSON 按未授权）。 */
-    async authorized(serverId: string): Promise<Result<boolean, AppError>> {
-        const found = await this.secretManager.queryByRef(McpSecretRefs.oauth(serverId));
-        return found.ok ? Result.ok(isOAuthAuthorized(found.value)) : Result.err(found.error);
+    /** 读改写某台服务器的 OAuth 状态（合并字段后写回行；字段给 undefined 即清除）；返回合并后的状态。 */
+    async saveOAuth(serverId: string, fields: Partial<McpServerOAuthState>): Promise<Result<McpServerOAuthState, AppError>> {
+        const found = await this.mcpServerRepository.queryById(serverId);
+        if (found.ok) {
+            if (found.value != null) {
+                const oauth = { ...found.value.settings.oauth, ...fields };
+                const updated = await this.mcpServerRepository.updateByParams({ id: serverId, settings: { ...found.value.settings, oauth } });
+                return updated.ok ? Result.ok(oauth) : Result.err(updated.error);
+            }
+            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器不存在: ${serverId}` }));
+        }
+        return Result.err(found.error);
     }
 
-    /** 全部 oauth 鉴权 server 的授权态（密钥表 oauth 单键 JSON 的 `tokens` 键判定）。 */
+    /** 单 server 授权态判定（行上的 OAuth 状态里有令牌即已授权）。 */
+    async authorized(serverId: string): Promise<Result<boolean, AppError>> {
+        const found = await this.mcpServerRepository.queryById(serverId);
+        return found.ok ? Result.ok(found.value?.settings.oauth?.tokens != null) : Result.err(found.error);
+    }
+
+    /** 全部 oauth 鉴权 server 的授权态（行上的 OAuth 状态里有令牌即已授权）。 */
     async oauthStates(): Promise<Result<readonly McpOAuthState[], AppError>> {
         const configs = await this.mcpServerRepository.queryByParams({});
-        if (!configs.ok) {
-            return Result.err(configs.error);
+        if (configs.ok) {
+            return Result.ok(configs.value.filter((config) => config.authType === "oauth").map((config) => ({ serverId: config.id, authorized: config.settings.oauth?.tokens != null })));
         }
-        const oauthServerIds = configs.value.filter((config) => config.authType === "oauth").map((config) => config.id);
-        const found = await this.secretManager.queryByRefs(oauthServerIds.map((serverId) => McpSecretRefs.oauth(serverId)));
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        return Result.ok(oauthServerIds.map((serverId) => ({ serverId, authorized: isOAuthAuthorized(found.value[McpSecretRefs.oauth(serverId)] ?? null) })));
+        return Result.err(configs.error);
     }
 }
