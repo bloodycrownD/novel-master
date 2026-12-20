@@ -12,16 +12,12 @@ import { checkResourceAllowed, resolveClientMetadata, resourceUrlFromServerUrl }
 import type { OAuthDiscoveryState, OAuthProtectedResourceMetadata, StoredOAuthClientInformation, StoredOAuthTokens } from "@modelcontextprotocol/client";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { LogFactory } from "@/api/common/log/log-factory.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { Json } from "@/api/common/util/json.js";
 import { Random } from "@/api/common/util/random.js";
 import type { McpOAuthCallback } from "@/api/model/mcp/mcp-config.js";
 import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
-import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-
-const log = LogFactory.create("mcp.oauth");
 
 /** `mcp/{serverId}/oauth` 单键的持久化形状；undefined 字段经 JSON.stringify 消失即删除语义。 */
 interface McpOAuthRecord {
@@ -42,11 +38,14 @@ export class McpOAuthManager extends BaseManager {
 
     /** 发起授权：`redirectUrl` 由调用方先定好（桌面先起本地 server 拿端口再调；start 不负责选端口）。 */
     async start(serverId: string, redirectUrl: string): Promise<Result<{ readonly authorizeUrl: string }, AppError>> {
-        const server = await this.pickServer(serverId);
-        if (!server.ok) {
-            return Result.err(server.error);
+        const found = await this.mcpManager.queryById(serverId);
+        // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
+        if (!found.ok || found.value == null) {
+            return Result.err(found.ok ? new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }) : found.error);
         }
-        if (server.value.authType !== "oauth") {
+        const server = found.value;
+        // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
+        if (server.authType !== "oauth") {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ${serverId} 未配置 OAuth 鉴权` }));
         }
         const loaded = await this.loadRecord(serverId);
@@ -63,7 +62,7 @@ export class McpOAuthManager extends BaseManager {
             record = saved.value;
         }
         const clientMetadata = resolveClientMetadata({ clientMetadata: { client_name: "nm", redirect_uris: [redirectUrl], response_types: ["code"], grant_types: ["authorization_code", "refresh_token"], token_endpoint_auth_method: "none" }, redirectUrl });
-        const discovered = await this.mcpProtocolRepository.discoverOAuth(server.value.url, record.discovery);
+        const discovered = await this.mcpProtocolRepository.discoverOAuth(server.url, record.discovery);
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
         if (!discovered.ok) {
             return Result.err(this.failure("OAuth 授权发起失败", discovered.error));
@@ -78,7 +77,7 @@ export class McpOAuthManager extends BaseManager {
         }
         const metadata = discovery.authorizationServerMetadata;
         const issuer = metadata?.issuer ?? String(discovery.authorizationServerUrl);
-        const resource = this.resolveResource(server.value.url, discovery.resourceMetadata);
+        const resource = this.resolveResource(server.url, discovery.resourceMetadata);
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
         if (!resource.ok) {
             return Result.err(this.failure("OAuth 授权发起失败", resource.error));
@@ -137,10 +136,12 @@ export class McpOAuthManager extends BaseManager {
      */
     // nm-style: keep-public — McpService.handleOAuthCallback 经容器行 mcpOAuthManager 转调（动态行取值，按名计数不可见）。
     async handleCallback(serverId: string, callback: McpOAuthCallback): Promise<Result<void, AppError>> {
-        const server = await this.pickServer(serverId);
-        if (!server.ok) {
-            return Result.err(server.error);
+        const found = await this.mcpManager.queryById(serverId);
+        // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
+        if (!found.ok || found.value == null) {
+            return Result.err(found.ok ? new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }) : found.error);
         }
+        const server = found.value;
         const loaded = await this.loadRecord(serverId);
         // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
         if (!loaded.ok) {
@@ -158,7 +159,7 @@ export class McpOAuthManager extends BaseManager {
         const code = callback.code;
         try {
             const cachedDiscovery = loaded.value.discovery;
-            const discovered = await this.mcpProtocolRepository.discoverOAuth(server.value.url, cachedDiscovery);
+            const discovered = await this.mcpProtocolRepository.discoverOAuth(server.url, cachedDiscovery);
             // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
             if (!discovered.ok) {
                 return Result.err(this.failure("OAuth code 换 token 失败", discovered.error));
@@ -181,7 +182,7 @@ export class McpOAuthManager extends BaseManager {
                 }
                 record = saved.value;
             }
-            const resource = this.resolveResource(server.value.url, discovery.resourceMetadata);
+            const resource = this.resolveResource(server.url, discovery.resourceMetadata);
             // nm-style: keep-branch — 多步 OAuth 编排的错误提前返回，保持主流程平铺。
             if (!resource.ok) {
                 return Result.err(this.failure("OAuth code 换 token 失败", resource.error));
@@ -229,16 +230,6 @@ export class McpOAuthManager extends BaseManager {
             }
         }
     }
-    /** 找到指定服务器的行；读不到配置时按空列表降级（记一条告警），找不到回校验失败。 */
-    private async pickServer(serverId: string): Promise<Result<McpServerDto, AppError>> {
-        const listed = await this.mcpManager.queryByParams({});
-        if (!listed.ok) {
-            log.warn(`MCP 配置读取失败，按空列表降级: ${listed.error.message}`);
-        }
-        const server = (listed.ok ? listed.value : []).find((candidate) => candidate.id === serverId);
-        return server != null ? Result.ok(server) : Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器未配置: ${serverId}` }));
-    }
-
     /** 读授权记录并容错归一：缺失回空对象，损坏 JSON / 字段形状不认识按未知丢弃。 */
     private async loadRecord(serverId: string): Promise<Result<McpOAuthRecord, AppError>> {
         const found = await this.secretManager.queryByRef(McpSecretRefs.oauth(serverId));
