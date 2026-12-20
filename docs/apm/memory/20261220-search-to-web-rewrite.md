@@ -54,3 +54,18 @@ tags: [search, web, 建表, 域重写, 工具]
 - 新增 `OauthManager.accessToken(host)`：没授权给 null，过期用刷新令牌换新并写回；换到令牌时记 `expiresAtMs`。这个方法目前没有调用方，是给 website 用的，没有冒烟。
 - 测试现状（对照过改动前的提交）：`test/package-exports`、`test/architecture`、`test/registry`、`test/mcp` 在改动前就是红的（之前 MCP 重写后测试没跟上）；这次改动后 architecture 从 18 红降到 16 红，package-exports 的失败项与改动前相同，`model/oauth` 快照通过。测试欠账仍然在。
 - 还发现一个事实：MCP 取数现在根本没用 OAuth 令牌，infra 的 MCP 客户端只带 bearer 令牌；OAuth 在 MCP 里只做到「授权并把令牌存下来」。
+
+## user
+
+「不用管测试哈，另外已经跑了一部分了」；「异步 agent，我还有事让你干」；「website 对应的 manager 呢？怎么只看到 tool/website」；「（指 deleteByParams）website 又不是只有 secret，不还有 oauth 吗？这种删除会出问题吧，比如压根没 secret ref」；「（指改编号里九个参数的 new WebsiteSite）这个构造不觉得很蠢吗？不一样的就三个字段，还不如 clone 然后重新 set」；「setApiKey / clearApiKey 是专门给 apikey 模式用的吗？」；「（指请求管理器里替换占位符的两个函数）什么占位符？没有占位符啊，你看没看 mobile 的 UI？现在的操作逻辑哪里来的占位符？都是直接设置 header / bearer 的」。
+
+## assistant
+
+阶段二（website 域）全部做完并提交。
+
+- 核心包：表 `web_site`（编号、显示名、说明、启停、鉴权方式、JSON 配置、请求模板）；迁移 `website-v1` 空表种入 7 个出厂站点，不碰旧 KKV；登记进备份表。模型 / 仓储 / 校验 / 服务 / 管理器各归 `website` 目录，管理器在 `internal/domain/manager/website/`（配置、请求执行、DuckDuckGo 三个），`tool/website/` 下只有工具壳。
+- 负责人指出后改掉的三处：① 删除与改编号按行上登记的密钥引用处理，不按约定名推算（OAuth 状态在行上，随行删除）；② `McpServer` / `WebsiteSite` 加 `with(changes)`，改编号不再九个参数原样抄；③ `setApiKey` / `clearApiKey` 只对 apiKey 鉴权生效。
+- 占位符是子代理从旧出厂模板里搬过来的内部写法（`{{apiKey}}`），界面从来没有这个概念，我验收时没看出来。已整个拿掉：站点配置加 `apiKeyHeader`（缺省 `Authorization: Bearer`，给了头名就放原始密钥），oauth 固定 `Authorization: Bearer`，请求模板里出现 `{{...}}` 即不合法，curl 导入改为摘掉鉴权头并报告密钥所在头名。
+- 桌面端、手机端都迁完：手机端按规范放 `apps/mobile/src/api/website/website.service.ts`，页面不直接取核心包。
+- 验证：三端类型检查零错误、核心包构建通过、门禁全绿（tmp-rule 与 branch 的基线按搬动的代码重建过）。测试按负责人的要求没管，仍然欠着。整条链路（建表、种入、发请求、OAuth）没有真机或集成验证。
+- 教训：验收子代理的产出时要对照界面真实的操作逻辑，不能只看它是否自洽；`{{xxx}}` 这类「内部表示」不该顺手升格成对外契约。
