@@ -69,3 +69,15 @@ tags: [search, web, 建表, 域重写, 工具]
 - 桌面端、手机端都迁完：手机端按规范放 `apps/mobile/src/api/website/website.service.ts`，页面不直接取核心包。
 - 验证：三端类型检查零错误、核心包构建通过、门禁全绿（tmp-rule 与 branch 的基线按搬动的代码重建过）。测试按负责人的要求没管，仍然欠着。整条链路（建表、种入、发请求、OAuth）没有真机或集成验证。
 - 教训：验收子代理的产出时要对照界面真实的操作逻辑，不能只看它是否自洽；`{{xxx}}` 这类「内部表示」不该顺手升格成对外契约。
+
+## user
+
+「（指 resolveAuthHeader 的 label 参数）这个 label 是什么？」→ 答复后：「移除吧，另外 website.manager.ts 拆成三份吧：website.manager / website-oauth.manager / website-apikey.manager，感觉当前逻辑有点过于集中」。
+
+## assistant
+
+- `label` 是显示名（为空退编号）只用于报错文案，是调用方算好又传进去的「自己查得到的事实」；已去参，方法内自算。
+- website 管理器拆三份：`website.manager`（行读写、DTO、换编号、恢复出厂）、`website-oauth.manager`（`WebsiteOauthManager`：OAuth 宿主 + 授权状态读改写）、`website-api-key.manager`（`WebsiteApiKeyManager`：写 / 清密钥），三行登记；`WebsiteSiteValidator` 新增 `siteNotFound` / `apiKeyNotApplicable` 统一报错。
+- 文件名按门禁需写 `website-api-key.manager.ts`（「apikey」拆词后不出现在导出里会被 file-export-name 拦）。
+- 已提交；三端类型检查、核心构建与全部门禁通过。
+- 踩坑记：Bash 工具里过长的 heredoc 会被截断，长脚本改用 Write 工具落盘再跑。
