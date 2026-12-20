@@ -534,3 +534,13 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 
 - 已改：八个模块级函数（`loadOAuthRecord` / `saveOAuthRecord` / `pickServer` / `issuersMatch` / `discardClientIfIssuerMismatch` / `resolveOAuthResource` / `discoveryChanged` / `oauthFailure`）改成 `McpOAuthManager` 的私有方法（`loadRecord` / `saveRecord` / `pickServer` / `issuersMatch` / `discardClientIfIssuerMismatch` / `resolveResource` / `discoveryChanged` / `failure`）；密钥管理器从容器取值属性上拿，不再当参数传；两个方法开头重复的「读配置、降级、找服务器」合成 `pickServer`；`McpOAuthSecretStore` 参数接口删除。文件顶层函数 0 个。
 - 全量验证通过并已提交。
+
+## user
+
+（指 `McpOAuthManager.pickServer`）「这是干嘛？不能直接 queryById 吗？」
+
+## assistant
+
+- 多余的绕路（把全部行拉出来再按编号找），是原实现为了「读配置失败时按空列表降级并记告警」留下的。已改成 `this.mcpManager.queryById(serverId)`，`pickServer` 删除。
+- 一处行为变化：读配置失败时交还真实错误，不再吞掉后报「MCP 服务器未配置」；对应的告警日志与日志实例一并删除。
+- 全量验证通过并已提交。
