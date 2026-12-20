@@ -1,9 +1,9 @@
 /**
- * MCP 请求的传输错误：没有拿到 HTTP 响应（网络失败 / 本地超时）时 `raw` 为 null；
- * 非 2xx、请求超时之外有响应的失败保留状态码、内容类型、响应体原文与
+ * MCP 传输错误：没有拿到 HTTP 响应（网络失败 / 本地超时）时 `raw` 为 null；
+ * 非 2xx、响应解析失败等带响应的失败保留状态码、内容类型、响应体原文与
  * `WWW-Authenticate` 头，供失败分类器按原文归一。
  *
- * @module domain/model/mcp/mcp-transport-error
+ * @module infra/mcp/ports/mcp-transport.port
  */
 
 interface RawMcpResponse {

@@ -138,6 +138,7 @@ import type { McpManager } from "@/internal/domain/manager/mcp/mcp.manager.js";
 import type { McpFetchManager } from "@/internal/domain/manager/mcp/mcp-fetch.manager.js";
 import type { McpOAuthManager } from "@/internal/domain/manager/mcp/mcp-oauth.manager.js";
 import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
+import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
@@ -437,7 +438,9 @@ export interface CoreContainerRows {
     readonly mcpFetchManager: McpFetchManager;
     /** MCP OAuth 授权编排管理器（start / handleCallback，读写密钥表 oauth 单键）。 */
     readonly mcpOAuthManager: McpOAuthManager;
-    /** MCP 协议仓储（工具清单 / 调用与 OAuth 纯网络步骤，工具请求经 LlmHttpClient 发 JSON-RPC）。 */
+    /** MCP 客户端（工具请求的 JSON-RPC 传输、握手、分页与断线重试；OAuth 纯网络步骤仍由协议仓储做）。 */
+    readonly mcpClient: McpClient;
+    /** MCP 协议仓储（工具清单 / 调用编排与 OAuth 纯网络步骤，工具请求经 McpClient 发 JSON-RPC）。 */
     readonly mcpProtocolRepository: McpProtocolRepository;
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
