@@ -401,3 +401,42 @@ status: 全部提交未推送（c65d4e0f1 起到本轮门禁基线提交）；�
 
 - 认了：是我定签名时图省事让「按编号点查」收整个查询条件，名不副实。
 - 已追加给后台子代理：`queryById(id: string)`，管理器、仓储、服务端口三处签名一起改，所有调用点传编号；`McpQueryParams.id` 这个可选条件若无人再用就从参数、仓储与 SQL 模板里去掉。
+
+## user
+
+「等会，我们不是支持 sse 和 http 吗？`if (!McpServerRules.isTransportSupported(server))` 为啥不支持？」→「那先删除吧」；「（指 `McpServerRules`）这有封装的必要吗？就几行代码，内联更好吧」。
+
+## assistant
+
+- 核实：SSE 作为 MCP 传输从来没支持过（最早的提交就写「stdio / sse 按 unsupported」），底层只有 Streamable HTTP；两端设置页却留着 SSE 选项，选了能保存、刷新时报「暂不支持 SSE」。
+- 负责人定：删除 SSE；删掉 `McpServerRules` 包装，判定内联。
+- 派了后台子代理：`McpTransportType` 收成 `"http"`，两端表单去掉传输选择器，「传输不支持」失败分支整体删除；表结构与 CHECK 不动（改 CHECK 要重建表），库里历史的 `sse` 行读出时按 `http` 处理、用户编辑保存即写回；`isValidId` 四处调用内联成 `MCP_ID_PATTERN.test(id.trim())`，`MCP_ID_PATTERN` 保持导出；规则文件按剩余内容（类型 + 常量）决定是否改名。测试欠着，提交由我做。
+
+## user
+
+（指 `mcp-protocol.repository.ts`）「能不能重写下，怎么一堆零散的箭头函数？不能改成正常的函数吗？」；「一行的抽象有什么抽象的必要吗？」（`settlePromise` / `failureError` / `normalizeSessionId`）；「`private get fetchFn()` 这又是啥？为啥不复用 HttpUtil？」；（指仓储里的 `dumpBackupRows` / `scrubBackupRows` / `restoreBackupRows`）「这一堆又是干嘛的？负责业务逻辑吗？」；「这应该是单独的 repo，为什么要做成基类？这显然只有备份才有的需求」。
+
+## assistant
+
+- 说明：备份三件套不是业务逻辑，是备份系统的登记项，四个仓储（MCP / 模型 / 服务商 / 密钥）各抄了一份，「恢复时丢弃目标表不认识的列」一字不差。我先提议收进仓储基类，被否——基类放的是每张表都要做的事，备份只是备份系统自己的需求。
+- 删 SSE 那波核对通过并已提交（`0a6347c5f`）：`McpTransportType` 只剩 `http`，`McpServerRules` 删除，规则文件改名 `mcp-server-constants`；生产代码零类型错误、门禁通过。
+- 派了后台子代理做下一波：① `McpProtocolRepository` 重写——模块级辅助改 `function` 声明、一行抽象内联、删 `fetchFn` 取值属性，`HttpUtil` 补「取原始状态码 / 响应头 / 响应体文本」的方法并让「从传输登记取请求函数」只存在于 `HttpUtil` 一处（模型的 HTTP 客户端也一并收），行为不变；② 备份做成独立的备份仓储（`repository/backup/`），导出与恢复的通用逻辑只写一遍、表名作参数，四个表仓储删掉三个备份方法，敏感内容清理改成备份登记表里每张表登记一条规则；要求用内存 SQLite 做冒烟。
+
+## user
+
+「failureOf 直接放到 McpFailureClassifier 类中不好吗？」；「（指 `issuedSessionId`）这个有抽象的必要吗？不能内联吗？」；「openClient 能不能好好抽象下？比如搞个 MCP client，而不是现在这样一个函数。这样无论是复用还是 di 都好管理」。
+
+## assistant
+
+- 已追加给后台子代理：`failureOf`（连同内部那步按鉴权配置细化 action）挪进 `McpFailureClassifier`；`issuedSessionId` 内联删除；`openClient` 改成 `internal/infra/mcp/impl/` 下的 MCP 客户端类——构造只收依赖，「续用会话不握手」「握手带预算」「取消与失败区分」归它，仓储把它当可替换的依赖（构造参数或极小端口，不许在仓储里 new），先读 `OfficialMcpClient` 再定两者关系；行为不变。
+
+## user
+
+（后台子代理「协议仓储重写与备份独立仓储」完成的系统通知，不是用户输入。）
+
+## assistant
+
+- 核对结果：改 32 个文件。`McpProtocolRepository` 重写（辅助改 `function`、一行抽象内联、`failureOf` 收进 `McpFailureClassifier.classifyError`、`issuedSessionId` 内联）；`HttpUtil` 补 `fetchFn` / `fetchRaw`；新增独立备份仓储 `repository/backup/`（`dump / scrub / restore` 按表名，表名只接受登记表常量），四个表仓储删掉备份三件套，清理规则登记在 `backup-table.registry`；内存 SQLite 冒烟通过。
+- 子代理放错一层，我改了：它把 `McpClient` 放进管理器目录（因为基础设施层不许引用失败分类器）。正确解法是客户端只交还原始错误、由仓储归类，于是把它挪回 `internal/infra/mcp/impl/mcp-client.ts`（端口在 `infra/mcp/ports/`），仓储用一个 `toFailure` 统一归类。
+- 备份命名我改了：去掉旧的 Provider 前缀（`BackupTableName` / `BackupSql` / `BackupTableManager` / 行 `backupTableManager` / 模型 `backup-tables.ts` / 映射 `backup.mapper.xml` 与生成目录 `generated/sql/backup/`）。`DB_BACKUP_PROVIDER_ROW_*` 这组错误码确实是校验服务商行的，保留。
+- 全量验证通过并已提交。测试欠着（又多了引用旧备份方法与旧命名的测试）。
