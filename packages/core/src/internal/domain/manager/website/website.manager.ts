@@ -98,16 +98,20 @@ export class WebsiteManager extends BaseManager {
         return this.websiteRepository.updateByParams(next);
     }
 
-    /** 按条件删行：同一事务清掉每行的 API Key 密钥。 */
+    /** 按条件删行：同一事务清掉这些行上登记的 API Key 密钥（OAuth 状态在行上，随行一起没了）。 */
     async deleteByParams(params: WebsiteDeleteParams): Promise<Result<number, AppError>> {
-        const ids = params.id != null ? [params.id] : params.ids ?? [];
         return this.transactional(async (self) => {
+            const listed = await self.websiteRepository.queryByParams({ ...(params.id != null ? { ids: [params.id] } : {}), ...(params.ids != null ? { ids: params.ids } : {}) });
+            if (!listed.ok) {
+                return Result.err(listed.error);
+            }
+            const refs = listed.value.flatMap((site) => (site.config.apiKeyRef != null ? [site.config.apiKeyRef] : []));
             const removed = await self.websiteRepository.deleteByParams(params);
             if (!removed.ok) {
                 return Result.err(removed.error);
             }
-            if (ids.length !== 0) {
-                const cleared = await self.secretManager.deleteByRefs(ids.map((id) => WebsiteSecretRefs.apiKey(id)));
+            if (refs.length !== 0) {
+                const cleared = await self.secretManager.deleteByRefs(refs);
                 if (!cleared.ok) {
                     return Result.err(cleared.error);
                 }
@@ -152,20 +156,24 @@ export class WebsiteManager extends BaseManager {
             if (target.value != null) {
                 return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { detail: `网站站点 ID 已存在: ${site.id}` }));
             }
-            const oldRef = WebsiteSecretRefs.apiKey(oldId);
+            const oldRef = existing.config.apiKeyRef;
             const newRef = WebsiteSecretRefs.apiKey(site.id);
-            const oldSecret = await self.secretManager.queryByRef(oldRef);
-            if (!oldSecret.ok) {
-                return Result.err(oldSecret.error);
+            let keyPlain: string | null = null;
+            if (oldRef != null) {
+                const oldSecret = await self.secretManager.queryByRef(oldRef);
+                if (!oldSecret.ok) {
+                    return Result.err(oldSecret.error);
+                }
+                keyPlain = oldSecret.value;
             }
-            if (oldSecret.value != null) {
-                const copied = await self.secretManager.insertByRef(newRef, oldSecret.value);
+            if (keyPlain != null) {
+                const copied = await self.secretManager.insertByRef(newRef, keyPlain);
                 if (!copied.ok) {
                     return Result.err(copied.error);
                 }
             }
             const config: WebsiteConfig = {
-                ...(oldSecret.value != null ? { apiKeyRef: newRef } : {}),
+                ...(keyPlain != null ? { apiKeyRef: newRef } : {}),
                 ...(existing.config.oauth != null ? { oauth: existing.config.oauth } : {}),
             };
             const row = new WebsiteSite(
@@ -187,7 +195,7 @@ export class WebsiteManager extends BaseManager {
             if (!deleted.ok) {
                 return Result.err(deleted.error);
             }
-            const cleared = await self.secretManager.deleteByRefs([oldRef]);
+            const cleared = await self.secretManager.deleteByRefs(oldRef != null ? [oldRef] : []);
             if (!cleared.ok) {
                 return Result.err(cleared.error);
             }
