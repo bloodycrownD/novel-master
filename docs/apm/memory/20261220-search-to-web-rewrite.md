@@ -39,6 +39,8 @@ tags: [search, web, 建表, 域重写, 工具]
 - 我提回去的问题：DuckDuckGo 返回的是整页 HTML，纯模板只会把网页原文丢给模型（会超 50KB 落盘），和「它只是一个模板」有出入；内置站点还要不要「不可删、可恢复默认」（`preset` 列）——建议不要，内置就是首次种进表的普通行；MCP 的 bearer 其实是 `secret_ref` 列、JSON 列里放的是 OAuth 状态，长期密钥建议仍加密放密钥表、JSON 里只放引用；OAuth 管理器现在绑在 MCP 的行和协议仓储上，复用要先把它抽成「带地址和 OAuth 状态的宿主」；参数透传后模型怎么知道站点收哪些参数（靠模板里的 `paramHint` 进工具描述）；工具对模型暴露的名字是 `web` 还是 `website`。
 - 没有动代码。
 
+## user
+
 「DuckDuckGo：既然是内置的，说明 id 都是固定的一个，我们直接走 duckduckgo，根本不用看模版，也不用改 schema。密钥听你的，和 MCP 一样就行。OAuth 我觉得应该先拆，事实上 OAuth 本来就应该在 infra 层，而不是绑定 MCP。工具名叫 website 吧，统一。没有能跑的站点时摘掉工具：是的。」
 
 ## assistant
