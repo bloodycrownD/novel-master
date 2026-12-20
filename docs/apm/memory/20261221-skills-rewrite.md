@@ -66,3 +66,14 @@ tags: [skills, 注册表, front-matter, 重写]
 - 参数类型收成 `SkillLocation`（既有）、`SkillQueryParams`、`SkillInsertParams`、`SkillChanges`；不再有 Read/Write/Create/Info/Move 各自的 Params。
 - `SkillZipScanner` 不是 repo，是旧 component 纯函数；本次删除该文件，ZIP 解析/预检逻辑并进 `SkillsManager` 内部供 `previewZip` 与 `insert` 共用；`NewSkillDoc` 模板拼装一并并进 manager。`SkillFrontMatterParser` / `Rewriter` 保留（迁移与重写多处共用）。
 - 表 / 迁移 / front matter status 弱校验口径不变。
+
+## user
+
+`previewZip`？什么预检不预检，不涉及 io，这是组件的活，app 导入 zip 后解析，然后展示，与后端有什么关系？
+
+## assistant
+
+- 承认：zip 解析是纯组件，不归服务/manager/IPC。`SkillService` 去掉 `previewZip`/`previewSkillZip`，收成 5 个方法：`queryByParams`、`queryValidSkillByProjectId`、`insert`、`updateByParams`、`deleteByParams`。
+- 纯解析放对外 model 组件：`api/model/skills/skill-zip.ts` 导出 `SkillZip.parse(bytes): Result<SkillZipInfo, AppError>`（类型由 `SkillZipPreview` 改名、字段不变：name/description/skillMd/fileCount/valid）；`SkillFrontMatterParser` 从 `internal/domain/component/skills` 迁到 `api/model/skills/skill-front-matter.ts` 同一份，内部 repo/manager/迁移与纯解析共用；旧 `SkillZipScanner` 删除。
+- app 流程：拉取 zip 字节（桌面 `ipcVfsZipPick`、手机 `pickImportBytes('zip')`）→ 本端直接 `SkillZip.parse(bytes)` 解析并预填表单，无 IPC/服务调用；确认后 `insert({source: {kind:"zip", bytes}})` 后端再 `ZipParse.parse` 全量落盘。桌面经 `shared/logic/skills` 再导出，手机直接 import `@novel-master/core/model/skills`。
+- 删桌面 `SKILLS_PREVIEW_ZIP` 通道/handler/client/`SkillsPreviewZipRequest`/`SkillZipPreviewDto`，删 mobile `SkillsServicePort.previewSkillZip` 句柄。
