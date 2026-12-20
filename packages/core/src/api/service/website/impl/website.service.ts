@@ -17,6 +17,8 @@ import type { WebsiteService } from "../port/website.port.js";
 
 export class DefaultWebsiteService implements WebsiteService {
     private get websiteManager() { return CoreContainer.get("websiteManager"); }
+    private get websiteApiKeyManager() { return CoreContainer.get("websiteApiKeyManager"); }
+    private get websiteOauthManager() { return CoreContainer.get("websiteOauthManager"); }
     private get oauthManager() { return CoreContainer.get("oauthManager"); }
 
     queryByParams(params: WebsiteQueryParams): Promise<Result<readonly WebsiteSiteDto[], AppError>> {
@@ -44,11 +46,11 @@ export class DefaultWebsiteService implements WebsiteService {
     }
 
     setApiKey(id: string, key: string): Promise<Result<void, AppError>> {
-        return this.websiteManager.setApiKey(id, key);
+        return this.websiteApiKeyManager.setApiKey(id, key);
     }
 
     clearApiKey(id: string): Promise<Result<void, AppError>> {
-        return this.websiteManager.clearApiKey(id);
+        return this.websiteApiKeyManager.clearApiKey(id);
     }
 
     restorePreset(id: string): Promise<Result<void, AppError>> {
@@ -64,7 +66,7 @@ export class DefaultWebsiteService implements WebsiteService {
     }
 
     async startOAuth(id: string, redirectUrl: string): Promise<Result<{ readonly authorizeUrl: string }, AppError>> {
-        const host = await this.websiteManager.oauthHost(id);
+        const host = await this.websiteOauthManager.oauthHost(id);
         if (!host.ok) {
             return Result.err(host.error);
         }
@@ -72,7 +74,7 @@ export class DefaultWebsiteService implements WebsiteService {
     }
 
     async handleOAuthCallback(id: string, callback: OAuthCallback): Promise<Result<void, AppError>> {
-        const host = await this.websiteManager.oauthHost(id);
+        const host = await this.websiteOauthManager.oauthHost(id);
         if (!host.ok) {
             return Result.err(host.error);
         }

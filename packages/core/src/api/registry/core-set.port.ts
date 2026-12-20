@@ -115,6 +115,8 @@ import type { SessionCacheService } from "@/api/service/session-cache/port/sessi
 import type { WebsiteService } from "@/api/service/website/port/website.port.js";
 import type { WebsiteSiteRepository } from "@/internal/domain/repository/website/impl/website-site.repository.js";
 import type { WebsiteManager } from "@/internal/domain/manager/website/website.manager.js";
+import type { WebsiteApiKeyManager } from "@/internal/domain/manager/website/website-api-key.manager.js";
+import type { WebsiteOauthManager } from "@/internal/domain/manager/website/website-oauth.manager.js";
 import type { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
 import type { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import type { SessionRunStateService } from "@/api/service/session-run-state/port/session-run-state.port.js";
@@ -447,6 +449,8 @@ export interface CoreContainerRows {
     readonly oauthClient: OAuthClientPort;
     /** 网站站点管理器（行 CRUD、密钥 / OAuth 授权态、换编号事务与出厂定义恢复）。 */
     readonly websiteManager: WebsiteManager;
+    readonly websiteApiKeyManager: WebsiteApiKeyManager;
+    readonly websiteOauthManager: WebsiteOauthManager;
     /** 网站请求管理器（按站点请求模板发 HTTP，DuckDuckGo 转交管理器）。 */
     readonly websiteRequestManager: WebsiteRequestManager;
     /** DuckDuckGo 网站管理器（内置站点 HTML 抓取解析）。 */

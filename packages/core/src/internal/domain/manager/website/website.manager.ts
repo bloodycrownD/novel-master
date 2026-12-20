@@ -1,27 +1,22 @@
 /**
- * 网站站点管理器（登记行 `websiteManager`）：站点行的读写与 DTO 组装、
- * API Key / OAuth 状态维护、换编号事务与出厂模板恢复。
+ * 网站站点管理器（登记行 `websiteManager`）：站点行的读写与 DTO 组装、换编号事务与
+ * 出厂模板恢复。密钥写 / 清由 `websiteApiKeyManager` 管，OAuth 宿主与授权状态由
+ * `websiteOauthManager` 管。
  *
- * 站点配置 `config_json` 里的 `apiKeyRef` 与 `oauth` 只由写 / 清密钥和授权
- * 流程改，普通改配置保留行上的旧值；删除站点时同一事务清掉密钥。
+ * 站点配置 `config_json` 里的 `apiKeyRef` 与 `oauth` 只由那两个管理器改，普通改配置
+ * 保留行上的旧值；删除站点时同一事务清掉密钥。
  *
  * @module domain/manager/website/website.manager
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { OAuthState } from "@/api/model/oauth/oauth-state.js";
 import { WebsiteSecretRefs } from "@/api/model/website/website-secret-refs.js";
 import { WEBSITE_PRESET_SITES } from "@/api/model/website/website-preset-sites.js";
 import { WebsiteSite, type WebsiteChanges, type WebsiteConfig, type WebsiteDeleteParams, type WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 import { WebsiteSiteValidator } from "@/internal/domain/component/website/website-site.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { OAuthHost } from "@/internal/domain/manager/oauth/oauth.manager.js";
-
-/** 网站站点未找到的统一错误（`TOOL_WEBSITE_INVALID_ARGUMENT` 描述符 `error.tool.website_site_not_found`）。 */
-const siteNotFound = (siteId: string): AppError =>
-    new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_site_not_found", params: { site: siteId } } });
 
 export class WebsiteManager extends BaseManager {
     protected readonly row = "websiteManager";
@@ -135,7 +130,7 @@ export class WebsiteManager extends BaseManager {
             const existing = previous.value;
             // nm-style: keep-branch — 换编号事务里的前置校验：错误提前返回，保持事务主体平铺。
             if (existing == null) {
-                return Result.err(siteNotFound(oldId));
+                return Result.err(WebsiteSiteValidator.siteNotFound(oldId));
             }
             if (oldId === site.id) {
                 const updated = await self.websiteRepository.updateByParams({
@@ -195,63 +190,6 @@ export class WebsiteManager extends BaseManager {
         });
     }
 
-    /** 保存站点 API Key：写密钥表并登记 `config.apiKeyRef`（同一事务）。 */
-    async setApiKey(siteId: string, key: string): Promise<Result<void, AppError>> {
-        const trimmed = key.trim();
-        // nm-style: keep-branch — 入参不合法提前返回，写密钥的事务放后面。
-        if (trimmed.length === 0) {
-            return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_api_key_required" } }));
-        }
-        return this.transactional(async (self) => {
-            const found = await self.websiteRepository.queryById(siteId);
-            if (!found.ok) {
-                return Result.err(found.error);
-            }
-            if (found.value == null) {
-                return Result.err(siteNotFound(siteId));
-            }
-            // nm-style: keep-branch — 前置校验的错误提前返回，写密钥的事务主体放后面。
-            if (found.value.authType !== "apiKey") {
-                return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_api_key_not_applicable", params: { site: siteId } } }));
-            }
-            const ref = WebsiteSecretRefs.apiKey(siteId);
-            const saved = await self.secretManager.insertByRef(ref, trimmed);
-            if (!saved.ok) {
-                return Result.err(saved.error);
-            }
-            const config: WebsiteConfig = { ...found.value.config, apiKeyRef: ref };
-            const updated = await self.websiteRepository.updateByParams({ id: siteId, config });
-            return updated.ok ? Result.ok(undefined) : Result.err(updated.error);
-        });
-    }
-
-    /** 清除站点 API Key：删密钥表对应引用并清掉行上的 `apiKeyRef`（同一事务）。 */
-    async clearApiKey(siteId: string): Promise<Result<void, AppError>> {
-        return this.transactional(async (self) => {
-            const found = await self.websiteRepository.queryById(siteId);
-            if (!found.ok) {
-                return Result.err(found.error);
-            }
-            if (found.value == null) {
-                return Result.err(siteNotFound(siteId));
-            }
-            // nm-style: keep-branch — 前置校验的错误提前返回，清密钥的事务主体放后面。
-            if (found.value.authType !== "apiKey") {
-                return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_api_key_not_applicable", params: { site: siteId } } }));
-            }
-            const deleted = await self.secretManager.deleteByRefs(found.value.config.apiKeyRef != null ? [found.value.config.apiKeyRef] : []);
-            if (!deleted.ok) {
-                return Result.err(deleted.error);
-            }
-            const config: WebsiteConfig = {
-                ...(found.value.config.apiKeyHeader != null ? { apiKeyHeader: found.value.config.apiKeyHeader } : {}),
-                ...(found.value.config.oauth != null ? { oauth: found.value.config.oauth } : {}),
-            };
-            const updated = await self.websiteRepository.updateByParams({ id: siteId, config });
-            return updated.ok ? Result.ok(undefined) : Result.err(updated.error);
-        });
-    }
-
     /** 按出厂定义覆盖站点内容字段；编号不是出厂编号就报错，保留行上的密钥 / OAuth 配置。 */
     async restorePreset(siteId: string): Promise<Result<void, AppError>> {
         const preset = WEBSITE_PRESET_SITES.find((entry) => entry.id === siteId);
@@ -264,7 +202,7 @@ export class WebsiteManager extends BaseManager {
             return Result.err(found.error);
         }
         if (found.value == null) {
-            return Result.err(siteNotFound(siteId));
+            return Result.err(WebsiteSiteValidator.siteNotFound(siteId));
         }
         const updated = await this.websiteRepository.updateByParams({
             id: siteId,
@@ -278,38 +216,5 @@ export class WebsiteManager extends BaseManager {
         return updated.ok ? Result.ok(undefined) : Result.err(updated.error);
     }
 
-    /** OAuth 状态读改写（宿主 `save` 回调）：合并字段后写回行，字段为 undefined 即清除。 */
-    private async saveOAuth(siteId: string, fields: Partial<OAuthState>): Promise<Result<OAuthState, AppError>> {
-        const found = await this.websiteRepository.queryById(siteId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        if (found.value == null) {
-            return Result.err(siteNotFound(siteId));
-        }
-        const oauth = { ...found.value.config.oauth, ...fields };
-        const config: WebsiteConfig = { ...found.value.config, oauth };
-        const updated = await this.websiteRepository.updateByParams({ id: siteId, config });
-        return updated.ok ? Result.ok(oauth) : Result.err(updated.error);
-    }
 
-    /** 把 OAuth 鉴权的站点包成 OAuth 流程宿主：给地址、当前授权状态和写回状态的办法。 */
-    async oauthHost(siteId: string): Promise<Result<OAuthHost, AppError>> {
-        const found = await this.websiteRepository.queryById(siteId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const site = found.value;
-        if (site == null) {
-            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点未配置: ${siteId}` }));
-        }
-        if (site.authType !== "oauth") {
-            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点 ${siteId} 未配置 OAuth 鉴权` }));
-        }
-        return Result.ok({
-            url: site.request.url,
-            state: site.config.oauth ?? {},
-            save: (fields) => this.saveOAuth(siteId, fields),
-        });
-    }
 }

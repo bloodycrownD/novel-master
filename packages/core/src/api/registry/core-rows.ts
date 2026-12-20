@@ -81,6 +81,8 @@ import { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import { DefaultMcpService } from "@/api/service/mcp/impl/mcp.service.js";
 import { WebsiteSiteRepository } from "@/internal/domain/repository/website/impl/website-site.repository.js";
 import { WebsiteManager } from "@/internal/domain/manager/website/website.manager.js";
+import { WebsiteApiKeyManager } from "@/internal/domain/manager/website/website-api-key.manager.js";
+import { WebsiteOauthManager } from "@/internal/domain/manager/website/website-oauth.manager.js";
 import { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
 import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
@@ -211,6 +213,8 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "mcpFetchManager",
     "oauthManager",
     "websiteManager",
+    "websiteApiKeyManager",
+    "websiteOauthManager",
     "websiteRequestManager",
     "duckduckgoManager",
     "secretRepository",
@@ -289,6 +293,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     mcpManager: () => new McpManager(),
     mcpFetchManager: () => new McpFetchManager(),
     websiteManager: () => new WebsiteManager(),
+    websiteApiKeyManager: () => new WebsiteApiKeyManager(),
+    websiteOauthManager: () => new WebsiteOauthManager(),
     websiteRequestManager: () => new WebsiteRequestManager(),
     duckduckgoManager: () => new DuckduckgoManager(),
     oauthManager: () => new OauthManager(),

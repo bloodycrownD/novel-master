@@ -32,13 +32,14 @@ interface AuthHeader {
 export class WebsiteRequestManager extends BaseManager {
     protected readonly row = "websiteRequestManager";
 
-    private get websiteManager() { return this.container.get("websiteManager"); }
+    private get websiteOauthManager() { return this.container.get("websiteOauthManager"); }
     private get oauthManager() { return this.container.get("oauthManager"); }
     private get secretManager() { return this.container.get("secretManager"); }
     private get duckduckgoManager() { return this.container.get("duckduckgoManager"); }
 
     /** 按站点解出鉴权头：apiKey 读密钥表；oauth 取可用访问令牌；无鉴权不带。 */
-    private async resolveAuthHeader(site: WebsiteSiteDto, label: string): Promise<Result<AuthHeader | null, AppError>> {
+    private async resolveAuthHeader(site: WebsiteSiteDto): Promise<Result<AuthHeader | null, AppError>> {
+        const label = site.displayName.length > 0 ? site.displayName : site.id;
         if (site.authType === "apiKey") {
             // nm-style: keep-branch — 三种鉴权方式各自的前置检查：错误提前返回，保持三条分支平铺。
             if (!site.hasApiKey || site.config.apiKeyRef == null) {
@@ -55,7 +56,7 @@ export class WebsiteRequestManager extends BaseManager {
             return Result.ok({ name, value: name === "Authorization" ? `Bearer ${found.value}` : found.value });
         }
         if (site.authType === "oauth") {
-            const host = await this.websiteManager.oauthHost(site.id);
+            const host = await this.websiteOauthManager.oauthHost(site.id);
             if (!host.ok) {
                 return Result.err(host.error);
             }
@@ -100,7 +101,7 @@ export class WebsiteRequestManager extends BaseManager {
                     return new Cancelled(cancelReason);
                 }
                 const label = site.displayName.length > 0 ? site.displayName : site.id;
-                const auth = await this.resolveAuthHeader(site, label);
+                const auth = await this.resolveAuthHeader(site);
                 if (!auth.ok) {
                     return new Failed(auth.error);
                 }

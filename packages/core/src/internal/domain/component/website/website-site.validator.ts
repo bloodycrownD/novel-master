@@ -32,6 +32,16 @@ const invalidArgument = (reason: string): AppError =>
     new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_invalid_argument", params: { reason } } });
 
 export const WebsiteSiteValidator = {
+    /** 站点不存在（`TOOL_WEBSITE_INVALID_ARGUMENT`，descriptor key `error.tool.website_site_not_found`）。 */
+    siteNotFound(siteId: string): AppError {
+        return new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_site_not_found", params: { site: siteId } } });
+    },
+
+    /** 对鉴权方式不是 API Key 的站点写 / 清密钥的报错。 */
+    apiKeyNotApplicable(siteId: string): AppError {
+        return new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_api_key_not_applicable", params: { site: siteId } } });
+    },
+
     /** API Key 请求头名：不传即用缺省的 Authorization；传了必须是合法的 HTTP 头名。 */
     validateApiKeyHeader(header: string | undefined): Result<void, AppError> {
         // nm-style: keep-branch — 没传就是缺省头，直接放行；校验主体放后面。
