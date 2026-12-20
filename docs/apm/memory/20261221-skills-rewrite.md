@@ -54,3 +54,15 @@ tags: [skills, 注册表, front-matter, 重写]
 - DO `Skill` 放 `api/model/skills/skill.ts`（对齐 WebsiteSite / McpServer），服务直接返回 `Skill[]`；删 `SkillListItem` / `SkillSummary`；`SkillChanges` 改为服务面统一补丁对象。
 - manager 公开方法名与服务一一同名；repo 仍是 `SkillPort` / `SkillRepository` 的 `queryByParams` / `updateByParams`（自带 mapper 直读 vfs_entry / vfs_content_blob，不 repo 引 repo）；表与 front matter schema 口径不变（不建表、drop skill_register、status 弱校验）。
 - 两端 IPC / mobile service handle / 屏幕调用点按新方法名改；会话技能面板开关改传技能自身位置。
+
+## user
+
+改名 `effectiveByProjectId` → `queryValidSkillByProjectId`；`readFile`/`writeFile` 很奇怪，update 不包含 SKILL.md 吗？`previewZip` 又是干什么的？`previewZip` 改 `insert` 吧；`SkillWriteFileParams` 哪里来这么多 params，用 do / changes 就行；`SkillZipScanner.preview` 又是干嘛的，不是 repo 吗，怎么不直接重写或删除？
+
+## assistant
+
+- 服务面再收到 6 个方法：`queryByParams`（InFlightRequest<Skill[]>）、`queryValidSkillByProjectId`（合并视图 EffectiveSkill[]）、`insert`（原 create，模板新建 / ZIP 导入二合一，返回 void）、`updateByParams`（SkillChanges 含 `source` 更新 SKILL.md 原文、字段、disabled、newName、moveTo）、`deleteByParams(location)`、`previewZip`（只读预检，选 zip 后新建弹窗预填用，不落盘）。
+- 去掉 `readFile` / `writeFile` 及对应 params 类型：SKILL.md 内容放 `Skill` DO（`source`、`version`），更新走 `updateByParams.source`；辅助文件是普通 VFS 文件，桌面端改用 VFS IPC（手机端本来就是 VFS 文件浏览器）；核心工具 / 附件读取用 `queryByParams` 拿 DO 的 `source`；seed 走 manager 内部通道。
+- 参数类型收成 `SkillLocation`（既有）、`SkillQueryParams`、`SkillInsertParams`、`SkillChanges`；不再有 Read/Write/Create/Info/Move 各自的 Params。
+- `SkillZipScanner` 不是 repo，是旧 component 纯函数；本次删除该文件，ZIP 解析/预检逻辑并进 `SkillsManager` 内部供 `previewZip` 与 `insert` 共用；`NewSkillDoc` 模板拼装一并并进 manager。`SkillFrontMatterParser` / `Rewriter` 保留（迁移与重写多处共用）。
+- 表 / 迁移 / front matter status 弱校验口径不变。
