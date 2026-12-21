@@ -46,4 +46,8 @@ export class SkillsService implements SkillService {
     async deleteByParams(location: SkillLocation): Promise<Result<void, AppError>> {
         return this.manager.deleteByParams(location);
     }
+
+    async exportZip(location: SkillLocation): Promise<Result<Uint8Array, AppError>> {
+        return this.manager.exportZip(location);
+    }
 }

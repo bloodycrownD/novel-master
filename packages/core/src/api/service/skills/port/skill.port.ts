@@ -1,5 +1,5 @@
 /**
- * SkillService 能力契约：两域技能查询 / 合并视图 / 新建 / 更新 / 删除。
+ * SkillService 能力契约：两域技能查询 / 合并视图 / 新建 / 更新 / 删除 / 导出 ZIP。
  *
  * @module api/service/skills/port/skill.port
  */
@@ -24,4 +24,7 @@ export interface SkillService {
 
     /** 删除整个技能目录。 */
     deleteByParams(location: SkillLocation): Promise<Result<void, AppError>>;
+
+    /** 把技能目录打成 ZIP 字节（zip 根即技能目录）。 */
+    exportZip(location: SkillLocation): Promise<Result<Uint8Array, AppError>>;
 }

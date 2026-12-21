@@ -22,8 +22,6 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {Project} from '@novel-master/core/model/project';
 import {type SkillDomain} from '@novel-master/core/model/skills';
 import {type Skill} from '@novel-master/core/model/skills';
-import {Path} from '@novel-master/core/common';
-import {VfsRoots} from '@novel-master/core/model/vfs';
 import {AppConfirm} from '@/lib/app-confirm';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
@@ -315,13 +313,7 @@ export function SkillsSettingsScreen() {
         }
         setZipBusy(true);
         try {
-            // 技能目录的树内绝对路径：按业务编号经核心层 VfsRoots 取技能根再 join 名字（单源，不自拼）。
-            const skillDir = Path.join(VfsRoots.skillRoot(skill.domain, skill.projectId ?? undefined), skill.name);
-            if (!skillDir.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), skillDir.error), {kind: 'error'});
-                return;
-            }
-            const exported = await Container.get('skills').exportZip(skillDir.value, {fileName: `${skill.name}.zip`});
+            const exported = await Container.get('skills').exportZipToFile({domain: skill.domain, projectId: skill.projectId ?? undefined, name: skill.name});
             if (!exported.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
                 return;

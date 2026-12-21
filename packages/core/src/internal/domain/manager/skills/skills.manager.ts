@@ -155,4 +155,13 @@ export class SkillsManager extends BaseManager {
         return removed.ok ? Result.ok(undefined) : Result.err(removed.error);
     }
 
+    /** 把技能目录打成 ZIP（zip 根即技能目录）：算出目录路径后转交文件树导出，开始 / 结束事件由它发。 */
+    async exportZip(location: SkillLocation): Promise<Result<Uint8Array, AppError>> {
+        const root = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
+        if (!root.ok) {
+            return Result.err(root.error);
+        }
+        const dir = `${root.value}/${location.name}`;
+        return this.container.get("vfsIoService").exportZip({ baseDirectory: dir, paths: [dir] });
+    }
 }
