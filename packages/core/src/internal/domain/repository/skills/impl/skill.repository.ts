@@ -59,27 +59,14 @@ export class SkillRepository extends BaseRepository implements SkillPort {
             }
         }
         const skills: Skill[] = [];
+        const projectId = params.domain === "project" ? params.projectId ?? null : null;
         for (const [name, bucket] of buckets) {
             const source = bucket.entryHash == null ? null : contents.get(bucket.entryHash) ?? null;
             if (source == null) {
-                skills.push(new Skill({ name, domain: params.domain, projectId: params.domain === "project" ? params.projectId ?? null : null, source, version: bucket.entryVersion, description: null, displayName: null, disabled: false, valid: false, invalidReason: { key: "error.skill.entry_file_missing" } }));
+                skills.push(new Skill(name, params.domain, projectId, bucket.entryVersion));
                 continue;
             }
-            const parsed = SkillFrontMatterParser.parse(source);
-            const dirMismatch = parsed.valid && parsed.name != null && parsed.name !== name;
-            const invalidReason = dirMismatch ? { key: "error.skill.name_dir_mismatch", params: { fm_name: parsed.name, dir: name } } : parsed.invalidReason;
-            skills.push(new Skill({
-                name,
-                domain: params.domain,
-                projectId: params.domain === "project" ? params.projectId ?? null : null,
-                source,
-                version: bucket.entryVersion,
-                description: parsed.description,
-                displayName: parsed.displayName,
-                disabled: parsed.disabled,
-                valid: parsed.valid && !dirMismatch,
-                ...(invalidReason != null ? { invalidReason } : {}),
-            }));
+            skills.push(new Skill(name, params.domain, projectId, bucket.entryVersion, source, SkillFrontMatterParser.parse(source)));
         }
         skills.sort((a, b) => a.name.localeCompare(b.name));
         return Result.ok(skills);

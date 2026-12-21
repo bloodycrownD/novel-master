@@ -12,6 +12,6 @@ export { SKILL_NAME_PATTERN } from "./skill-name.js";
 export { SkillName } from "./skill-name.js";
 export type { EffectiveSkill } from "./effective-skill.js";
 export { Skill } from "./skill.js";
-export type { SkillChanges, SkillData, SkillDocBodyVariant, SkillInsertParams, SkillLocation, SkillMoveTarget, SkillQueryParams } from "./skill.js";
+export type { SkillChanges, SkillDocBodyVariant, SkillInsertParams, SkillLocation, SkillMoveTarget, SkillQueryParams } from "./skill.js";
 export { SkillZip } from "./skill-zip.js";
 export type { SkillZipInfo } from "./skill-zip.js";
