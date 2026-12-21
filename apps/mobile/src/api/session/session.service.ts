@@ -1,13 +1,12 @@
 /**
- * 会话在手机端的服务：直接实现核心包的会话端口并薄转发，外加只有手机端才做的三件事——
- * 复制的在途拦截与后台续做、会话的运行状态（停止 / 是否在生成 / 活动快照）、「清单可能变了」的通知。
+ * 会话在手机端的服务：直接实现核心包的会话端口并薄转发，外加只有手机端才做的两件事——
+ * 复制的在途拦截与后台续做、会话的运行状态（停止 / 是否在生成 / 活动快照）。
  * 删除只标记：忙碌由核心包拒绝，标记成功后内存现场由流管理器订阅 SESSION:DELETE 收尾，这里不碰。
  *
  * @module api/session/session.service
  */
-import {AppError, ChangeNotifier, LogFactory, Result} from '@novel-master/core/common';
+import {AppError, LogFactory, Result} from '@novel-master/core/common';
 import type {Session} from '@novel-master/core/model/session';
-import {EVENT_SESSION_COPY, EVENT_SESSION_CREATE, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME} from '@novel-master/core/model/events';
 import {CoreServices} from '@novel-master/core/registry';
 import type {SessionService as CoreSessionPort} from '@novel-master/core/service/session';
 import {Container} from '@/lib/container';
@@ -35,9 +34,6 @@ export class SessionService implements CoreSessionPort {
 
     /** 复制在途的会话 id：await 窗口内的重复点击直接拦下，不产生第二个占位。 */
     private readonly copyingIds = new Set<string>();
-
-    /** 清单可能变了的通知：第一个监听者进来时才挂核心包的事件总线。 */
-    private readonly changes = new ChangeNotifier(Container.get('eventBus'), [EVENT_SESSION_CREATE, EVENT_SESSION_COPY, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME]);
 
     listByProject(projectId: string): Promise<Result<Session[], AppError>> {
         return this.sessionCoreService.listByProject(projectId);
@@ -135,8 +131,4 @@ export class SessionService implements CoreSessionPort {
         };
     }
 
-    /** 会话清单可能变了（新建、复制占位落库、删除、改名）时通知，返回退订函数。 */
-    subscribeChanges(listener: () => void): () => void {
-        return this.changes.subscribe(listener);
-    }
 }

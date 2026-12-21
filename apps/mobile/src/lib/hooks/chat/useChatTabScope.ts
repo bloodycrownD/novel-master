@@ -516,10 +516,10 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         reloadLists().catch(() => undefined);
     }, [reloadLists]);
 
-    // 新建、复制、删除项目：core 发事件，经服务转成「清单变了」，重拉一次。
-    useEffect(() => projectsService.subscribeChanges(() => {
+    // 新建、复制、删除项目：core 发事件，经事件服务转成「清单变了」，重拉一次。
+    useEffect(() => Container.get('eventService').subscribeProjectChanges(() => {
         reloadLists().catch(() => undefined);
-    }), [projectsService, reloadLists]);
+    }), [reloadLists]);
 
     useEffect(() => {
         refreshChatMeta().catch(() => undefined);

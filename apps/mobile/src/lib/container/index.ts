@@ -32,6 +32,7 @@ import {CompactionRepository} from '@/lib/repository/compaction/impl/compaction.
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
 import {McpService} from '@/api/mcp/mcp.service';
+import {EventService} from '@/api/event/event.service';
 import {ProjectService} from '@/api/project/project.service';
 import {ProviderService} from '@/api/provider/provider.service';
 import {ModelService} from '@/api/provider/model.service';
@@ -189,6 +190,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     sessionService: () => new SessionService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     projectService: () => new ProjectService(),
+    // 事件统一出口：界面关心的核心包事件只在这里订阅（项目 / 会话清单变更、导入导出进行中）
+    eventService: () => new EventService(),
     // 服务商与已保存模型：核心包两个端口的手机端实现（api/provider 下两个文件），薄转发
     providerService: () => new ProviderService(),
     modelService: () => new ModelService(),

@@ -50,6 +50,7 @@ import type {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinato
 import type {McpService} from '@/api/mcp/mcp.service';
 import type {ProjectComposerStatusService} from './projects/port/project-composer-status.port';
 import type {ProjectService} from '@/api/project/project.service';
+import type {EventService} from '@/api/event/event.service';
 import type {ProviderService} from '@/api/provider/provider.service';
 import type {ModelService} from '@/api/provider/model.service';
 import type {ScopeService} from './scope/port/scope.port';
@@ -180,10 +181,12 @@ export interface ServiceRows {
     readonly promptPreview: PromptPreviewService;
     /** 会话提示词输入组装：可见消息 + worktree/VFS 上下文 → LLM 输入（real prompt / token count 共用）。 */
     readonly sessionPromptInput: SessionPromptInputService;
-    /** 会话服务：核心包会话端口的手机端实现，加复制拦截、运行状态与清单变更通知。 */
+    /** 会话服务：核心包会话端口的手机端实现，加复制拦截与运行状态。 */
     readonly sessionService: SessionService;
-    /** 项目服务：核心包项目端口的手机端实现，加清单变更通知。 */
+    /** 项目服务：核心包项目端口的手机端实现，薄转发。 */
     readonly projectService: ProjectService;
+    /** 事件服务：界面关心的核心包事件的统一订阅出口（项目 / 会话清单变更、导入导出进行中）。 */
+    readonly eventService: EventService;
     /** 服务商服务：核心包服务商端口的手机端实现，薄转发。 */
     readonly providerService: ProviderService;
     /** 已保存模型服务：核心包模型端口的手机端实现，外加把拉取结果等出来、算展示文本两件事。 */

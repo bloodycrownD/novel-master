@@ -3,7 +3,7 @@
  * 取 sessions 与 currentSession 派生。刷新时机三处——聚焦重拉；activity 订阅里
  * 活跃集合成员有增减才重拉（流式期间通知约 64ms 一次，成员变化只发生在 run
  * 受理与收尾边界，天然低频）；会话清单事件订阅（SESSION:CREATE / COPY /
- * DELETE / RENAME，经服务转成 subscribeChanges）。徽标与禁用态随同一订阅
+ * DELETE / RENAME，经事件服务转成 subscribeSessionChanges）。徽标与禁用态随同一订阅
  * 逐事件更新，不等重拉。
  */
 import {useCallback, useEffect, useState} from 'react';
@@ -11,6 +11,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import type { Session } from '@novel-master/core/model/session';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionService} from '@/api/session/session.service';
+import {Container} from '@/lib/container';
 
 /** 成员有任何增减才算变（集合内容相等即不变）。 */
 function setsDiffer(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -82,8 +83,8 @@ export function useSessionList({service, projectId}: UseSessionListParams): Sess
         });
     }, [service, reload]);
 
-    // 新建、复制、删除、改名：core 发事件，经服务转成「清单变了」，重拉一次。
-    useEffect(() => service.subscribeChanges(reload), [service, reload]);
+    // 新建、复制、删除、改名：core 发事件，经事件服务转成「清单变了」，重拉一次。
+    useEffect(() => Container.get('eventService').subscribeSessionChanges(reload), [reload]);
 
     return {sessions, activeIds, interruptedIds, reload};
 }

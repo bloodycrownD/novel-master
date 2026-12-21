@@ -221,3 +221,14 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 - 桌面端没做全局加载条（导入导出在主进程，本来不卡界面）。
 - 已知限制：`ZipParse.parse` 的解压本身仍是一次同步计算，让出只发生在条目之间。
 - 工具教训：Python 脚本里成段的中文三引号替换串容易写坏，少量改动直接用 Read + Edit 工具更稳。
+
+## user
+
+事件和 service 不直接关联，手机端专门做一个 EventService 管理监听，不要零散在各个服务里；只集中手机端的监听，核心包发事件不动。
+
+## assistant
+
+- 新增 `apps/mobile/src/api/event/event.service.ts`：`subscribeProjectChanges` / `subscribeSessionChanges` / `subscribeTransfers`（三个 `ChangeNotifier`，和项目 / 会话服务原来同一个写法）+ `active` 只读属性（构造期挂四个导入导出事件计数）。它是手机端唯一直接订阅核心事件总线的类。
+- 项目、会话、导入导出三个服务变回纯转发，各自的 `changes` / `subscribeChanges` / `subscribeTransfers` 删除；容器与服务登记表加 `eventService` 行；调用点（useChatTabScope、useSessionList、useVfsTransferActivity）改 `Container.get('eventService')`。
+- 口径沉淀：手机端服务只做薄转发；界面订阅走 EventService；另存为、选文件是界面动作，界面自己调系统文件管理器（`skills.exportZipToFile` 已删，界面分两步调）；发事件留在核心包动作发生处。手机端 `skills.parseZip` 仍是发事件的一侧（为了让加载条盖住解析阶段）。
+- 脚本教训：按 ASCII 标记删行块时，`rfind` 到的「上一行」可能不是注释而是相邻 import，删完必须回读文件头核对 import。
