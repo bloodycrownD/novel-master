@@ -16,7 +16,7 @@ import type {
     SkillsUpdateRequest,
 } from "../../../../shared/ipc-types.js";
 import { Result } from "@novel-master/core/common";
-import type { SkillChanges, SkillLocation, SkillQueryParams } from "@novel-master/core/service/skills";
+import type { SkillChanges, SkillLocation, SkillLocationFilter } from "@novel-master/core/service/skills";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
@@ -34,12 +34,12 @@ export const Skills = {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
-            const params: SkillQueryParams = {
+            const location: SkillLocationFilter = {
                 domain: req.domain,
                 ...(req.projectId != null ? { projectId: req.projectId } : {}),
                 ...(req.name != null ? { name: req.name } : {}),
             };
-            const listed = await built.value.skills().queryByParams(params);
+            const listed = await built.value.skills().queryByLocation(location);
             return listed.map((skills) => skills.map((skill) => ({
                 name: skill.name,
                 domain: skill.domain,

@@ -10,7 +10,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { Hash } from "@/api/common/util/hash.js";
 import { Path } from "@/api/common/util/path.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
-import { Skill, type SkillQueryParams } from "@/api/model/skills/skill.js";
+import { Skill, type SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
 import { SkillSql } from "@/internal/generated/sql/skills/skill.mapper.generated.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "../../../component/common/zlib-codec.js";
@@ -22,20 +22,20 @@ import type { SkillPort, SkillUpdateParams } from "../port/skill.port.js";
 type SkillRow = { name: string; content_hash: string | null; head_version: number | null; encoding: string | null; bytes: Uint8Array | string | null };
 
 export class SkillRepository extends BaseRepository implements SkillPort {
-    async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
-        const root = SkillLocationValidator.rootOfDomain(params.domain, params.projectId);
+    async queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
+        const root = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
         if (!root.ok) {
             return Result.err(root.error);
         }
-        const dirGlob = params.name != null ? `${root.value}/${params.name}` : `${root.value}/*`;
+        const dirGlob = location.name != null ? `${root.value}/${location.name}` : `${root.value}/*`;
         const rows = await this.tdbcTemplate.query<SkillRow>(SkillSql.querySkills, { rootPrefix: `${root.value}/`, dirGlob });
-        const projectId = params.domain === "project" ? params.projectId ?? null : null;
+        const projectId = location.domain === "project" ? location.projectId ?? null : null;
         const skills: Skill[] = [];
         for (const row of rows) {
             const name = String(row.name);
             const version = Number(row.head_version ?? 0);
             if (row.encoding == null || row.bytes == null) {
-                skills.push(new Skill(name, params.domain, projectId, version));
+                skills.push(new Skill(name, location.domain, projectId, version));
                 continue;
             }
             const compressed = ZlibCodec.decodeCompressedBytes(String(row.encoding), row.bytes, "vfs_content_blob.bytes");
@@ -47,7 +47,7 @@ export class SkillRepository extends BaseRepository implements SkillPort {
                 return Result.err(plain.error);
             }
             const source = new TextDecoder().decode(plain.value);
-            skills.push(new Skill(name, params.domain, projectId, version, source, SkillFrontMatterParser.parse(source)));
+            skills.push(new Skill(name, location.domain, projectId, version, source, SkillFrontMatterParser.parse(source)));
         }
         return Result.ok(skills);
     }

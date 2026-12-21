@@ -1873,7 +1873,7 @@ export type SkillRefDto = {
     readonly name: string;
 };
 
-/** 查询条件（对应 core SkillQueryParams）。 */
+/** 查询条件（对应 core SkillLocationFilter）。 */
 export type SkillsQueryRequest = {
     readonly domain: SkillDomainDto;
     readonly projectId?: string;

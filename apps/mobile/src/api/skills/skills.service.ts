@@ -5,7 +5,7 @@
  * @module api/skills/skills.service
  */
 import {Path, Result, type AppError, type Cancelled, type Completed} from '@novel-master/core/common';
-import type {EffectiveSkill, Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams} from '@novel-master/core/model/skills';
+import type {EffectiveSkill, Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillLocationFilter} from '@novel-master/core/model/skills';
 import type {SkillService as CoreSkillPort} from '@novel-master/core/service/skills';
 import {CoreServices} from '@novel-master/core/registry';
 import {VfsRoots} from '@novel-master/core/model/vfs';
@@ -31,8 +31,8 @@ export class SkillsService implements CoreSkillPort {
         return CoreServices.get('skillsService');
     }
 
-    queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
-        return this.coreSkills.queryByParams(params);
+    queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
+        return this.coreSkills.queryByLocation(location);
     }
 
     queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {

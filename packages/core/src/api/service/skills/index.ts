@@ -5,4 +5,4 @@
  */
 
 export type { SkillService } from "./port/skill.port.js";
-export type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams } from "@/api/model/skills/skill.js";
+export type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";

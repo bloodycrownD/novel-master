@@ -10,7 +10,7 @@
  *   与「全部文件」页一致）。
  * - 多选走统一多选框架（BatchMode：长按进入，底部操作胶囊 移动/删除）；SKILL.md 是技能
  *   入口，删除/重命名/移动（含批量）由浏览器的 isProtectedPath 通道拦截。
- * - 列表数据来自 queryByParams（按域），找不到技能（被并行删除等）时安全踢回管理页；
+ * - 列表数据来自 queryByLocation（按域），找不到技能（被并行删除等）时安全踢回管理页；
  *   打开文件跳 FileEditor（统一路径模型：路径即身份）。
  */
 import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState, type ReactNode} from 'react';
@@ -110,7 +110,7 @@ export function SkillDetailScreen() {
     const reload = useCallback(async () => {
         setLoading(true);
         try {
-            const list = await Container.get('skills').queryByParams({
+            const list = await Container.get('skills').queryByLocation({
                 domain,
                 ...(domain === 'project' ? {projectId: projectId!} : {}),
                 name,

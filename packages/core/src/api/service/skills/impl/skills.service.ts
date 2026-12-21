@@ -7,15 +7,15 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams } from "@/api/model/skills/skill.js";
+import type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SkillService } from "../port/skill.port.js";
 
 export class SkillsService implements SkillService {
     private get manager() { return CoreContainer.get("skillsManager"); }
 
-    async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
-        return this.manager.queryByParams(params);
+    async queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
+        return this.manager.queryByLocation(location);
     }
 
     async queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {

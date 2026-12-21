@@ -7,11 +7,11 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams } from "@/api/model/skills/skill.js";
+import type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
 export interface SkillService {
     /** 按条件查技能实体。 */
-    queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>>;
+    queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>>;
 
     /** 当前项目的有效技能合并视图（global ∪ project、同名项目覆盖）。 */
     queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;

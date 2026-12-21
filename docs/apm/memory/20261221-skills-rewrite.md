@@ -174,3 +174,12 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 - 管理器 `updateByParams` 重排：查当前技能（顺带校验名）→ `newLocation` 与当前位置不同才算换位置（校验新名、全局内置技能拒绝、目标位置 `queryByParams` 查到即拒）→ 展示名查重 → 由 `baseSource` 推导要写的 SKILL.md（name 随 target.name 走）→ 事务里 `mv(oldDir, newDir)` 再写正文。删掉 `finalDomain / finalProjectId / finalName / finalLocation` 那套中间量、路径比较的重复根解析和事务内二次查重。
 - 两端调用同步：桌面 `SkillsUpdateRequest.newLocation`、改名弹窗；手机改名 `{...editTarget, name}`、换范围 `{...to, name}`。
 - `SkillLocation / SkillQueryParams` 形似但保留：后者 name 可选、用于查询条件。
+
+## user
+
+`SkillQueryParams` 和 `SkillLocation` 长得一样，查询的 param 也换成 location。
+
+## assistant
+
+- 删除 `SkillQueryParams`，改为 `SkillLocationFilter = Omit<SkillLocation, "name"> & { name?: string }`（唯一差别：name 可省，省了列整域）。
+- 技能查询方法统一改名 `queryByLocation(location)`：服务端口/实现、管理器、仓储、seed、agent-runner / 内置工具上下文 / 附件 hydrate 的窄切片、skill 工具、桌面 IPC handler、手机服务与三个技能页。

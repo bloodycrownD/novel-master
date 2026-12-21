@@ -100,7 +100,7 @@ async function loadEditingSkillItem(editName: string, editDomain: 'global' | 'pr
     ui.setLoading(true);
     try {
         const domain = editDomain === 'global' ? 'global' as const : 'project' as const;
-        const list = await Container.get('skills').queryByParams(
+        const list = await Container.get('skills').queryByLocation(
             domain === 'global'
                 ? {domain, name: editName}
                 : {domain, projectId: editProjectId, name: editName},

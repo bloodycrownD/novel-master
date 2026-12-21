@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Skill, SkillLocation, SkillQueryParams } from "@/api/model/skills/skill.js";
+import type { Skill, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
 /** 改 SKILL.md 正文：location 指明技能，source 是整篇新原文。 */
 export interface SkillUpdateParams {
@@ -16,7 +16,7 @@ export interface SkillUpdateParams {
 
 export interface SkillPort {
     /** 按条件扫描技能：domain 必给；project 域带 projectId；name 给了只查该技能目录。 */
-    queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>>;
+    queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>>;
 
     /** 覆盖某个技能 SKILL.md 的正文（内容寻址写 blob + 更新条目指针，不记版本历史）。 */
     updateByParams(params: SkillUpdateParams): Promise<Result<number, AppError>>;

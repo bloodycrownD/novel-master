@@ -3,7 +3,7 @@
  *
  * - **窄正则**（`SKILL_ID_PATTERN`，`[a-z0-9-]{1,64}`）：身份 `name` = 技能
  *   目录名，新建校验 / 迁移校验 / 管理页改名走 `SkillName.validate`——消费方
- *   为技能服务（queryByParams / insert / updateByParams / deleteByParams）、
+ *   为技能服务（queryByLocation / insert / updateByParams / deleteByParams）、
  *   desktop shared/logic/skills.ts 的 validateSkillName 与 mobile 技能两处弹窗。
  * - **宽正则**（`SKILL_NAME_PATTERN`，原排除式口径原样保留）：只服务
  *   `$` token 的扫描过滤（attachment-scanner 逐 token test，中文等宽字符

@@ -12,7 +12,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
-import type { SkillQueryParams } from "@/api/model/skills/skill.js";
+import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
 import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
@@ -92,13 +92,13 @@ ${availableSkills}
         if (entry == null) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
         }
-        let query: SkillQueryParams;
+        let location: SkillLocationFilter;
         if (entry.domain === "project") {
-            query = { domain: "project", projectId: skills.projectId, name: skillId };
+            location = { domain: "project", projectId: skills.projectId, name: skillId };
         } else {
-            query = { domain: "global", name: skillId };
+            location = { domain: "global", name: skillId };
         }
-        const found = await skills.service.queryByParams(query);
+        const found = await skills.service.queryByLocation(location);
         if (!found.ok) {
             return Result.err(found.error);
         }

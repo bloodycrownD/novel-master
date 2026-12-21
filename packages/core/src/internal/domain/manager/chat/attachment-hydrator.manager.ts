@@ -17,14 +17,14 @@ type HydratorVfs = Pick<VfsManager, "ls" | "read">;
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { SkillQueryParams } from "@/api/model/skills/skill.js";
+import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /** hydrate 链消费的技能读窄切片（SkillService 两读口；接口本体在 service/skills/port）。 */
 export interface HydratorSkillServiceSlice {
     queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
-    queryByParams(params: SkillQueryParams): Promise<Result<import("@/api/model/skills/skill.js").Skill[], AppError>>;
+    queryByLocation(location: SkillLocationFilter): Promise<Result<import("@/api/model/skills/skill.js").Skill[], AppError>>;
 }
 import { Guards } from "@/api/common/util/guards.js";
 
@@ -299,8 +299,8 @@ export class AttachmentHydrator {
             if (entry == null) {
                 return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
             }
-            const params: SkillQueryParams = entry.domain === "project" ? { domain: "project", projectId, name } : { domain: "global", name };
-            const found = await skills.queryByParams(params);
+            const location: SkillLocationFilter = entry.domain === "project" ? { domain: "project", projectId, name } : { domain: "global", name };
+            const found = await skills.queryByLocation(location);
             if (!found.ok || found.value[0]?.source == null) {
                 return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
             }

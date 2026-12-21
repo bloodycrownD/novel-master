@@ -111,7 +111,7 @@ export function SkillsSettingsScreen() {
         fetcher: useCallback(async () => {
             const [projectListResult, globalList] = await Promise.all([
                 Container.get('projectService').list(),
-                Container.get('skills').queryByParams({domain: 'global'}),
+                Container.get('skills').queryByLocation({domain: 'global'}),
             ]);
             if (!projectListResult.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), projectListResult.error), {kind: 'error'});
@@ -122,7 +122,7 @@ export function SkillsSettingsScreen() {
             // nm-style: keep-branch — fetcher 槽位约定：失败第一时间抛出给 useFocusListReload 的 catch，后续组装主体保持平铺。
             if (!globalList.ok) throw globalList.error;
             const projectSkillRows = projectList.map(async p => {
-                const list = await Container.get('skills').queryByParams({domain: 'project', projectId: p.id});
+                const list = await Container.get('skills').queryByLocation({domain: 'project', projectId: p.id});
                 // nm-throw: keep — fetcher 槽位契约：同上，业务失败抛错收进 hook error 态
                 // nm-style: keep-branch — 单项目查询失败第一时间抛出收进 hook error 态，后续行映射主体保持平铺。
                 if (!list.ok) throw list.error;

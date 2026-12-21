@@ -21,7 +21,7 @@ import {
     type SkillChanges,
     type SkillInsertParams,
     type SkillLocation,
-    type SkillQueryParams,
+    type SkillLocationFilter,
 } from "@/api/model/skills/skill.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SkillFrontMatterRewriter } from "@/api/model/skills/skill-front-matter.rewriter.js";
@@ -37,22 +37,22 @@ export class SkillsManager extends BaseManager {
     private get vfsImportManager() { return this.container.get("vfsImportManager"); }
     private get skillRepository() { return this.container.get("skillRepository"); }
 
-    /** 按条件查技能实体。 */
-    async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
-        if (params.name != null) {
-            const nameOk = SkillName.validate(params.name);
+    /** 按位置查技能实体；location 不带 name 时列出整个域。 */
+    async queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
+        if (location.name != null) {
+            const nameOk = SkillName.validate(location.name);
             if (!nameOk.ok) {
                 return Result.err(nameOk.error);
             }
         }
-        return this.skillRepository.queryByParams(params);
+        return this.skillRepository.queryByLocation(location);
     }
 
     /** 当前项目的有效技能合并视图（global ∪ project、同名覆盖）。 */
     async queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {
         const [global, project] = await Promise.all([
-            this.skillRepository.queryByParams({ domain: "global" }),
-            this.skillRepository.queryByParams({ domain: "project", projectId }),
+            this.skillRepository.queryByLocation({ domain: "global" }),
+            this.skillRepository.queryByLocation({ domain: "project", projectId }),
         ]);
         if (!global.ok) {
             return Result.err(global.error);
@@ -73,7 +73,7 @@ export class SkillsManager extends BaseManager {
         if (location.domain === "project" && (location.projectId == null || location.projectId.length === 0)) {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name }));
         }
-        const taken = await this.skillRepository.queryByParams({ domain: location.domain, ...(location.domain === "project" ? { projectId: location.projectId } : {}), name: location.name });
+        const taken = await this.skillRepository.queryByLocation({ domain: location.domain, ...(location.domain === "project" ? { projectId: location.projectId } : {}), name: location.name });
         if (!taken.ok) {
             return Result.err(taken.error);
         }
@@ -114,7 +114,7 @@ export class SkillsManager extends BaseManager {
         if (newLocation == null && description == null && displayName == null && disabled == null && source == null) {
             return Result.ok(undefined);
         }
-        const found = await this.queryByParams({ domain: location.domain, projectId: location.projectId, name: location.name });
+        const found = await this.queryByLocation({ domain: location.domain, projectId: location.projectId, name: location.name });
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -144,7 +144,7 @@ export class SkillsManager extends BaseManager {
             if (!root.ok) {
                 return Result.err(root.error);
             }
-            const taken = await this.skillRepository.queryByParams({ domain: newLocation.domain, projectId: newLocation.projectId, name: newLocation.name });
+            const taken = await this.skillRepository.queryByLocation({ domain: newLocation.domain, projectId: newLocation.projectId, name: newLocation.name });
             if (!taken.ok) {
                 return Result.err(taken.error);
             }
@@ -160,8 +160,8 @@ export class SkillsManager extends BaseManager {
                 return Result.err(displayOk.error);
             }
             const [globalList, projectList] = await Promise.all([
-                this.skillRepository.queryByParams({ domain: "global" }),
-                target.domain === "project" ? this.skillRepository.queryByParams({ domain: "project", projectId: target.projectId }) : Promise.resolve(Result.ok([] as Skill[])),
+                this.skillRepository.queryByLocation({ domain: "global" }),
+                target.domain === "project" ? this.skillRepository.queryByLocation({ domain: "project", projectId: target.projectId }) : Promise.resolve(Result.ok([] as Skill[])),
             ]);
             if (!globalList.ok) {
                 return Result.err(globalList.error);

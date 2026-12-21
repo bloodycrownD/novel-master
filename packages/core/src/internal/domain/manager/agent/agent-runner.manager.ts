@@ -27,7 +27,7 @@ import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-d
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { Skill, SkillQueryParams } from "@/api/model/skills/skill.js";
+import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
 import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -102,7 +102,7 @@ export interface AgentRunOptions {
 /** skillAttach 附件 hydrate 消费的技能读窄切片（SkillService 两读口，签名照抄 service/skills/port）。 */
 export interface AgentRunnerSkills {
     queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
-    queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>>;
+    queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>>;
 }
 
 /** 压缩执行所需的消息服务切片（MessageService 全部成员，签名照抄 api/service/chat/port）。 */

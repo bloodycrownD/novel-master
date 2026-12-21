@@ -19,12 +19,8 @@ export interface SkillLocation {
     readonly name: string;
 }
 
-/** 查询条件：domain 必给（global / project），projectId 仅 project 域用，name 传了只查该技能。 */
-export interface SkillQueryParams {
-    readonly domain: SkillDomain;
-    readonly projectId?: string;
-    readonly name?: string;
-}
+/** 查询用位置：与 SkillLocation 同形，只是 name 可省（省了就列出整个域）。 */
+export type SkillLocationFilter = Omit<SkillLocation, "name"> & { readonly name?: string };
 
 /** 改技能：按 location 定位，只改传了的字段。 */
 export interface SkillChanges {
