@@ -50,7 +50,7 @@ import { ManualCompactionManager } from "@/internal/domain/manager/compaction-co
 import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
-import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
+import { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
 import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
 import { TemplatePullManager } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -154,7 +154,7 @@ import { DefaultChatPresentationService } from "@/api/service/chat/impl/presenta
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
 import { DefaultSessionCacheService } from "@/api/service/session-cache/impl/session-cache.service.js";
 import { SessionRunStateServiceImpl } from "@/api/service/session-run-state/impl/session-run-state.service.js";
-import { SkillsService } from "@/api/service/skills/impl/skills.service.js";
+import { DefaultSkillService } from "@/api/service/skills/impl/skill.service.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
 import { DefaultVfsMetaService } from "@/api/service/vfs/impl/vfs-meta.service.js";
@@ -237,7 +237,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "fsCommandManager",
     "sessionFiles",
     "truncateTail",
-    "skillsManager",
+    "skillManager",
     "smartSortRuleManager",
     "templatePullManager",
     "sessionWorkspaceInit",
@@ -506,9 +506,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     fileHistoryService: () => new FileHistoryService(),
 
     // 来自 SkillsServiceFactory.create（api/factory/skills/create-skills-service.ts）；
-    // 管理器装配收进 SkillsManager 类内取值属性（conn 行间取、单树 VFS 经 vfs 函数行现造，
-    // 对象装配拍板②），SkillsService 经 manager 取值属性零参现造，行体只剩 new
-    skillsService: () => new SkillsService(),
+    // 管理器装配收进 SkillManager 类内取值属性（conn 行间取、单树 VFS 经 vfs 函数行现造，
+    // 对象装配拍板②），DefaultSkillService 经 manager 取值属性零参现造，行体只剩 new
+    skillsService: () => new DefaultSkillService(),
 
     // 内部行：WorkplaceManager（核心内部链 run-agent-turn / session-prompt-input /
     // agent-runner 直用管理器，不走应用侧门面）。非常驻行（一行一代）。
@@ -589,7 +589,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     maintenanceLongTasks: () => new MaintenanceLongTasks(),
     persistentPreferencesManager: () => new PersistentPreferencesManager(),
     sessionRunUnitManager: () => new SessionRunUnitManager(),
-    skillsManager: () => new SkillsManager(),
+    skillManager: () => new SkillManager(),
     smartSortRuleManager: () => new SmartSortRuleManager(),
     templatePullManager: () => new TemplatePullManager(),
 

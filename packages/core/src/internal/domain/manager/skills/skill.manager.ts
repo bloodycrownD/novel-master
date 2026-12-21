@@ -4,7 +4,7 @@
  * 写回一律是整篇替换：调用方交来改后的 Skill 实体，经 SkillText 转成 SKILL.md，
  * 由 SkillRepository 更新正文内容寻址，不记版本历史。
  *
- * @module domain/manager/skills/skills.manager
+ * @module domain/manager/skills/skill.manager
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -19,8 +19,8 @@ import { SkillLocationValidator } from "@/internal/domain/component/skills/skill
 import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
-export class SkillsManager extends BaseManager {
-    protected readonly row = "skillsManager";
+export class SkillManager extends BaseManager {
+    protected readonly row = "skillManager";
 
     private get vfsManager() { return this.container.get("vfsManager"); }
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }

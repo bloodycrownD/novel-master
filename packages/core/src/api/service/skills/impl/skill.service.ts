@@ -1,7 +1,7 @@
 /**
- * {@link SkillService} facade：薄转调内部行 skillsManager。
+ * {@link SkillService} facade：薄转调内部行 skillManager。
  *
- * @module service/skills/impl/skills.service
+ * @module service/skills/impl/skill.service
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -15,8 +15,8 @@ import { SkillZip } from "@/api/model/skills/skill-zip.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SkillService } from "../port/skill.port.js";
 
-export class SkillsService implements SkillService {
-    private get manager() { return CoreContainer.get("skillsManager"); }
+export class DefaultSkillService implements SkillService {
+    private get manager() { return CoreContainer.get("skillManager"); }
     private get eventBus(): SimpleEventBus { return CoreContainer.get("eventBus"); }
 
     async queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {

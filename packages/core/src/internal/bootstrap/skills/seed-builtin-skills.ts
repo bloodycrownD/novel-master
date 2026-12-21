@@ -162,13 +162,13 @@ export const BuiltinSkills = {
    * 目录，缺失（被用户/智能体经文件工具删除）时补种——自愈路径，
    * 与 general.yaml 缺失重种同型。
    *
-   * WHY 走 SkillsManager（服务门面之下的实现宿主）而非直写 VFS：多一层技能名 / 路径校验
+   * WHY 走 SkillManager（服务门面之下的实现宿主）而非直写 VFS：多一层技能名 / 路径校验
    * 与领域语义。只能在 bootstrap 事务之外调用（技能读写经
    * VfsManager 另起连接级装配，事务内嵌套冲突）——技能正文
    * 存 VFS（vfs_entry/revision/内容寻址 blob），migration 事务内裸写等于
    * 重实现一遍 VFS 写路径，故升级逻辑挂本 seed 而非 SCHEMA_MIGRATIONS。
    *
-   * 错误通道迁移四期：SkillsManager 已是 Result 通道，本函数把已知读/写
+   * 错误通道迁移四期：SkillManager 已是 Result 通道，本函数把已知读/写
    * 失败经 `Result` 返回，决定权交给调用方——唯一调用方
    * novel-master-bootstrap 按 `!ok` 分支记日志不阻断启动（SQL 级未知异常
    * 仍走 throw，由调用方原 catch 收口）。
@@ -181,8 +181,8 @@ export const BuiltinSkills = {
         // manager 依赖已收进类内取值属性（对象装配拍板②）：repos / 单树 VFS 经
         // 内部行取，构造无参（§5.4：SkillsServiceFactory.createManager 撤公开成员，
         // core 内部装配不受公开面约束）；「管理器全部托管」——生产代码不 new 管理器类，
-        // 这里经内部行 skillsManager 取（与 skills 服务行同一实例，行为与原现造一致）。
-        const manager = CoreContainer.get("skillsManager");
+        // 这里经内部行 skillManager 取（与 skills 服务行同一实例，行为与原现造一致）。
+        const manager = CoreContainer.get("skillManager");
         const existing = await manager.queryByLocation({ domain: "global", name: "agent-config" });
         if (!existing.ok) {
             return Result.err(existing.error);

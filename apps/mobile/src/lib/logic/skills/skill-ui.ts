@@ -3,7 +3,7 @@
  *
  * 面板、管理页、详情页三处共用，文案与口径收敛在这里，避免漂移。
  * 本地薄壳：front matter 重写 / 新建模板零件已随 R2 收进核心编排
- * （SkillsManager.insert / updateByParams），不再经此处再导出。
+ * （SkillManager.insert / updateByParams），不再经此处再导出。
  */
 
 import type {SkillDomain} from '@novel-master/core/model/skills';

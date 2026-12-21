@@ -167,7 +167,7 @@ import type { SessionRunUnitManager } from "@/internal/domain/manager/session-ru
 import type { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import type { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import type { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
-import type { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
+import type { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
 import type { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
 import type { TemplatePullManager } from "@/internal/domain/manager/template/template-pull.manager.js";
 
@@ -426,7 +426,7 @@ export interface CoreContainerRows {
     /** 压缩条件存储（compaction-conditions 服务行的 store() 现造收进行）。 */
     readonly compactionConditionsStore: DefaultCompactionConditionsStore;
     /** 技能域管理器（skills 行实现宿主；SkillsService 经 manager 零参现造改行间取）。 */
-    readonly skillsManager: SkillsManager;
+    readonly skillManager: SkillManager;
     /** 智能排序规则管理器（smartSortRule 行实现宿主）。 */
     readonly smartSortRuleManager: SmartSortRuleManager;
     /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */

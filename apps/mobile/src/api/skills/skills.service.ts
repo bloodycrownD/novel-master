@@ -10,36 +10,36 @@ import type {SkillService as CoreSkillPort} from '@novel-master/core/service/ski
 import {CoreServices} from '@novel-master/core/registry';
 
 export class SkillsService implements CoreSkillPort {
-    private get coreSkills(): CoreSkillPort {
+    private get skillService(): CoreSkillPort {
         return CoreServices.get('skillsService');
     }
 
     queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
-        return this.coreSkills.queryByLocation(location);
+        return this.skillService.queryByLocation(location);
     }
 
     queryValidSkillByProjectId(projectId: string): Promise<Result<Skill[], AppError>> {
-        return this.coreSkills.queryValidSkillByProjectId(projectId);
+        return this.skillService.queryValidSkillByProjectId(projectId);
     }
 
     insert(params: SkillInsertParams): Promise<Result<void, AppError>> {
-        return this.coreSkills.insert(params);
+        return this.skillService.insert(params);
     }
 
     updateByParams(location: SkillLocation, skill: Skill): Promise<Result<void, AppError>> {
-        return this.coreSkills.updateByParams(location, skill);
+        return this.skillService.updateByParams(location, skill);
     }
 
     deleteByParams(location: SkillLocation): Promise<Result<void, AppError>> {
-        return this.coreSkills.deleteByParams(location);
+        return this.skillService.deleteByParams(location);
     }
 
     /** 解析技能 ZIP 字节（表单预填用）；核心异步解析并发导入开始 / 结束事件，全局加载条显示。 */
     parseZip(bytes: Uint8Array): Promise<Result<SkillZipInfo, AppError>> {
-        return this.coreSkills.parseZip(bytes);
+        return this.skillService.parseZip(bytes);
     }
 
     exportZip(location: SkillLocation): Promise<Result<Uint8Array, AppError>> {
-        return this.coreSkills.exportZip(location);
+        return this.skillService.exportZip(location);
     }
 }
