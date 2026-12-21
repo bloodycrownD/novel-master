@@ -89,7 +89,7 @@ export const DesktopRuntimeFactory = {
             preferences: CoreServices.get("persistentPreferences"),
             eventBus,
             compactionConditions: CoreServices.get("compactionConditionsService"),
-            agentRegistry: CoreServices.get("agentRegistryManager"),
+            agentService: CoreServices.get("agentService"),
             projects,
             sessions,
             messages,

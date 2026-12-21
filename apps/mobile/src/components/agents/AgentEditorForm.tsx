@@ -16,13 +16,13 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 // nm-style: keep-local — 本文件的具名导入（core/config-forms 名称较长）单行化后均超 80 列，
 // prettier 必拆回；按可读性保留拆行。
 import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-editor-state';
-import {Result} from '@novel-master/core/common';
+import {Result, SerializationParseText} from '@novel-master/core/common';
 
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {Container} from '@/lib/container';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import type {AgentDefinition} from '@novel-master/core/model/agent';
+import {AgentDefault, AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels, type AgentDefinition, type StoredConfigLabelDescriptors} from '@novel-master/core/model/agent';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -43,13 +43,19 @@ import {AppConfirm} from '@/lib/app-confirm';
 
 type StackNav = NativeStackNavigationProp<RootStackParamList>;
 
+const AGENT_CONFIG_LABELS: StoredConfigLabelDescriptors = {
+    invalidReason: StoredConfigLabels.invalidReason,
+    ...STORED_CONFIG_LABELS,
+    ...AGENT_LIST_LABELS,
+};
+
 type Props = {
     agentId: string;
     onDirtyChange?: (dirty: boolean) => void;
     onSaved?: () => void | Promise<void>;
     /**
    * 只读形态（内置 general sentinel）：以 initialDefinition 同步直填表单，
-   * 跳过 registry 拉取；全部控件禁用灰显、无任何提交通路，dirty 恒为 false
+   * 跳过服务拉取；全部控件禁用灰显、无任何提交通路，dirty 恒为 false
    * （savedBaseline 保持 null 且无输入通路）。
    */
     readOnly?: boolean;
@@ -60,36 +66,47 @@ type Props = {
 /** 确认后删除智能体：仅存的一个不可删；删成即退出编辑页，失败 toast。 */
 async function deleteAgentConfirmed(agentId: string, navigation: StackNav, showToast: ToastContextValue['showToast']): Promise<void> {
     try {
-        const {registry} = Container.get('agents');
-        const ids = await registry.listAgentIds();
-        if (!ids.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), ids.error), {kind: 'error'});
+        const service = Container.get('agentsService');
+        const listed = await service.queryByParams({layer: 'global'});
+        if (!listed.ok) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), listed.error), {kind: 'error'});
             return;
         }
-        if (ids.value.length <= 1) {
+        if (listed.value.filter(agent => agent.valid).length <= 1) {
             showToast(coreT({key: "ui.agent.min_one_agent"}));
             return;
         }
-        await registry.delete(agentId);
+        await service.deleteByParams({layer: 'global', id: agentId});
         navigation.goBack();
     } catch (error) {
         showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'});
     }
 }
 
-/** 确认后以出厂定义覆盖当前智能体：按原始 wire 的显示名经服务 defaultDefinition 重建默认定义回存（默认模板真源在核心，§一表 3），成功后重拉表单并回调 onSaved，期间置 recovering，失败 toast。 */
+/** 确认后以出厂定义覆盖当前智能体：按原始 wire 的显示名经 AgentDefault 重建默认定义回存，成功后重拉表单并回调 onSaved，期间置 recovering，失败 toast。 */
 async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () => Promise<void>; onSaved?: () => void | Promise<void>; setRecovering: (recovering: boolean) => void; showToast: ToastContextValue['showToast']}): Promise<void> {
     deps.setRecovering(true);
     try {
-        const agents = Container.get('agents');
-        const rawResult = await agents.registry.getRawWire(agentId);
-        if (!rawResult.ok) {
-            deps.showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), rawResult.error), {kind: 'error'});
+        const service = Container.get('agentsService');
+        const found = await service.queryByParams({layer: 'global', id: agentId});
+        if (!found.ok) {
+            deps.showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), found.error), {kind: 'error'});
             return;
         }
-        const displayName = AgentEditorFormState.agentDisplayNameFromWire(rawResult.value, agentId);
-        const def = agents.defaultDefinition(displayName.trim() || agentId);
-        await agents.registry.upsert(agentId, def);
+        const agent = found.value[0];
+        if (agent == null) {
+            deps.showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), new Error(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}))), {kind: 'error'});
+            return;
+        }
+        const parsed = agent.source != null ? SerializationParseText.parse(agent.source, 'yaml') : null;
+        const raw = parsed != null && parsed.ok ? parsed.value : null;
+        const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
+        const def = AgentDefault.build(displayName.trim() || agentId);
+        const updated = await service.updateByParams({layer: 'global', id: agentId}, agent.with({definition: def}));
+        if (!updated.ok) {
+            deps.showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), updated.error), {kind: 'error'});
+            return;
+        }
         await deps.loadAgent();
         await deps.onSaved?.();
         deps.showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});
@@ -103,7 +120,7 @@ async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () =
 /** 确认后导入 YAML 覆盖当前智能体：成功后重拉表单并 toast，失败 toast 原因。 */
 async function importAgentYamlConfirmed(agentId: string, loadAgent: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
     try {
-        const imported = await Container.get('agents').importYaml(agentId);
+        const imported = await Container.get('agentsService').importYaml(agentId);
         if (!imported.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error), {kind: 'error'});
             return;
@@ -145,11 +162,11 @@ export function AgentEditorForm(props: Props) {
         displayName,
         recovering,
         setRecovering,
-    } = useAgentEditorFormState(agentId, Container.get('agents'), initialDefinition);
+    } = useAgentEditorFormState(agentId, Container.get('agentsService'), initialDefinition);
 
     useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
-    // 只读形态首帧即有数据（initialDefinition 直填），不走 registry 拉取。
+    // 只读形态首帧即有数据（initialDefinition 直填），不走服务拉取。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     useEffect(() => {
         if (readOnly) {
@@ -239,7 +256,7 @@ export function AgentEditorForm(props: Props) {
 
     // nm-style: keep-local — YAML 导入/导出是编辑器的既有附属能力，多行回调 + deps 无法单行
     const handleExportYaml = useCallback(async () => {
-        const exported = await Container.get('agents').exportYaml(agentId);
+        const exported = await Container.get('agentsService').exportYaml(agentId);
         if (!exported.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.agent.export_yaml_failed"}), exported.error), {kind: 'error'});
             return;
@@ -280,7 +297,7 @@ export function AgentEditorForm(props: Props) {
 
     if (loadError != null || invalidConfig != null) {
         // 失效面板文案 descriptor 经服务成员原样包（红线 R8），此处宿主自译。
-        const labels = Container.get('agents').storedConfigLabels();
+        const labels = AGENT_CONFIG_LABELS;
         const title = invalidConfig != null ? coreT(labels.invalidTitle) : coreT({key: "ui.common.load_failed"});
         let reason = loadError ?? '';
         if (invalidConfig != null) {

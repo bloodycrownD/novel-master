@@ -227,7 +227,7 @@ export const HandlerRegistry = {
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_REGISTRY_LIST, AgentRegistry.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_GET, AgentRegistry.get);
-        HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_UPSERT, AgentRegistry.upsert);
+        HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_INSERT, AgentRegistry.insert);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_UPDATE, AgentRegistry.update);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_DELETE, AgentRegistry.remove);
         // 可选 payload：renderer 不传参时 req 为 undefined，handler 侧容忍（现行为回归）。

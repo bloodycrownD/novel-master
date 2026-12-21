@@ -331,7 +331,7 @@ export function formSnapshotJson(input: AgentEditorFormInput): string {
 export type PromptLayoutValidation = { ok: true; layout: AgentPromptLayout } | { ok: false; message: string };
 export type PromptLayoutValidator = (layout: AgentPromptLayout) => Promise<PromptLayoutValidation>;
 
-// 布局校验随 §一表 18 收核心（AgentRegistryService.validatePromptLayout），经首参注入（renderer 传 validatePromptLayoutViaIpc 包装，测试直构核心 registry 服务取真校验器），不许桩校验器削弱布局断言。
+// 布局校验走核心 `@novel-master/core/model/agent` 的 `AgentPromptLayoutValidator`（IPC 端点转调），经首参注入（renderer 传 validatePromptLayoutViaIpc 包装，测试直构核心校验器），不许桩校验器削弱布局断言。
 export async function buildAgentDefinitionFromForm(validatePromptLayout: PromptLayoutValidator, input: AgentEditorFormInput): Promise<{ ok: true; definition: AgentDefinition } | { ok: false; message: string }> {
     if (!input.name.trim()) {
         return { ok: false, message: coreT({key: "ui.agent.name_required"}) };

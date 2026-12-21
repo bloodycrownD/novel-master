@@ -120,7 +120,7 @@ export const ChatPromptTokensService = {
    *
    * 判据（cr-fix-spec-r3 r3-cache-3）：比对暖机用的 savedModelId 与**当下**解析
    * 出来的 savedModelId（解析链与核心 estimateSession ③ 同款：agent
-   * pin → session.modelId）。取值只读两处——会话 agent 配置行 + registry 里的
+   * pin → session.modelId）。取值只读两处——会话 agent 配置行 + agent 定义服务里的
    * 那一条 agent 定义，**不碰 build**（build 才是「秒级重活」本身：拉全部可见
    * 消息、assemble workplace、hydrate skill 全文、渲染整串提示词）。
    *
@@ -130,9 +130,9 @@ export const ChatPromptTokensService = {
     async isPreciseWarmStillCurrent(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warmModelId: string): Promise<boolean> {
         try {
             const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
-            // 读失败（已知失败）与 registry.get 失败同判：宁可信「变了」去补读一次。
+            // 读失败（已知失败）与 agentService.getByProjectId 失败同判：宁可信「变了」去补读一次。
             if (!sessionConfig.ok) return false;
-            const definition = await runtime.agentRegistry.get(scope.projectId, sessionConfig.value.agentId);
+            const definition = await runtime.agentService.getByProjectId(scope.projectId, sessionConfig.value.agentId);
             if (!definition.ok) return false;
             return (definition.value.model ?? sessionConfig.value.modelId) === warmModelId;
         } catch {

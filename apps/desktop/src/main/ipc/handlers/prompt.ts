@@ -93,7 +93,7 @@ export const Prompt = {
             const rt = built.value;
             // R16：解析链（resolve + AGENT_RUN_RESOLVE_KEYS 归一 + 模型三态标签 +
             // modelSource）单源在核心 resolveSessionAgentMeta，这里只做 DTO 映射。
-            const meta = await rt.agentRegistry.resolveSessionAgentMeta({ projectId: req.projectId, sessionId: req.sessionId });
+            const meta = await rt.agentService.resolveSessionAgentMeta({ projectId: req.projectId, sessionId: req.sessionId });
             if (!meta.ok) return Result.err(meta.error);
             const { source, agentId, agentName, modelLabel, modelDisabled, hasDedicatedModel, modelSource } = meta.value;
             return Result.ok({

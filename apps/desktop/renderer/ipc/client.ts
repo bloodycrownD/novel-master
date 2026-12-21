@@ -140,7 +140,7 @@ export const {
     ipcModelsSetEnabled,
     ipcAgentRegistryList,
     ipcAgentRegistryGet,
-    ipcAgentRegistryUpsert,
+    ipcAgentRegistryInsert,
     ipcAgentRegistryUpdate,
     ipcAgentRegistryDelete,
     ipcAgentRegistryCreateBlank,

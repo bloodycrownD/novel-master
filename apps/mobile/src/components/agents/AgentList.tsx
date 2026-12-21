@@ -1,9 +1,9 @@
 /**
- * Agent registry list with context menu (rename, duplicate, delete).
+ * Agent 列表 with context menu (rename, duplicate, delete).
  * 双 tab（主智能体 / 子智能体）：过滤口径统一走 core 的 agentModeMatchesTab。
- * general 是真实文件（/meta/agents/general.yaml，listAgentIds 固定首位），
+ * general 是真实文件（/meta/agents/general.yaml，合并清单固定首位），
  * 与普通条目同循环渲染，「内置」徽标按 id 判定；valid general 的删除由
- * core registry 的不可删门拒绝（改展示名/复制不受限，§3.4 拍板）。
+ * core 的只读门拒绝（改展示名/复制不受限，§3.4 拍板）。
  * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
@@ -11,8 +11,8 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {AgentDefinition, StoredConfigLabelDescriptors} from '@novel-master/core/model/agent';
-import {Result, AppError} from '@novel-master/core/common';
+import {AGENT_LIST_LABELS, Agent, AgentDefinitionWire, GENERAL_AGENT_ID, STORED_CONFIG_LABELS, StoredConfigLabels, type AgentDefinition, type StoredConfigLabelDescriptors} from '@novel-master/core/model/agent';
+import {Result, AppError, SerializationParseText} from '@novel-master/core/common';
 import {AgentModeTab} from '@/lib/logic/agents/agent-mode-tab';
 import type {AgentSettingsTab} from '@/lib/model/agents/agent-mode-tab';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
@@ -38,8 +38,11 @@ import {agentListStyles} from '@/styles/components/agents/agent-list.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-/** 内置 general 的真实文件身份（文件名即 id，registry.listAgentIds 固定首位）。 */
-const GENERAL_AGENT_ID = 'general';
+const AGENT_CONFIG_LABELS: StoredConfigLabelDescriptors = {
+    invalidReason: StoredConfigLabels.invalidReason,
+    ...STORED_CONFIG_LABELS,
+    ...AGENT_LIST_LABELS,
+};
 
 interface AgentRow {
     id: string;
@@ -67,8 +70,9 @@ function agentMeta(d: AgentDefinition, label: string, ws: boolean, labels: Store
 
 /** 逐个删除勾选的智能体，删完退批选并刷新列表；失败 toast。 */
 async function deleteAgentsByIds(ids: readonly string[], batch: {exit: () => void}, reload: () => Promise<Result<void, AppError>>, showToast: ToastContextValue['showToast']): Promise<void> {
+    const service = Container.get('agentsService');
     for (const agentId of ids) {
-        await Container.get('agents').registry.delete(agentId);
+        await service.deleteByParams({layer: 'global', id: agentId});
     }
     batch.exit();
     const lr = await reload();
@@ -79,22 +83,24 @@ async function deleteAgentsByIds(ids: readonly string[], batch: {exit: () => voi
 
 /** 复制智能体：按新 id 落一份 `-copy` 后进编辑页；失败交 .catch 收口。 */
 async function duplicateAgentAndOpen(agentId: string, reload: () => Promise<Result<void, AppError>>, navigation: Nav): Promise<void> {
-    const {registry} = Container.get('agents');
-    const def = await registry.get(undefined, agentId);
+    const service = Container.get('agentsService');
+    const def = await service.getByProjectId(undefined, agentId);
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
     if (!def.ok) throw def.error;
     const copyId = `agent-${Date.now()}`;
-    await registry.upsert(copyId, {
+    const copied = await service.insert(new Agent(copyId, 'global', null, 0, '', Result.ok({
         ...def.value,
         name: `${def.value.name}-copy`,
-    });
+    })));
+    // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
+    if (!copied.ok) throw copied.error;
     await reload();
     navigation.navigate('AgentEditor', {agentId: copyId});
 }
 
 /** 确认后删除单个智能体并刷新列表；失败 toast。 */
 async function deleteAgentAndReload(agentId: string, reload: () => Promise<Result<void, AppError>>, showToast: ToastContextValue['showToast']): Promise<void> {
-    await Container.get('agents').registry.delete(agentId);
+    await Container.get('agentsService').deleteByParams({layer: 'global', id: agentId});
     const lr = await reload();
     if (!lr.ok) {
         showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
@@ -129,14 +135,14 @@ export function AgentList({onCreate}: Props) {
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
         setLoading(true);
         try {
-            const {registry, state} = Container.get('agents');
-            // 健康判定与失效文案 descriptor 都经服务成员（§一表 2/4，红线 R8 descriptor 宿主自译）。
-            const labels = Container.get('agents').storedConfigLabels();
-            const ids = await registry.listAgentIds();
-            if (!ids.ok) {
-                return Result.err(ids.error);
+            const service = Container.get('agentsService');
+            // 健康判定与失效文案 descriptor 走 model 层导出，宿主自译。
+            const labels = AGENT_CONFIG_LABELS;
+            const listed = await service.queryMergedByProjectId();
+            if (!listed.ok) {
+                return Result.err(listed.error);
             }
-            const workspaceModel = await state.getCurrentModelId();
+            const workspaceModel = await Container.get('state').getCurrentModelId();
             // 失败沿 Result 接力（错误通道迁移四期）：焦点回归时 toast，删除后
             // 重载失败按各调用点原收场提示。
             if (!workspaceModel.ok) return Result.err(workspaceModel.error);
@@ -147,19 +153,10 @@ export function AgentList({onCreate}: Props) {
                 wsLabel = await ModelDisplayLabel.label(workspaceModelId);
             }
             const enriched: AgentRow[] = [];
-            for (const id of ids.value) {
-                const rawResult = await registry.getRawWire(id);
-                if (!rawResult.ok) {
-                    return Result.err(rawResult.error);
-                }
-                const raw = rawResult.value;
-                // 空值防御：getRawWire 只在「行已进 listIds、逐条读之前被并发删掉」的
-                // 窗口里返回空；直接访问 raw.name 会崩（列表页白屏），跳过该行避免
-                // 渲染半截行。
-                if (raw == null) {
-                    continue;
-                }
-                const health = Container.get('agents').assessStoredConfig(raw);
+            for (const agent of listed.value) {
+                const parsed = agent.source != null ? SerializationParseText.parse(agent.source, 'yaml') : null;
+                const raw = parsed != null && parsed.ok ? parsed.value : null;
+                const health = AgentDefinitionWire.resolveFromStorage(raw);
                 if (health.status === 'valid') {
                     const def = health.value;
                     let meta: string;
@@ -169,16 +166,16 @@ export function AgentList({onCreate}: Props) {
                         meta = agentMeta(def, wsLabel, true, labels);
                     }
                     enriched.push({
-                        id,
-                        name: def.name?.trim() || id,
+                        id: agent.id,
+                        name: def.name?.trim() || agent.id,
                         def,
                         // 内置 general 行短文案（对齐原合成行）：完整 description 在编辑器详情展示。
-                        ...(id === GENERAL_AGENT_ID ? {meta: coreT({key: "ui.agent.general_note"})} : {meta}),
+                        ...(agent.id === GENERAL_AGENT_ID ? {meta: coreT({key: "ui.agent.general_note"})} : {meta}),
                     });
                 } else {
                     enriched.push({
-                        id,
-                        name: AgentEditorFormState.agentDisplayNameFromWire(raw, id),
+                        id: agent.id,
+                        name: AgentEditorFormState.agentDisplayNameFromWire(raw, agent.id),
                         configInvalid: true,
                         meta: coreT(labels.invalidReason(health.code)),
                     });
@@ -245,7 +242,7 @@ export function AgentList({onCreate}: Props) {
 
     // 顶栏与多选态整套交给 BatchMode：普通态灰底 +「新建」（宿主给了 onCreate 才有）；多选态
     // 顶栏换「已选 N 项」+ 全选、返回键退出，底部胶囊只有删除。general 真实条目照普通条目
-    // 参与勾选（valid general 的删除由 core registry 的不可删门拒绝）。
+    // 参与勾选（valid general 的删除由 core 的只读门拒绝）。
     const batchMode = (
         <BatchMode
             selection={batch}
@@ -265,8 +262,8 @@ export function AgentList({onCreate}: Props) {
     } else if (visibleRows.length === 0) {
         listState = <ListStateView kind="empty" message={EMPTY_TEXTS[tab]} testID="agents-state" />;
     }
-    // 失效徽标文案 descriptor 经服务成员原样包（红线 R8），渲染时宿主自译。
-    const labels = Container.get('agents').storedConfigLabels();
+    // 失效徽标文案 descriptor 从 model 层常量自取（宿主自译）。
+    const labels = AGENT_CONFIG_LABELS;
     return (
         <>
         <SettingsPage
@@ -356,14 +353,16 @@ export function AgentList({onCreate}: Props) {
                     if (prompt) {
                         const trimmed = values[0].trim();
                         if (trimmed !== '') {
-                            const {registry} = Container.get('agents');
-                            const def = await registry.get(undefined, prompt.agentId);
+                            const service = Container.get('agentsService');
+                            const found = await service.queryByParams({layer: 'global', id: prompt.agentId});
                             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交上层 catch（React 回调，调用方改不动）
-                            if (!def.ok) throw def.error;
-                            await registry.upsert(prompt.agentId, {
-                                ...def.value,
-                                name: trimmed,
-                            });
+                            if (!found.ok) throw found.error;
+                            const agent = found.value[0];
+                            // nm-throw: keep — 列表行竞态：找不到有效定义时中止改名，交上层 catch 收口
+                            if (agent == null || !agent.valid || agent.definition == null) throw new Error(coreT({key: "ui.agent.not_found", params: {agent_id: prompt.agentId}}));
+                            const updated = await service.updateByParams({layer: 'global', id: prompt.agentId}, agent.with({definition: {...agent.definition, name: trimmed}}));
+                            // nm-throw: keep — 改名写入失败交上层 catch 收口（React 回调，调用方改不动）
+                            if (!updated.ok) throw updated.error;
                             await reload();
                         }
                     }

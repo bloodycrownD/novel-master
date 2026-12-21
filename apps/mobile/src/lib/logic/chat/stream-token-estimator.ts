@@ -92,8 +92,8 @@ export const StreamTokenEstimator = {
             }
             let savedModelId = sessionConfig.value.modelId;
             if (savedModelId == null || savedModelId.length === 0) {
-                const definition = await deps.agentRegistry.get(undefined, sessionConfig.value.agentId);
-                // registry 读失败（已知失败）与旧 catch 同款兜底：回落 modelId 缺省路径。
+                const definition = await deps.agentService.getByProjectId(undefined, sessionConfig.value.agentId);
+                // 核心定义读失败（已知失败）与旧 catch 同款兜底：回落 modelId 缺省路径。
                 savedModelId = definition.ok ? definition.value.model : undefined;
             }
             if (savedModelId == null || savedModelId.length === 0) {

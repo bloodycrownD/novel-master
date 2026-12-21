@@ -100,7 +100,7 @@ export function ProfileTabScreen() {
 
     const refreshAgentLabel = useCallback(async () => {
         try {
-            setAgentLabel(await Container.get('agents').currentDisplayLabel());
+            setAgentLabel(await Container.get('agentsService').currentDisplayLabel());
         } catch {
             setAgentLabel('—');
         }

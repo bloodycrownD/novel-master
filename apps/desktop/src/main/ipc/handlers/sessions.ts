@@ -171,19 +171,20 @@ export const Sessions = {
             const rt = built.value;
             const session = await rt.sessions.get(req.sessionId);
             if (!session.ok) return Result.err(session.error);
-            // null 表示同步到 workspace 当前 agent（state 优先，缺失回落 registry 首项）。
+            // null 表示同步到 workspace 当前 agent（state 优先，缺失回落合并清单首个有效 agent）。
             // 会话始终持有 agentId，不存在「解绑」语义。
             let agentId = req.agentId;
             if (agentId == null) {
                 const fromState = await rt.state.getCurrentAgentId();
                 if (!fromState.ok) return Result.err(fromState.error);
-                const listed = await rt.agentRegistry.listAgentIds();
-                if (!listed.ok) {
-                    return Result.err(listed.error);
+                const merged = await rt.agentService.queryMergedByProjectId(undefined);
+                if (!merged.ok) {
+                    return Result.err(merged.error);
                 }
-                agentId = fromState.value && fromState.value !== "" ? fromState.value : listed.value[0];
+                const listed = merged.value.filter((agent) => agent.valid).map((agent) => agent.id);
+                agentId = fromState.value && fromState.value !== "" ? fromState.value : listed[0];
                 if (agentId == null || agentId === "") {
-                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，且 registry 为空" }));
+                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，且合并清单为空" }));
                 }
             }
             // 只换 agent，会话当前的 modelId 原样带着。

@@ -8,15 +8,14 @@ import {
     type IpcChannel,
     type AgentAbortRequest,
     type AgentListPickerResponse,
+    type AgentDto,
     type AgentRegistryCreateBlankRequest,
     type AgentRegistryDefaultDefinitionRequest,
     type AgentRegistryDeleteRequest,
-    type AgentRegistryGetResponse,
-    type AgentRegistryListItemDto,
+    type AgentRegistryInsertRequest,
     type AgentRegistryValidatePromptLayoutRequest,
     type AgentRegistryAssessStoredConfigRequest,
     type AgentRegistryUpdateRequest,
-    type AgentRegistryUpsertRequest,
     type AgentResolveCurrentResponse,
     type AgentRunIsActiveRequest,
     type AgentRunRequest,
@@ -197,9 +196,10 @@ import {
     type McpToolRowDto,
     type StoredConfigLabelsDto,
     type StoredConfigHealthDto,
-    type AgentDefinitionPlain,
+    type AgentDefinition,
     type AgentPromptLayout,
 } from "@shared/ipc-types";
+import { AgentDtoCodec } from "@shared/logic/agent";
 import { SkillDtoCodec } from "@shared/logic/skills";
 
 type InvokeFn = <T>(channel: IpcChannel, arg?: unknown) => Promise<T>;
@@ -347,18 +347,18 @@ export function createInvokeClient(invoke: InvokeFn) {
         ipcModelsUpdateSettings: withReq<ModelsUpdateSettingsRequest, IpcResult<void>>(invoke, IPC_CHANNELS.PROVIDER_MODELS_UPDATE_SETTINGS),
         ipcModelsResetContextWindow: withReq<ModelsResetContextWindowRequest, IpcResult<ModelDetailDto>>(invoke, IPC_CHANNELS.PROVIDER_MODELS_RESET_CONTEXT_WINDOW),
         ipcModelsSetEnabled: withReq<ModelsSetEnabledRequest, IpcResult<void>>(invoke, IPC_CHANNELS.PROVIDER_MODELS_SET_ENABLED),
-        ipcAgentRegistryList: noArg<IpcResult<AgentRegistryListItemDto[]>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_LIST),
-        ipcAgentRegistryGet: withReq<{ agentId: string }, IpcResult<AgentRegistryGetResponse>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_GET),
-        ipcAgentRegistryUpsert: withReq<AgentRegistryUpsertRequest, IpcResult<void>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_UPSERT),
+        ipcAgentRegistryList: () => invoke<IpcResult<AgentDto[]>>(IPC_CHANNELS.AGENT_REGISTRY_LIST).then(AgentDtoCodec.reviveAll),
+        ipcAgentRegistryGet: (req: { agentId: string }) => invoke<IpcResult<AgentDto>>(IPC_CHANNELS.AGENT_REGISTRY_GET, req).then(AgentDtoCodec.revive),
+        ipcAgentRegistryInsert: withReq<AgentRegistryInsertRequest, IpcResult<void>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_INSERT),
         ipcAgentRegistryUpdate: withReq<AgentRegistryUpdateRequest, IpcResult<void>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_UPDATE),
         ipcAgentRegistryDelete: withReq<AgentRegistryDeleteRequest, IpcResult<void>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_DELETE),
         // 可选对象 payload：不传参时以 undefined 发送（handler 侧须容忍缺省）。
         ipcAgentRegistryCreateBlank: (req?: AgentRegistryCreateBlankRequest) => invoke<IpcResult<{ agentId: string }>>(IPC_CHANNELS.AGENT_REGISTRY_CREATE_BLANK, req),
         ipcAgentYamlExport: withReq<AgentYamlExportRequest, IpcResult<"saved" | "cancelled">>(invoke, IPC_CHANNELS.AGENT_YAML_EXPORT),
         ipcAgentYamlImport: withReq<AgentYamlImportRequest, IpcResult<"imported" | "cancelled">>(invoke, IPC_CHANNELS.AGENT_YAML_IMPORT),
-        ipcAgentRegistryAssessStoredConfig: withReq<AgentRegistryAssessStoredConfigRequest, IpcResult<StoredConfigHealthDto<AgentDefinitionPlain>>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_ASSESS_STORED_CONFIG),
+        ipcAgentRegistryAssessStoredConfig: withReq<AgentRegistryAssessStoredConfigRequest, IpcResult<StoredConfigHealthDto<AgentDefinition>>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_ASSESS_STORED_CONFIG),
         ipcAgentRegistryStoredConfigLabels: noArg<IpcResult<StoredConfigLabelsDto>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_STORED_CONFIG_LABELS),
-        ipcAgentRegistryDefaultDefinition: (req?: AgentRegistryDefaultDefinitionRequest) => invoke<IpcResult<AgentDefinitionPlain>>(IPC_CHANNELS.AGENT_REGISTRY_DEFAULT_DEFINITION, req),
+        ipcAgentRegistryDefaultDefinition: (req?: AgentRegistryDefaultDefinitionRequest) => invoke<IpcResult<AgentDefinition>>(IPC_CHANNELS.AGENT_REGISTRY_DEFAULT_DEFINITION, req),
         ipcAgentRegistryValidatePromptLayout: withReq<AgentRegistryValidatePromptLayoutRequest, IpcResult<AgentPromptLayout>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_VALIDATE_PROMPT_LAYOUT),
 
         ipcSmartSortRuleList: noArg<IpcResult<SmartSortRuleDto[]>>(invoke, IPC_CHANNELS.SMART_SORT_RULE_LIST),

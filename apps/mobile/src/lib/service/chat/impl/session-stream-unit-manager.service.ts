@@ -1821,8 +1821,8 @@ export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory
         return CoreServices.get('sessionRuntimeService');
     }
 
-    private get agentRegistryCoreService(): CoreRows['agentRegistryManager'] {
-        return CoreServices.get('agentRegistryManager');
+    private get agentCoreService(): CoreRows['agentService'] {
+        return CoreServices.get('agentService');
     }
 
     private get modelCoreService(): CoreRows['modelService'] {
@@ -1830,6 +1830,6 @@ export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory
     }
 
     createForSession(sessionId: string): IncrementalTokenCounter | null {
-        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentRegistry: this.agentRegistryCoreService, models: this.modelCoreService}, sessionId);
+        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, models: this.modelCoreService}, sessionId);
     }
 }

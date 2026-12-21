@@ -11,15 +11,15 @@ import type {SessionsApi as SessionsApiPort} from '../port/sessions-api.port';
 
 // nm-style: keep-public — 界面/hook 的唯一出口薄门面（跨层唯一入口，§4.1），不按单行转手删除
 export class SessionsApi implements SessionsApiPort {
-    // 依赖全部取值属性（sessions/state/agentRegistry/coreProviders/models 条目）：调用时才查登记表。
+    // 依赖全部取值属性（sessions/state/agentService/coreProviders/models 条目）：调用时才查登记表。
     private get sessions() {
         return Container.get('sessions');
     }
     private get state() {
         return Container.get('state');
     }
-    private get agentRegistry() {
-        return Container.get('agentRegistry');
+    private get agentService() {
+        return Container.get('agentService');
     }
     private get coreProviders() {
         return Container.get('coreProviders');
@@ -32,8 +32,8 @@ export class SessionsApi implements SessionsApiPort {
     readonly listByProject: SessionsApiPort['listByProject'] = projectId => this.sessions.listByProject(projectId);
     readonly rename: SessionsApiPort['rename'] = (id, title) => this.sessions.rename(id, title);
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
-    // R16 解析链收核心 resolveSessionAgentMeta 后，ChatAgentMetaDeps 只剩 agentRegistry。
-    readonly loadAgentMeta: SessionsApiPort['loadAgentMeta'] = (projectId, sessionId) => ChatAgentMeta.load({agentRegistry: this.agentRegistry}, projectId, sessionId);
+    // R16 解析链收核心 resolveSessionAgentMeta 后，ChatAgentMetaDeps 只剩 agentService。
+    readonly loadAgentMeta: SessionsApiPort['loadAgentMeta'] = (projectId, sessionId) => ChatAgentMeta.load({agentService: this.agentService}, projectId, sessionId);
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
     readonly writeComposerDraft: SessionsApiPort['writeComposerDraft'] = (sessionId, text, tokenRanges) => ChatComposerDraft.write(sessionId, text, this.sessions, tokenRanges);
     // composer 草稿三薄委托（spec §7.2）：hook 不再经旧运行时 holder 拿 runtime.sessions，

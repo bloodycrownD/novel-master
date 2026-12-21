@@ -1,6 +1,6 @@
 /**
  * chat 仓储的契约：核心包发送链扫描服务（chatAttachmentScan 行）、chat 零件
- * 服务（chatParts 行）与 agent 注册编排（resolveSessionAgentMeta，R16）的手机端
+ * 服务（chatParts 行）与 agent 服务（resolveSessionAgentMeta，R16）的手机端
  * 触点（服务规则整改「chat 服务行」改道通道）。核心扫描/零件经取值属性现取（核心
  * 常驻行），方法只收业务参数。实现见 ../impl/chat.repository.ts。
  */
@@ -49,7 +49,7 @@ export interface ChatRepositoryPort {
     isPlainUserText(message: ChatMessageLike): boolean;
     /** 是否为可撤销发送锚点（撤销发送入口判定，transcript 线消费）。 */
     isUndoSendEligible(message: ChatMessageLike): boolean;
-    /** R16 会话 agent meta 解析（核心 AgentRegistryManager 编排）。 */
+    /** R16 会话 agent meta 解析（核心 AgentService 编排）。 */
     resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>>;
     /** 可编辑正文提取（核心 ChatParts.editableText 逐字转调，transcript 线消费）。 */
     editableText(message: ChatMessageLike): string | null;

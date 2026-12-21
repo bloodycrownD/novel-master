@@ -13,6 +13,9 @@ import type { McpAuthType, McpToolStatus, McpTransportType } from "@novel-master
 // MCP 响应 DTO 直接引用 core 形状；re-export 供 renderer 侧 import（不直连 core）。
 export type { McpAuthType, McpServer, McpToolStatus, McpTransportType } from "@novel-master/core/model/mcp";
 import type { ErrorKey, MessageLike } from "@novel-master/core/common";
+import type { AgentDefinition } from "@novel-master/core/model/agent";
+// AgentDefinition 直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
+export type { AgentDefinition };
 import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
 // AgentPromptLayout 直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
 export type { AgentPromptLayout };
@@ -189,7 +192,7 @@ export const IPC_CHANNELS = {
 
     AGENT_REGISTRY_LIST: "nm:agentRegistry/list",
     AGENT_REGISTRY_GET: "nm:agentRegistry/get",
-    AGENT_REGISTRY_UPSERT: "nm:agentRegistry/upsert",
+    AGENT_REGISTRY_INSERT: "nm:agentRegistry/insert",
     AGENT_REGISTRY_UPDATE: "nm:agentRegistry/update",
     AGENT_REGISTRY_DELETE: "nm:agentRegistry/delete",
     AGENT_REGISTRY_CREATE_BLANK: "nm:agentRegistry/createBlank",
@@ -345,23 +348,30 @@ export type ProjectDeleteRequest = {
     readonly id: string;
 };
 
+/** 单个 agent 位置的可序列化 DTO（与 core `AgentLocation` 同形）。 */
+export type AgentLocationDto = {
+    readonly layer: "global" | "project";
+    /** project 层必带；global 层缺省。 */
+    readonly projectId?: string;
+    readonly id: string;
+};
+
 /**
- * IPC 可序列化的 Agent 定义（与领域 AgentDefinition 同构的 plain object）。
+ * Agent 实体的可序列化快照（与 core `Agent` 实体同形；renderer 侧经
+ * `AgentDtoCodec.from` 还原实体，可直接调用 `with` 等方法）。
  * 禁 class / Map / 函数 / 不可克隆句柄。
  */
-export type AgentDefinitionPlain = {
-    readonly name: string;
-    readonly prompts: unknown;
-    readonly model?: string;
-    readonly runtime?: {
-        readonly maxSteps?: number;
-        readonly doomLoopThreshold?: number;
-        readonly doomLoopCrossRoundWindow?: number;
-    };
-    readonly tools?: {
-        readonly allow?: readonly string[];
-        readonly deny?: readonly string[];
-    };
+export type AgentDto = {
+    readonly id: string;
+    readonly layer: "global" | "project";
+    readonly projectId: string | null;
+    readonly source: string | null;
+    readonly version: number;
+    readonly definition: AgentDefinition | null;
+    readonly valid: boolean;
+    readonly invalidReason?: string;
+    readonly overridden: boolean;
+    readonly locked: boolean;
 };
 
 export type SessionListByProjectRequest = {
@@ -399,7 +409,7 @@ export type SessionProjectComposerStatusRequest = {
 /**
  * 会话级智能体配置 wire 形态（与 core 的 SessionAgentConfig 同型，避免双向映射）。
  *
- * - `agentId`：固定到 registry 中的 agent，必填（会话始终独立持有，不再 follow workspace）。
+ * - `agentId`：固定到已定义 agent，必填（会话始终独立持有，不再 follow workspace）。
  * - `modelId`：可选，覆盖 agent pin 的模型。
  */
 export type SessionAgentConfigDto = {
@@ -1688,22 +1698,6 @@ type StoredConfigInvalidDto = {
  */
 export type StoredConfigHealthDto<TValue extends object> = { readonly status: "valid"; readonly value: TValue } | ({ readonly status: "invalid" } & StoredConfigInvalidDto);
 
-export type AgentRegistryListItemDto = {
-    readonly agentId: string;
-    readonly name: string;
-    /**
-   * 作用域（valid 行从定义带出；缺省 = 未填写 = 双 tab 均显示）。
-   * invalid 行读不到定义，天然无该字段，同样按双侧显示。
-   */
-    readonly mode?: "primary" | "subagent" | "all";
-    /**
-   * 配置失效详情；有值表示该 Agent 须修复或删除。
-   * @deprecated 兼容旧 UI，请改用 `invalid`
-   */
-    readonly decodeError?: string;
-    readonly invalid?: StoredConfigInvalidDto;
-};
-
 /** createBlank 可选请求体：不传 / 缺省 mode = 现行为（落库不设 mode，向后兼容）。 */
 export type AgentRegistryCreateBlankRequest = {
     readonly mode?: "primary" | "subagent" | "all";
@@ -1713,27 +1707,22 @@ export type AgentRegistryGetRequest = {
     readonly agentId: string;
 };
 
-/**
- * Agent get：main 侧 assess 后返回 health；附带原始 wire（invalid 时用于尽力读显示名）。
- */
-export type AgentRegistryGetResponse = StoredConfigHealthDto<AgentDefinitionPlain> & {
-    readonly wire: unknown;
+/** get 返回 Agent 实体快照（invalid 时同样返回实体，由调用方按 valid / invalidReason 展示）。 */
+export type AgentRegistryGetResponse = AgentDto;
+
+/** 新建 Agent 定义：提交整份实体快照。 */
+export type AgentRegistryInsertRequest = {
+    readonly agent: AgentDto;
 };
 
-export type AgentRegistryUpsertRequest = {
-    readonly agentId: string;
-    readonly definition: unknown;
-};
-
-/** 部分更新（RFC 7396）：patch 未提供的键保留，null 清除。 */
+/** 整篇替换 Agent 定义：location 定位文件，agent 是改动后的整份实体。 */
 export type AgentRegistryUpdateRequest = {
-    readonly agentId: string;
-    readonly patch: unknown;
+    readonly location: AgentLocationDto;
+    readonly agent: AgentDto;
 };
 
-export type AgentRegistryDeleteRequest = {
-    readonly agentId: string;
-};
+/** 删除 Agent 定义：按位置定位文件（global / project 层）。 */
+export type AgentRegistryDeleteRequest = AgentLocationDto;
 
 export type AgentYamlExportRequest = {
     readonly agentId: string;
@@ -1743,7 +1732,7 @@ export type AgentYamlImportRequest = {
     readonly agentId: string;
 };
 
-/** assessStoredConfig 请求体：原始 wire 或领域定义（core 服务成员双形态甄别）。 */
+/** assessStoredConfig 请求体：原始 wire 或领域定义（core `AgentDefinitionWire` 双形态甄别）。 */
 export type AgentRegistryAssessStoredConfigRequest = {
     readonly definition: unknown;
 };

@@ -6,12 +6,12 @@
  *
  * 项目智能体已下线：会话始终独立持有 agentId（必填），
  * 可选 modelId 覆盖 agent pin。解析链（R16 两端同构合并）住核心
- * AgentRegistryService.resolveSessionAgentMeta，meta 这里把核心结果
+ * AgentService.resolveSessionAgentMeta，meta 这里把核心结果
  * 翻译成 UI 契约（tokenLabel 槽位本侧填）。
  */
 import {AppErrorOps} from '@novel-master/core/common';
 import {Result, AppError} from '@novel-master/core/common';
-import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {AgentService} from '@novel-master/core/service/agent';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat-agent-meta';
 import type {ChatAgentModelSource} from '@/lib/model/chat/chat-agent-meta';
@@ -21,9 +21,9 @@ export type {ChatAgentModelSource};
 /** meta 契约真源在 @/lib/model/chat/chat-agent-meta（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
 export type ChatAgentMeta = ChatAgentMetaContract;
 
-/** ChatAgentMeta.load 的声明式依赖（R16：解析链收进核心 resolveSessionAgentMeta，本侧只剩智能体注册表服务行）。 */
+/** ChatAgentMeta.load 的声明式依赖（R16：解析链收进核心 resolveSessionAgentMeta，本侧只剩智能体服务行）。 */
 export interface ChatAgentMetaDeps {
-    readonly agentRegistry: AgentRegistryService;
+    readonly agentService: AgentService;
 }
 
 /**
@@ -48,7 +48,7 @@ export const ChatAgentMeta = {
    * 按项目 + 会话解析 Agent 元信息。
    *
    * 项目智能体已下线：所有项目统一走 session 级——会话独立 agentId 解析得到
-   * registry definition。解析链（resolveForProject + AGENT_RUN_RESOLVE_KEYS
+   * 智能体服务定义。解析链（resolveForProject + AGENT_RUN_RESOLVE_KEYS
    * 归一 + 会话模型兜底 + 模型三态标签 + modelSource 优先级链）已随 R16 两端
    * 同构合并收进核心 `resolveSessionAgentMeta`，本侧只做契约映射。
    *
@@ -58,7 +58,7 @@ export const ChatAgentMeta = {
    */
     load: async (deps: ChatAgentMetaDeps, projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> => {
         try {
-            const resolved = await deps.agentRegistry.resolveSessionAgentMeta({projectId, sessionId});
+            const resolved = await deps.agentService.resolveSessionAgentMeta({projectId, sessionId});
             if (!resolved.ok) return Result.err(resolved.error);
             // mobile 契约比核心超集形状多 tokenLabel 槽位（全文 token 标签在
             // 手机端另路拼装），本侧填空串；modelDisabled 三态旗标是 desktop

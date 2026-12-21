@@ -22,12 +22,12 @@ export function AgentsSettingsScreen() {
         <AgentList
             onCreate={tab => {
                 const mode = tab === 'primary' ? 'primary' : 'subagent';
-                void Container.get('agents').createBlank(mode).then(created => {
+                void Container.get('agentsService').createBlank({mode}).then(created => {
                     if (!created.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error), {kind: 'error'});
                         return;
                     }
-                    navigation.navigate('AgentEditor', {agentId: created.value});
+                    navigation.navigate('AgentEditor', {agentId: created.value.agentId});
                 });
             }}
         />

@@ -21,8 +21,8 @@ import {VfsIoDocumentManager} from '@/lib/manager/vfs-io-document.manager';
 import {TokenEstimatorFactory, SESSION_STREAM_MAX_SETTLED_UNITS} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
+import {AgentsService} from '@/api/agents/agents.service';
 import {AgentActivityRepository} from '@/lib/repository/agents/impl/agent-activity.repository';
-import {AgentsRepository} from '@/lib/repository/agents/impl/agents.repository';
 import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
 import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
@@ -43,7 +43,6 @@ import {RunRepository} from '@/lib/repository/run/impl/run.repository';
 import {SessionService} from '@/api/session/session.service';
 import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
 import {AgentRunService} from '../service/agents/impl/agent-run.service';
-import {AgentsServiceImpl} from '../service/agents/impl/agents.service';
 import {AppearanceService} from '../service/appearance/impl/appearance.service';
 import {AnnotateDraftService} from '../service/chat/impl/annotate-draft.service';
 import {DefaultChatService} from '../service/chat/impl/chat.service';
@@ -120,9 +119,9 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     storage: () => new DefaultStorageService(),
     // 日志导出域子件行（取值属性只许取件整改；同层依赖整改【服务依赖零件跨目录】搬 lib/manager）：LogExportManager 无内存状态，storage 行的 logExport 出口经本行现取，行体只剩 new
     logExportManager: () => new LogExportManager(),
-    // nm-style: keep-public — 行表按字符串键动态取用（Container.get('agents') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
+    // nm-style: keep-public — 行表按字符串键动态取用（Container.get('agentsService') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
     // 类内取值属性自取全部依赖（服务三片改造；resolveCurrentId 经核心行 agentRules），行体只剩 new
-    agents: () => new AgentsServiceImpl(),
+    agentsService: () => new AgentsService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     cloudSync: () => new CloudSyncService(),
     // 云同步流程壳行（登记表唯一出口：原 cloudSync 行字段自造 CloudSyncFlow 整改改名 CloudSyncFlowManager）：类内取值属性自取 cloudSyncRepository / cloudSyncSeams / dbBackupManager / agentActivityRepository，行体只剩 new；无内存状态，换代清缓存行为不变
@@ -156,7 +155,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // chat 服务行（「chat 服务行」裁决新增行）：成员经 chatRepository 逐字转调核心（发送链扫描/门闩、零件、R16 agent meta）；composer/transcript 两线消费。
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chat: () => new DefaultChatService(),
-    // chat 仓储行：核心 chatAttachmentScan / chatParts / chatPresentation 三常驻行与 agentRegistry 行经类内取值属性现取（对象装配拍板②，原出口单例直引随「两端不再 import 核心包实例」退役）。
+    // chat 仓储行：核心 chatAttachmentScan / chatParts / chatPresentation 三常驻行与 agentService 行经类内取值属性现取（对象装配拍板②，原出口单例直引随「两端不再 import 核心包实例」退役）。
     chatRepository: () => new ChatRepository(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatMessages: () => new MessagesService(),
@@ -165,8 +164,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     annotateDraft: () => new AnnotateDraftService(),
     // 两行同文件同族（chat-prompt-tokens.service 一次装配闭包互引）；原 pick 第 9 个
-    // agentRegistry 供 primeModelHint 薄委托的 agent pin 回退（§3.2 行表 v10 漏盘，裁决补入）——
-    // 随 deps 退役改类内取值属性（含核心行 agentRegistry 触点）。
+    // agentService 供 primeModelHint 薄委托的 agent pin 回退（§3.2 行表 v10 漏盘，裁决补入）——
+    // 随 deps 退役改类内取值属性（含核心行 agentService 触点）。
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatPromptTokens: () => new ChatPromptTokensService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
@@ -252,8 +251,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     promptRepository: () => new PromptRepository(),
     // promptUsage 仓储（core promptUsage 行逐成员转调：token 用量计数实例，同代单份语义由核心行缓存承载——chatPromptTokens/promptUpgrade 两行共享同代实例；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
     promptUsageRepository: () => new PromptUsageRepository(),
-    // agents 仓储（core agentRegistry 行逐成员转调；同层依赖整改【仓储名不副实】：原 runtime agentRegistry 条目直通补真仓储类，行名不变——条目即核心行实例，取件链同源）
-    agentsRepository: () => new AgentsRepository(),
     // Agent 运行计数仓储（core agentActivity 常驻行逐成员转调：isActive 读口；同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）
     agentActivityRepository: () => new AgentActivityRepository(),
     // 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调，R12 下沉通道；同层依赖整改【仓储名不副实】：原条目投影直通补真仓储类，行名不变）

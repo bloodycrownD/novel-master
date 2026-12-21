@@ -25,7 +25,7 @@ import { NovelMasterBootstrap, ZlibAccelerator } from "@novel-master/core";
 import { AppError, LogFactory, Result, TdbcOpen, type SimpleEventBus } from "@novel-master/core/common";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { type CoreRows, CoreServices } from "@novel-master/core/registry";
-import type { AgentRegistryService, AgentTurnService } from "@novel-master/core/service/agent";
+import type { AgentService, AgentTurnService } from "@novel-master/core/service/agent";
 import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
 import type { CompactionConditionsService, CompactionRunService } from "@novel-master/core/service/compaction-conditions";
 import type { MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService } from "@novel-master/core/service/chat";
@@ -99,7 +99,8 @@ export interface DesktopNovelMasterRuntime {
     readonly agentRules: CoreRows["agentRulesService"];
     /** 智能体运行活动计数（增减 / 订阅；原 agentActivityService 换名转发已删，行名 agentActivity）。 */
     readonly agentActivity: CoreRows["agentActivityService"];
-    readonly agentRegistry: AgentRegistryService;
+    /** 智能体定义服务（清单 / 项目合并 / 读写 / 删除 / 空白新建 / 会话元信息）。 */
+    readonly agentService: AgentService;
     /** 云同步装配缝（R12）：核心服务实例 + syncNow 用的 SK 闭包存储组装口（取消分派与云同步壳的触点）。 */
     readonly cloudSyncSeams: { readonly service: CoreCloudSyncService; readonly createStorage: DesktopCloudSyncStorageCreate };
     /** 压缩执行服务（R21）：手动压缩编排与取消分派（kind `compaction`）的触点。 */

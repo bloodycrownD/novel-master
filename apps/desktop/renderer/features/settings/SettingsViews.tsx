@@ -31,7 +31,7 @@ import {
     ipcAgentRegistryList,
     ipcAgentRegistryStoredConfigLabels,
     ipcAgentRegistryUpdate,
-    ipcAgentRegistryUpsert,
+    ipcAgentRegistryInsert,
     ipcAgentResolveCurrent,
     ipcAgentSetCurrent,
     ipcBackupExport,
@@ -71,7 +71,7 @@ import {
 import { PatternInput, SmartSortHighlight } from "@shared/logic/smart-sort";
 import { agentModeMatchesTab } from "@shared/config-forms/agent";
 import type { AgentSettingsTab } from "@shared/config-forms/agent";
-import { GENERAL_AGENT_ID } from "@shared/logic/agent";
+import { AgentDtoCodec, GENERAL_AGENT_ID, type Agent } from "@shared/logic/agent";
 import type { SettingsNavHandle } from "./settings-nav";
 import {
     SettingsActionSection,
@@ -87,10 +87,9 @@ import {
     SettingsPanel,
 } from "./settings-ui";
 import { primeStoredConfigLabels } from "@shared/logic/stored-config-validity";
-import { storedConfigInvalidReason as invalidReason } from "@shared/logic/stored-config-validity";
 import { storedConfigLabelsI18n } from "@shared/logic/stored-config-validity";
 import type {
-    AgentRegistryListItemDto,
+    AgentLocationDto,
     DbStatsResult,
     SmartSortCaptureKindDto,
     SmartSortRuleDto,
@@ -769,7 +768,7 @@ type AgentDeleteState =
 export function AgentsSettingsView({ nav }: { nav: Nav }) {
     const batch = useBatchSelection();
     const [tab, setTab] = useState<AgentSettingsTab>("primary");
-    const [rows, setRows] = useState<AgentRegistryListItemDto[]>([]);
+    const [rows, setRows] = useState<Agent[]>([]);
     const [loading, setLoading] = useState(true);
     const [agentMenu, setAgentMenu] = useState<AgentMenuState>(null);
     const [renamePrompt, setRenamePrompt] = useState<AgentRenameState>(null);
@@ -808,30 +807,42 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
             return;
         }
         // general 已落真实文件（变更点 37）：走与普通行同一套 CRUD；valid 的
-        // general 删除由 registry 的不可删门拒绝（core AGENT_INVALID_SCHEMA）。
-        const row = rows.find((r) => r.agentId === menu.agentId);
+        // general 删除由核心 AgentService.deleteByParams 的不可删门拒绝（AGENT_INVALID_SCHEMA）。
+        const row = rows.find((r) => r.id === menu.agentId);
         if (!row) {
             return;
         }
+        const rowName = row.definition?.name?.trim() || row.id;
         if (action === "rename") {
-            setRenamePrompt({ agentId: row.agentId, initialName: row.name });
+            setRenamePrompt({ agentId: row.id, initialName: rowName });
             return;
         }
         if (action === "duplicate") {
-            const getRes = await ipcAgentRegistryGet({ agentId: row.agentId });
+            const getRes = await ipcAgentRegistryGet({ agentId: row.id });
             if (!getRes.ok) {
                 toastSettingsError(getRes.error.message);
                 return;
             }
-            if (getRes.data.status !== "valid") {
+            const source = getRes.data;
+            if (!source.valid || source.definition == null) {
                 toastSettingsError(coreT({key: "ui.provider.config_invalid_copy_blocked"}));
                 return;
             }
             const copyId = `agent-${Date.now()}`;
-            const def = getRes.data.value;
-            const copyName = `${def.name ?? row.name}-copy`;
-            const args = { agentId: copyId, definition: { ...def, name: copyName } };
-            const saveRes = await ipcAgentRegistryUpsert(args);
+            const copyName = `${source.definition.name?.trim() || row.id}-copy`;
+            const copy = source.with({
+                id: copyId,
+                layer: "global",
+                projectId: null,
+                source: null,
+                version: 0,
+                definition: { ...source.definition, name: copyName },
+                valid: true,
+                invalidReason: undefined,
+                overridden: false,
+                locked: false,
+            });
+            const saveRes = await ipcAgentRegistryInsert({ agent: AgentDtoCodec.to(copy) });
             if (saveRes.ok) {
                 openAgentEditor(copyId, copyName);
                 await reload();
@@ -841,20 +852,25 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
         if (action === "delete") {
             setDeleteConfirm({
                 kind: "single",
-                agentId: row.agentId,
-                name: row.name,
+                agentId: row.id,
+                name: rowName,
             });
             return;
         }
         if (action === "edit") {
-            openAgentEditor(row.agentId, row.name);
+            openAgentEditor(row.id, rowName);
         }
     };
 
     const confirmDeleteAgents = async (agentIds: readonly string[]) => {
         const currentRes = await ipcAgentResolveCurrent();
         for (const agentId of agentIds) {
-            const res = await ipcAgentRegistryDelete({ agentId });
+            const row = rows.find((r) => r.id === agentId);
+            let location: AgentLocationDto = { layer: "global", id: agentId };
+            if (row != null) {
+                location = AgentDtoCodec.toLocation(row);
+            }
+            const res = await ipcAgentRegistryDelete(location);
             if (!res.ok) {
                 toastSettingsError(res.error.message);
                 return;
@@ -867,7 +883,7 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
         ) {
             // 兜底切当前：排除本次尝试删除的行（删除被拒的 general 留在候选外）。
             const remaining = rows
-                .map((r) => r.agentId)
+                .map((r) => r.id)
                 .filter((id) => !agentIds.includes(id));
             if (remaining.length > 0) {
                 await ipcAgentSetCurrent({ agentId: remaining[0]! });
@@ -891,19 +907,21 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
             toastSettingsError(getRes.error.message);
             return;
         }
-        if (getRes.data.status !== "valid") {
+        const source = getRes.data;
+        if (!source.valid || source.definition == null) {
             toastSettingsError(coreT({key: "ui.provider.config_invalid_rename_blocked"}));
             return;
         }
+        const renamed = source.with({ definition: { ...source.definition, name } });
         await ipcAgentRegistryUpdate({
-            agentId: prompt.agentId,
-            patch: { name },
+            location: AgentDtoCodec.toLocation(source),
+            agent: AgentDtoCodec.to(renamed),
         });
         await reload();
     };
 
     // 前端过滤：mode 缺省（含 invalid 行）按 all 双边显示，口径收口 core。
-    const visibleRows = rows.filter((row) => agentModeMatchesTab(row.mode, tab));
+    const visibleRows = rows.filter((row) => agentModeMatchesTab(row.definition?.mode, tab));
 
     return (
         <SettingsPanel>
@@ -968,7 +986,9 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                 {visibleRows.map((row) => {
                     // general 已落真实文件（变更点 37）：与普通行同一渲染链，仅加
                     // 「内置」徽标与回落说明；菜单走同一套 CRUD。
-                    const isGeneralRow = row.agentId === GENERAL_AGENT_ID;
+                    const isGeneralRow = row.id === GENERAL_AGENT_ID;
+                    const displayName = row.definition?.name?.trim() || row.id;
+                    const rowMode = row.definition?.mode;
                     let agentMeta: ReactNode;
                     if (isGeneralRow) {
                         agentMeta = (
@@ -978,7 +998,7 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                                 <span>{coreT({key: "ui.agent.general_note"})}</span>
                             </span>
                         );
-                    } else if (row.invalid != null) {
+                    } else if (!row.valid || row.definition == null) {
                         // 失效行文案经 reload 已 prime 的 descriptor 缓存同步取。
                         const labels = storedConfigLabelsI18n();
                         agentMeta = (
@@ -986,39 +1006,39 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                                 <span className="settings-tag settings-tag--warn">
                                     {labels.configInvalid}
                                 </span>
-                                {row.mode == null || row.mode === "all" ? (
+                                {rowMode == null || rowMode === "all" ? (
                                     <span className="settings-tag settings-tag--muted">
                                         {coreT({key: "ui.common.all"})}
                                     </span>
                                 ) : null}
                                 <span
                                     className="settings-list-item__meta-error"
-                                    title={row.invalid.message}
+                                    title={row.invalidReason ?? ""}
                                 >
-                                    {Text.truncate(invalidReason(row.invalid.code), 80)}
+                                    {Text.truncate(row.invalidReason || labels.configInvalid, 80)}
                                 </span>
                             </span>
                         );
-                    } else if (row.mode == null || row.mode === "all") {
+                    } else if (rowMode == null || rowMode === "all") {
                         agentMeta = <span className="settings-tag settings-tag--muted">{coreT({key: "ui.common.all"})}</span>;
                     } else {
                         agentMeta = undefined;
                     }
                     return (
                         <SettingsListItem
-                            key={row.agentId}
-                            title={row.name}
+                            key={row.id}
+                            title={displayName}
                             meta={agentMeta}
                             batchMode={batch.active && !isGeneralRow}
-                            selected={batch.isSelected(row.agentId)}
-                        onToggleSelect={() => batch.toggle(row.agentId)}
+                            selected={batch.isSelected(row.id)}
+                        onToggleSelect={() => batch.toggle(row.id)}
                         onClick={() => {
-                            openAgentEditor(row.agentId, row.name);
+                            openAgentEditor(row.id, displayName);
                         }}
                             onMenu={(e) => {
                                 const rect = e.currentTarget.getBoundingClientRect();
                                 setAgentMenu({
-                                    agentId: row.agentId,
+                                    agentId: row.id,
                                     x: Math.max(8, rect.left),
                                     y: Math.max(8, rect.bottom + 4),
                                 });

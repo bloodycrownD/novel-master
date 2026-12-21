@@ -6,8 +6,7 @@ import {
     useState,
     type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import type { AgentDefinition } from "@shared/logic/agent";
-import type { AgentDefinitionPatch } from "@shared/logic/agent";
+import { AgentDtoCodec, type Agent, type AgentDefinition } from "@shared/logic/agent";
 import { coreT } from "@shared/logic/core-i18n";
 
 import {
@@ -61,11 +60,8 @@ import {
     ipcProvidersList,
 } from "@/ipc/client";
 import { primeStoredConfigLabels } from "@shared/logic/stored-config-validity";
-import { storedConfigInvalidReason } from "@shared/logic/stored-config-validity";
 import { storedConfigLabelsI18n } from "@shared/logic/stored-config-validity";
-import type { AgentPromptLayout } from "@shared/ipc-types";
-import type { AgentDefinitionPlain } from "@shared/ipc-types";
-import type { StoredConfigHealthDto } from "@shared/ipc-types";
+import type { AgentLocationDto, AgentPromptLayout } from "@shared/ipc-types";
 import type { SettingsNavHandle } from "./settings-nav";
 import {
     SettingsField,
@@ -100,26 +96,7 @@ type ModelOption = {
     displayName: string;
     providerId: string;
 };
-type InvalidHealth = Extract<
-    StoredConfigHealthDto<AgentDefinitionPlain>,
-    { status: "invalid" }
->;
 type TextareaKeyEvent = ReactKeyboardEvent<HTMLTextAreaElement>;
-type InvalidHealthState = InvalidHealth | null;
-
-/**
- * 编辑器保存是「整份文档」语义：表单未产出的可选字段用 `null` 显式清除，
- * 否则 patch 语义下这些字段会被保留，用户关掉开关也删不掉旧值。
- */
-function toAgentDefinitionPatch(def: AgentDefinition): AgentDefinitionPatch {
-    return {
-        ...def,
-        model: def.model ?? null,
-        runtime: def.runtime ?? null,
-        tools: def.tools ?? null,
-        description: def.description ?? null,
-    };
-}
 
 export function AgentEditorView({ nav }: { nav: Nav }) {
     const agentId = nav.navState.editingAgentId;
@@ -160,8 +137,8 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     const [savedBaseline, setSavedBaseline] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [invalidHealth, setInvalidHealth] = useState<InvalidHealthState>(null);
-    const [storedWire, setStoredWire] = useState<unknown | null>(null);
+    const [invalidReason, setInvalidReason] = useState<string | null>(null);
+    const [loadedAgent, setLoadedAgent] = useState<Agent | null>(null);
     const [saving, setSaving] = useState(false);
     const [confirmImport, setConfirmImport] = useState(false);
     const dynamicTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -340,10 +317,10 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         if (!agentId) return;
         setLoading(true);
         setLoadError(null);
-        setInvalidHealth(null);
-        setStoredWire(null);
+        setInvalidReason(null);
+        setLoadedAgent(null);
         try {
-            // general 已落真实文件（registry 首位，变更点 37）：与本表单同一加载链，
+            // general 已落真实文件（合并清单首位，变更点 37）：与本表单同一加载链，
             // 可编辑可保存（内容不设防是 core 侧声明，spec §3.4）。
             // 失效文案 descriptor 同批装载（§一表 4 局部异步化）：prime 先于失效面板
             // 渲染，面板的同步翻译读缓存。
@@ -360,12 +337,12 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             if (labelsRes.ok) {
                 primeStoredConfigLabels(labelsRes.data);
             }
-            setStoredWire(agentRes.data.wire);
-            if (agentRes.data.status === "invalid") {
-                setInvalidHealth(agentRes.data);
+            setLoadedAgent(agentRes.data);
+            if (!agentRes.data.valid || agentRes.data.definition == null) {
+                setInvalidReason(agentRes.data.invalidReason ?? "");
                 return;
             }
-            const def = agentRes.data.value as AgentDefinition;
+            const def = agentRes.data.definition;
 
             const providerRows = (providerRes.ok ? providerRes.data : []).map(
                 (p) => ({
@@ -401,44 +378,47 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     useEffect(() => {
         if (
             !agentId ||
-            invalidHealth != null ||
+            invalidReason != null ||
             loadError != null
         ) {
             return;
         }
         nav.navState.editingAgentDisplayName = displayName;
         nav.setAgentEditorTitle?.(displayName);
-    }, [agentId, invalidHealth, loadError, displayName, nav]);
+    }, [agentId, invalidReason, loadError, displayName, nav]);
 
     // dirty 上报（通用通道 nav.dirtyViews，与 SkillDetailView 同形）：
     // 挂载首跑即写入当前值（自愈异常卸载残留）、dirty 变化持续同步、
     // 卸载时清掉自己的标记。SettingsOverlay 的导航守卫读同一集合。
     //
-    // ⚠️ 落点必须在下面三个早返回（!agentId / invalidHealth / loadError）之前，
+    // ⚠️ 落点必须在下面三个早返回（!agentId / invalidReason / loadError）之前，
     // 否则违反 hooks 规则。三种早返回态本就不该上报 dirty：那时页面上没有可编辑
     // 表单，标脏只会让「无内容可丢」的页面弹无谓的确认框。
     // nm-style: keep-local — effect 回调带 deps 且函数体多语句；prettier 强制展开，单行化会改语义
     useEffect(() => {
-        if (!agentId || invalidHealth != null || loadError != null) {
-            return;
+        if (agentId && invalidReason == null && loadError == null) {
+            const isDirty = savedBaseline != null && snapshot !== savedBaseline;
+            if (isDirty) {
+                nav.dirtyViews.add("agentEditor");
+            } else {
+                nav.dirtyViews.delete("agentEditor");
+            }
+            return () => {
+                nav.dirtyViews.delete("agentEditor");
+            };
         }
-        const isDirty = savedBaseline != null && snapshot !== savedBaseline;
-        if (isDirty) {
-            nav.dirtyViews.add("agentEditor");
-        } else {
-            nav.dirtyViews.delete("agentEditor");
-        }
-        return () => {
-            nav.dirtyViews.delete("agentEditor");
-        };
-    }, [agentId, invalidHealth, loadError, savedBaseline, snapshot, nav]);
+    }, [agentId, invalidReason, loadError, savedBaseline, snapshot, nav]);
 
     if (!agentId) {
         return <p className="settings-hint">{coreT({key: "ui.agent.agent_id_missing"})}</p>;
     }
 
     const handleDeleteBrokenAgent = async () => {
-        const res = await ipcAgentRegistryDelete({ agentId });
+        let location: AgentLocationDto = { layer: "global", id: agentId };
+        if (loadedAgent != null) {
+            location = AgentDtoCodec.toLocation(loadedAgent);
+        }
+        const res = await ipcAgentRegistryDelete(location);
         if (res.ok) {
             toastSettingsSuccess(coreT({key: "ui.agent.deleted_done"}));
             nav.pop();
@@ -449,23 +429,23 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
 
     // nm-style: keep-local — 覆盖保存含 busy 状态与重载，内联进按钮会净增 >12 行
     const handleOverwriteWithDefault = async () => {
-        const wire = storedWire;
-        if (wire == null) {
+        const agent = loadedAgent;
+        if (agent == null) {
             return;
         }
-        const record = wire as { name?: unknown };
-        const wiredName = typeof record.name === "string" ? record.name.trim() : "";
-        const preservedName = wiredName || agentId;
-        // §一表 3：默认模板收核心（defaultDefinition 端点），同步构造改异步取（行为面不变）。
+        // 失效配置读不到解析后的定义，尽力从 YAML 原文的 name 行保留原显示名。
+        const wiredName = agent.source?.match(/^name:\s*(.+)$/m)?.[1]?.trim() ?? "";
+        const preservedName = wiredName.replace(/^(["'])(.*)\1$/, "$2").trim() || agentId;
+        // 默认模板收核心 model/agent（AgentDefault），主进程经 defaultDefinition 端点返回定义。
         const defRes = await ipcAgentRegistryDefaultDefinition({ preservedName });
         if (!defRes.ok) {
             toastSettingsError(defRes.error.message);
             return;
         }
-        const def = defRes.data as AgentDefinition;
+        const next = agent.with({ definition: defRes.data, valid: true, invalidReason: undefined });
         setSaving(true);
         try {
-            const args = { agentId, patch: toAgentDefinitionPatch(def) };
+            const args = { location: AgentDtoCodec.toLocation(agent), agent: AgentDtoCodec.to(next) };
             const saveRes = await ipcAgentRegistryUpdate(args);
             if (saveRes.ok) {
                 toastSettingsSuccess(coreT({key: "ui.agent.template_overwritten"}));
@@ -478,7 +458,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         }
     };
 
-    if (invalidHealth != null) {
+    if (invalidReason != null) {
         // 失效文案经挂载期装载的 descriptor 缓存同步取（loadAgent 已 prime）。
         const labels = storedConfigLabelsI18n();
         return (
@@ -488,10 +468,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                         {labels.invalidTitle}
                     </p>
                     <p className="settings-error-panel__message">
-                        {storedConfigInvalidReason(invalidHealth.code)}
-                    </p>
-                    <p className="settings-error-panel__message settings-error-panel__message--subtle">
-                        {invalidHealth.message}
+                        {invalidReason || labels.configInvalid}
                     </p>
                     <div className="settings-error-panel__actions">
                         <Button variant="secondary" onClick={() => nav.pop()}>
@@ -572,7 +549,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         }
         // AgentDefinition.model 是 readonly，绑定只能在构造时挂：
         // 上面传 modelEnabled:false ⇒ built.definition 本就不含 model 键，
-        // 「不带 model」分支与原 delete 语义一致（patch 侧写 null 清除旧值）。
+        // 「不带 model」分支构造出的整份定义同样不带 model，更新即清除旧绑定。
         let modelPin: string | undefined;
         if (unresolvedId != null && !modelTouchedByUser) {
             // 原绑定在当前列表里不可用（服务商被删 / 列表加载失败），且用户没动过下拉
@@ -585,9 +562,14 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             ...built.definition,
             ...(modelPin != null ? { model: modelPin } : {}),
         };
+        const base = loadedAgent;
+        if (base == null) {
+            return;
+        }
+        const next = base.with({ definition, valid: true, invalidReason: undefined });
         setSaving(true);
         try {
-            const args = { agentId, patch: toAgentDefinitionPatch(definition) };
+            const args = { location: AgentDtoCodec.toLocation(base), agent: AgentDtoCodec.to(next) };
             const saveRes = await ipcAgentRegistryUpdate(args);
             if (saveRes.ok) {
                 setSavedBaseline(snapshot);

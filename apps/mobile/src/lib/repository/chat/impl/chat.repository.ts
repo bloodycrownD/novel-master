@@ -1,8 +1,8 @@
 /**
  * chat 仓储实现：核心 ChatAttachmentScanService / ChatParts / ChatPresentationService
- * / AgentRegistryService 的手机端包装（服务规则整改「chat 服务行」改道通道）。核心
+ * / AgentService 的手机端包装（服务规则整改「chat 服务行」改道通道）。核心
  * 扫描与零件经取值属性现取（核心常驻行 chatAttachmentScan / chatParts /
- * chatPresentation，原出口单例已退役），agentRegistry 取核心行 agentRegistry；
+ * chatPresentation，原出口单例已退役），agentService 取核心行 agentService；
  * 方法体逐字转调，不夹带业务判断。
  */
 import {CoreServices} from '@novel-master/core/registry';
@@ -35,9 +35,9 @@ export class ChatRepository implements ChatRepository {
         return CoreServices.get('chatPresentationService');
     }
 
-    /** agent 注册编排（核心行 agentRegistry）：R16 会话 agent meta 解析。 */
-    private get agentRegistryCoreService(): CoreRows['agentRegistryManager'] {
-        return CoreServices.get('agentRegistryManager');
+    /** agent 服务（核心行 agentService）：R16 会话 agent meta 解析。 */
+    private get agentCoreService(): CoreRows['agentService'] {
+        return CoreServices.get('agentService');
     }
 
     scanAttachments(text: string): MessageAttachment[] {
@@ -65,7 +65,7 @@ export class ChatRepository implements ChatRepository {
     }
 
     async resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>> {
-        return this.agentRegistryCoreService.resolveSessionAgentMeta(params);
+        return this.agentCoreService.resolveSessionAgentMeta(params);
     }
 
     editableText(message: ChatMessageLike): string | null {

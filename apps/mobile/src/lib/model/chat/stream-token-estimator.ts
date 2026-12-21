@@ -11,10 +11,9 @@ export interface StreamTokenEstimatorDeps {
         // ResultWire：core 的 Result 线上结构（`Result` 本体尚未进 public 面，三期收口）。
         getSessionAgentConfig(id: string): Promise<ResultWire<{agentId: string; modelId?: string | undefined}>>;
     };
-    readonly agentRegistry: {
-        // 五期门⑦：registry 读口已知失败走 Result（结构同 ResultWire）。
-        // 变更点 31 两层化：projectId 缺省（undefined）只解析全局层。
-        get(projectId: string | undefined, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
+    readonly agentService: {
+        // 项目视角单条定义（R16）：读口已知失败走 Result（结构同 ResultWire）。
+        getByProjectId(projectId: string | undefined, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
     };
     readonly models: {
         // 五期门⑦：queryById 已知失败走 Result（结构同 ResultWire）。

@@ -1,7 +1,7 @@
 /**
  * Agent 选择器：同时服务「我的」tab（workspace 全局）与会话详情页（session 绑定）。
  *
- * 传入 `sessionId` 时走会话级路径——读 `loadSessionAgentPickerRows`，
+ * 传入 `sessionId` 时走会话级路径——读 `loadSessionPickerRows`，
  * 写 `selectSessionAgent`（不动 workspace 全局指针）；不传时维持原 workspace 行为。
  * 骨架（加载/错误重试/空态/列表）由 PickerListModal 承担。
  */
@@ -9,6 +9,7 @@ import React, {useCallback} from 'react';
 import {Text} from 'react-native';
 import type {Result} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
+import type {AgentPickerRow} from '@novel-master/core/model/agent';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
@@ -18,7 +19,6 @@ import {
     type PickerListLoadResult,
 } from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
-import type {AgentPickerRow} from '@/lib/service/agents';
 import {Container} from '@/lib/container';
 
 type Props = {
@@ -44,22 +44,24 @@ export function AgentPickerModal({
         Result<PickerListLoadResult<AgentPickerRow>, AppError>
     > => {
         // 有 sessionId 走会话级（绑定优先、缺失回退 workspace）；否则读 workspace 全局。
-        const {picker} = Container.get('agents');
-        return sessionId != null
-            ? picker.loadSessionRows(sessionId)
-            : picker.loadRows();
+        const service = Container.get('agentsService');
+        if (sessionId != null) {
+            return service.loadSessionPickerRows(sessionId);
+        } else {
+            return service.loadPickerRows();
+        }
     }, [sessionId]);
 
     const select = useCallback(
         async (agentId: string) => {
             // 分流：session 绑定只影响单个会话；workspace 入口继续写全局指针。
             // 写入成功才回调并关闭；失败留在弹窗里 toast 提示，方便重试。
-            const {picker} = Container.get('agents');
+            const service = Container.get('agentsService');
             try {
                 if (sessionId != null) {
-                    await picker.selectSession(sessionId, agentId);
+                    await service.selectSessionAgent(sessionId, agentId);
                 } else {
-                    await picker.selectWorkspace(agentId);
+                    await service.selectWorkspaceAgent(agentId);
                 }
             } catch (cause) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause), {kind: 'error'});
@@ -78,7 +80,7 @@ export function AgentPickerModal({
             load={load}
             keyExtractor={item => item.agentId}
             isSelected={(item, index, selectedId) =>
-                Container.get('agents').picker.isRowSelected(item.agentId, index, selectedId)
+                Container.get('agentsService').isPickerRowSelected(item.agentId, index, selectedId)
             }
             renderRow={(item, selected) => (
                 <>

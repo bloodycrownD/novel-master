@@ -4,7 +4,7 @@
  * 仓储的登记行（名字集合锁死在这里，决定 3），ServiceSet = 条目 ∪ 行。使用方只认
  * 这里，不 import 任何单个域服务；跨域依赖类型也经本文件取（§2.1 根枢纽）。
  */
-import type {AgentActivityService, AgentRegistryService, AgentTurnService} from '@novel-master/core/service/agent';
+import type {AgentActivityService, AgentTurnService} from '@novel-master/core/service/agent';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
 import type {PromptUsageService} from '@novel-master/core/service/tokenizer';
 import type {SessionCacheService} from '@novel-master/core/service/session-cache';
@@ -30,7 +30,7 @@ import type {MaintenanceRepositoryPort} from '@/lib/repository/maintenance/port/
 import type {PromptRepositoryPort} from '@/lib/repository/prompt/port/prompt.port';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import type {AgentRunService} from './agents/port/agent-run.port';
-import type {AgentsService} from './agents/port/agents.port';
+import type {AgentsService} from '@/api/agents/agents.service';
 import type {AppearanceService} from './appearance/port/appearance.port';
 import type {AnnotateDraftService} from './chat/port/annotate-draft.port';
 import type {ChatService} from './chat/port/chat.port';
@@ -96,7 +96,7 @@ export type MobileEntryRows =
     | 'vfsIo'
     | 'models'
     | 'modelRequests'
-    | 'agentRegistry'
+    | 'agentService'
     | 'cloudSyncSeams'
     | 'compactionRun'
     | 'compactionConditions'
@@ -133,7 +133,7 @@ export interface ServiceRows {
     readonly storage: StorageService;
     /** 日志导出域子件（类 LogExportManager 的实例；无内存状态，storage 行的 logExport 出口经本行现取，取值属性只许取件整改新增行）。 */
     readonly logExportManager: LogExport;
-    readonly agents: AgentsService;
+    readonly agentsService: AgentsService;
     readonly cloudSync: CloudSyncService;
     /** 云同步流程壳（类 CloudSyncFlowManager 的实例；平台 IO 端口组装 + 一行转调核心 syncNow，无内存状态；cloudSync 行经本行现取——登记表唯一出口，原服务字段自造整改）。 */
     readonly cloudSyncFlowManager: CloudSyncFlowManager;
@@ -238,7 +238,7 @@ export interface ServiceRows {
     readonly fileIoRepository: FileIoPort;
     /** 维护端口适配器（core maintenance 行 → MaintenanceRepositoryPort：备份导出/导入事务、存储统计、数据清理、备份取消；R10/R11 改道通道，maintenance-storage-backup 线落地；fileIoRepository 行经类内取值属性现取）。 */
     readonly maintenanceRepository: MaintenanceRepositoryPort;
-    /** chat 仓储（core chatAttachmentScan / chatParts / chatPresentation / agentRegistry 四行 → ChatRepositoryPort：发送链扫描与门闩、零件成员、R16 agent meta；chat 服务行的核心触点通道）。 */
+    /** chat 仓储（core chatAttachmentScan / chatParts / chatPresentation / agentService 四行 → ChatRepositoryPort：发送链扫描与门闩、零件成员、R16 agent meta；chat 服务行的核心触点通道）。 */
     readonly chatRepository: ChatRepositoryPort;
     /** 外观偏好仓储类（uiPrefRepository 行经类内取值属性现取）。 */
     readonly appearancePrefRepository: AppearancePrefPort;
@@ -249,8 +249,6 @@ export interface ServiceRows {
     readonly promptRepository: PromptRepositoryPort;
     /** token 用量计数实例（createPromptUsage() 每代一份；chatPromptTokens/promptUpgrade 的计数读口）。 */
     readonly promptUsageRepository: PromptUsageService;
-    /** core AgentRegistryService 直通（runtime agentRegistry 条目，行体 pick；agents 行的核心编排通道）。 */
-    readonly agentsRepository: AgentRegistryService;
     /** Agent 运行计数仓储（core agentActivity 常驻行逐成员转调；云同步流程的 Agent 空闲判定通道，同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）。 */
     readonly agentActivityRepository: AgentActivityRepositoryPort;
     /** 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调；cloudSync 行的 R12 下沉通道，同层依赖整改【仓储名不副实】补真仓储类）。 */
@@ -266,7 +264,7 @@ export interface ServiceRows {
 /** 全表：底层条目 ∪ 登记行。 */
 export interface ServiceSet extends RuntimeEntries, ServiceRows {}
 
-// 页面 / 组件用的类型从各域出口取（spec §2.1，如 agents 域 '@/lib/service/agents'）；这里只留仍未开出口域的类型。
+// 页面 / 组件用的类型从各域出口取（spec §2.1，如 agents 域 '@/lib/service/agents' 或 api/agents）；这里只留仍未开出口域的类型。
 export type {UpdateCheckResultKind, UpdateCheckSideEffects, CloudSyncProgressUiState};
 // 跨域依赖类型的根枢纽出口（§2.1）：cloudSync 行的 deps.dbBackup 经这里取 storage 域端口类型。
 export type {DbBackupService};

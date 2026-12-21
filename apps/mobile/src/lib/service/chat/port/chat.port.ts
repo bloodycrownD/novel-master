@@ -2,7 +2,7 @@
  * chat 服务行的契约：composer 发送链（R8 两成员 + 无区间全量扫描）、`@`/`$`
  * 查询检测、发送状态判定与 R16 会话 agent meta 的界面/hooks 唯一出口
  * （`Container.get('chat')`）。成员名与签名逐字照抄核心包对应成员
- * （ChatAttachmentScanService / ChatParts / AgentRegistryService），实现经
+ * （ChatAttachmentScanService / ChatParts / AgentService），实现经
  * chatRepository 仓储行转调核心（服务 impl 不引核心包值）。实现见
  * ../impl/chat.service.ts。
  */

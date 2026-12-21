@@ -8,18 +8,17 @@
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
  */
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {type AgentDefinition} from '@novel-master/core/model/agent';
+import {Agent, AgentDefinitionWire, type AgentDefinition, type StoredConfigInvalidCode} from '@novel-master/core/model/agent';
 import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
 import type {PersistPromptBlock} from '@novel-master/core/model/prompt';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
 import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import type {StoredConfigInvalidCode} from '@novel-master/core/service/agent';
 import type {ModelPickerRow} from '@novel-master/core/service/model';
-import {type AppError, Result} from '@novel-master/core/common';
+import {SerializationParseText, type AppError, Result} from '@novel-master/core/common';
 
-import type {AgentsService} from '@/lib/service/agents';
+import type {AgentsService} from '@/api/agents/agents.service';
 import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
 
@@ -90,7 +89,7 @@ export const AgentEditorFormState = {
     },
 
     /**
-   * 同步把 definition 映射为完整表单状态（不经 registry/providers 装载）。
+   * 同步把 definition 映射为完整表单状态（不经服务/服务商装载）。
    * 只读详情（内置 general）用出厂定义常量直接初始化表单走这里；
    * loadAgent 路径复用同一映射后再异步回填模型三件套，两路不漂移。
    */
@@ -142,7 +141,7 @@ export const AgentEditorFormState = {
  *
  * 2026-12-04 去「保存」按钮改「改了就存」：表单状态镜像进 formRef（同步推进，
  * 排队中的下一次提交能看到上一次已并入的字段），新增 commitForm（构建整份定义
- * → 校验 → upsert → 落基线）与 commitOptimistic（乐观并入 + 失败回滚，给按钮类
+ * → 校验 → 整篇更新 → 落基线）与 commitOptimistic（乐观并入 + 失败回滚，给按钮类
  * 离散操作）。失败沿 Result 交调用方 toast，hook 自己不弹提示。
  */
 // nm-style: keep-public — React hook 状态边界（300 行表单状态机，comp-rest/C-3 有意拆分的独立状态容器；内联会把 AgentEditorForm 推回拆分前的巨石组件）
@@ -170,14 +169,25 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     const [displayName, setDisplayName] = useState<string | null>(null);
     const [recovering, setRecovering] = useState(false);
 
-    /** 编辑态整份提交：构建定义并校验（名称/工作区文案/提示词源数/布局/模型 UUID）→ upsert → 并入表单 + 落基线。 */
+    /** 编辑态整份提交：构建定义并校验（名称/工作区文案/提示词源数/布局/模型 UUID）→ 整篇更新 → 并入表单 + 落基线。 */
     const commitForm = useCallback(async (nextForm: AgentEditorFormState): Promise<Result<void, Error>> => {
-        const built = AgentEditorState.buildAgentDefinitionFromForm(agents.validatePromptLayout, nextForm);
+        const built = AgentEditorState.buildAgentDefinitionFromForm(nextForm);
         if (!built.ok) {
             return Result.err(new Error(built.message));
         }
         try {
-            await agents.registry.upsert(agentId, built.definition);
+            const loaded = await agents.queryByParams({layer: 'global', id: agentId});
+            if (!loaded.ok) {
+                return Result.err(loaded.error);
+            }
+            const agent = loaded.value[0];
+            if (agent == null) {
+                return Result.err(new Error(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}})));
+            }
+            const updated = await agents.updateByParams({layer: 'global', id: agentId}, agent.with({definition: built.definition}));
+            if (!updated.ok) {
+                return Result.err(updated.error);
+            }
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
@@ -232,7 +242,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const loadProviders = useCallback(async () => {
-        const loaded = await agents.providers.list();
+        const loaded = await Container.get('providerService').queryAll();
         if (!loaded.ok) return Result.err(loaded.error);
         const list = loaded.value;
         const options = list.map(p => ({
@@ -242,7 +252,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         }));
         setProviders(options);
         return Result.ok(list);
-    }, [agents]);
+    }, []);
 
     // 扁平化：行拼装（可选列表仅启用 + label + 排序）经 providers 服务
     // 走核心 queryValidModels 单点（R19，替代旧的逐服务商 selectableList 聚合拼行），「专属模型」
@@ -325,18 +335,20 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         setInvalidConfig(null);
         setDisplayName(null);
         try {
-            const rawResult = await agents.registry.getRawWire(agentId);
-            if (!rawResult.ok) {
-                setLoadError(rawResult.error.message);
+            const found = await agents.queryByParams({layer: 'global', id: agentId});
+            if (!found.ok) {
+                setLoadError(found.error.message);
                 return;
             }
-            const raw = rawResult.value;
-            if (raw === null) {
+            const agent = found.value[0];
+            if (agent == null) {
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;
             }
-            // wire 健康判定经 agents 服务窄口 assessStoredConfig（§一表 2：判定内化核心，零件不再直调）。
-            const health = agents.assessStoredConfig(raw);
+            const parsed = agent.source != null ? SerializationParseText.parse(agent.source, 'yaml') : null;
+            const raw = parsed != null && parsed.ok ? parsed.value : null;
+            // wire 健康判定直接使用 model 层 AgentDefinitionWire（判定规则与解码路径单源）。
+            const health = AgentDefinitionWire.resolveFromStorage(raw);
             if (health.status === 'invalid') {
                 setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, agentId));
                 setInvalidConfig({code: health.code, message: health.message});
@@ -377,7 +389,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 // savedModelId 保持原 id，提交原样落回（照桌面哨兵语义）。
                 nextForm = {...previous, modelEnabled: true};
             } else {
-                // options 行来自核心 pickerRows（仅启用）；providerId 提交 wire 需要，查实体补齐，
+                // options 行来自核心 queryValidModels（仅启用）；providerId 提交 wire 需要，查实体补齐，
                 // 查不到（列表过期等）与旧「列表里找不到」同口径落空串。
                 const saved = await Container.get('modelService').queryById(id);
                 const providerId = saved.ok && saved.value != null ? saved.value.providerId : '';

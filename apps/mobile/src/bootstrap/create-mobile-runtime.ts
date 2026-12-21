@@ -112,7 +112,7 @@ export const MobileRuntimeFactory = {
             state: CoreServices.get('persistentStateService'),
             preferences: CoreServices.get('persistentPreferences'),
             eventBus,
-            agentRegistry: CoreServices.get('agentRegistryManager'),
+            agentService: CoreServices.get('agentService'),
             projects,
             sessions,
             messages,

@@ -1,10 +1,10 @@
 /**
  * 存储 agent 配置失效文案的翻译壳（§一表 3/4）。
  *
- * descriptor 数据源已收核心（`AgentRegistryService.storedConfigLabels`）：renderer
- * 在装载智能体清单 / 编辑器时经 IPC 端点取回 descriptor 数据包，由本层 `coreT`
- * 翻译进缓存（局部异步化定案）；同步渲染读缓存，行为面不变。
- * `DefaultAgentDefinition` 转出已撤——默认模板改走 `defaultDefinition` IPC 端点。
+ * descriptor 数据源已收核心（`@novel-master/core/model/agent` 的 `StoredConfigLabels` /
+ * `STORED_CONFIG_LABELS` / `AGENT_LIST_LABELS`）：renderer 在装载智能体清单 / 编辑器时
+ * 经 IPC 端点取回 descriptor 数据包，由本层 `coreT` 翻译进缓存（局部异步化定案）；
+ * 同步渲染读缓存，行为面不变。默认模板改走 `defaultDefinition` IPC 端点（核心 `AgentDefault`）。
  */
 
 import { coreT } from "./core-i18n.js";
@@ -37,7 +37,7 @@ export function storedConfigLabelsI18n(): { invalidTitle: string; agentBack: str
     };
 }
 
-/** 失效原因 → 用户可读说明（AgentEditorView 失效面板与 SettingsViews 列表行共用）。 */
+/** 失效原因 → 用户可读说明（按失效码取 descriptor 译文）。 */
 export function storedConfigInvalidReason(code: keyof StoredConfigLabelsDto["invalidReason"]): string {
     return coreT(mustLabels().invalidReason[code]);
 }

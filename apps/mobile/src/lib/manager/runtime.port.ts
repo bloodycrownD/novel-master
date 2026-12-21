@@ -13,7 +13,7 @@ import type {CoreRows} from '@novel-master/core/registry';
 import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
 import type {PersistentStateService} from '@novel-master/core/service/persistent-state';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
-import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {AgentService} from '@novel-master/core/service/agent';
 import type {CloudSyncService as CoreCloudSyncService} from '@novel-master/core/service/cloud-sync';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
 import type {MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService} from '@novel-master/core/service/chat';
@@ -53,7 +53,7 @@ export interface MobileNovelMasterRuntime {
     readonly modelRequests: ModelRequestService;
     /** 智能排序规则：CRUD/调序/批量/导入导出/预览（spec smart-filename-sort）。 */
     readonly smartSortRule: SmartSortRuleService;
-    readonly agentRegistry: AgentRegistryService;
+    readonly agentService: AgentService;
     /** 云同步装配缝（R12）：核心服务实例（探针/存储工厂经平台 IO 注入）+ pull/push 用的 SK 闭包存储组装口。 */
     readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
     /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepository 行通道）。 */

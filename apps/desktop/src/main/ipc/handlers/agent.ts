@@ -4,6 +4,7 @@
  * @module ipc/handlers/agent
  */
 
+import { AgentPickerRows } from "@novel-master/core/model/agent";
 import { ModelDisplayName } from "@novel-master/core/model/provider";
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETE, EVENT_SESSION_DELETE, type AgentRunFailedPayload, type AgentRunFinishedPayload, type AgentRunStartedPayload, type ProjectDeletePayload, type SessionDeletePayload } from "@novel-master/core/model/events";
 import { type SimpleEventBus } from "@novel-master/core/common";
@@ -204,13 +205,13 @@ export const Agent = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            // R1 选择器行编排收核心（pickerRows：subagent 不进选择器、坏文件 label
+            // 选择器行派生收核心（AgentPickerRows：subagent 不进选择器、坏文件 label
             // 回退文件名）；currentId（workspace / session 指针）由宿主拼装。
             const currentAgent = await rt.state.getCurrentAgentId();
             if (!currentAgent.ok) return Result.err(currentAgent.error);
-            const rows = await rt.agentRegistry.pickerRows();
-            if (!rows.ok) return Result.err(rows.error);
-            return Result.ok({ rows: rows.value, currentId: currentAgent.value ?? undefined });
+            const merged = await rt.agentService.queryMergedByProjectId(undefined);
+            if (!merged.ok) return Result.err(merged.error);
+            return Result.ok({ rows: AgentPickerRows.from(merged.value), currentId: currentAgent.value ?? undefined });
         });
     },
 
