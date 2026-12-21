@@ -50,11 +50,11 @@ export class FsCommandManager extends BaseManager {
                 return { mutating: true, paths: null };
             }
             const path = record?.path;
-            const resolved = SkillPathsResolver.resolveRelPathCore(skillName, typeof path === "string" ? path : undefined);
+            const resolved = SkillPathsResolver.resolveRelPath(skillName, typeof path === "string" ? path : undefined);
             if (!resolved.ok) {
                 return { mutating: true, paths: null };
             }
-            return { mutating: true, paths: [`skill:${effectiveDomain}:${SKILLS_ROOT}/${skillName}/${resolved.rel}`] };
+            return { mutating: true, paths: [`skill:${effectiveDomain}:${SKILLS_ROOT}/${skillName}/${resolved.value}`] };
         }
         return { mutating: false, paths: null };
     }

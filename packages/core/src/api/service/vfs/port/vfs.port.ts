@@ -5,7 +5,6 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
-import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsSaveResult } from "@/api/model/vfs/vfs-save.js";
 
@@ -28,5 +27,5 @@ export interface VfsService {
     cp(from: string, to: string): Promise<Result<void, AppError>>;
     glob(pattern: string, options?: { cwd?: string }): Promise<Result<string[], AppError>>;
     grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>>;
-    validateEntryName(name: string): VfsEntryNameValidation;
+    validateEntryName(name: string): Result<void, AppError>;
 }

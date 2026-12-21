@@ -12,9 +12,8 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 
-/** assertValid 的失败载荷。 */
+/** 所有校验口的失败载荷（`path` 为出错的那一段名字）。 */
 type VfsInvalidNameError = AppError<"VFS_INVALID_NAME">;
 
 /** C0（U+0000–U+001F，含 \n \r \t）、DEL（U+007F）与 C1（U+0080–U+009F）控制字符。 */
@@ -43,36 +42,33 @@ export const VfsEntryNameValidator = {
      * `String.prototype.trim` 同时覆盖半角与全角空白（U+3000 等），纯空白与首尾空白判断均以它为准。
      */
     // nm-style: keep-public — 条目名校验组件本体（文件树服务与文件树管理器都经它校验），校验规则是独立纯计算件。
-    validate(name: string): VfsEntryNameValidation {
+    validate(name: string): Result<void, VfsInvalidNameError> {
         if (name === "." || name === "..") {
-            return { ok: false, reason: {key: "error.vfs.invalid_name.dotdot"} };
+            return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: { key: "error.vfs.invalid_name.dotdot" }, path: name }));
         }
         if (name.trim() === "") {
-            return { ok: false, reason: {key: "error.vfs.invalid_name.blank"} };
+            return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: { key: "error.vfs.invalid_name.blank" }, path: name }));
         }
         if (CONTROL_CHARS.test(name)) {
-            return { ok: false, reason: {key: "error.vfs.invalid_name.control_chars"} };
+            return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: { key: "error.vfs.invalid_name.control_chars" }, path: name }));
         }
         if (FORBIDDEN_SYMBOLS.test(name)) {
-            return { ok: false, reason: {key: "error.vfs.invalid_name.forbidden_symbols"} };
+            return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: { key: "error.vfs.invalid_name.forbidden_symbols" }, path: name }));
         }
         if (name !== name.trim()) {
-            return { ok: false, reason: {key: "error.vfs.invalid_name.edge_spaces"} };
+            return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: { key: "error.vfs.invalid_name.edge_spaces" }, path: name }));
         }
         if (name.endsWith(".")) {
-            return { ok: false, reason: {key: "error.vfs.invalid_name.trailing_dot"} };
+            return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: { key: "error.vfs.invalid_name.trailing_dot" }, path: name }));
         }
         if (nameEncoder.encode(name).length > MAX_NAME_BYTES) {
-            return { ok: false, reason: {key: "error.vfs.invalid_name.too_long"} };
+            return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: { key: "error.vfs.invalid_name.too_long" }, path: name }));
         }
-        return { ok: true };
+        return Result.ok(undefined);
     },
 
-    /**
-     * 校验一条以 `/` 分隔的相对路径的每一段名字；任何一段不合法就返回那一段的原因。
-     * 空段（连续或首尾的 `/`）跳过。
-     */
-    validatePathSegments(relativePath: string): VfsEntryNameValidation {
+    /** 按段校验一条以 `/` 分隔的相对路径；任何一段不合法时返回那一段的 VFS_INVALID_NAME，空段跳过。 */
+    validateRelativePath(relativePath: string): Result<void, VfsInvalidNameError> {
         for (const segment of relativePath.split("/")) {
             if (segment === "") {
                 continue;
@@ -82,33 +78,18 @@ export const VfsEntryNameValidator = {
                 return result;
             }
         }
-        return { ok: true };
-    },
-
-    /** 按段校验一条以 `/` 分隔的相对路径；任何一段不合法时返回 VFS_INVALID_NAME（path 是出错的那一段），空段跳过。 */
-    validateRelativePath(relativePath: string): Result<void, VfsInvalidNameError> {
-        for (const segment of relativePath.split("/")) {
-            if (segment === "") {
-                continue;
-            }
-            const result = VfsEntryNameValidator.validate(segment);
-            if (!result.ok) {
-                return Result.err(new AppError("VFS_INVALID_NAME", { descriptor: result.reason, path: segment }));
-            }
-        }
         return Result.ok(undefined);
     },
 
     /**
-     * 创建/重命名入口的断言式校验：末段名不合法时返回 VFS_INVALID_NAME。
-   *
-   * 只在「新条目诞生」的时机调用（mkdir、write 创建分支、renamePath/renamePrefix
-   * 的新路径）——存量条目的内容更新不重新审判名字（zip 导入的历史名可继续编辑）。
-   */
+     * 创建/重命名入口的断言式校验：末段名不合法时返回 VFS_INVALID_NAME（path 是出错的那一段名）。
+     *
+     * 只在「新条目诞生」的时机调用（mkdir、write 创建分支、renamePath/renamePrefix
+     * 的新路径）——存量条目的内容更新不重新审判名字（zip 导入的历史名可继续编辑）。
+     */
     assertValid(normalizedPath: string): Result<void, VfsInvalidNameError> {
         const idx = normalizedPath.lastIndexOf("/");
         const name = idx === -1 ? normalizedPath : normalizedPath.slice(idx + 1) || "/";
-        const result = VfsEntryNameValidator.validate(name);
-        return result.ok ? Result.ok(undefined) : Result.err(new AppError("VFS_INVALID_NAME", { descriptor: result.reason, path: name }));
+        return VfsEntryNameValidator.validate(name);
     },
 } as const;

@@ -8,7 +8,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
-import type { VfsEntryNameValidation } from "@/api/model/vfs/vfs-entry-name.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsReadResult } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsSaveResult } from "@/api/model/vfs/vfs-save.js";
 import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
@@ -73,7 +72,7 @@ export class DefaultVfsService implements VfsService {
         return this.vfsManager.grep(pattern, options);
     }
 
-    validateEntryName(name: string): VfsEntryNameValidation {
+    validateEntryName(name: string): Result<void, AppError> {
         return VfsEntryNameValidator.validate(name);
     }
 }

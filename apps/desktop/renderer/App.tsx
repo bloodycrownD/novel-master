@@ -517,7 +517,7 @@ function DesktopOverlays() {
                 }
                 validate={(raw) => {
                     const check = validateVfsEntryName(raw);
-                    return check.ok ? null : check.reason;
+                    return check.ok ? null : check.error;
                 }}
                 onClose={() => setWorkspacePrompt(null)}
                 onConfirm={handleWorkspacePromptConfirm}

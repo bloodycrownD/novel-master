@@ -110,3 +110,14 @@ tags: [skills, 注册表, front-matter, 重写]
 - 新增组件 `internal/domain/component/skills/skill-location.validator.ts`（`SkillLocationValidator.rootOfDomain`），经理和 `SkillRepository` 原本各自重复的根解析/缺 projectId 校验统一收进组件。
 - `SkillName.validate` / `validateDisplayName` 改返回 `Result<void, AppError>`（失败为 `SKILL_INVALID_NAME` 带 descriptor；displayName 可带 skillName）；经理删掉 `assertValidSkillName`，四处改直接调用 `SkillName.validate`；桌面 shared/logic 和手机表单改消费 Result + `ErrorMessage.userOf`。
 - 核心/桌面/手机 typecheck、核心 build、全部门禁通过；旧测试仍按此前约定未改。
+
+## user
+
+「统一吧」（回应上一轮提到的 `VfsEntryNameValidator` 与 `SkillPathsResolver` 也统一成 Result）
+
+## assistant
+
+- `VfsEntryNameValidator.validate` / `validateRelativePath` / `assertValid` 全返回 `Result<void, VFS_INVALID_NAME AppError>`，错误带 descriptor + path；删掉重复且未使用的 `validatePathSegments`；`VfsEntryNameValidation` 公共类型与文件退役。
+- `VfsService.validateEntryName` 端口/实现/手机端薄转发改为 `Result<void, AppError>`；桌面 `shared/logic/vfs` 的 `validateVfsEntryName` 改 `Result<void, string>` 经 `ErrorMessage.userOf` + `coreT` 翻译；桌面 App / workspace-actions 与手机 VfsFileManager 调用同步 `.error` / ErrorMessage 取原因。
+- `SkillPathsResolver.resolveRelPathCore` 改名 `resolveRelPath` 并返回 `Result<string, SKILL_INVALID_PATH AppError>`（empty / dotdot / escape descriptor，Path.normalize 失败原样透传），`fs-command.manager` 改读 `.value`。
+- 核心/桌面/手机 typecheck、核心 build、全部门禁通过；旧测试仍按之前口径未改。

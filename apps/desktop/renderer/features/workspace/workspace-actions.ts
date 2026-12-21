@@ -55,7 +55,7 @@ export async function createWorkspaceEntry(p: CreateWorkspaceEntryParams): Promi
     // 不合法时直接返回中文 reason，不发 IPC；main 进程侧仍会兕底拦。
     const nameCheck = validateVfsEntryName(name);
     if (!nameCheck.ok) {
-        return { ok: false, message: nameCheck.reason };
+        return { ok: false, message: nameCheck.error };
     }
     // 新路径经 IPC join 算（路径计算一律 main 代做，vfs-path-interface §5.4）。
     const joined = await ipcVfsPath({ op: "join", base: parentPathForTarget(target), segments: [name.trim()] });
@@ -89,7 +89,7 @@ export async function renameWorkspaceEntry( target: WorkspaceContextTarget, newN
     }
     const nameCheck = validateVfsEntryName(newName);
     if (!nameCheck.ok) {
-        return { ok: false, message: nameCheck.reason };
+        return { ok: false, message: nameCheck.error };
     }
     const row = target.row;
     // 新路径 = 行数据的父目录（DTO 带出，不再自己截取）经 IPC join 新名字

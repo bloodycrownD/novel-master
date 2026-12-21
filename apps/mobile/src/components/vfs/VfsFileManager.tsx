@@ -7,7 +7,7 @@
  */
 import React, {useCallback, useEffect, useRef} from 'react';
 import {FlatList, Pressable, Text, View} from 'react-native';
-import {Path, WorkplaceEval, WorkplaceLabels} from '@novel-master/core/common';
+import {ErrorMessage, Path, WorkplaceEval, WorkplaceLabels} from '@novel-master/core/common';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
@@ -278,7 +278,7 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
                 autoFocus
                 validate={value => {
                     const check = Container.get('vfsService').validateEntryName(value);
-                    return check.ok ? undefined : coreT(check.reason);
+                    return check.ok ? undefined : coreT(ErrorMessage.userOf(check.error) ?? check.error.message);
                 }}
                 onSubmit={fm.actions.onPromptSubmit}
                 onCancel={fm.actions.onPromptCancel}

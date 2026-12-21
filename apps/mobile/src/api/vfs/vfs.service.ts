@@ -7,7 +7,7 @@
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {VfsBatchMoveOutcome, VfsEntryMeta, VfsEntryNameValidation, VfsSaveResult} from '@novel-master/core/model/vfs';
+import type {VfsBatchMoveOutcome, VfsEntryMeta, VfsSaveResult} from '@novel-master/core/model/vfs';
 import type {VfsGrepMatch, VfsGrepOptions, VfsReadResult, VfsService as CoreVfsPort} from '@novel-master/core/service/vfs';
 
 export class VfsService implements CoreVfsPort {
@@ -69,7 +69,7 @@ export class VfsService implements CoreVfsPort {
         return this.vfsCoreService.grep(pattern, options);
     }
 
-    validateEntryName(name: string): VfsEntryNameValidation {
+    validateEntryName(name: string): Result<void, AppError> {
         return this.vfsCoreService.validateEntryName(name);
     }
 }

@@ -8,7 +8,6 @@
  */
 
 export type { VfsEntryKind, VfsBatchMoveOutcome, VfsEntryMeta, VfsEntryRule, VfsVersionMeta, VfsStat } from "./vfs-entry-meta.js";
-export type { VfsEntryNameValidation } from "./vfs-entry-name.js";
 export type { FileHistoryEntry } from "./file-history-entry.js";
 export type { VfsImportNeedsConfirm, VfsImportOutcome, VfsImportTarget } from "./vfs-io.js";
 export type { VfsImportSummary, VfsImportFileEntry, VfsImportFilesOutcome, VfsExportedFiles, VfsWriteFilesOutcome } from "./vfs-io.js";
