@@ -1,6 +1,7 @@
 /**
  * 文件树导入导出服务：负责 zip / 角色卡整树导入、批量文件导入，以及 zip / 文件导出。
- * 目标合不合法、目标下已有哪些文件、落库事务在导入管理器；导出取数在导出管理器；本服务只做解析与编排。
+ * 目标合不合法、目标下已有哪些文件、落库事务在导入管理器；导出取数在导出管理器；本服务只做解析与编排，
+ * 并在每次导入导出前后发开始 / 结束事件。
  *
  * @module api/service/vfs/impl/vfs-io.service
  */
@@ -15,6 +16,8 @@ import { ZIP_MAX_ENTRY_PATH_LEN } from "@/api/common/zip/zip-limits.js";
 import { CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_INPUT_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES, CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import type { VfsExportedFiles, VfsImportFileEntry, VfsImportFilesOutcome, VfsImportOutcome } from "@/api/model/vfs/vfs-io.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import { EVENT_VFS_EXPORT_FINISHED, EVENT_VFS_EXPORT_STARTED, EVENT_VFS_IMPORT_FINISHED, EVENT_VFS_IMPORT_STARTED } from "@/api/model/events/event-types.js";
+import type { SimpleEventBus } from "@/api/common/events/simple-event-bus.js";
 import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
 import { CharacterCardToMdTreeParser } from "@/internal/domain/component/character-card/character-card-to-md-tree.parser.js";
 import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
@@ -28,7 +31,24 @@ export class DefaultVfsIoService implements VfsIoService {
         return CoreContainer.get("vfsExportManager");
     }
 
+    /** 进程内事件总线：导入导出前后的开始 / 结束事件从这里发。 */
+    private get eventBus(): SimpleEventBus { return CoreContainer.get("eventBus"); }
+
+    /** 包住一次导入或导出：动手前发开始事件，无论成败在 finally 里发结束事件。 */
+    private async transfer<T>(kind: "import" | "export", path: string, run: () => Promise<Result<T, AppError>>): Promise<Result<T, AppError>> {
+        this.eventBus.publish(kind === "import" ? EVENT_VFS_IMPORT_STARTED : EVENT_VFS_EXPORT_STARTED, { path });
+        try {
+            return await run();
+        } finally {
+            this.eventBus.publish(kind === "import" ? EVENT_VFS_IMPORT_FINISHED : EVENT_VFS_EXPORT_FINISHED, { path });
+        }
+    }
+
     async importZip(p: { bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean }): Promise<Result<VfsImportOutcome, AppError>> {
+        return this.transfer("import", p.targetPath, () => this.importZipInner(p));
+    }
+
+    private async importZipInner(p: { bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean }): Promise<Result<VfsImportOutcome, AppError>> {
         const target = await this.vfsImportManager.checkTarget(p.targetPath);
         if (!target.ok) {
             return Result.err(target.error);
@@ -84,6 +104,10 @@ export class DefaultVfsIoService implements VfsIoService {
     }
 
     async importCharacterCard(p: { bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean }): Promise<Result<VfsImportOutcome, AppError>> {
+        return this.transfer("import", p.targetPath, () => this.importCharacterCardInner(p));
+    }
+
+    private async importCharacterCardInner(p: { bytes: Uint8Array; targetPath: string; overwriteConfirmed?: boolean }): Promise<Result<VfsImportOutcome, AppError>> {
         const target = await this.vfsImportManager.checkTarget(p.targetPath);
         if (!target.ok) {
             return Result.err(target.error);
@@ -130,6 +154,10 @@ export class DefaultVfsIoService implements VfsIoService {
     }
 
     async importFiles(p: { targetDir: string; entries: readonly VfsImportFileEntry[]; overwriteConfirmed: boolean }): Promise<Result<VfsImportFilesOutcome, AppError>> {
+        return this.transfer("import", p.targetDir, () => this.importFilesInner(p));
+    }
+
+    private async importFilesInner(p: { targetDir: string; entries: readonly VfsImportFileEntry[]; overwriteConfirmed: boolean }): Promise<Result<VfsImportFilesOutcome, AppError>> {
         const target = Path.normalize(p.targetDir);
         if (!target.ok) {
             return Result.err(target.error);
@@ -168,6 +196,10 @@ export class DefaultVfsIoService implements VfsIoService {
     }
 
     async exportZip(p: { baseDirectory: string; paths: readonly string[] }): Promise<Result<Uint8Array, AppError>> {
+        return this.transfer("export", p.baseDirectory, () => this.exportZipInner(p));
+    }
+
+    private async exportZipInner(p: { baseDirectory: string; paths: readonly string[] }): Promise<Result<Uint8Array, AppError>> {
         const exported = await this.vfsExportManager.export(p.paths);
         if (!exported.ok) {
             return Result.err(exported.error);
@@ -194,6 +226,6 @@ export class DefaultVfsIoService implements VfsIoService {
     }
 
     exportFiles(p: { paths: readonly string[] }): Promise<Result<VfsExportedFiles, AppError>> {
-        return this.vfsExportManager.export(p.paths);
+        return this.transfer("export", p.paths[0] ?? "", () => this.vfsExportManager.export(p.paths));
     }
 }

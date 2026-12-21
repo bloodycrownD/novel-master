@@ -29,6 +29,14 @@ export const EVENT_SESSION_CREATE = "SESSION:CREATE" as const;
 export const EVENT_SESSION_COPY = "SESSION:COPY" as const;
 export const EVENT_SESSION_DELETE = "SESSION:DELETE" as const;
 export const EVENT_SESSION_RENAME = "SESSION:RENAME" as const;
+/**
+ * 文件树导入导出的开始 / 结束事件：导入导出耗时明显，界面靠它们显示全局加载条，
+ * 不必在发起处等 promise。开始发于真正动手之前，结束发于成功、失败之后的 finally。
+ */
+export const EVENT_VFS_IMPORT_STARTED = "VFS:IMPORT_STARTED" as const;
+export const EVENT_VFS_IMPORT_FINISHED = "VFS:IMPORT_FINISHED" as const;
+export const EVENT_VFS_EXPORT_STARTED = "VFS:EXPORT_STARTED" as const;
+export const EVENT_VFS_EXPORT_FINISHED = "VFS:EXPORT_FINISHED" as const;
 
 export interface AgentRunStartedPayload {
     readonly sessionId: string;
@@ -110,6 +118,11 @@ export interface SubagentChildSessionCreatedPayload {
 
 export interface ProjectCreatePayload {
     readonly projectId: string;
+}
+
+/** 导入导出事件的 path：导入是目标目录 / 文件，导出是 baseDirectory 或首个路径。 */
+export interface VfsTransferPayload {
+    readonly path: string;
 }
 
 /** PROJECT:COPY 的 projectId 是副本，sourceProjectId 是被复制的那个。 */

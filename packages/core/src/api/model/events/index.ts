@@ -20,6 +20,10 @@ export {
     EVENT_PROJECT_CREATE,
     EVENT_PROJECT_COPY,
     EVENT_PROJECT_DELETE,
+    EVENT_VFS_IMPORT_STARTED,
+    EVENT_VFS_IMPORT_FINISHED,
+    EVENT_VFS_EXPORT_STARTED,
+    EVENT_VFS_EXPORT_FINISHED,
     EVENT_SESSION_CREATE,
     EVENT_SESSION_COPY,
     EVENT_SESSION_DELETE,
@@ -44,6 +48,7 @@ export type {
     SessionCopyPayload,
     SessionDeletePayload,
     SessionRenamePayload,
+    VfsTransferPayload,
 } from "./event-types.js";
 export type { EventPayloadMap } from "./event-payload-map.js";
 export type { EventBus, EventSubscription } from "./event-bus.js";

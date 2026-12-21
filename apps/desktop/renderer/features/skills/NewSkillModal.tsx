@@ -89,7 +89,7 @@ export function NewSkillModal({
             if (pickRes.data == null) {
                 return;
             }
-            const previewRes = SkillZip.parse(pickRes.data);
+            const previewRes = await SkillZip.parse(pickRes.data);
             if (!previewRes.ok) {
                 setError(previewRes.error.message);
                 return;

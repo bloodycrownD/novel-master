@@ -5,7 +5,9 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/result.js";
+import { Result } from "@/api/common/errors/result.js";
+import type { SimpleEventBus } from "@/api/common/events/simple-event-bus.js";
+import { EVENT_VFS_IMPORT_FINISHED, EVENT_VFS_IMPORT_STARTED } from "@/api/model/events/event-types.js";
 
 import type { Skill, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -13,6 +15,7 @@ import type { SkillService } from "../port/skill.port.js";
 
 export class SkillsService implements SkillService {
     private get manager() { return CoreContainer.get("skillsManager"); }
+    private get eventBus(): SimpleEventBus { return CoreContainer.get("eventBus"); }
 
     async queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
         return this.manager.queryByLocation(location);
@@ -22,8 +25,18 @@ export class SkillsService implements SkillService {
         return this.manager.queryValidSkillByProjectId(projectId);
     }
 
+    /** 新建技能；带附加文件（ZIP 导入）时前后发文件树导入的开始 / 结束事件，全局加载条据此显示。 */
     async insert(params: SkillInsertParams): Promise<Result<void, AppError>> {
-        return this.manager.insert(params);
+        if (params.files == null || params.files.length === 0) {
+            return this.manager.insert(params);
+        }
+        const path = `${params.skill.domain}:${params.skill.projectId ?? ""}/${params.skill.name}`;
+        this.eventBus.publish(EVENT_VFS_IMPORT_STARTED, { path });
+        try {
+            return await this.manager.insert(params);
+        } finally {
+            this.eventBus.publish(EVENT_VFS_IMPORT_FINISHED, { path });
+        }
     }
 
     async updateByParams(location: SkillLocation, skill: Skill): Promise<Result<void, AppError>> {
