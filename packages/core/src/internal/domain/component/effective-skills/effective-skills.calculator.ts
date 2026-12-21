@@ -6,8 +6,7 @@
  * @module domain/component/effective-skills/effective-skills.calculator
  */
 
-import type { Skill } from "@/api/model/skills/skill.js";
-import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
+import { Skill } from "@/api/model/skills/skill.js";
 
 /** 合并输入：两域清单。 */
 export interface EffectiveSkillsInput {
@@ -23,27 +22,14 @@ export const EffectiveSkillsCalculator = {
    * `overridden`，global 原件不出现在结果里）；禁用状态取自各技能自身的
    * `status` 字段；无效技能保留但 `effective=false`。结果按名称排序，输出稳定。
    */
-    compute(input: EffectiveSkillsInput): EffectiveSkill[] {
-        const projectNames = new Set(input.project.map((s) => s.name));
-        const merged: readonly Skill[] = [...input.global.filter((s) => !projectNames.has(s.name)), ...input.project];
-
-        return merged
-            .map((s): EffectiveSkill => {
-                const overridden = s.domain === "project" && input.global.some((g) => g.name === s.name);
-                return {
-                    name: s.name,
-                    description: s.description,
-                    displayName: s.displayName ?? null,
-                    domain: s.domain,
-                    overridden,
-                    disabled: s.disabled,
-                    disabledByGlobal: s.domain === "global" && s.disabled,
-                    valid: s.valid,
-                    ...(s.invalidReason != null ? { invalidReason: s.invalidReason } : {}),
-                    effective: s.valid && !s.disabled,
-                };
-            })
-            .sort((a, b) => a.name.localeCompare(b.name));
+    compute(input: EffectiveSkillsInput): Skill[] {
+        const globalNames = new Set(input.global.map((s) => s.name));
+        const merged: readonly Skill[] = [...input.global.filter((s) => !input.project.some((p) => p.name === s.name)), ...input.project];
+        const skills: Skill[] = [];
+        for (const skill of merged) {
+            skills.push(skill.domain === "project" && globalNames.has(skill.name) ? skill.with({ overridden: true }) : skill);
+        }
+        return skills.sort((a, b) => a.name.localeCompare(b.name));
     },
 
     /**
@@ -54,7 +40,7 @@ export const EffectiveSkillsCalculator = {
    * 两路都未命中返回 `name: null`——统一「技能不存在」口径，不区分
    * 名字非法与不存在。
    */
-    resolveRef(skills: readonly EffectiveSkill[], ref: string): { readonly name: string | null; readonly ambiguous: boolean } {
+    resolveRef(skills: readonly Skill[], ref: string): { readonly name: string | null; readonly ambiguous: boolean } {
         const byDisplay = skills.filter((s) => s.displayName != null && s.displayName === ref);
         const hit = byDisplay[0] ?? skills.find((s) => s.name === ref);
         return hit == null ? { name: null, ambiguous: false } : { name: hit.name, ambiguous: byDisplay.length > 1 };

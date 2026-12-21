@@ -68,7 +68,6 @@ export const Skills = {
                 domain: row.domain,
                 overridden: row.overridden,
                 disabled: row.disabled,
-                disabledByGlobal: row.disabledByGlobal,
                 valid: row.valid,
                 ...(row.invalidReason != null ? { invalidReason: coreT(row.invalidReason) } : {}),
                 effective: row.effective,

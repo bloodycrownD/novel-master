@@ -16,15 +16,15 @@ import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/comp
 type HydratorVfs = Pick<VfsManager, "ls" | "read">;
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
-import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
+
+import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /** hydrate 链消费的技能读窄切片（SkillService 两读口；接口本体在 service/skills/port）。 */
 export interface HydratorSkillServiceSlice {
-    queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
-    queryByLocation(location: SkillLocationFilter): Promise<Result<import("@/api/model/skills/skill.js").Skill[], AppError>>;
+    queryValidSkillByProjectId(projectId: string): Promise<Result<Skill[], AppError>>;
+    queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>>;
 }
 import { Guards } from "@/api/common/util/guards.js";
 
@@ -158,7 +158,7 @@ export interface AttachmentHydratorRound {
     /** attach 正文预算（prepare 每轮新建）。 */
     readonly budget: AttachmentBudgetTracker;
     /** 生效技能清单快照（惰性一次；双名归一的数据源）。 */
-    skillSnapshot: Promise<readonly EffectiveSkill[]> | null;
+    skillSnapshot: Promise<readonly Skill[]> | null;
 }
 
 /** 一轮 prepare 独占的附件 hydrate 状态。 */

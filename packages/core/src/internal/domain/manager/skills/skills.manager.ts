@@ -11,9 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
-import { BUILTIN_SKILL_NAMES } from "@/api/model/skills/builtin-skill-names.js";
-import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
-import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { BUILTIN_SKILL_NAMES, SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
 import {
@@ -49,7 +47,7 @@ export class SkillsManager extends BaseManager {
     }
 
     /** 当前项目的有效技能合并视图（global ∪ project、同名覆盖）。 */
-    async queryValidSkillByProjectId(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {
+    async queryValidSkillByProjectId(projectId: string): Promise<Result<Skill[], AppError>> {
         const [global, project] = await Promise.all([
             this.skillRepository.queryByLocation({ domain: "global" }),
             this.skillRepository.queryByLocation({ domain: "project", projectId }),

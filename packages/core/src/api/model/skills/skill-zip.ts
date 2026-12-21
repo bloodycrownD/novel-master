@@ -11,7 +11,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { ZipParse } from "@/api/common/zip/zip-parse.js";
 import { ZIP_MAX_ENTRY_PATH_LEN } from "@/api/common/zip/zip-limits.js";
 import { SkillFrontMatterParser } from "./skill-front-matter.js";
-import { SKILL_ENTRY_FILE } from "./skill-entry-file.js";
+import { SKILL_ENTRY_FILE } from "./skill-constants.js";
 import type { SkillFile } from "./skill.js";
 
 /** 技能 ZIP 解析结果；`skillMd == null` 表示 zip 根缺少 SKILL.md。 */

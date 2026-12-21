@@ -11,7 +11,7 @@ import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
-import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";

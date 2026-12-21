@@ -29,7 +29,7 @@ import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
 
 /**

@@ -6,13 +6,11 @@
  */
 
 export type { SkillDomain } from "./skill.schema.js";
-export { SKILL_ENTRY_FILE } from "./skill-entry-file.js";
-export { BUILTIN_SKILL_NAMES } from "./builtin-skill-names.js";
+export { BUILTIN_SKILL_NAMES, SKILL_ENTRY_FILE } from "./skill-constants.js";
 export { SKILL_NAME_PATTERN } from "./skill-name.js";
 export { SkillName } from "./skill-name.js";
-export type { EffectiveSkill } from "./effective-skill.js";
 export { Skill } from "./skill.js";
-export type { SkillChanges, SkillDocBodyVariant, SkillFile, SkillInsertParams, SkillLocation, SkillLocationFilter } from "./skill.js";
+export type { SkillChanges, SkillDocBodyVariant, SkillFile, SkillInsertParams, SkillLocation, SkillLocationFilter, SkillPatch } from "./skill.js";
 export { SkillFrontMatterRewriter } from "./skill-front-matter.rewriter.js";
 export type { SkillFrontMatterValues } from "./skill-front-matter.rewriter.js";
 export { SkillDoc } from "./skill-doc.js";

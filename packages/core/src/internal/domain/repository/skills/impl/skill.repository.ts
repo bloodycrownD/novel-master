@@ -9,7 +9,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Hash } from "@/api/common/util/hash.js";
 import { Path } from "@/api/common/util/path.js";
-import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import { Skill, type SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
 import { SkillSql } from "@/internal/generated/sql/skills/skill.mapper.generated.js";

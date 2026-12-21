@@ -62,6 +62,8 @@ export class Skill {
     /** front matter 合法且 name 与目录名一致。 */
     readonly valid: boolean;
     readonly invalidReason?: MessageLike;
+    /** 同名的 project 副本盖掉了 global 版：只在合并视图里为 true。 */
+    readonly overridden: boolean;
 
     /** 目录在但 SKILL.md 缺失：无效，原因 entry_file_missing。 */
     constructor(name: string, domain: SkillDomain, projectId: string | null, version: number);
@@ -70,12 +72,14 @@ export class Skill {
     constructor(name: string, domain: SkillDomain, projectId: string | null, version: number, source?: string, parsed?: ParsedSkillFrontMatter) {
         this.name = name;
         this.domain = domain;
+        this.domain = domain;
         this.projectId = projectId;
         this.version = version;
         this.source = source ?? null;
         this.description = parsed?.description ?? null;
         this.displayName = parsed?.displayName ?? null;
         this.disabled = parsed?.disabled ?? false;
+        this.overridden = false;
         if (source == null || parsed == null) {
             this.valid = false;
             this.invalidReason = { key: "error.skill.entry_file_missing" };
@@ -85,4 +89,16 @@ export class Skill {
         this.valid = parsed.valid && !dirMismatch;
         this.invalidReason = dirMismatch ? { key: "error.skill.name_dir_mismatch", params: { fm_name: parsed.name, dir: name } } : parsed.invalidReason;
     }
+
+    /** 复制并改标记字段（合并视图标 overridden、界面乐观翻转 disabled 用），其余不变。 */
+    with(patch: SkillPatch): Skill {
+        return Object.assign(Object.create(Skill.prototype) as Skill, this, patch);
+    }
+
+    /** valid 且未禁用：计入生效（提示词索引 / `$` 候选 / 启用统计）。无效技能留在清单里供管理界面展示原因。 */
+    get effective(): boolean {
+        return this.valid && !this.disabled;
+    }
 }
+
+export type SkillPatch = Readonly<Partial<Pick<Skill, "disabled" | "overridden">>>;

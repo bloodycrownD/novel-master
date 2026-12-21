@@ -10,7 +10,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
-import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
 
 export const SkillPathsResolver = {

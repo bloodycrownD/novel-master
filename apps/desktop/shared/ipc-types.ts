@@ -1907,8 +1907,6 @@ export type EffectiveSkillDto = {
     readonly overridden: boolean;
     /** 技能自身文件状态为 disabled。 */
     readonly disabled: boolean;
-    /** global 条目自身禁用（project 条目恒为 false；保留字段兼容界面）。 */
-    readonly disabledByGlobal: boolean;
     readonly valid: boolean;
     readonly invalidReason?: string;
     /** valid && !disabled：计入索引 / `$` 候选 / 启用统计。 */

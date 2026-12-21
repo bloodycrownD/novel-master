@@ -12,7 +12,7 @@ import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
-import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
+
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -93,7 +93,7 @@ export interface BuiltinToolSkillsContext {
     /** 解析上下文：当前会话（子代理时为父会话）的 projectId。 */
     readonly projectId: string;
     /** 装配期预算好的生效技能清单；skill 的 description 从此拼「可用技能」文案，回合内技能启停不即时反映。 */
-    readonly effective: readonly EffectiveSkill[];
+    readonly effective: readonly Skill[];
     /** 本请求提示词可见窗口内已 `$` 引用的技能名集合；load 命中时返回短提示，避免同一技能全文注入两遍。 */
     readonly referencedNames?: Set<string>;
 }

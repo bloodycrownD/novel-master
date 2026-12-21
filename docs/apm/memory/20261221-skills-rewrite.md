@@ -183,3 +183,14 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 
 - 删除 `SkillQueryParams`，改为 `SkillLocationFilter = Omit<SkillLocation, "name"> & { name?: string }`（唯一差别：name 可省，省了列整域）。
 - 技能查询方法统一改名 `queryByLocation(location)`：服务端口/实现、管理器、仓储、seed、agent-runner / 内置工具上下文 / 附件 hydrate 的窄切片、skill 工具、桌面 IPC handler、手机服务与三个技能页。
+
+## user
+
+`skill-entry-file.ts` 与 `builtin-skill-names.ts` 两个常量合并；`EffectiveSkill` 和 `Skill` 没区别。
+
+## assistant
+
+- 合并为 `api/model/skills/skill-constants.ts`（`SKILL_ENTRY_FILE` + `BUILTIN_SKILL_NAMES`），两个旧文件删除，引用改路径。
+- `EffectiveSkill` 退役，合并视图直接返回 `Skill[]`：`Skill` 新增 `overridden`（只在合并视图里为 true）与派生 getter `effective = valid && !disabled`；`disabledByGlobal` 随之删除（桌面 DTO 同步）。
+- `Skill.with(patch)`（`SkillPatch` = disabled / overridden）用于合并视图标 overridden 与手机端开关乐观翻转——类实例不能靠对象展开复制（会丢原型上的 getter）。
+- `EffectiveSkillsCalculator.compute` 改普通 for 循环；`resolveRef` 入参改 `Skill[]`；core 窄切片、两端类型同步。

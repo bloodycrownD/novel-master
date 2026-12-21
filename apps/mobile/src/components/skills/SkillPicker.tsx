@@ -9,7 +9,7 @@
 import {AppError, Result} from '@novel-master/core/common';
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
-import type {EffectiveSkill} from '@novel-master/core/model/skills';
+import type {Skill} from '@novel-master/core/model/skills';
 import {useUnistyles} from 'react-native-unistyles';
 import {SkillUi} from '../../lib/logic/skills/skill-ui';
 import {skillPickerStyles} from '@/styles/components/skills/skill-picker.styles';
@@ -38,7 +38,7 @@ export function SkillPicker({
     const {theme: tokens} = useUnistyles();
 
     const load = useCallback(async (): Promise<
-        Result<PickerListLoadResult<EffectiveSkill>, AppError>
+        Result<PickerListLoadResult<Skill>, AppError>
     > => {
         const list = await Container.get('skills').queryValidSkillByProjectId(projectId);
         if (!list.ok) return Result.err(list.error);
