@@ -15,9 +15,8 @@ import type {
     SkillsQueryRequest,
     SkillsUpdateRequest,
 } from "../../../../shared/ipc-types.js";
-import { Outcome, Result, type AppError } from "@novel-master/core/common";
-import { AssertionError } from "@novel-master/core/common";
-import type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams } from "@novel-master/core/service/skills";
+import { Result } from "@novel-master/core/common";
+import type { SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams } from "@novel-master/core/service/skills";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
@@ -40,20 +39,7 @@ export const Skills = {
                 ...(req.projectId != null ? { projectId: req.projectId } : {}),
                 ...(req.name != null ? { name: req.name } : {}),
             };
-            const outcome = await built.value.skills().queryByParams(params).result;
-            // 本 handler 不调用 abort，cancelled/replaced 不可达；命中即不变量破坏。
-            const listed = Outcome.match<Skill[], Result<Skill[], AppError>>(outcome, {
-                completed: (skills) => Result.ok(skills),
-                cancelled: () => {
-                    // nm-throw: keep — 编程错误约定：不变量破坏，走 AssertionError，不占产品码。
-                    throw new AssertionError("Skills.query 不可产生 cancelled");
-                },
-                replaced: () => {
-                    // nm-throw: keep — 编程错误约定：不变量破坏，走 AssertionError，不占产品码。
-                    throw new AssertionError("Skills.query 不可产生 replaced");
-                },
-                failed: (error) => Result.err(error),
-            });
+            const listed = await built.value.skills().queryByParams(params);
             return listed.map((skills) => skills.map((skill) => ({
                 name: skill.name,
                 domain: skill.domain,

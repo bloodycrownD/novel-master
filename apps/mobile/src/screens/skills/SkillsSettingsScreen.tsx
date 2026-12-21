@@ -111,7 +111,7 @@ export function SkillsSettingsScreen() {
         fetcher: useCallback(async () => {
             const [projectListResult, globalList] = await Promise.all([
                 Container.get('projectService').list(),
-                Container.get('skills').queryByParams({domain: 'global'}).result,
+                Container.get('skills').queryByParams({domain: 'global'}),
             ]);
             if (!projectListResult.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), projectListResult.error), {kind: 'error'});
@@ -119,15 +119,13 @@ export function SkillsSettingsScreen() {
             }
             const projectList = projectListResult.value;
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
-            if (globalList.kind === 'failed') throw globalList.error;
-            // 未注入 hooks：中断分支不可达；真出现时按空清单收尾，业务失败仍走 throw 通道。
-            if (globalList.kind !== 'completed') return EMPTY_PAYLOAD;
+            // nm-style: keep-branch — fetcher 槽位约定：失败第一时间抛出给 useFocusListReload 的 catch，后续组装主体保持平铺。
+            if (!globalList.ok) throw globalList.error;
             const projectSkillRows = projectList.map(async p => {
-                const list = await Container.get('skills').queryByParams({domain: 'project', projectId: p.id}).result;
+                const list = await Container.get('skills').queryByParams({domain: 'project', projectId: p.id});
                 // nm-throw: keep — fetcher 槽位契约：同上，业务失败抛错收进 hook error 态
-                if (list.kind === 'failed') throw list.error;
-                // 同一口径：单项目清单被中断时跳过该项目，不返回半份行。
-                if (list.kind !== 'completed') return [];
+                // nm-style: keep-branch — 单项目查询失败第一时间抛出收进 hook error 态，后续行映射主体保持平铺。
+                if (!list.ok) throw list.error;
                 return list.value.map(
                     (item): SkillRow => ({
                         domain: 'project',

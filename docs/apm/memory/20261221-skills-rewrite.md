@@ -91,3 +91,12 @@ tags: [skills, 注册表, front-matter, 重写]
 - `SkillsManager` 重写为 5 个公开方法，拆掉旧管理器冗余；内置技能 seed 走 `queryByParams` + `updateByParams(source)` / 直接 VFS 写；核心内部（skill tool、attachment hydrator、agent turn、prompt preview）改新 API。
 - 两端：桌面 IPC 通道/客户端/共享类型同步改名（`ipcSkillsQuery/Insert/Update/Delete/Effective`）；`SkillDetailView` 的 SKILL.md 保存走 `updateByParams(source)`、辅助文件走 VFS；新建/导入用纯 `SkillZip.parse` 预检；手机端服务迁到 `src/api/skills/skills.service.ts`（按规范路径落位）；`SkillPanelScreen/SkillFormScreen/SkillsSettingsScreen` 改新接口；无效技能不显示启停开关。
 - 顺手清掉门禁里基线的 IIFE/throw-audit 旧站点（具名本地函数 / `nm-throw: keep`），相关文件名字注释同步；核心包/桌面/手机 typecheck 与全部门禁通过。未跑旧 skills 测试（按负责人此前「不用管测试」口径）。
+
+## user
+
+「queryByParams(params: SkillQueryParams): InFlightRequest<Skill[]> 话说skill查询为什么要可终止？就简单的select也不卡吧？」
+
+## assistant
+
+- 同意：技能查询是本地 SQLite 聚合查询，原 InFlightRequest 的 abort 只在 await 后丢弃结果，无法中断 SQL，且全仓无调用方实际 abort。
+- 改成普通 `Promise<Result<Skill[], AppError>>`：SkillService 端口/实现、SkillsManager、技能窄切片接口（attachment/agent-runner/builtin-tool-context）与桌面 IPC、手机 skills.service/页面调用点全部去掉 `.result` 与 Outcome 分支；核心/桌面/手机 typecheck、核心 build 与全部门禁通过。

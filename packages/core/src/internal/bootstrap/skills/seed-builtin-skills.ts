@@ -181,12 +181,9 @@ export const BuiltinSkills = {
         // core 内部装配不受公开面约束）；「管理器全部托管」——生产代码不 new 管理器类，
         // 这里经内部行 skillsManager 取（与 skills 服务行同一实例，行为与原现造一致）。
         const manager = CoreContainer.get("skillsManager");
-        const existing = await manager.queryByParams({ domain: "global", name: "agent-config" }).result;
-        if (existing.kind === "failed") {
+        const existing = await manager.queryByParams({ domain: "global", name: "agent-config" });
+        if (!existing.ok) {
             return Result.err(existing.error);
-        }
-        if (existing.kind === "cancelled" || existing.kind === "replaced") {
-            return Result.err(new AppError("SKILL_NOT_FOUND", { detail: "builtin skill query interrupted", skillName: "agent-config" }));
         }
         const exists = existing.value.some((skill) => skill.source != null);
         // 台账已当前版且技能还在 → 快路径无事可做；技能缺失（被删）即使版本

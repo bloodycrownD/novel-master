@@ -4,7 +4,6 @@
  * @module service/skills/impl/skills.service
  */
 
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
@@ -15,7 +14,7 @@ import type { SkillService } from "../port/skill.port.js";
 export class SkillsService implements SkillService {
     private get manager() { return CoreContainer.get("skillsManager"); }
 
-    queryByParams(params: SkillQueryParams): InFlightRequest<Skill[]> {
+    async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
         return this.manager.queryByParams(params);
     }
 

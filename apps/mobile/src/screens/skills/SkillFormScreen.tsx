@@ -104,10 +104,10 @@ async function loadEditingSkillItem(editName: string, editDomain: 'global' | 'pr
             domain === 'global'
                 ? {domain, name: editName}
                 : {domain, projectId: editProjectId, name: editName},
-        ).result;
+        );
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（React 回调，调用方改不动）
-        if (list.kind === 'failed') throw list.error;
-        if (isCancelled() || list.kind !== 'completed') {
+        if (!list.ok) throw list.error;
+        if (isCancelled()) {
             return;
         }
         const found = list.value.find(entry => entry.name === editName) ?? list.value[0] ?? null;

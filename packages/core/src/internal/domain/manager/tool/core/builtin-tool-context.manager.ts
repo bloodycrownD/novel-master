@@ -39,7 +39,7 @@ interface SubagentSessionsSlice {
 
 /** skill 工具消费的服务窄切片（按位置查询技能实体）。 */
 interface SkillToolServiceSlice {
-    queryByParams(params: SkillQueryParams): InFlightRequest<Skill[]>;
+    queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>>;
 }
 
 /** `runChildAgent` 透传给子 agent run 的解析后模型信息。 */

@@ -101,12 +101,9 @@ ${availableSkills}
         } else {
             query = { domain: "global", name: skillId };
         }
-        const found = await skills.service.queryByParams(query).result;
-        if (found.kind === "failed") {
+        const found = await skills.service.queryByParams(query);
+        if (!found.ok) {
             return Result.err(found.error);
-        }
-        if (found.kind === "cancelled" || found.kind === "replaced") {
-            return Result.err(new AppError("TOOL_CANCELLED", { toolName: SKILL_TOOL_NAME }));
         }
         const skill = found.value[0];
         if (skill == null || skill.source == null) {

@@ -8,8 +8,6 @@
  * @module domain/manager/skills/skills.manager
  */
 
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { Completed, Cancelled, Failed, type Outcome } from "@/api/common/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -65,26 +63,15 @@ export class SkillsManager extends BaseManager {
     private get vfsImportManager() { return this.container.get("vfsImportManager"); }
     private get skillRepository() { return this.container.get("skillRepository"); }
 
-    /** 按条件查技能；返回在途请求，取消走 Outcome 的 Cancelled 分支。 */
-    queryByParams(params: SkillQueryParams): InFlightRequest<Skill[]> {
-        let aborted = false;
-        const run = async (): Promise<Outcome<Skill[]>> => {
-            if (params.name != null) {
-                const nameOk = assertValidSkillName(params.name);
-                if (!nameOk.ok) {
-                    return new Failed(nameOk.error);
-                }
+    /** 按条件查技能实体。 */
+    async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
+        if (params.name != null) {
+            const nameOk = assertValidSkillName(params.name);
+            if (!nameOk.ok) {
+                return Result.err(nameOk.error);
             }
-            const found = await this.skillRepository.queryByParams(params);
-            return aborted ? new Cancelled("user-stop") : found.ok ? new Completed(found.value) : new Failed(found.error);
-        };
-        const result = run();
-        return {
-            result,
-            abort: () => {
-                aborted = true;
-            },
-        };
+        }
+        return this.skillRepository.queryByParams(params);
     }
 
     /** 当前项目的有效技能合并视图（global ∪ project、同名覆盖）。 */

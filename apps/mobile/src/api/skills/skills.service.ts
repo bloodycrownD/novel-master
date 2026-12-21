@@ -4,7 +4,7 @@
  *
  * @module api/skills/skills.service
  */
-import {Path, Result, type AppError, type Cancelled, type Completed, type InFlightRequest} from '@novel-master/core/common';
+import {Path, Result, type AppError, type Cancelled, type Completed} from '@novel-master/core/common';
 import type {EffectiveSkill, Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams} from '@novel-master/core/model/skills';
 import type {SkillService as CoreSkillPort} from '@novel-master/core/service/skills';
 import {CoreServices} from '@novel-master/core/registry';
@@ -31,7 +31,7 @@ export class SkillsService implements CoreSkillPort {
         return CoreServices.get('skillsService');
     }
 
-    queryByParams(params: SkillQueryParams): InFlightRequest<Skill[]> {
+    queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
         return this.coreSkills.queryByParams(params);
     }
 
