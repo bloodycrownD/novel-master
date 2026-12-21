@@ -1,27 +1,20 @@
 /**
  * 新建技能弹窗：手进模板或从 ZIP 导入预填（技能名 + 描述 + 存储域分段 + 项目下拉）。
  *
- * 导入 = 选 zip（本产品导出格式：根即技能目录）→ 本地 SkillZip 纯解析预填 name/description
- * （可改）→ 提交一次 insert IPC：查重、保留名门、技能根 join、zip 落盘、
- * SKILL.md front matter 以表单最终值为准重写（表单未改则不重写）全在 core
- * SkillsManager.insert 编排内。手进创建 = 提交一次 insert IPC，core 向目标域写
- * 仅含 SKILL.md 的新目录（模板变体缺省 desktop）。
+ * 两条路最后交给后端的都是同一组「路径 + 内容」文件：手进创建只有一条 SKILL.md
+ * （SkillDoc 拼模板）；导入 = 选 zip → 本地 SkillZip 纯解析出全部文件并预填
+ * name/description（可改）→ 表单值与包内不同时本地重写 SKILL.md 的 front matter。
+ * 后端 insert 只管查重、保留名门和把这组文件落进新技能目录。
  * 会话技能面板（默认项目域）与设置·技能管理页（预选当前 tab 域）共用。
  */
 import { useEffect, useState } from "react";
 import { validateSkillName } from "@shared/logic/skills";
 import type { ProjectDto, SkillDomainDto, SkillRefDto } from "@shared/ipc-types";
-import { SkillZip, type SkillZipInfo } from "@novel-master/core/model/skills";
+import { SKILL_ENTRY_FILE, SkillDoc, SkillFrontMatterRewriter, SkillZip, type SkillFile, type SkillZipInfo } from "@novel-master/core/model/skills";
 import { ipcSkillsInsert, ipcSkillsQuery, ipcVfsZipPick } from "@/ipc/client";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { coreT } from "@shared/logic/core-i18n";
 import { toSkillRef } from "./skill-ui";
-
-/** 导入态：zip 字节（创建时落盘）+ 预检结果（预填与 front matter 重写判定）。 */
-type ImportedSkill = {
-    readonly bytes: Uint8Array;
-    readonly preview: SkillZipInfo;
-};
 
 type NewSkillModalProps = {
     open: boolean;
@@ -49,7 +42,7 @@ export function NewSkillModal({
     const [error, setError] = useState<string | undefined>();
     const [saving, setSaving] = useState(false);
     const [importing, setImporting] = useState(false);
-    const [imported, setImported] = useState<ImportedSkill | null>(null);
+    const [imported, setImported] = useState<SkillZipInfo | null>(null);
 
     useEffect(() => {
         if (open) {
@@ -96,7 +89,7 @@ export function NewSkillModal({
                 setError(coreT({key: "ui.skills.zip_root_missing"}));
                 return;
             }
-            setImported({ bytes: pickRes.data, preview });
+            setImported(preview);
             setName(preview.name ?? "");
             setDescription(preview.description ?? "");
         } catch (err) {
@@ -132,16 +125,23 @@ export function NewSkillModal({
                     return;
                 }
             }
+            let files: readonly SkillFile[];
+            if (imported == null) {
+                files = [{ path: SKILL_ENTRY_FILE, content: SkillDoc.create(trimmedName, trimmedDesc, null, "desktop") }];
+            } else {
+                const values = {
+                    ...(imported.name !== trimmedName ? { name: trimmedName } : {}),
+                    ...(imported.description !== trimmedDesc ? { description: trimmedDesc } : {}),
+                };
+                files = imported.files.map((file) => (file.path === SKILL_ENTRY_FILE ? { path: file.path, content: SkillFrontMatterRewriter.rewrite(file.content, values) } : file));
+            }
             const res = await ipcSkillsInsert({
                 location: {
                     domain,
                     ...(domain === "project" ? { projectId } : {}),
                     name: trimmedName,
                 },
-                description: trimmedDesc,
-                ...(imported != null
-                    ? { source: { kind: "zip" as const, bytes: imported.bytes } }
-                    : { source: { kind: "doc" as const } }),
+                files,
             });
             if (!res.ok) {
                 setError(res.error.message);
@@ -168,7 +168,7 @@ export function NewSkillModal({
                 </h3>
                 {imported != null ? (
                     <div className="new-skill-modal__import-row">
-                        <span className="new-skill-modal__import-info">{coreT({key: "ui.skills.zip_imported_info", params: {count: imported.preview.fileCount}})}</span>
+                        <span className="new-skill-modal__import-info">{coreT({key: "ui.skills.zip_imported_info", params: {count: imported.files.length}})}</span>
                         <button
                             type="button"
                             className="new-skill-modal__import-clear"

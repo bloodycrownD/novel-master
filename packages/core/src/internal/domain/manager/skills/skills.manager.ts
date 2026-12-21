@@ -1,5 +1,5 @@
 /**
- * 技能管理器：固定技能根下查 Skill 实体、合并视图、新建（模板 / ZIP）、
+ * 技能管理器：固定技能根下查 Skill 实体、合并视图、新建（一组文件）、
  * 改技能（描述 / 展示名 / 启停 / 改名 / 移动 / SKILL.md 原文）与删除。
  *
  * 启停状态存于 SKILL.md front matter 的 status（恰好 disabled 才禁用）；
@@ -12,14 +12,11 @@ import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
-import { ZipParse } from "@/api/common/zip/zip-parse.js";
-import { ZIP_MAX_ENTRY_PATH_LEN } from "@/api/common/zip/zip-limits.js";
 import { BUILTIN_SKILL_NAMES } from "@/api/model/skills/builtin-skill-names.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
-import { SkillZip } from "@/api/model/skills/skill-zip.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import {
     Skill,
@@ -30,9 +27,9 @@ import {
 } from "@/api/model/skills/skill.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
-import { SkillFrontMatterRewriter } from "@/internal/domain/component/skills/skill-front-matter.rewriter.js";
+import { SkillFrontMatterRewriter } from "@/api/model/skills/skill-front-matter.rewriter.js";
 import { SkillLocationValidator } from "@/internal/domain/component/skills/skill-location.validator.js";
-import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
+import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class SkillsManager extends BaseManager {
@@ -69,9 +66,9 @@ export class SkillsManager extends BaseManager {
         return Result.ok(EffectiveSkillsCalculator.compute({ global: global.value, project: project.value }));
     }
 
-    /** 新建技能：模板文档或 ZIP 导入；域内查重与内置名保留校验后落盘。 */
+    /** 新建技能：把一组文件（必须含 SKILL.md）落进新技能目录；域内查重与内置名保留校验后落盘。 */
     async insert(params: SkillInsertParams): Promise<Result<void, AppError>> {
-        const { location, description, displayName, source } = params;
+        const { location, files } = params;
         const nameOk = SkillName.validate(location.name);
         if (!nameOk.ok) {
             return Result.err(nameOk.error);
@@ -88,125 +85,27 @@ export class SkillsManager extends BaseManager {
         if (!root.ok) {
             return Result.err(root.error);
         }
-        if (source.kind === "doc") {
-            const variant = source.bodyVariant ?? "desktop";
-            const frontMatter = ["---", `name: ${JSON.stringify(location.name)}`, `description: ${JSON.stringify(description)}`, "---", ""];
-            let body: string[];
-            if (variant === "mobile") {
-                body = [`# ${location.name}`, "", description, "", "## 使用说明", "", "- 这里描述技能的用途、触发时机与使用方式，模型会据此决定是否使用本技能。", "- 辅助文件可放在本目录或子目录（如 `references/notes.md`），", "  由模型经技能工具按需读取；正文无需内联全文。", ""];
-            } else {
-                body = [`# ${location.name}`, "", description, "", "<!-- 在这里编写技能说明。可添加辅助文件（如 references/x.md），模型会经 skill 工具按需读取。 -->", ""];
-            }
-            let doc = [...frontMatter, ...body].join("\n");
-            if (displayName != null && displayName !== location.name) {
-                doc = SkillFrontMatterRewriter.rewrite(doc, { displayName });
-            }
-            const dirPath = Path.join(root.value, location.name);
-            if (!dirPath.ok) {
-                return Result.err(dirPath.error);
-            }
-            const entryPath = Path.join(dirPath.value, SKILL_ENTRY_FILE);
-            if (!entryPath.ok) {
-                return Result.err(entryPath.error);
-            }
-            const written = await this.vfsManager.write(entryPath.value, doc);
-            return written.ok ? Result.ok(undefined) : Result.err(written.error);
-        }
-
-        const bytes = source.bytes;
-        const previewResult = SkillZip.parse(bytes);
-        if (!previewResult.ok) {
-            return Result.err(previewResult.error);
-        }
-        const preview = previewResult.value;
-        if (preview.skillMd == null) {
-            return Result.err(new AppError("VFS_ZIP_INVALID_ARCHIVE", { detail: "zip root has no SKILL.md" }));
-        }
         const dirPath = Path.join(root.value, location.name);
         if (!dirPath.ok) {
             return Result.err(dirPath.error);
         }
-        const parsedZip = ZipParse.parse(bytes);
-        if (!parsedZip.ok) {
-            return Result.err(parsedZip.error);
+        if (!files.some((file) => file.path === SKILL_ENTRY_FILE)) {
+            return Result.err(new AppError("SKILL_INVALID_PATH", { descriptor: { key: "error.skill.entry_file_missing" }, path: SKILL_ENTRY_FILE }));
         }
-        const files = new Map<string, string>();
-        const directoryPaths = new Set<string>();
-        const seenPaths = new Set<string>();
-        for (const [entryName, entryBytes] of parsedZip.value) {
-            const lowerName = entryName.toLowerCase();
-            if (lowerName === "__macosx" || lowerName.startsWith("__macosx/") || lowerName === ".ds_store" || lowerName.endsWith("/.ds_store")) {
-                continue;
+        const targets = new Map<string, string>();
+        for (const file of files) {
+            const relative = SkillPathsResolver.resolveRelPath(location.name, file.path);
+            if (!relative.ok) {
+                return Result.err(relative.error);
             }
-            if (entryName.length > ZIP_MAX_ENTRY_PATH_LEN) {
-                return Result.err(new AppError("VFS_ZIP_PAYLOAD_TOO_LARGE", { detail: `ZIP entry path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${entryName}` }));
+            const target = Path.join(dirPath.value, relative.value);
+            if (!target.ok) {
+                return Result.err(target.error);
             }
-            if (entryName.startsWith("/") || entryName.includes("..")) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `invalid ZIP entry path: ${entryName}` }));
-            }
-            const isDirectory = entryName.endsWith("/");
-            const relative = entryName.replace(/\/+$/, "");
-            if (relative.length === 0) {
-                continue;
-            }
-            if (relative.toLowerCase().startsWith("projects/")) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `cross-domain path prefix in ZIP entry: ${entryName}` }));
-            }
-            for (const segment of relative.split("/")) {
-                if (!VfsEntryNameValidator.validate(segment).ok) {
-                    return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `invalid ZIP entry path: ${entryName}` }));
-                }
-            }
-            const joined = Path.join(dirPath.value, relative);
-            if (!joined.ok) {
-                return Result.err(joined.error);
-            }
-            if (seenPaths.has(joined.value)) {
-                return Result.err(new AppError("VFS_ZIP_DUPLICATE_PATH", { detail: `duplicate logical path: ${joined.value}` }));
-            }
-            seenPaths.add(joined.value);
-            if (isDirectory) {
-                if (entryBytes.byteLength > 0) {
-                    return Result.err(new AppError("VFS_ZIP_INVALID_ARCHIVE", { detail: `ZIP directory entry "${entryName}" must be empty (${entryBytes.byteLength} bytes)` }));
-                }
-                directoryPaths.add(joined.value);
-                continue;
-            }
-            let payload = entryBytes;
-            if (entryBytes.length >= 3 && entryBytes[0] === 0xef && entryBytes[1] === 0xbb && entryBytes[2] === 0xbf) {
-                payload = entryBytes.subarray(3);
-            }
-            const decoded = new TextDecoder("utf-8").decode(payload);
-            const roundTrip = new TextEncoder().encode(decoded);
-            let same = payload.length === roundTrip.length;
-            for (let index = 0; same && index < payload.length; index += 1) {
-                same = payload[index] === roundTrip[index];
-            }
-            if (!same) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_UTF8", { detail: `ZIP entry "${entryName}" is not valid UTF-8 text (${entryBytes.byteLength} bytes)` }));
-            }
-            files.set(joined.value, decoded);
+            targets.set(target.value, file.content);
         }
-        const imported = await this.vfsImportManager.replaceSubtree({ targetPath: dirPath.value, files, directoryPaths: [...directoryPaths] });
-        if (!imported.ok) {
-            return Result.err(imported.error);
-        }
-        const rewriteValues = {
-            ...(preview.name !== location.name ? { name: location.name } : {}),
-            ...(preview.description !== description ? { description } : {}),
-            ...(displayName != null && displayName !== (preview.name ?? "") ? { displayName } : {}),
-        };
-        if (Object.keys(rewriteValues).length > 0) {
-            const rewritten = SkillFrontMatterRewriter.rewrite(preview.skillMd, rewriteValues);
-            const updated = await this.skillRepository.updateByParams({ location, source: rewritten });
-            if (!updated.ok) {
-                return Result.err(updated.error);
-            }
-            if (updated.value === 0) {
-                return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill file not found: ${location.name}/${SKILL_ENTRY_FILE}`, skillName: location.name, path: SKILL_ENTRY_FILE, domain: location.domain }));
-            }
-        }
-        return Result.ok(undefined);
+        const imported = await this.vfsImportManager.replaceSubtree({ targetPath: dirPath.value, files: targets, directoryPaths: [] });
+        return imported.ok ? Result.ok(undefined) : Result.err(imported.error);
     }
 
     /** 改技能：改名 / 移动 / 描述 / 展示名 / 启停 / SKILL.md 原文，按传入字段原地更新。 */

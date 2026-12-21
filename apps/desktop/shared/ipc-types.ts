@@ -1919,14 +1919,16 @@ export type SkillsEffectiveRequest = {
     readonly projectId: string;
 };
 
-/** 新建技能（模板文档 / ZIP 导入）。 */
+/** 技能目录内的一个文件：path 相对技能目录。 */
+export type SkillFileDto = {
+    readonly path: string;
+    readonly content: string;
+};
+
+/** 新建技能：一组文件落进新技能目录，必须含 SKILL.md。 */
 export type SkillsInsertRequest = {
     readonly location: SkillRefDto;
-    readonly description: string;
-    readonly displayName?: string;
-    readonly source:
-        | { readonly kind: "doc"; readonly bodyVariant?: "desktop" | "mobile" }
-        | { readonly kind: "zip"; readonly bytes: Uint8Array };
+    readonly files: readonly SkillFileDto[];
 };
 
 /** 改技能：按 location 定位，只提交要改的字段。 */

@@ -5,9 +5,8 @@
  */
 import type {SkillZipInfo} from '@novel-master/core/model/skills';
 
-/** 导入表单载荷：zip 字节（创建时落盘）+ 文件名（压缩包卡展示）+ 预检结果（预填）。 */
+/** 导入表单载荷：文件名（压缩包卡展示）+ 解析结果（全部文件 + 预填元数据）。 */
 export type SkillImportPayload = {
-    readonly bytes: Uint8Array;
     readonly fileName: string;
     readonly preview: SkillZipInfo;
 };

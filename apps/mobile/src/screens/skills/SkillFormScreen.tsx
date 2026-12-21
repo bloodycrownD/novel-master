@@ -31,7 +31,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {Project} from '@novel-master/core/model/project';
 import {ErrorMessage, Result} from '@novel-master/core/common';
-import {SkillName, type Skill, type SkillDomain} from '@novel-master/core/model/skills';
+import {SKILL_ENTRY_FILE, SkillDoc, SkillFrontMatterRewriter, SkillName, type Skill, type SkillDomain, type SkillFile} from '@novel-master/core/model/skills';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
@@ -240,14 +240,22 @@ export function SkillFormScreen() {
         try {
             const domainArg: SkillDomain = scope;
             const projectArg = scope === 'project' ? projectId : undefined;
-            // 导入（ZIP 是第二条新建通道）与手进创建各走一个核心编排成员；两端差异由参数承载：mobile 传展示名与 'mobile' 正文变体。
+            // 手进创建只有一条 SKILL.md（mobile 模板）；导入把解析出的文件原样交上去，
+            // 表单的展示名 / 技能名 / 描述与包内不同时，本地重写包里 SKILL.md 的 front matter。
+            let files: readonly SkillFile[];
+            if (imported == null) {
+                files = [{path: SKILL_ENTRY_FILE, content: SkillDoc.create(skillName, description, displayName, 'mobile')}];
+            } else {
+                const values = {
+                    ...(imported.preview.name !== skillName ? {name: skillName} : {}),
+                    ...(imported.preview.description !== description ? {description} : {}),
+                    ...(displayName !== (imported.preview.name ?? '') ? {displayName} : {}),
+                };
+                files = imported.preview.files.map((file) => (file.path === SKILL_ENTRY_FILE ? {path: file.path, content: SkillFrontMatterRewriter.rewrite(file.content, values)} : file));
+            }
             const submitted = await Container.get('skills').insert({
                 location: {domain: domainArg, ...(projectArg != null ? {projectId: projectArg} : {}), name: skillName},
-                description,
-                displayName,
-                source: imported != null
-                    ? {kind: 'zip', bytes: imported.bytes}
-                    : {kind: 'doc', bodyVariant: 'mobile'},
+                files,
             });
             if (!submitted.ok) {
                 showToast(ToastMessage.toast(FormatError.format(submitted.error)), {kind: 'error'}); // 核心层错误原文进提示

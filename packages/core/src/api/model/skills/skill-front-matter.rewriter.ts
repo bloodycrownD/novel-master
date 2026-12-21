@@ -14,7 +14,7 @@
  * `SkillFrontMatterParser.parse`，invalid 技能跳过重写，避免改名顺手「治好」
  * 无效技能。
  *
- * @module internal/domain/component/skills/skill-front-matter.rewriter
+ * @module api/model/skills/skill-front-matter.rewriter
  */
 
 import { FrontMatter } from "@/api/common/util/front-matter.js";
@@ -47,6 +47,7 @@ export const SkillFrontMatterRewriter = {
         if (values.status != null) {
             entries.push(["status", values.status]);
         }
+        // nm-style: keep-branch — 提交值为空直接原样返回，属入参防御，主体保持平铺。
         if (entries.length === 0) {
             return source;
         }

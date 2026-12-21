@@ -142,3 +142,15 @@ Skill DO 的 `files`（目录清单）完全没用还把 repo 搞复杂：skill 
 - 改成一句 `querySkills`：技能目录行左连 `SKILL.md` 文件行再左连 `vfs_content_blob`，`substr(d.path, length(rootPrefix)+1)` 直接出 name，`ORDER BY d.path` 出序；缺入口文件/正文的列自然为 NULL。
 - 仓储循环只剩：列空 → `new Skill(name, domain, projectId, version)`；否则解压 → `new Skill(..., source, parse(source))`。删掉 `queryContents` 与桶归并、TS 排序。
 - 教训：上一轮改了 XML 没重新生成 mapper（生成物仍是 rootPath 版本，运行期会错），这次 `gen:sql-mapper` 后用内存 SQLite 冒烟过；以后改 mapper XML 必须重跑生成。
+
+## user
+
+insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器里；统一成 `files[]`（path + content）：人工新建只有一条 SKILL.md，导入多几条。
+
+## assistant
+
+- `SkillInsertParams = { location, files: readonly SkillFile[] }`（`SkillFile = { path, content }`），删掉 `source` 联合与 description / displayName 入参。
+- 管理器 `insert` 只剩：校验名 → 查重 / 保留名 → 必须含 SKILL.md → 逐条 `SkillPathsResolver.resolveRelPath` 校验相对路径 → `vfsImportManager.replaceSubtree` 落盘。
+- ZIP 解码与校验（__MACOSX / .DS_Store、路径、目录条目、重复、UTF-8 往返）整体搬进纯组件 `SkillZip.parse`，结果带 `files`；front matter 重写器迁到 `api/model/skills` 对外导出；新增纯 `SkillDoc.create` 拼人工新建的 SKILL.md。
+- 两端表单自己拼 `files`：手进 `SkillDoc.create`；导入用解析出的文件，表单值与包内不同时本地重写 SKILL.md 的 front matter。桌面 `SkillsInsertRequest`、手机 `SkillImportPayload`（去掉 bytes）同步。
+- 丢弃旧规则：zip 内 `projects/` 前缀拒绝（相对技能目录后无意义）；zip 空目录不再保留（只按文件推导目录）。

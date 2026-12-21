@@ -16,7 +16,7 @@ import type {
     SkillsUpdateRequest,
 } from "../../../../shared/ipc-types.js";
 import { Result } from "@novel-master/core/common";
-import type { SkillChanges, SkillInsertParams, SkillLocation, SkillQueryParams } from "@novel-master/core/service/skills";
+import type { SkillChanges, SkillLocation, SkillQueryParams } from "@novel-master/core/service/skills";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
@@ -80,18 +80,7 @@ export const Skills = {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
-            let source: SkillInsertParams["source"];
-            if (req.source.kind === "zip") {
-                source = { kind: "zip", bytes: req.source.bytes };
-            } else {
-                source = { kind: "doc", ...(req.source.bodyVariant != null ? { bodyVariant: req.source.bodyVariant } : {}) };
-            }
-            return built.value.skills().insert({
-                location: toSkillLocation(req.location),
-                description: req.description,
-                ...(req.displayName != null ? { displayName: req.displayName } : {}),
-                source,
-            });
+            return built.value.skills().insert({ location: toSkillLocation(req.location), files: req.files });
         });
     },
 

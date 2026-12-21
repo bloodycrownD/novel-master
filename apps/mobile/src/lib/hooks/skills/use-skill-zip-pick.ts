@@ -30,7 +30,7 @@ export function useSkillZipPick() {
             if (preview.value.skillMd == null) {
                 return {kind: 'failed', message: coreT({key: 'ui.skills.zip_root_missing'})};
             }
-            return {kind: 'picked', payload: {bytes, fileName, preview: preview.value}};
+            return {kind: 'picked', payload: {fileName, preview: preview.value}};
         } catch (err) {
             return {kind: 'failed', message: err instanceof Error ? err.message : String(err)};
         } finally {

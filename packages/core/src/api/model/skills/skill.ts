@@ -44,12 +44,16 @@ export interface SkillChanges {
     readonly source?: string;
 }
 
-/** 新建技能：文档模板或 ZIP 导入二合一。 */
+/** 技能目录内的一个文件：path 相对技能目录，content 为 UTF-8 文本。 */
+export interface SkillFile {
+    readonly path: string;
+    readonly content: string;
+}
+
+/** 新建技能：一组文件落进新技能目录，必须含 SKILL.md（人工新建只有它一条，ZIP 导入多几条）。 */
 export interface SkillInsertParams {
     readonly location: SkillLocation;
-    readonly description: string;
-    readonly displayName?: string;
-    readonly source: { readonly kind: "doc"; readonly bodyVariant?: SkillDocBodyVariant } | { readonly kind: "zip"; readonly bytes: Uint8Array };
+    readonly files: readonly SkillFile[];
 }
 
 /** 技能实体：技能目录快照 + SKILL.md front matter 解析结果。 */
