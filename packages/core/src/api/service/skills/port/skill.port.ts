@@ -8,6 +8,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 import type { Skill, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
+import type { SkillZipInfo } from "@/api/model/skills/skill-zip.js";
 
 export interface SkillService {
     /** 按条件查技能实体。 */
@@ -27,4 +28,7 @@ export interface SkillService {
 
     /** 把技能目录打成 ZIP 字节（zip 根即技能目录）。 */
     exportZip(location: SkillLocation): Promise<Result<Uint8Array, AppError>>;
+
+    /** 解析技能 ZIP 字节（导入表单预填用）；异步，期间发文件树导入的开始 / 结束事件。 */
+    parseZip(bytes: Uint8Array): Promise<Result<SkillZipInfo, AppError>>;
 }

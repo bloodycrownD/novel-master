@@ -10,6 +10,8 @@ import type { SimpleEventBus } from "@/api/common/events/simple-event-bus.js";
 import { EVENT_VFS_IMPORT_FINISHED, EVENT_VFS_IMPORT_STARTED } from "@/api/model/events/event-types.js";
 
 import type { Skill, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
+import type { SkillZipInfo } from "@/api/model/skills/skill-zip.js";
+import { SkillZip } from "@/api/model/skills/skill-zip.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SkillService } from "../port/skill.port.js";
 
@@ -49,5 +51,15 @@ export class SkillsService implements SkillService {
 
     async exportZip(location: SkillLocation): Promise<Result<Uint8Array, AppError>> {
         return this.manager.exportZip(location);
+    }
+
+    /** 解析技能 ZIP 字节（导入表单预填用）；解析耗时，前后发文件树导入的开始 / 结束事件，全局加载条据此显示。 */
+    async parseZip(bytes: Uint8Array): Promise<Result<SkillZipInfo, AppError>> {
+        this.eventBus.publish(EVENT_VFS_IMPORT_STARTED, { path: "skill.zip" });
+        try {
+            return await SkillZip.parse(bytes);
+        } finally {
+            this.eventBus.publish(EVENT_VFS_IMPORT_FINISHED, { path: "skill.zip" });
+        }
     }
 }
