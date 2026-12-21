@@ -154,3 +154,12 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 - ZIP 解码与校验（__MACOSX / .DS_Store、路径、目录条目、重复、UTF-8 往返）整体搬进纯组件 `SkillZip.parse`，结果带 `files`；front matter 重写器迁到 `api/model/skills` 对外导出；新增纯 `SkillDoc.create` 拼人工新建的 SKILL.md。
 - 两端表单自己拼 `files`：手进 `SkillDoc.create`；导入用解析出的文件，表单值与包内不同时本地重写 SKILL.md 的 front matter。桌面 `SkillsInsertRequest`、手机 `SkillImportPayload`（去掉 bytes）同步。
 - 丢弃旧规则：zip 内 `projects/` 前缀拒绝（相对技能目录后无意义）；zip 空目录不再保留（只按文件推导目录）。
+
+## user
+
+`assertSkillNameNotReservedForCreate`（内置名保留门）删掉；`assertSkillNameFreeForCreate` 只有一处引用，内联。
+
+## assistant
+
+- 内置名保留门拆除：seed 的规则是「技能在且台账版本不落后就不写」，用户自建同名技能不会被覆盖，这道门没有存在理由；连带退役错误码 107007 与 `error.skill.builtin_name_reserved`（yaml / keys / catalog 同步重生成）。`BUILTIN_SKILL_NAMES` 保留，仍用于「内置全局技能不可改名 / 移动」。
+- 同名查重内联进 `insert`（项目域缺 projectId 报错 → `queryByParams` 查到即 SKILL_ALREADY_EXISTS）。

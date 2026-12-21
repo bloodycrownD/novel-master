@@ -221,7 +221,6 @@ zh-CN:
       probe_failed: 未能确认 {other_domain} 域是否存在该技能（缺 projectId 无法探测该域）。
       read_other_domain: '该技能存在于 {other_domain} 域；读取请显式传 domain:"{other_domain}"。'
       read_neither_domain: '{other_domain} 域也没有该技能。'
-    builtin_name_reserved: 「{skill_name}」为内置技能保留名，不能用于新建；内置技能本身可在管理页编辑
     builtin_rename_forbidden: 内置技能不支持重命名：{skill_name}
     already_exists: 已存在同名技能：{skill_name}
     move_target_exists: 目标范围已存在同名技能：{skill_name}
@@ -475,7 +474,6 @@ en-US:
     missing_domain: "Writing to skill {skill_name} requires an explicit domain (global / project)."
     missing_project_id: "Project-domain operations require projectId (skill {skill_name})."
     not_found: "Skill not found: {skill_name}"
-    builtin_name_reserved: "«{skill_name}» is reserved for builtin skills; edit the builtin skill itself in the management page instead."
     builtin_rename_forbidden: "Builtin skills cannot be renamed: {skill_name}"
     already_exists: "A skill with the same name already exists: {skill_name}"
     move_target_exists: "A skill with the same name already exists at the target scope: {skill_name}"

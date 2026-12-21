@@ -122,7 +122,6 @@ export interface ErrorParamsMap {
     SKILL_MISSING_DOMAIN: { readonly skillName: string };
     SKILL_MISSING_PROJECT_ID: { readonly skillName: string };
     SKILL_NOT_FOUND: { readonly skillName: string; readonly path?: string; readonly domain?: string };
-    SKILL_BUILTIN_NAME_RESERVED: { readonly skillName: string };
     SKILL_BUILTIN_RENAME: { readonly skillName: string };
     SKILL_ALREADY_EXISTS: { readonly skillName: string };
     SKILL_DISPLAY_NAME_DUPLICATE: { readonly skillName: string };

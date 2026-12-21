@@ -162,7 +162,7 @@ export const ErrorCodes = {
     SKILL_INVALID_PATH: {code: 107004, desc: "invalid skill path", messageKey: "error.skill.invalid_path"},
     SKILL_NOT_FOUND: {code: 107005, desc: "skill not found", messageKey: "error.skill.not_found"},
     // 107006 曾为 SKILL_BUILTIN（global 域内置名不可删门，门已拆除），码位退役。
-    SKILL_BUILTIN_NAME_RESERVED: {code: 107007, desc: "builtin skill name reserved", messageKey: "error.skill.builtin_name_reserved"},
+    // 107007 曾为 SKILL_BUILTIN_NAME_RESERVED（新建占用内置名门，门已拆除），码位退役。
     SKILL_BUILTIN_RENAME: {code: 107008, desc: "builtin skill rename rejected", messageKey: "error.skill.builtin_rename_forbidden"},
     SKILL_ALREADY_EXISTS: {code: 107009, desc: "skill already exists", messageKey: "error.skill.already_exists"},
     SKILL_DISPLAY_NAME_DUPLICATE: {code: 107010, desc: "skill display name duplicate", messageKey: "error.skill.display_name_duplicate"},

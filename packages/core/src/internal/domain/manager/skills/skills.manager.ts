@@ -17,7 +17,6 @@ import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
-import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import {
     Skill,
     type SkillChanges,
@@ -25,7 +24,6 @@ import {
     type SkillLocation,
     type SkillQueryParams,
 } from "@/api/model/skills/skill.js";
-import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SkillFrontMatterRewriter } from "@/api/model/skills/skill-front-matter.rewriter.js";
 import { SkillLocationValidator } from "@/internal/domain/component/skills/skill-location.validator.js";
@@ -66,20 +64,22 @@ export class SkillsManager extends BaseManager {
         return Result.ok(EffectiveSkillsCalculator.compute({ global: global.value, project: project.value }));
     }
 
-    /** 新建技能：把一组文件（必须含 SKILL.md）落进新技能目录；域内查重与内置名保留校验后落盘。 */
+    /** 新建技能：把一组文件（必须含 SKILL.md）落进新技能目录；域内同名查重后落盘。 */
     async insert(params: SkillInsertParams): Promise<Result<void, AppError>> {
         const { location, files } = params;
         const nameOk = SkillName.validate(location.name);
         if (!nameOk.ok) {
             return Result.err(nameOk.error);
         }
-        const dup = await this.assertSkillNameFreeForCreate(location.domain, location.name, location.projectId);
-        if (!dup.ok) {
-            return Result.err(dup.error);
+        if (location.domain === "project" && (location.projectId == null || location.projectId.length === 0)) {
+            return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name }));
         }
-        const reserved = await this.assertSkillNameNotReservedForCreate(location.domain, location.name, location.projectId);
-        if (!reserved.ok) {
-            return Result.err(reserved.error);
+        const taken = await this.skillRepository.queryByParams({ domain: location.domain, ...(location.domain === "project" ? { projectId: location.projectId } : {}), name: location.name });
+        if (!taken.ok) {
+            return Result.err(taken.error);
+        }
+        if (taken.value.length > 0) {
+            return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: location.name } }, skillName: location.name }));
         }
         const root = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
         if (!root.ok) {
@@ -180,13 +180,6 @@ export class SkillsManager extends BaseManager {
         if (disabled != null && !current.valid) {
             return Result.err(new AppError("SKILL_INVALID", { descriptor: { key: "error.skill.invalid", params: { skill_name: location.name } }, skillName: location.name }));
         }
-        if (renaming) {
-            const reserved = await this.assertSkillNameNotReservedForCreate(finalDomain, finalName, finalProjectId);
-            if (!reserved.ok) {
-                return Result.err(reserved.error);
-            }
-        }
-
         const baseSource = source ?? current.source;
         let nextSource = baseSource;
         let writeSource = source != null;
@@ -295,28 +288,6 @@ export class SkillsManager extends BaseManager {
         });
     }
 
-    /** 新建语义的内置名保留校验：目标目录不存在时拒绝占用内置名。 */
-    async assertSkillNameNotReservedForCreate(domain: SkillDomain, name: string, projectId?: string): Promise<Result<void, AppError>> {
-        if (!BUILTIN_SKILL_NAMES.has(name)) {
-            return Result.ok(undefined);
-        }
-        if (domain === "project" && (projectId == null || projectId.length === 0)) {
-            return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
-        }
-        const dirPath = Path.join(VfsRoots.skillRoot(domain, projectId), name);
-        if (!dirPath.ok) {
-            return Result.err(dirPath.error);
-        }
-        const dirExists = await this.skillDirExists(dirPath.value);
-        if (!dirExists.ok) {
-            return Result.err(dirExists.error);
-        }
-        if (!dirExists.value) {
-            return Result.err(new AppError("SKILL_BUILTIN_NAME_RESERVED", { descriptor: { key: "error.skill.builtin_name_reserved", params: { skill_name: name } }, skillName: name }));
-        }
-        return Result.ok(undefined);
-    }
-
     /** 技能目录存在性：目录行本身或它下面任一 entry 存在都算（排除仅前缀相近的兄弟路径）。 */
     private async skillDirExists(prefix: string): Promise<Result<boolean, AppError>> {
         const entries = await this.vfsEntryRepository.queryByPrefix(prefix);
@@ -340,18 +311,4 @@ export class SkillsManager extends BaseManager {
     }
 
     /** 新建语义的域内查重：同名技能已存在时拒绝。 */
-    private async assertSkillNameFreeForCreate(domain: SkillDomain, name: string, projectId?: string): Promise<Result<void, AppError>> {
-        // nm-style: keep-branch — 项目技能缺 projectId 直接返回错误，查重主体保持平铺。
-        if (domain === "project" && (projectId == null || projectId.length === 0)) {
-            return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
-        }
-        const listed = await this.skillRepository.queryByParams(domain === "global" ? { domain: "global", name } : { domain: "project", projectId, name });
-        if (!listed.ok) {
-            return Result.err(listed.error);
-        }
-        if (listed.value.length > 0) {
-            return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: name } }, skillName: name }));
-        }
-        return Result.ok(undefined);
-    }
 }

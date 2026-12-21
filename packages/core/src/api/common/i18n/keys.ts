@@ -308,7 +308,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.skill.not_found_in_domain_hint.probe_failed",
     "error.skill.not_found_in_domain_hint.read_other_domain",
     "error.skill.not_found_in_domain_hint.read_neither_domain",
-    "error.skill.builtin_name_reserved",
     "error.skill.builtin_rename_forbidden",
     "error.skill.already_exists",
     "error.skill.move_target_exists",
