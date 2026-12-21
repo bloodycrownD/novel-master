@@ -18,57 +18,37 @@ import { SkillLocationValidator } from "../../../component/skills/skill-location
 import { BaseRepository } from "../../common/base.repository.js";
 import type { SkillPort, SkillUpdateParams } from "../port/skill.port.js";
 
-type EntryRow = { path: string; entry_kind: string; content_hash: string | null; head_version: number; mtime_ms: number };
-type ContentRow = { content_hash: string; encoding: string; bytes: Uint8Array | string | null };
+/** 一个技能一行：name 由 SQL 截好；缺入口文件 / 正文时 content_* 为 null。 */
+type SkillRow = { name: string; content_hash: string | null; head_version: number | null; encoding: string | null; bytes: Uint8Array | string | null };
 
 export class SkillRepository extends BaseRepository implements SkillPort {
     async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
-        const baseRoot = SkillLocationValidator.rootOfDomain(params.domain, params.projectId);
-        if (!baseRoot.ok) {
-            return Result.err(baseRoot.error);
+        const root = SkillLocationValidator.rootOfDomain(params.domain, params.projectId);
+        if (!root.ok) {
+            return Result.err(root.error);
         }
-        const dirGlob = params.name != null ? `${baseRoot.value}/${params.name}` : `${baseRoot.value}/*`;
-        const entryGlob = params.name != null ? `${dirGlob}/${SKILL_ENTRY_FILE}` : `${baseRoot.value}/*/${SKILL_ENTRY_FILE}`;
-        const rows = await this.tdbcTemplate.query<EntryRow>(SkillSql.queryEntries, { dirGlob, entryGlob });
-        const buckets = new Map<string, { entryHash: string | null; entryVersion: number }>();
-        for (const row of rows) {
-            const path = String(row.path);
-            const isEntry = row.entry_kind === "file";
-            const skillName = isEntry ? path.slice(baseRoot.value.length + 1, -SKILL_ENTRY_FILE.length - 1) : path.slice(baseRoot.value.length + 1);
-            const bucket = buckets.get(skillName) ?? { entryHash: null, entryVersion: 0 };
-            if (isEntry) {
-                bucket.entryHash = row.content_hash == null ? null : String(row.content_hash);
-                bucket.entryVersion = Number(row.head_version);
-            }
-            buckets.set(skillName, bucket);
-        }
-        const hashes = [...new Set([...buckets.values()].map((bucket) => bucket.entryHash).filter((hash): hash is string => hash != null && hash.length !== 0))];
-        const contents = new Map<string, string>();
-        if (hashes.length !== 0) {
-            const contentRows = await this.tdbcTemplate.query<ContentRow>(SkillSql.queryContents, { hashes });
-            for (const row of contentRows) {
-                const compressed = ZlibCodec.decodeCompressedBytes(String(row.encoding), row.bytes, "vfs_content_blob.bytes");
-                if (!compressed.ok) {
-                    return Result.err(compressed.error);
-                }
-                const plain = ZlibCodec.decompress(compressed.value);
-                if (!plain.ok) {
-                    return Result.err(plain.error);
-                }
-                contents.set(String(row.content_hash), new TextDecoder().decode(plain.value));
-            }
-        }
-        const skills: Skill[] = [];
+        const dirGlob = params.name != null ? `${root.value}/${params.name}` : `${root.value}/*`;
+        const rows = await this.tdbcTemplate.query<SkillRow>(SkillSql.querySkills, { rootPrefix: `${root.value}/`, dirGlob });
         const projectId = params.domain === "project" ? params.projectId ?? null : null;
-        for (const [name, bucket] of buckets) {
-            const source = bucket.entryHash == null ? null : contents.get(bucket.entryHash) ?? null;
-            if (source == null) {
-                skills.push(new Skill(name, params.domain, projectId, bucket.entryVersion));
+        const skills: Skill[] = [];
+        for (const row of rows) {
+            const name = String(row.name);
+            const version = Number(row.head_version ?? 0);
+            if (row.encoding == null || row.bytes == null) {
+                skills.push(new Skill(name, params.domain, projectId, version));
                 continue;
             }
-            skills.push(new Skill(name, params.domain, projectId, bucket.entryVersion, source, SkillFrontMatterParser.parse(source)));
+            const compressed = ZlibCodec.decodeCompressedBytes(String(row.encoding), row.bytes, "vfs_content_blob.bytes");
+            if (!compressed.ok) {
+                return Result.err(compressed.error);
+            }
+            const plain = ZlibCodec.decompress(compressed.value);
+            if (!plain.ok) {
+                return Result.err(plain.error);
+            }
+            const source = new TextDecoder().decode(plain.value);
+            skills.push(new Skill(name, params.domain, projectId, version, source, SkillFrontMatterParser.parse(source)));
         }
-        skills.sort((a, b) => a.name.localeCompare(b.name));
         return Result.ok(skills);
     }
 

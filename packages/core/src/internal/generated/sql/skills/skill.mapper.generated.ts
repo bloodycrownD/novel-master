@@ -6,14 +6,16 @@
  */
 
 export const SkillSql = {
-    queryEntries: `SELECT path, entry_kind, content_hash, head_version, mtime_ms
-    FROM vfs_entry
-    WHERE path >= #{rootPath} AND path < #{rangeEnd}
-    ORDER BY path
-`,
-    queryContents: `SELECT content_hash, encoding, bytes
-    FROM vfs_content_blob
-    WHERE content_hash IN <foreach collection="hashes" item="h" in="json"> </foreach>
+    querySkills: `SELECT substr(d.path, length(#{rootPrefix}) + 1) AS name,
+           f.content_hash AS content_hash,
+           f.head_version AS head_version,
+           c.encoding AS encoding,
+           c.bytes AS bytes
+    FROM vfs_entry d
+    LEFT JOIN vfs_entry f ON f.path = d.path || '/SKILL.md' AND f.entry_kind = 'file'
+    LEFT JOIN vfs_content_blob c ON c.content_hash = f.content_hash
+    WHERE d.path GLOB #{dirGlob} AND d.entry_kind = 'directory'
+    ORDER BY d.path
 `,
     insertContent: `INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len)
     VALUES (#{contentHash}, #{encoding}, #{bytes}, #{byteLen})
@@ -26,8 +28,7 @@ export const SkillSql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const SkillSqlParams = {
-    queryEntries: ["rootPath", "rangeEnd"],
-    queryContents: [],
+    querySkills: ["rootPrefix", "dirGlob"],
     insertContent: ["contentHash", "encoding", "bytes", "byteLen"],
     updateEntry: ["contentHash", "mtimeMs", "path"],
 } as const;

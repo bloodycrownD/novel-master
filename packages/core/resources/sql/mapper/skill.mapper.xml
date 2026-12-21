@@ -5,20 +5,20 @@
 -->
 <mapper namespace="skill">
 
-  <!-- 技能一级目录行（含空目录）与各技能的 SKILL.md 文件行；GLOB 的 * 不跨 /。
-       列表：dirGlob = {root}/*，entryGlob = {root}/*/SKILL.md；点名：两者都落到具体技能。 -->
-  <select id="queryEntries">
-    SELECT path, entry_kind, content_hash, head_version, mtime_ms
-    FROM vfs_entry
-    WHERE path GLOB #{dirGlob} OR path GLOB #{entryGlob}
-    ORDER BY path
-  </select>
-
-  <!-- 按内容哈希批量读 SKILL.md 正文压缩块。 -->
-  <select id="queryContents">
-    SELECT content_hash, encoding, bytes
-    FROM vfs_content_blob
-    WHERE content_hash IN <foreach collection="hashes" item="h" in="json"> </foreach>
+  <!-- 一个技能一行：技能目录行 左连 它的 SKILL.md 文件行 再 左连 正文块。
+       name = 目录路径去掉 rootPrefix（'/meta/skills/'）；dirGlob 列表为 {root}/*，点名时为具体目录；
+       缺入口文件或正文时 content_* 各列为 NULL。 -->
+  <select id="querySkills">
+    SELECT substr(d.path, length(#{rootPrefix}) + 1) AS name,
+           f.content_hash AS content_hash,
+           f.head_version AS head_version,
+           c.encoding AS encoding,
+           c.bytes AS bytes
+    FROM vfs_entry d
+    LEFT JOIN vfs_entry f ON f.path = d.path || '/SKILL.md' AND f.entry_kind = 'file'
+    LEFT JOIN vfs_content_blob c ON c.content_hash = f.content_hash
+    WHERE d.path GLOB #{dirGlob} AND d.entry_kind = 'directory'
+    ORDER BY d.path
   </select>
 
   <!-- 内容寻址写入：同 hash 已存在则跳过。 -->

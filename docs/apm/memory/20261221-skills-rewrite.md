@@ -132,3 +132,13 @@ Skill DO 的 `files`（目录清单）完全没用还把 repo 搞复杂：skill 
 - `skill` 工具输出去掉 `files` 与「附属文件」文案，format-tool-output 同步删掉清单渲染。
 - 桌面 `SkillDto` 去掉 `files`；桌面技能详情页删掉左侧文件列表、新建/删除辅助文件，改为只用 `source` 看改 SKILL.md，保存走 `ipcSkillsUpdate`；对应样式删除。
 - 核心包/桌面/手机 typecheck 与门禁通过；旧测试里对 `files` 的断言未改。
+
+## user
+
+技能仓储查询写得乱：行类型判断、截名字、分步查正文都在 TS 里，应该在 SQL 里 where + join 一次查完。
+
+## assistant
+
+- 改成一句 `querySkills`：技能目录行左连 `SKILL.md` 文件行再左连 `vfs_content_blob`，`substr(d.path, length(rootPrefix)+1)` 直接出 name，`ORDER BY d.path` 出序；缺入口文件/正文的列自然为 NULL。
+- 仓储循环只剩：列空 → `new Skill(name, domain, projectId, version)`；否则解压 → `new Skill(..., source, parse(source))`。删掉 `queryContents` 与桶归并、TS 排序。
+- 教训：上一轮改了 XML 没重新生成 mapper（生成物仍是 rootPath 版本，运行期会错），这次 `gen:sql-mapper` 后用内存 SQLite 冒烟过；以后改 mapper XML 必须重跑生成。
