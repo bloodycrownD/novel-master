@@ -18,6 +18,6 @@ export interface SkillPort {
     /** 按条件扫描技能：domain 必给；project 域带 projectId；name 给了只查该技能目录。 */
     queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>>;
 
-    /** 覆盖某个技能 SKILL.md 的正文（内容寻址写 blob + 更新条目指针，不记版本历史）。 */
+    /** 覆盖某个技能 SKILL.md 的正文（内容寻址写 blob + 更新条目指针；版本由管理器随后 record）。 */
     updateByParams(params: SkillUpdateParams): Promise<Result<number, AppError>>;
 }

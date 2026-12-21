@@ -2,7 +2,7 @@
  * 技能管理器：固定技能根下查 Skill 实体、合并视图、新建、改技能与删除。
  *
  * 写回一律是整篇替换：调用方交来改后的 Skill 实体，经 SkillText 转成 SKILL.md，
- * 由 SkillRepository 更新正文内容寻址，不记版本历史。
+ * 由 SkillRepository 更新正文内容寻址，再经 vfsVersionManager.record 给 SKILL.md 记一版。
  *
  * @module domain/manager/skills/skill.manager
  */
@@ -25,6 +25,7 @@ export class SkillManager extends BaseManager {
     private get vfsManager() { return this.container.get("vfsManager"); }
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     private get vfsImportManager() { return this.container.get("vfsImportManager"); }
+    private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
     private get skillRepository() { return this.container.get("skillRepository"); }
 
     /** 按位置查技能实体；location 不带 name 时列出整个域。 */
@@ -129,7 +130,12 @@ export class SkillManager extends BaseManager {
                 return Result.ok(undefined);
             }
             const updated = await self.skillRepository.updateByParams({ location: { domain: skill.domain, projectId: skill.projectId ?? undefined, name: skill.name }, source });
-            return updated.ok ? Result.ok(undefined) : Result.err(updated.error);
+            if (!updated.ok) {
+                return Result.err(updated.error);
+            }
+            // 正文已替换：给 SKILL.md 记一版（内容没变不会多出版本，head_version 一起推进）。
+            const recorded = await self.vfsVersionManager.record([`${newDir}/${SKILL_ENTRY_FILE}`], "user", "valid");
+            return recorded.ok ? Result.ok(undefined) : Result.err(recorded.error);
         });
     }
 

@@ -232,3 +232,13 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 - 项目、会话、导入导出三个服务变回纯转发，各自的 `changes` / `subscribeChanges` / `subscribeTransfers` 删除；容器与服务登记表加 `eventService` 行；调用点（useChatTabScope、useSessionList、useVfsTransferActivity）改 `Container.get('eventService')`。
 - 口径沉淀：手机端服务只做薄转发；界面订阅走 EventService；另存为、选文件是界面动作，界面自己调系统文件管理器（`skills.exportZipToFile` 已删，界面分两步调）；发事件留在核心包动作发生处。手机端 `skills.parseZip` 仍是发事件的一侧（为了让加载条盖住解析阶段）。
 - 脚本教训：按 ASCII 标记删行块时，`rfind` 到的「上一行」可能不是注释而是相邻 import，删完必须回读文件头核对 import。
+
+## user
+
+skill / agent 可以有版本：VFS 工具编辑它们时本来就会产生版本。给 skill 的 update 加一次 vfs version manager record 即可（一行）；agent 同样。下个任务：重写 agent 管理器，参考 skills 风格；agent 文件格式与路径不变、general 与「项目层同名展示名覆盖全局」规则保留。
+
+## assistant
+
+- `SkillManager.updateByParams` 事务内：仓储替换正文后调 `vfsVersionManager.record([newDir + "/SKILL.md"], "user", "valid")`。`record` 以 entry.contentHash 与最新 active 修订比较：相同不多出版本只对齐 head，不同则取全局 max+1 起新修订并推进 entries 的 head_version/content_hash/mtime。所以自建仓储写入后补一次 record，版本号安全（全局取号，不是 head+1）、历史连续。
+- skill 的 insert 走 vfsImportManager.replaceSubtree 本身已 record；rename/move 后在新路径 record 会自然开新版本。
+- agent 重写将以同样方式处理：update 后 record。等用户给开工信号。
