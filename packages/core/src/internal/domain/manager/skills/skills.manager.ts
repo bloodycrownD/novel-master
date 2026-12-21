@@ -8,7 +8,6 @@
  * @module domain/manager/skills/skills.manager
  */
 
-import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
@@ -108,22 +107,14 @@ export class SkillsManager extends BaseManager {
         return imported.ok ? Result.ok(undefined) : Result.err(imported.error);
     }
 
-    /** 改技能：改名 / 移动 / 描述 / 展示名 / 启停 / SKILL.md 原文，按传入字段原地更新。 */
+    /** 改技能：换位置（改名 / 换域 / 换项目，目标位置须无技能）与改 SKILL.md（描述 / 展示名 / 启停 / 整篇原文）。 */
     async updateByParams(changes: SkillChanges): Promise<Result<void, AppError>> {
-        const { location, newName, description, displayName, disabled, moveTo, source } = changes;
+        const { location, newLocation, description, displayName, disabled, source } = changes;
         // nm-style: keep-branch — 空变更直接返回成功，更新主体保持平铺。
-        if (newName == null && description == null && displayName == null && disabled == null && moveTo == null && source == null) {
+        if (newLocation == null && description == null && displayName == null && disabled == null && source == null) {
             return Result.ok(undefined);
         }
-        const nameOk = SkillName.validate(location.name);
-        if (!nameOk.ok) {
-            return Result.err(nameOk.error);
-        }
-        const currentRoot = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
-        if (!currentRoot.ok) {
-            return Result.err(currentRoot.error);
-        }
-        const found = await this.skillRepository.queryByParams({ domain: location.domain, projectId: location.projectId, name: location.name });
+        const found = await this.queryByParams({ domain: location.domain, projectId: location.projectId, name: location.name });
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -132,27 +123,37 @@ export class SkillsManager extends BaseManager {
         if (current == null) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill not found: ${location.name}`, skillName: location.name }));
         }
-        const renaming = newName != null && newName !== location.name;
-        if (newName != null) {
-            const newNameOk = SkillName.validate(newName);
-            if (!newNameOk.ok) {
-                return Result.err(newNameOk.error);
+        const currentRoot = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
+        if (!currentRoot.ok) {
+            return Result.err(currentRoot.error);
+        }
+        const oldDir = `${currentRoot.value}/${location.name}`;
+        let target = location;
+        let newDir = oldDir;
+        const relocated = newLocation != null && (newLocation.domain !== location.domain || newLocation.name !== location.name || newLocation.projectId !== location.projectId);
+        if (relocated) {
+            const nameOk = SkillName.validate(newLocation.name);
+            if (!nameOk.ok) {
+                return Result.err(nameOk.error);
             }
-        }
-        if (renaming && location.domain === "global" && BUILTIN_SKILL_NAMES.has(location.name)) {
-            return Result.err(new AppError("SKILL_BUILTIN_RENAME", { descriptor: { key: "error.skill.builtin_rename_forbidden", params: { skill_name: location.name } }, skillName: location.name }));
-        }
-        let finalDomain = location.domain;
-        let finalProjectId = location.projectId;
-        if (moveTo != null) {
-            finalDomain = moveTo.domain;
-            finalProjectId = moveTo.projectId;
-            const targetRoot = SkillLocationValidator.rootOfDomain(finalDomain, finalProjectId);
-            if (!targetRoot.ok) {
-                return Result.err(targetRoot.error);
+            // nm-style: keep-branch — 全局内置技能按名定位补种，不允许换位置，拒绝提前返回。
+            if (location.domain === "global" && BUILTIN_SKILL_NAMES.has(location.name)) {
+                return Result.err(new AppError("SKILL_BUILTIN_RENAME", { descriptor: { key: "error.skill.builtin_rename_forbidden", params: { skill_name: location.name } }, skillName: location.name }));
             }
+            const root = SkillLocationValidator.rootOfDomain(newLocation.domain, newLocation.projectId);
+            if (!root.ok) {
+                return Result.err(root.error);
+            }
+            const taken = await this.skillRepository.queryByParams({ domain: newLocation.domain, projectId: newLocation.projectId, name: newLocation.name });
+            if (!taken.ok) {
+                return Result.err(taken.error);
+            }
+            if (taken.value.length > 0) {
+                return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: newLocation.name } }, skillName: newLocation.name }));
+            }
+            target = newLocation;
+            newDir = `${root.value}/${newLocation.name}`;
         }
-        const finalName = newName ?? location.name;
         if (displayName != null) {
             const displayOk = SkillName.validateDisplayName(displayName, location.name);
             if (!displayOk.ok) {
@@ -160,9 +161,7 @@ export class SkillsManager extends BaseManager {
             }
             const [globalList, projectList] = await Promise.all([
                 this.skillRepository.queryByParams({ domain: "global" }),
-                finalDomain === "project" && finalProjectId != null && finalProjectId.length !== 0
-                    ? this.skillRepository.queryByParams({ domain: "project", projectId: finalProjectId })
-                    : Promise.resolve(Result.ok([] as Skill[])),
+                target.domain === "project" ? this.skillRepository.queryByParams({ domain: "project", projectId: target.projectId }) : Promise.resolve(Result.ok([] as Skill[])),
             ]);
             if (!globalList.ok) {
                 return Result.err(globalList.error);
@@ -176,72 +175,29 @@ export class SkillsManager extends BaseManager {
                 return Result.err(new AppError("SKILL_DISPLAY_NAME_DUPLICATE", { descriptor: { key: "error.skill.display_name_duplicate", params: { skill_name: conflict.name } }, skillName: conflict.name }));
             }
         }
-        // nm-style: keep-branch — 无效技能禁止启停，校验错误提前返回，更新主体保持平铺。
-        if (disabled != null && !current.valid) {
-            return Result.err(new AppError("SKILL_INVALID", { descriptor: { key: "error.skill.invalid", params: { skill_name: location.name } }, skillName: location.name }));
-        }
         const baseSource = source ?? current.source;
         let nextSource = baseSource;
         let writeSource = source != null;
         if (baseSource != null) {
             const parsedBase = SkillFrontMatterParser.parse(baseSource);
+            // nm-style: keep-branch — 无效的 SKILL.md 不做字段重写（启停也拒绝），避免顺手「治好」无效技能。
             if (disabled != null && !parsedBase.valid) {
                 return Result.err(new AppError("SKILL_INVALID", { descriptor: { key: "error.skill.invalid", params: { skill_name: location.name } }, skillName: location.name }));
             }
             const rewriteValues = {
-                ...(newName != null ? { name: newName } : {}),
+                ...(target.name !== location.name ? { name: target.name } : {}),
                 ...(description != null ? { description } : {}),
                 ...(displayName != null ? { displayName } : {}),
-                ...(disabled != null && (source != null || current.disabled !== disabled) ? { status: disabled ? "disabled" as const : "enabled" as const } : {}),
+                ...(disabled != null && (source != null || current.disabled !== disabled) ? { status: disabled ? ("disabled" as const) : ("enabled" as const) } : {}),
             };
-            if (Object.keys(rewriteValues).length > 0 && parsedBase.valid) {
+            if (parsedBase.valid && Object.keys(rewriteValues).length > 0) {
                 nextSource = SkillFrontMatterRewriter.rewrite(baseSource, rewriteValues);
                 writeSource = true;
             }
-        } else if (source != null) {
-            nextSource = source;
-            writeSource = true;
         }
-
-        let finalLocation: SkillLocation;
-        if (finalDomain === "project") {
-            finalLocation = { domain: "project", projectId: finalProjectId!, name: finalName };
-        } else {
-            finalLocation = { domain: "global", name: finalName };
-        }
-        const oldPrefix = `${currentRoot.value}/${location.name}`;
-        let finalRoot: Result<string, AppError>;
-        if (finalDomain === location.domain && (finalDomain === "global" || finalProjectId === location.projectId)) {
-            finalRoot = currentRoot;
-        } else {
-            finalRoot = SkillLocationValidator.rootOfDomain(finalDomain, finalProjectId);
-        }
-        if (!finalRoot.ok) {
-            return Result.err(finalRoot.error);
-        }
-        const newPrefix = `${finalRoot.value}/${finalName}`;
-        const pathChanged = oldPrefix !== newPrefix;
-        const dirOk = await this.assertSkillDirExists(oldPrefix, currentRoot.value);
-        if (!dirOk.ok) {
-            return Result.err(dirOk.error);
-        }
-
         return this.transactional(async (self) => {
-            if (pathChanged) {
-                const conflict = await self.skillDirExists(newPrefix);
-                if (!conflict.ok) {
-                    return Result.err(conflict.error);
-                }
-                if (conflict.value) {
-                    let descriptor: CoreMessageDescriptor;
-                    if (moveTo != null) {
-                        descriptor = { key: "error.skill.move_target_exists", params: { skill_name: finalName } };
-                    } else {
-                        descriptor = { key: "error.skill.already_exists", params: { skill_name: finalName } };
-                    }
-                    return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor, skillName: finalName }));
-                }
-                const parent = Path.dirname(newPrefix);
+            if (newDir !== oldDir) {
+                const parent = Path.dirname(newDir);
                 if (!parent.ok) {
                     return Result.err(parent.error);
                 }
@@ -249,18 +205,18 @@ export class SkillsManager extends BaseManager {
                 if (!ensured.ok) {
                     return Result.err(ensured.error);
                 }
-                const moved = await self.vfsManager.mv(oldPrefix, newPrefix);
+                const moved = await self.vfsManager.mv(oldDir, newDir);
                 if (!moved.ok) {
                     return Result.err(moved.error);
                 }
             }
             if (writeSource && nextSource != null) {
-                const updated = await self.skillRepository.updateByParams({ location: finalLocation, source: nextSource });
+                const updated = await self.skillRepository.updateByParams({ location: target, source: nextSource });
                 if (!updated.ok) {
                     return Result.err(updated.error);
                 }
                 if (updated.value === 0) {
-                    return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill file not found: ${finalName}/${SKILL_ENTRY_FILE}`, skillName: finalName, path: SKILL_ENTRY_FILE, domain: finalLocation.domain }));
+                    return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill file not found: ${target.name}/${SKILL_ENTRY_FILE}`, skillName: target.name, path: SKILL_ENTRY_FILE, domain: target.domain }));
                 }
             }
             return Result.ok(undefined);
@@ -310,5 +266,4 @@ export class SkillsManager extends BaseManager {
         return Result.ok(undefined);
     }
 
-    /** 新建语义的域内查重：同名技能已存在时拒绝。 */
 }

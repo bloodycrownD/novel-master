@@ -163,3 +163,14 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 
 - 内置名保留门拆除：seed 的规则是「技能在且台账版本不落后就不写」，用户自建同名技能不会被覆盖，这道门没有存在理由；连带退役错误码 107007 与 `error.skill.builtin_name_reserved`（yaml / keys / catalog 同步重生成）。`BUILTIN_SKILL_NAMES` 保留，仍用于「内置全局技能不可改名 / 移动」。
 - 同名查重内联进 `insert`（项目域缺 projectId 报错 → `queryByParams` 查到即 SKILL_ALREADY_EXISTS）。
+
+## user
+
+`updateByParams` 写复杂了：改名和移动本质都是改技能目录前缀；`moveTo` 改成 `newLocation`（和 location 同形），要求目标位置没有技能；名字校验不用到处写。
+
+## assistant
+
+- `SkillChanges`：`newName` + `moveTo` 合并为 `newLocation?: SkillLocation`；`SkillMoveTarget` 删除。
+- 管理器 `updateByParams` 重排：查当前技能（顺带校验名）→ `newLocation` 与当前位置不同才算换位置（校验新名、全局内置技能拒绝、目标位置 `queryByParams` 查到即拒）→ 展示名查重 → 由 `baseSource` 推导要写的 SKILL.md（name 随 target.name 走）→ 事务里 `mv(oldDir, newDir)` 再写正文。删掉 `finalDomain / finalProjectId / finalName / finalLocation` 那套中间量、路径比较的重复根解析和事务内二次查重。
+- 两端调用同步：桌面 `SkillsUpdateRequest.newLocation`、改名弹窗；手机改名 `{...editTarget, name}`、换范围 `{...to, name}`。
+- `SkillLocation / SkillQueryParams` 形似但保留：后者 name 可选、用于查询条件。

@@ -90,7 +90,7 @@ export function SkillInfoEditModal({
                         : {}),
                     name: skillRef.name,
                 },
-                ...(nameChanged ? { newName: trimmedName } : {}),
+                ...(nameChanged ? { newLocation: { domain: skillRef.domain, ...(skillRef.domain === "project" && skillRef.projectId != null ? { projectId: skillRef.projectId } : {}), name: trimmedName } } : {}),
                 ...(displayNameChanged ? { displayName: trimmedDisplayName } : {}),
                 ...(descChanged ? { description: trimmedDesc } : {}),
             });

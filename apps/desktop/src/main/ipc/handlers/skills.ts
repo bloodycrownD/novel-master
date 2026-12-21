@@ -90,11 +90,10 @@ export const Skills = {
             if (!built.ok) return Result.err(built.error);
             const changes: SkillChanges = {
                 location: toSkillLocation(req.location),
-                ...(req.newName != null ? { newName: req.newName } : {}),
+                ...(req.newLocation != null ? { newLocation: toSkillLocation(req.newLocation) } : {}),
                 ...(req.description != null ? { description: req.description } : {}),
                 ...(req.displayName != null ? { displayName: req.displayName } : {}),
                 ...(req.disabled != null ? { disabled: req.disabled } : {}),
-                ...(req.moveTo != null ? { moveTo: { domain: req.moveTo.domain, ...(req.moveTo.projectId != null ? { projectId: req.moveTo.projectId } : {}) } } : {}),
                 ...(req.source != null ? { source: req.source } : {}),
             };
             return built.value.skills().updateByParams(changes);

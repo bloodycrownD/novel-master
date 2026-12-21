@@ -4,7 +4,7 @@
  * - 「基本信息」卡第一行是「范围」：create/import 用分段按钮（进入按来源页签自动
  *   选好；会话面板入口带 defaultProjectId 预选所属项目、仍可换），选了项目下面跟
  *   一行选项目；edit 是可点值行（显示「全局 / 项目 · 项目名」，点行弹目标范围
- *   选择——选项全局 + 全部项目，选当前范围不动，选新范围走核心层 updateByParams(moveTo) 单
+ *   选择——选项全局 + 全部项目，选当前范围不动，选新范围走核心层 updateByParams(newLocation) 单
  *   事务搬移，成功 toast「已移动」并就地跟进新范围、失败 toast 核心层错误保持
  *   原值；移动期间范围行与三字段行禁用）。卡内其余行：展示名必填、技能名称可
  *   编辑——展示名变化时自动生成建议值填入，用户手改过就不再覆盖、清空后恢复
@@ -12,7 +12,7 @@
  *   后按新包预填，名称恢复跟随）；创建/导入成功后返回上一页（管理页入口回技能
  *   列表页、会话面板入口回面板，来源页聚焦时自行重载带出新技能）。
  * - edit 三行就地提交：展示名 / 技能名称 / 描述（输入弹窗点确定即落库：
- *   updateByParams 单字段提交，改名走 newName，核心层做目录迁移 + SKILL.md 重写
+ *   updateByParams 单字段提交，改名走 newLocation，核心层做目录迁移 + SKILL.md 重写
  *   + 保留名门 + 域内查重）；落库失败只弹「设置失败」toast（usePreferenceCommit
  *   内建，含核心层原因），无行下红字；成功由行组件 toast「已保存」。edit 的定位
  *   一律取当前 state（skillName / editScope），改名与搬移成功后不会写回旧位置。
@@ -143,7 +143,7 @@ export function SkillFormScreen() {
     const [scope, setScope] = useState<'global' | 'project'>(fromTab ?? 'global');
     const [projectId, setProjectId] = useState(defaultProjectId ?? '');
     const [creating, setCreating] = useState(false);
-    // edit 的「当前范围」state：初值从路由参数拷入；updateByParams(moveTo) 成功后 setState 跟进——
+    // edit 的「当前范围」state：初值从路由参数拷入；updateByParams(newLocation) 成功后 setState 跟进——
     // editTarget（改名 / 改描述 / 删除的写入目标）、范围值行、右上角跳文件页全部以它
     // 为准，搬移成功后不会写回旧位置。
     const [editScope, setEditScope] = useState<{domain: SkillDomain; projectId?: string}>(() => (mode === 'edit' ? {domain: editDomain as SkillDomain, ...(editDomain === 'project' && editProjectId != null ? {projectId: editProjectId} : {})} : {domain: 'global'}));
@@ -192,7 +192,7 @@ export function SkillFormScreen() {
 
     // 技能名称（目录名）：可编辑。新建/导入随展示名自动生成**建议值**填入（用户
     // 手改过就不再被展示名变化覆盖，清空后恢复跟随）；编辑模式初值 = 原目录名，
-    // 改名走 updateByParams 的 newName（核心层迁移目录并重写 SKILL.md）。
+    // 改名走 updateByParams 的 newLocation（核心层迁移目录并重写 SKILL.md）。
     const [skillName, setSkillName] = useState(() => (mode === 'edit' ? editName ?? '' : ''));
     const [nameTouched, setNameTouched] = useState(false);
     useEffect(() => {
@@ -281,7 +281,7 @@ export function SkillFormScreen() {
     // （usePreferenceCommit 靠父级 value 追上清乐观值）；失败返回 err 由行内建「设置失败」
     // toast 承担（含核心层原因），无行下红字。
     const commitSkillName = useCallback(async (next: string): Promise<Result<void, Error>> => {
-        const r = await Container.get('skills').updateByParams({location: editTarget, newName: next});
+        const r = await Container.get('skills').updateByParams({location: editTarget, newLocation: {...editTarget, name: next}});
         if (!r.ok) return Result.err(r.error);
         setSkillName(next); // 当前名跟进：跳文件页 / 顶栏标题都以它为准
         return Result.ok(undefined);
@@ -302,7 +302,7 @@ export function SkillFormScreen() {
     }, [editTarget]);
 
     // 换范围（edit）：选中的就是当前范围 → 关弹窗后什么都不做；选了新范围 → 核心层
-    // updateByParams(moveTo) 单事务搬移源目录。成功 setState 跟进（定位 /
+    // updateByParams(newLocation) 单事务搬移源目录。成功 setState 跟进（定位 /
     // 值行 / 跳文件页 / 删除确认全跟着 editScope 走）并 toast「已移动」；失败 toast
     // 核心层错误文案（目标范围已有同名技能等）、范围保持原值。
     const moveScope = useCallback(async (picked: string): Promise<void> => {
@@ -313,7 +313,7 @@ export function SkillFormScreen() {
         setMoving(true);
         try {
             const from = {domain: editScope.domain, name: skillName, ...(editScope.domain === 'project' && editScope.projectId != null ? {projectId: editScope.projectId} : {})};
-            const r = await Container.get('skills').updateByParams({location: from, moveTo: to});
+            const r = await Container.get('skills').updateByParams({location: from, newLocation: {...to, name: skillName}});
             if (!r.ok) {
                 showToast(ToastMessage.toast(FormatError.format(r.error)), {kind: 'error'}); // 核心层错误原文进提示
                 return;
@@ -529,7 +529,7 @@ export function SkillFormScreen() {
                             const validated = SkillName.validate(value);
                             return validated.ok ? undefined : coreT(ErrorMessage.userOf(validated.error) ?? validated.error.message);
                         }}
-                        // edit：改名就地提交 updateByParams({newName})（目录迁移 / SKILL.md 重写 / history
+                        // edit：改名就地提交 updateByParams({newLocation})（目录迁移 / SKILL.md 重写 / history
                         // 跟随由核心层单事务完成）；create/import：草稿 + 名称跟随状态机。
                         preference={skillNamePreference}
                     />

@@ -19,13 +19,6 @@ export interface SkillLocation {
     readonly name: string;
 }
 
-/** 移动目标：域 + 项目（名字不变，不随移动携带）。 */
-export interface SkillMoveTarget {
-    readonly domain: SkillDomain;
-    /** project 域必带；global 域缺省。 */
-    readonly projectId?: string;
-}
-
 /** 查询条件：domain 必给（global / project），projectId 仅 project 域用，name 传了只查该技能。 */
 export interface SkillQueryParams {
     readonly domain: SkillDomain;
@@ -33,14 +26,15 @@ export interface SkillQueryParams {
     readonly name?: string;
 }
 
-/** 改技能：按 location 定位，只改传了的字段；source 给的是整篇 SKILL.md 新原文。 */
+/** 改技能：按 location 定位，只改传了的字段。 */
 export interface SkillChanges {
     readonly location: SkillLocation;
-    readonly newName?: string;
+    /** 换位置：改名 / 换域 / 换项目都是它；目标位置已有技能则拒绝。 */
+    readonly newLocation?: SkillLocation;
     readonly description?: string;
     readonly displayName?: string;
     readonly disabled?: boolean;
-    readonly moveTo?: SkillMoveTarget;
+    /** 整篇 SKILL.md 新原文。 */
     readonly source?: string;
 }
 

@@ -1934,14 +1934,11 @@ export type SkillsInsertRequest = {
 /** 改技能：按 location 定位，只提交要改的字段。 */
 export type SkillsUpdateRequest = {
     readonly location: SkillRefDto;
-    readonly newName?: string;
+    /** 换位置：改名 / 换域 / 换项目都是它；目标位置已有技能则拒绝。 */
+    readonly newLocation?: SkillRefDto;
     readonly description?: string;
     readonly displayName?: string;
     readonly disabled?: boolean;
-    readonly moveTo?: {
-        readonly domain: SkillDomainDto;
-        readonly projectId?: string;
-    };
     /** 整篇 SKILL.md 新原文。 */
     readonly source?: string;
 };
