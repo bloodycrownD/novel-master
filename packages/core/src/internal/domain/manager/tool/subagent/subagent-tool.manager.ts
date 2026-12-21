@@ -1,7 +1,7 @@
 /**
  * `task` 工具：主 agent 在对话回合内派生子 agent 执行子任务并回收末条回复。
  *
- * 流程：按 subagentName 从 agentRegistry 找非 primary 的 valid 定义 → 物化 fileAttachment →
+ * 流程：按 subagentName 从 agentManager 找非 primary 的 valid 定义 → 物化 fileAttachment →
  * 续用已有子会话（需过存在、归属、活跃、历史长度校验）或新建子会话 →
  * resolveChildModelId → runChildAgent → tail 读子 agent 消息取末条 assistant 文本。
  */
@@ -108,12 +108,13 @@ ${callableList}
             return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `已达子代理递归上限（depth=${subagent.depth}），不允许再派生` }));
         }
 
-        const entriesResult = await subagent.agentRegistry.list(ctx.projectId);
+        const entriesResult = await subagent.agentManager.queryMergedByProjectId(ctx.projectId);
         if (!entriesResult.ok) {
             return Result.err(entriesResult.error);
         }
-        const entries = entriesResult.value;
-        const defs = entries.filter((e) => e.kind === "valid").map((e) => ({ def: e.def, fileName: e.fileName }));
+        const defs = entriesResult.value
+            .filter((agent) => agent.valid && agent.definition != null)
+            .map((agent) => ({ def: agent.definition!, fileName: agent.id }));
         const candidates = defs.filter((d) => d.def.name === input.subagentName && d.def.mode !== "primary");
         if (candidates.length > 1) {
             const files = candidates.map((d) => d.fileName).join(", ");

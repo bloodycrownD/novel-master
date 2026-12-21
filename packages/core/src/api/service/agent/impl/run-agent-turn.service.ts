@@ -50,7 +50,7 @@ import type {SendAnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js"
 import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import type {AgentRegistryService} from "@/api/service/agent/port/agent-registry.port.js";
+import type {AgentManager} from "@/internal/domain/manager/agent/agent.manager.js";
 
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
@@ -269,7 +269,7 @@ async function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string
  * `run`/`runChildAgent` 方法体逐字保留，行为零改动，core test 高密度覆盖兜底）。
  * 依赖一律经取值属性行间取（拍板③）：abort registry 是本类自己的内存状态
  * （in-flight controller，闭包装配存字段），run 单元 / 注册表管理器住内部行
- * （sessionRunUnitManager / agentRegistry，行缓存保证同代一份，与原「每个服务
+ * （sessionRunUnitManager / agentManager，行缓存保证同代一份，与原「每个服务
  * 实例一份」的装配语义一致）；R14 的 run 生命周期成员（isRunActive / abortRun /
  * 受理 / 状态机 / 写通 / 水合 / 收尾）逐方法转调 run 单元管理器。
  */
@@ -301,8 +301,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     /** 按 sessionId 索引 in-flight run controller 的中断入口（本类自己的内存状态，闭包装配不经 CoreContainer；共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
     private readonly agentAbortRegistry: AgentAbortRegistry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
 
-    /** 注册表管理器（agentRegistry 行；仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager 类内取值属性）。 */
-    private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreContainer.get("agentRegistryManager"); }
+    /** Agent 管理器（agentManager 行；定义存储 / 两层合并 / 写回编排已收进 AgentManager 类内取值属性）。 */
+    private get agentManager(): Pick<AgentManager, "queryMergedByProjectId"> { return CoreContainer.get("agentManager"); }
 
     /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
     private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
@@ -449,7 +449,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     // abort 派生：子 agent 退出/完成不应反向影响父 scope。
     //
     // 本块与下面 `try` 里的 register 之间
-    // 隔着 baseRegistry 装配 + `agentRegistry.list()`（拉全部 agent 定义）+
+    // 隔着 baseRegistry 装配 + `agentManager.queryMergedByProjectId()`（拉全部 agent 定义）+
     // registry resolve + 技能预算——这段窗口内子 scope 还没建好、子
     // 会话页的停止按钮找不到 controller，停止意图**整个丢掉**（不是延迟）。
     // 现在紧跟 childDepth 落地，下面 try 里的 register 紧随其后，中间不留 IO。
@@ -497,7 +497,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }));
         }
 
-        // 子检查点①：register 之后、`agentRegistry.list()` 之前。
+        // 子检查点①：register 之后、`agentManager.queryMergedByProjectId()` 之前。
         //
         // 位置与主 run 的检查点③同构（「list 之前」），并且刻意排在
         // `streamRegistry.register` **之前**——命中即返回，不给子会话页留下一个
@@ -520,11 +520,13 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 预算候选子代理名单：两层清单 valid 条目、mode !== "primary"、
         // 排除子 agent 自身。invalid 文件不进候选文案。
         // task 是否对 LLM 可见由 AgentTools.resolveNames 的 depth 判断控制（depth>=2 deny）。
-        const childListed = await this.agentRegistryManager.list(parentProjectId);
+        const childListed = await this.agentManager.queryMergedByProjectId(parentProjectId);
         if (!childListed.ok) {
             return Result.err(childListed.error);
         }
-        const childAllDefs = childListed.value.filter((e) => e.kind === "valid").map((e) => e.def);
+        const childAllDefs = childListed.value
+            .filter((agent) => agent.valid && agent.definition != null)
+            .map((agent) => agent.definition!);
         const callable = childAllDefs.filter((d) => d.mode !== "primary" && d.name !== def.name).map((d) => ({
             name: d.name,
             description: d.description
@@ -606,7 +608,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             website: childWebsiteCtx,
             // 子 agent 也有 subagent 闭包：递归 depth=childDepth，孙 agent 装配的 registry 已 deny task。
             subagent: {
-                agentRegistry: this.agentRegistryManager,
+                agentManager: this.agentManager,
                 messages: this.messages,
                 sessions: this.sessions,
                 // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
@@ -847,7 +849,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 检查点分布：
         //   ⓪ backfill 之前 —— 这次发送**根本没发生**（用户消息未落库），见下；
         //   ① append+capture 之后 —— 消息已落库，停止不改变「本次发送已发生」；
-        //   ② agentRegistry.list() 之后 / skills 装配之后 / runner.run 之前。
+        //   ② agentManager.queryMergedByProjectId() 之后 / skills 装配之后 / runner.run 之前。
 
         // 收口 try：从 backfill 到 `runner.run` 全程包起来。
         //
@@ -1134,16 +1136,18 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 至少含 general，task 描述始终有内容。
             // task 是静态内置工具，BuiltinTools.register 已注册（probe 也含 task）；
             // 这里不单独注册 task，只把 callable 塞进下方 toolCtx.subagent.callableAgents 供 description lambda 读。
-            const listed = await this.agentRegistryManager.list(scope.projectId);
+            const listed = await this.agentManager.queryMergedByProjectId(scope.projectId);
             if (!listed.ok) {
                 stage = "list-agents";
                 return finishTurnFailure(listed.error);
             }
-            const allDefs = listed.value.filter((e) => e.kind === "valid").map((e) => e.def);
+            const allDefs = listed.value
+                .filter((agent) => agent.valid && agent.definition != null)
+                .map((agent) => agent.definition!);
 
-            // 检查点③（:565 之后）：`agentRegistry.list()` 是前奏尾段的
+            // 检查点③（:565 之后）：`agentManager.queryMergedByProjectId()` 是前奏尾段的
             // 第一件真 IO 活（拉全部 agent 定义），大会话上窗口不小。停在这里比跑完
-            // 后续的 registry resolve + 技能预算装配再兑现快一大截。
+            // 后续的 agent resolve + 技能预算装配再兑现快一大截。
             // 语义与①相同（用户消息早已 append 落库），终态同款 FINISHED('')。
             const afterListCancelled = preludeAbortResult(rootScope);
             if (afterListCancelled != null) {
@@ -1214,7 +1218,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 toolNames,
                 // task 工具读取：depth=0，捕获主 agent run 的 savedModelId/workspaceModelId/signal。
                 subagent: {
-                    agentRegistry: this.agentRegistryManager,
+                    agentManager: this.agentManager,
                     messages: this.messages,
                     sessions: this.sessions,
                     // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。

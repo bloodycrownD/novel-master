@@ -39,7 +39,7 @@ export interface PersistentState {
     resetCurrentModelId(): Promise<Result<void, AppError>>;
 
     /**
-   * 当前 Agent 指针；实体删除由 {@link import("@/api/service/agent/port/agent-registry.port.js").AgentRegistryService} 维护。
+   * 当前 Agent 指针；实体删除由 {@link import("@/api/service/agent/port/agent.port.js").AgentService} 维护。
    */
     getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
     setCurrentAgentId(id: string): Promise<Result<void, AppError>>;

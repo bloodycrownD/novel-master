@@ -6,7 +6,7 @@
  * 属性取（对象装配拍板②）。
  *
  * 存储与登记表随裁决②收回核心：savedModelRepo / providerRepo / sessionKkv /
- * websiteConfig / agentAbortRegistry / agentRegistry / workplace 七项从应用装配
+ * websiteConfig / agentAbortRegistry / agentManager / workplace 七项从应用装配
  * 参数撤除，实现类内部经取值属性自取仓储、行与管理器；应用只装平台端口条目
  * （连接、mcp seams、事件总线）。R14 扩员：run 生命周期
  * 与 run 态持久化（受理门禁/状态机/写通/水合）经本服务成员出（编排住
@@ -168,7 +168,7 @@ type AgentTurnCheckpointOps = {
  * 端口、核心包接口或 manager 层导出类型（实现类引用清零，裁决 4）。
  *
  * 存储与登记表不进装配参数（裁决②）：savedModelRepo / providerRepo /
- * sessionKkv / agentAbortRegistry / agentRegistry / workplace 由实现类按
+ * sessionKkv / agentAbortRegistry / agentManager / workplace 由实现类按
  * `conn` 现取组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
  * workplace 管理器）；websiteConfig 只在装了 agentTurnExtras 条目的代经
  * `get("websiteService")` 行间取（见下方成员注释）。

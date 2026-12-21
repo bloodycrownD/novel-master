@@ -11,7 +11,10 @@ import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
-import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
+import type { AgentService } from "@/api/service/agent/port/agent.port.js";
+import type { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
+import type { SessionAgentMetaResolver } from "@/internal/domain/manager/agent/session-agent-meta-resolver.manager.js";
+import type { AgentRepository } from "@/internal/domain/repository/agent/impl/agent.repository.js";
 import type { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
@@ -128,7 +131,6 @@ import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import type { AgentDefinitionPort } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
 import type { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -198,7 +200,8 @@ export interface CoreRows {
     readonly mcpService: McpService;
     readonly compactionConditionsService: CompactionConditionsService;
     readonly manualCompactionRunService: CompactionRunService;
-    readonly agentRegistryManager: AgentRegistryService;
+    readonly agentManager: AgentManager;
+    readonly agentService: AgentService;
     readonly agentStreamRegistry: AgentStreamRegistryImpl;
     readonly agentTurnService: AgentTurnService;
     /** Agent run 生命周期判定（常驻公开行：原模块级单例 DefaultAgentRunLifecycleService，判定无状态；桌面 renderer 经 @shared/logic/agent 转出取用——复核整改由内部行升公开行，主代理裁决）。 */
@@ -267,6 +270,7 @@ export interface CoreContainerRows {
     readonly projectRepository: SqliteProjectRepository;
     readonly sessionRepository: SessionRepository;
     readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
+    readonly agentRepository: AgentRepository;
     readonly skillRepository: SkillRepository;
     readonly smartSortRuleRepository: SmartSortRuleRepository;
     readonly vfsEntryRepository: SqliteVfsEntryRepository;
@@ -295,7 +299,7 @@ export interface CoreContainerRows {
     // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
     /** 消息管理器（MessageService 沉没宿主；messageRuntime / message 服务门面与 MessageFloorOps 共用）。 */
     readonly messageManager: MessageManager;
-    /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentRegistry 共用）。 */
+    /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentManager 共用）。 */
     readonly sessionManager: SessionManager;
     /** 消息 tail 截断 / 置位的统一副作用管理器（messageTranscriptEffects 行薄转调的本体）。 */
     readonly messageTranscriptEffectsManager: MessageTranscriptEffectsManager;
@@ -318,6 +322,8 @@ export interface CoreContainerRows {
     readonly agentRunShared: AgentRunShared;
     /** 项目域 Agent 解析入口（原 AgentProjectResolver 对象字面量补成类）。 */
     readonly agentProjectResolver: AgentProjectResolver;
+    /** 会话 agent 元信息解析（不碰存储，模型标签三态与会话配置读口编排）。 */
+    readonly sessionAgentMetaResolver: SessionAgentMetaResolver;
     /** Agent 工具策略过滤（原 AgentTools 对象字面量补成类）。 */
     readonly agentTools: AgentTools;
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
@@ -470,8 +476,6 @@ export interface CoreContainerRows {
     /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */
     readonly compactionOps: CompactionOps;
     // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 modelsAbortRegistry 口径）——
-    /** agent 定义文件仓储链（revision-aware VFS + user source；agentRegistry 行的读写下层）。现状每次现造：行缓存的是「造的函数」（同 vfs 口径）。 */
-    readonly fileAgentDefinitionRepository: () => AgentDefinitionPort;
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
     /** 工作区指针状态（models 行的 setCurrentModelId 指针下层）。 */
     readonly persistentStateRepository: PersistentState;
@@ -481,7 +485,7 @@ export interface CoreContainerRows {
     readonly repositoryManager: RepositoryManagerPort;
     // —— 以下为「构造参数整改」线 · CoordinatedWrite 托管新增（同上「管理器全部托管」口径）：
     // 跨资源写协调器是每次操作一个实例——steps 集合是实例态，注册的一套步骤随 run 一次消费，
-    // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 fileAgentDefinitionRepository
+    // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 coordinatedWrite
     // 函数行口径）；provider create/edit/delete、消息楼层补偿、agent turn append+capture 三处
     // 补偿回滚链经本行取，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3）——
     /** 跨资源写协调器（manager/common/coordinated-write.manager 的 CoordinatedWrite；调用点 `CoreContainer.get("coordinatedWrite")()` 按操作现造实例，随后 register / run）。 */

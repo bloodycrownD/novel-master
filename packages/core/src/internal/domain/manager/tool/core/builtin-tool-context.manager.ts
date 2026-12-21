@@ -9,21 +9,21 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { Agent } from "@/api/model/agent/agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { AgentDefinitionEntry } from "@/internal/domain/repository/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 
-/** task 工具消费的智能体清单窄切片（AgentRegistryService.list）。 */
-interface SubagentRegistrySlice {
-    list(projectId?: string): Promise<Result<readonly AgentDefinitionEntry[], AppError>>;
+/** task 工具消费的智能体清单窄切片（AgentManager.queryMergedByProjectId）。 */
+interface SubagentAgentSlice {
+    queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>>;
 }
 
 /** task 工具消费的消息读窄切片（MessageService 两读口）。 */
@@ -62,7 +62,7 @@ export interface RunChildAgentOptions {
 
 /** `task` 工具读取的子代理装配闭包；仅 depth=0/1 注入（孙 agent 无 task 工具）。 */
 export interface BuiltinToolSubagentContext {
-    readonly agentRegistry: SubagentRegistrySlice;
+    readonly agentManager: SubagentAgentSlice;
     readonly messages: SubagentMessagesSlice;
     readonly sessions: SubagentSessionsSlice;
     /** 创建子 session（title 由调用方决定）；返回新 sessionId，已知失败沿 Result 回传。 */

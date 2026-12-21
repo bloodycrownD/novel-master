@@ -15,7 +15,8 @@
 
 import { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
-import { AgentRegistryManager } from "@/internal/domain/manager/agent/agent-registry.manager.js";
+import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
+import { SessionAgentMetaResolver } from "@/internal/domain/manager/agent/session-agent-meta-resolver.manager.js";
 import { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
@@ -59,7 +60,7 @@ import { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.manager.j
 import { VfsVersionManager } from "@/internal/domain/manager/vfs/vfs-version.manager.js";
 import { VfsExportManager } from "@/internal/domain/manager/vfs/vfs-export.manager.js";
 import { VfsImportManager } from "@/internal/domain/manager/vfs/vfs-import.manager.js";
-import { FileAgentDefinitionRepository } from "@/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
+import { AgentRepository } from "@/internal/domain/repository/agent/impl/agent.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
 import { SecretRepository } from "@/internal/domain/repository/secret/impl/secret.repository.js";
 import { SecretManager } from "@/internal/domain/manager/secret/secret.manager.js";
@@ -154,6 +155,7 @@ import { DefaultChatPresentationService } from "@/api/service/chat/impl/presenta
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
 import { DefaultSessionCacheService } from "@/api/service/session-cache/impl/session-cache.service.js";
 import { SessionRunStateServiceImpl } from "@/api/service/session-run-state/impl/session-run-state.service.js";
+import { DefaultAgentService } from "@/api/service/agent/impl/agent.service.js";
 import { DefaultSkillService } from "@/api/service/skills/impl/skill.service.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
@@ -193,6 +195,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "projectRepository",
     "sessionRepository",
     "sessionRunStateRepository",
+    "agentRepository",
     "skillRepository",
     "smartSortRuleRepository",
     "vfsManager",
@@ -237,6 +240,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "fsCommandManager",
     "sessionFiles",
     "truncateTail",
+    "agentManager",
     "skillManager",
     "smartSortRuleManager",
     "templatePullManager",
@@ -316,11 +320,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 兼容面、无 manual 装配、手动压缩成员经 assert 拦截）改常驻行——行为与原进程级单例一致。
     compactionRunService: () => new DefaultCompactionRunServiceImpl(),
 
-    // 来自 AgentServiceFactory.createRegistry（api/factory/agent/agent-service-factory.ts）；
-    // 行内装配（agent 定义文件仓储链按 conn 现造、state 行取、SessionManager
-    // 会话读口窄切片、model / provider 仓储直读的模型标签三态读口）收进
-    // AgentRegistryManager 类内取值属性（对象装配拍板②），行体只剩 new
-    agentRegistryManager: () => new AgentRegistryManager(),
+    // Agent 管理器：定义文件存储、两层合并与写回编排收进 AgentManager 类内
+    // 取值属性，行体只剩 new
+    agentManager: () => new AgentManager(),
 
     // 来自 AgentServiceFactory.createStreamRegistry（api/factory/agent/agent-service-factory.ts）；
     // 闭包工厂补成类 AgentStreamRegistryImpl（方案行表「类名不能叫 AgentStreamRegistry，撞存储名单守卫」），
@@ -342,7 +344,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     agentRunLifecycleService: () => new DefaultAgentRunLifecycleServiceImpl(),
 
     // 方案行表「由转取行变成真行」：原 chatBundle 行（ChatServiceFactory.createBundle，api/factory/chat/chat-service-factory.ts）删除，
-    // 四行行体直接 new 对应服务类；行内装配（仓储按 conn 现造、yieldFn / state / agentRegistry 行间取、
+    // 四行行体直接 new 对应服务类；行内装配（仓储按 conn 现造、yieldFn / state / agentManager 行间取、
     // 管理器类内字段）收进各服务实现类（api/service/chat/impl），行为与 bundle 同代一致。
     projectService: () => new DefaultProjectService(),
     sessionRuntimeService: () => new DefaultSessionRuntimeService(),
@@ -374,6 +376,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionRepository: repositoryRow(SessionRepository),
     sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
     skillRepository: repositoryRow(SkillRepository),
+    agentRepository: repositoryRow(AgentRepository),
     smartSortRuleRepository: repositoryRow(SmartSortRuleRepository),
     vfsEntryRepository: repositoryRow(SqliteVfsEntryRepository),
     providerRepository: repositoryRow(SqliteProviderRepository),
@@ -412,6 +415,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 属性取（对象装配拍板②）。
     agentRunShared: () => new AgentRunShared(),
     agentProjectResolver: () => new AgentProjectResolver(),
+    sessionAgentMetaResolver: () => new SessionAgentMetaResolver(),
     agentTools: () => new AgentTools(),
     databaseBackupExport: () => new DatabaseBackupExport(),
     // 内部行（manager/db-backup 域）：服务商三表备份快照读写编排管理器（dump(conn) /
@@ -505,10 +509,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     vfsMetaService: () => new DefaultVfsMetaService(),
     fileHistoryService: () => new FileHistoryService(),
 
-    // 来自 SkillsServiceFactory.create（api/factory/skills/create-skills-service.ts）；
-    // 管理器装配收进 SkillManager 类内取值属性（conn 行间取、单树 VFS 经 vfs 函数行现造，
-    // 对象装配拍板②），DefaultSkillService 经 manager 取值属性零参现造，行体只剩 new
+    // 技能域与 agent 域服务门面：各自经管理器取值属性零参现造，行体只剩 new
     skillsService: () => new DefaultSkillService(),
+    agentService: () => new DefaultAgentService(),
 
     // 内部行：WorkplaceManager（核心内部链 run-agent-turn / session-prompt-input /
     // agent-runner 直用管理器，不走应用侧门面）。非常驻行（一行一代）。
@@ -611,12 +614,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 内部行（「管理器不碰连接守卫」拍板⑨清偿线）：manager 树内现造仓储 / 取连接的依赖
     // 收进登记表行（行体在 registry 树，不属守卫扫描面）。行名 = 类名小驼峰；带依赖的
     // 行体经 CoreContainer 行间取当代条目（与 vfs 行先例同款）。
-    // agent 定义文件仓储链：revision-aware VFS（user source）+ 文件仓储——agentRegistry
-    // 行的读写下层（原 agent-registry.manager 的 repository() 每次现造收进行）。函数行
-    //（行缓存造实例的函数，每次调用现造，与原语义一致；行体只造闭包，conn 没装的
-    // 测试代 T-R6 逐行构造也不触发链构造）。FileAgentDefinitionRepository 构造零参，
-    // VFS 依赖在类内经取值属性取 vfs 行（ vfs 行实例缺省 user source，与原嵌装配一致）。
-    fileAgentDefinitionRepository: () => () => new FileAgentDefinitionRepository(),
     // kkv 模型建议仓储：providers 行的模型建议读写下层（原 provider.manager 的 suggestions() 现造收进行）。
     // 工作区指针状态：setCurrentModelId 的指针下层。
     persistentStateRepository: () => new PersistentStateRepository(),

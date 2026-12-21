@@ -45,6 +45,9 @@ export const VfsRoots = {
     /** 两域技能根：global `/meta/skills`，project `/projects/{pid}/meta/skills`。 */
     skillRoot: (domain: "global" | "project", projectId?: string): string => domain === "global" ? SKILLS_ROOT : joinRoot(VfsRoots.projectMeta(projectId ?? ""), "skills"),
 
+    /** 两域 agent 定义根：global `/meta/agents`，project `/projects/{pid}/meta/agents`。 */
+    agentRoot: (layer: "global" | "project", projectId?: string): string => layer === "global" ? joinRoot(VfsRoots.globalMeta(), "agents") : joinRoot(VfsRoots.projectMeta(projectId ?? ""), "agents"),
+
     /** 项目根。 */
     projectRoot: (projectId: string): string => `/projects/${projectId}`,
 

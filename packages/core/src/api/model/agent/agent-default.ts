@@ -1,12 +1,12 @@
 /**
  * 用默认模板构建智能体定义（保留显示名称）。
  *
- * @module domain/component/agent/stored-config-validity/default-agent-definition-builder
+ * @module api/model/agent/agent-default
  */
 
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { AgentDefinition } from "./agent-definition.js";
 
-export const DefaultAgentDefinition = {
+export const AgentDefault = {
     /**
    * 用与「新建空白 Agent」相同的默认 prompts / runtime 构建定义，保留传入名称。
    * 名称经 trim；若为空由调用方 fallback 为 agentId。

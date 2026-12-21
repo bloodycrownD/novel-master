@@ -1,7 +1,7 @@
 /**
  * Agent 域规则零件服务实现：对 run 与项目解析器的逐字转调面
  * （layer-exports-plan §3.2 agent 行 H1 §4-11~16）。YAML 编解码与内置工具名单
- * 探针已收回 internal（AgentYamlCodec → internal/domain/component/agent，
+ * 探针已收回 internal（YAML 编解码 AgentYamlCodec 住 api/model/agent 单源，
  * 内置名单 BuiltinTools.names → internal/domain/manager/tool），
  * 经 R1 编排成员与校验器触达，不再占端口成员。
  *

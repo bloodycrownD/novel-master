@@ -9,9 +9,9 @@ import { Result } from "@/api/common/errors/result.js";
 import { LocalizedMessage } from "@/api/common/i18n/localized-message.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { AgentToolPolicyValidator } from "./agent-tool-policy-validator.js";
-import { AgentPromptLayoutValidator } from "./agent-prompt-layout.validator.js";
+import { AgentPromptLayoutValidator } from "@/api/model/agent/agent-prompt-layout.validator.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { agentDefinitionSchema } from "../../model/agent/agent-definition.schema.js";
+import { agentDefinitionSchema } from "@/api/model/agent/agent-definition.schema.js";
 
 /** 本模块的失败载荷：字段形状 / 工具策略 / 模型 pin。 */
 export type AgentValidationError = AppError<"AGENT_INVALID_SCHEMA" | "AGENT_INVALID_TOOL_POLICY" | "AGENT_INVALID_MODEL">;
@@ -38,7 +38,7 @@ export const AgentDefinitionValidator = {
    *
    * 写入门禁拦截字段缺失 / 形状错误的 definition。WHY：`agent` 工具 create/update
    * 把 LLM 的原始 JSON 直接收进来（D5 宽松收包），字段级校验是本函数的职责。
-   * 缺 name 曾在 `AgentRegistryService.upsert` 的 `def.name.trim()` 裸抛 TypeError；
+   * 缺 name 曾在旧注册表写入入口的 `def.name.trim()` 裸抛 TypeError；
    * 形状错误的行还可能「写得进、读不出」——读侧 `rowToDefinition` 走 strict zod decode，
    * 一行毒数据会让整个注册表 list()/get() 全部失败。故在写入前完成与读侧同一 schema
    * 的往返校验。

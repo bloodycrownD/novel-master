@@ -3,7 +3,7 @@
  * 改指本端口。
  *
  * 实现宿主 {@link import("@/internal/domain/manager/agent/agent-runner.manager.js").DefaultAgentRunner}
- * 按结构满足本端口（agent-registry.manager 同款「结构满足」先例——R4 方向硬规则
+ * 按结构满足本端口（agent-manager 同款「结构满足」先例——R4 方向硬规则
  * 禁止 manager 反向 import service 层类型，端口不进 manager 文件）。生产两处
  * 消费（run-agent-turn 的 `new DefaultAgentRunner(...)` 装配点）与 core 测试零改动。
  *

@@ -4,10 +4,10 @@
  * 失效原因分类的真源已上移公开类型层（api/model/agent，随 StoredConfigAssessment
  * 服务契约对外）。
  *
- * @module domain/model/agent/stored-config-health
+ * @module api/model/agent/stored-config-health
  */
 
-import type { StoredConfigInvalidCode } from "@/api/model/agent/stored-config-assessment.js";
+import type { StoredConfigInvalidCode } from "./stored-config-assessment.js";
 
 export type { StoredConfigInvalidCode };
 

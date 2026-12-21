@@ -6,10 +6,10 @@
  * core 序列化能力的转发；这里收敛后两端只剩对话框编排。
  *
  * schema 只做结构 strip/parse（裁决 I：布局校验上移消费侧），本零件在 decode/encode
- * 两端显式调用 {@link AgentPromptLayoutValidator}（component→component 同层直调），
+ * 两端显式调用 {@link AgentPromptLayoutValidator}（model 层同目录直调），
  * 与旧「schema superRefine/toWire 内联校验」逐错误等价。
  *
- * @module domain/component/agent/agent-yaml-codec
+ * @module api/model/agent/agent-yaml-codec
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -19,7 +19,7 @@ import { SerializationEncode } from "@/api/common/serialization/serialization-en
 import { SerializationParseText } from "@/api/common/serialization/serialization-parse-text.js";
 import { SerializationStringifyText } from "@/api/common/serialization/serialization-stringify-text.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
+import { agentDefinitionSchema } from "./agent-definition.schema.js";
 import { AgentPromptLayoutValidator } from "./agent-prompt-layout.validator.js";
 
 export const AgentYamlCodec = {

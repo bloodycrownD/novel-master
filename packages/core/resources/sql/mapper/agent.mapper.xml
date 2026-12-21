@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Agent 定义仓储（AgentRepository）自带的 SQL mapper：直接查/写 vfs_entry 与 vfs_content_blob，
+  不依赖 VFS 仓储。根固定为 /meta/agents 或 /projects/{pid}/meta/agents，直接子级 *.yaml。
+-->
+<mapper namespace="agent">
+
+  <!-- 一层 agent 定义直接子级文件：一次取回正文块；带 id 时收窄到单个文件。
+       缺正文块时 encoding / bytes 为 NULL，由 TS 侧落为 invalid Agent。 -->
+  <select id="queryByParams">
+    SELECT e.path AS path,
+           e.head_version AS head_version,
+           c.encoding AS encoding,
+           c.bytes AS bytes
+    FROM vfs_entry e
+    LEFT JOIN vfs_content_blob c ON c.content_hash = e.content_hash
+    WHERE e.entry_kind = 'file'
+      AND e.parent_path = #{dirPath}
+    <if test="id == null">
+      AND e.path GLOB #{fileGlob}
+    </if>
+    <if test="id != null">
+      AND e.path = #{filePath}
+    </if>
+    ORDER BY e.path
+  </select>
+
+  <!-- 内容寻址写入：同 hash 已存在则跳过。 -->
+  <insert id="insertContent">
+    INSERT OR IGNORE INTO vfs_content_blob (content_hash, encoding, bytes, byte_len)
+    VALUES (#{contentHash}, #{encoding}, #{bytes}, #{byteLen})
+  </insert>
+
+  <!-- 只更新既有文件条目的正文哈希与修改时间（不记版本历史）。 -->
+  <update id="updateEntry">
+    UPDATE vfs_entry
+    SET content_hash = #{contentHash}, mtime_ms = #{mtimeMs}
+    WHERE path = #{path} AND entry_kind = 'file'
+  </update>
+
+</mapper>

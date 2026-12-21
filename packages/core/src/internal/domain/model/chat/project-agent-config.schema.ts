@@ -7,7 +7,7 @@
 import {z} from "zod";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
-import {agentDefinitionSchema} from "@/internal/domain/model/agent/agent-definition.schema.js";
+import {agentDefinitionSchema} from "@/api/model/agent/agent-definition.schema.js";
 import type {ProjectAgentConfig} from "./project-agent-config.js";
 
 const projectAgentModeSchema = z.enum(["follow", "custom"]);
@@ -31,7 +31,7 @@ export const projectAgentConfigSchema = Object.assign(projectAgentConfigDocument
         // 块名唯一性门禁（RT-04）已随裁决 I 上移到消费侧（agent-definition.schema.ts
         // 「已下线功能（生产零消费），不留门禁」同款）：本 schema 是已下线面、生产
         // 零消费，不再向上引零件层做布局校验——门禁的唯一活消费点在
-        // AgentYamlCodec.encode（component 内路径，agent-definition.test.ts 锁定）。
+        // AgentYamlCodec.encode（api/model/agent 单源路径，agent-definition.test.ts 锁定）。
         const definition = config.definition != null ? agentDefinitionSchema.toWire(config.definition) : undefined;
         if (definition != null && !definition.ok) return Result.err(definition.error);
         return Result.ok({

@@ -1,7 +1,7 @@
 /**
  * 按项目 + 会话解析运行时 Agent 定义。
  *
- * 两层解析：定义文件全局与项目两层存放，registry.get
+ * 两层解析：定义文件全局与项目两层存放，agentManager.getByProjectId
  * 按 projectId 做项目层优先回落全局的解析。会话始终独立持有 agentId；
  * session.agentId 不存在时收 `Result.err(AGENT_REFERENCED_NOT_FOUND)`。
  *
@@ -26,14 +26,14 @@ export type ResolvedAgentForProject = {
 /**
  * 项目域 Agent 解析入口集合（原 AgentProjectResolver 对象字面量补成类，登记内部行
  * agentProjectResolver）：依赖构造参数改取值属性（对象装配拍板②）——sessions /
- * agentRegistry 切片在用的时候才取，无内存状态，与原单例语义一致。
+ * agentManager 切片在用的时候才取，无内存状态，与原单例语义一致。
  */
 export class AgentProjectResolver {
     /** 会话级智能体配置读口切片（sessions 行）。 */
     private get sessions(): Pick<AgentRunDeps, "sessions">["sessions"] { return CoreContainer.get("sessionRuntimeService"); }
 
-    /** 两层清单窄切片（agentRegistry 行：get 按项目层优先回落全局）。 */
-    private get agentRegistry(): Pick<AgentRunDeps, "agentRegistry">["agentRegistry"] { return CoreContainer.get("agentRegistryManager"); }
+    /** 两层清单窄切片（agentManager 行：getByProjectId 按项目层优先回落全局）。 */
+    private get agentManager(): Pick<AgentRunDeps, "agentManager">["agentManager"] { return CoreContainer.get("agentManager"); }
 
     /**
    * 读取会话智能体配置并解析为运行时 Agent 定义。
@@ -51,7 +51,7 @@ export class AgentProjectResolver {
         const sessionConfig = await this.sessions.getSessionAgentConfig(sessionId);
         if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
         const agentId = sessionConfig.value.agentId;
-        const definition = await this.agentRegistry.get(projectId, agentId);
+        const definition = await this.agentManager.getByProjectId(projectId, agentId);
         if (!definition.ok) {
             // registry.get 失败归一化为 AGENT_REFERENCED_NOT_FOUND（模板 error.agent.referenced_not_found），
             // 保留原始错误消息便于诊断。

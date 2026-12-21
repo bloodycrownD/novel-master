@@ -59,6 +59,7 @@ const NAMESPACE_TARGETS = {
     website_site: "internal/generated/sql/website",
     message_checkpoint: "internal/generated/sql/message-checkpoint",
     session_run_state: "internal/generated/sql/session-run-state",
+    agent: "internal/generated/sql/agents",
     skill: "internal/generated/sql/skills",
     smart_sort_rule: "internal/generated/sql/smart-sort-rule",
     vfs_content_store: "internal/generated/sql/vfs",

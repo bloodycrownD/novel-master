@@ -1,7 +1,7 @@
 /**
  * Agent Prompt 布局域形态归一化（strip 旧 worktree 块、保留 workplace string）。
  *
- * @module domain/model/prompt/normalize-agent-prompt-layout
+ * @module api/model/agent/normalize-agent-prompt-layout
  */
 
 import { assert } from "@/api/common/util/assert.js";
@@ -68,6 +68,8 @@ export const AgentPromptLayoutNormalize = {
    */
     normalizeDomain(layout: AgentPromptLayout): AgentPromptLayout {
         const persist = layout.persist.filter((block): block is PersistTextPromptBlock => (block as { type?: string }).type === "text");
+        const prefixRaw = layout.skillsPrefix;
+        const skillsPrefix = typeof prefixRaw === "string" && prefixRaw.trim().length > 0 ? prefixRaw : undefined;
         return {
             ...(layout.system != null && layout.system.trim() !== "" ? { system: layout.system } : {}),
             ...(layout.persistEnabled === true ? { persistEnabled: true } : {}),
@@ -76,10 +78,7 @@ export const AgentPromptLayoutNormalize = {
             ...(AgentPromptLayout.hasCustomAttach(layout) ? { customAttach: layout.customAttach } : {}),
             ...(layout.skillsEnabled === false ? { skillsEnabled: false } : {}),
             // 与 AgentPromptLayoutValidator.validateFromMaps 逐字对齐：`skillsEnabled` 是「缺省 = 开」。
-            ...(() => {
-                const prefixRaw = layout.skillsPrefix;
-                return typeof prefixRaw === "string" && prefixRaw.trim().length > 0 ? { skillsPrefix: prefixRaw } : {};
-            })(),
+            ...(skillsPrefix != null ? { skillsPrefix } : {}),
             persist,
             dynamic: [...layout.dynamic],
         };

@@ -59,7 +59,7 @@ export class SessionManager extends BaseManager {
         }
         const project = foundProject.value;
         if (project != null) {
-            // 新会话落库用的智能体绑定：workspace 当前的 agentId + modelId。state / agentRegistry 走另一套表，所以放在事务外读。
+            // 新会话落库用的智能体绑定：workspace 当前的 agentId + modelId。state / agentManager 走另一套表，所以放在事务外读。
             const currentAgentId = await this.state.getCurrentAgentId();
             if (!currentAgentId.ok) {
                 return Result.err(currentAgentId.error);
@@ -68,14 +68,14 @@ export class SessionManager extends BaseManager {
             if (!currentModelId.ok) {
                 return Result.err(currentModelId.error);
             }
-            // 首项固定 general（valid 文件）；general 缺失/损坏时回落到下一个真实 agent，由 registry 的合并清单保证。
+            // 首项固定 general（valid 文件）；general 缺失/损坏时回落到下一个真实 agent，由 agentManager 的合并清单保证。
             let agentId = currentAgentId.value;
             if (!agentId) {
-                const listed = await this.container.get("agentRegistryManager").listAgentIds(projectId);
-                if (!listed.ok) {
-                    return Result.err(listed.error);
+                const merged = await this.container.get("agentManager").queryMergedByProjectId(projectId);
+                if (!merged.ok) {
+                    return Result.err(merged.error);
                 }
-                agentId = listed.value[0];
+                agentId = merged.value.find((agent) => agent.valid)?.id;
             }
             if (agentId) {
                 const binding = currentModelId.value ? { agentId, modelId: currentModelId.value } : { agentId };

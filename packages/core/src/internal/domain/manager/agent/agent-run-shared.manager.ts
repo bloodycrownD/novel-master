@@ -4,6 +4,7 @@
  * @module service/agent/logic/agent-run-shared
  */
 
+import type { Agent } from "@/api/model/agent/agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
@@ -16,12 +17,11 @@ import { CoreContainer } from "@/api/registry/core-container.js";
  * AGENT_MODEL_NOT_SET / AGENT_REFERENCED_NOT_FOUND）。
  *
  * R16 归一进核心：真源随本管理器下沉，`api/service/agent` 出口与
- * `resolveSessionAgentMeta` 的 none-meta 归一判定都从这一份取（两端常量
- * import 副本随 R16 改道删除）。
+ * `resolveSessionAgentMeta` 的 none-meta 归一判定都从这一份取。
  *
  * 形态收 namespace（对象装配守卫①不许模块级导出实例，`export const X = new Set`
  * 即红）：集合本体退到模块私有了，出口只留消费面用到的 has 读口——消费方
- * （agent-registry 归一判定）只调 has，Set 的其余成员从来没人用。
+ * （会话 meta 归一判定）只调 has，Set 的其余成员从来没人用。
  */
 const AGENT_RUN_RESOLVE_KEY_SET: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
 
@@ -33,7 +33,7 @@ export const AGENT_RUN_RESOLVE_KEYS = {
 } as const;
 
 /**
- * Agent run resolve 语义的声明式依赖（`sessions` / `agentRegistry` / `state`）。
+ * Agent run resolve 语义的声明式依赖（`sessions` / `agentManager` / `state`）。
  *
  * `sessions` 用来读会话级智能体配置（`SessionAgentConfig`），service 层保证
  * 列 NULL 已被 migration 回填，调用方拿到的永远是规范化后的对象（会话不存在
@@ -45,9 +45,9 @@ export interface AgentRunDeps {
         getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
     };
     /** 两层清单的窄切片：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
-    readonly agentRegistry: {
-        listAgentIds(projectId?: string): Promise<Result<readonly string[], AppError>>;
-        get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
+    readonly agentManager: {
+        queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>>;
+        getByProjectId(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
     };
     readonly sessions: {
         getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
@@ -57,15 +57,15 @@ export interface AgentRunDeps {
 /**
  * Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用；原
  * AgentRunShared 对象字面量补成类，登记内部行 agentRunShared）：依赖构造参数
- * 改取值属性（对象装配拍板②）——state / agentRegistry / sessions 切片在用的
+ * 改取值属性（对象装配拍板②）——state / agentManager / sessions 切片在用的
  * 时候才取，无内存状态，与原单例语义一致。
  */
 export class AgentRunShared {
     /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentStateService 结构满足）。 */
     private get state(): AgentRunDeps["state"] { return CoreContainer.get("persistentStateService"); }
 
-    /** 两层清单窄切片（agentRegistry 行：项目层覆盖全局）。 */
-    private get agentRegistry(): AgentRunDeps["agentRegistry"] { return CoreContainer.get("agentRegistryManager"); }
+    /** 两层清单窄切片（agentManager 行：项目层覆盖全局）。 */
+    private get agentManager(): AgentRunDeps["agentManager"] { return CoreContainer.get("agentManager"); }
 
     /** 会话级智能体配置读口切片（sessions 行）。 */
     private get sessions(): AgentRunDeps["sessions"] { return CoreContainer.get("sessionRuntimeService"); }
@@ -77,12 +77,12 @@ export class AgentRunShared {
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
-        const ids = await this.agentRegistry.listAgentIds(projectId);
-        if (!ids.ok) {
-            return Result.err(ids.error);
+        const merged = await this.agentManager.queryMergedByProjectId(projectId);
+        if (!merged.ok) {
+            return Result.err(merged.error);
         }
         // 首项固定 general（valid 文件）；general 缺失/损坏时回落退到下一个真实 agent。
-        return Result.ok(ids.value[0]);
+        return Result.ok(merged.value.find((agent) => agent.valid)?.id);
     }
 
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。projectId 缺省时解析只看全局层。 */
@@ -94,7 +94,7 @@ export class AgentRunShared {
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
         }
-        const definition = await this.agentRegistry.get(projectId, agentId);
+        const definition = await this.agentManager.getByProjectId(projectId, agentId);
         if (!definition.ok) {
             if (AppErrorOps.is(definition.error, "AGENT_NOT_FOUND")) {
                 return Result.err(new AppError("AGENT_NOT_FOUND", { agentId }));

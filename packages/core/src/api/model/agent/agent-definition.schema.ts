@@ -1,15 +1,15 @@
 /**
  * Zod schemas for {@link AgentDefinition} JSON/YAML payloads.
  *
- * @module domain/model/agent/agent-definition.schema
+ * @module api/model/agent/agent-definition.schema
  */
 
 import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { AgentPromptLayoutWire } from "@/internal/domain/model/prompt/agent-prompt-layout-wire.js";
+import { AgentPromptLayoutWire } from "./agent-prompt-layout-wire.js";
 import { WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } from "@/api/model/prompt/agent-prompt-layout.js";
-import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";
+import { AgentPromptLayoutNormalize } from "./normalize-agent-prompt-layout.js";
 import { AgentDefinitionPreprocess } from "./agent-definition-preprocess.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { DynamicPromptBlock, PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";
@@ -56,6 +56,7 @@ export const promptsDocumentSchema = z.preprocess((raw, ctx) => {
         ctx.addIssue({ code: "custom", message: error.message, params: { appError: error } });
         return z.NEVER;
     };
+    // nm-style: keep-branch — 预处理防御：非对象入参原样交 zod 校验，主体保持平铺。
     if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
         return raw;
     }
@@ -111,11 +112,13 @@ const agentDefinitionWireSchema = z.preprocess((raw, ctx) => {
         ctx.addIssue({ code: "custom", message: error.message, params: { appError: error } });
         return z.NEVER;
     };
+    // nm-style: keep-branch — 预处理防御：非对象入参原样交 zod 校验，主体保持平铺。
     if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
         return raw;
     }
     const record = raw as Record<string, unknown>;
     // 根文档 wire 预处理：preferredModelId / legacy nested model 拦截。
+    // nm-style: keep-branch — removed 字段命名拦截需提前短路，后续模型形状检查为主流程。
     if ("preferredModelId" in record) {
         return fail(new AppError("AGENT_INVALID_SCHEMA", { detail: "preferredModelId is removed; use optional model: <savedModelId UUID>" }));
     }

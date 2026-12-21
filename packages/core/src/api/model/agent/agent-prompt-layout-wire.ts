@@ -1,7 +1,7 @@
 /**
  * Agent Prompt 布局 wire 序列化（persist / dynamic 块 → wire map 值）。
  *
- * @module domain/model/prompt/agent-prompt-layout-wire
+ * @module api/model/agent/agent-prompt-layout-wire
  */
 
 import type { DynamicPromptBlock, PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";

@@ -4,7 +4,7 @@
  * 校验失败走 `Result`（key `PROMPT_INVALID_LAYOUT` / `PROMPT_INVALID_MACRO`），
  * 本模块不抛；调用方按 `if (!r.ok)` 收窄后自行决定抛还是展示。
  *
- * @module domain/component/agent/agent-prompt-layout.validator
+ * @module api/model/agent/agent-prompt-layout.validator
  */
 
 import { Guards } from "@/api/common/util/guards.js";
@@ -12,9 +12,9 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AgentPromptLayout, DynamicPromptBlock, PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";
 import { WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } from "@/api/model/prompt/agent-prompt-layout.js";
-import { AgentPromptLayoutWire } from "@/internal/domain/model/prompt/agent-prompt-layout-wire.js";
-import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";
-import { DynamicMacros } from "@/internal/domain/model/prompt/validate-dynamic-macros.js";
+import { AgentPromptLayoutWire } from "./agent-prompt-layout-wire.js";
+import { AgentPromptLayoutNormalize } from "./normalize-agent-prompt-layout.js";
+import { DynamicMacros } from "./dynamic-macros.js";
 
 /** 本模块的领域失败：布局结构不合法，或布局内的宏不合法。 */
 export type PromptLayoutError = AppError<"PROMPT_INVALID_LAYOUT" | "PROMPT_INVALID_MACRO">;
@@ -52,6 +52,7 @@ export const AgentPromptLayoutValidator = {
    * 将 wire `persist` / `dynamic` map 校验为 {@link AgentPromptLayout}。
    */
     validateFromMaps(persistRaw: unknown, dynamicRaw: unknown, system?: string, options?: AgentPromptLayoutWireOptions): Result<AgentPromptLayout, PromptLayoutError> {
+        // nm-style: keep-branch — system 空串需在块校验前短路返回，后续 persist/dynamic 校验为主流程。
         if (system != null && system.trim() === "") {
             return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.system_nonempty_string" } }));
         }

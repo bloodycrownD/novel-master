@@ -3,10 +3,10 @@
  *
  * general 已落成文件：身份是文件名
  * {@link GENERAL_AGENT_ID}，本模块只承载身份与出厂内容——启动段缺失重种
- * （seed-general-agent）与迁移落盘用它编码。registry 侧的
- * general 规则（首位排序、不可删门）见 agent-registry.service.ts。
+ * （seed-general-agent）与迁移落盘用它编码。`AgentManager` 侧的
+ * general 规则（首位排序、不可删门）见 agent.manager.ts。
  *
- * @module domain/model/agent/general-agent
+ * @module api/model/agent/general-agent
  */
 
 import type { AgentDefinition } from "./agent-definition.js";
@@ -14,7 +14,7 @@ import type { AgentDefinition } from "./agent-definition.js";
 /**
  * 内置 general 的身份（= 文件名 `general.yaml` 去扩展名）。
  *
- * `listAgentIds` 固定把它排在首位（空值回落目标），registry.delete 只拒删
+ * `queryMergedByProjectId` 固定把它排在首位（空值回落目标），`deleteByParams` 只拒删
  * 解析成功（valid）的 general 文件——坏文件可经管理页删除，由启动重种兜回。
  */
 export const GENERAL_AGENT_ID = "general";

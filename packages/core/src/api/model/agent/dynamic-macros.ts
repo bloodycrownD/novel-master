@@ -4,7 +4,7 @@
  * 校验失败走 `Result`（key `PROMPT_INVALID_MACRO`），本模块不抛；调用方按
  * `if (!r.ok)` 收窄后自行决定抛还是展示。
  *
- * @module domain/model/prompt/validate-dynamic-macros
+ * @module api/model/agent/dynamic-macros
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -30,6 +30,7 @@ export const DynamicMacros = {
     validate(content: string, blockLabel: MessageLike): Result<void, PromptMacroError> {
         // 宏扫描器已 Result 化（错误通道迁移四期）：扫描失败在本函数内转成领域失败，不穿透。
         const scanned = MacroScan.scan(content);
+        // nm-style: keep-branch — 扫描失败转换成的领域错误需提前短路，后续逐 action 校验为主流程。
         if (!scanned.ok) {
             return Result.err(new AppError("PROMPT_INVALID_MACRO", { descriptor: { key: "error.prompt.invalid_macro.scan_failed", params: { block: blockLabel, detail: scanned.error.message } }, cause: scanned.error }));
         }
