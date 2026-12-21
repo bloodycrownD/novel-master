@@ -17,6 +17,7 @@ import {PaperThemeBridge} from './shell/providers/PaperThemeBridge';
 import {useTheme} from './ui/theme/ThemeContext';
 import {ToastHost} from '@/shell/providers/ToastHost';
 import {ConfirmHost} from '@/shell/providers/ConfirmHost';
+import {VfsTransferHost} from '@/shell/providers/VfsTransferHost';
 import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
 import {RootNavigator} from '@/shell/navigation/RootNavigator';
 
@@ -55,6 +56,8 @@ function AppContent() {
                 <UpdateCheckHost />
             </ToastHost>
             <ConfirmHost />
+            {/* 全局导入导出加载条：与 ToastHost 平级挂载，跨页面显示后台在跑的导入导出。 */}
+            <VfsTransferHost />
         </>
     );
 }

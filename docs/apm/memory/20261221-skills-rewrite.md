@@ -207,3 +207,17 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 - 拆掉的防御：空变更短路、展示名查重、全局内置技能不可换位、无效技能不可启停、写 0 行复查；错误码 107008 / 107010 / 107011 与三条文案退役。唯一保留：目标位置已有同名技能。
 - 教训：Edit 脚本 heredoc 过长会被截断，改用 Write 落到 `C:/Users/BLOODY~1/AppData/Local/Temp` 再执行；改 mapper XML 必须重跑 `gen:sql-mapper`。
 - 后续待办（用户已定方向）：VFS 导入导出加「开始 / 结束」事件，手机端 `vfs-io.service` 暴露订阅，界面只做全局加载条，不做进度、不拆同步计算。
+
+## user
+
+导入导出才是最需要事件订阅的（会话 / 项目是伪删除，耗时不长）；只要加载条，目标是导入导出不卡界面。技能的 zip 导入导出也一样。zip 解析改成异步即可，用 promise 处理加载条不麻烦。子代理一律异步派。
+
+## assistant
+
+- 核心包新增 `VFS:IMPORT_STARTED / IMPORT_FINISHED / EXPORT_STARTED / EXPORT_FINISHED` 四个事件（`event-types.ts` + `EventPayloadMap`，负载 `{ path }`），由服务层发布：`DefaultVfsIoService` 用 `transfer(kind, path, run)` 包住五个导入导出方法（finally 里发结束）；核心 `SkillsService.insert` 带附加文件（ZIP 导入）时发导入事件。技能 ZIP 导出走的就是文件树导出，自动覆盖。
+- 手机端：`api/vfs/vfs-io.service.ts` 订阅四个事件统计进行中数量，暴露 `subscribeTransfers(listener)`；全局宿主 `shell/providers/VfsTransferHost.tsx` 挂在 App 根（与 ToastHost 平级），hook `lib/hooks/vfs/useVfsTransferActivity.ts`，文案 `ui.common.processing`，`pointerEvents="none"` 不挡点击。页面内原有的 `VfsTransferBanner` 保留。
+- `SkillZip.parse` 改成 async：动手前和每 64 个条目让出一次线程（`setTimeout(0)`）。手机端 `skills.parseZip(bytes)` 包住它并在前后发导入事件，`use-skill-zip-pick` 改调它；桌面端 `NewSkillModal` 加 `await`。
+- 手机端技能服务的依赖统一走私有 getter（vfsIoService / vfsIoDocumentManager / projectService / eventBus），`exportZip` 默认文件名逻辑内联。
+- 桌面端没做全局加载条（导入导出在主进程，本来不卡界面）。
+- 已知限制：`ZipParse.parse` 的解压本身仍是一次同步计算，让出只发生在条目之间。
+- 工具教训：Python 脚本里成段的中文三引号替换串容易写坏，少量改动直接用 Read + Edit 工具更稳。
