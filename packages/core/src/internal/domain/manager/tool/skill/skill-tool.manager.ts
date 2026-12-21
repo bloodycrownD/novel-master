@@ -1,6 +1,6 @@
 /**
  * `skill` 工具：只保留 load 一个动作，按技能名（展示名或身份 name）装载生效副本的
- * SKILL.md 全文，并附上附属文件清单。
+ * SKILL.md 全文。
  *
  * 工具内部经 `ctx.skills` 调 SkillService 读取，不直接接触 vfs；name 缺失由
  * inputSchema 拦下，失败走 Result 交还给 ToolRunner 统一处理。若本请求提示词
@@ -23,7 +23,7 @@ interface SkillToolInput {
     readonly name: string;
 }
 
-/** load 输出：生效副本 SKILL.md 全文 + 附属文件清单（`domain` 是实际命中域）。 */
+/** load 输出：生效副本 SKILL.md 全文（`domain` 是实际命中域）。 */
 interface SkillToolLoadOutput {
     readonly action: "load";
     readonly name: string;
@@ -31,8 +31,6 @@ interface SkillToolLoadOutput {
     readonly path: string;
     readonly content: string;
     readonly version: number;
-    /** 附属文件相对路径（不含 SKILL.md，字典序）；alreadyReferenced 时为空。 */
-    readonly files: readonly string[];
     /** 超出输出上限时截断。 */
     readonly truncated: boolean;
     /** 本请求提示词已含该技能全文（$ 引用或先前 load）→ content 为短提示。 */
@@ -40,7 +38,7 @@ interface SkillToolLoadOutput {
 }
 
 /** load 已在提示词中时的短提示（与 $ 引用的 alreadyReferenced 同语义）。 */
-const SKILL_LOAD_SEEN_TIP = "该技能 SKILL.md 全文已在本请求提示词中（$ 引用或先前 load），无需重复装载；附属文件可用 read 按需读取。";
+const SKILL_LOAD_SEEN_TIP = "该技能 SKILL.md 全文已在本请求提示词中（$ 引用或先前 load），无需重复装载。";
 
 /** 静态 `skill` 工具实例：load 读生效副本，name 先按展示名再按身份 name 匹配。 */
 export const skillTool: Tool<SkillToolInput, SkillToolLoadOutput, BuiltinToolContext> = {
@@ -56,7 +54,7 @@ export const skillTool: Tool<SkillToolInput, SkillToolLoadOutput, BuiltinToolCon
                 return `- ${display}${idSuffix}${desc === "" ? "" : `：${desc}`}`;
             }).join("\n");
         }
-        return `装载技能（Skills）。技能是可复用的提示词包（SKILL.md + 附属文件），本工具只做一件事：按名装载生效副本的 SKILL.md 全文并附附属文件清单。
+        return `装载技能（Skills）。技能是可复用的提示词包（SKILL.md），本工具只做一件事：按名装载生效副本的 SKILL.md 全文。
 
 当前可用技能（装配期快照，回合内变更不即时反映）：
 ${availableSkills}
@@ -75,7 +73,6 @@ ${availableSkills}
         path: z.string(),
         content: z.string(),
         version: z.number(),
-        files: z.array(z.string()),
         truncated: z.boolean(),
         alreadyReferenced: z.boolean().optional(),
     }),
@@ -117,13 +114,11 @@ ${availableSkills}
                 path: SKILL_ENTRY_FILE,
                 content: SKILL_LOAD_SEEN_TIP,
                 version: skill.version,
-                files: [],
                 truncated: false,
                 alreadyReferenced: true,
             });
         }
         const { content, truncated } = SkillTruncationCalculator.deriveLoad(skill.source);
-        const files = skill.files.filter((f) => f !== SKILL_ENTRY_FILE);
         return Result.ok({
             action: "load",
             name: skillId,
@@ -131,7 +126,6 @@ ${availableSkills}
             path: SKILL_ENTRY_FILE,
             content,
             version: skill.version,
-            files,
             truncated,
         });
     },

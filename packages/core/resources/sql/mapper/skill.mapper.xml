@@ -5,11 +5,12 @@
 -->
 <mapper namespace="skill">
 
-  <!-- 按技能根前缀查条目行（含根目录自身与子目录；文件行才有正文/版本）。 -->
+  <!-- 技能一级目录行（含空目录）与各技能的 SKILL.md 文件行；GLOB 的 * 不跨 /。
+       列表：dirGlob = {root}/*，entryGlob = {root}/*/SKILL.md；点名：两者都落到具体技能。 -->
   <select id="queryEntries">
     SELECT path, entry_kind, content_hash, head_version, mtime_ms
     FROM vfs_entry
-    WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+    WHERE path GLOB #{dirGlob} OR path GLOB #{entryGlob}
     ORDER BY path
   </select>
 

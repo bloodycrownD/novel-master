@@ -27,38 +27,20 @@ export class SkillRepository extends BaseRepository implements SkillPort {
         if (!baseRoot.ok) {
             return Result.err(baseRoot.error);
         }
-        const queryRoot = params.name != null ? `${baseRoot.value}/${params.name}` : baseRoot.value;
-        const rows = await this.tdbcTemplate.query<EntryRow>(SkillSql.queryEntries, { rootPath: queryRoot, rangeEnd: Path.subtreeRangeEnd(queryRoot) });
-        const prefix = `${baseRoot.value}/`;
-        const buckets = new Map<string, { files: string[]; entryHash: string | null; entryVersion: number }>();
+        const dirGlob = params.name != null ? `${baseRoot.value}/${params.name}` : `${baseRoot.value}/*`;
+        const entryGlob = params.name != null ? `${dirGlob}/${SKILL_ENTRY_FILE}` : `${baseRoot.value}/*/${SKILL_ENTRY_FILE}`;
+        const rows = await this.tdbcTemplate.query<EntryRow>(SkillSql.queryEntries, { dirGlob, entryGlob });
+        const buckets = new Map<string, { entryHash: string | null; entryVersion: number }>();
         for (const row of rows) {
-            if (row.entry_kind !== "file") {
-                continue;
-            }
             const path = String(row.path);
-            if (!path.startsWith(prefix)) {
-                continue;
-            }
-            const rel = path.slice(prefix.length);
-            const slash = rel.indexOf("/");
-            if (slash <= 0) {
-                continue;
-            }
-            const skillName = rel.slice(0, slash);
-            if (params.name != null && skillName !== params.name) {
-                continue;
-            }
-            const fileRel = rel.slice(slash + 1);
-            let bucket = buckets.get(skillName);
-            if (bucket == null) {
-                bucket = { files: [], entryHash: null, entryVersion: 0 };
-                buckets.set(skillName, bucket);
-            }
-            bucket.files.push(fileRel);
-            if (fileRel === SKILL_ENTRY_FILE) {
+            const isEntry = row.entry_kind === "file";
+            const skillName = isEntry ? path.slice(baseRoot.value.length + 1, -SKILL_ENTRY_FILE.length - 1) : path.slice(baseRoot.value.length + 1);
+            const bucket = buckets.get(skillName) ?? { entryHash: null, entryVersion: 0 };
+            if (isEntry) {
                 bucket.entryHash = row.content_hash == null ? null : String(row.content_hash);
                 bucket.entryVersion = Number(row.head_version);
             }
+            buckets.set(skillName, bucket);
         }
         const hashes = [...new Set([...buckets.values()].map((bucket) => bucket.entryHash).filter((hash): hash is string => hash != null && hash.length !== 0))];
         const contents = new Map<string, string>();
@@ -102,7 +84,6 @@ export class SkillRepository extends BaseRepository implements SkillPort {
                     name,
                     domain: params.domain,
                     projectId: params.domain === "project" ? params.projectId ?? null : null,
-                    files: [...bucket.files].sort(),
                     source,
                     version: bucket.entryVersion,
                     description,

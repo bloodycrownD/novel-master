@@ -182,10 +182,6 @@ export const ToolOutput = {
                 if (rec.truncated === true) {
                     displayed += "\n续读请用 read 工具按技能文件的完整绝对路径与 offset/limit 读取。";
                 }
-                const files = Array.isArray(rec.files) ? rec.files.filter((f) => typeof f === "string") : [];
-                if (files.length > 0) {
-                    displayed += `\n\n附属文件（相对技能目录）：${files.join("、")}`;
-                }
                 return displayed;
             }
 

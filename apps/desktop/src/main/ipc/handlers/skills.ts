@@ -44,7 +44,6 @@ export const Skills = {
                 name: skill.name,
                 domain: skill.domain,
                 projectId: skill.projectId,
-                files: [...skill.files],
                 source: skill.source,
                 version: skill.version,
                 description: skill.description,

@@ -121,3 +121,14 @@ tags: [skills, 注册表, front-matter, 重写]
 - `VfsService.validateEntryName` 端口/实现/手机端薄转发改为 `Result<void, AppError>`；桌面 `shared/logic/vfs` 的 `validateVfsEntryName` 改 `Result<void, string>` 经 `ErrorMessage.userOf` + `coreT` 翻译；桌面 App / workspace-actions 与手机 VfsFileManager 调用同步 `.error` / ErrorMessage 取原因。
 - `SkillPathsResolver.resolveRelPathCore` 改名 `resolveRelPath` 并返回 `Result<string, SKILL_INVALID_PATH AppError>`（empty / dotdot / escape descriptor，Path.normalize 失败原样透传），`fs-command.manager` 改读 `.value`。
 - 核心/桌面/手机 typecheck、核心 build、全部门禁通过；旧测试仍按之前口径未改。
+
+## user
+
+Skill DO 的 `files`（目录清单）完全没用还把 repo 搞复杂：skill tool 与编辑页只关注 SKILL.md，其他文件走文件管理器。
+
+## assistant
+
+- `Skill` 去掉 `files`；仓储 SQL 改为 `path GLOB {root}/* OR path GLOB {root}/*/SKILL.md`（点名时落到具体技能），只收一级目录行与 SKILL.md 行，不再遍历整棵子树。
+- `skill` 工具输出去掉 `files` 与「附属文件」文案，format-tool-output 同步删掉清单渲染。
+- 桌面 `SkillDto` 去掉 `files`；桌面技能详情页删掉左侧文件列表、新建/删除辅助文件，改为只用 `source` 看改 SKILL.md，保存走 `ipcSkillsUpdate`；对应样式删除。
+- 核心包/桌面/手机 typecheck 与门禁通过；旧测试里对 `files` 的断言未改。

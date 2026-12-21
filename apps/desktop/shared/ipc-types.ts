@@ -1885,8 +1885,6 @@ export type SkillDto = {
     readonly name: string;
     readonly domain: SkillDomainDto;
     readonly projectId: string | null;
-    /** 技能目录内文件相对路径，字典序。 */
-    readonly files: readonly string[];
     /** SKILL.md 原文；缺失为 null。 */
     readonly source: string | null;
     readonly version: number;

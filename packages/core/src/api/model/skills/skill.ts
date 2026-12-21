@@ -56,8 +56,6 @@ export interface SkillData {
     readonly name: string;
     readonly domain: SkillDomain;
     readonly projectId: string | null;
-    /** 技能目录内文件相对路径，字典序。 */
-    readonly files: readonly string[];
     /** SKILL.md 原文；缺失为 null。 */
     readonly source: string | null;
     /** SKILL.md 条目的版本号；缺失为 0。 */
@@ -76,7 +74,6 @@ export class Skill {
     readonly name: string;
     readonly domain: SkillDomain;
     readonly projectId: string | null;
-    readonly files: readonly string[];
     readonly source: string | null;
     readonly version: number;
     readonly description: string | null;
@@ -89,7 +86,6 @@ export class Skill {
         this.name = data.name;
         this.domain = data.domain;
         this.projectId = data.projectId;
-        this.files = data.files;
         this.source = data.source;
         this.version = data.version;
         this.description = data.description;
