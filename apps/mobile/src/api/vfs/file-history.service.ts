@@ -9,15 +9,15 @@ import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
 import type {VfsFileHistoryService} from '@novel-master/core/service/vfs';
 
 export class FileHistoryService implements VfsFileHistoryService {
-    private get coreFileHistoryService(): CoreRows['fileHistoryService'] {
+    private get fileHistoryCoreService(): CoreRows['fileHistoryService'] {
         return CoreServices.get('fileHistoryService');
     }
 
     listHistory(path: string): Promise<Result<readonly FileHistoryEntry[], AppError>> {
-        return this.coreFileHistoryService.listHistory(path);
+        return this.fileHistoryCoreService.listHistory(path);
     }
 
     restoreToVersion(path: string, version: number): Promise<Result<{restoredVersion: number}, AppError>> {
-        return this.coreFileHistoryService.restoreToVersion(path, version);
+        return this.fileHistoryCoreService.restoreToVersion(path, version);
     }
 }
