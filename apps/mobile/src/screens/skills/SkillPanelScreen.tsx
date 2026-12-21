@@ -105,12 +105,10 @@ export function SkillPanelScreen() {
             try {
                 // 乐观翻转先行；写库失败回滚——业务失败（Result.err resolve）与 reject 都
                 // 进 catch（核心层失败分支不 throw，不解包就会乐观态滞留）。
-                const r = await Container.get('skills').updateByParams({
-                    location: skill.domain === 'project'
-                        ? {domain: 'project', projectId, name: skill.name}
-                        : {domain: 'global', name: skill.name},
-                    disabled: !nextEnabled,
-                });
+                const projectLocation = {domain: 'project' as const, projectId, name: skill.name};
+                const globalLocation = {domain: 'global' as const, name: skill.name};
+                const location = skill.domain === 'project' ? projectLocation : globalLocation;
+                const r = await Container.get('skills').updateByParams(location, skill.with({disabled: !nextEnabled}));
                 if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交 catch 回滚 + toast（乐观翻转靠 catch 复位；React 回调，调用方改不动）
             } catch (error) {
                 flip(!nextEnabled);

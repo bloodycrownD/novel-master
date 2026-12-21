@@ -7,7 +7,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
-import type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
+import type { Skill, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SkillService } from "../port/skill.port.js";
 
@@ -26,8 +26,8 @@ export class SkillsService implements SkillService {
         return this.manager.insert(params);
     }
 
-    async updateByParams(changes: SkillChanges): Promise<Result<void, AppError>> {
-        return this.manager.updateByParams(changes);
+    async updateByParams(location: SkillLocation, skill: Skill): Promise<Result<void, AppError>> {
+        return this.manager.updateByParams(location, skill);
     }
 
     async deleteByParams(location: SkillLocation): Promise<Result<void, AppError>> {

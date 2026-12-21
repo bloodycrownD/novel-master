@@ -8,7 +8,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
-import type { EffectiveSkillDto, ProjectDto } from "@shared/ipc-types";
+import { SkillDtoCodec, type Skill } from "@shared/logic/skills";
+import type { ProjectDto } from "@shared/ipc-types";
 import {
     ipcProjectsList,
     ipcSkillsEffective,
@@ -29,7 +30,7 @@ type SessionSkillPanelProps = {
 };
 
 export function SessionSkillPanel({ projectId, onClose }: SessionSkillPanelProps) {
-    const [rows, setRows] = useState<EffectiveSkillDto[]>([]);
+    const [rows, setRows] = useState<Skill[]>([]);
     const [error, setError] = useState<string | undefined>();
     const [createOpen, setCreateOpen] = useState(false);
     const [projects, setProjects] = useState<ProjectDto[]>([]);
@@ -58,15 +59,15 @@ export function SessionSkillPanel({ projectId, onClose }: SessionSkillPanelProps
         });
     }, []);
 
-    const toggle = async (row: EffectiveSkillDto, next: boolean) => {
+    const toggle = async (row: Skill, next: boolean) => {
         setBusyNames((prev) => new Set(prev).add(row.name));
         try {
             const res = await ipcSkillsUpdate({
                 // 开关写技能文件自身所在域：全局技能一律改全局那份
                 location: row.domain === "project"
-                    ? { domain: "project", projectId, name: row.name }
+                    ? { domain: "project", projectId: row.projectId ?? projectId, name: row.name }
                     : { domain: "global", name: row.name },
-                disabled: !next,
+                skill: SkillDtoCodec.to(row.with({ disabled: !next })),
             });
             if (!res.ok) {
                 showToast(res.error.message);
@@ -82,7 +83,7 @@ export function SessionSkillPanel({ projectId, onClose }: SessionSkillPanelProps
         }
     };
 
-    const openDetail = (row: EffectiveSkillDto) => {
+    const openDetail = (row: Skill) => {
         onClose();
         dispatchOpenSettingsView({
             view: "skillDetail",

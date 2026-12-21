@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
+import type { Skill } from "@shared/logic/skills";
 import type {
-    EffectiveSkillDto,
     MessageAttachmentDto,
     WorkplaceListRowDto,
 } from "@shared/ipc-types";
@@ -99,7 +99,7 @@ export function ChatComposer({
     const [skillPickerOpen, setSkillPickerOpen] = useState(false);
     const [cursor, setCursor] = useState(0);
     const [typeaheadRows, setTypeaheadRows] = useState<WorkplaceListRowDto[]>([]);
-    const [skillRows, setSkillRows] = useState<EffectiveSkillDto[]>([]);
+    const [skillRows, setSkillRows] = useState<Skill[]>([]);
 
     const checkModel = useCallback(async () => {
         const result = await ipcPromptAgentMeta({ projectId, sessionId });

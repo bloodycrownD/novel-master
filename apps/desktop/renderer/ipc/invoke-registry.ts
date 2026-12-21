@@ -169,7 +169,6 @@ import {
     type WorkplaceToggleDirRuleRequest,
     type WorkplaceToggleDirRuleResponse,
     type WorkplaceUpdateRuleRequest,
-    type EffectiveSkillDto,
     type SkillDto,
     type SkillsDeleteRequest,
     type SkillsEffectiveRequest,
@@ -201,6 +200,7 @@ import {
     type AgentDefinitionPlain,
     type AgentPromptLayout,
 } from "@shared/ipc-types";
+import { SkillDtoCodec } from "@shared/logic/skills";
 
 type InvokeFn = <T>(channel: IpcChannel, arg?: unknown) => Promise<T>;
 
@@ -371,8 +371,8 @@ export function createInvokeClient(invoke: InvokeFn) {
         ipcSmartSortRuleReorder: withReq<SmartSortRuleReorderRequest, IpcResult<void>>(invoke, IPC_CHANNELS.SMART_SORT_RULE_REORDER),
         ipcSmartSortRuleResetDefaults: noArg<IpcResult<void>>(invoke, IPC_CHANNELS.SMART_SORT_RULE_RESET_DEFAULTS),
         ipcSmartSortRuleMatch: withReq<SmartSortRuleMatchRequest, IpcResult<SmartSortRuleMatchResultDto>>(invoke, IPC_CHANNELS.SMART_SORT_RULE_MATCH),
-        ipcSkillsQuery: withReq<SkillsQueryRequest, IpcResult<SkillDto[]>>(invoke, IPC_CHANNELS.SKILLS_QUERY),
-        ipcSkillsEffective: withReq<SkillsEffectiveRequest, IpcResult<EffectiveSkillDto[]>>(invoke, IPC_CHANNELS.SKILLS_EFFECTIVE),
+        ipcSkillsQuery: (req: SkillsQueryRequest) => invoke<IpcResult<SkillDto[]>>(IPC_CHANNELS.SKILLS_QUERY, req).then(SkillDtoCodec.reviveAll),
+        ipcSkillsEffective: (req: SkillsEffectiveRequest) => invoke<IpcResult<SkillDto[]>>(IPC_CHANNELS.SKILLS_EFFECTIVE, req).then(SkillDtoCodec.reviveAll),
         ipcSkillsInsert: withReq<SkillsInsertRequest, IpcResult<void>>(invoke, IPC_CHANNELS.SKILLS_INSERT),
         ipcSkillsUpdate: withReq<SkillsUpdateRequest, IpcResult<void>>(invoke, IPC_CHANNELS.SKILLS_UPDATE),
         ipcSkillsDelete: withReq<SkillsDeleteRequest, IpcResult<void>>(invoke, IPC_CHANNELS.SKILLS_DELETE),

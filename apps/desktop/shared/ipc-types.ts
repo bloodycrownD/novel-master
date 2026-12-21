@@ -1880,7 +1880,7 @@ export type SkillsQueryRequest = {
     readonly name?: string;
 };
 
-/** 技能实体（SKILL.md 解析结果 + 文件列表；renderer 只读消费）。 */
+/** 技能实体线上形（Skill 快照；renderer 经 `@shared/logic/skills` 还原成 Skill 实例）。 */
 export type SkillDto = {
     readonly name: string;
     readonly domain: SkillDomainDto;
@@ -1894,23 +1894,8 @@ export type SkillDto = {
     readonly disabled: boolean;
     readonly valid: boolean;
     readonly invalidReason?: string;
-};
-
-/** 合并视图条目（queryValidSkillByProjectId）：同名项目副本覆盖 global。 */
-export type EffectiveSkillDto = {
-    readonly name: string;
-    /** 展示名（frontmatter displayName）；未写时为 null，界面回落 name。 */
-    readonly displayName: string | null;
-    readonly description: string | null;
-    readonly domain: SkillDomainDto;
-    /** project 副本覆盖同名 global 技能时为 true。 */
+    /** 同名的 project 副本盖掉了 global 版：只在合并视图里为 true。 */
     readonly overridden: boolean;
-    /** 技能自身文件状态为 disabled。 */
-    readonly disabled: boolean;
-    readonly valid: boolean;
-    readonly invalidReason?: string;
-    /** valid && !disabled：计入索引 / `$` 候选 / 启用统计。 */
-    readonly effective: boolean;
 };
 
 export type SkillsEffectiveRequest = {
@@ -1923,22 +1908,16 @@ export type SkillFileDto = {
     readonly content: string;
 };
 
-/** 新建技能：一组文件落进新技能目录，必须含 SKILL.md。 */
+/** 新建技能：skill 转出 SKILL.md，files 为附加文件（不含 SKILL.md）。 */
 export type SkillsInsertRequest = {
-    readonly location: SkillRefDto;
-    readonly files: readonly SkillFileDto[];
+    readonly skill: SkillDto;
+    readonly files?: readonly SkillFileDto[];
 };
 
-/** 改技能：按 location 定位，只提交要改的字段。 */
+/** 改技能：location 是技能现在的位置，skill 是改后的实体。 */
 export type SkillsUpdateRequest = {
     readonly location: SkillRefDto;
-    /** 换位置：改名 / 换域 / 换项目都是它；目标位置已有技能则拒绝。 */
-    readonly newLocation?: SkillRefDto;
-    readonly description?: string;
-    readonly displayName?: string;
-    readonly disabled?: boolean;
-    /** 整篇 SKILL.md 新原文。 */
-    readonly source?: string;
+    readonly skill: SkillDto;
 };
 
 export type SkillsDeleteRequest = SkillRefDto;

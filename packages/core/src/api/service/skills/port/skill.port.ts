@@ -7,7 +7,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
-import type { Skill, SkillChanges, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
+import type { Skill, SkillInsertParams, SkillLocation, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
 export interface SkillService {
     /** 按条件查技能实体。 */
@@ -16,11 +16,11 @@ export interface SkillService {
     /** 当前项目的有效技能合并视图（global ∪ project、同名项目覆盖）。 */
     queryValidSkillByProjectId(projectId: string): Promise<Result<Skill[], AppError>>;
 
-    /** 新建技能：模板文档 / ZIP 导入；域内查重与内置名保留校验后落盘。 */
+    /** 新建技能：SKILL.md 由 skill 转出，连同附加文件落盘；域内同名查重。 */
     insert(params: SkillInsertParams): Promise<Result<void, AppError>>;
 
-    /** 改技能：改名 / 移动 / 描述 / 展示名 / 启停 / SKILL.md 原文，按传入字段更新。 */
-    updateByParams(changes: SkillChanges): Promise<Result<void, AppError>>;
+    /** 改技能：location 是技能现在的位置，skill 是改后的实体；位置变了搬目录，SKILL.md 整篇替换。 */
+    updateByParams(location: SkillLocation, skill: Skill): Promise<Result<void, AppError>>;
 
     /** 删除整个技能目录。 */
     deleteByParams(location: SkillLocation): Promise<Result<void, AppError>>;

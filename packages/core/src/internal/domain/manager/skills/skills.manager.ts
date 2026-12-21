@@ -1,9 +1,8 @@
 /**
- * 技能管理器：固定技能根下查 Skill 实体、合并视图、新建（一组文件）、
- * 改技能（描述 / 展示名 / 启停 / 改名 / 移动 / SKILL.md 原文）与删除。
+ * 技能管理器：固定技能根下查 Skill 实体、合并视图、新建、改技能与删除。
  *
- * 启停状态存于 SKILL.md front matter 的 status（恰好 disabled 才禁用）；
- * 改开关由本管理器经 SkillRepository 只更新正文内容寻址，不记版本历史。
+ * 写回一律是整篇替换：调用方交来改后的 Skill 实体，经 SkillText 转成 SKILL.md，
+ * 由 SkillRepository 更新正文内容寻址，不记版本历史。
  *
  * @module domain/manager/skills/skills.manager
  */
@@ -11,18 +10,11 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
-import { BUILTIN_SKILL_NAMES, SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
-import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
-import {
-    Skill,
-    type SkillChanges,
-    type SkillInsertParams,
-    type SkillLocation,
-    type SkillLocationFilter,
-} from "@/api/model/skills/skill.js";
+import { Skill, type SkillInsertParams, type SkillLocation, type SkillLocationFilter } from "@/api/model/skills/skill.js";
+import { SkillText } from "@/api/model/skills/skill-text.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
-import { SkillFrontMatterRewriter } from "@/api/model/skills/skill-front-matter.rewriter.js";
 import { SkillLocationValidator } from "@/internal/domain/component/skills/skill-location.validator.js";
 import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -61,138 +53,62 @@ export class SkillsManager extends BaseManager {
         return Result.ok(EffectiveSkillsCalculator.compute({ global: global.value, project: project.value }));
     }
 
-    /** 新建技能：把一组文件（必须含 SKILL.md）落进新技能目录；域内同名查重后落盘。 */
+    /** 新建技能：SKILL.md 由 skill 转出，连同附加文件落进新技能目录；域内已有同名技能则拒绝。 */
     async insert(params: SkillInsertParams): Promise<Result<void, AppError>> {
-        const { location, files } = params;
-        const nameOk = SkillName.validate(location.name);
+        const { skill, files = [] } = params;
+        const nameOk = SkillName.validate(skill.name);
         if (!nameOk.ok) {
             return Result.err(nameOk.error);
         }
-        if (location.domain === "project" && (location.projectId == null || location.projectId.length === 0)) {
-            return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name }));
-        }
-        const taken = await this.skillRepository.queryByLocation({ domain: location.domain, ...(location.domain === "project" ? { projectId: location.projectId } : {}), name: location.name });
+        const taken = await this.queryByLocation({ domain: skill.domain, projectId: skill.projectId ?? undefined, name: skill.name });
         if (!taken.ok) {
             return Result.err(taken.error);
         }
         if (taken.value.length > 0) {
-            return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: location.name } }, skillName: location.name }));
+            return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: skill.name } }, skillName: skill.name }));
         }
-        const root = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
+        const root = SkillLocationValidator.rootOfDomain(skill.domain, skill.projectId ?? undefined);
         if (!root.ok) {
             return Result.err(root.error);
         }
-        const dirPath = Path.join(root.value, location.name);
-        if (!dirPath.ok) {
-            return Result.err(dirPath.error);
-        }
-        if (!files.some((file) => file.path === SKILL_ENTRY_FILE)) {
-            return Result.err(new AppError("SKILL_INVALID_PATH", { descriptor: { key: "error.skill.entry_file_missing" }, path: SKILL_ENTRY_FILE }));
-        }
-        const targets = new Map<string, string>();
+        const targets = new Map<string, string>([[`${root.value}/${skill.name}/${SKILL_ENTRY_FILE}`, SkillText.from(skill) ?? ""]]);
         for (const file of files) {
-            const relative = SkillPathsResolver.resolveRelPath(location.name, file.path);
+            const relative = SkillPathsResolver.resolveRelPath(skill.name, file.path);
             if (!relative.ok) {
                 return Result.err(relative.error);
             }
-            const target = Path.join(dirPath.value, relative.value);
-            if (!target.ok) {
-                return Result.err(target.error);
-            }
-            targets.set(target.value, file.content);
+            targets.set(`${root.value}/${skill.name}/${relative.value}`, file.content);
         }
-        const imported = await this.vfsImportManager.replaceSubtree({ targetPath: dirPath.value, files: targets, directoryPaths: [] });
+        const imported = await this.vfsImportManager.replaceSubtree({ targetPath: `${root.value}/${skill.name}`, files: targets, directoryPaths: [] });
         return imported.ok ? Result.ok(undefined) : Result.err(imported.error);
     }
 
-    /** 改技能：换位置（改名 / 换域 / 换项目，目标位置须无技能）与改 SKILL.md（描述 / 展示名 / 启停 / 整篇原文）。 */
-    async updateByParams(changes: SkillChanges): Promise<Result<void, AppError>> {
-        const { location, newLocation, description, displayName, disabled, source } = changes;
-        // nm-style: keep-branch — 空变更直接返回成功，更新主体保持平铺。
-        if (newLocation == null && description == null && displayName == null && disabled == null && source == null) {
-            return Result.ok(undefined);
-        }
-        const found = await this.queryByLocation({ domain: location.domain, projectId: location.projectId, name: location.name });
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const current = found.value[0] ?? null;
-        // nm-style: keep-branch — 技能不存在直接返回错误，校验与更新主体保持平铺。
-        if (current == null) {
-            return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill not found: ${location.name}`, skillName: location.name }));
+    /** 改技能：skill 是改后的实体，location 是它现在的位置；位置变了就搬目录，然后整篇替换 SKILL.md。 */
+    async updateByParams(location: SkillLocation, skill: Skill): Promise<Result<void, AppError>> {
+        const nameOk = SkillName.validate(skill.name);
+        if (!nameOk.ok) {
+            return Result.err(nameOk.error);
         }
         const currentRoot = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
         if (!currentRoot.ok) {
             return Result.err(currentRoot.error);
         }
+        const root = SkillLocationValidator.rootOfDomain(skill.domain, skill.projectId ?? undefined);
+        if (!root.ok) {
+            return Result.err(root.error);
+        }
         const oldDir = `${currentRoot.value}/${location.name}`;
-        let target = location;
-        let newDir = oldDir;
-        const relocated = newLocation != null && (newLocation.domain !== location.domain || newLocation.name !== location.name || newLocation.projectId !== location.projectId);
-        if (relocated) {
-            const nameOk = SkillName.validate(newLocation.name);
-            if (!nameOk.ok) {
-                return Result.err(nameOk.error);
-            }
-            // nm-style: keep-branch — 全局内置技能按名定位补种，不允许换位置，拒绝提前返回。
-            if (location.domain === "global" && BUILTIN_SKILL_NAMES.has(location.name)) {
-                return Result.err(new AppError("SKILL_BUILTIN_RENAME", { descriptor: { key: "error.skill.builtin_rename_forbidden", params: { skill_name: location.name } }, skillName: location.name }));
-            }
-            const root = SkillLocationValidator.rootOfDomain(newLocation.domain, newLocation.projectId);
-            if (!root.ok) {
-                return Result.err(root.error);
-            }
-            const taken = await this.skillRepository.queryByLocation({ domain: newLocation.domain, projectId: newLocation.projectId, name: newLocation.name });
+        const newDir = `${root.value}/${skill.name}`;
+        if (newDir !== oldDir) {
+            const taken = await this.queryByLocation({ domain: skill.domain, projectId: skill.projectId ?? undefined, name: skill.name });
             if (!taken.ok) {
                 return Result.err(taken.error);
             }
             if (taken.value.length > 0) {
-                return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: newLocation.name } }, skillName: newLocation.name }));
-            }
-            target = newLocation;
-            newDir = `${root.value}/${newLocation.name}`;
-        }
-        if (displayName != null) {
-            const displayOk = SkillName.validateDisplayName(displayName, location.name);
-            if (!displayOk.ok) {
-                return Result.err(displayOk.error);
-            }
-            const [globalList, projectList] = await Promise.all([
-                this.skillRepository.queryByLocation({ domain: "global" }),
-                target.domain === "project" ? this.skillRepository.queryByLocation({ domain: "project", projectId: target.projectId }) : Promise.resolve(Result.ok([] as Skill[])),
-            ]);
-            if (!globalList.ok) {
-                return Result.err(globalList.error);
-            }
-            if (!projectList.ok) {
-                return Result.err(projectList.error);
-            }
-            const merged = EffectiveSkillsCalculator.compute({ global: globalList.value, project: projectList.value });
-            const conflict = merged.find((entry) => entry.name !== location.name && (entry.displayName ?? entry.name) === displayName);
-            if (conflict != null) {
-                return Result.err(new AppError("SKILL_DISPLAY_NAME_DUPLICATE", { descriptor: { key: "error.skill.display_name_duplicate", params: { skill_name: conflict.name } }, skillName: conflict.name }));
+                return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: skill.name } }, skillName: skill.name }));
             }
         }
-        const baseSource = source ?? current.source;
-        let nextSource = baseSource;
-        let writeSource = source != null;
-        if (baseSource != null) {
-            const parsedBase = SkillFrontMatterParser.parse(baseSource);
-            // nm-style: keep-branch — 无效的 SKILL.md 不做字段重写（启停也拒绝），避免顺手「治好」无效技能。
-            if (disabled != null && !parsedBase.valid) {
-                return Result.err(new AppError("SKILL_INVALID", { descriptor: { key: "error.skill.invalid", params: { skill_name: location.name } }, skillName: location.name }));
-            }
-            const rewriteValues = {
-                ...(target.name !== location.name ? { name: target.name } : {}),
-                ...(description != null ? { description } : {}),
-                ...(displayName != null ? { displayName } : {}),
-                ...(disabled != null && (source != null || current.disabled !== disabled) ? { status: disabled ? ("disabled" as const) : ("enabled" as const) } : {}),
-            };
-            if (parsedBase.valid && Object.keys(rewriteValues).length > 0) {
-                nextSource = SkillFrontMatterRewriter.rewrite(baseSource, rewriteValues);
-                writeSource = true;
-            }
-        }
+        const source = SkillText.from(skill);
         return this.transactional(async (self) => {
             if (newDir !== oldDir) {
                 const parent = Path.dirname(newDir);
@@ -208,18 +124,15 @@ export class SkillsManager extends BaseManager {
                     return Result.err(moved.error);
                 }
             }
-            if (writeSource && nextSource != null) {
-                const updated = await self.skillRepository.updateByParams({ location: target, source: nextSource });
-                if (!updated.ok) {
-                    return Result.err(updated.error);
-                }
-                if (updated.value === 0) {
-                    return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill file not found: ${target.name}/${SKILL_ENTRY_FILE}`, skillName: target.name, path: SKILL_ENTRY_FILE, domain: target.domain }));
-                }
+            // nm-style: keep-branch — 缺 SKILL.md 的技能只搬目录不写正文，主体保持平铺。
+            if (source == null) {
+                return Result.ok(undefined);
             }
-            return Result.ok(undefined);
+            const updated = await self.skillRepository.updateByParams({ location: { domain: skill.domain, projectId: skill.projectId ?? undefined, name: skill.name }, source });
+            return updated.ok ? Result.ok(undefined) : Result.err(updated.error);
         });
     }
+
 
     /** 删除整个技能目录（VFS 子树）。 */
     async deleteByParams(location: SkillLocation): Promise<Result<void, AppError>> {
@@ -231,37 +144,15 @@ export class SkillsManager extends BaseManager {
         if (!root.ok) {
             return Result.err(root.error);
         }
-        const prefix = `${root.value}/${location.name}`;
-        const dirOk = await this.assertSkillDirExists(prefix, root.value);
-        if (!dirOk.ok) {
-            return Result.err(dirOk.error);
+        const found = await this.queryByLocation({ domain: location.domain, projectId: location.projectId, name: location.name });
+        if (!found.ok) {
+            return Result.err(found.error);
         }
-        return this.transactional(async (self) => {
-            const removed = await self.vfsEntryRepository.deleteByParams({ pathPrefix: Path.stripTrailingSlash(prefix) });
-            return removed.ok ? Result.ok(undefined) : Result.err(removed.error);
-        });
-    }
-
-    /** 技能目录存在性：目录行本身或它下面任一 entry 存在都算（排除仅前缀相近的兄弟路径）。 */
-    private async skillDirExists(prefix: string): Promise<Result<boolean, AppError>> {
-        const entries = await this.vfsEntryRepository.queryByPrefix(prefix);
-        if (!entries.ok) {
-            return Result.err(entries.error);
+        if (found.value.length === 0) {
+            return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: location.name } }, skillName: location.name }));
         }
-        return Result.ok(entries.value.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`)));
-    }
-
-    /** 目录不存在时返回 SKILL_NOT_FOUND。 */
-    private async assertSkillDirExists(prefix: string, root: string): Promise<Result<void, AppError>> {
-        const exists = await this.skillDirExists(prefix);
-        if (!exists.ok) {
-            return Result.err(exists.error);
-        }
-        if (!exists.value) {
-            const name = prefix.slice(root.length + 1);
-            return Result.err(new AppError("SKILL_NOT_FOUND", { detail: `Skill not found: ${name}`, skillName: name }));
-        }
-        return Result.ok(undefined);
+        const removed = await this.vfsEntryRepository.deleteByParams({ pathPrefix: Path.stripTrailingSlash(`${root.value}/${location.name}`) });
+        return removed.ok ? Result.ok(undefined) : Result.err(removed.error);
     }
 
 }

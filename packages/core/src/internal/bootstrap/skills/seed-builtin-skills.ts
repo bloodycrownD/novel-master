@@ -1,3 +1,5 @@
+import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
+import { Skill } from "@/api/model/skills/skill.js";
 /**
  * 幂等种入内置技能（当前仅 agent-config，global 域）。
  *
@@ -194,7 +196,7 @@ export const BuiltinSkills = {
         // 版本落后或技能缺失：写当前文案（首种/补种经 VFS 直接写出内置正文；
         // 版本落后重种经管理器的 SKILL.md 原文更新通道覆盖，不保留 status）。
         if (exists) {
-            const updated = await manager.updateByParams({ location: { domain: "global", name: "agent-config" }, source: AGENT_CONFIG_SKILL_MD });
+            const updated = await manager.updateByParams({ domain: "global", name: "agent-config" }, new Skill("agent-config", "global", null, 0, AGENT_CONFIG_SKILL_MD, SkillFrontMatterParser.parse(AGENT_CONFIG_SKILL_MD)));
             if (!updated.ok) {
                 return Result.err(updated.error);
             }

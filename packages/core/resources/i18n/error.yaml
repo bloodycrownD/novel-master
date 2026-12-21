@@ -221,10 +221,8 @@ zh-CN:
       probe_failed: 未能确认 {other_domain} 域是否存在该技能（缺 projectId 无法探测该域）。
       read_other_domain: '该技能存在于 {other_domain} 域；读取请显式传 domain:"{other_domain}"。'
       read_neither_domain: '{other_domain} 域也没有该技能。'
-    builtin_rename_forbidden: 内置技能不支持重命名：{skill_name}
     already_exists: 已存在同名技能：{skill_name}
     move_target_exists: 目标范围已存在同名技能：{skill_name}
-    display_name_duplicate: 已有技能使用相同展示名：{skill_name}
     invalid_display_name: 展示名不得包含 / 或空白字符，且不得以 . 开头
     name_dir_mismatch: front matter 的 name（{fm_name}）与所在目录名（{dir}）不一致
     invalid_name: 技能名称不合法：{skill_name}
@@ -232,7 +230,6 @@ zh-CN:
     "invalid_name.pattern": 技能名只能使用小写字母、数字与连字符（1-64 字符）
     "invalid_name.slash": 技能名不能包含 /
     invalid_path: 技能路径不合法：{path}
-    invalid: 技能无效，不能启停：{skill_name}
     "invalid_path.empty": 技能文件路径不能为空
     "invalid_path.dotdot": 技能文件路径不得包含 ..
     "invalid_path.escape": 技能文件路径必须位于技能目录内
@@ -474,10 +471,8 @@ en-US:
     missing_domain: "Writing to skill {skill_name} requires an explicit domain (global / project)."
     missing_project_id: "Project-domain operations require projectId (skill {skill_name})."
     not_found: "Skill not found: {skill_name}"
-    builtin_rename_forbidden: "Builtin skills cannot be renamed: {skill_name}"
     already_exists: "A skill with the same name already exists: {skill_name}"
     move_target_exists: "A skill with the same name already exists at the target scope: {skill_name}"
-    display_name_duplicate: "An existing skill already uses this display name: {skill_name}"
     invalid_display_name: "Display name must not contain '/' or whitespace, and must not start with '.'"
     name_dir_mismatch: "Front matter name ({fm_name}) does not match the directory name ({dir})"
     invalid_name: "Invalid skill name: {skill_name}"
@@ -485,7 +480,6 @@ en-US:
     "invalid_name.pattern": Skill name may only use lowercase letters, digits and hyphens (1-64 chars)
     "invalid_name.slash": Skill name must not contain /
     invalid_path: "Invalid skill path: {path}"
-    invalid: "Invalid skill cannot be enabled or disabled: {skill_name}"
   smart_sort_rule:
     invalid_argument: Invalid smart sort rule argument.
     invalid_pattern: Invalid smart sort rule pattern.

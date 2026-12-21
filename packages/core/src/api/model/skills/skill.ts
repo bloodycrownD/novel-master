@@ -22,19 +22,7 @@ export interface SkillLocation {
 /** 查询用位置：与 SkillLocation 同形，只是 name 可省（省了就列出整个域）。 */
 export type SkillLocationFilter = Omit<SkillLocation, "name"> & { readonly name?: string };
 
-/** 改技能：按 location 定位，只改传了的字段。 */
-export interface SkillChanges {
-    readonly location: SkillLocation;
-    /** 换位置：改名 / 换域 / 换项目都是它；目标位置已有技能则拒绝。 */
-    readonly newLocation?: SkillLocation;
-    readonly description?: string;
-    readonly displayName?: string;
-    readonly disabled?: boolean;
-    /** 整篇 SKILL.md 新原文。 */
-    readonly source?: string;
-}
-
-/** 技能目录内的一个文件：path 相对技能目录，content 为 UTF-8 文本。 */
+/** 技能的附加文件：path 相对技能目录，content 为 UTF-8 文本（SKILL.md 由 skill 转出，不在这里）。 */
 export interface SkillFile {
     readonly path: string;
     readonly content: string;
@@ -42,8 +30,8 @@ export interface SkillFile {
 
 /** 新建技能：一组文件落进新技能目录，必须含 SKILL.md（人工新建只有它一条，ZIP 导入多几条）。 */
 export interface SkillInsertParams {
-    readonly location: SkillLocation;
-    readonly files: readonly SkillFile[];
+    readonly skill: Skill;
+    readonly files?: readonly SkillFile[];
 }
 
 /** 技能实体：技能目录快照 + SKILL.md front matter 解析结果。 */
@@ -72,7 +60,6 @@ export class Skill {
     constructor(name: string, domain: SkillDomain, projectId: string | null, version: number, source?: string, parsed?: ParsedSkillFrontMatter) {
         this.name = name;
         this.domain = domain;
-        this.domain = domain;
         this.projectId = projectId;
         this.version = version;
         this.source = source ?? null;
@@ -90,7 +77,7 @@ export class Skill {
         this.invalidReason = dirMismatch ? { key: "error.skill.name_dir_mismatch", params: { fm_name: parsed.name, dir: name } } : parsed.invalidReason;
     }
 
-    /** 复制并改标记字段（合并视图标 overridden、界面乐观翻转 disabled 用），其余不变。 */
+    /** 复制并改给定字段，其余不变；改了 name / domain / projectId 即换位置。 */
     with(patch: SkillPatch): Skill {
         return Object.assign(Object.create(Skill.prototype) as Skill, this, patch);
     }
@@ -101,4 +88,4 @@ export class Skill {
     }
 }
 
-export type SkillPatch = Readonly<Partial<Pick<Skill, "disabled" | "overridden">>>;
+export type SkillPatch = Readonly<Partial<Pick<Skill, "name" | "domain" | "projectId" | "description" | "displayName" | "disabled" | "overridden">>>;

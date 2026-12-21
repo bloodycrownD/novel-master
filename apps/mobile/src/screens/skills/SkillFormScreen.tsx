@@ -4,7 +4,7 @@
  * - 「基本信息」卡第一行是「范围」：create/import 用分段按钮（进入按来源页签自动
  *   选好；会话面板入口带 defaultProjectId 预选所属项目、仍可换），选了项目下面跟
  *   一行选项目；edit 是可点值行（显示「全局 / 项目 · 项目名」，点行弹目标范围
- *   选择——选项全局 + 全部项目，选当前范围不动，选新范围走核心层 updateByParams(newLocation) 单
+ *   选择——选项全局 + 全部项目，选当前范围不动，选新范围走核心层 updateByParams(location, skill) 单
  *   事务搬移，成功 toast「已移动」并就地跟进新范围、失败 toast 核心层错误保持
  *   原值；移动期间范围行与三字段行禁用）。卡内其余行：展示名必填、技能名称可
  *   编辑——展示名变化时自动生成建议值填入，用户手改过就不再覆盖、清空后恢复
@@ -12,14 +12,15 @@
  *   后按新包预填，名称恢复跟随）；创建/导入成功后返回上一页（管理页入口回技能
  *   列表页、会话面板入口回面板，来源页聚焦时自行重载带出新技能）。
  * - edit 三行就地提交：展示名 / 技能名称 / 描述（输入弹窗点确定即落库：
- *   updateByParams 单字段提交，改名走 newLocation，核心层做目录迁移 + SKILL.md 重写
- *   + 保留名门 + 域内查重）；落库失败只弹「设置失败」toast（usePreferenceCommit
- *   内建，含核心层原因），无行下红字；成功由行组件 toast「已保存」。edit 的定位
- *   一律取当前 state（skillName / editScope），改名与搬移成功后不会写回旧位置。
+ *   updateByParams(location, skill) 交当前位置与改后的整份 Skill 实体，改名由名称变化
+ *   触发核心层目录迁移并整篇重写 SKILL.md，目标位置已有同名技能时拒绝）；落库失败只弹
+ *   「设置失败」toast（usePreferenceCommit 内建，含核心层原因），无行下红字；成功由
+ *   行组件 toast「已保存」。edit 的定位一律取当前 state（skillName / editScope），
+ *   改名与搬移成功后不会写回旧位置。
  *   右上角两动作：跳技能文件页（external 图标，带当前定位）、红色删除（确认后删
  *   除并返回上一页）。底部无胶囊按钮。
  * - create/import 保留底部「创建 / 导入」胶囊；校验失败在输入弹窗内拦（非法名
- *   不进草稿），提交期失败（查重 / 保留名 / 落盘）只 toast 核心层错误、停在表单。
+ *   不进草稿），提交期失败（域内同名查重 / 落盘）只 toast 核心层错误、停在表单。
  * - 顶栏：返回 + 标题（新建技能 / 导入技能 / 编辑=技能展示名）；edit 模式另有
  *   动作位两按钮（跳文件页 external / 删除 trash danger），复用 BatchActionCapsule
  *   作 create/import 的底部胶囊。
@@ -30,8 +31,8 @@ import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-na
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {Project} from '@novel-master/core/model/project';
-import {ErrorMessage, Result} from '@novel-master/core/common';
-import {SKILL_ENTRY_FILE, SkillDoc, SkillFrontMatterRewriter, SkillName, type Skill, type SkillDomain, type SkillFile} from '@novel-master/core/model/skills';
+import {ErrorMessage, Result, assert} from '@novel-master/core/common';
+import {SKILL_ENTRY_FILE, Skill, SkillDoc, SkillFrontMatterParser, SkillName, type SkillDomain, type SkillFile} from '@novel-master/core/model/skills';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
@@ -143,7 +144,7 @@ export function SkillFormScreen() {
     const [scope, setScope] = useState<'global' | 'project'>(fromTab ?? 'global');
     const [projectId, setProjectId] = useState(defaultProjectId ?? '');
     const [creating, setCreating] = useState(false);
-    // edit 的「当前范围」state：初值从路由参数拷入；updateByParams(newLocation) 成功后 setState 跟进——
+    // edit 的「当前范围」state：初值从路由参数拷入；范围搬移（updateByParams 换域 / 换项目）成功后 setState 跟进——
     // editTarget（改名 / 改描述 / 删除的写入目标）、范围值行、右上角跳文件页全部以它
     // 为准，搬移成功后不会写回旧位置。
     const [editScope, setEditScope] = useState<{domain: SkillDomain; projectId?: string}>(() => (mode === 'edit' ? {domain: editDomain as SkillDomain, ...(editDomain === 'project' && editProjectId != null ? {projectId: editProjectId} : {})} : {domain: 'global'}));
@@ -192,7 +193,7 @@ export function SkillFormScreen() {
 
     // 技能名称（目录名）：可编辑。新建/导入随展示名自动生成**建议值**填入（用户
     // 手改过就不再被展示名变化覆盖，清空后恢复跟随）；编辑模式初值 = 原目录名，
-    // 改名走 updateByParams 的 newLocation（核心层迁移目录并重写 SKILL.md）。
+    // 改名走 updateByParams 交改后的 Skill 实体（核心层迁移目录并整篇重写 SKILL.md）。
     const [skillName, setSkillName] = useState(() => (mode === 'edit' ? editName ?? '' : ''));
     const [nameTouched, setNameTouched] = useState(false);
     useEffect(() => {
@@ -234,29 +235,32 @@ export function SkillFormScreen() {
         setNameTouched(false);
     }, [pick, showToast]);
 
-    /** 新建 / 导入：提交走 skills 服务行 R2 编排成员（域内查重、保留名门、技能根 join、zip 落盘、front matter 重写全在核心），失败 toast 核心层错误并停在表单，成功返回上一页。 */
+    /** 新建 / 导入：新建模板或导入包里的 SKILL.md 构造 Skill 实体（导入的其余文件随附 files），insert 由核心做域内查重、SKILL.md 转出与落盘；失败 toast 核心层错误并停在表单，成功返回上一页。 */
     const submitCreate = useCallback(async () => {
         setCreating(true);
         try {
             const domainArg: SkillDomain = scope;
-            const projectArg = scope === 'project' ? projectId : undefined;
-            // 手进创建只有一条 SKILL.md（mobile 模板）；导入把解析出的文件原样交上去，
-            // 表单的展示名 / 技能名 / 描述与包内不同时，本地重写包里 SKILL.md 的 front matter。
-            let files: readonly SkillFile[];
+            const projectIdArg = scope === 'project' ? projectId : null;
+            // 手进创建只有一条 SKILL.md（mobile 模板）由 Skill 转出；导入用包里的 SKILL.md 构造
+            // Skill 实体，表单的展示名 / 技能名 / 描述与包内不同时用 with 改实体字段，其余文件原样作为附加 files。
+            let skill: Skill;
+            let files: readonly SkillFile[] = [];
             if (imported == null) {
-                files = [{path: SKILL_ENTRY_FILE, content: SkillDoc.create(skillName, description, displayName, 'mobile')}];
+                const source = SkillDoc.create(skillName, description, displayName, 'mobile');
+                skill = new Skill(skillName, domainArg, projectIdArg, 0, source, SkillFrontMatterParser.parse(source));
             } else {
-                const values = {
-                    ...(imported.preview.name !== skillName ? {name: skillName} : {}),
-                    ...(imported.preview.description !== description ? {description} : {}),
-                    ...(displayName !== (imported.preview.name ?? '') ? {displayName} : {}),
+                const {preview} = imported;
+                const source = preview.skillMd;
+                assert(source != null, '导入载荷必须带 SKILL.md');
+                const patch = {
+                    ...(preview.name !== skillName ? {name: skillName} : {}),
+                    ...(preview.description !== description ? {description} : {}),
+                    ...(displayName !== (preview.name ?? '') ? {displayName} : {}),
                 };
-                files = imported.preview.files.map((file) => (file.path === SKILL_ENTRY_FILE ? {path: file.path, content: SkillFrontMatterRewriter.rewrite(file.content, values)} : file));
+                skill = new Skill(preview.name ?? skillName, domainArg, projectIdArg, 0, source, SkillFrontMatterParser.parse(source)).with(patch);
+                files = preview.files.filter(file => file.path !== SKILL_ENTRY_FILE);
             }
-            const submitted = await Container.get('skills').insert({
-                location: {domain: domainArg, ...(projectArg != null ? {projectId: projectArg} : {}), name: skillName},
-                files,
-            });
+            const submitted = await Container.get('skills').insert({skill, files});
             if (!submitted.ok) {
                 showToast(ToastMessage.toast(FormatError.format(submitted.error)), {kind: 'error'}); // 核心层错误原文进提示
                 return;
@@ -281,49 +285,61 @@ export function SkillFormScreen() {
     // （usePreferenceCommit 靠父级 value 追上清乐观值）；失败返回 err 由行内建「设置失败」
     // toast 承担（含核心层原因），无行下红字。
     const commitSkillName = useCallback(async (next: string): Promise<Result<void, Error>> => {
-        const r = await Container.get('skills').updateByParams({location: editTarget, newLocation: {...editTarget, name: next}});
+        assert(item != null, '编辑技能提交前必须已加载当前技能');
+        const nextSkill = item.with({name: next});
+        const r = await Container.get('skills').updateByParams(editTarget, nextSkill);
         if (!r.ok) return Result.err(r.error);
         setSkillName(next); // 当前名跟进：跳文件页 / 顶栏标题都以它为准
+        setItem(nextSkill);
         return Result.ok(undefined);
-    }, [editTarget]);
+    }, [editTarget, item]);
 
     const commitDisplayName = useCallback(async (next: string): Promise<Result<void, Error>> => {
-        const r = await Container.get('skills').updateByParams({location: editTarget, displayName: next});
+        assert(item != null, '编辑技能提交前必须已加载当前技能');
+        const nextSkill = item.with({displayName: next});
+        const r = await Container.get('skills').updateByParams(editTarget, nextSkill);
         if (!r.ok) return Result.err(r.error);
         setDisplayName(next);
+        setItem(nextSkill);
         return Result.ok(undefined);
-    }, [editTarget]);
+    }, [editTarget, item]);
 
     const commitDescription = useCallback(async (next: string): Promise<Result<void, Error>> => {
-        const r = await Container.get('skills').updateByParams({location: editTarget, description: next});
+        assert(item != null, '编辑技能提交前必须已加载当前技能');
+        const nextSkill = item.with({description: next});
+        const r = await Container.get('skills').updateByParams(editTarget, nextSkill);
         if (!r.ok) return Result.err(r.error);
         setDescription(next);
+        setItem(nextSkill);
         return Result.ok(undefined);
-    }, [editTarget]);
+    }, [editTarget, item]);
 
-    // 换范围（edit）：选中的就是当前范围 → 关弹窗后什么都不做；选了新范围 → 核心层
-    // updateByParams(newLocation) 单事务搬移源目录。成功 setState 跟进（定位 /
-    // 值行 / 跳文件页 / 删除确认全跟着 editScope 走）并 toast「已移动」；失败 toast
-    // 核心层错误文案（目标范围已有同名技能等）、范围保持原值。
+    // 换范围（edit）：选中的就是当前范围 → 关弹窗后什么都不做；选了新范围 → 改后的
+    // Skill 实体经 updateByParams 换域 / 换项目（位置变了核心层单事务搬移源目录）。
+    // 成功 setState 跟进（定位 / 值行 / 跳文件页 / 删除确认全跟着 editScope 走）
+    // 并 toast「已移动」；失败 toast 核心层错误文案（目标范围已有同名技能等）、范围保持原值。
     const moveScope = useCallback(async (picked: string): Promise<void> => {
-        const to = picked === 'global' ? {domain: 'global' as SkillDomain} : {domain: 'project' as SkillDomain, projectId: picked};
-        if (to.domain === editScope.domain && (to.domain === 'global' || to.projectId === editScope.projectId)) {
+        const toDomain: SkillDomain = picked === 'global' ? 'global' : 'project';
+        const toProjectId = picked === 'global' ? null : picked;
+        if (toDomain === editScope.domain && (toDomain === 'global' || toProjectId === (editScope.projectId ?? null))) {
             return;
         }
+        assert(item != null, '搬移技能前必须已加载当前技能');
         setMoving(true);
         try {
-            const from = {domain: editScope.domain, name: skillName, ...(editScope.domain === 'project' && editScope.projectId != null ? {projectId: editScope.projectId} : {})};
-            const r = await Container.get('skills').updateByParams({location: from, newLocation: {...to, name: skillName}});
+            const nextSkill = item.with({domain: toDomain, projectId: toProjectId});
+            const r = await Container.get('skills').updateByParams(editTarget, nextSkill);
             if (!r.ok) {
                 showToast(ToastMessage.toast(FormatError.format(r.error)), {kind: 'error'}); // 核心层错误原文进提示
                 return;
             }
-            setEditScope({domain: to.domain, ...(to.projectId != null ? {projectId: to.projectId} : {})});
+            setEditScope({domain: toDomain, ...(toProjectId != null ? {projectId: toProjectId} : {})});
+            setItem(nextSkill);
             showToast(coreT({key: 'ui.skills.moved_done'}), {kind: 'success'});
         } finally {
             setMoving(false);
         }
-    }, [editScope, skillName, showToast]);
+    }, [editScope, editTarget, item, showToast]);
 
     /** 删除当前技能：确认后删库并退回上一页（来源页聚焦时自行重载列表）；失败留在本页并提示。 */
     const handleDelete = useCallback(async () => {
@@ -529,8 +545,8 @@ export function SkillFormScreen() {
                             const validated = SkillName.validate(value);
                             return validated.ok ? undefined : coreT(ErrorMessage.userOf(validated.error) ?? validated.error.message);
                         }}
-                        // edit：改名就地提交 updateByParams({newLocation})（目录迁移 / SKILL.md 重写 / history
-                        // 跟随由核心层单事务完成）；create/import：草稿 + 名称跟随状态机。
+                        // edit：改名就地提交 updateByParams(location, skill)（目录迁移 / SKILL.md 整篇重写
+                        // 由核心层单事务完成，新名也是后续定位）；create/import：草稿 + 名称跟随状态机。
                         preference={skillNamePreference}
                     />
                     <PreferenceLongTextBoxRow

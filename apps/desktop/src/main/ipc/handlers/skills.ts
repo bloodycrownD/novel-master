@@ -5,7 +5,6 @@
  * 的 thunk 形态收口（错误通道迁移四期）。
  */
 import type {
-    EffectiveSkillDto,
     IpcResult,
     SkillDto,
     SkillRefDto,
@@ -16,8 +15,8 @@ import type {
     SkillsUpdateRequest,
 } from "../../../../shared/ipc-types.js";
 import { Result } from "@novel-master/core/common";
-import type { SkillChanges, SkillLocation, SkillLocationFilter } from "@novel-master/core/service/skills";
-import { coreT } from "../../../../shared/logic/core-i18n.js";
+import type { SkillLocation, SkillLocationFilter } from "@novel-master/core/service/skills";
+import { SkillDtoCodec } from "../../../../shared/logic/skills.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
 
@@ -40,38 +39,17 @@ export const Skills = {
                 ...(req.name != null ? { name: req.name } : {}),
             };
             const listed = await built.value.skills().queryByLocation(location);
-            return listed.map((skills) => skills.map((skill) => ({
-                name: skill.name,
-                domain: skill.domain,
-                projectId: skill.projectId,
-                source: skill.source,
-                version: skill.version,
-                description: skill.description,
-                displayName: skill.displayName,
-                disabled: skill.disabled,
-                valid: skill.valid,
-                ...(skill.invalidReason != null ? { invalidReason: coreT(skill.invalidReason) } : {}),
-            })));
+            return listed.map((skills) => skills.map((skill) => SkillDtoCodec.to(skill)));
         });
     },
 
-    async effective(req: SkillsEffectiveRequest): Promise<IpcResult<EffectiveSkillDto[]>> {
+    async effective(req: SkillsEffectiveRequest): Promise<IpcResult<SkillDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
             const effective = await rt.skills().queryValidSkillByProjectId(req.projectId);
-            return effective.map((rows) => rows.map((row) => ({
-                name: row.name,
-                displayName: row.displayName ?? null,
-                description: row.description,
-                domain: row.domain,
-                overridden: row.overridden,
-                disabled: row.disabled,
-                valid: row.valid,
-                ...(row.invalidReason != null ? { invalidReason: coreT(row.invalidReason) } : {}),
-                effective: row.effective,
-            })));
+            return effective.map((rows) => rows.map((row) => SkillDtoCodec.to(row)));
         });
     },
 
@@ -79,7 +57,8 @@ export const Skills = {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
-            return built.value.skills().insert({ location: toSkillLocation(req.location), files: req.files });
+            const skill = SkillDtoCodec.from(req.skill);
+            return built.value.skills().insert({ skill, ...(req.files != null ? { files: req.files } : {}) });
         });
     },
 
@@ -87,15 +66,7 @@ export const Skills = {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
-            const changes: SkillChanges = {
-                location: toSkillLocation(req.location),
-                ...(req.newLocation != null ? { newLocation: toSkillLocation(req.newLocation) } : {}),
-                ...(req.description != null ? { description: req.description } : {}),
-                ...(req.displayName != null ? { displayName: req.displayName } : {}),
-                ...(req.disabled != null ? { disabled: req.disabled } : {}),
-                ...(req.source != null ? { source: req.source } : {}),
-            };
-            return built.value.skills().updateByParams(changes);
+            return built.value.skills().updateByParams(toSkillLocation(req.location), SkillDtoCodec.from(req.skill));
         });
     },
 

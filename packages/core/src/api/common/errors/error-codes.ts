@@ -163,10 +163,10 @@ export const ErrorCodes = {
     SKILL_NOT_FOUND: {code: 107005, desc: "skill not found", messageKey: "error.skill.not_found"},
     // 107006 曾为 SKILL_BUILTIN（global 域内置名不可删门，门已拆除），码位退役。
     // 107007 曾为 SKILL_BUILTIN_NAME_RESERVED（新建占用内置名门，门已拆除），码位退役。
-    SKILL_BUILTIN_RENAME: {code: 107008, desc: "builtin skill rename rejected", messageKey: "error.skill.builtin_rename_forbidden"},
+    // 107008 曾为 SKILL_BUILTIN_RENAME（内置技能不可换位门，门已拆除），码位退役。
     SKILL_ALREADY_EXISTS: {code: 107009, desc: "skill already exists", messageKey: "error.skill.already_exists"},
-    SKILL_DISPLAY_NAME_DUPLICATE: {code: 107010, desc: "skill display name duplicate", messageKey: "error.skill.display_name_duplicate"},
-    SKILL_INVALID: {code: 107011, desc: "skill is invalid and cannot be toggled", messageKey: "error.skill.invalid"},
+    // 107010 曾为 SKILL_DISPLAY_NAME_DUPLICATE（展示名查重门，展示名非唯一键，门已拆除），码位退役。
+    // 107011 曾为 SKILL_INVALID（无效技能不可启停门，界面不给无效技能开关，门已拆除），码位退役。
 
     // 108 COMPACTION_CONDITIONS 001-499 + SMART_SORT_RULE 500-999。
     COMPACTION_CONDITIONS_INVALID_SCHEMA: {code: 108001, desc: "invalid compaction conditions schema", messageKey: "error.compaction.invalid_schema"},

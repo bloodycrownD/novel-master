@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { coreT } from "@shared/logic/core-i18n";
+import { SKILL_ENTRY_FILE, SkillDtoCodec, type Skill } from "@shared/logic/skills";
 import type { SkillsQueryRequest } from "@shared/ipc-types";
 import { ipcProjectsList, ipcSkillsQuery, ipcSkillsUpdate } from "@/ipc/client";
 import { CodeEditor } from "@/components/ui/CodeEditor";
@@ -18,11 +19,10 @@ import { showToast } from "@/components/ui/show-toast";
 import type { SettingsNavHandle } from "./settings-nav";
 import { SettingsPanel } from "./settings-ui";
 
-const SKILL_ENTRY_FILE = "SKILL.md";
-
 export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
     const ref = nav.navState.viewingSkillRef;
     const [projectName, setProjectName] = useState<string | undefined>();
+    const [skill, setSkill] = useState<Skill | null>(null);
     const [displayName, setDisplayName] = useState<string | null>(null);
     const [mode, setMode] = useState<"read" | "edit">("read");
     const [content, setContent] = useState("");
@@ -62,6 +62,7 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
                     setMissing(true);
                     return;
                 }
+                setSkill(entry);
                 setDisplayName(entry.displayName ?? null);
                 const next = entry.source ?? "";
                 setContent(next);
@@ -110,29 +111,38 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
     };
 
     const save = useCallback(async () => {
-        if (ref == null || !isDirty) {
+        if (skill == null || !isDirty) {
             return;
         }
         setSaving(true);
         try {
+            const edited = SkillDtoCodec.fromSource({
+                name: skill.name,
+                domain: skill.domain,
+                projectId: skill.projectId,
+                version: skill.version,
+                source: content,
+            });
             const res = await ipcSkillsUpdate({
                 location: {
-                    domain: ref.domain,
-                    ...(ref.domain === "project" && ref.projectId != null ? { projectId: ref.projectId } : {}),
-                    name: ref.name,
+                    domain: skill.domain,
+                    ...(skill.domain === "project" && skill.projectId != null ? { projectId: skill.projectId } : {}),
+                    name: skill.name,
                 },
-                source: content,
+                skill: SkillDtoCodec.to(edited),
             });
             if (!res.ok) {
                 showToast(`${coreT({key: "ui.common.save_failed"})}：${res.error.message}`);
                 return;
             }
+            setSkill(edited);
+            setDisplayName(edited.displayName ?? null);
             setSavedContent(content);
             showToast(coreT({key: "ui.skills.file_saved"}));
         } finally {
             setSaving(false);
         }
-    }, [ref, isDirty, content]);
+    }, [skill, isDirty, content]);
 
     if (ref == null) {
         return (

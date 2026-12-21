@@ -308,7 +308,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.skill.not_found_in_domain_hint.probe_failed",
     "error.skill.not_found_in_domain_hint.read_other_domain",
     "error.skill.not_found_in_domain_hint.read_neither_domain",
-    "error.skill.builtin_rename_forbidden",
     "error.skill.already_exists",
     "error.skill.move_target_exists",
     "error.skill.not_found",
@@ -317,7 +316,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.skill.invalid_name.slash",
     "error.skill.name_dir_mismatch",
     "error.skill.invalid_display_name",
-    "error.skill.display_name_duplicate",
     "error.skill.invalid_path.empty",
     "error.skill.invalid_path.dotdot",
     "error.skill.invalid_path.escape",
@@ -327,7 +325,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.skill.front_matter_field_invalid",
     "error.skill.invalid_name",
     "error.skill.invalid_path",
-    "error.skill.invalid",
     // smart_sort_rule
     "error.smart_sort_rule.invalid_argument",
     "error.smart_sort_rule.invalid_pattern",

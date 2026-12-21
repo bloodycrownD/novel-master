@@ -3,12 +3,12 @@
  * 形态对齐 AtPathTypeahead；候选为合并视图（无效技能不出现）。
  */
 import { coreT } from "@shared/logic/core-i18n";
-import type { EffectiveSkillDto } from "@shared/ipc-types";
+import type { Skill } from "@shared/logic/skills";
 import { skillDomainLabel } from "@/features/skills/skill-ui";
 
 type SkillTypeaheadProps = {
     open: boolean;
-    candidates: readonly EffectiveSkillDto[];
+    candidates: readonly Skill[];
     onSelect: (name: string) => void;
 };
 

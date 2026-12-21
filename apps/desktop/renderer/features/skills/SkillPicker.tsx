@@ -6,7 +6,7 @@
  * 形态对齐 FileReferencePicker 弹层（多选 + 确认插入 token）。
  */
 import { useCallback, useEffect, useState } from "react";
-import type { EffectiveSkillDto } from "@shared/ipc-types";
+import type { Skill } from "@shared/logic/skills";
 import { ipcSkillsEffective } from "@/ipc/client";
 import { skillDomainLabel } from "./skill-ui";
 import { coreT } from "@shared/logic/core-i18n";
@@ -25,7 +25,7 @@ export function SkillPicker({
     onClose,
     onConfirm,
 }: SkillPickerProps) {
-    const [rows, setRows] = useState<EffectiveSkillDto[]>([]);
+    const [rows, setRows] = useState<Skill[]>([]);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [error, setError] = useState<string | undefined>();
     const [loading, setLoading] = useState(false);

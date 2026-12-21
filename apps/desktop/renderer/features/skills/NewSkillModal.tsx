@@ -1,20 +1,30 @@
 /**
  * 新建技能弹窗：手进模板或从 ZIP 导入预填（技能名 + 描述 + 存储域分段 + 项目下拉）。
  *
- * 两条路最后交给后端的都是同一组「路径 + 内容」文件：手进创建只有一条 SKILL.md
- * （SkillDoc 拼模板）；导入 = 选 zip → 本地 SkillZip 纯解析出全部文件并预填
- * name/description（可改）→ 表单值与包内不同时本地重写 SKILL.md 的 front matter。
- * 后端 insert 只管查重、保留名门和把这组文件落进新技能目录。
+ * 两条路最终都交给后端一个 Skill 实体 + 附加文件：手进创建用 SkillDoc 拼模板作为
+ * SKILL.md 原文；导入 = 选 zip → 本地 SkillZip 纯解析出元数据与文件（可改 name/description），
+ * SKILL.md 那条作为实体原文、表单值与包内不同时用 `skill.with(...)` 表达，其余文件作为 files。
+ * 后端 insert 负责域内同名查重，并把 skill（SKILL.md 经 SkillText 转出）与附加文件落进新技能目录。
  * 会话技能面板（默认项目域）与设置·技能管理页（预选当前 tab 域）共用。
  */
 import { useEffect, useState } from "react";
-import { validateSkillName } from "@shared/logic/skills";
+import {
+    SKILL_ENTRY_FILE,
+    SkillDoc,
+    SkillDtoCodec,
+    SkillZip,
+    validateSkillName,
+    type Skill,
+    type SkillFile,
+    type SkillZipInfo,
+} from "@shared/logic/skills";
 import type { ProjectDto, SkillDomainDto, SkillRefDto } from "@shared/ipc-types";
-import { SKILL_ENTRY_FILE, SkillDoc, SkillFrontMatterRewriter, SkillZip, type SkillFile, type SkillZipInfo } from "@novel-master/core/model/skills";
 import { ipcSkillsInsert, ipcSkillsQuery, ipcVfsZipPick } from "@/ipc/client";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { coreT } from "@shared/logic/core-i18n";
 import { toSkillRef } from "./skill-ui";
+
+type ImportedSkillZip = SkillZipInfo & { readonly skillMd: string };
 
 type NewSkillModalProps = {
     open: boolean;
@@ -42,7 +52,7 @@ export function NewSkillModal({
     const [error, setError] = useState<string | undefined>();
     const [saving, setSaving] = useState(false);
     const [importing, setImporting] = useState(false);
-    const [imported, setImported] = useState<SkillZipInfo | null>(null);
+    const [imported, setImported] = useState<ImportedSkillZip | null>(null);
 
     useEffect(() => {
         if (open) {
@@ -89,7 +99,7 @@ export function NewSkillModal({
                 setError(coreT({key: "ui.skills.zip_root_missing"}));
                 return;
             }
-            setImported(preview);
+            setImported({ ...preview, skillMd: preview.skillMd });
             setName(preview.name ?? "");
             setDescription(preview.description ?? "");
         } catch (err) {
@@ -125,22 +135,27 @@ export function NewSkillModal({
                     return;
                 }
             }
-            let files: readonly SkillFile[];
+            const finalProjectId = domain === "project" ? projectId : null;
+            let skill: Skill;
             if (imported == null) {
-                files = [{ path: SKILL_ENTRY_FILE, content: SkillDoc.create(trimmedName, trimmedDesc, null, "desktop") }];
+                const source = SkillDoc.create(trimmedName, trimmedDesc, null, "desktop");
+                skill = SkillDtoCodec.fromSource({ name: trimmedName, domain, projectId: finalProjectId, version: 0, source });
             } else {
-                const values = {
-                    ...(imported.name !== trimmedName ? { name: trimmedName } : {}),
-                    ...(imported.description !== trimmedDesc ? { description: trimmedDesc } : {}),
-                };
-                files = imported.files.map((file) => (file.path === SKILL_ENTRY_FILE ? { path: file.path, content: SkillFrontMatterRewriter.rewrite(file.content, values) } : file));
-            }
-            const res = await ipcSkillsInsert({
-                location: {
+                const base = SkillDtoCodec.fromSource({
+                    name: imported.name ?? trimmedName,
                     domain,
-                    ...(domain === "project" ? { projectId } : {}),
+                    projectId: finalProjectId,
+                    version: 0,
+                    source: imported.skillMd,
+                });
+                skill = base.with({
                     name: trimmedName,
-                },
+                    ...(imported.description !== trimmedDesc ? { description: trimmedDesc } : {}),
+                });
+            }
+            const files: readonly SkillFile[] = imported == null ? [] : imported.files.filter((file) => file.path !== SKILL_ENTRY_FILE);
+            const res = await ipcSkillsInsert({
+                skill: SkillDtoCodec.to(skill),
                 files,
             });
             if (!res.ok) {

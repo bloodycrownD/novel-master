@@ -9,11 +9,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
-import type {
-    ProjectDto,
-    SkillDto,
-    SkillRefDto,
-} from "@shared/ipc-types";
+import type { Skill } from "@shared/logic/skills";
+import type { ProjectDto, SkillRefDto } from "@shared/ipc-types";
 import {
     ipcProjectsList,
     ipcSkillsDelete,
@@ -43,13 +40,13 @@ type SkillTab = "global" | "project";
 
 type ProjectGroup = {
     readonly project: ProjectDto;
-    readonly rows: readonly SkillDto[];
+    readonly rows: readonly Skill[];
 };
 
 export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
     const [tab, setTab] = useState<SkillTab>("global");
     const [projects, setProjects] = useState<ProjectDto[]>([]);
-    const [globalRows, setGlobalRows] = useState<SkillDto[]>([]);
+    const [globalRows, setGlobalRows] = useState<Skill[]>([]);
     const [projectGroups, setProjectGroups] = useState<ProjectGroup[]>([]);
     const [error, setError] = useState<string | undefined>();
     const [createOpen, setCreateOpen] = useState(false);
@@ -57,19 +54,12 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
 
     const [menu, setMenu] = useState<{
         ref: SkillRefDto;
+        skill: Skill;
         label: string;
         x: number;
         y: number;
-        valid: boolean;
-        displayName: string | null;
-        description: string | null;
     } | null>(null);
-    const [infoEdit, setInfoEdit] = useState<{
-        ref: SkillRefDto;
-        name: string;
-        displayName: string | null;
-        description: string | null;
-    } | null>(null);
+    const [infoEdit, setInfoEdit] = useState<Skill | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<{
         refs: SkillRefDto[];
         label: string;
@@ -156,9 +146,9 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
             {
                 label: coreT({key: "ui.skills.edit_info"}),
                 action: "edit-info",
-                // invalid（front matter 不可解析）时禁用：改名链路会跳过 front
-                // matter 重写，先修复 SKILL.md 再改信息
-                disabled: !menu.valid,
+                // invalid（front matter 不可解析）时禁用：无效技能的 SKILL.md 由 SkillText.from 原样写回，
+                // 改描述 / 展示名不会生效，先修复 SKILL.md 再改信息
+                disabled: !menu.skill.valid,
             },
             { label: coreT({key: "ui.skills.export_zip"}), action: "export-zip" },
             { label: coreT({key: "ui.common.delete"}), action: "delete", danger: true },
@@ -177,12 +167,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
             return;
         }
         if (action === "edit-info") {
-            setInfoEdit({
-                ref: current.ref,
-                name: current.label,
-                displayName: current.displayName,
-                description: current.description,
-            });
+            setInfoEdit(current.skill);
             return;
         }
         if (action === "export-zip") {
@@ -249,7 +234,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         });
     };
 
-    const renderRow = (row: SkillDto, ref: SkillRefDto) => {
+    const renderRow = (row: Skill, ref: SkillRefDto) => {
         // 列表 key（原 skillKey 内联）：`global/{name}` 或 `project/{projectId}/{name}`
         const key = ref.domain === "global" ? `global/${ref.name}` : `project/${ref.projectId ?? ""}/${ref.name}`;
         // 展示名贯通（M1-38/39）：标题一律显示 displayName，缺省回落 name。
@@ -286,12 +271,10 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
                     const rect = e.currentTarget.getBoundingClientRect();
                     setMenu({
                         ref,
+                        skill: row,
                         label: displayTitle,
                         x: Math.max(8, rect.left),
                         y: Math.max(8, rect.bottom + 4),
-                        valid: row.valid,
-                        displayName: row.displayName,
-                        description: row.description,
                     });
                 }}
             />
@@ -411,14 +394,11 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
 
             <SkillInfoEditModal
                 open={infoEdit != null}
-                skillRef={infoEdit?.ref ?? { domain: "global", name: "" }}
-                currentName={infoEdit?.name ?? ""}
-                currentDisplayName={infoEdit?.displayName ?? null}
-                currentDescription={infoEdit?.description ?? null}
+                skill={infoEdit}
                 onClose={() => setInfoEdit(null)}
                 onSaved={(ref) => {
                     // 详情栈顶若正在看同一技能，同步 viewingSkillRef 防「技能消失踢回」
-                    if (nav.navState.viewingSkillRef?.name === infoEdit?.ref.name) {
+                    if (nav.navState.viewingSkillRef?.name === infoEdit?.name) {
                         nav.navState.viewingSkillRef = ref;
                     }
                     showToast(coreT({key: "ui.skills.info_saved"}));

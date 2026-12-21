@@ -194,3 +194,16 @@ insert 不该把模板新建和 ZIP 导入按 `source.kind` 硬混在管理器�
 - `EffectiveSkill` 退役，合并视图直接返回 `Skill[]`：`Skill` 新增 `overridden`（只在合并视图里为 true）与派生 getter `effective = valid && !disabled`；`disabledByGlobal` 随之删除（桌面 DTO 同步）。
 - `Skill.with(patch)`（`SkillPatch` = disabled / overridden）用于合并视图标 overridden 与手机端开关乐观翻转——类实例不能靠对象展开复制（会丢原型上的 getter）。
 - `EffectiveSkillsCalculator.compute` 改普通 for 循环；`resolveRef` 入参改 `Skill[]`；core 窄切片、两端类型同步。
+
+## user
+
+`updateByParams` 为什么还这么复杂？展示名不是唯一键；操作对象应该是 Skill 实体而不是文件；实体与文本之间只是一个 converter；各种防御性检查多余。
+
+## assistant
+
+- 写接口统一为「交 Skill 实体」：`insert({ skill, files? })`、`updateByParams(location, skill)`（location 是现位置，skill 是改后实体；位置变了搬目录，再整篇替换 SKILL.md）。
+- 新增 `SkillText.from(skill)`：实体 → SKILL.md 文本（只重写 name / description / displayName / status 四行，无效技能原样返回）；反向就是 `SkillFrontMatterParser.parse`。两者都从 `@novel-master/core/model/skills` 导出。
+- `Skill.with(patch)` 可改字段放宽到 name / domain / projectId / description / displayName / disabled / overridden。
+- 拆掉的防御：空变更短路、展示名查重、全局内置技能不可换位、无效技能不可启停、写 0 行复查；错误码 107008 / 107010 / 107011 与三条文案退役。唯一保留：目标位置已有同名技能。
+- 教训：Edit 脚本 heredoc 过长会被截断，改用 Write 落到 `C:/Users/BLOODY~1/AppData/Local/Temp` 再执行；改 mapper XML 必须重跑 `gen:sql-mapper`。
+- 后续待办（用户已定方向）：VFS 导入导出加「开始 / 结束」事件，手机端 `vfs-io.service` 暴露订阅，界面只做全局加载条，不做进度、不拆同步计算。

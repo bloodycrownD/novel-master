@@ -189,16 +189,15 @@ export function SkillsSettingsScreen() {
         }
         togglingRef.current = true;
         try {
-            const r = await Container.get('skills').updateByParams({
-                location: row.domain === 'global'
-                    ? {domain: 'global', name: row.name}
-                    : {domain: 'project', projectId: row.projectId!, name: row.name},
-                disabled: !nextEnabled,
-            });
+            const globalLocation = {domain: 'global' as const, name: row.name};
+            const projectLocation = {domain: 'project' as const, projectId: row.projectId!, name: row.name};
+            const location = row.domain === 'global' ? globalLocation : projectLocation;
+            const nextSkill = row.item.with({disabled: !nextEnabled});
+            const r = await Container.get('skills').updateByParams(location, nextSkill);
             if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 catch toast（React 回调，调用方改不动）
             setRows(prev => (row.domain === 'global'
-                ? {...prev, globalSkills: prev.globalSkills.map(s => (s.name === row.name ? s.with({disabled: !nextEnabled}) : s))}
-                : {...prev, projectSkills: prev.projectSkills.map(t => (t.projectId === row.projectId && t.name === row.name ? {...t, item: t.item.with({disabled: !nextEnabled})} : t))}));
+                ? {...prev, globalSkills: prev.globalSkills.map(s => (s.name === row.name ? nextSkill : s))}
+                : {...prev, projectSkills: prev.projectSkills.map(t => (t.projectId === row.projectId && t.name === row.name ? {...t, item: nextSkill} : t))}));
         } catch (cause) {
             showToast(ToastMessage.toast(coreT({key: nextEnabled ? 'ui.skills.enable_failed' : 'ui.skills.disable_failed'}), cause), {kind: 'error'});
         } finally {
