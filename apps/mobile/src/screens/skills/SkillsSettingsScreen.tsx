@@ -313,12 +313,17 @@ export function SkillsSettingsScreen() {
         }
         setZipBusy(true);
         try {
-            const exported = await Container.get('skills').exportZipToFile({domain: skill.domain, projectId: skill.projectId ?? undefined, name: skill.name});
+            const exported = await Container.get('skills').exportZip({domain: skill.domain, projectId: skill.projectId ?? undefined, name: skill.name});
             if (!exported.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
                 return;
             }
-            if (exported.value.kind === 'completed') {
+            const saved = await Container.get('vfsIoDocumentManager').saveExportBytes(exported.value, `${skill.name}.zip`);
+            if (!saved.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), saved.error), {kind: 'error'});
+                return;
+            }
+            if (saved.value.kind === 'completed') {
                 showToast(coreT({key: "ui.common.zip_saved"}), {kind: 'success'});
             }
         } catch (error) {
