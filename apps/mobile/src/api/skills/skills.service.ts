@@ -83,19 +83,17 @@ export class SkillsService implements CoreSkillPort {
         if (!exported.ok) {
             return Result.err(exported.error);
         }
-        const zipName = options.fileName ?? (await this.resolveDirectoryZipName(directory));
-        return this.vfsIoDocumentManager.saveExportBytes(exported.value, zipName);
-    }
-
-    /** 导出 ZIP 的默认文件名：精确项目根取项目名，否则取目录末段，再兜底 workspace.zip。 */
-    private async resolveDirectoryZipName(directoryPath: string): Promise<string> {
-        const projectId = VfsRoots.projectIdOfPath(directoryPath);
-        if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
+        if (options.fileName != null) {
+            return this.vfsIoDocumentManager.saveExportBytes(exported.value, options.fileName);
+        }
+        // 默认文件名：精确项目根取项目名，否则取目录末段，再兜底 workspace.zip。
+        const projectId = VfsRoots.projectIdOfPath(directory);
+        if (projectId != null && directory === VfsRoots.projectRoot(projectId)) {
             const project = await this.projectService.getById(projectId);
             const projectName = project.ok ? project.value.name : null;
-            return projectName != null ? `${projectName}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
+            return this.vfsIoDocumentManager.saveExportBytes(exported.value, projectName != null ? `${projectName}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
         }
-        const base = Path.basename(directoryPath);
-        return base !== '/' && base !== '' ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
+        const base = Path.basename(directory);
+        return this.vfsIoDocumentManager.saveExportBytes(exported.value, base !== '/' && base !== '' ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
     }
 }
