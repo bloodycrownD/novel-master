@@ -100,3 +100,13 @@ tags: [skills, 注册表, front-matter, 重写]
 
 - 同意：技能查询是本地 SQLite 聚合查询，原 InFlightRequest 的 abort 只在 await 后丢弃结果，无法中断 SQL，且全仓无调用方实际 abort。
 - 改成普通 `Promise<Result<Skill[], AppError>>`：SkillService 端口/实现、SkillsManager、技能窄切片接口（attachment/agent-runner/builtin-tool-context）与桌面 IPC、手机 skills.service/页面调用点全部去掉 `.result` 与 Outcome 分支；核心/桌面/手机 typecheck、核心 build 与全部门禁通过。
+
+## user
+
+「这两个validator直接抽到组件不好吗？而且我看 SkillName.validate(name);改成返回Result就完全没有抽这个func的必要了，而且我感觉好像还有一些其他validor也不是返回Result，导致一些没必要的二次封装」
+
+## assistant
+
+- 新增组件 `internal/domain/component/skills/skill-location.validator.ts`（`SkillLocationValidator.rootOfDomain`），经理和 `SkillRepository` 原本各自重复的根解析/缺 projectId 校验统一收进组件。
+- `SkillName.validate` / `validateDisplayName` 改返回 `Result<void, AppError>`（失败为 `SKILL_INVALID_NAME` 带 descriptor；displayName 可带 skillName）；经理删掉 `assertValidSkillName`，四处改直接调用 `SkillName.validate`；桌面 shared/logic 和手机表单改消费 Result + `ErrorMessage.userOf`。
+- 核心/桌面/手机 typecheck、核心 build、全部门禁通过；旧测试仍按此前约定未改。

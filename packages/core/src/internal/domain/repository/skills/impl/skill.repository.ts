@@ -12,30 +12,18 @@ import { Path } from "@/api/common/util/path.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { Skill, type SkillQueryParams } from "@/api/model/skills/skill.js";
 import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
-import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
-import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SkillSql } from "@/internal/generated/sql/skills/skill.mapper.generated.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "../../../component/common/zlib-codec.js";
+import { SkillLocationValidator } from "../../../component/skills/skill-location.validator.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { SkillPort, SkillUpdateParams } from "../port/skill.port.js";
-
-/** 技能根绝对路径；project 域缺 projectId 返回错误。 */
-function skillBaseRoot(domain: SkillDomain, projectId?: string): Result<string, AppError> {
-    if (domain === "global") {
-        return Result.ok(SKILLS_ROOT);
-    }
-    if (projectId == null || projectId.length === 0) {
-        return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: "" } }, skillName: "" }));
-    }
-    return Result.ok(VfsRoots.skillRoot("project", projectId));
-}
 
 type EntryRow = { path: string; entry_kind: string; content_hash: string | null; head_version: number; mtime_ms: number };
 type ContentRow = { content_hash: string; encoding: string; bytes: Uint8Array | string | null };
 
 export class SkillRepository extends BaseRepository implements SkillPort {
     async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
-        const baseRoot = skillBaseRoot(params.domain, params.projectId);
+        const baseRoot = SkillLocationValidator.rootOfDomain(params.domain, params.projectId);
         if (!baseRoot.ok) {
             return Result.err(baseRoot.error);
         }
@@ -129,7 +117,7 @@ export class SkillRepository extends BaseRepository implements SkillPort {
     }
 
     async updateByParams(params: SkillUpdateParams): Promise<Result<number, AppError>> {
-        const root = skillBaseRoot(params.location.domain, params.location.projectId);
+        const root = SkillLocationValidator.rootOfDomain(params.location.domain, params.location.projectId);
         if (!root.ok) {
             return Result.err(root.error);
         }

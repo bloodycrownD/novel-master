@@ -28,32 +28,12 @@ import {
     type SkillLocation,
     type SkillQueryParams,
 } from "@/api/model/skills/skill.js";
-import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SkillFrontMatterRewriter } from "@/internal/domain/component/skills/skill-front-matter.rewriter.js";
+import { SkillLocationValidator } from "@/internal/domain/component/skills/skill-location.validator.js";
 import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-
-/** 技能根绝对路径；project 域缺 projectId 报 SKILL_MISSING_PROJECT_ID。 */
-function skillRootOfDomain(domain: SkillDomain, projectId?: string): Result<string, AppError> {
-    if (domain === "global") {
-        return Result.ok(SKILLS_ROOT);
-    }
-    if (projectId == null || projectId.length === 0) {
-        return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: "" } }, skillName: "" }));
-    }
-    return Result.ok(VfsRoots.skillRoot("project", projectId));
-}
-
-/** 窄口径名称校验（失败带前端可翻 descriptor）。 */
-function assertValidSkillName(name: string): Result<void, AppError> {
-    const invalid = SkillName.validate(name);
-    if (invalid != null) {
-        const error = new AppError("SKILL_INVALID_NAME", { descriptor: invalid, skillName: name });
-        return Result.err(error);
-    }
-    return Result.ok(undefined);
-}
 
 export class SkillsManager extends BaseManager {
     protected readonly row = "skillsManager";
@@ -66,7 +46,7 @@ export class SkillsManager extends BaseManager {
     /** 按条件查技能实体。 */
     async queryByParams(params: SkillQueryParams): Promise<Result<Skill[], AppError>> {
         if (params.name != null) {
-            const nameOk = assertValidSkillName(params.name);
+            const nameOk = SkillName.validate(params.name);
             if (!nameOk.ok) {
                 return Result.err(nameOk.error);
             }
@@ -92,7 +72,7 @@ export class SkillsManager extends BaseManager {
     /** 新建技能：模板文档或 ZIP 导入；域内查重与内置名保留校验后落盘。 */
     async insert(params: SkillInsertParams): Promise<Result<void, AppError>> {
         const { location, description, displayName, source } = params;
-        const nameOk = assertValidSkillName(location.name);
+        const nameOk = SkillName.validate(location.name);
         if (!nameOk.ok) {
             return Result.err(nameOk.error);
         }
@@ -104,7 +84,7 @@ export class SkillsManager extends BaseManager {
         if (!reserved.ok) {
             return Result.err(reserved.error);
         }
-        const root = skillRootOfDomain(location.domain, location.projectId);
+        const root = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
         if (!root.ok) {
             return Result.err(root.error);
         }
@@ -236,11 +216,11 @@ export class SkillsManager extends BaseManager {
         if (newName == null && description == null && displayName == null && disabled == null && moveTo == null && source == null) {
             return Result.ok(undefined);
         }
-        const nameOk = assertValidSkillName(location.name);
+        const nameOk = SkillName.validate(location.name);
         if (!nameOk.ok) {
             return Result.err(nameOk.error);
         }
-        const currentRoot = skillRootOfDomain(location.domain, location.projectId);
+        const currentRoot = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
         if (!currentRoot.ok) {
             return Result.err(currentRoot.error);
         }
@@ -255,7 +235,7 @@ export class SkillsManager extends BaseManager {
         }
         const renaming = newName != null && newName !== location.name;
         if (newName != null) {
-            const newNameOk = assertValidSkillName(newName);
+            const newNameOk = SkillName.validate(newName);
             if (!newNameOk.ok) {
                 return Result.err(newNameOk.error);
             }
@@ -268,16 +248,16 @@ export class SkillsManager extends BaseManager {
         if (moveTo != null) {
             finalDomain = moveTo.domain;
             finalProjectId = moveTo.projectId;
-            const targetRoot = skillRootOfDomain(finalDomain, finalProjectId);
+            const targetRoot = SkillLocationValidator.rootOfDomain(finalDomain, finalProjectId);
             if (!targetRoot.ok) {
                 return Result.err(targetRoot.error);
             }
         }
         const finalName = newName ?? location.name;
         if (displayName != null) {
-            const displayInvalid = SkillName.validateDisplayName(displayName);
-            if (displayInvalid != null) {
-                return Result.err(new AppError("SKILL_INVALID_NAME", { descriptor: displayInvalid, skillName: location.name }));
+            const displayOk = SkillName.validateDisplayName(displayName, location.name);
+            if (!displayOk.ok) {
+                return Result.err(displayOk.error);
             }
             const [globalList, projectList] = await Promise.all([
                 this.skillRepository.queryByParams({ domain: "global" }),
@@ -342,7 +322,7 @@ export class SkillsManager extends BaseManager {
         if (finalDomain === location.domain && (finalDomain === "global" || finalProjectId === location.projectId)) {
             finalRoot = currentRoot;
         } else {
-            finalRoot = skillRootOfDomain(finalDomain, finalProjectId);
+            finalRoot = SkillLocationValidator.rootOfDomain(finalDomain, finalProjectId);
         }
         if (!finalRoot.ok) {
             return Result.err(finalRoot.error);
@@ -397,11 +377,11 @@ export class SkillsManager extends BaseManager {
 
     /** 删除整个技能目录（VFS 子树）。 */
     async deleteByParams(location: SkillLocation): Promise<Result<void, AppError>> {
-        const nameOk = assertValidSkillName(location.name);
+        const nameOk = SkillName.validate(location.name);
         if (!nameOk.ok) {
             return Result.err(nameOk.error);
         }
-        const root = skillRootOfDomain(location.domain, location.projectId);
+        const root = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
         if (!root.ok) {
             return Result.err(root.error);
         }

@@ -30,7 +30,7 @@ import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-na
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {Project} from '@novel-master/core/model/project';
-import {Result} from '@novel-master/core/common';
+import {ErrorMessage, Result} from '@novel-master/core/common';
 import {SkillName, type Skill, type SkillDomain} from '@novel-master/core/model/skills';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {useBatchModeBottomInset} from '@/components/batch/BatchMode';
@@ -204,7 +204,7 @@ export function SkillFormScreen() {
     const displayNameFilled = displayName.trim().length > 0;
     // 非法名 / 空名只管胶囊按钮置灰（create/import），不产生任何红字；名称的唯一
     // 前端校验面是输入弹窗内的 validate（edit 空串也拦：名称必填，无「留空待填」语义）。
-    const nameInvalid = skillName !== '' && SkillName.validate(skillName) != null;
+    const nameInvalid = skillName !== '' && !SkillName.validate(skillName).ok;
     const nameMissing = skillName === '';
     const projectMissing = mode !== 'edit' && scope === 'project' && projectId === '';
     const descriptionMissing = mode !== 'edit' && description.length === 0;
@@ -500,8 +500,8 @@ export function SkillFormScreen() {
                         preference={displayNamePreference}
                         validate={mode === 'edit'
                             ? (next => {
-                                const invalid = SkillName.validateDisplayName(next);
-                                return invalid != null ? coreT(invalid) : undefined;
+                                const validated = SkillName.validateDisplayName(next);
+                                return validated.ok ? undefined : coreT(ErrorMessage.userOf(validated.error) ?? validated.error.message);
                             })
                             : undefined}
                     />
@@ -518,8 +518,8 @@ export function SkillFormScreen() {
                             if (value === '') {
                                 return mode === 'edit' ? coreT({key: 'error.skill.invalid_name.empty'}) : undefined;
                             }
-                            const invalid = SkillName.validate(value);
-                            return invalid != null ? coreT(invalid) : undefined;
+                            const validated = SkillName.validate(value);
+                            return validated.ok ? undefined : coreT(ErrorMessage.userOf(validated.error) ?? validated.error.message);
                         }}
                         // edit：改名就地提交 updateByParams({newName})（目录迁移 / SKILL.md 重写 / history
                         // 跟随由核心层单事务完成）；create/import：草稿 + 名称跟随状态机。
