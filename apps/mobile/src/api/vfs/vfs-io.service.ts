@@ -5,7 +5,7 @@
  *
  * @module api/vfs/vfs-io.service
  */
-import type {AppError, Result} from '@novel-master/core/common';
+import {ChangeNotifier, type AppError, type Result} from '@novel-master/core/common';
 import {
     EVENT_VFS_EXPORT_FINISHED,
     EVENT_VFS_EXPORT_STARTED,
@@ -25,31 +25,30 @@ import type {
 
 export class VfsIoService implements CoreVfsIoService {
     /** 进行中的导入导出数量：开始事件 +1、结束事件 -1。 */
-    private active = 0;
-    private readonly listeners = new Set<(active: number) => void>();
+    private activeCount = 0;
+    private readonly transfers = new ChangeNotifier(Container.get('eventBus'), [
+        EVENT_VFS_IMPORT_STARTED,
+        EVENT_VFS_IMPORT_FINISHED,
+        EVENT_VFS_EXPORT_STARTED,
+        EVENT_VFS_EXPORT_FINISHED,
+    ]);
 
     constructor() {
         const bus = Container.get('eventBus');
-        bus.subscribe<VfsTransferPayload>(EVENT_VFS_IMPORT_STARTED, () => this.count(1));
-        bus.subscribe<VfsTransferPayload>(EVENT_VFS_EXPORT_STARTED, () => this.count(1));
-        bus.subscribe<VfsTransferPayload>(EVENT_VFS_IMPORT_FINISHED, () => this.count(-1));
-        bus.subscribe<VfsTransferPayload>(EVENT_VFS_EXPORT_FINISHED, () => this.count(-1));
+        bus.subscribe<VfsTransferPayload>(EVENT_VFS_IMPORT_STARTED, () => { this.activeCount += 1; });
+        bus.subscribe<VfsTransferPayload>(EVENT_VFS_EXPORT_STARTED, () => { this.activeCount += 1; });
+        bus.subscribe<VfsTransferPayload>(EVENT_VFS_IMPORT_FINISHED, () => { this.activeCount -= 1; });
+        bus.subscribe<VfsTransferPayload>(EVENT_VFS_EXPORT_FINISHED, () => { this.activeCount -= 1; });
     }
 
-    private count(delta: number): void {
-        this.active += delta;
-        for (const listener of this.listeners) {
-            listener(this.active);
-        }
+    /** 当前进行中的导入导出数量；0 = 空闲。 */
+    get active(): number {
+        return this.activeCount;
     }
 
-    /** 订阅进行中的导入导出数量（0 = 空闲），每次变化都会通知；返回退订函数。 */
-    subscribeTransfers(listener: (active: number) => void): () => void {
-        this.listeners.add(listener);
-        listener(this.active);
-        return () => {
-            this.listeners.delete(listener);
-        };
+    /** 有导入导出开始或结束时通知（数量读 active），返回退订函数。 */
+    subscribeTransfers(listener: () => void): () => void {
+        return this.transfers.subscribe(listener);
     }
 
     private get vfsIoCoreService(): CoreRows['vfsIoService'] {
