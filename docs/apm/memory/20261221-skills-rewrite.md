@@ -300,3 +300,117 @@ manager 不能引用 Service，只能引用 manager。
 
 - 三个管理器（`AgentManager` / `AgentRunShared` / `SessionManager`）的 `state` getter 改名 `persistentStateRepository`。
 - `AgentManager.deleteByParams` 删掉清指针那段，getter 随之无人用而删除；`resetCurrentAgentId` 生产代码零调用方，从仓储端口/实现与服务端口/实现一并撤掉。指针悬空时由 `getFromProject` / `getFromGlobal` 报 `AGENT_NOT_FOUND`。与旧行为的差别：以前清掉后新建会话会默认回落 general，现在会带着已删的编号、发请求时报不存在。
+
+## user
+
+（盘点 `internal/domain/manager/agent` 后）你先清理一波吧，清理完我再看。
+
+## assistant
+
+（本轮未提交，留工作区待审查）
+- 删除薄包装 `AgentProjectResolver`（文件、登记行、端口类型）：其 `resolve(projectId, sessionId)` 并入 `AgentRunShared.resolveDefinitionForSession`，四个调用方（run-agent-turn 服务、prompt-preview / session-prompt-input 管理器、session-agent-meta-resolver）改调它。
+- 管理器不再引用服务：`skillsService` → `skillManager`（agent-runner / prompt-preview / session-prompt-input）；`kkvService` → `kkvManager`（cloud-sync-config / persistent-preferences）；`sessionRuntimeService` → `sessionManager`（agent-run-shared / prompt-preview）。getter 名同步写全（`skillManager` / `kkvManager` / `sessionManager` / `agentRunShared`）。
+- 修两处过期 `@module` 头（agent-activity-tracker / agent-run-shared）。
+- 未动：三处「不是管理器却叫 .manager」的文件（agent-stream-registry / agent-activity-tracker / session-agent-meta-resolver）改名要连登记行一起动；其他域管理器里仍有 10 处引用服务（agent-runner 的 modelRequests / compaction 相关、chat-agent-session 与 session-prompt-input 的 messageRuntimeService、manual/run-compaction、rollback-with-draft、session-run-unit 等），各自该换成哪个管理器需逐个确认。
+
+## user
+
+`SessionAgentMetaResolver` 并进 `SessionManager`；原逻辑写得太复杂。口径：输入会话编号 + 项目编号 → 查智能体 → 查会话的模型 → 查模型 → 查服务商。`hasDedicatedModel` / `modelSource` 是遗留可删；`modelDisabled` 不要二次查询，模型仓储只查启用的即可。
+
+## assistant
+
+（与上一波目录清理一起留在工作区未提交）
+- 事实更正：会话上只存 agentId + 可选 modelId（`chat_session.agent_config_json`），没有服务商编号；服务商编号取自模型行，所以是「模型 → 服务商」串联。
+- `SessionManager.getSessionAgentMeta(sessionId, projectId)`：读会话配置 → `AgentRunShared.resolveDefinitionForProject` → 智能体绑定的模型优先于会话覆盖 → `modelRepository.queryById({ id, enabled: true })` → `providerRepository.queryById` → 标签。智能体已删除返回 `agentId: null`。
+- `SessionAgentMeta` 缩成 `{ agentId: string | null; agentName; modelLabel }`。对外方法从 `AgentService.resolveSessionAgentMeta` 挪到 `SessionService.getSessionAgentMeta`；`session-agent-meta-resolver.manager.ts` 与登记行删除。
+- 两端跟随：桌面 `Prompt.agentMeta` 调 `rt.sessions.getSessionAgentMeta`，`PromptAgentMetaResponse` / `AgentResolveCurrentResponse` 去掉遗留字段，`SessionDetailDrawer` 的「（已关闭）」后缀删除；手机端 `ChatAgentMeta` 同步缩字段，`isDeleted` = `agentId == null`。
+- 行为变化（已告知）：① 已关闭的模型显示为「模型不存在」；② 手机端能否发送 = 有工作区可用模型 且 标签不是「模型不存在」，智能体自带模型不再能绕过「工作区无模型」；③ 手机端模型选择器的锁定只剩「未加载 / 智能体已删除」，智能体自带模型时选择器可改但运行时仍以智能体绑定的为准。
+
+## user
+
+「DefaultAgentRunner 有 1000 多行，肯定有问题，react 核心逻辑没这么复杂。从底表模型层开始重写」——逐条点评 `model-request.manager.ts`：私有 `send` 只有一处使用应内联；类名 `DefaultModelRequestService` 不对；同时取 `providerManager` 和 `providerRepository` 不合理；`onAttempt` 回调不该透传，应返回 `InFlightRequest`；请求对象用字面量拼要改成真正的构造函数（不能假装构造）；这个类和 `LlmProtocolManager.chat` 的区别是什么。随后追问：agent 的 react 循环调的是这个类吗，这些逻辑理论上该放循环里（循环持有模型和完整消息），再封一层的意义是什么。
+
+## assistant
+
+- 答复（未动代码）：`LlmProtocolManager.chat` 是按协议种类分发到三个协议实现的一行开关；中间那个类的职责是「用一个已保存的模型发一轮对话」（查模型、确认启用、查服务商、取密钥、取采样参数与思考强度、拼请求、发出去），重试规则也在它里面。
+- 已核事实：三个协议实现内部都没有重试，各自返回可终止的在途请求，终止本来就下沉在协议实现里；重试规则是三路共用同一 HTTP 工具报出的同一套错误码，目前靠正则从错误文案里抠「HTTP 429」判断能否重试。
+- 负责人拍板：① 不给 `ModelManager` 加「返回发请求全部字段」的查询，循环里自己查模型、查服务商；② 终止下沉到协议实现（已在）；③ 重试不放协议层，放应用层也就是循环里；`LlmProtocolManager.chat` 的职责定位为统一各协议的 chat 错误。
+- 提出的改法（等负责人点头）：删中间类及其登记行、空壳端口与两端死引用；循环开头查模型 / 服务商 / 取密钥与采样参数（一轮一次，不再每步查）；每圈直接调 `LlmProtocolManager.chat`，请求对象走构造函数；HTTP 工具把状态码作为字段放进错误，重试规则读字段不读文案。模型层剩 `ModelManager` / `ProviderManager` / `LlmProtocolManager` 三个。
+- 未决：上一波（目录清理 + `getSessionAgentMeta` 合并）42 个文件仍在工作区未提交，等负责人审查；三处行为变化待负责人定。
+
+## user
+
+「sess_88247062-00ec-4863-933e-60567d8b4327 读 history 回复记忆」（新会话恢复上下文）。
+
+## assistant
+
+- 读了该会话的首尾与 `docs/apm/memory` 下两份记忆，恢复上下文：分支 `novel-master-version2-update`，工作区未提交的是目录清理 + 会话标签合并；下一步是模型层重写的方案确认。没有改代码。
+
+## user
+
+「按照原始方案继续干活吧，model-request.manager.ts 直接删掉对吧？」「你知道我们的方案吧，就是 model-request.manager.ts 的拆分？不要咱们有 gap」。
+
+## assistant
+
+- 先复述方案确认无 gap：不是改名也不是拆，是整个删掉——查挪到循环开头、发挪到循环每一圈直调 `LlmProtocolManager.chat`、重试留在循环、HTTP 工具把状态码放进错误字段。然后落地（未提交）：
+  - `model-request.manager.ts`、空壳端口 `model-request.port.ts`、登记行 `modelRequestService`、`ProviderServiceBundle.modelRequests`、`agent-turn.port` 的 `modelRequests`、两端启动代码与运行时端口里的死引用全部删除；`scripts/branch-baseline.json` 与 `throw-audit-baseline.json` 里该文件的两条基线同步摘掉。
+  - `LlmChatRequest` 从接口改成真正的类，新文件 `internal/domain/model/llm/llm-chat-request.ts`（入参 `LlmChatRequestInit`，构造函数逐个字段赋值）；三个协议实现与 `LlmProtocolManager` 改从新路径引。
+  - `DefaultAgentRunner.run` 开头：`modelRepository.queryById({ id, enabled: true })` → `providerManager.queryById` → `providerManager.queryApiKeyByProvider`，采样与思考参数、协议（`provider.protocol`）一轮只解析一次；每步不再调 `fromModelId` 二次查模型和服务商。
+  - 每步直接 `new LlmChatRequest` 调 `llmProtocolManager.chat`，终止直接拿在途请求；重试规则原样内联在循环里（最多再试两次、指数退避带抖动、已吐字不重试），能重试的失败是首包前超时、429、5xx。
+  - `PROVIDER_HTTP_ERROR` 的 details 加 `status`，`HttpUtil.assertOk` 带上状态码；重试判定读字段，不再正则抠文案。
+  - 连带：runner 删掉只为查模型存在的 `repos` getter 与 `SqliteModelRepository` 直引；`fromModelId` 仍被 prompt-preview 使用，保留。
+- 行为变化（已告知）：模型查不到和已关闭现在同一个报错，文案里的模型名一律显示模型编号（以前已关闭的显示模型名）；循环开头多出「服务商不存在」「密钥未设置」两种前置失败，以前是发请求时才报。
+- 验证：核心 typecheck/build、桌面主进程与渲染层、手机 typecheck 全部零错误；八项门禁全过；`nm-style check --changed` 剩 3 条 INLINE_CANDIDATE 都在上一波的 `SessionManager`（三个单用途私有 getter），本轮未动。
+- `ProviderServiceBundle` 去掉 `modelRequests` 后全仓零消费，只剩 `api/model/provider/index.ts` 的转出，是个假公开，待负责人定删不删。
+
+## user
+
+「一起删吧。然后审查 agent-runner.manager.ts，1000 多行没法直接看，先讲流程，再讲这些 DI 注入的对象各是干什么用的。」
+
+## assistant
+
+- 删除 `provider-service-bundle.ts` 与 `api/model/provider/index.ts` 里的转出；核心 typecheck/build、两端 typecheck、public-ownership 与 throw-audit 门禁通过。
+- 讲解 runner（未改代码）：`run` 分「前奏 → 每一步 → 收尾」三段。前奏解析模型 / 服务商 / 密钥 / 采样 / 思考、读偏好、建死循环检测器与工具定义、算工作区根，发 STARTED。每一步：读可见消息 → 组装工作区展示 → `promptAssembler.prepare` 附附件 → `promptBuilder.llmInput` 渲染 → 评估并在需要时压缩 → 协议导出 / 思考剥离 / 孤儿工具结果归一 → 发请求（带重试）→ 落 assistant → 无工具调用即完成；有则查死循环、并行跑工具、动了文件就抓 checkpoint、落工具结果。收尾发 FINISHED、写 token 用量。
+- 指出 runner 取依赖有两种写法并存：12 个私有 getter，加上 `run` 里直接 `CoreContainer.get` 的 8 个行（workplaceManager、promptAssembler、promptBuilder、llmExport、orphanToolResults、compactionConditionsService、messageRuntimeService、compactionOps）。
+
+## user
+
+（点评上轮讲解）子代理是落库的；「建状态」说不清；两个收尾闭包应该是私有方法；提示词模板不该在 react 循环里组装；子代理也得压缩；流式增量应该落库；`agentTurnExtras` 很怪。随后拍板：先重写 `session.manager.ts`（参考 model / skill / mcp 的 queryByParams / updateByParam 写法）；「insert 和 create 分开，insert 是按模板内容插入，session 的场景是新建空会话，所以 create 问题不大」；子代理压缩和流式落库「也要做，可以不并行」。
+
+## assistant
+
+- 更正：子代理落库（`run-agent-turn.service.ts` 传 `persistMessages: true`）；不落库的内存临时会话（`EphemeralOverlayAgentSession`）现在全仓没有调用方传 `persistMessages: false`，是死代码，待删。
+- `SessionManager` 重写（未提交）：`queryByParams(params)`（只列未删除）、`queryById(id)`（返回 `Session | null`）、`updateByParams(changes)`（标题 / 草稿 / 智能体绑定三列合一；只改草稿不动 `updatedAtMs`；绑定真变了才清提示词占用缓存）、`deleteByParams({ ids })`；`create` / `createSubSession` / `copy` / `resumeCopies` / `pullSessionTemplate` / `pushSessionTemplate` / `getSessionAgentMeta` 保留。15 个方法收到 11 个。
+- 改口保留 `getSessionAgentConfig`：核心里 10 处消费，每处都要「会话在 + 配置列不为空」，删了会变成 10 份重复。
+- 入参类型放 `internal/domain/model/session/session.ts`（`SessionQueryParams` / `SessionDeleteParams` / `SessionUpdateChanges`；门禁要求文件名出现在导出名里）。
+- `SessionService` 端口、`DefaultSessionService`、`DefaultSessionRuntimeService`（两个服务实现方法体完全相同，是重复）同步；task 工具的会话切片改 `queryById`；桌面 3 个 handler、手机 `SessionService` / `SessionsApi` / 草稿持久化 / 作用域 / 两个 hook / `ModelPickerModal` / 流式估算器依赖类型全部迁移。手机面向界面的 `SessionsApi` 保留 `get` / `listByProject` / `rename` 名字，只是方法体改走新接口。
+- 行为变化：`listByParentSession` 并进 `queryByParams` 后父会话不存在不再报错，返回空列表；草稿读写改为整行读写。
+- 子代理压缩：`includeCompactionOrchestrator` 子代理处改 `true`（原来 false，注释只写「不走压缩编排」没有理由；`CompactionOps.run` 的会话编号是入参，子会话走得通）。未做运行验证。
+- 验证：核心 typecheck/build、桌面主进程与渲染层、手机 typecheck 全部零错误；八项门禁全过；`nm-style check --changed` hygiene 归零。
+- 流式增量落库未做，给出设计等拍板：现状增量只进事件总线与内存登记表，assistant 行等一步结束才整条落库；消息仓储只有 `updateContent` 没有按列更新；改成边生成边写要定「提前插行还是另存半截内容」「失败时半截行怎么收」「用量和模型名怎么回填」。
+
+## user
+
+（点评上轮）流式落库三条拍板：半截内容直接放 assistant 行（前一种）；失败不删半截行，正文和错误分开、由前端展示错误，不要把错误写进 message；消息 manager / 仓储按 mcp / skill 的 queryByParam / updateByParam 风格重写。另：`SessionManager` 没写成 getter 风格；模板拉取 / 推送不该由会话管理器转发，「搞个 templateService 不行吗」；括号要换行，不许只写一行；`getSessionAgentConfig`「既然 Session 中有 agent，转发啥呢」；`getSessionAgentMeta` 的编排该在应用层（查到 session 后分别查 agent、服务商）；去掉 `get("repositoryManager")` 换 getter；「后台复制？完全没意义」；`project.manager.ts` 也改 getter 风格。
+
+## assistant
+
+- `SessionManager` 取依赖全部改成私有 getter（`sessionRepository` / `projectRepository` / `persistentStateRepository` / `agentManager` / `sessionKkv` / `messageRepository`）。`messageRepository` 那条 getter 内部仍经 `repositoryManager` 组装 `SqliteMessageRepository`，要等消息仓储重写时一起去掉。`ProjectManager` 同样改成五个 getter，事务回调里经 `self.xxx` 取（`self` 是事务内实例，绑定事务连接）。
+- 新增核心 `TemplateService`（`api/service/template`，登记行 `templateService`）：`pullSessionTemplate` / `pushSessionTemplate`。桌面和手机的运行时都加了 `templateService` 成员，手机 `FilesService` 直接调它。
+- `SessionManager` / `SessionService` 拿掉 `getSessionAgentConfig`：核心内 10 处调用点改成 `queryById` 后自己读 `agentConfig`，会话不在或没绑定时各自报 `CHAT_NOT_FOUND`。`getSessionAgentMeta` 也从管理器和服务上删掉：手机 `ChatAgentMeta` 改成收会话 / 智能体 / 模型 / 服务商四个依赖在应用层拼；桌面 `prompt.agentMeta` handler 在 handler 里拼（模型标签复用从 `agent.ts` 导出的 `resolveModelLabel`）。
+- 应用层只能拿到服务（手机 `CoreServices.get` 的键有名单限制，拿不到 `sessionCopyOps` 这种管理器行），所以 `resumeCopies` 留在 `SessionService`（端口 + 两个实现，直接调 `sessionCopyOps`，不再过会话管理器），启动时的续复制调用点没动。「后台复制整个功能要不要删」没有拍板，未动。
+- 手机 chat 仓储 / 服务 / 端口上那条没人消费的 `getSessionAgentMeta` 转调链删掉。
+- 写法：新代码里「短条件提前 return、后面跟着长主体」按 branch 门禁改成「长主体进肯定条件的 if、短返回放最后」，共 7 处（核心会话管理器 2 处、`agent-run-shared` 1 处、手机 2 处、桌面 2 处）；不写单行 if。
+- 验证：核心 typecheck / build、桌面主进程与渲染层、手机 typecheck 非测试代码零错误；branch / namespace / tmp-rule / throw-audit / iife / ci-gates / public-ownership / encoding 全过。桌面 `test/agent-registry-handlers.test.ts` 仍是旧口径的错误，没动。全部未提交。
+- 下一步（等负责人点头）：消息 manager / 仓储按 queryByParam / updateByParam 风格重写，顺带做流式增量提前插 assistant 行、失败不落「[生成失败]」消息（错误交给前端展示）、删流式登记表和 `agentTurnExtras`。
+
+## user
+
+「我让你拆你怎么没拆？」（`TemplateService` 还在转调 `templatePullManager`）；「不是后台复制没意义，是续后台复制没意义」——`resumeCopies` 删掉。
+
+## assistant
+
+- 模板：原来三个管理器（`TemplatePullManager` 只做转调、`SessionWorkspaceInit`、`SessionWorkspacePush`）合成一个真正干活的 `TemplateManager`（`internal/domain/manager/template/template.manager.ts`，登记行 `templateManager`）：`pull(projectId, sessionId, { clearCheckpoints })`（项目模板整树覆盖到会话工作区；主动拉取才清 checkpoint、revision 和 prompt 缓存，新建会话初始化不清）和 `push(projectId, sessionId)`（会话工作区覆盖回项目模板）。两个方向的「先删目标子树再整树拷贝再补父目录行」抽成私有 `replaceTree`。旧三个文件和登记行删除；`SessionManager.create` 改调 `templateManager.pull`；`TemplateService` 负责按会话找项目再转交。
+- 复制：`SessionCopyOps.resume`（扫全部 `copying` 占位续做）和单飞槽删除，改成 `run(sessionId)` 只搬运刚落库的那一个占位；`resumeCopies` 从会话端口和两个核心实现删除；核心 `SessionService.copy` 落占位后自己后台 `run`（失败只记日志）；桌面启动、手机启动清理、手机会话服务里的续做调用全部删除。状态机按「找占位 → 来源复查 → 清残留与拷树与读消息 → 分批写入」拆成四个私有方法，取依赖改 getter。
+- 后果（负责人拍板接受）：应用中断留下的 `copying` 占位不再续做，会一直停在「复制中」。
+- 验证：核心 typecheck / build、两端非测试代码零错误，八项门禁全过。未做运行验证，未提交。

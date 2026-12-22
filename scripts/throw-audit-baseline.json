@@ -1078,12 +1078,6 @@
       "disposition": "KEEP",
       "reason": "取消哨兵：hooks 未注入时中断分支不可达，命中即调用链被改动，按事务边界语义转抛。"
     },
-    "packages/core/src/internal/domain/manager/model/model-request.manager.ts#throw error;": {
-      "form": "T6",
-      "line": 257,
-      "disposition": "KEEP",
-      "reason": "取消是控制流不是失败：AbortError 沿 reject 透传（平台协议例外，AbortSignal 链路无 Result 通道），不进 Result。"
-    },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#throw new AppError(\"SKILL_MISSING_PROJECT_ID\", { descriptor: { key: \"error.skill.missing_project_id\", params: { skill_name: location.name } }, skillName: location.name });": {
       "form": "T3",
       "line": 409,
