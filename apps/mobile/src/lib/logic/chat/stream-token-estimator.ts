@@ -92,7 +92,16 @@ export const StreamTokenEstimator = {
             }
             let savedModelId = sessionConfig.value.modelId;
             if (savedModelId == null || savedModelId.length === 0) {
-                const definition = await deps.agentService.getFromGlobal(sessionConfig.value.agentId);
+                const {agentId} = sessionConfig.value;
+                // 两层解析（同核心 AgentRunShared.resolveDefinitionForProject）：全局兜底，会话所属项目的项目层有定义则优先。
+                let definition = await deps.agentService.getFromGlobal(agentId);
+                const session = await deps.sessions.get(sessionId);
+                if (session.ok) {
+                    const project = await deps.agentService.getFromProject(session.value.projectId, agentId);
+                    if (project.ok) {
+                        definition = project;
+                    }
+                }
                 // 核心定义读失败（已知失败）与旧 catch 同款兜底：回落 modelId 缺省路径。
                 savedModelId = definition.ok ? definition.value.model : undefined;
             }

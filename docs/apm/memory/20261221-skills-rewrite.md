@@ -256,3 +256,11 @@ skill / agent 可以有版本：VFS 工具编辑它们时本来就会产生版�
 - `createBlank` 从核心（管理器/服务/端口）与两端删除：点「新建」不发请求，两端在本地构造 `Agent` 草稿（`agent-${Date.now()}`、global、`AgentDefault.build(name)` + mode、默认名取第一个未占用的 `agentN`），保存才 `insert`，成功后切编辑模式走 `updateByParams`；新建模式隐藏删除/复制/YAML 导入导出。桌面删 `AGENT_REGISTRY_CREATE_BLANK` 整条 IPC 链，顺手清掉 DTO 里回滚 locked 遗留的 `locked` 字段；手机路由 `AgentEditor: {agentId?, mode?}`。
 - 遗留（已告知未改）：手机 `stream-token-estimator` 一直只查全局层，项目层智能体的模型 pin 读不到。
 - 验证：core typecheck/build、desktop 主进程 + 渲染层生产代码 0 错、mobile tsc 0 错、八项门禁全过。旧测试未动。
+
+## user
+
+手机端 token 估算一直只查全局层：修复吧。
+
+## assistant
+
+（提交见下）手机 `StreamTokenEstimator.resolveVendorModelId` 现在按两层解析 agent 定义：先 `getFromGlobal` 兜底，再用会话读口 `get(sessionId)` 拿所属项目，项目层 `getFromProject` 有定义则优先——与核心 `AgentRunShared.resolveDefinitionForProject` 同口径。`StreamTokenEstimatorDeps.sessions` 增加 `get`、`agentService` 增加 `getFromProject`；两处装配点（`chat-prompt-tokens.service` 的 `sessions` 行、`TokenEstimatorFactory` 的 `sessionRuntimeCoreService`）本来就带 `get`，结构兼容无需改。修前项目层智能体的模型 pin 在实时估算里读不到，只能走会话 modelId 或缺省编码。
