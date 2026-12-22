@@ -242,3 +242,17 @@ skill / agent 可以有版本：VFS 工具编辑它们时本来就会产生版�
 - `SkillManager.updateByParams` 事务内：仓储替换正文后调 `vfsVersionManager.record([newDir + "/SKILL.md"], "user", "valid")`。`record` 以 entry.contentHash 与最新 active 修订比较：相同不多出版本只对齐 head，不同则取全局 max+1 起新修订并推进 entries 的 head_version/content_hash/mtime。所以自建仓储写入后补一次 record，版本号安全（全局取号，不是 head+1）、历史连续。
 - skill 的 insert 走 vfsImportManager.replaceSubtree 本身已 record；rename/move 后在新路径 record 会自然开新版本。
 - agent 重写将以同样方式处理：update 后 record。等用户给开工信号。
+
+## user
+
+（评审 `agent.manager.ts`，提交 b0534c12b）逐条意见：`validName` 箭头函数改私有方法；单行 `if` 要带大括号；`queryMergedByProjectId` 用一个 Map（先全局后项目，项目自动覆盖）；`getByProjectId` 签名与含义不符——应拆成只查项目层、只查全局层两个方法，project 查不到就没有；`prepareForWrite` 用 zod 更方便；删除里的 `state` 是什么；`createBlank` 空白 agent 不该在后端落库，应是前端表单。另外两个被否决的想法：VFS `locked` 只读保护（回滚，嫌像权限系统，可能改权限位，日后再议）；skill/agent 编号全局唯一以去掉合并（放弃，比覆盖更麻烦）。
+
+## assistant
+
+- 合并清单：`Map` + 私有 `mergeKeyOf`（有效条目取展示名，无效条目 `#层:id` 各占一格不参与覆盖）+ `isGeneral`。
+- `getByProjectId` → `getFromProject(projectId, agentId)` / `getFromGlobal(agentId)`，各只查本层、不回落；共用的「有效取定义否则 AGENT_NOT_FOUND」收成私有 `validDefinitionOf`。两层解析挪到调用方：`AgentRunShared.resolveDefinitionForProject`（先全局兜底、带 projectId 再取项目层有效定义），`AgentProjectResolver` 与 `resolveCurrentDefinition` 调它；桌面 `chat-prompt-tokens` 两步调用；其余原传 `undefined` 的调用方改 `getFromGlobal`。命名未用 `getFromDomain`（agent 的层叫 layer，domain 在技能域含全局与项目，指代不清）。
+- `prepareForWrite`：删掉手写补 `prompts.persist/dynamic` 默认值（schema 已 `.default({})`，缺 prompts 由写入门禁拒绝）；name trim 挪进 `agentDefinitionSchema.toWire`。行为变化：完全不带 `prompts` 的定义现在报 `prompts_shape` 而非静默补空。
+- `state`：持久状态里的「当前选中智能体」指针；删到当前选中的要重置，否则指针悬空、每次跑回合报找不到。保留。
+- `createBlank` 从核心（管理器/服务/端口）与两端删除：点「新建」不发请求，两端在本地构造 `Agent` 草稿（`agent-${Date.now()}`、global、`AgentDefault.build(name)` + mode、默认名取第一个未占用的 `agentN`），保存才 `insert`，成功后切编辑模式走 `updateByParams`；新建模式隐藏删除/复制/YAML 导入导出。桌面删 `AGENT_REGISTRY_CREATE_BLANK` 整条 IPC 链，顺手清掉 DTO 里回滚 locked 遗留的 `locked` 字段；手机路由 `AgentEditor: {agentId?, mode?}`。
+- 遗留（已告知未改）：手机 `stream-token-estimator` 一直只查全局层，项目层智能体的模型 pin 读不到。
+- 验证：core typecheck/build、desktop 主进程 + 渲染层生产代码 0 错、mobile tsc 0 错、八项门禁全过。旧测试未动。
