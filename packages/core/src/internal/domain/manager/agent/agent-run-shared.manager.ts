@@ -64,7 +64,7 @@ export interface AgentRunDeps {
  */
 export class AgentRunShared {
     /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentStateService 结构满足）。 */
-    private get state(): AgentRunDeps["state"] { return CoreContainer.get("persistentStateRepository"); }
+    private get persistentStateRepository(): AgentRunDeps["state"] { return CoreContainer.get("persistentStateRepository"); }
 
     /** 两层清单窄切片（agentManager 行：项目层覆盖全局）。 */
     private get agentManager(): AgentRunDeps["agentManager"] { return CoreContainer.get("agentManager"); }
@@ -74,7 +74,7 @@ export class AgentRunShared {
 
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
-        const fromState = await this.state.getCurrentAgentId();
+        const fromState = await this.persistentStateRepository.getCurrentAgentId();
         if (!fromState.ok) { return Result.err(fromState.error); }
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
@@ -137,7 +137,7 @@ export class AgentRunShared {
    */
     // nm-style: keep-public — resolve 语义族成员（api 门面 agent-parts.service 与 desktop OrThrow 壳双端消费），跨层单一入口保留。
     async resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
-        const currentModel = await this.state.getCurrentModelId();
+        const currentModel = await this.persistentStateRepository.getCurrentModelId();
         if (!currentModel.ok) { return Result.err(currentModel.error); }
         const workspaceModelId = currentModel.value ?? "";
         let sessionModelId: string | undefined;

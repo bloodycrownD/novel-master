@@ -27,7 +27,7 @@ export class SessionManager extends BaseManager {
     protected readonly row = "sessionManager";
 
     /** 新建会话时读 workspace 当前 agentId + modelId。 */
-    private get state() { return this.container.get("persistentStateRepository"); }
+    private get persistentStateRepository() { return this.container.get("persistentStateRepository"); }
 
 
     async listByProject(projectId: string): Promise<Result<Session[], AppError>> {
@@ -61,11 +61,11 @@ export class SessionManager extends BaseManager {
         const project = foundProject.value;
         if (project != null) {
             // 新会话落库用的智能体绑定：workspace 当前的 agentId + modelId。state / agentManager 走另一套表，所以放在事务外读。
-            const currentAgentId = await this.state.getCurrentAgentId();
+            const currentAgentId = await this.persistentStateRepository.getCurrentAgentId();
             if (!currentAgentId.ok) {
                 return Result.err(currentAgentId.error);
             }
-            const currentModelId = await this.state.getCurrentModelId();
+            const currentModelId = await this.persistentStateRepository.getCurrentModelId();
             if (!currentModelId.ok) {
                 return Result.err(currentModelId.error);
             }

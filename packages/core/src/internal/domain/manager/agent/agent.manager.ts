@@ -22,7 +22,6 @@ export class AgentManager extends BaseManager {
     private get agentRepository() { return this.container.get("agentRepository"); }
     private get vfsManager() { return this.container.get("vfsManager"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
-    private get state() { return this.container.get("persistentStateRepository"); }
 
     /** 按条件查某层 Agent 实体（不合并；project 层缺 projectId 收空清单）。 */
     async queryByParams(params: AgentQueryParams): Promise<Result<Agent[], AppError>> {
@@ -124,7 +123,7 @@ export class AgentManager extends BaseManager {
         });
     }
 
-    /** 删除定义：不存在报 AGENT_NOT_FOUND；valid 的 general 拒删；删到当前 agent 指针则重置。 */
+    /** 删除定义：不存在报 AGENT_NOT_FOUND；valid 的 general 拒删。 */
     async deleteByParams(location: AgentLocation): Promise<Result<void, AppError>> {
         const found = await this.agentRepository.queryByParams({ layer: location.layer, projectId: location.projectId, id: location.id });
         if (!found.ok) {
@@ -142,15 +141,6 @@ export class AgentManager extends BaseManager {
         const removed = await this.vfsManager.rm(AgentPaths.file(location.layer, location.projectId, location.id));
         if (!removed.ok) {
             return Result.err(removed.error);
-        }
-        if (this.state) {
-            const current = await this.state.getCurrentAgentId();
-            if (current.ok && current.value === location.id) {
-                const reset = await this.state.resetCurrentAgentId();
-                if (!reset.ok) {
-                    return Result.err(reset.error);
-                }
-            }
         }
         return Result.ok(undefined);
     }

@@ -92,11 +92,6 @@ export class PersistentStateRepository implements PersistentState {
         return this.setPointer("currentAgentId", id);
     }
 
-    /** nm-style: keep-public — PersistentState 端口方法；agent 删除链单点消费。 */
-    resetCurrentAgentId(): Promise<Result<void, AppError>> {
-        return this.resetPointer("currentAgentId");
-    }
-
     /** `KKV_NOT_FOUND` 归一为 `undefined`，其余 KKV 失败经 `Result.err` 原样接力。 */
     private async getPointer(name: StateKey): Promise<Result<string | undefined, AppError>> {
         const raw = await this.kkv.get(MODULE, STATE_KEYS[name].key);

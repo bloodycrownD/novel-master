@@ -1,7 +1,7 @@
 /**
  * 持久状态服务（service-rules §4.1/§5.1 伪出口转真：原 `api/service/persistent-state`
  * 只转出 repo 端口类型、工厂直接返回 repo 实例；本类包 repo
- * {@link PersistentStateRepository}，方法面 getCurrent…/setCurrent…/reset… 十二成员逐字转调。
+ * {@link PersistentStateRepository}，方法面 getCurrent…/setCurrent…/reset… 成员逐字转调。
  * 装配经 `api/factory/persistent-state/create-persistent-state.ts`（工厂只返回
  * {@link PersistentStateService} 接口）。
  *
@@ -68,9 +68,5 @@ export class PersistentStateServiceImpl implements PersistentStateService {
 
     setCurrentAgentId(id: string): Promise<Result<void, AppError>> {
         return this.state.setCurrentAgentId(id);
-    }
-
-    resetCurrentAgentId(): Promise<Result<void, AppError>> {
-        return this.state.resetCurrentAgentId();
     }
 }

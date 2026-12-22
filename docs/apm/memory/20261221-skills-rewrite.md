@@ -291,3 +291,12 @@ manager 不能引用 Service，只能引用 manager。
 ## assistant
 
 规矩已写进 `docs/apm/RULE.md`「实现禁令与坑」。`AgentManager.state` 由 `persistentStateService` 改取 `persistentStateRepository`（该服务本就是仓储逐方法转调）；同写法的 `AgentRunShared.state`、`SessionManager.state` 一并改掉，核心管理器里 `persistentStateService` 归零。仍未处理的管理器引用服务（历史遗留，未在本次评审范围）：`agent-runner` / `prompt-preview` / `session-prompt-input` 三个管理器取 `skillsService`，`cloud-sync-config` / `persistent-preferences` 两个管理器取 `kkvService`。
+
+## user
+
+取仓储的 getter 名字要写全（`persistentStateRepository`）；删除智能体时「清当前指针」那段判断删掉——注入的仓储不会为空，而且不需要清，等下次新建会话或发请求时报「agent 不存在」即可，软处理更好。
+
+## assistant
+
+- 三个管理器（`AgentManager` / `AgentRunShared` / `SessionManager`）的 `state` getter 改名 `persistentStateRepository`。
+- `AgentManager.deleteByParams` 删掉清指针那段，getter 随之无人用而删除；`resetCurrentAgentId` 生产代码零调用方，从仓储端口/实现与服务端口/实现一并撤掉。指针悬空时由 `getFromProject` / `getFromGlobal` 报 `AGENT_NOT_FOUND`。与旧行为的差别：以前清掉后新建会话会默认回落 general，现在会带着已删的编号、发请求时报不存在。
