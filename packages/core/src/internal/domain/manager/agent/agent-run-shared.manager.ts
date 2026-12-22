@@ -5,6 +5,7 @@
  */
 
 import type { Agent } from "@/api/model/agent/agent.js";
+import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
@@ -82,8 +83,8 @@ export class AgentRunShared {
         if (!merged.ok) {
             return Result.err(merged.error);
         }
-        // 首项固定 general（valid 文件）；general 缺失/损坏时回落退到下一个真实 agent。
-        return Result.ok(merged.value.find((agent) => agent.valid)?.id);
+        // 默认 general（valid 文件）；general 缺失/损坏时回落到按 id 排序的第一个有效 agent。
+        return Result.ok(this.defaultAgentOf(merged.value)?.id);
     }
 
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。带 projectId 时项目层定义优先于全局层同名身份。 */
@@ -103,6 +104,11 @@ export class AgentRunShared {
             return Result.err(definition.error);
         }
         return Result.ok({ agentId, definition: definition.value });
+    }
+
+    /** 清单里的默认 agent：valid general，其次按清单顺序第一个有效条目。 */
+    private defaultAgentOf(agents: readonly Agent[]): Agent | undefined {
+        return agents.find((agent) => agent.valid && agent.id === GENERAL_AGENT_ID) ?? agents.find((agent) => agent.valid);
     }
 
     /** 按项目解析定义：项目层有效定义优先，其次全局层；projectId 缺省只看全局层。 */

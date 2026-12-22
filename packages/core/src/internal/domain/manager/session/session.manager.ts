@@ -17,6 +17,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
+import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 
@@ -68,14 +69,15 @@ export class SessionManager extends BaseManager {
             if (!currentModelId.ok) {
                 return Result.err(currentModelId.error);
             }
-            // 首项固定 general（valid 文件）；general 缺失/损坏时回落到下一个真实 agent，由 agentManager 的合并清单保证。
+            // 默认 general（valid 文件）；general 缺失/损坏时回落到按 id 排序的第一个有效 agent。
             let agentId = currentAgentId.value;
             if (!agentId) {
                 const merged = await this.container.get("agentManager").queryMergedByProjectId(projectId);
                 if (!merged.ok) {
                     return Result.err(merged.error);
                 }
-                agentId = merged.value.find((agent) => agent.valid)?.id;
+                const fallback = merged.value.find((agent) => agent.valid && agent.id === GENERAL_AGENT_ID) ?? merged.value.find((agent) => agent.valid);
+                agentId = fallback?.id;
             }
             if (agentId) {
                 const binding = currentModelId.value ? { agentId, modelId: currentModelId.value } : { agentId };

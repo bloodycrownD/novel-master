@@ -29,7 +29,7 @@ export class AgentManager extends BaseManager {
         return this.agentRepository.queryByParams(params);
     }
 
-    /** 项目视角合并清单：项目层按展示名覆盖全局层，valid general 排首位，其余按 id 排序。 */
+    /** 项目视角合并清单：项目层按展示名覆盖全局层，按 id 排序。 */
     async queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>> {
         const [global, project] = await Promise.all([
             this.agentRepository.queryByParams({ layer: "global" }),
@@ -44,15 +44,13 @@ export class AgentManager extends BaseManager {
         // 先放全局再放项目：键相同的条目项目层后写覆盖全局层。
         const merged = new Map<string, Agent>();
         for (const agent of global.value) {
-            merged.set(this.mergeKeyOf(agent), agent);
+            merged.set(agent.mergeKey(), agent);
         }
         for (const agent of project.value) {
-            const key = this.mergeKeyOf(agent);
+            const key = agent.mergeKey();
             merged.set(key, merged.has(key) ? agent.with({ overridden: true }) : agent);
         }
-        const entries = [...merged.values()];
-        entries.sort((a, b) => Number(this.isGeneral(b)) - Number(this.isGeneral(a)) || a.id.localeCompare(b.id));
-        return Result.ok(entries);
+        return Result.ok([...merged.values()].sort((a, b) => a.id.localeCompare(b.id)));
     }
 
     /** 只查项目层的单条有效定义：未命中或定义无效一律 AGENT_NOT_FOUND，不回落全局。 */
@@ -61,7 +59,11 @@ export class AgentManager extends BaseManager {
         if (!found.ok) {
             return Result.err(found.error);
         }
-        return this.validDefinitionOf(found.value[0], agentId);
+        const agent = found.value[0];
+        if (agent == null || !agent.valid || agent.definition == null) {
+            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
+        }
+        return Result.ok(agent.definition);
     }
 
     /** 只查全局层的单条有效定义：未命中或定义无效一律 AGENT_NOT_FOUND。 */
@@ -70,18 +72,25 @@ export class AgentManager extends BaseManager {
         if (!found.ok) {
             return Result.err(found.error);
         }
-        return this.validDefinitionOf(found.value[0], agentId);
+        const agent = found.value[0];
+        if (agent == null || !agent.valid || agent.definition == null) {
+            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
+        }
+        return Result.ok(agent.definition);
     }
 
-    /** 新建定义：校验、同层展示名查重、序列化 YAML 并落盘，随后记一版。 */
+    /** 新建定义：位置已被占用报 AGENT_DUPLICATE_NAME；序列化 YAML 并落盘，随后记一版。 */
     async insert(agent: Agent): Promise<Result<void, AppError>> {
         const text = AgentText.from(agent);
         if (!text.ok) {
             return Result.err(text.error);
         }
-        const unique = await this.assertDisplayNameUnique(agent);
-        if (!unique.ok) {
-            return unique;
+        const existing = await this.agentRepository.queryByParams({ layer: agent.layer, projectId: agent.projectId ?? undefined, id: agent.id });
+        if (!existing.ok) {
+            return Result.err(existing.error);
+        }
+        if (existing.value.length > 0) {
+            return Result.err(new AppError("AGENT_DUPLICATE_NAME", { descriptor: { key: "error.agent.duplicate_name" } }));
         }
         const path = AgentPaths.file(agent.layer, agent.projectId, agent.id);
         return this.transactional(async (self) => {
@@ -94,15 +103,11 @@ export class AgentManager extends BaseManager {
         });
     }
 
-    /** 整篇替换定义：校验、同层展示名查重、序列化 YAML 并更新正文，随后记一版。 */
+    /** 整篇替换定义：序列化 YAML 并更新正文，随后记一版。 */
     async updateByParams(location: AgentLocation, agent: Agent): Promise<Result<void, AppError>> {
         const text = AgentText.from(agent);
         if (!text.ok) {
             return Result.err(text.error);
-        }
-        const unique = await this.assertDisplayNameUnique(agent);
-        if (!unique.ok) {
-            return unique;
         }
         const path = AgentPaths.file(location.layer, location.projectId, location.id);
         return this.transactional(async (self) => {
@@ -145,42 +150,6 @@ export class AgentManager extends BaseManager {
                 if (!reset.ok) {
                     return Result.err(reset.error);
                 }
-            }
-        }
-        return Result.ok(undefined);
-    }
-
-    /** 有效条目取定义，其余（不存在 / 文件损坏）归一 AGENT_NOT_FOUND。 */
-    private validDefinitionOf(agent: Agent | undefined, agentId: string): Result<AgentDefinition, AppError> {
-        if (agent == null || !agent.valid || agent.definition == null) {
-            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
-        }
-        return Result.ok(agent.definition);
-    }
-
-    /** 合并键：有效条目取 trim 后的展示名，无效条目按「层 + 编号」各占一格、不参与覆盖。 */
-    private mergeKeyOf(agent: Agent): string {
-        return agent.valid && agent.definition != null ? agent.definition.name.trim() : `#${agent.layer}:${agent.id}`;
-    }
-
-    /** 是否排在合并清单首位的 valid general。 */
-    private isGeneral(agent: Agent): boolean {
-        return agent.valid && agent.id === GENERAL_AGENT_ID;
-    }
-
-    /** 同层展示名查重：同层另有有效条目用了相同展示名则拒绝。 */
-    private async assertDisplayNameUnique(agent: Agent): Promise<Result<void, AppError>> {
-        const peers = await this.agentRepository.queryByParams({ layer: agent.layer, projectId: agent.projectId ?? undefined });
-        if (!peers.ok) {
-            return Result.err(peers.error);
-        }
-        const name = agent.definition?.name.trim();
-        for (const peer of peers.value) {
-            if (!peer.valid || peer.id === agent.id || peer.definition == null) {
-                continue;
-            }
-            if (peer.definition.name.trim() === name) {
-                return Result.err(new AppError("AGENT_DUPLICATE_NAME", { descriptor: { key: "error.agent.duplicate_name" } }));
             }
         }
         return Result.ok(undefined);

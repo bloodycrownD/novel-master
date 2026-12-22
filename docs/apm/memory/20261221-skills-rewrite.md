@@ -272,3 +272,14 @@ prepareForWrite 怎么还有啊？不是换成 zod 了吗？
 ## assistant
 
 删掉了 `AgentManager.prepareForWrite`：`insert` / `updateByParams` 直接调 `AgentText.from(agent)`（内部 zod 序列化即校验），同层展示名查重单独成私有 `assertDisplayNameUnique`（两处调用）。连带的取舍：写路径不再调 `AgentDefinitionValidator.validate`，即「工具策略引用未注册工具名」不再在落盘时拦（agent 工具路径 run-agent-turn 仍自行校验）；为防 `toWire` 对形状不符入参抛 TypeError，`AgentYamlCodec.encode` 补了 try/catch 转译成 `AGENT_INVALID_SCHEMA`。校验器里 `assertModel` 选项 manager 本来就没传。
+
+## user
+
+合并清单排序不要特殊处理 general，正常排序；`mergeKeyOf` 改成 Agent 自己的类方法；`validDefinitionOf` 直接内联；`assertDisplayNameUnique` 没必要循环查重，按位置查一下就行。
+
+## assistant
+
+- `queryMergedByProjectId` 只按 id 排序；`Agent.mergeKey()` 成为实体方法；两个 get 方法各自内联「不存在/无效 → AGENT_NOT_FOUND」。
+- 展示名查重整个删除：`insert` 改为按位置 `queryByParams`，已被占用报 `AGENT_DUPLICATE_NAME`（文案「Agent 名称已存在」里的名称即文件名/编号）；`updateByParams` 不再查重。
+- 连带：原来三处「未指定 agent 时默认选谁」靠「合并清单第一项是 general」——`AgentRunShared.resolveCurrentId`（新增私有 `defaultAgentOf`）、`session.manager` 新建会话、桌面 `sessions.ts` handler——改成显式找 valid general、再退到第一个有效条目。
+- 已告知的风险：同层两个不同编号的智能体现在可以展示名相同；合并按 `mergeKey`（展示名）覆盖，后者会在合并清单/选择器里盖掉前者。

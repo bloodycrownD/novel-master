@@ -68,6 +68,11 @@ export class Agent {
         this.valid = true;
     }
 
+    /** 两层合并用的键：有效条目取 trim 后的展示名，无效条目按「层 + 编号」各占一格、不参与覆盖。 */
+    mergeKey(): string {
+        return this.valid && this.definition != null ? this.definition.name.trim() : `#${this.layer}:${this.id}`;
+    }
+
     /** 复制并改给定字段，其余不变；改了 layer / projectId / id 即换位置。 */
     with(patch: AgentPatch): Agent {
         return Object.assign(Object.create(Agent.prototype) as Agent, this, patch);

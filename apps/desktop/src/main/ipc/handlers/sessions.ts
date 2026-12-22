@@ -1,6 +1,7 @@
 /**
  * Session CRUD IPC handlers.
  */
+import { GENERAL_AGENT_ID } from "@novel-master/core/model/agent";
 import { AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
 import type {
@@ -181,8 +182,9 @@ export const Sessions = {
                 if (!merged.ok) {
                     return Result.err(merged.error);
                 }
-                const listed = merged.value.filter((agent) => agent.valid).map((agent) => agent.id);
-                agentId = fromState.value && fromState.value !== "" ? fromState.value : listed[0];
+                // 默认 general（valid 文件）；general 缺失/损坏时回落到按 id 排序的第一个有效 agent。
+                const fallback = merged.value.find((agent) => agent.valid && agent.id === GENERAL_AGENT_ID) ?? merged.value.find((agent) => agent.valid);
+                agentId = fromState.value && fromState.value !== "" ? fromState.value : (fallback?.id ?? null);
                 if (agentId == null || agentId === "") {
                     return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，且合并清单为空" }));
                 }

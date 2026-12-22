@@ -14,7 +14,7 @@ import type { AgentDefinition } from "./agent-definition.js";
 /**
  * 内置 general 的身份（= 文件名 `general.yaml` 去扩展名）。
  *
- * `queryMergedByProjectId` 固定把它排在首位（空值回落目标），`deleteByParams` 只拒删
+ * 「未指定 agent」时的默认回落目标（运行期解析显式按本常量找，不靠清单排序），`deleteByParams` 只拒删
  * 解析成功（valid）的 general 文件——坏文件可经管理页删除，由启动重种兜回。
  */
 export const GENERAL_AGENT_ID = "general";
