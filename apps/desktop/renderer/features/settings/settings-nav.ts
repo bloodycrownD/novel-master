@@ -115,6 +115,11 @@ export interface SettingsNavState {
     editingAgentId?: string;
     /** Agent 编辑页顶栏展示用名称（非 agentId） */
     editingAgentDisplayName?: string;
+    /** Agent 列表页「新建」写入的初始草稿（name / mode）；保存前不落盘。 */
+    newAgent?: {
+        readonly name: string;
+        readonly mode: "primary" | "subagent";
+    };
     /** 服务商详情/表单页定位的 provider；表单页创建成功后回写，与 editingMcpServerId 同款非 readonly。 */
     editingProviderId?: string;
     /** 网站站点详情页定位的站点（哨兵 = 新建）；列表页写入定位，与 editingMcpServerId 同款非 readonly。 */

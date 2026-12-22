@@ -17,6 +17,7 @@ import { type AppError } from "@novel-master/core/common";
 import { ModelSettings } from "@novel-master/core/model/provider";
 import { Result } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
+import type { AgentDefinition } from "@novel-master/core/model/agent";
 
 import { LogFactory } from "@novel-master/core/common";
 import type { SessionTokenStats } from "@novel-master/core/model/tokenizer";
@@ -130,9 +131,15 @@ export const ChatPromptTokensService = {
     async isPreciseWarmStillCurrent(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warmModelId: string): Promise<boolean> {
         try {
             const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
-            // 读失败（已知失败）与 agentService.getByProjectId 失败同判：宁可信「变了」去补读一次。
+            // 读失败（已知失败）与定义解析失败同判：宁可信「变了」去补读一次。
             if (!sessionConfig.ok) return false;
-            const definition = await runtime.agentService.getByProjectId(scope.projectId, sessionConfig.value.agentId);
+            let definition: Result<AgentDefinition, AppError> | null = null;
+            if (scope.projectId.length > 0) {
+                definition = await runtime.agentService.getFromProject(scope.projectId, sessionConfig.value.agentId);
+            }
+            if (definition == null || !definition.ok) {
+                definition = await runtime.agentService.getFromGlobal(sessionConfig.value.agentId);
+            }
             if (!definition.ok) return false;
             return (definition.value.model ?? sessionConfig.value.modelId) === warmModelId;
         } catch {

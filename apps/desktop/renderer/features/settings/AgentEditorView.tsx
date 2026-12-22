@@ -5,9 +5,11 @@ import {
     useRef,
     useState,
     type KeyboardEvent as ReactKeyboardEvent,
+    type ReactNode,
 } from "react";
-import { AgentDtoCodec, type Agent, type AgentDefinition } from "@shared/logic/agent";
+import { Agent, AgentDefault, AgentDtoCodec, type AgentDefinition } from "@shared/logic/agent";
 import { coreT } from "@shared/logic/core-i18n";
+import { Result } from "@shared/logic/errors";
 
 import {
     DEFAULT_SKILLS_INDEX_PREFIX,
@@ -50,6 +52,7 @@ import { toastSettingsSuccess } from "@/utils/settings-feedback";
 import {
     ipcAgentRegistryDelete,
     ipcAgentRegistryGet,
+    ipcAgentRegistryInsert,
     ipcAgentRegistryUpdate,
     ipcAgentRegistryDefaultDefinition,
     ipcAgentRegistryStoredConfigLabels,
@@ -99,7 +102,17 @@ type ModelOption = {
 type TextareaKeyEvent = ReactKeyboardEvent<HTMLTextAreaElement>;
 
 export function AgentEditorView({ nav }: { nav: Nav }) {
-    const agentId = nav.navState.editingAgentId;
+    const [editorInit] = useState(() => {
+        const newAgent = nav.navState.newAgent;
+        return {
+            newAgent,
+            agentId: newAgent != null ? `agent-${Date.now()}` : nav.navState.editingAgentId,
+        };
+    });
+    const newAgentDraft = editorInit.newAgent;
+    const agentId = editorInit.agentId;
+    const creatingAgentRef = useRef(newAgentDraft != null);
+    const [creatingAgent, setCreatingAgent] = useState(newAgentDraft != null);
     const [name, setName] = useState("");
     const [maxSteps, setMaxSteps] = useState("20");
     const [modelEnabled, setModelEnabled] = useState(false);
@@ -138,7 +151,13 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [invalidReason, setInvalidReason] = useState<string | null>(null);
-    const [loadedAgent, setLoadedAgent] = useState<Agent | null>(null);
+    const [loadedAgent, setLoadedAgent] = useState<Agent | null>(() => {
+        if (newAgentDraft != null && agentId != null) {
+            const definition: AgentDefinition = { ...AgentDefault.build(newAgentDraft.name), mode: newAgentDraft.mode };
+            return new Agent(agentId, "global", null, 0, "", Result.ok(definition));
+        }
+        return null;
+    });
     const [saving, setSaving] = useState(false);
     const [confirmImport, setConfirmImport] = useState(false);
     const dynamicTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -318,8 +337,21 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         setLoading(true);
         setLoadError(null);
         setInvalidReason(null);
-        setLoadedAgent(null);
         try {
+            if (creatingAgentRef.current) {
+                const [providerRes, labelsRes] = await Promise.all([ipcProvidersList(), ipcAgentRegistryStoredConfigLabels()] as const);
+                if (labelsRes.ok) {
+                    primeStoredConfigLabels(labelsRes.data);
+                }
+                const providerRows = (providerRes.ok ? providerRes.data : []).map((p) => ({ id: p.id, label: p.displayName }));
+                setProviders(providerRows);
+                await loadAllModels(providerRows);
+                if (newAgentDraft != null) {
+                    applyDefinition({ ...AgentDefault.build(newAgentDraft.name), mode: newAgentDraft.mode }, null);
+                }
+                return;
+            }
+            setLoadedAgent(null);
             // general 已落真实文件（合并清单首位，变更点 37）：与本表单同一加载链，
             // 可编辑可保存（内容不设防是 core 侧声明，spec §3.4）。
             // 失效文案 descriptor 同批装载（§一表 4 局部异步化）：prime 先于失效面板
@@ -367,7 +399,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             setLoading(false);
         }
     };
-    const loadAgentDeps = [agentId, loadAllModels, applyDefinition];
+    const loadAgentDeps = [agentId, newAgentDraft, loadAllModels, applyDefinition];
     const loadAgent = useCallback(loadAgentImpl, loadAgentDeps);
 
     useEffect(() => void loadAgent(), [loadAgent]);
@@ -569,6 +601,22 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         const next = base.with({ definition, valid: true, invalidReason: undefined });
         setSaving(true);
         try {
+            if (creatingAgent) {
+                const insertRes = await ipcAgentRegistryInsert({ agent: AgentDtoCodec.to(next) });
+                if (!insertRes.ok) {
+                    toastSettingsError(insertRes.error.message);
+                    return;
+                }
+                nav.navState.newAgent = undefined;
+                nav.navState.editingAgentId = base.id;
+                nav.navState.editingAgentDisplayName = definition.name;
+                setLoadedAgent(next);
+                setSavedBaseline(snapshot);
+                creatingAgentRef.current = false;
+                setCreatingAgent(false);
+                toastSettingsSuccess(coreT({key: "ui.agent.saved_done"}));
+                return;
+            }
             const args = { location: AgentDtoCodec.toLocation(base), agent: AgentDtoCodec.to(next) };
             const saveRes = await ipcAgentRegistryUpdate(args);
             if (saveRes.ok) {
@@ -711,34 +759,39 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         modelSelectValue = "";
     }
 
+    let editorToolbar: ReactNode = null;
+    if (!creatingAgent) {
+        editorToolbar = (
+            <div className="settings-yaml-links">
+                <Button
+                    variant="secondary"
+                    onClick={() => setConfirmImport(true)}
+                >
+                    {coreT({key: "ui.agent.import_yaml"})}
+                </Button>
+                <Button
+                    variant="secondary"
+                    onClick={() =>
+                        void ipcAgentYamlExport({ agentId }).then((r) => {
+                            if (r.ok && r.data === "saved")
+                                showToast(coreT({key: "ui.agent.yaml_exported"}));
+                            else if (!r.ok) showToast(r.error.message);
+                        })
+                    }
+                >
+                    {coreT({key: "ui.agent.export_yaml"})}
+                </Button>
+            </div>
+        );
+    }
+
     return (
         <SettingsPanel>
             {loading ? <p className="settings-hint">{coreT({key: "ui.common.loading"})}</p> : null}
             <SettingsFormSection
                 title={coreT({key: "ui.nav.agent_settings"})}
                 desc={coreT({key: "ui.agent.edit_title", params: {name: displayName, dirty: dirty ? coreT({key: "ui.agent.unsaved_suffix"}) : ""}})}
-                toolbar={
-                    <div className="settings-yaml-links">
-                        <Button
-                            variant="secondary"
-                            onClick={() => setConfirmImport(true)}
-                        >
-                            {coreT({key: "ui.agent.import_yaml"})}
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            onClick={() =>
-                                void ipcAgentYamlExport({ agentId }).then((r) => {
-                                    if (r.ok && r.data === "saved")
-                                        showToast(coreT({key: "ui.agent.yaml_exported"}));
-                                    else if (!r.ok) showToast(r.error.message);
-                                })
-                            }
-                        >
-                            {coreT({key: "ui.agent.export_yaml"})}
-                        </Button>
-                    </div>
-                }
+                toolbar={editorToolbar}
                 footer={
                     <Button
                         variant="primary"

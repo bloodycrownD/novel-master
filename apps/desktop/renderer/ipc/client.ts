@@ -143,7 +143,6 @@ export const {
     ipcAgentRegistryInsert,
     ipcAgentRegistryUpdate,
     ipcAgentRegistryDelete,
-    ipcAgentRegistryCreateBlank,
     ipcAgentYamlExport,
     ipcAgentYamlImport,
     ipcAgentRegistryAssessStoredConfig,

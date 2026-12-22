@@ -84,7 +84,7 @@ async function deleteAgentsByIds(ids: readonly string[], batch: {exit: () => voi
 /** 复制智能体：按新 id 落一份 `-copy` 后进编辑页；失败交 .catch 收口。 */
 async function duplicateAgentAndOpen(agentId: string, reload: () => Promise<Result<void, AppError>>, navigation: Nav): Promise<void> {
     const service = Container.get('agentsService');
-    const def = await service.getByProjectId(undefined, agentId);
+    const def = await service.getFromGlobal(agentId);
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
     if (!def.ok) throw def.error;
     const copyId = `agent-${Date.now()}`;

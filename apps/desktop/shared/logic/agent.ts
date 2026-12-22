@@ -10,7 +10,7 @@ import { CoreServices } from "@novel-master/core/registry";
 
 export type { AgentDefinition, AgentDefinitionPatch, AgentLayer, AgentLocation } from "@novel-master/core/model/agent";
 
-export { Agent, DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID, PENDING_RUN_ID } from "@novel-master/core/model/agent";
+export { Agent, AgentDefault, DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID, PENDING_RUN_ID } from "@novel-master/core/model/agent";
 export { AgentDtoCodec } from "../config-forms/agent-dto-codec.js";
 // 登记表公开常驻行 runLifecycle（判定无状态），与 @shared/logic/chat 的常驻行转出同款。
 export const DefaultAgentRunLifecycleService = CoreServices.get("agentRunLifecycleService");

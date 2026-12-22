@@ -20,7 +20,6 @@ export const AgentDtoCodec = {
             valid: agent.valid,
             ...(agent.invalidReason !== undefined ? { invalidReason: agent.invalidReason } : {}),
             overridden: agent.overridden,
-            locked: agent.locked,
         };
     },
     from(dto: AgentDto): Agent {

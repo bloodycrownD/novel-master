@@ -25,7 +25,6 @@ import { useBatchSelection } from "@/hooks/useBatchSelection";
 import { useNovelMaster } from "@/providers/NovelMasterProvider";
 import { settingsTranslator } from "@/i18n/settings";
 import {
-    ipcAgentRegistryCreateBlank,
     ipcAgentRegistryDelete,
     ipcAgentRegistryGet,
     ipcAgentRegistryList,
@@ -792,9 +791,10 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
 
     useEffect(() => void reload().catch(() => undefined), [reload]);
 
-    const openAgentEditor = (agentId: string, displayName?: string) => {
+    const openAgentEditor = (agentId: string | undefined, displayName?: string, newAgent?: { name: string; mode: AgentSettingsTab }) => {
         nav.navState.editingAgentId = agentId;
         nav.navState.editingAgentDisplayName = displayName;
+        nav.navState.newAgent = newAgent;
         nav.setAgentEditorTitle?.(displayName);
         nav.push("agentEditor");
     };
@@ -840,7 +840,6 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                 valid: true,
                 invalidReason: undefined,
                 overridden: false,
-                locked: false,
             });
             const saveRes = await ipcAgentRegistryInsert({ agent: AgentDtoCodec.to(copy) });
             if (saveRes.ok) {
@@ -960,14 +959,23 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                     <button
                         type="button"
                         className="list-manage-header__btn list-manage-header__btn--primary"
-                        onClick={async () => {
-                            // 新建默认作用域随 tab 落库：主 tab → primary、子 tab → subagent。
-                            const mode = tab === "primary" ? "primary" : "subagent";
-                            const res = await ipcAgentRegistryCreateBlank({ mode });
-                            if (res.ok) {
-                                openAgentEditor(res.data.agentId);
-                                await reload();
+                        onClick={() => {
+                            // 新建只打开前端草稿，保存时才落盘；初始作用域随当前 tab。
+                            const used = new Set<string>();
+                            for (const row of rows) {
+                                const label = row.valid && row.definition != null ? row.definition.name : row.id;
+                                const trimmed = label.trim();
+                                if (trimmed.length > 0) {
+                                    used.add(trimmed);
+                                }
                             }
+                            let n = 1;
+                            while (used.has(`agent${n}`)) {
+                                n += 1;
+                            }
+                            const name = `agent${n}`;
+                            const mode = tab === "primary" ? "primary" : "subagent";
+                            openAgentEditor(undefined, name, { name, mode });
                         }}
                     >
                         {coreT({key: "ui.agent.new_title"})}

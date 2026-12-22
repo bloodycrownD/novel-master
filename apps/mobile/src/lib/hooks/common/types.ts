@@ -3,6 +3,7 @@
  */
 import type {NavigatorScreenParams} from '@react-navigation/native';
 import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
+import type {AgentMode} from '@novel-master/core/model/agent';
 
 export type MainTabParamList = {
     Chat: undefined;
@@ -12,7 +13,8 @@ export type MainTabParamList = {
 export type RootStackParamList = {
     MainTabs: NavigatorScreenParams<MainTabParamList>;
     AgentsSettings: undefined;
-    AgentEditor: {agentId?: string} | undefined;
+    /** 无 agentId = 新建表单（默认作用域 mode 预填）；有 agentId = 编辑已落盘定义。 */
+    AgentEditor: {agentId?: string; mode?: AgentMode} | undefined;
     /**
    * 真实提示词预览屏。scope 走路由参数（可选 + 屏内回落全局 scope）：
    * 只读 `useMobileScope()` 会在「后台通知栈外改 scope」时展示**别的会话**的提示词，

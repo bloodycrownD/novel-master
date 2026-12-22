@@ -8,7 +8,7 @@
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
  */
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {Agent, AgentDefinitionWire, type AgentDefinition, type StoredConfigInvalidCode} from '@novel-master/core/model/agent';
+import {Agent, AgentDefault, AgentDefinitionWire, type AgentDefinition, type AgentMode, type StoredConfigInvalidCode} from '@novel-master/core/model/agent';
 import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
 import type {PersistPromptBlock} from '@novel-master/core/model/prompt';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
@@ -136,19 +136,29 @@ export const AgentEditorFormState = {
 } as const;
 
 /**
- * 导出 hook（4 参：id/agents/toast/可选定义）。
+ * 导出 hook（4 参：id/agents/可选定义/新建默认 mode）。
+ * 无 agentId 且无 initialDefinition 时为新建模式：用仅存于前端的默认 Agent
+ * 初始化草稿，字段编辑只改本地表单，点保存才 insert；成功后切换为普通编辑。
  * `initialDefinition` 为出厂定义直填（内置 general 只读详情）：同步初始化、无加载态。
  *
- * 2026-12-04 去「保存」按钮改「改了就存」：表单状态镜像进 formRef（同步推进，
- * 排队中的下一次提交能看到上一次已并入的字段），新增 commitForm（构建整份定义
- * → 校验 → 整篇更新 → 落基线）与 commitOptimistic（乐观并入 + 失败回滚，给按钮类
- * 离散操作）。失败沿 Result 交调用方 toast，hook 自己不弹提示。
+ * 表单状态镜像进 formRef（同步推进，排队中的下一次提交能看到上一次已并入的字段）；
+ * 编辑态去「保存」按钮改「改了就存」，新增 commitForm（构建整份定义 → 校验 →
+ * 整篇更新 → 落基线）与 commitOptimistic（乐观并入 + 失败回滚，给按钮类离散操作）。
+ * 失败沿 Result 交调用方 toast，hook 自己不弹提示。
  */
 // nm-style: keep-public — React hook 状态边界（300 行表单状态机，comp-rest/C-3 有意拆分的独立状态容器；内联会把 AgentEditorForm 推回拆分前的巨石组件）
-export function useAgentEditorFormState(agentId: string, agents: AgentsService, initialDefinition?: AgentDefinition) {
+export function useAgentEditorFormState(agentId: string | undefined, agents: AgentsService, initialDefinition?: AgentDefinition, mode?: AgentMode) {
     const [form, setForm] = useState<AgentEditorFormState>(() => (initialDefinition ? AgentEditorFormState.formStateFromDefinition(initialDefinition) : AgentEditorFormState.createInitialFormState()));
     /** 当拍表单镜像：异步提交回调与乐观并入都读它，不依赖 React 渲染节拍。 */
     const formRef = useRef(form);
+    const [currentAgentId, setCurrentAgentId] = useState<string | undefined>(agentId);
+    const [isCreateMode, setIsCreateMode] = useState(agentId == null && initialDefinition == null);
+    const createModeRef = useRef(isCreateMode);
+    createModeRef.current = isCreateMode;
+    const currentAgentIdRef = useRef(currentAgentId);
+    currentAgentIdRef.current = currentAgentId;
+    /** 新建模式下只存在前端状态里的 Agent（保存时才 insert）。 */
+    const draftAgentRef = useRef<Agent | null>(null);
     /** 表单状态唯一入口：镜像先推进再 setState（排队提交的一致性靠它）。 */
     const applyForm = useCallback((next: AgentEditorFormState) => {
         formRef.current = next;
@@ -171,20 +181,25 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
 
     /** 编辑态整份提交：构建定义并校验（名称/工作区文案/提示词源数/布局/模型 UUID）→ 整篇更新 → 并入表单 + 落基线。 */
     const commitForm = useCallback(async (nextForm: AgentEditorFormState): Promise<Result<void, Error>> => {
+        if (isCreateMode) {
+            applyForm(nextForm);
+            return Result.ok(undefined);
+        }
         const built = AgentEditorState.buildAgentDefinitionFromForm(nextForm);
         if (!built.ok) {
             return Result.err(new Error(built.message));
         }
+        const id = currentAgentId ?? '';
         try {
-            const loaded = await agents.queryByParams({layer: 'global', id: agentId});
+            const loaded = await agents.queryByParams({layer: 'global', id});
             if (!loaded.ok) {
                 return Result.err(loaded.error);
             }
             const agent = loaded.value[0];
             if (agent == null) {
-                return Result.err(new Error(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}})));
+                return Result.err(new Error(coreT({key: "ui.agent.not_found", params: {agent_id: id}})));
             }
-            const updated = await agents.updateByParams({layer: 'global', id: agentId}, agent.with({definition: built.definition}));
+            const updated = await agents.updateByParams({layer: 'global', id}, agent.with({definition: built.definition}));
             if (!updated.ok) {
                 return Result.err(updated.error);
             }
@@ -194,7 +209,34 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         applyForm(nextForm);
         setSavedBaseline(AgentEditorState.formSnapshotJson(nextForm));
         return Result.ok(undefined);
-    }, [agents, agentId, applyForm]);
+    }, [agents, currentAgentId, isCreateMode, applyForm]);
+
+    /** 新建态保存：校验当前草稿 → insert 前端持有的 Agent → 基线对齐并切回普通编辑态。 */
+    const saveCreatedAgent = useCallback(async (): Promise<Result<void, Error>> => {
+        const draft = draftAgentRef.current;
+        if (isCreateMode && draft != null) {
+            const built = AgentEditorState.buildAgentDefinitionFromForm(formRef.current);
+            if (!built.ok) {
+                return Result.err(new Error(built.message));
+            }
+            try {
+                const inserted = await agents.insert(draft.with({definition: built.definition}));
+                if (!inserted.ok) {
+                    return Result.err(inserted.error);
+                }
+            } catch (error) {
+                return Result.err(error instanceof Error ? error : new Error(String(error)));
+            }
+            const savedForm = {...formRef.current, name: built.definition.name};
+            applyForm(savedForm);
+            setSavedBaseline(AgentEditorState.formSnapshotJson(savedForm));
+            setCurrentAgentId(draft.id);
+            setIsCreateMode(false);
+            setDisplayName(built.definition.name);
+            return Result.ok(undefined);
+        }
+        return Result.err(new Error(coreT({key: "ui.agent.agent_id_missing"})));
+    }, [agents, isCreateMode, applyForm]);
 
     /** 按钮类离散操作（增删块 / 移动 / 工具勾选）的乐观提交：先并入镜像与界面，失败回滚到前值。 */
     const commitOptimistic = useCallback(async (mutate: (prev: AgentEditorFormState) => AgentEditorFormState): Promise<Result<void, Error>> => {
@@ -328,21 +370,57 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     };
     const populateFormFromDefinition = useCallback(fillForm, [loadProviders, loadAllModels]);
 
-    // nm-style: keep-local — 回调承载 Agent 配置装载与损坏分支的状态机，内联回 useCallback 会让调用参数跨行
+    // nm-style: keep-local — 回调承载 Agent 配置装载、新建草稿初始化与损坏分支的状态机，内联回 useCallback 会让调用参数跨行
     const loadAgentImpl = async () => {
         setLoading(true);
         setLoadError(null);
         setInvalidConfig(null);
         setDisplayName(null);
+        const createMode = createModeRef.current;
         try {
-            const found = await agents.queryByParams({layer: 'global', id: agentId});
+            if (createMode) {
+                let name = 'agent1';
+                try {
+                    const listed = await agents.queryMergedByProjectId();
+                    if (listed.ok) {
+                        const usedNames = new Set<string>();
+                        for (const entry of listed.value) {
+                            const displayName = entry.valid && entry.definition != null ? entry.definition.name : entry.id;
+                            const trimmed = displayName.trim();
+                            if (trimmed.length > 0) {
+                                usedNames.add(trimmed);
+                            }
+                        }
+                        let n = 1;
+                        while (usedNames.has(`agent${n}`)) {
+                            n += 1;
+                        }
+                        name = `agent${n}`;
+                    }
+                } catch {
+                    // 清单读取失败按空清单起名；保存时 insert 仍会查重。
+                }
+                const definition: AgentDefinition = {...AgentDefault.build(name), ...(mode != null ? {mode} : {})};
+                draftAgentRef.current = new Agent(`agent-${Date.now()}`, 'global', null, 0, '', Result.ok(definition));
+                const initialForm = AgentEditorFormState.formStateFromDefinition(definition);
+                applyForm(initialForm);
+                setSavedBaseline(AgentEditorState.formSnapshotJson(initialForm));
+                setUnresolvedModel(null);
+                setModelTouchedByUser(false);
+                // 模型下拉选项装载失败不影响新建表单本身。
+                await loadProviders().catch(() => undefined);
+                await loadAllModels().catch(() => undefined);
+                return;
+            }
+            const id = currentAgentIdRef.current ?? '';
+            const found = await agents.queryByParams({layer: 'global', id});
             if (!found.ok) {
                 setLoadError(found.error.message);
                 return;
             }
             const agent = found.value[0];
             if (agent == null) {
-                setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
+                setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: id}}));
                 return;
             }
             const parsed = agent.source != null ? SerializationParseText.parse(agent.source, 'yaml') : null;
@@ -350,7 +428,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             // wire 健康判定直接使用 model 层 AgentDefinitionWire（判定规则与解码路径单源）。
             const health = AgentDefinitionWire.resolveFromStorage(raw);
             if (health.status === 'invalid') {
-                setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, agentId));
+                setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, id));
                 setInvalidConfig({code: health.code, message: health.message});
                 return;
             }
@@ -367,7 +445,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             setLoading(false);
         }
     };
-    const loadAgent = useCallback(loadAgentImpl, [agentId, populateFormFromDefinition, agents]);
+    const loadAgent = useCallback(loadAgentImpl, [agents, mode, applyForm, loadProviders, loadAllModels, populateFormFromDefinition]);
 
     // 块级操作保持拆分前的普通函数形态（每帧重建，闭包读当前渲染帧的 form）。
 
@@ -473,5 +551,9 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         displayName,
         recovering,
         setRecovering,
+        // 新建表单态：当前生效 id、是否仍是前端草稿、保存动作
+        currentAgentId,
+        isCreateMode,
+        saveCreatedAgent,
     };
 }

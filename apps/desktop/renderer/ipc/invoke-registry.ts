@@ -9,7 +9,6 @@ import {
     type AgentAbortRequest,
     type AgentListPickerResponse,
     type AgentDto,
-    type AgentRegistryCreateBlankRequest,
     type AgentRegistryDefaultDefinitionRequest,
     type AgentRegistryDeleteRequest,
     type AgentRegistryInsertRequest,
@@ -352,8 +351,6 @@ export function createInvokeClient(invoke: InvokeFn) {
         ipcAgentRegistryInsert: withReq<AgentRegistryInsertRequest, IpcResult<void>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_INSERT),
         ipcAgentRegistryUpdate: withReq<AgentRegistryUpdateRequest, IpcResult<void>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_UPDATE),
         ipcAgentRegistryDelete: withReq<AgentRegistryDeleteRequest, IpcResult<void>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_DELETE),
-        // 可选对象 payload：不传参时以 undefined 发送（handler 侧须容忍缺省）。
-        ipcAgentRegistryCreateBlank: (req?: AgentRegistryCreateBlankRequest) => invoke<IpcResult<{ agentId: string }>>(IPC_CHANNELS.AGENT_REGISTRY_CREATE_BLANK, req),
         ipcAgentYamlExport: withReq<AgentYamlExportRequest, IpcResult<"saved" | "cancelled">>(invoke, IPC_CHANNELS.AGENT_YAML_EXPORT),
         ipcAgentYamlImport: withReq<AgentYamlImportRequest, IpcResult<"imported" | "cancelled">>(invoke, IPC_CHANNELS.AGENT_YAML_IMPORT),
         ipcAgentRegistryAssessStoredConfig: withReq<AgentRegistryAssessStoredConfigRequest, IpcResult<StoredConfigHealthDto<AgentDefinition>>>(invoke, IPC_CHANNELS.AGENT_REGISTRY_ASSESS_STORED_CONFIG),

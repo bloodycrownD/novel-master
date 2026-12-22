@@ -1,6 +1,7 @@
 /**
  * 「工具策略」区（comp-rest/C-3 自 AgentEditorForm 拆出）：
- * 模式单选（commit 行，即选即存）+ 白/黑名单清单（每行勾选即提交）。
+ * 模式单选（编辑态 commit 行即选即存，新建草稿态只改本地表单）+ 白/黑名单
+ * 清单（每行勾选即提交）。
  */
 import React from 'react';
 import {TOOL_MODE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';

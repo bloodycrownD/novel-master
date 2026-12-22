@@ -4,7 +4,7 @@
  * descriptor 数据源已收核心（`@novel-master/core/model/agent` 的 `StoredConfigLabels` /
  * `STORED_CONFIG_LABELS` / `AGENT_LIST_LABELS`）：renderer 在装载智能体清单 / 编辑器时
  * 经 IPC 端点取回 descriptor 数据包，由本层 `coreT` 翻译进缓存（局部异步化定案）；
- * 同步渲染读缓存，行为面不变。默认模板改走 `defaultDefinition` IPC 端点（核心 `AgentDefault`）。
+ * 同步渲染读缓存，行为面不变。默认模板覆盖走 `defaultDefinition` IPC 端点（核心 `AgentDefault`）。
  */
 
 import { coreT } from "./core-i18n.js";

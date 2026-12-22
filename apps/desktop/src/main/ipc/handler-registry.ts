@@ -230,8 +230,6 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_INSERT, AgentRegistry.insert);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_UPDATE, AgentRegistry.update);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_DELETE, AgentRegistry.remove);
-        // 可选 payload：renderer 不传参时 req 为 undefined，handler 侧容忍（现行为回归）。
-        HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_CREATE_BLANK, AgentRegistry.createBlank);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_YAML_EXPORT, AgentRegistry.exportYaml);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_YAML_IMPORT, AgentRegistry.importYaml);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_ASSESS_STORED_CONFIG, AgentRegistry.assessStoredConfig);

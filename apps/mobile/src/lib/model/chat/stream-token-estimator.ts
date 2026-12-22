@@ -12,8 +12,8 @@ export interface StreamTokenEstimatorDeps {
         getSessionAgentConfig(id: string): Promise<ResultWire<{agentId: string; modelId?: string | undefined}>>;
     };
     readonly agentService: {
-        // 项目视角单条定义（R16）：读口已知失败走 Result（结构同 ResultWire）。
-        getByProjectId(projectId: string | undefined, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
+        // 只查全局层的单条定义（R16）：读口已知失败走 Result（结构同 ResultWire）。
+        getFromGlobal(agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
     };
     readonly models: {
         // 五期门⑦：queryById 已知失败走 Result（结构同 ResultWire）。

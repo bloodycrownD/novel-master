@@ -18,7 +18,6 @@ import type { AgentDefinition } from "@novel-master/core/model/agent";
 import type {
     AgentDto,
     AgentRegistryAssessStoredConfigRequest,
-    AgentRegistryCreateBlankRequest,
     AgentRegistryDefaultDefinitionRequest,
     AgentRegistryDeleteRequest,
     AgentRegistryGetRequest,
@@ -110,22 +109,6 @@ export const AgentRegistry = {
         });
     },
 
-    // 新建空白：起名去重 + 默认模板 + mode 透传全在核心服务里，handler 只转调。
-    async createBlank(req?: AgentRegistryCreateBlankRequest): Promise<IpcResult<{ agentId: string }>> {
-        return IpcResults.from(async () => {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) {
-                return Result.err(built.error);
-            }
-            const saved = await built.value.agentService.createBlank(req?.mode != null ? { mode: req.mode } : {});
-            if (!saved.ok) {
-                return Result.err(saved.error);
-            }
-            return Result.ok({ agentId: saved.value.agentId });
-        });
-    },
-
     // 导出：取定义 + 编码，另存框留在宿主。
     async exportYaml(req: AgentYamlExportRequest): Promise<IpcResult<"saved" | "cancelled">> {
         return IpcResults.from(async () => {
@@ -134,7 +117,7 @@ export const AgentRegistry = {
             if (!built.ok) {
                 return Result.err(built.error);
             }
-            const def = await built.value.agentService.getByProjectId(undefined, req.agentId);
+            const def = await built.value.agentService.getFromGlobal(req.agentId);
             if (!def.ok) {
                 return Result.err(def.error);
             }

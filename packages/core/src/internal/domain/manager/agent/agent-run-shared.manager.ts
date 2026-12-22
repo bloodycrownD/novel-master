@@ -47,7 +47,8 @@ export interface AgentRunDeps {
     /** 两层清单的窄切片：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
     readonly agentManager: {
         queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>>;
-        getByProjectId(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
+        getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>>;
+        getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>>;
     };
     readonly sessions: {
         getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
@@ -85,7 +86,7 @@ export class AgentRunShared {
         return Result.ok(merged.value.find((agent) => agent.valid)?.id);
     }
 
-    /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。projectId 缺省时解析只看全局层。 */
+    /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。带 projectId 时项目层定义优先于全局层同名身份。 */
     // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service）与 desktop 的 OrThrow 壳双端消费，是多消费方的跨层单一入口。
     async resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
         const resolvedId = await this.resolveCurrentId(projectId);
@@ -94,7 +95,7 @@ export class AgentRunShared {
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
         }
-        const definition = await this.agentManager.getByProjectId(projectId, agentId);
+        const definition = await this.resolveDefinitionForProject(projectId, agentId);
         if (!definition.ok) {
             if (AppErrorOps.is(definition.error, "AGENT_NOT_FOUND")) {
                 return Result.err(new AppError("AGENT_NOT_FOUND", { agentId }));
@@ -102,6 +103,21 @@ export class AgentRunShared {
             return Result.err(definition.error);
         }
         return Result.ok({ agentId, definition: definition.value });
+    }
+
+    /** 按项目解析定义：项目层有效定义优先，其次全局层；projectId 缺省只看全局层。 */
+    async resolveDefinitionForProject(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
+        let definition = await this.agentManager.getFromGlobal(agentId);
+        if (projectId != null && projectId.length > 0) {
+            const project = await this.agentManager.getFromProject(projectId, agentId);
+            if (!project.ok && !AppErrorOps.is(project.error, "AGENT_NOT_FOUND")) {
+                return Result.err(project.error);
+            }
+            if (project.ok) {
+                definition = project;
+            }
+        }
+        return definition;
     }
 
     /**

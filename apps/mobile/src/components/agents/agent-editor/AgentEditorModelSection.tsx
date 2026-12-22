@@ -1,7 +1,8 @@
 /**
  * 「模型」区（comp-rest/C-3 自 AgentEditorForm 拆出）：
- * 扁平化的「专属模型」单选，空串代表默认(跟随)。编辑态即选即存（commit 模式），
- * 偏好对象由父级接线（显示值走 unresolved 哨兵，提交走 commitModelSelect）。
+ * 扁平化的「专属模型」单选，空串代表默认(跟随)。编辑态即选即存（commit 模式）、
+ * 新建草稿态只改本地表单（draft 模式）；偏好对象由父级接线（显示值走
+ * unresolved 哨兵，提交走 commitModelSelect）。
  */
 import React from 'react';
 import {coreT} from '@/lib/utils/i18n/core';

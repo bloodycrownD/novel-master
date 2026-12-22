@@ -1,10 +1,11 @@
 /**
  * 「提示词布局」区（comp-rest/C-3 自 AgentEditorForm 拆出）：
  * 系统区 / 技能索引区 / 常驻工作区 / 持久化区 / 会话区 / 动态区。
- * 区域开关与各区长文本都是布局分组里的 commit 行（弹窗确认即落库，2026-12-04
- * 改「改了就存」；偏好对象由父级经 fieldPref 接线，工作区开关走 onWorkplaceToggle）；
- * 持久化与动态两区的区块列表各出一张卡片，委托给 PersistBlocksCard /
- * DynamicBlocksCard（块操作乐观提交，失败回滚 + toast）。
+ * 编辑态区域开关与各区长文本都是布局分组里的 commit 行（弹窗确认即落库，
+ * 已改「改了就存」）；新建草稿态只改本地表单、点保存才落盘。偏好对象由父级经
+ * fieldPref 接线，工作区开关走 onWorkplaceToggle；持久化与动态两区的区块列表
+ * 各出一张卡片，委托给 PersistBlocksCard / DynamicBlocksCard（块操作乐观提交，
+ * 失败回滚 + toast）。
  */
 import React from 'react';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
@@ -21,7 +22,7 @@ import type {AgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormSt
 
 type Props = {
     form: AgentEditorFormState;
-    /** 字段 commit 行的接线工厂（值 + 整份提交），父级持有 formRef 真源。 */
+    /** 字段偏好接线工厂（编辑态 commit / 新建态 draft），父级持有 formRef 真源。 */
     fieldPref: <K extends keyof AgentEditorFormState>(key: K) => Preference<AgentEditorFormState[K]>;
     /** 工作区开关：开态空文案有默认兜底（withWorkplaceToggle），不能走通用字段接线。 */
     onWorkplaceToggle: (next: boolean) => Promise<Result<void, Error>>;
@@ -43,9 +44,17 @@ type Props = {
     openPromptEditor: (title: string, text: string, onSaved: (text: string) => void) => void;
     /** 只读态（内置智能体详情）：全部区域开关、输入与块操作禁用灰显。 */
     readOnly?: boolean;
+    /** 新建草稿态：块内行与工作区开关只改本地表单，不弹「已保存」。 */
+    draftMode?: boolean;
 };
 
-export function PromptLayoutSection({form, fieldPref, onWorkplaceToggle, setDynamic, scheduleContentCommit, commitContentNow, commitPersistRow, commitDynamicRow, onMovePersist, onDeletePersist, onAddPersistTextBlock, onMoveDynamic, onDeleteDynamic, onAddDynamicBlock, openPromptEditor, readOnly = false}: Props) {
+export function PromptLayoutSection({form, fieldPref, onWorkplaceToggle, setDynamic, scheduleContentCommit, commitContentNow, commitPersistRow, commitDynamicRow, onMovePersist, onDeletePersist, onAddPersistTextBlock, onMoveDynamic, onDeleteDynamic, onAddDynamicBlock, openPromptEditor, readOnly = false, draftMode = false}: Props) {
+    let workplacePref: Preference<boolean>;
+    if (draftMode) {
+        workplacePref = {mode: 'draft', value: form.workplaceEnabled, onChange: next => { void onWorkplaceToggle(next); }};
+    } else {
+        workplacePref = {mode: 'commit', value: form.workplaceEnabled, onCommit: onWorkplaceToggle};
+    }
     return (
         <>
             <PreferenceGroup title={PROMPT_REGION_LABELS.layoutTitle}>
@@ -57,7 +66,7 @@ export function PromptLayoutSection({form, fieldPref, onWorkplaceToggle, setDyna
                 {form.skillsEnabled ? (
                     <PreferenceLongTextBoxRow testID="agent-editor-skills-prefix" accessibilityLabel={coreT({key: "ui.agent.skills_prefix_label"})} title={coreT({key: "ui.agent.skills_prefix_label"})} placeholder={DEFAULT_SKILLS_INDEX_PREFIX} preference={fieldPref('skillsPrefixText')} disabled={readOnly} />
                 ) : null}
-                <PreferenceSwitchRow testID="agent-editor-workplace-enabled" accessibilityLabel={WORKPLACE_BLOCK_LABEL} icon="chat" title={WORKPLACE_BLOCK_LABEL} preference={{mode: 'commit', value: form.workplaceEnabled, onCommit: onWorkplaceToggle}} disabled={readOnly} />
+                <PreferenceSwitchRow testID="agent-editor-workplace-enabled" accessibilityLabel={WORKPLACE_BLOCK_LABEL} icon="chat" title={WORKPLACE_BLOCK_LABEL} preference={workplacePref} disabled={readOnly} />
                 {form.workplaceEnabled ? (
                     <PreferenceLongTextBoxRow testID="agent-editor-workplace-text" accessibilityLabel={WORKPLACE_ASSISTANT_TEXT_LABEL} title={WORKPLACE_ASSISTANT_TEXT_LABEL} placeholder={WORKPLACE_ASSISTANT_TEXT_LABEL} preference={fieldPref('workplaceAssistantText')} disabled={readOnly} />
                 ) : null}
@@ -69,10 +78,10 @@ export function PromptLayoutSection({form, fieldPref, onWorkplaceToggle, setDyna
                 <PreferenceSwitchRow testID="agent-editor-dynamic-enabled" accessibilityLabel={PROMPT_REGION_LABELS.dynamicBlocks} icon="branch" title={PROMPT_REGION_LABELS.dynamicBlocks} preference={fieldPref('dynamicEnabled')} disabled={readOnly} />
             </PreferenceGroup>
             {form.persistEnabled ? (
-                <PersistBlocksCard label={PROMPT_REGION_LABELS.persistBlocks} persist={form.persist} commitRow={commitPersistRow} onAdd={onAddPersistTextBlock} onMove={onMovePersist} onDelete={onDeletePersist} readOnly={readOnly} />
+                <PersistBlocksCard label={PROMPT_REGION_LABELS.persistBlocks} persist={form.persist} commitRow={commitPersistRow} onAdd={onAddPersistTextBlock} onMove={onMovePersist} onDelete={onDeletePersist} readOnly={readOnly} draftMode={draftMode} />
             ) : null}
             {form.dynamicEnabled ? (
-                <DynamicBlocksCard label={PROMPT_REGION_LABELS.dynamicBlocks} dynamic={form.dynamic} setDynamic={setDynamic} scheduleContentCommit={scheduleContentCommit} commitContentNow={commitContentNow} commitRow={commitDynamicRow} onAdd={onAddDynamicBlock} onMove={onMoveDynamic} onDelete={onDeleteDynamic} openPromptEditor={openPromptEditor} readOnly={readOnly} />
+                <DynamicBlocksCard label={PROMPT_REGION_LABELS.dynamicBlocks} dynamic={form.dynamic} setDynamic={setDynamic} scheduleContentCommit={scheduleContentCommit} commitContentNow={commitContentNow} commitRow={commitDynamicRow} onAdd={onAddDynamicBlock} onMove={onMoveDynamic} onDelete={onDeleteDynamic} openPromptEditor={openPromptEditor} readOnly={readOnly} draftMode={draftMode} />
             ) : null}
         </>
     );

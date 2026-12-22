@@ -8,7 +8,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Agent, AgentLocation, AgentQueryParams } from "@/api/model/agent/agent.js";
-import type { AgentDefinition, AgentMode } from "@/api/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 
 export interface AgentService {
@@ -18,8 +18,11 @@ export interface AgentService {
     /** 项目视角合并清单（项目层按展示名覆盖全局层、valid general 首位、其余按 id 排序）。 */
     queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>>;
 
-    /** 取项目视角单条有效定义：项目层优先、未命中或 invalid 回落全局；不存在报 AGENT_NOT_FOUND。 */
-    getByProjectId(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
+    /** 只查项目层的单条有效定义（不回落全局；不存在报 AGENT_NOT_FOUND）。 */
+    getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>>;
+
+    /** 只查全局层的单条有效定义（不存在报 AGENT_NOT_FOUND）。 */
+    getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>>;
 
     /** 新建 Agent 定义（校验 + 同层展示名查重 + 序列化落盘 + 记版本）。 */
     insert(agent: Agent): Promise<Result<void, AppError>>;
@@ -29,9 +32,6 @@ export interface AgentService {
 
     /** 删除定义（不存在报 AGENT_NOT_FOUND；valid general 拒删；删除当前 agent 时重置指针）。 */
     deleteByParams(location: AgentLocation): Promise<Result<void, AppError>>;
-
-    /** 新建空白 Agent（默认模板 + `agentN` 起名去重 + 可选 mode）。 */
-    createBlank(params?: { mode?: AgentMode }): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
 
     /** 解析会话 agent 元信息（resolve 已知失败归一 `source: "none"`）。 */
     resolveSessionAgentMeta(params: { projectId: string; sessionId: string }): Promise<Result<SessionAgentMeta, AppError>>;

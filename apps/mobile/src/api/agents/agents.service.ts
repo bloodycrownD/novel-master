@@ -5,7 +5,7 @@
  * @module api/agents/agents.service
  */
 import {Errors, Result, type AppError} from '@novel-master/core/common';
-import {Agent, AgentPickerRows, AgentYamlCodec, type AgentDefinition, type AgentLocation, type AgentMode, type AgentPickerRow, type AgentQueryParams, type SessionAgentMeta} from '@novel-master/core/model/agent';
+import {Agent, AgentPickerRows, AgentYamlCodec, type AgentDefinition, type AgentLocation, type AgentPickerRow, type AgentQueryParams, type SessionAgentMeta} from '@novel-master/core/model/agent';
 import type {AgentService as CoreAgentPort} from '@novel-master/core/service/agent';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
@@ -41,8 +41,12 @@ export class AgentsService implements CoreAgentPort {
         return this.agentCoreService.queryMergedByProjectId(projectId);
     }
 
-    getByProjectId(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        return this.agentCoreService.getByProjectId(projectId, agentId);
+    getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>> {
+        return this.agentCoreService.getFromProject(projectId, agentId);
+    }
+
+    getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>> {
+        return this.agentCoreService.getFromGlobal(agentId);
     }
 
     insert(agent: Agent): Promise<Result<void, AppError>> {
@@ -57,10 +61,6 @@ export class AgentsService implements CoreAgentPort {
         return this.agentCoreService.deleteByParams(location);
     }
 
-    createBlank(params?: {mode?: AgentMode}): Promise<Result<{agentId: string; definition: AgentDefinition}, AppError>> {
-        return this.agentCoreService.createBlank(params);
-    }
-
     resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>> {
         return this.agentCoreService.resolveSessionAgentMeta(params);
     }
@@ -71,7 +71,7 @@ export class AgentsService implements CoreAgentPort {
         let label = '—';
         const agentId = resolved.ok ? resolved.value : undefined;
         if (agentId != null && agentId !== '') {
-            const def = await this.agentCoreService.getByProjectId(undefined, agentId);
+            const def = await this.agentCoreService.getFromGlobal(agentId);
             if (def.ok) {
                 const name = def.value.name.trim();
                 label = name !== '' ? name : agentId;
@@ -85,7 +85,7 @@ export class AgentsService implements CoreAgentPort {
     /** 导出 YAML 并弹系统另存为；失败统一带「YAML 导出失败」前缀沿 Result 上行。 */
     async exportYaml(agentId: string): Promise<Result<'saved' | 'cancelled', Error>> {
         try {
-            const def = await this.agentCoreService.getByProjectId(undefined, agentId);
+            const def = await this.agentCoreService.getFromGlobal(agentId);
             if (def.ok) {
                 const encoded = AgentYamlCodec.encode(def.value);
                 if (encoded.ok) {

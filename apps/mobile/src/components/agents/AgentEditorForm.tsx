@@ -4,11 +4,12 @@
  * comp-rest/C-3 拆分：表单状态收拢在 useAgentEditorFormState（单 form state
  * 对象），各表单 section 子组件在 ./agent-editor/ 下，样式在
  * agent-editor-form.styles.ts。本文件只保留确认弹窗/导航/toast 编排与组装。
- * 编辑态「改了就存」（2026-12-04 去「保存」按钮）：偏好行 commit 模式逐字段
- * 落库（跨字段校验失败由行组件回滚乐观值并 toast 原因），块级按钮操作乐观
+ * 新建态（无 agentId）是前端草稿表单，字段只改本地状态，底部「保存」才 insert；
+ * 编辑态「改了就存」（已去「保存」按钮）：偏好行 commit 模式逐字段落库
+ * （跨字段校验失败由行组件回滚乐观值并 toast 原因），块级按钮操作乐观
  * 并入 + 失败回滚，动态区内容键入流去抖提交、全屏编辑退出即回填提交。
  */
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Text} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -22,12 +23,13 @@ import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback
 import {Container} from '@/lib/container';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {AgentDefault, AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels, type AgentDefinition, type StoredConfigLabelDescriptors} from '@novel-master/core/model/agent';
+import {AgentDefault, AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels, type AgentDefinition, type AgentMode, type StoredConfigLabelDescriptors} from '@novel-master/core/model/agent';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
+import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 
@@ -50,7 +52,10 @@ const AGENT_CONFIG_LABELS: StoredConfigLabelDescriptors = {
 };
 
 type Props = {
-    agentId: string;
+    /** 缺省 = 新建模式：表单只存在前端状态，点保存才 insert。 */
+    agentId?: string;
+    /** 新建模式预填的默认作用域。 */
+    mode?: AgentMode;
     onDirtyChange?: (dirty: boolean) => void;
     onSaved?: () => void | Promise<void>;
     /**
@@ -133,8 +138,8 @@ async function importAgentYamlConfirmed(agentId: string, loadAgent: () => Promis
 }
 
 export function AgentEditorForm(props: Props) {
-    // nm-style: keep-local — 五键解构单行化超 80 列；拆两行会牺牲可读性
-    const {onDirtyChange, onSaved, agentId, readOnly = false, initialDefinition} = props;
+    // nm-style: keep-local — 六键解构单行化超 80 列；拆两行会牺牲可读性
+    const {onDirtyChange, onSaved, agentId, mode, readOnly = false, initialDefinition} = props;
     const {showToast} = useToast();
     const navigation = useNavigation<StackNav>();
 
@@ -162,7 +167,12 @@ export function AgentEditorForm(props: Props) {
         displayName,
         recovering,
         setRecovering,
-    } = useAgentEditorFormState(agentId, Container.get('agentsService'), initialDefinition);
+        currentAgentId,
+        isCreateMode,
+        saveCreatedAgent,
+    } = useAgentEditorFormState(agentId, Container.get('agentsService'), initialDefinition, mode);
+
+    const [saving, setSaving] = useState(false);
 
     useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
@@ -177,23 +187,29 @@ export function AgentEditorForm(props: Props) {
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleDeleteBrokenAgent = useCallback(() => {
-        void AppConfirm.confirm({title: coreT({key: "ui.agent.delete_agent_title"}), message: coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName ?? agentId}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
-            if (picked !== 'confirm') {
-                return;
-            }
-            void deleteAgentConfirmed(agentId, navigation, showToast);
-        });
-    }, [agentId, displayName, navigation, showToast]);
+        const targetId = currentAgentId;
+        if (targetId != null) {
+            void AppConfirm.confirm({title: coreT({key: "ui.agent.delete_agent_title"}), message: coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName ?? targetId}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                void deleteAgentConfirmed(targetId, navigation, showToast);
+            });
+        }
+    }, [currentAgentId, displayName, navigation, showToast]);
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleOverwriteDefault = useCallback(() => {
-        void AppConfirm.confirm({title: coreT({key: "ui.agent.template_overwrite_title"}), message: coreT({key: "ui.agent.template_overwrite_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.agent.template_overwrite_confirm"})}}).then(picked => {
-            if (picked !== 'confirm') {
-                return;
-            }
-            void overwriteAgentWithDefault(agentId, {loadAgent, onSaved, setRecovering, showToast});
-        });
-    }, [agentId, loadAgent, onSaved, setRecovering, showToast]);
+        const targetId = currentAgentId;
+        if (targetId != null) {
+            void AppConfirm.confirm({title: coreT({key: "ui.agent.template_overwrite_title"}), message: coreT({key: "ui.agent.template_overwrite_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.agent.template_overwrite_confirm"})}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                void overwriteAgentWithDefault(targetId, {loadAgent, onSaved, setRecovering, showToast});
+            });
+        }
+    }, [currentAgentId, loadAgent, onSaved, setRecovering, showToast]);
 
     /** 按钮类提交的失败出口：乐观回滚由 commitOptimistic 兜住，这里补一条失败 toast。 */
     const withToast = useCallback(<T,>(promise: Promise<Result<T, Error>>): Promise<Result<T, Error>> => promise.then(result => {
@@ -204,11 +220,15 @@ export function AgentEditorForm(props: Props) {
     }), [showToast]);
 
     /**
-     * 行组件 commit 模式的字段接线：值并入当拍表单（formRef 镜像，排队中的下一
-     * 次提交能看到已并入的字段）整份提交；失败沿 Result 交 usePreferenceCommit
-     * 回滚乐观值并 toast 原因。
+     * 行组件字段接线：编辑态走 commit 模式（值并入当拍表单整份提交）；新建态走
+     * draft 模式（只改本地表单，点保存才落盘）。
      */
-    const fieldPref = <K extends keyof AgentEditorFormState>(key: K): Preference<AgentEditorFormState[K]> => ({mode: 'commit', value: form[key], onCommit: next => commitForm({...formRef.current, [key]: next} as AgentEditorFormState)});
+    const fieldPref = <K extends keyof AgentEditorFormState>(key: K): Preference<AgentEditorFormState[K]> => {
+        if (isCreateMode) {
+            return {mode: 'draft', value: form[key], onChange: next => { void commitForm({...formRef.current, [key]: next} as AgentEditorFormState); }};
+        }
+        return {mode: 'commit', value: form[key], onCommit: next => commitForm({...formRef.current, [key]: next} as AgentEditorFormState)};
+    };
 
     /** 块内行（持久化区名称/角色/内容）的提交接线：按下标改块后整份提交。 */
     const commitPersistRow = useCallback((index: number, field: 'name' | 'role' | 'content', value: string): Promise<Result<void, Error>> => commitForm({...formRef.current, persist: AgentEditorState.mapPersistTextBlocks(formRef.current.persist, (b, i) => (i === index ? {...b, [field]: value} : b))}), [commitForm]);
@@ -254,27 +274,33 @@ export function AgentEditorForm(props: Props) {
         return commitForm({...formRef.current, workplaceEnabled: wp.workplaceEnabled, workplaceAssistantText: wp.workplaceAssistantText});
     }, [commitForm]);
 
-    // nm-style: keep-local — YAML 导入/导出是编辑器的既有附属能力，多行回调 + deps 无法单行
+    // nm-style: keep-local — YAML 导入/导出是已落盘条目的附属能力，多行回调 + deps 无法单行
     const handleExportYaml = useCallback(async () => {
-        const exported = await Container.get('agentsService').exportYaml(agentId);
-        if (!exported.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.agent.export_yaml_failed"}), exported.error), {kind: 'error'});
-            return;
+        const targetId = currentAgentId;
+        if (targetId != null) {
+            const exported = await Container.get('agentsService').exportYaml(targetId);
+            if (!exported.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.agent.export_yaml_failed"}), exported.error), {kind: 'error'});
+                return;
+            }
+            if (exported.value === 'saved') {
+                showToast(coreT({key: "ui.agent.yaml_exported"}), {kind: 'success'});
+            }
         }
-        if (exported.value === 'saved') {
-            showToast(coreT({key: "ui.agent.yaml_exported"}), {kind: 'success'});
-        }
-    }, [agentId, showToast]);
+    }, [currentAgentId, showToast]);
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleImportYaml = useCallback(() => {
-        void AppConfirm.confirm({title: coreT({key: "ui.agent.import_yaml"}), message: coreT({key: "ui.agent.yaml_import_confirm"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.import"})}}).then(picked => {
-            if (picked !== 'confirm') {
-                return;
-            }
-            void importAgentYamlConfirmed(agentId, loadAgent, showToast);
-        });
-    }, [agentId, loadAgent, showToast]);
+        const targetId = currentAgentId;
+        if (targetId != null) {
+            void AppConfirm.confirm({title: coreT({key: "ui.agent.import_yaml"}), message: coreT({key: "ui.agent.yaml_import_confirm"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.import"})}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                void importAgentYamlConfirmed(targetId, loadAgent, showToast);
+            });
+        }
+    }, [currentAgentId, loadAgent, showToast]);
 
     // 全屏编辑入口：回调先写进模块级存取再 push（路由参数必须可序列化，
     // 不再放函数）；PromptEditor 退出即回填，onSaved 把文本并入表单并调度提交。
@@ -286,6 +312,21 @@ export function AgentEditorForm(props: Props) {
         },
         [navigation],
     );
+
+    /** 新建态保存：校验当前表单 → insert 落盘；失败 toast，成功后 hook 切回普通编辑态。 */
+    const handleSaveCreatedAgent = useCallback(async () => {
+        setSaving(true);
+        try {
+            const saved = await saveCreatedAgent();
+            if (!saved.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
+                return;
+            }
+            await onSaved?.();
+        } finally {
+            setSaving(false);
+        }
+    }, [onSaved, saveCreatedAgent, showToast]);
 
     if (loading) {
         return (
@@ -311,22 +352,29 @@ export function AgentEditorForm(props: Props) {
         );
     }
 
+    let modelPref: Preference<string>;
+    if (isCreateMode) {
+        modelPref = {mode: 'draft', value: modelSelectValue, onChange: next => { void commitModelSelect(next); }};
+    } else {
+        modelPref = {mode: 'commit', value: modelSelectValue, onCommit: commitModelSelect};
+    }
+
     return (
-        <SettingsPage testID="agent-editor">
+        <SettingsPage testID="agent-editor" footer={isCreateMode ? <SettingsFooter testID="agent-editor-save" label={coreT({key: "ui.common.save"})} loading={saving} onPress={() => { void handleSaveCreatedAgent(); }} /> : undefined}>
             {/* 只读横幅（内置 general）与未保存标记同一位置，样式同构。 */}
             {readOnly ? (
                 <SettingsCard testID="agent-editor-readonly">
                     <Text style={styles.banner}>{coreT({key: "ui.agent.builtin_note_mobile"})}</Text>
                 </SettingsCard>
             ) : null}
-            <AgentEditorBasicSection namePref={fieldPref('name')} modePref={fieldPref('mode')} descriptionPref={fieldPref('description')} onImportYaml={() => handleImportYaml()} onExportYaml={() => { handleExportYaml().catch(() => undefined); }} readOnly={readOnly} />
+            <AgentEditorBasicSection namePref={fieldPref('name')} modePref={fieldPref('mode')} descriptionPref={fieldPref('description')} onImportYaml={() => handleImportYaml()} onExportYaml={() => { handleExportYaml().catch(() => undefined); }} readOnly={readOnly} showYamlActions={!isCreateMode} />
             {/* 模型下拉的显示值走 modelSelectValue（unresolved 哨兵），提交走 commitModelSelect。 */}
-            <AgentEditorModelSection modelPref={{mode: 'commit', value: modelSelectValue, onCommit: commitModelSelect}} options={modelSelectOptions} readOnly={readOnly} />
+            <AgentEditorModelSection modelPref={modelPref} options={modelSelectOptions} readOnly={readOnly} />
             <PreferenceGroup title={coreT({key: "ui.agent.runtime_section"})}>
                 <PreferenceTextRow testID="agent-editor-max-steps" accessibilityLabel={PROMPT_REGION_LABELS.maxStepsLabel} icon="zap" title={PROMPT_REGION_LABELS.maxStepsLabel} keyboardType="number-pad" preference={fieldPref('maxSteps')} disabled={readOnly} />
             </PreferenceGroup>
             <AgentEditorToolsSection toolsModePref={fieldPref('toolsMode')} toolsSelected={form.toolsSelected} onToolsSelectedChange={commitToolsSelected} readOnly={readOnly} />
-            <PromptLayoutSection form={form} fieldPref={fieldPref} onWorkplaceToggle={commitWorkplaceToggle} setDynamic={setDynamic} scheduleContentCommit={scheduleContentCommit} commitContentNow={commitContentNow} commitPersistRow={commitPersistRow} commitDynamicRow={commitDynamicRow} onMovePersist={(index, dir) => { withToast(movePersist(index, dir)).catch(() => undefined); }} onDeletePersist={index => { withToast(deletePersist(index)).catch(() => undefined); }} onAddPersistTextBlock={() => { withToast(addPersistTextBlock()).catch(() => undefined); }} onMoveDynamic={(index, dir) => { withToast(moveDynamic(index, dir)).catch(() => undefined); }} onDeleteDynamic={index => { withToast(deleteDynamic(index)).catch(() => undefined); }} onAddDynamicBlock={() => { withToast(addDynamicBlock()).catch(() => undefined); }} openPromptEditor={openPromptEditor} readOnly={readOnly} />
+            <PromptLayoutSection form={form} fieldPref={fieldPref} onWorkplaceToggle={commitWorkplaceToggle} setDynamic={setDynamic} scheduleContentCommit={scheduleContentCommit} commitContentNow={commitContentNow} commitPersistRow={commitPersistRow} commitDynamicRow={commitDynamicRow} onMovePersist={(index, dir) => { withToast(movePersist(index, dir)).catch(() => undefined); }} onDeletePersist={index => { withToast(deletePersist(index)).catch(() => undefined); }} onAddPersistTextBlock={() => { withToast(addPersistTextBlock()).catch(() => undefined); }} onMoveDynamic={(index, dir) => { withToast(moveDynamic(index, dir)).catch(() => undefined); }} onDeleteDynamic={index => { withToast(deleteDynamic(index)).catch(() => undefined); }} onAddDynamicBlock={() => { withToast(addDynamicBlock()).catch(() => undefined); }} openPromptEditor={openPromptEditor} readOnly={readOnly} draftMode={isCreateMode} />
         </SettingsPage>
     );
 }

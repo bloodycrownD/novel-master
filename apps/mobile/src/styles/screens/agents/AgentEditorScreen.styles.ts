@@ -6,5 +6,4 @@ import {screenFill} from '@/styles/shared/layout.styles';
 
 export const agentEditorStyles = StyleSheet.create(theme => ({
     root: {...screenFill(theme)},
-    missingText: {color: theme.textSecondary, padding: theme.spaceLg},
 }));

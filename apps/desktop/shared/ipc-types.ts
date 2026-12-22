@@ -195,7 +195,6 @@ export const IPC_CHANNELS = {
     AGENT_REGISTRY_INSERT: "nm:agentRegistry/insert",
     AGENT_REGISTRY_UPDATE: "nm:agentRegistry/update",
     AGENT_REGISTRY_DELETE: "nm:agentRegistry/delete",
-    AGENT_REGISTRY_CREATE_BLANK: "nm:agentRegistry/createBlank",
 
     AGENT_YAML_EXPORT: "nm:agentYaml/export",
     AGENT_YAML_IMPORT: "nm:agentYaml/import",
@@ -371,7 +370,6 @@ export type AgentDto = {
     readonly valid: boolean;
     readonly invalidReason?: string;
     readonly overridden: boolean;
-    readonly locked: boolean;
 };
 
 export type SessionListByProjectRequest = {
@@ -1697,11 +1695,6 @@ type StoredConfigInvalidDto = {
  * `value` 须为可结构化克隆的 plain object。
  */
 export type StoredConfigHealthDto<TValue extends object> = { readonly status: "valid"; readonly value: TValue } | ({ readonly status: "invalid" } & StoredConfigInvalidDto);
-
-/** createBlank 可选请求体：不传 / 缺省 mode = 现行为（落库不设 mode，向后兼容）。 */
-export type AgentRegistryCreateBlankRequest = {
-    readonly mode?: "primary" | "subagent" | "all";
-};
 
 export type AgentRegistryGetRequest = {
     readonly agentId: string;

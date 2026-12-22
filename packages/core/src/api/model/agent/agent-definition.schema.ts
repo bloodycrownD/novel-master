@@ -196,7 +196,7 @@ export const agentDefinitionSchema = Object.assign(agentDefinitionBaseSchema, {
         }
         return Result.ok({
             schemaVersion: 1,
-            name: def.name,
+            name: def.name.trim(),
             ...(def.description != null && def.description.trim().length > 0 ? { description: def.description } : {}),
             ...(def.mode != null ? { mode: def.mode } : {}),
             prompts: {
