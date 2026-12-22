@@ -49,7 +49,7 @@ export function useSessionList({service, projectId}: UseSessionListParams): Sess
             setSessions([]);
             return Result.ok(undefined);
         }
-        const listed = await service.listByProject(projectId);
+        const listed = await service.queryByParams({projectId, parentSessionId: null});
         if (listed.ok) {
             setSessions(listed.value);
             return Result.ok(undefined);

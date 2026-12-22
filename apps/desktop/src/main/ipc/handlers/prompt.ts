@@ -1,7 +1,7 @@
 /**
  * Prompt IPC handlers — real prompt preview turns, chat token label, agent meta.
  */
-import { type AppError } from "@novel-master/core/common";
+import { AppError } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 import { Result } from "@novel-master/core/common";
 import type {
@@ -19,6 +19,7 @@ import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton
 import { PromptPreviewService } from "../../services/prompt-preview.service.js";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { IpcResults } from "../ipc-result.js";
+import { resolveModelLabel } from "./agent.js";
 
 export const Prompt = {
     realPreview(req: PromptScopeRequest): Promise<IpcResult<PromptPreviewTurnDto[]>> {
@@ -91,20 +92,30 @@ export const Prompt = {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            // R16：解析链（resolve + AGENT_RUN_RESOLVE_KEYS 归一 + 模型三态标签 +
-            // modelSource）单源在核心 resolveSessionAgentMeta，这里只做 DTO 映射。
-            const meta = await rt.agentService.resolveSessionAgentMeta({ projectId: req.projectId, sessionId: req.sessionId });
-            if (!meta.ok) return Result.err(meta.error);
-            const { source, agentId, agentName, modelLabel, modelDisabled, hasDedicatedModel, modelSource } = meta.value;
-            return Result.ok({
-                source,
-                ...(agentId != null ? { agentId } : {}),
-                agentName,
-                modelLabel,
-                hasDedicatedModel,
-                ...(source === "session" ? { modelSource } : {}),
-                ...(modelDisabled !== undefined ? { modelDisabled } : {}),
-            });
+            const session = await rt.sessions.queryById(req.sessionId);
+            if (!session.ok) return Result.err(session.error);
+            if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
+            const config = session.value.agentConfig;
+            // 先取项目层定义，项目层没有再取全局定义（同核心 AgentRunShared.resolveDefinitionForProject）。
+            const fromProject = await rt.agentService.getFromProject(req.projectId, config?.agentId ?? "");
+            const fromGlobal = await rt.agentService.getFromGlobal(config?.agentId ?? "");
+            let definition = null;
+            if (fromProject.ok) {
+                definition = fromProject.value;
+            } else if (fromGlobal.ok) {
+                definition = fromGlobal.value;
+            }
+            if (config != null && definition != null) {
+                let modelLabel = coreT({ key: "ui.chat.no_model_selected" });
+                const savedModelId = definition.model ?? config.modelId;
+                if (savedModelId != null && savedModelId !== "") {
+                    const label = await resolveModelLabel(rt, savedModelId);
+                    if (!label.ok) return Result.err(label.error);
+                    modelLabel = label.value.label;
+                }
+                return Result.ok({ agentId: config.agentId, agentName: definition.name, modelLabel });
+            }
+                return Result.ok({ agentId: null, agentName: coreT({ key: "ui.session.agent_unconfigured" }), modelLabel: "—" });
         });
     },
 } as const;

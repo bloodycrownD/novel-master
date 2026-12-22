@@ -93,13 +93,13 @@ export class PromptPreviewManager {
     private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
 
     /** 技能读口（effectiveSkills 生效清单预算用；skills 行，返回类型经 CoreSet 行类型推断——api/service 的端口类型不经 manager 域直接 import，方向守卫 R4）。 */
-    private get skills() { return CoreContainer.get("skillsService"); }
+    private get skillManager() { return CoreContainer.get("skillManager"); }
 
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(scope: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① resolveForProject（Err 并进本编排通道）。
-        const resolvedAgent = await CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
+        const resolvedAgent = await CoreContainer.get("agentRunShared").resolveDefinitionForSession(scope.projectId, scope.sessionId);
         if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
         const definition = resolvedAgent.value.definition;
         // ② 会话提示词输入组装（预览不传 shouldBail）。
@@ -119,7 +119,7 @@ export class PromptPreviewManager {
         const previewToolNames = CoreContainer.get("agentTools").resolveNames(definition);
         let skillsIndex: readonly PromptSkillIndexEntry[] | undefined = undefined;
         if (previewToolNames.has(SKILL_TOOL_NAME)) {
-            const effective = await this.skills.queryValidSkillByProjectId(scope.projectId);
+            const effective = await this.skillManager.queryValidSkillByProjectId(scope.projectId);
             if (!effective.ok) { return Result.err(effective.error); }
             skillsIndex = effective.value
                 .filter((s) => s.effective)
@@ -131,12 +131,12 @@ export class PromptPreviewManager {
                 }));
         }
         // ④ 会话智能体配置（思考档位会话覆盖读数）。
-        const sessionConfig = await CoreContainer.get("sessionRuntimeService").getSessionAgentConfig(scope.sessionId);
-        if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
+        const session = await CoreContainer.get("sessionManager").queryById(scope.sessionId);
+        if (!session.ok) { return Result.err(session.error); }
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
         const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve({
             agentModelId: definition.model,
-            sessionModelId: sessionConfig.value.modelId,
+            sessionModelId: session.value?.agentConfig?.modelId,
         });
         if (!thinkingResult.ok) { return Result.err(thinkingResult.error); }
         const thinking = thinkingResult.value;

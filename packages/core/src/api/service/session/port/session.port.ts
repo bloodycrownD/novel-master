@@ -10,82 +10,35 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Session } from "@/api/model/session/session.js";
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
 
-/** Session CRUD, template copy on create, and full copy. */
+/** 会话的查询、新建、更新、删除，加全量复制。 */
 export interface SessionService {
-    /**
-   * 只返回 `parent_session_id IS NULL` 的顶层会话；子 session 用 repository 的
-   * `listByParentSession` 自行 BFS。
-   */
-    listByProject(projectId: string): Promise<Result<Session[], AppError>>;
+    /** 按条件列未删除的会话；顶层会话传 `parentSessionId: null`，列某会话的子会话传它的编号。 */
+    queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>>;
 
-    /** 某会话的直接子会话（子 agent 会话）；父会话不存在 → `CHAT_NOT_FOUND`。已标记删除的项目不过滤。 */
-    listByParentSession(parentSessionId: string): Promise<Result<Session[], AppError>>;
+    /** 按编号取未删除的会话；没有返回 null。 */
+    queryById(id: string): Promise<Result<Session | null, AppError>>;
 
-    get(id: string): Promise<Result<Session, AppError>>;
-
-    /** Creates session and copies project template VFS into session domain. `options.autoTitlePrefix` 传入时由核心按项目内现有命名起名去重编号（前缀由调用方按当前语言取译文）。 */
+    /** 新建会话并把项目模板复制进会话的文件域。`options.autoTitlePrefix` 传入时由核心按项目内现有命名起名去重编号（前缀由调用方按当前语言取译文）。 */
     create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<Session, AppError>>;
 
-    rename(id: string, title: string): Promise<Result<Session, AppError>>;
+    /** 改会话行上的列：标题、输入框草稿、智能体绑定，给了哪个改哪个；返回改后的会话。 */
+    updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>>;
 
     /**
-   * 批量软删除：事务内守卫（存在性 + 整树无 starting/running）通过后整树标记
-   * `deleted_at_ms`，数据留待用户手动点「数据清理」时经内部行 purgeDeletedSoft 真删。整批
-   * 成功或整批失败；任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌
-   * 的会话 id）。
-   */
-    delete(ids: readonly string[]): Promise<Result<void, AppError>>;
+     * 批量软删除：事务内守卫（全部在用 + 整树没有生成中的会话）通过后整树标记
+     * `deleted_at_ms`，数据留待用户手动点「数据清理」时真删。整批成功或整批失败；
+     * 任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌的会话 id）。
+     */
+    deleteByParams(params: SessionDeleteParams): Promise<Result<void, AppError>>;
 
     /**
-   * 异步复制：校验来源（在用、非 copying/failed）后落一个 `copying` 占位会话
-   * （带来源 id 与 `MAX(seq)` 边界），**不复制任何数据**；实际复制由
-   * {@link resumeCopies} 后台分批完成。来源为占位（含 failed 半成品）→
-   * `SESSION_COPYING`。
-   */
+     * 异步复制：校验来源（在用、非 copying/failed）后落一个 `copying` 占位会话
+     * （带来源 id 与 `MAX(seq)` 边界），**不复制任何数据**；实际复制由
+     * 复制状态机后台分批完成。来源为占位（含 failed 半成品）→
+     * `SESSION_COPYING`。
+     */
     copy(id: string): Promise<Result<Session, AppError>>;
 
-    /**
-   * 续做全部 `copying` 状态的异步复制占位（单飞）：每个占位从头重做（先清残留，
-   * 再按 `copy_source_seq` 边界分批复制消息），来源已删 / 占位被连带硬删的任务
-   * 改为清理收尾。任一任务失败该占位标 `failed`，不自动重试；整体返回首个错误。
-   */
-    resumeCopies(): Promise<Result<void, AppError>>;
-
-    /**
-   * Overwrites session VFS + worktree from project template;
-   * clears session-fs data but not messages.
-   *
-   * 分层门面：树复制 / 事务 / GC 的权威在 {@link TemplatePullService}，
-   * 会话存在性校验也只在那里做一次。
-   */
-    pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>>;
-
-    /**
-   * 用当前 session 工作区（文件 + workplace 规则）整树覆盖 project 模板，
-   * 后续新建会话与其它会话「从上级同步」都会拿到覆盖后的母本。
-   */
-    pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>>;
-
-    /** 读取 `composer_draft_json` 原始 JSON；未设置时为 null。 */
-    getComposerDraftJson(id: string): Promise<Result<string | null, AppError>>;
-
-    /**
-   * 写入 `composer_draft_json`；`draftJson` 为 null 时清空列。
-   * 不更新 `updated_at_ms`。
-   */
-    setComposerDraftJson(id: string, draftJson: string | null): Promise<Result<boolean, AppError>>;
-
-    /**
-   * 读取会话智能体配置；列 NULL 视为异常（migration 后不应存在 NULL），
-   * 该不变量破坏保留 throw（`CHAT_INVALID_ARGUMENT`），提示运行迁移。
-   */
-    getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
-
-    /**
-     * 整体覆盖会话智能体配置：调用方给出完整的新配置。不想改的字段就不调；
-     * 要清除会话级 model 覆盖就不带 modelId。agent 或模型真的换了，会清掉该会话的提示词占用缓存。
-     */
-    setSessionAgentConfig(id: string, config: SessionAgentConfig): Promise<Result<SessionAgentConfig, AppError>>;
 }

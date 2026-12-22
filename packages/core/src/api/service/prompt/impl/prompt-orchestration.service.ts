@@ -20,7 +20,7 @@ export class PromptOrchestration {
         const sessionPromptInput = CoreContainer.get("sessionPromptInputManager");
         this.promptTokenUsage.mountSessionDeps({
             sessionPromptInput: { build: (scope, definition, options) => sessionPromptInput.build(scope, definition, options) },
-            sessions: { getSessionAgentConfig: (id) => this.sessions.getSessionAgentConfig(id) },
+            sessions: { queryById: (id) => this.sessions.queryById(id) },
             models: { queryById: (savedModelId) => this.modelManager.queryById(savedModelId) },
             messages: { listBySession: (sessionId) => this.messages.listBySession(sessionId) },
             workspaceModel: { getCurrentModelId: () => this.persistentState.getCurrentModelId() },

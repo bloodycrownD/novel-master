@@ -22,10 +22,11 @@ import { createRequire } from "node:module";
 import path, { dirname, resolve } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { NovelMasterBootstrap, ZlibAccelerator } from "@novel-master/core";
-import { AppError, LogFactory, Result, TdbcOpen, type SimpleEventBus } from "@novel-master/core/common";
+import { AppError, Result, TdbcOpen, type SimpleEventBus } from "@novel-master/core/common";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { type CoreRows, CoreServices } from "@novel-master/core/registry";
 import type { AgentService, AgentTurnService } from "@novel-master/core/service/agent";
+import type { TemplateService } from "@novel-master/core/service/template";
 import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
 import type { CompactionConditionsService, CompactionRunService } from "@novel-master/core/service/compaction-conditions";
 import type { MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService } from "@novel-master/core/service/chat";
@@ -34,7 +35,7 @@ import type { McpService } from "@novel-master/core/service/mcp";
 import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
-import type { ModelRequestService, ModelService } from "@novel-master/core/service/model";
+import type { ModelService } from "@novel-master/core/service/model";
 import type { ProviderService } from "@novel-master/core/service/provider";
 import type { SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SkillService } from "@novel-master/core/service/skills";
@@ -90,7 +91,6 @@ export interface DesktopNovelMasterRuntime {
     skills(): SkillService;
     readonly providers: ProviderService;
     readonly models: ModelService;
-    readonly modelRequests: ModelRequestService;
     /** 智能排序规则管理（列表/增删改/启停/调序/导入导出/预览，设置页数据源）。 */
     readonly smartSortRule: SmartSortRuleService;
     /** 一轮对话发送编排（闭包工厂产物；deps 由 create-desktop-runtime 装配点一次性注入）。 */
@@ -101,6 +101,8 @@ export interface DesktopNovelMasterRuntime {
     readonly agentActivity: CoreRows["agentActivityService"];
     /** 智能体定义服务（清单 / 项目合并 / 读写 / 删除 / 空白新建 / 会话元信息）。 */
     readonly agentService: AgentService;
+    /** 会话模板拉取 / 推送。 */
+    readonly templateService: TemplateService;
     /** 云同步装配缝（R12）：核心服务实例 + syncNow 用的 SK 闭包存储组装口（取消分派与云同步壳的触点）。 */
     readonly cloudSyncSeams: { readonly service: CoreCloudSyncService; readonly createStorage: DesktopCloudSyncStorageCreate };
     /** 压缩执行服务（R21）：手动压缩编排与取消分派（kind `compaction`）的触点。 */
@@ -142,8 +144,6 @@ const connectionSlot = {
     driversRegistered: false,
 };
 
-const log = LogFactory.create("desktop.connection");
-
 // nm-style 注记：命名镜像 mobile db/connection.ts 的 MobileDb 先例。
 export const DesktopDb = {
     // nm-style: keep-local — 单引用但不可内联：get 靠把在途 Promise 存进 connectionSlot.pending
@@ -183,18 +183,10 @@ export const DesktopDb = {
             // 这里跑，不再显式触发；已删项目/会话不再自动清，等用户手动数据清理。
             await NovelMasterBootstrap.init(c, undefined, { secretCipher: secretCipher.value });
             connectionSlot.current = c;
-            // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
-            // 条目已灌（上方），这里直接取 sessions 行。
             // 家族计数器注册（对象装配：驱动包不再持模块单例，mount 目标是 core 的
             // TokenizerRegistry 登记表（A.3：tokenizerFamilyRegistry 行退役）；openConnection
             // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
             TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve(), promptUsage: CoreServices.get("promptUsageService") });
-            void CoreServices.get("sessionRuntimeService").resumeCopies().then(
-                (resumed) => {
-                    if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
-                },
-                (error: unknown) => log.error("启动时续做异步复制异常", { error }),
-            );
             return c;
         }
         return Promise.reject(secretCipher.error);

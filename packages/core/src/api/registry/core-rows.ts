@@ -16,11 +16,9 @@
 import { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
-import { SessionAgentMetaResolver } from "@/internal/domain/manager/agent/session-agent-meta-resolver.manager.js";
 import { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
@@ -40,7 +38,6 @@ import { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-who
 import { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/session-api-prompt-token-cache.manager.js";
 import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import { DefaultAgentRunLifecycleServiceImpl } from "@/api/service/agent/impl/agent-run-lifecycle.service.js";
-import { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { ModelManager } from "@/internal/domain/manager/model/model.manager.js";
@@ -53,7 +50,8 @@ import { PersistentPreferencesManager } from "@/internal/domain/manager/persiste
 import { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
 import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
-import { TemplatePullManager } from "@/internal/domain/manager/template/template-pull.manager.js";
+import { TemplateManager } from "@/internal/domain/manager/template/template.manager.js";
+import { DefaultTemplateService } from "@/api/service/template/impl/template.service.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.js";
 import { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.manager.js";
@@ -128,8 +126,6 @@ import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintena
 import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
-import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
-import { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import { DefaultKkvService } from "@/api/service/kkv/impl/kkv.service.js";
 import { DefaultPersistentPreferences } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import { PersistentStateServiceImpl } from "@/api/service/persistent-state/impl/persistent-state.service.js";
@@ -243,9 +239,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "agentManager",
     "skillManager",
     "smartSortRuleManager",
-    "templatePullManager",
-    "sessionWorkspaceInit",
-    "sessionWorkspacePush",
+    "templateManager",
     "purgeDeletedSoft",
     "sessionDataPurge",
     "versionCleanup",
@@ -278,17 +272,17 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 网站站点服务（站点读写 / 密钥 / OAuth 启停门面）；数据契约走 model/website。
     websiteService: () => new DefaultWebsiteService(),
+    templateService: () => new DefaultTemplateService(),
 
-    // 方案行表「providerBundle、chatBundle 两行删除；providers / models / modelRequests
+    // 方案行表「providerBundle、chatBundle 两行删除；providers / models
     // 成为一行一个的真行」：原 providerBundle 行（ProviderServiceFactory.create +
     // createRetryPolicy，api/factory/provider/，工厂目录退役）删除，三行行体直接 new 对应服务类；
     // 行内装配（仓储按 conn 现造、管理器组装、kkv / sessionKkv 行间取、取消登记表
-    // 实例内 memo）收进 DefaultProviderService / DefaultModelService / DefaultModelRequestService
+    // 实例内 memo）收进 DefaultProviderService / DefaultModelService
     // 类内取值属性（对象装配拍板②），行为与 bundle 同代一致。
     // nm-style: keep-public — 两端组装根 get('providerService') 等短名取值（create-desktop-runtime.ts 等）；按字符串键计数不可见。
     providerService: () => new DefaultProviderService(),
     modelService: () => new DefaultModelService(),
-    modelRequestService: () => new DefaultModelRequestService(),
 
     // 内部行：mcp 域的服务器行与密钥由管理器管、工具请求走仓储、清单拉取经 McpFetchManager；
     // OAuth 与域无关——网络步骤在 infra（oauthClient），流程编排在 oauthManager；服务层只做转手。
@@ -414,8 +408,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；依赖在类内经取值
     // 属性取（对象装配拍板②）。
     agentRunShared: () => new AgentRunShared(),
-    agentProjectResolver: () => new AgentProjectResolver(),
-    sessionAgentMetaResolver: () => new SessionAgentMetaResolver(),
     agentTools: () => new AgentTools(),
     databaseBackupExport: () => new DatabaseBackupExport(),
     // 内部行（manager/db-backup 域）：服务商三表备份快照读写编排管理器（dump(conn) /
@@ -572,8 +564,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 软删数据清理体改登记行（项目删除/复制整改 §4）：自动触发点全撤（删除/启动都不再自动清），
     // 手动清理链（db-maintenance 的 runDatabaseMaintenance）经本行显式调 runAll。
     purgeDeletedSoft: () => new PurgeDeletedSoft(),
-    sessionWorkspaceInit: () => new SessionWorkspaceInit(),
-    sessionWorkspacePush: () => new SessionWorkspacePush(),
 
     // 内部行（manager 其余域「取值属性只许取件」整改线新增：被别的文件用到的零参管理器类
     // 逐个登记，行名 = 类名小驼峰（Default 前缀剥掉），同上方各域先例）。行体只剩 new；依赖在
@@ -594,7 +584,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionRunUnitManager: () => new SessionRunUnitManager(),
     skillManager: () => new SkillManager(),
     smartSortRuleManager: () => new SmartSortRuleManager(),
-    templatePullManager: () => new TemplatePullManager(),
+    templateManager: () => new TemplateManager(),
 
     // 内部行（「取值属性只许取件」核心包服务层片新增）：各域长任务的取消登记表
     //（在途任务登记与取消命中同一份；AbortRegistry 零参类）——服务内部用的

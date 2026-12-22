@@ -90,6 +90,7 @@ export const DesktopRuntimeFactory = {
             eventBus,
             compactionConditions: CoreServices.get("compactionConditionsService"),
             agentService: CoreServices.get("agentService"),
+            templateService: CoreServices.get("templateService"),
             projects,
             sessions,
             messages,
@@ -112,7 +113,6 @@ export const DesktopRuntimeFactory = {
             skills: () => CoreServices.get("skillsService"),
             providers: CoreServices.get("providerService"),
             models: CoreServices.get("modelService"),
-            modelRequests: CoreServices.get("modelRequestService"),
             smartSortRule: CoreServices.get("smartSortRuleService"),
             // 云同步装配缝（R12）与压缩执行服务（R21）：取消分派（run-abort）与
             // 云同步壳、手动压缩 handler 的服务触点。

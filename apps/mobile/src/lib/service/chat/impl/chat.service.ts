@@ -3,13 +3,12 @@
  * 与 chat 零件出口。成员是 chatRepository 仓储行方法的逐行同参委托（方法面 = 现有
  * 消费点的实际调用并集：useChatComposerController 的 scanAttachments/
  * evaluateSendIntent/scanForSend/detectQuery、composer-send-state 的
- * isPlainUserText、transcript 线的 isUndoSendEligible/resolveSessionAgentMeta/
+ * isPlainUserText、transcript 线的 isUndoSendEligible/
  * editableText/applyTextEdit/descriptor/resolveOk/fromInput/toolCardPath、
  * 子会话屏的 notFoundMessage）。
  * 行为、返回值与错误通道逐字不变。
  */
 import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock} from '@novel-master/core/model/chat';
-import type {SessionAgentMeta} from '@novel-master/core/model/agent';
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
@@ -41,8 +40,6 @@ export class DefaultChatService implements ChatService {
     readonly isPlainUserText: ChatService['isPlainUserText'] = message => this.chatRepository.isPlainUserText(message);
 
     readonly isUndoSendEligible: ChatService['isUndoSendEligible'] = message => this.chatRepository.isUndoSendEligible(message);
-
-    readonly resolveSessionAgentMeta: ChatService['resolveSessionAgentMeta'] = params => this.chatRepository.resolveSessionAgentMeta(params);
 
     readonly editableText: ChatService['editableText'] = message => this.chatRepository.editableText(message);
 

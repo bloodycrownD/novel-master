@@ -20,10 +20,11 @@ import type {MessageRuntimeService, MessageTranscriptEffectsService, SessionRunt
 import type {ProjectService} from '@novel-master/core/service/project';
 import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
 import type {SimpleEventBus} from '@novel-master/core/common';
-import type {ModelRequestService, ModelService} from '@novel-master/core/service/model';
+import type {ModelService} from '@novel-master/core/service/model';
 import type {ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
+import type {TemplateService} from '@novel-master/core/service/template';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
 import type {SkillService} from '@novel-master/core/service/skills';
 import type {CloudSyncStorageCreate} from '@/lib/service/cloud-sync/port/cloud-sync.port';
@@ -50,10 +51,11 @@ export interface MobileNovelMasterRuntime {
     skills(): SkillService;
     readonly providers: ProviderService;
     readonly models: ModelService;
-    readonly modelRequests: ModelRequestService;
     /** 智能排序规则：CRUD/调序/批量/导入导出/预览（spec smart-filename-sort）。 */
     readonly smartSortRule: SmartSortRuleService;
     readonly agentService: AgentService;
+    /** 会话模板拉取 / 推送。 */
+    readonly templateService: TemplateService;
     /** 云同步装配缝（R12）：核心服务实例（探针/存储工厂经平台 IO 注入）+ pull/push 用的 SK 闭包存储组装口。 */
     readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
     /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepository 行通道）。 */

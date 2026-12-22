@@ -85,8 +85,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const [sessionDrawerOpen, setSessionDrawerOpen] = useState(false);
     const [vfsRefreshKey, setVfsKey] = useState(0);
     // agentMeta 未加载窗口用 undefined 表达（au/B-1）：undefined = 锁定/占位，
-    // 绝不用 source:'none' 占位冒充「已删待重选」——none 仅在 loadChatAgentMeta
-    // 归一（agent 解析失败）成功落位后才出现。
+    // 绝不用 agentId:null 占位冒充「已删待重选」——agentId:null 仅在
+    // loadChatAgentMeta 核心返回（引用的智能体已删）成功落位后才出现。
     const [agentMeta, setAgentMeta] = useState<ChatAgentMeta>();
     const [hasWorkspaceModel, setHasWorkspaceModel] = useState(false);
 
@@ -424,7 +424,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             setHasWorkspaceModel(workspaceModelUsable);
             if (metaPromise == null) {
                 // 无项目或无活动会话时无法解析 session 绑定：保持未加载（锁定）态，
-                // 不用 source:'none' 占位——那会被消费方当成「已删待重选」。
+                // 不用 agentId:null 占位——那会被消费方当成「已删待重选」。
                 // 同样过身份闸：本轮的「无会话」结论不能清掉切换后新会话已落地的 meta。
                 if (isCurrentRound()) {
                     setAgentMeta(undefined);
@@ -453,7 +453,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 }));
                 void refreshChatTokenLabel();
             } catch (error) {
-                // loadChatAgentMeta 仅归一 agent 解析失败（→none meta）；走到
+                // loadChatAgentMeta 核心返回的 agentId:null 已归一智能体已删；走到
                 // 这里的是未知异常——保持未加载（锁定）态并提示错误。失败清场
                 // 同样过闸：旧会话的失败既不该清掉新会话的 meta，也不该弹与新
                 // 会话无关的提示。

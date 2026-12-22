@@ -13,7 +13,7 @@
  * @module services/chat-prompt-tokens
  */
 import { app } from "electron";
-import { type AppError } from "@novel-master/core/common";
+import { AppError } from "@novel-master/core/common";
 import { ModelSettings } from "@novel-master/core/model/provider";
 import { Result } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
@@ -130,18 +130,21 @@ export const ChatPromptTokensService = {
    */
     async isPreciseWarmStillCurrent(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warmModelId: string): Promise<boolean> {
         try {
-            const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
+            const session = await runtime.sessions.queryById(scope.sessionId);
             // 读失败（已知失败）与定义解析失败同判：宁可信「变了」去补读一次。
-            if (!sessionConfig.ok) return false;
-            let definition: Result<AgentDefinition, AppError> | null = null;
-            if (scope.projectId.length > 0) {
-                definition = await runtime.agentService.getFromProject(scope.projectId, sessionConfig.value.agentId);
+            if (session.ok && session.value != null) {
+                const sessionAgentId = session.value.agentConfig?.agentId ?? "";
+                let definition: Result<AgentDefinition, AppError> | null = null;
+                if (scope.projectId.length > 0) {
+                    definition = await runtime.agentService.getFromProject(scope.projectId, sessionAgentId);
+                }
+                if (definition == null || !definition.ok) {
+                    definition = await runtime.agentService.getFromGlobal(sessionAgentId);
+                }
+                if (!definition.ok) return false;
+                return (definition.value.model ?? session.value.agentConfig?.modelId) === warmModelId;
             }
-            if (definition == null || !definition.ok) {
-                definition = await runtime.agentService.getFromGlobal(sessionConfig.value.agentId);
-            }
-            if (!definition.ok) return false;
-            return (definition.value.model ?? sessionConfig.value.modelId) === warmModelId;
+            return false;
         } catch {
             return false;
         }
@@ -428,9 +431,10 @@ export const ChatPromptTokensService = {
         const { definition, layout, ctx } = bundle;
         const serialized = await runtime.promptUsage.serializeInput(layout, ctx);
         if (!serialized.ok) return Result.err(serialized.error);
-        const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
-        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
-        const savedModelId = definition.model ?? sessionConfig.value.modelId;
+        const session = await runtime.sessions.queryById(scope.sessionId);
+        if (!session.ok) return Result.err(session.error);
+        if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${scope.sessionId}`, kind: "session", id: scope.sessionId }));
+        const savedModelId = definition.model ?? session.value.agentConfig?.modelId;
         const count = await runtime.promptUsage.estimateText(serialized.value, savedModelId || undefined);
         if (!count.ok) return Result.err(count.error);
         let contextWindow: number | undefined;

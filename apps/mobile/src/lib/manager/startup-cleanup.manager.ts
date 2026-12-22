@@ -1,7 +1,7 @@
 /**
  * 启动时的后台收尾：扫掉项目图标功能的存量数据（emoji 键 + 图标文件——桌面端
- * 删除项目不经过手机，功能已删后这些数据只剩这里能清，故常驻；重复执行无副作用），
- * 再续做中断的异步复制。已删项目/会话的清理不在这里触发——删除只做标记，数据
+ * 删除项目不经过手机，功能已删后这些数据只剩这里能清，故常驻；重复执行无副作用）。
+ * 已删项目/会话的清理不在这里触发——删除只做标记，数据
  * 留到用户手动点「数据清理」才真删，启动不再自动清。
  * 任何一步失败只记录，不影响启动。
  */
@@ -10,7 +10,6 @@ import {LogFactory} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import {AppImagePaths} from '@/lib/utils/icons/app-image-paths';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
-import type {SessionService} from '@/api/session/session.service';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
 const log = LogFactory.create('projects.startup-cleanup');
@@ -24,11 +23,6 @@ const PROJECT_ICON_EMOJI_KEY_PREFIX = 'projectIconEmoji.';
  * （登记行 sessionService / uiPref / fileIoRepository，调用时才查登记表），run() 只收无参调用。
  */
 export class StartupCleanupManager {
-    /** 会话服务：中断的复制续做口。 */
-    private get sessions(): Pick<SessionService, 'resumeCopies'> {
-        return Container.get('sessionService');
-    }
-
     /** UI 偏好仓储（登记行 uiPrefRepository）：项目图标 emoji 键扫尾。 */
     private get appUi(): UiPrefStore {
         return Container.get('uiPrefRepository');
@@ -71,9 +65,5 @@ export class StartupCleanupManager {
             log.warn('startup icon file sweep failed', {error});
         }
 
-        const resumed = await this.sessions.resumeCopies().catch((error: unknown) => Result.err(error));
-        if (!resumed.ok) {
-            log.warn('startup resume copies failed', {error: resumed.error});
-        }
     }
 }

@@ -87,7 +87,7 @@ export class MessageForkOps extends BaseManager {
             // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
             // 刻意不复制 composer_draft_json（维持现状）
             // agent_config_json：继承源会话配置（与 copy 一致）。必须走 repo 层——
-            // NULL 静默跳过；service 层 getSessionAgentConfig 对 NULL 会抛且不在本事务上。
+            // NULL 静默跳过；会话没有绑定智能体配置时静默跳过。
             const sourceRow = await txSessions.queryById(source.id);
             if (!sourceRow.ok) {
                 return new Failed(sourceRow.error);

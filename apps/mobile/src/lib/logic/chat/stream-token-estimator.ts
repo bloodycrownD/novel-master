@@ -85,35 +85,32 @@ export const StreamTokenEstimator = {
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言，测试锁名
     resolveVendorModelId: async (deps: StreamTokenEstimatorDeps, sessionId: string): Promise<string | null> => {
         try {
-            const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
+            const session = await deps.sessions.queryById(sessionId);
             // 失败 → null（错误通道迁移四期：与旧 catch 同款兜底，不抛）。
-            if (!sessionConfig.ok) {
-                return null;
-            }
-            let savedModelId = sessionConfig.value.modelId;
-            if (savedModelId == null || savedModelId.length === 0) {
-                const {agentId} = sessionConfig.value;
-                // 两层解析（同核心 AgentRunShared.resolveDefinitionForProject）：全局兜底，会话所属项目的项目层有定义则优先。
-                let definition = await deps.agentService.getFromGlobal(agentId);
-                const session = await deps.sessions.get(sessionId);
-                if (session.ok) {
+            if (session.ok && session.value != null) {
+                let savedModelId = session.value.agentConfig?.modelId;
+                if (savedModelId == null || savedModelId.length === 0) {
+                    const agentId = session.value.agentConfig?.agentId ?? '';
+                    // 两层解析（同核心 AgentRunShared.resolveDefinitionForProject）：全局兜底，会话所属项目的项目层有定义则优先。
+                    let definition = await deps.agentService.getFromGlobal(agentId);
                     const project = await deps.agentService.getFromProject(session.value.projectId, agentId);
                     if (project.ok) {
                         definition = project;
                     }
+                    // 核心定义读失败（已知失败）与旧 catch 同款兜底：回落 modelId 缺省路径。
+                    savedModelId = definition.ok ? definition.value.model : undefined;
                 }
-                // 核心定义读失败（已知失败）与旧 catch 同款兜底：回落 modelId 缺省路径。
-                savedModelId = definition.ok ? definition.value.model : undefined;
+                if (savedModelId == null || savedModelId.length === 0) {
+                    return null;
+                }
+                const saved = await deps.models.queryById(savedModelId);
+                // 读失败（已知失败）与旧 catch 同款兜底：null 缺省路径（错误通道迁移四期，
+                // 同上方 sessionConfig / definition 两处口径，不解包上抛）。
+                if (!saved.ok) return null;
+                const vendorModelId = saved.value?.vendorModelId;
+                return vendorModelId != null && vendorModelId.length > 0 ? vendorModelId : null;
             }
-            if (savedModelId == null || savedModelId.length === 0) {
-                return null;
-            }
-            const saved = await deps.models.queryById(savedModelId);
-            // 读失败（已知失败）与旧 catch 同款兜底：null 缺省路径（错误通道迁移四期，
-            // 同上方 sessionConfig / definition 两处口径，不解包上抛）。
-            if (!saved.ok) return null;
-            const vendorModelId = saved.value?.vendorModelId;
-            return vendorModelId != null && vendorModelId.length > 0 ? vendorModelId : null;
+            return null;
         } catch {
             return null;
         }

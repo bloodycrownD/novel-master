@@ -13,7 +13,6 @@ import type { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/ag
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
 import type { AgentService } from "@/api/service/agent/port/agent.port.js";
 import type { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
-import type { SessionAgentMetaResolver } from "@/internal/domain/manager/agent/session-agent-meta-resolver.manager.js";
 import type { AgentRepository } from "@/internal/domain/repository/agent/impl/agent.repository.js";
 import type { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
@@ -63,7 +62,6 @@ import type { MessageForkOps } from "@/internal/domain/manager/chat/message-fork
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import type { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
@@ -93,8 +91,7 @@ import type { DatabaseBackupExport } from "@/internal/domain/manager/maintenance
 import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import type { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
-import type { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
-import type { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
+import type { TemplateManager } from "@/internal/domain/manager/template/template.manager.js";
 import type { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
@@ -107,7 +104,6 @@ import type { FileHistoryService } from "@/api/service/vfs/impl/file-history.ser
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
-import type { ModelRequestService } from "@/api/service/model/port/model-request.port.js";
 import type { ModelService } from "@/api/service/model/port/model.port.js";
 import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
 import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
@@ -171,7 +167,7 @@ import type { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import type { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import type { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
 import type { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
-import type { TemplatePullManager } from "@/internal/domain/manager/template/template-pull.manager.js";
+import type { TemplateService } from "@/api/service/template/port/template.port.js";
 
 /** 条目（两端组装根 `install` 时给）：可选条目（标注 ?）没装时读作 undefined，由行体按有无选用；其余条目没装是装配错误。 */
 export interface CoreEntries {
@@ -194,9 +190,9 @@ export interface CoreRows {
     readonly persistentStateService: PersistentStateService;
     readonly smartSortRuleService: SmartSortRuleService;
     readonly websiteService: WebsiteService;
+    readonly templateService: TemplateService;
     readonly providerService: ProviderService;
     readonly modelService: ModelService;
-    readonly modelRequestService: ModelRequestService;
     readonly mcpService: McpService;
     readonly compactionConditionsService: CompactionConditionsService;
     readonly manualCompactionRunService: CompactionRunService;
@@ -320,10 +316,6 @@ export interface CoreContainerRows {
     // —— 以下为 manager/{agent,provider,prompt,tokenizer} 域装配线新增（同上先例：原静态对象 / 对象字面量补成类，行名 = 原对象名小驼峰）——
     /** Agent run 共享 resolve 语义（原 AgentRunShared 对象字面量补成类）。 */
     readonly agentRunShared: AgentRunShared;
-    /** 项目域 Agent 解析入口（原 AgentProjectResolver 对象字面量补成类）。 */
-    readonly agentProjectResolver: AgentProjectResolver;
-    /** 会话 agent 元信息解析（不碰存储，模型标签三态与会话配置读口编排）。 */
-    readonly sessionAgentMetaResolver: SessionAgentMetaResolver;
     /** Agent 工具策略过滤（原 AgentTools 对象字面量补成类）。 */
     readonly agentTools: AgentTools;
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
@@ -399,10 +391,8 @@ export interface CoreContainerRows {
     readonly sessionDataPurge: SessionDataPurge;
     /** 软删数据清理体（原 PurgeDeletedTask 退役改登记行，项目删除/复制整改 §4：自动触发点全撤，手动清理链经本行显式调 runAll）。 */
     readonly purgeDeletedSoft: PurgeDeletedSoft;
-    /** 会话工作区从 project template 初始化（pull；原 SessionWorkspaceInit 对象字面量补成类）。 */
-    readonly sessionWorkspaceInit: SessionWorkspaceInit;
-    /** 会话工作区推送回 project 模板（push；原 SessionWorkspacePush 对象字面量补成类）。 */
-    readonly sessionWorkspacePush: SessionWorkspacePush;
+    /** 项目模板拉取 / 推送（整树替换）。 */
+    readonly templateManager: TemplateManager;
     // —— 以下为 manager 其余域（云同步 / 压缩 / 运维长任务 / 偏好 / 会话运行态 / 技能 / 智能排序 / 模板 / provider）取值属性整改线新增：被别的文件用到的零参管理器类逐个登记为内部行，行名 = 类名小驼峰（Default 前缀剥掉），行体见 core-rows.ts ——
     /** Provider 配置管理器（服务商表增删改查与跨表删除编排）。 */
     readonly providerManager: ProviderManager;
@@ -436,7 +426,6 @@ export interface CoreContainerRows {
     /** 智能排序规则管理器（smartSortRule 行实现宿主）。 */
     readonly smartSortRuleManager: SmartSortRuleManager;
     /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */
-    readonly templatePullManager: TemplatePullManager;
     /** 各域长任务的取消登记表（在途任务登记与取消命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
     readonly abortRegistry: AbortRegistryPort;
     /** MCP 服务器管理器（行 CRUD、密钥读写、换编号事务、启用工具与清单落库）。 */

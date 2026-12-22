@@ -38,7 +38,7 @@ const log = LogFactory.create("maintenance.purge-deleted");
  * 会话数据公共五步清（不含 run_state、不含 chat_session 行删除）。必须在事务内调。
  *
  * 行缺失时各项都是按 id 的空操作——项目 purge 连带清「已删未清会话」与异步复制
- * 重做（resumeCopies 步骤 2）都靠它幂等清残留。
+ * 重做都靠它幂等清残留。
  */
 // nm-style: keep-public — 变更点 34 搬入的公共清理体：session.service 的复制占位残留清理（cancelPlaceholder）与本任务的会话/项目清理共用，内联会复制三份。
 /** 会话数据公共五步清（原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionDataPurge）。 */

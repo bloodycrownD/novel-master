@@ -7,11 +7,12 @@
  */
 import {type AppError, Result} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
+import {CoreServices} from '@novel-master/core/registry';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import type {FilesService as FilesPort} from '../port/files.port';
 
 export class FilesService implements FilesPort {
-    private get sessions() { return Container.get('sessions'); }
+    private get templateService() { return CoreServices.get('templateService'); }
     private get vfsService() { return Container.get('vfsService'); }
     private get projectComposerStatusManager() { return Container.get('projectComposerStatusManager'); }
     private get annotateDraftRepository() { return Container.get('annotateDraftRepository'); }
@@ -34,11 +35,11 @@ export class FilesService implements FilesPort {
     // nm-style: keep-public — 模板同步两口的手机端出口（useVfsTemplateSync 消费），同参委托 sessions 服务
     /** 会话工作区拉取项目模板：镜像 sessions 条目的 pullSessionTemplate。 */
     sessionTemplatePull(sessionId: string): Promise<Result<void, AppError>> {
-        return this.sessions.pullSessionTemplate(sessionId);
+        return this.templateService.pullSessionTemplate(sessionId);
     }
 
     /** 会话工作区推回项目模板：镜像 sessions 条目的 pushSessionTemplate。 */
     sessionTemplatePush(sessionId: string): Promise<Result<void, AppError>> {
-        return this.sessions.pushSessionTemplate(sessionId);
+        return this.templateService.pushSessionTemplate(sessionId);
     }
 }

@@ -1,13 +1,12 @@
 /**
  * chat 服务行的契约：composer 发送链（R8 两成员 + 无区间全量扫描）、`@`/`$`
- * 查询检测、发送状态判定与 R16 会话 agent meta 的界面/hooks 唯一出口
+ * 查询检测、发送状态判定与会话当前智能体/模型标签的界面/hooks 唯一出口
  * （`Container.get('chat')`）。成员名与签名逐字照抄核心包对应成员
- * （ChatAttachmentScanService / ChatParts / AgentService），实现经
+ * （ChatAttachmentScanService / ChatParts / SessionService），实现经
  * chatRepository 仓储行转调核心（服务 impl 不引核心包值）。实现见
  * ../impl/chat.service.ts。
  */
 import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock} from '@novel-master/core/model/chat';
-import type {SessionAgentMeta} from '@novel-master/core/model/agent';
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '@/lib/repository/chat/port/chat.port';
@@ -29,8 +28,6 @@ export interface ChatService {
     isPlainUserText(message: ChatMessageLike): boolean;
     /** 是否为可撤销发送锚点（撤销发送入口判定，transcript 线消费）。 */
     isUndoSendEligible(message: ChatMessageLike): boolean;
-    /** R16 会话 agent meta 解析（transcript 线消费）。 */
-    resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>>;
     /** 可编辑正文提取（消息编辑入口/复制正文，transcript 线消费）。 */
     editableText(message: ChatMessageLike): string | null;
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序（transcript 线消费）。 */

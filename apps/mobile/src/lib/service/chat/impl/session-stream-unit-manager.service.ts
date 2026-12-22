@@ -1523,7 +1523,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /** 保活标签的会话名（名字取不到不阻塞保活，错误通道迁移四期：Result 失败同款兜底）。 */
     private async fetchSessionTitleForKeepAlive(sessionId: string): Promise<string | undefined> {
         try {
-            const session = await this.sessions.get(sessionId);
+            const session = await this.sessions.queryById(sessionId);
             const title = session.ok ? session.value?.title ?? undefined : undefined;
             timingLog('keepalive: session title fetched');
             return title;
@@ -1557,7 +1557,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         }
         let sessionTitle: string | null | undefined;
         try {
-            const session = await this.sessions.get(sessionId);
+            const session = await this.sessions.queryById(sessionId);
             // 会话名取不到不阻塞通知（错误通道迁移四期：Result 失败同款兜底）
             sessionTitle = session.ok ? session.value?.title : undefined;
         } catch {

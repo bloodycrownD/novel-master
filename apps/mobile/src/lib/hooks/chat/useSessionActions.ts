@@ -62,7 +62,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
             if (renamePrompt == null) {
                 return;
             }
-            const renamed = await service.rename(renamePrompt.sessionId, title);
+            const renamed = await service.updateByParams({id: renamePrompt.sessionId, title});
             if (!renamed.ok) {
                 showToast(ToastMessage.toast(coreT({key: 'ui.common.rename_failed'}), renamed.error), {kind: 'error'});
                 return;
@@ -108,7 +108,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
             return;
         }
         setDeleteIds(null);
-        const removed = await service.delete(ids);
+        const removed = await service.deleteByParams({ids});
         if (!removed.ok) {
             if (removed.error.key === 'SESSION_BUSY') {
                 const busyId = typeof removed.error.details?.id === 'string' ? removed.error.details.id : undefined;

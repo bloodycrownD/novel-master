@@ -5,7 +5,7 @@
  * @module api/agents/agents.service
  */
 import {Errors, Result, type AppError} from '@novel-master/core/common';
-import {Agent, AgentPickerRows, AgentYamlCodec, type AgentDefinition, type AgentLocation, type AgentPickerRow, type AgentQueryParams, type SessionAgentMeta} from '@novel-master/core/model/agent';
+import {Agent, AgentPickerRows, AgentYamlCodec, type AgentDefinition, type AgentLocation, type AgentPickerRow, type AgentQueryParams} from '@novel-master/core/model/agent';
 import type {AgentService as CoreAgentPort} from '@novel-master/core/service/agent';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
@@ -59,10 +59,6 @@ export class AgentsService implements CoreAgentPort {
 
     deleteByParams(location: AgentLocation): Promise<Result<void, AppError>> {
         return this.agentCoreService.deleteByParams(location);
-    }
-
-    resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>> {
-        return this.agentCoreService.resolveSessionAgentMeta(params);
     }
 
     /** 当前智能体显示名；失败或缺省回退「—」或 id。 */
@@ -134,15 +130,15 @@ export class AgentsService implements CoreAgentPort {
 
     /** 会话当前智能体选择器行（currentId 取会话自己的 agentId）。 */
     async loadSessionPickerRows(sessionId: string): Promise<Result<AgentPickerSelection, AppError>> {
-        const sessionConfig = await this.sessionCoreService.getSessionAgentConfig(sessionId);
-        if (!sessionConfig.ok) {
-            return Result.err(sessionConfig.error);
+        const session = await this.sessionCoreService.queryById(sessionId);
+        if (!session.ok) {
+            return Result.err(session.error);
         }
         const picked = await this.queryMergedByProjectId();
         if (!picked.ok) {
             return Result.err(picked.error);
         }
-        return Result.ok({rows: AgentPickerRows.from(picked.value), selectedId: sessionConfig.value.agentId});
+        return Result.ok({rows: AgentPickerRows.from(picked.value), selectedId: session.value?.agentConfig?.agentId});
     }
 
     async selectWorkspaceAgent(agentId: string): Promise<void> {
@@ -150,9 +146,9 @@ export class AgentsService implements CoreAgentPort {
     }
 
     async selectSessionAgent(sessionId: string, agentId: string): Promise<void> {
-        const current = await this.sessionCoreService.getSessionAgentConfig(sessionId);
-        if (current.ok) {
-            await this.sessionCoreService.setSessionAgentConfig(sessionId, {agentId, modelId: current.value.modelId});
+        const current = await this.sessionCoreService.queryById(sessionId);
+        if (current.ok && current.value != null) {
+            await this.sessionCoreService.updateByParams({id: sessionId, agentConfig: {agentId, modelId: current.value.agentConfig?.modelId}});
         }
     }
 

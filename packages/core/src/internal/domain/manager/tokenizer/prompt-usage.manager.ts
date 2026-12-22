@@ -29,7 +29,7 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+import type { Session } from "@/api/model/session/session.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
@@ -141,7 +141,7 @@ export interface PromptTokenUsageSessionDeps {
         ): Promise<Result<SessionPromptInputBundle | null, AppError>>;
     };
     /** 会话读口窄切片：读会话级 agent 配置（模型解析链 session.modelId 段）。 */
-    readonly sessions: { getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>> };
+    readonly sessions: { queryById(id: string): Promise<Result<Session | null, AppError>> };
     /** 服务商模型读口窄切片：token counter override 解析与上下文窗口查询。 */
     readonly models: ModelReader;
     /** 会话消息读口窄切片（R15 兜底读口的序列化段：可见过滤与 `${role}: ${body}` 拼串在 PromptUsageApprox）。 */
@@ -583,7 +583,7 @@ export class PromptUsageManager {
 
         // ② build/resolve 关键边界的弃权检查点（desktop computeStats 同款逐字）：
         // build 的分段 bail 只管得到 build 段内部，最后一段 bail 到 resolve 派发之间
-        // 还夹着 getSessionAgentConfig、模型解析、resolveTokenCounterMode 三次
+        // 还夹着读会话绑定、模型解析、resolveTokenCounterMode 三次
         // IO——run 起步的窗口正落在这里。命中即返回 null 哨兵（保留旧标签），
         // 绝不放行到 resolve（error-matrix-final R3）。replay 分支没有 build 段，
         // 该检查点随 build 一起跳过（resolve 自身的弃权检查点仍生效，同基线暖机）。
@@ -598,11 +598,11 @@ export class PromptUsageManager {
         if (params.replay != null) {
             savedModelId = params.replay.savedModelId;
         } else {
-            const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
-            if (!sessionConfig.ok) {
-                return Result.err(sessionConfig.error);
+            const session = await deps.sessions.queryById(sessionId);
+            if (!session.ok) {
+                return Result.err(session.error);
             }
-            savedModelId = definition.model ?? sessionConfig.value.modelId;
+            savedModelId = definition.model ?? session.value?.agentConfig?.modelId;
         }
 
         // ④ 无模型兜底（desktop computeStats:191-204 与 mobile :183-192 同款合并）：
@@ -695,8 +695,8 @@ export class PromptUsageManager {
         if (!built.ok || built.value == null) {
             savedModelId = workspaceModelId || undefined;
         } else {
-            const conf = await deps.sessions.getSessionAgentConfig(params.sessionId);
-            savedModelId = conf.ok ? built.value.definition.model ?? conf.value.modelId : workspaceModelId || undefined;
+            const session = await deps.sessions.queryById(params.sessionId);
+            savedModelId = session.ok ? built.value.definition.model ?? session.value?.agentConfig?.modelId : workspaceModelId || undefined;
         }
         let contextWindow: number | undefined;
         if (savedModelId) {

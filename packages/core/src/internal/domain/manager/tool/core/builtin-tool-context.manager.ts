@@ -32,9 +32,9 @@ interface SubagentMessagesSlice {
     listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
 }
 
-/** task 工具消费的会话读窄切片（SessionService.get）。 */
+/** task 工具消费的会话读窄切片（SessionService.queryById）。 */
 interface SubagentSessionsSlice {
-    get(id: string): Promise<Result<Session, AppError>>;
+    queryById(id: string): Promise<Result<Session | null, AppError>>;
 }
 
 /** skill 工具消费的服务窄切片（按位置查询技能实体）。 */

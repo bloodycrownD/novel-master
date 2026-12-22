@@ -5,6 +5,8 @@
 
 import {ComposerDraftSchema, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
 import {Result, AppError} from '@novel-master/core/common';
+import type {Session} from '@novel-master/core/model/session';
+import type {SessionService as CoreSessionPort} from '@novel-master/core/service/session';
 import {AppLog} from '@/lib/utils/app-log';
 
 /** annotate store 合并通道（spec §3.3 参数化）：本文件不直引核心单例，形参来源 = `Container.get('annotateDraft')`。 */
@@ -34,8 +36,8 @@ const listeners = new Set<DraftListener>();
 const composerDraftLog = AppLog.create('chat.composer-draft');
 
 type ComposerDraftPersistence = {
-    getComposerDraftJson(id: string): Promise<Result<string | null, AppError>>;
-    setComposerDraftJson(id: string, draftJson: string | null): Promise<Result<boolean, AppError>>;
+    queryById(id: string): Promise<Result<Session | null, AppError>>;
+    updateByParams(changes: Parameters<CoreSessionPort['updateByParams']>[0]): Promise<Result<Session, AppError>>;
 };
 
 /**
@@ -91,7 +93,7 @@ export const ChatComposerDraft = {
             // D1：undefined 原样透传（序列化侧不写字段），不臆造 `[]` 默认值。
             tokenRanges: draft.tokenRanges,
         });
-        const saved = await sessions.setComposerDraftJson(sessionId, json);
+        const saved = await sessions.updateByParams({id: sessionId, composerDraftJson: json});
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(undefined);
     },
@@ -114,7 +116,7 @@ export const ChatComposerDraft = {
         if (!text && attachments.length === 0) {
             bySession.delete(sessionId);
             if (sessions != null) {
-                const clearPromise = sessions.setComposerDraftJson(sessionId, null);
+                const clearPromise = sessions.updateByParams({id: sessionId, composerDraftJson: null});
                 const notifiedClearPromise = clearPromise.then(r => {
                     if (!r.ok) ChatComposerDraft.warnPersistFailure(r.error);
                 });
@@ -141,7 +143,7 @@ export const ChatComposerDraft = {
         if (!draft.text && draft.attachments.length === 0) {
             bySession.delete(sessionId);
             if (sessions != null) {
-                const clearPromise = sessions.setComposerDraftJson(sessionId, null);
+                const clearPromise = sessions.updateByParams({id: sessionId, composerDraftJson: null});
                 const notifiedClearPromise = clearPromise.then(r => {
                     if (!r.ok) ChatComposerDraft.warnPersistFailure(r.error);
                 });
@@ -168,7 +170,7 @@ export const ChatComposerDraft = {
         }
         bySession.delete(sessionId);
         if (sessions != null) {
-            const clearPromise = sessions.setComposerDraftJson(sessionId, null);
+            const clearPromise = sessions.updateByParams({id: sessionId, composerDraftJson: null});
             const notifiedClearPromise = clearPromise.then(r => {
                 if (!r.ok) ChatComposerDraft.warnPersistFailure(r.error);
             });
@@ -188,9 +190,9 @@ export const ChatComposerDraft = {
    */
     // nm-style: keep-public — chat-composer-draft.test.ts / use-chat-composer-controller.test.tsx 直接断言水化链，随族收口迁移
     hydrateFromDb: async (sessionId: string, sessions: ComposerDraftPersistence): Promise<Result<ChatComposerDraft, AppError>> => {
-        const raw = await sessions.getComposerDraftJson(sessionId);
-        if (!raw.ok) return Result.err(raw.error);
-        const parsed = ComposerDraftSchema.parseJson(raw.value);
+        const found = await sessions.queryById(sessionId);
+        if (!found.ok) return Result.err(found.error);
+        const parsed = ComposerDraftSchema.parseJson(found.value?.composerDraftJson ?? null);
         const prev = bySession.get(sessionId);
         const statusOnly = prev?.attachments.filter(a => a.source === 'workplace' || a.source === 'user_ops') ?? [];
         // 历史 draft attach chip 丢弃；文件引用只认正文 `@路径`

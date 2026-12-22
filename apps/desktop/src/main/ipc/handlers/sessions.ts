@@ -60,7 +60,7 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return (await rt.sessions.listByProject(req.projectId)).map((list) => list.map(toDto));
+            return (await rt.sessions.queryByParams({ projectId: req.projectId, parentSessionId: null })).map((list) => list.map(toDto));
         });
     },
 
@@ -80,7 +80,7 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return (await rt.sessions.rename(req.id, req.title)).map(toDto);
+            return (await rt.sessions.updateByParams({ id: req.id, title: req.title })).map(toDto);
         });
     },
 
@@ -90,7 +90,7 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return rt.sessions.delete(req.ids);
+            return rt.sessions.deleteByParams({ ids: req.ids });
         });
     },
 
@@ -100,7 +100,7 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return rt.sessions.pullSessionTemplate(req.sessionId);
+            return rt.templateService.pullSessionTemplate(req.sessionId);
         });
     },
 
@@ -117,10 +117,11 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const pushed = await rt.sessions.pushSessionTemplate(req.sessionId);
+            const pushed = await rt.templateService.pushSessionTemplate(req.sessionId);
             if (!pushed.ok) return pushed;
-            const session = await rt.sessions.get(req.sessionId);
+            const session = await rt.sessions.queryById(req.sessionId);
             if (!session.ok) return Result.err(session.error);
+            if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
             WorkspaceMutatedForwarder.notify({ changedDirs: [VfsRoots.projectWorkplace(session.value.projectId)] });
             return Result.ok(undefined);
         });
@@ -132,7 +133,7 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return rt.sessions.getComposerDraftJson(req.sessionId);
+            return (await rt.sessions.queryById(req.sessionId)).map((session) => session?.composerDraftJson ?? null);
         });
     },
 
@@ -142,7 +143,7 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return rt.sessions.setComposerDraftJson(req.sessionId, req.draftJson);
+            return (await rt.sessions.updateByParams({ id: req.sessionId, composerDraftJson: req.draftJson })).map(() => true);
         });
     },
 
@@ -170,8 +171,9 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const session = await rt.sessions.get(req.sessionId);
+            const session = await rt.sessions.queryById(req.sessionId);
             if (!session.ok) return Result.err(session.error);
+            if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
             // null 表示同步到 workspace 当前 agent（state 优先，缺失回落合并清单首个有效 agent）。
             // 会话始终持有 agentId，不存在「解绑」语义。
             let agentId = req.agentId;
@@ -190,7 +192,8 @@ export const Sessions = {
                 }
             }
             // 只换 agent，会话当前的 modelId 原样带着。
-            return rt.sessions.setSessionAgentConfig(req.sessionId, { agentId, modelId: session.value.agentConfig?.modelId });
+            const binding = { agentId, modelId: session.value.agentConfig?.modelId };
+            return (await rt.sessions.updateByParams({ id: req.sessionId, agentConfig: binding })).map(() => binding);
         });
     },
 
@@ -206,10 +209,12 @@ export const Sessions = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const session = await rt.sessions.get(req.sessionId);
+            const session = await rt.sessions.queryById(req.sessionId);
             if (!session.ok) return Result.err(session.error);
-            // modelId 为 null 是清除会话级覆盖；agentConfig 为 null 只会出现在没跑过迁移的旧库上，写入时会被校验拦下。
-            return rt.sessions.setSessionAgentConfig(req.sessionId, { agentId: session.value.agentConfig?.agentId ?? "", modelId: req.modelId ?? undefined });
+            if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
+            // modelId 为 null 是清除会话级覆盖。
+            const binding = { agentId: session.value.agentConfig?.agentId ?? "", modelId: req.modelId ?? undefined };
+            return (await rt.sessions.updateByParams({ id: req.sessionId, agentConfig: binding })).map(() => binding);
         });
     },
 } as const;

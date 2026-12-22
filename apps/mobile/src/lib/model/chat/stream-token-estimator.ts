@@ -9,9 +9,8 @@ type ResultWire<T> = {readonly ok: true; readonly value: T} | {readonly ok: fals
 export interface StreamTokenEstimatorDeps {
     readonly sessions: {
         // ResultWire：core 的 Result 线上结构（`Result` 本体尚未进 public 面，三期收口）。
-        getSessionAgentConfig(id: string): Promise<ResultWire<{agentId: string; modelId?: string | undefined}>>;
-        /** 会话所属项目：agent 定义两层解析要先查项目层。 */
-        get(id: string): Promise<ResultWire<{projectId: string}>>;
+        /** 会话行：所属项目与智能体绑定（agent 定义两层解析要先查项目层）。 */
+        queryById(id: string): Promise<ResultWire<{projectId: string; agentConfig: {agentId: string; modelId?: string | undefined} | null} | null>>;
     };
     readonly agentService: {
         // 单条定义的两个读口（各只查本层）：读口已知失败走 Result（结构同 ResultWire）。

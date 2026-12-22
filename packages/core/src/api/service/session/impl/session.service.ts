@@ -11,13 +11,16 @@
  */
 
 import type { Session } from "@/api/model/session/session.js";
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
 import { EVENT_SESSION_COPY, EVENT_SESSION_CREATE, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME } from "@/api/model/events/event-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
+import { LogFactory } from "@/api/common/log/log-factory.js";
+import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";
 import type { SessionService } from "../port/session.port.js";
+
+const log = LogFactory.create("session.service");
 
 /**
  * Session service facade; `create` copies project template into session VFS.
@@ -28,16 +31,12 @@ export class DefaultSessionService implements SessionService {
     /** 进程内事件总线（内部行 eventBus）。 */
     private get eventBus(): SimpleEventBus { return CoreContainer.get("eventBus"); }
 
-    listByProject(projectId: string): Promise<Result<Session[], AppError>> {
-        return this.manager.listByProject(projectId);
+    queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
+        return this.manager.queryByParams(params);
     }
 
-    listByParentSession(parentSessionId: string): Promise<Result<Session[], AppError>> {
-        return this.manager.listByParentSession(parentSessionId);
-    }
-
-    get(id: string): Promise<Result<Session, AppError>> {
-        return this.manager.get(id);
+    queryById(id: string): Promise<Result<Session | null, AppError>> {
+        return this.manager.queryById(id);
     }
 
     async create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<Session, AppError>> {
@@ -48,55 +47,36 @@ export class DefaultSessionService implements SessionService {
         return created;
     }
 
-    async rename(id: string, title: string): Promise<Result<Session, AppError>> {
-        const renamed = await this.manager.rename(id, title);
-        if (renamed.ok) {
-            this.eventBus.publish(EVENT_SESSION_RENAME, { sessionId: renamed.value.id, projectId: renamed.value.projectId, title: renamed.value.title ?? "" });
+    async updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>> {
+        const updated = await this.manager.updateByParams(changes);
+        if (updated.ok && changes.title != null) {
+            this.eventBus.publish(EVENT_SESSION_RENAME, { sessionId: updated.value.id, projectId: updated.value.projectId, title: updated.value.title ?? "" });
         }
-        return renamed;
+        return updated;
     }
 
-    async delete(ids: readonly string[]): Promise<Result<void, AppError>> {
-        const deleted = await this.manager.delete(ids);
+    async deleteByParams(params: SessionDeleteParams): Promise<Result<void, AppError>> {
+        const deleted = await this.manager.deleteByParams(params);
         if (deleted.ok) {
             this.eventBus.publish(EVENT_SESSION_DELETE, { sessions: deleted.value });
         }
         return deleted.map(() => undefined);
     }
 
+    /** 复制会话：落占位即返回；随后后台搬运这一个占位，搬运失败只记日志。 */
     async copy(id: string): Promise<Result<Session, AppError>> {
         const copied = await this.manager.copy(id);
         if (copied.ok) {
             this.eventBus.publish(EVENT_SESSION_COPY, { sessionId: copied.value.id, projectId: copied.value.projectId, sourceSessionId: id });
+            void CoreContainer.get("sessionCopyOps").run(copied.value.id).then(
+                (run) => {
+                    if (!run.ok) {
+                        log.warn("session copy failed", {error: run.error});
+                    }
+                },
+                (error: unknown) => log.warn("session copy failed", {error}),
+            );
         }
         return copied;
-    }
-
-    resumeCopies(): Promise<Result<void, AppError>> {
-        return this.manager.resumeCopies();
-    }
-
-    pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return this.manager.pullSessionTemplate(sessionId);
-    }
-
-    pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return this.manager.pushSessionTemplate(sessionId);
-    }
-
-    getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
-        return this.manager.getComposerDraftJson(id);
-    }
-
-    setComposerDraftJson(id: string, draftJson: string | null): Promise<Result<boolean, AppError>> {
-        return this.manager.setComposerDraftJson(id, draftJson);
-    }
-
-    getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>> {
-        return this.manager.getSessionAgentConfig(id);
-    }
-
-    setSessionAgentConfig(id: string, config: SessionAgentConfig): Promise<Result<SessionAgentConfig, AppError>> {
-        return this.manager.setSessionAgentConfig(id, config);
     }
 }

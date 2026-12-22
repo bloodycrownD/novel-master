@@ -113,6 +113,7 @@ export const MobileRuntimeFactory = {
             preferences: CoreServices.get('persistentPreferences'),
             eventBus,
             agentService: CoreServices.get('agentService'),
+            templateService: CoreServices.get('templateService'),
             projects,
             sessions,
             messages,
@@ -125,7 +126,6 @@ export const MobileRuntimeFactory = {
             skills: () => CoreServices.get('skillsService'),
             providers: CoreServices.get('providerService'),
             models: CoreServices.get('modelService'),
-            modelRequests: CoreServices.get('modelRequestService'),
             smartSortRule: CoreServices.get('smartSortRuleService'),
             // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepository/
             // compactionRepository/compactionConditionsRepository 行触点。

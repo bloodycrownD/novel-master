@@ -1,15 +1,13 @@
 /**
  * chat 仓储实现：核心 ChatAttachmentScanService / ChatParts / ChatPresentationService
- * / AgentService 的手机端包装（服务规则整改「chat 服务行」改道通道）。核心
- * 扫描与零件经取值属性现取（核心常驻行 chatAttachmentScan / chatParts /
- * chatPresentation，原出口单例已退役），agentService 取核心行 agentService；
- * 方法体逐字转调，不夹带业务判断。
+ * 的手机端包装（服务规则整改「chat 服务行」改道通道）。核心扫描与零件经取值属性现取（核心常驻行
+ * chatAttachmentScan / chatParts / chatPresentation，原出口单例已退役）；方法体
+ * 逐字转调，不夹带业务判断。
  */
 import {CoreServices} from '@novel-master/core/registry';
 import type {CoreRows} from '@novel-master/core/registry';
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
 import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock} from '@novel-master/core/model/chat';
-import type {SessionAgentMeta} from '@novel-master/core/model/agent';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ChatRepositoryPort, ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '../port/chat.port';
 
@@ -35,11 +33,6 @@ export class ChatRepository implements ChatRepository {
         return CoreServices.get('chatPresentationService');
     }
 
-    /** agent 服务（核心行 agentService）：R16 会话 agent meta 解析。 */
-    private get agentCoreService(): CoreRows['agentService'] {
-        return CoreServices.get('agentService');
-    }
-
     scanAttachments(text: string): MessageAttachment[] {
         return this.chatAttachmentScanCoreService.scanAttachments(text);
     }
@@ -62,10 +55,6 @@ export class ChatRepository implements ChatRepository {
 
     isUndoSendEligible(message: ChatMessageLike): boolean {
         return this.chatPartsCoreService.isUndoSendEligible(message);
-    }
-
-    async resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>> {
-        return this.agentCoreService.resolveSessionAgentMeta(params);
     }
 
     editableText(message: ChatMessageLike): string | null {

@@ -11,7 +11,7 @@ import { assert } from "@/api/common/util/assert.js";
 import type { TextBlock } from "@/api/model/chat/content-block.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
@@ -144,11 +144,9 @@ ${callableList}
         const requestedSessionId = input.sessionId?.trim() ?? "";
         let childSessionId: string;
         if (requestedSessionId.length > 0) {
-            const sessionResult = await subagent.sessions.get(requestedSessionId);
-            if (!sessionResult.ok) {
-                if (!AppErrorOps.is(sessionResult.error, "CHAT_NOT_FOUND")) {
-                    return Result.err(sessionResult.error);
-                }
+            const sessionResult = await subagent.sessions.queryById(requestedSessionId);
+            if (!sessionResult.ok) { return Result.err(sessionResult.error); }
+            if (sessionResult.value == null) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `找不到子会话 "${requestedSessionId}"（可能已被删除）。${RESUME_GUIDE}` }));
             }
             if (sessionResult.value.parentSessionId !== subagent.parentSessionId) {

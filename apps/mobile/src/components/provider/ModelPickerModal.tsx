@@ -38,9 +38,10 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         if (sessionId != null) {
             // 会话级：只用 session 自己绑定的 modelId 高亮。即便为空，
             // 也不再回退 workspace 当前模型——否则用户会以为会话已经绑定了模型。
-            const sessionConfig = await Container.get('sessionService').getSessionAgentConfig(sessionId);
-            if (!sessionConfig.ok) return Result.err(sessionConfig.error);
-            selectedId = sessionConfig.value.modelId && sessionConfig.value.modelId.length > 0 ? sessionConfig.value.modelId : undefined;
+            const session = await Container.get('sessionService').queryById(sessionId);
+            if (!session.ok) return Result.err(session.error);
+            const sessionModelId = session.value?.agentConfig?.modelId;
+            selectedId = sessionModelId && sessionModelId.length > 0 ? sessionModelId : undefined;
         } else {
             // workspace 全局：用 workspace 当前模型高亮。
             const workspaceModel = await Container.get('state').getCurrentModelId();
@@ -67,12 +68,12 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             // 写入成功才回调并关闭；失败留在弹窗里 toast 提示，方便重试。
             try {
                 if (sessionId != null) {
-                    const current = await Container.get('sessionService').getSessionAgentConfig(sessionId);
-                    if (!current.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.error), {kind: 'error'});
+                    const current = await Container.get('sessionService').queryById(sessionId);
+                    if (!current.ok || current.value == null) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.ok ? new AppError('CHAT_NOT_FOUND') : current.error), {kind: 'error'});
                         return;
                     }
-                    const updated = await Container.get('sessionService').setSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
+                    const updated = await Container.get('sessionService').updateByParams({id: sessionId, agentConfig: {agentId: current.value.agentConfig?.agentId ?? '', modelId: savedModelId}});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;
