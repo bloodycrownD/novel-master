@@ -13,7 +13,8 @@ import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.j
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
-import type { LlmChatRequest, LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
+import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
+import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";

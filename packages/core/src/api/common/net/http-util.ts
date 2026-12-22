@@ -62,7 +62,7 @@ export const HttpUtil = {
             body = "";
         }
         const snippet = Text.truncate(body, 500);
-        return Result.err(new AppError("PROVIDER_HTTP_ERROR", { detail: `HTTP ${response.status}: ${snippet}`, providerId }));
+        return Result.err(new AppError("PROVIDER_HTTP_ERROR", { detail: `HTTP ${response.status}: ${snippet}`, status: response.status, providerId }));
     },
 
     /** JSON fetch with error handling. */

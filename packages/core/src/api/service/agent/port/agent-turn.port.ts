@@ -24,7 +24,6 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/session-run-state/session-run-state.js";
 import type { Session } from "@/api/model/session/session.js";
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -34,7 +33,6 @@ import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/m
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -125,8 +123,7 @@ type AgentTurnMessages = ChatAgentSessionMessages & AgentRunnerMessages;
  * 为的是不跨域直引 chat 域 port（架构守卫规则①），先例同 manager 层 AgentRunnerSkills。
  */
 type AgentTurnSessions = {
-    get(id: string): Promise<Result<Session, AppError>>;
-    getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
+    queryById(id: string): Promise<Result<Session | null, AppError>>;
     createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>>;
 };
 
@@ -186,8 +183,6 @@ export interface AgentTurnDeps {    /**
     readonly sessions: AgentTurnSessions;
     readonly messages: AgentTurnMessages;
     readonly messageCheckpointManager: AgentTurnCheckpointOps;
-    /** 模型请求：直接取管理器上那一个方法的类型，不在这里另抄一份签名。 */
-    readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     readonly eventBus: SimpleEventBus;
     /**
      * Agent stream registry：按 sessionId 索引 in-flight run 的流式累积文本，

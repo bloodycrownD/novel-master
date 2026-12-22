@@ -7,7 +7,8 @@
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmChatResult, type LlmListModelsResult, type LlmProtocolKind } from "@/api/model/llm/index.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { LlmChatRequest, LlmEndpoint, LlmProtocolPort } from "@/internal/domain/repository/llm-protocol/port/llm-protocol.port.js";
+import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
+import type { LlmEndpoint, LlmProtocolPort } from "@/internal/domain/repository/llm-protocol/port/llm-protocol.port.js";
 
 export class LlmProtocolManager extends BaseManager {
     protected readonly row = "llmProtocolManager";

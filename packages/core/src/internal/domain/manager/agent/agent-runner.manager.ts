@@ -22,14 +22,15 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import type { DefaultModelRequestService, ModelRequestParams } from "@/internal/domain/manager/model/model-request.manager.js";
+import { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
+import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
+import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
-import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope, LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
@@ -58,6 +59,16 @@ import { Random } from "@/api/common/util/random.js";
 import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/model/agent/agent-run-max-steps.js";
 
 const log = LogFactory.create("agent.runner");
+
+/** 模型请求重试：最多再来几次、起步隔多久、最长隔多久、间隔上下浮动多少。 */
+const MAX_REQUEST_RETRIES = 2;
+const RETRY_BASE_DELAY_MS = 200;
+const RETRY_MAX_DELAY_MS = 2_000;
+const RETRY_JITTER_RATIO = 0.2;
+
+/** 这些事件到了，说明这次尝试已经给用户吐过字，失败后不再重试。 */
+const VISIBLE_STREAM_EVENT_TYPES: ReadonlySet<LlmStreamEvent["type"]> = new Set(["CHAT:TEXT_DELTA", "CHAT:THINKING_DELTA", "CHAT:TOOL_USE"]);
+
 
 /**
  * Agent runner 的运行入参（原 api/service/agent/port 随迁；`AgentRunner` 端口接口随裁定二降级删除，本类即实现与契约本体）。
@@ -142,8 +153,7 @@ export interface AgentRunnerLastPromptUsage {
 /**
  * Executes agent loops: conditions → LLM → tools → repeat up to maxSteps.
  *
- * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（modelRequests /
- * eventBus / sessionKkv / promptTokenUsage / skills / preferences /
+ * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（eventBus / sessionKkv / promptTokenUsage / skills / preferences /
  * messageCheckpoint / compactionConditions / toolRunner）一律类内取值属性经
  * CoreContainer 行间取；每 run 数据（session / toolNames / toolCtx /
  * includeCompactionOrchestrator）是调用那一刻才知道的值，收成 run 方法的参数
@@ -151,16 +161,20 @@ export interface AgentRunnerLastPromptUsage {
  * （含对话轨 / 事件轨 includeCompactionOrchestrator 差异）随之收进本类。
  */
 export class DefaultAgentRunner {
-    private get repos() { return CoreContainer.get("repositoryManager"); }
-
     /** 工具登记表管理器（内部行 toolRegistry；全局唯一那张表，定义面按本 run 名单回表取实体）。 */
     private get toolRegistry(): ToolRegistry { return CoreContainer.get("toolRegistry"); }
 
     /** 并行工具执行器（内部行 toolRunner；准入名单经 ctx.toolNames 调用时上传）。 */
     private get toolRunner(): ToolRunner<BuiltinToolContext> { return CoreContainer.get("toolRunner"); }
 
-    /** 模型请求口（modelRequests 行）。 */
-    private get modelRequests(): Pick<DefaultModelRequestService, "request"> { return CoreContainer.get("modelRequestService"); }
+    /** 已保存模型（仓储行）。 */
+    private get modelRepository() { return CoreContainer.get("modelRepository"); }
+
+    /** 服务商（管理器行）。 */
+    private get providerManager() { return CoreContainer.get("providerManager"); }
+
+    /** 协议分发（管理器行）。 */
+    private get llmProtocolManager() { return CoreContainer.get("llmProtocolManager"); }
 
     /** 事件总线（条目）。 */
     private get eventBus() { return CoreContainer.get("eventBus"); }
@@ -175,7 +189,7 @@ export class DefaultAgentRunner {
     private get agentTurnExtras() { return CoreContainer.get("agentTurnExtras"); }
 
     /** skillAttach 附件 hydrate（`$技能` 首次引用附 SKILL.md 全文）的技能服务；与 toolCtx.skills 同一 SkillService 实例，但不随 D4（skill 被 policy deny）置空——显式引用不受工具禁用影响。 */
-    private get skills(): AgentRunnerSkills { return CoreContainer.get("skillsService"); }
+    private get skillManager(): AgentRunnerSkills { return CoreContainer.get("skillManager"); }
 
     /** 思考上下文偏好窄切片（preferences 行，PersistentPreferences 结构满足切片；两轨装配恒传，与原行为一致）。 */
     private get preferences(): AgentRunnerPreferences { return CoreContainer.get("persistentPreferences"); }
@@ -259,14 +273,31 @@ export class DefaultAgentRunner {
         // 开关收紧；前奏发生在任何请求发出之前，「不存在」「已关闭」统一本码，
         // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
         // （STARTED 未发，入口壳补 FAILED('')）。
-        const savedModelFound = await this.repos.get(SqliteModelRepository).queryById({ id: options.savedModelId });
+        const savedModelFound = await this.modelRepository.queryById({ id: options.savedModelId, enabled: true });
         if (!savedModelFound.ok) { return Result.err(savedModelFound.error); }
-        if (savedModelFound.value == null || !savedModelFound.value.enabled) {
-            return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: savedModelFound.value?.modelName ?? options.savedModelId }));
+        if (savedModelFound.value == null) {
+            return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: options.savedModelId }));
         }
-        const savedModelForAppend = savedModelFound.value;
+        const savedModel = savedModelFound.value;
+        // 发请求要用的服务商、密钥、采样与思考参数一轮只解析一次；循环里每一步只换消息。
+        const providerFound = await this.providerManager.queryById(savedModel.providerId);
+        if (!providerFound.ok) { return Result.err(providerFound.error); }
+        if (providerFound.value == null) {
+            return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${savedModel.providerId}`, providerId: savedModel.providerId }));
+        }
+        const provider = providerFound.value;
+        const apiKeyFound = await this.providerManager.queryApiKeyByProvider(provider);
+        if (!apiKeyFound.ok) { return Result.err(apiKeyFound.error); }
+        const apiKey = apiKeyFound.value;
+        const savedSampling = savedModel.settings.generation.sampling;
+        const sampling = savedSampling.enabled && savedSampling.params != null ? savedSampling.params : undefined;
+        const thinkingLevel = savedModel.settings.generation.thinkingLevel;
+        let thinking: ModelThinkingParams | undefined;
+        if (thinkingLevel !== "off") {
+            thinking = ThinkingLevelPresets.toModelThinkingParams(thinkingLevel, provider.protocol, savedModel.vendorModelId, savedSampling);
+        }
 
-        // 思考上下文偏好（每 run 一次快照，对齐 savedModelForAppend 的读法）：
+        // 思考上下文偏好（每 run 一次快照，对齐 savedModel 的读法）：
         // run 中途切换开关不影响进行中的 run，同 run 内各 step 口径一致。
         // KKV 存了坏值（如手工写入 not-a-bool）时 PREFERENCES_INVALID_VALUE 不炸 run：
         // 回退 false（跟随默认关，与旧版「思考不进上下文」行为一致、无兼容风险）
@@ -290,9 +321,9 @@ export class DefaultAgentRunner {
             }
         }
 
-        // 档位前置门快照：与 model-request.service 的 thinking 解析同口径
+        // 档位前置门快照：与请求里 thinking 参数的解析同口径
         // （thinkingLevel !== "off" 时才写 body.thinking）。
-        const requestThinkingEnabled = savedModelForAppend.settings.generation.thinkingLevel !== "off";
+        const requestThinkingEnabled = savedModel.settings.generation.thinkingLevel !== "off";
 
         // nm-style: keep-closure — 变异捕获 stopReason 是 run() 局部 let（收尾装进 Result，另有 completed / max_steps 两处直接赋值）：该闭包唯一职责是给 11 个取消检查点统一写哨兵值（_branch 参数纯文档），参数化需 {current} 槽或把赋值穿透 11 个 await 点，收益为零且丢检查点标签。
         /**
@@ -472,7 +503,7 @@ export class DefaultAgentRunner {
                     // skillAttach hydrate：`$技能` 首次引用附 SKILL.md 全文。
                     // 用 skills 服务而非 toolCtx.skills——后者在 skill 被 policy
                     // deny（D4）时置空，而显式引用不受工具禁用影响。
-                    skills: this.skills,
+                    skills: this.skillManager,
                     projectId,
                 };
                 const prepared = await CoreContainer.get("promptAssembler").prepare(visible, prepareRuntime);
@@ -566,7 +597,7 @@ export class DefaultAgentRunner {
                     workplaceDisplay,
                     skillsIndex,
                 });
-                const protocol = await CoreContainer.get("llmProtocolManager").fromModelId(options.savedModelId);
+                const protocol = provider.protocol;
                 const exportMessages = CoreContainer.get("llmExport").normalize(llmInput.messages, protocol, zones);
                 // 思考上下文剥离：LlmExport.normalize 之后、orphan 归一化之前。
                 // 容量 1 判定只看 assistant 消息，与 orphan 归一化顺序无耦合，
@@ -611,25 +642,62 @@ export class DefaultAgentRunner {
                 let interrupted = false;
                 let result: LlmChatResult;
                 try {
-                    // 模型请求返回 Outcome：失败交统一失败收尾；流式时结果从结束事件上取，
-                    // 被取消也带着已输出的内容，存下来之后再退出。
-                    const requestParams: ModelRequestParams = {
-                        savedModelId: options.savedModelId,
-                        messages: llmMessages,
-                        system: llmInput.system,
-                        tools: tools.length > 0 ? tools : undefined,
-                        stream: options.stream,
-                        onStream,
-                    };
-                    const request = this.modelRequests.request(requestParams);
-                    // 运行被终止时连带掐断这一轮模型请求；请求自己结束，或被掐断，都从它身上等结果。
-                    const detach = scope.onCancel(() => request.abort());
+                    // 协议层一次只发一次；失败后要不要原样再发由这里决定：还没给用户吐过字、又是限流或服务端故障，就退避后再试。
                     let requested: Outcome<LlmChatResult>;
-                    try {
-                        requested = await request.result;
-                    } finally {
-                        detach();
+                    let attempt = 0;
+                    let attemptEmitted = false;
+                    while (true) {
+                        const interrupt = scope.checkpoint();
+                        if (interrupt != null) { requested = interrupt; break; }
+                        attempt += 1;
+                        attemptEmitted = false;
+                        const chatRequest = new LlmChatRequest({
+                            baseUrl: provider.baseUrl,
+                            apiKey,
+                            vendorModelId: savedModel.vendorModelId,
+                            userContent: "",
+                            history: llmMessages,
+                            system: llmInput.system,
+                            tools: tools.length > 0 ? tools : undefined,
+                            stream: options.stream,
+                            onStream: onStream == null ? undefined : (ev) => { if (VISIBLE_STREAM_EVENT_TYPES.has(ev.type)) { attemptEmitted = true; } onStream(ev); },
+                            sampling,
+                            thinking,
+                            extraBody: provider.bodyParams,
+                            extraHeaders: provider.headers,
+                        });
+                        const inFlight = this.llmProtocolManager.chat(protocol, chatRequest);
+                        // 运行被终止时连带掐断这一次尝试；请求自己结束，或被掐断，都从它身上等结果。
+                        const detach = scope.onCancel(() => inFlight.abort());
+                        try {
+                            requested = await inFlight.result;
+                        } finally {
+                            detach();
+                        }
+                        // 值得原样再发一次的失败只有两种：首包还没到就超时，以及限流（429）或服务端故障（5xx）；
+                        // 已经给用户吐过字、鉴权或请求不合法、其它服务商错误都直接交出去。
+                        if (requested.kind === "failed" && attempt <= MAX_REQUEST_RETRIES && !attemptEmitted) {
+                            const error = requested.error;
+                            const status = error.details?.status;
+                            let retryable = !error.key.startsWith("PROVIDER_");
+                            if (error.key === "PROVIDER_STREAM_TIMEOUT") { retryable = error.details?.phase === "first-chunk"; }
+                            if (error.key === "PROVIDER_HTTP_ERROR") { retryable = !error.message.toLowerCase().includes("abort") && (typeof status !== "number" || status === 429 || status >= 500); }
+                            if (retryable) {
+                                const baseDelayMs = Math.min(RETRY_BASE_DELAY_MS * 2 ** Math.max(0, attempt - 1), RETRY_MAX_DELAY_MS);
+                                const delayMs = Math.max(0, Math.round(baseDelayMs + (Math.random() * 2 - 1) * baseDelayMs * RETRY_JITTER_RATIO));
+                                if (delayMs > 0) {
+                                    await new Promise<void>((resolve) => {
+                                        let stopWaiting = () => {};
+                                        const timer = setTimeout(() => { stopWaiting(); resolve(); }, delayMs);
+                                        stopWaiting = scope.onCancel(() => { clearTimeout(timer); resolve(); });
+                                    });
+                                }
+                                continue;
+                            }
+                        }
+                        break;
                     }
+                    // 失败交统一失败收尾；流式时结果从结束事件上取，被取消也带着已输出的内容，存下来之后再退出。
                     if (requested.kind === "failed") { return finishRunFailure(requested.error); }
                     const value = requested.kind === "completed" ? requested.value : undefined;
                     interrupted = requested.kind !== "completed";
@@ -703,11 +771,11 @@ export class DefaultAgentRunner {
                     // 与 saved model 的服务商解耦。
                     const assistantAppendOptions = {
                         provider: protocol,
-                        modelName: savedModelForAppend.vendorModelId,
+                        modelName: savedModel.vendorModelId,
                         // provider×model 维度统计：服务商配置 id 写入时快照，
                         // 服务商后续改名/删除不回写历史行（删除后统计解析不到
                         // 归「其他」，用户已确认可接受）。
-                        providerId: savedModelForAppend.providerId,
+                        providerId: savedModel.providerId,
                         // 耗时随 usage 一并落库；result.usage 缺失时仅含两个耗时字段，
                         // token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
                         usage: { ...result.usage, firstTokenMs, durationMs },
