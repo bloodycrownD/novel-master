@@ -1,13 +1,13 @@
 /**
  * Shared agent-run resolve helpers for mobile and desktop runtimes.
  *
- * @module service/agent/logic/agent-run-shared
+ * @module domain/manager/agent/agent-run-shared
  */
 
 import type { Agent } from "@/api/model/agent/agent.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+import type { Session } from "@/api/model/session/session.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
@@ -18,7 +18,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
  * AGENT_MODEL_NOT_SET / AGENT_REFERENCED_NOT_FOUND）。
  *
  * R16 归一进核心：真源随本管理器下沉，`api/service/agent` 出口与
- * `resolveSessionAgentMeta` 的 none-meta 归一判定都从这一份取。
+ * 应用层拼会话智能体标签的「智能体已删除」 归一判定都从这一份取。
  *
  * 形态收 namespace（对象装配守卫①不许模块级导出实例，`export const X = new Set`
  * 即红）：集合本体退到模块私有了，出口只留消费面用到的 has 读口——消费方
@@ -52,7 +52,7 @@ export interface AgentRunDeps {
         getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>>;
     };
     readonly sessions: {
-        getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
+        queryById(id: string): Promise<Result<Session | null, AppError>>;
     };
 }
 
@@ -70,7 +70,7 @@ export class AgentRunShared {
     private get agentManager(): AgentRunDeps["agentManager"] { return CoreContainer.get("agentManager"); }
 
     /** 会话级智能体配置读口切片（sessions 行）。 */
-    private get sessions(): AgentRunDeps["sessions"] { return CoreContainer.get("sessionRuntimeService"); }
+    private get sessionManager(): AgentRunDeps["sessions"] { return CoreContainer.get("sessionManager"); }
 
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
@@ -142,10 +142,10 @@ export class AgentRunShared {
         const workspaceModelId = currentModel.value ?? "";
         let sessionModelId: string | undefined;
         if (sessionId != null && sessionId !== "") {
-            const sessionConfig = await this.sessions.getSessionAgentConfig(sessionId);
-            if (!sessionConfig.ok) { return Result.err(sessionConfig.error); }
+            const session = await this.sessionManager.queryById(sessionId);
+            if (!session.ok) { return Result.err(session.error); }
             // modelId 可选；空串归一化为 undefined（与 workspaceModelId 同约束）
-            sessionModelId = sessionConfig.value.modelId || undefined;
+            sessionModelId = session.value?.agentConfig?.modelId || undefined;
         }
         const resolved = definition.model ?? sessionModelId;
         if (resolved == null || resolved === "") {
@@ -153,7 +153,32 @@ export class AgentRunShared {
         }
         return Result.ok({ savedModelId: resolved, workspaceModelId });
     }
+
+    /** 按项目 + 会话解析运行时定义：会话持有的 agentId 走两层解析；引用的智能体不存在报 AGENT_REFERENCED_NOT_FOUND。 */
+    async resolveDefinitionForSession(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForSession, AppError>> {
+        const session = await this.sessionManager.queryById(sessionId);
+        if (!session.ok) {
+            return Result.err(session.error);
+        }
+        const agentId = session.value?.agentConfig?.agentId;
+        if (agentId != null) {
+            const definition = await this.resolveDefinitionForProject(projectId, agentId);
+            if (!definition.ok) {
+                // 解析失败归一 AGENT_REFERENCED_NOT_FOUND，保留原始错误消息便于诊断。
+                return Result.err(new AppError("AGENT_REFERENCED_NOT_FOUND", { agentId, detail: definition.error.message }));
+            }
+            return Result.ok({ source: "session", agentId, definition: definition.value });
+        }
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${sessionId}`, kind: "session", id: sessionId }));
+    }
 }
+
+/** {@link AgentRunShared.resolveDefinitionForSession} 的解析结果；runner 仅消费 definition。 */
+export type ResolvedAgentForSession = {
+    readonly source: "session";
+    readonly agentId: string;
+    readonly definition: AgentDefinition;
+};
 
 /** {@link AgentRunShared.resolveApplicationModelIdForRun} 的解析结果：savedModelId 参与请求，workspaceModelId 供压缩评估透传。 */
 type ResolvedRunModelIds = { savedModelId: string; workspaceModelId: string };

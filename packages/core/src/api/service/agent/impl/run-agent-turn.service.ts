@@ -664,7 +664,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         });
         // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
         // 数据（session / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
-        //（子 agent run 不走压缩编排 → false）。
+        //（子 agent run 同样走压缩编排 → true：子会话也会超上下文）。
         const runner = CoreContainer.get("agentRunner");
 
         // 子会话流式开关（每 run 快照，与 thinkingContext 口径一致）：run 进行中
@@ -692,7 +692,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             session,
             toolNames,
             toolCtx,
-            includeCompactionOrchestrator: false,
+            includeCompactionOrchestrator: true,
             maxSteps,
             // run 期：persistMessages=true 落库供 UI 浏览；publishRunLifecycle=true 发事件供子会话浏览页实时刷新（主会话按 sessionId 过滤不会串）；流式与否由 chat.subagentStream 偏好决定，默认流式；非流式时子会话浏览页无实时增量，靠 STEP_COMMITTED 整步刷新。
             persistMessages: true,
@@ -886,7 +886,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
 
             stage = "resolve-agent";
-            const definition = (await mapResolveError(() => CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId))).definition;
+            const definition = (await mapResolveError(() => CoreContainer.get("agentRunShared").resolveDefinitionForSession(scope.projectId, scope.sessionId))).definition;
 
             const hasInput = trimmed !== "" || composerAttachOnly.length > 0 || hasAnnotateDrafts;
 

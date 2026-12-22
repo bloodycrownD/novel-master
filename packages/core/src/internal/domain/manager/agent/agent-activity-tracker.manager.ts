@@ -4,7 +4,7 @@
  * 备份/云同步等操作须在 Agent 空闲时执行：increment / decrement 由平台层独占，
  * subscribe 供 UI 订阅运行状态。
  *
- * @module service/agent/logic/agent-activity-tracker
+ * @module domain/manager/agent/agent-activity-tracker
  */
 
 type AgentActivityListener = (active: boolean) => void;

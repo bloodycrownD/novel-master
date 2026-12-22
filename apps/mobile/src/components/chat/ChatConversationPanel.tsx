@@ -77,8 +77,7 @@ type ChatConversationPanelProps = {
 
 /**
  * 「模型不存在」占位 label（模型启用开关，裁定 B 的占位 label 比对口径）：
- * 会话生效模型的 label 等于它 → 并进「无模型」分支（禁输入）；已关闭 →
- * label 正常，可输入可发送，运行时报错。
+ * 会话生效模型的 label 等于它（含已关闭模型）→ 并进「无模型」分支（禁输入）。
  */
 const MODEL_MISSING_LABEL = coreT({key: "ui.provider.model_missing"});
 
@@ -210,7 +209,7 @@ function ChatConversationWebSurface(props: {
    */
     const composer = useChatComposerController({
         scope: {projectId, sessionId},
-        hasModel: (hasWorkspaceModel || (agentMeta?.hasDedicatedModel ?? false)) && agentMeta?.modelLabel !== MODEL_MISSING_LABEL,
+        hasModel: hasWorkspaceModel && agentMeta?.modelLabel !== MODEL_MISSING_LABEL,
         running: unitActive,
         onMessagesChanged,
         onNeedModel,
@@ -392,11 +391,10 @@ export function ChatConversationPanel({
         }
     }, [conversationPanel, workspaceVfsRef]);
 
-    // 顶部 meta 条点 agent / model 名 → 判锁定后开对应 picker，判据统一走 helper，
-    // 不再各处手写 source/modelSource/hasDedicatedModel 的组合。
-    // agent 卡：meta 未加载时锁（防误触）；none 态（智能体已删）放开为待重选，
+    // 顶部 meta 条点 agent / model 名 → 判锁定后开对应 picker，判据统一走 helper。
+    // agent 卡：meta 未加载时锁（防误触）；agentId == null（智能体已删）放开为待重选，
     // 点击直接弹 picker 重选（meta 条已带已删标识，不再额外弹 toast）。
-    // model 卡：none / agent-pin 态维持锁定。
+    // model 卡：meta 未加载或 agentId == null 时锁定。
     const openAgentPicker = useCallback(() => {
         if (ChatAgentMeta.isLocked(agentMeta)) {
             showToast(AGENT_LOCK_TOAST_GUIDE);

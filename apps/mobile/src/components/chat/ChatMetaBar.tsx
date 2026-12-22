@@ -3,8 +3,8 @@
  *
  * agent / model 两段都可点：传入 onPressAgent / onPressModel 即启用 Pressable
  * 反馈（press 时降透明度）。锁定判据与 SessionDetailScreen 对齐——agent 卡
- * 仅在 meta 未加载时锁定，none 态（智能体已删）放开为待重选可点击；
- * model 卡在 none 态仍锁定（智能体没了，pin 的模型无从解析）。
+ * 仅在 meta 未加载时锁定，agentId == null（智能体已删）放开为待重选可点击；
+ * model 卡在 meta 未加载或 agentId == null 时锁定（智能体没了，pin 的模型无从解析）。
  */
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
@@ -26,7 +26,7 @@ export function ChatMetaBar({meta, onPressAgent, onPressModel}: Props) {
     const tokenLabel = meta?.tokenLabel ?? '';
     const showTokens = tokenLabel.length > 0;
     // 锁定判据统一收口到 chat-agent-meta 的 helper：agent 卡仅 meta 未加载时锁
-    // （none 态放开待重选）；model 卡在 none / agent-pin 态锁定。
+    // （agentId == null 时放开待重选）；model 卡在 meta 未加载或 agentId == null 时锁定。
     const agentLocked = ChatAgentMeta.isLocked(meta);
     const modelLocked = ChatAgentMeta.isModelLocked(meta);
     return (

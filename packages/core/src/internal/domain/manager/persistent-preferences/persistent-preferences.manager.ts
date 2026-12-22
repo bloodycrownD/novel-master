@@ -43,7 +43,7 @@ const DESKTOP_UI_DEFAULTS: Record<string, string> = {
 
 export class PersistentPreferencesManager {
     /** 依赖构造参数改取值属性（对象装配拍板②）：kkv 行间取。 */
-    private get kkv() { return CoreContainer.get("kkvService"); }
+    private get kkvManager() { return CoreContainer.get("kkvManager"); }
 
     async getLlmStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.getBooleanPref("llmStream");
@@ -84,7 +84,7 @@ export class PersistentPreferencesManager {
    * nm-style: keep-public — PersistentPreferences 端口 raw 读口（public barrel 导出类型）；实现类必须提供，外部暂无调用；撤口需同步端口/barrel（跨分片）。
    */
     async getPreference(key: string): Promise<Result<string | undefined, AppError>> {
-        const raw = await this.kkv.get(PREFERENCES_MODULE, key);
+        const raw = await this.kkvManager.get(PREFERENCES_MODULE, key);
         if (!raw.ok && !AppErrorOps.is(raw.error, "KKV_NOT_FOUND")) {
             return Result.err(raw.error);
         }
@@ -97,7 +97,7 @@ export class PersistentPreferencesManager {
    * nm-style: keep-public — PersistentPreferences 端口 raw 写口（public barrel 导出类型）；实现类必须提供，生产暂无调用，撤口需同步端口/barrel（跨分片）。
    */
     setPreference(key: string, value: string): Promise<Result<void, AppError>> {
-        return this.kkv.set(PREFERENCES_MODULE, key, value);
+        return this.kkvManager.set(PREFERENCES_MODULE, key, value);
     }
 
     /**
@@ -107,7 +107,7 @@ export class PersistentPreferencesManager {
    */
     // nm-style: keep-public — 唯一生产消费在 core api 服务（persistent-preferences.service 的 desktopUi 段装配），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
     async getDesktopUiPreference(key: string): Promise<Result<string | undefined, AppError>> {
-        const raw = await this.kkv.get(DESKTOP_UI_KKV_MODULE, key);
+        const raw = await this.kkvManager.get(DESKTOP_UI_KKV_MODULE, key);
         if (!raw.ok) {
             if (AppErrorOps.is(raw.error, "KKV_NOT_FOUND")) {
                 return Result.ok(key in DESKTOP_UI_DEFAULTS ? DESKTOP_UI_DEFAULTS[key] : undefined);
@@ -120,7 +120,7 @@ export class PersistentPreferencesManager {
     /** Desktop UI 偏好写口（KKV module `nm-desktop-ui`）。 */
     // nm-style: keep-public — 唯一生产消费在 core api 服务（persistent-preferences.service 的 desktopUi 段装配），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
     setDesktopUiPreference(key: string, value: string): Promise<Result<void, AppError>> {
-        return this.kkv.set(DESKTOP_UI_KKV_MODULE, key, value);
+        return this.kkvManager.set(DESKTOP_UI_KKV_MODULE, key, value);
     }
 
     private async getBooleanPref(name: BooleanPrefName): Promise<Result<boolean, AppError>> {

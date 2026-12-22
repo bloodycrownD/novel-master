@@ -7,8 +7,8 @@
  *   右侧是 › chevron 暗示可点；锁定时 chevron 换成 🔒，并整体降透明度。
  *
  * 锁定 / 待重选规则（与 desktop SessionDetailDrawer 对齐）：
- * - `source === 'session'` → agent / model 都允许在会话内切（model 仍受 agent-pin 压制）。
- * - `source === 'none'`（agent 解析失败，例如会话 agentId 指向已删 agent）→
+ * - `agentId != null`（会话引用的智能体仍存在）→ agent / model 都允许在会话内切。
+ * - `agentId == null`（会话引用的智能体已删除）→
  *   智能体卡放开为「待重选」：可点击弹 picker 重选，写入新 agentId 后悬空
  *   即解除；模型卡保持锁定（智能体没了，pin 的模型无从解析，重选后自然解锁）。
  * - meta 还没加载出来时不渲染卡片（停在加载态），天然不会被误点。
@@ -82,9 +82,9 @@ export function SessionDetailScreen() {
         load().catch(() => undefined);
     }, [load]);
 
-    // 锁定判据统一收口到 chat-agent-meta 的 helper：agent 卡看 isAgentLocked
-    // （仅 meta 未加载时锁，none 态放开为待重选），model 卡看 isModelLocked
-    // （none 态仍锁，重选智能体后自然解锁）。
+    // 锁定判据统一收口到 chat-agent-meta 的 helper：agent 卡看 isLocked
+    // （仅 meta 未加载时锁，agentId == null 时放开为待重选），model 卡看 isModelLocked
+    // （meta 未加载或 agentId == null 时锁，重选智能体后自然解锁）。
     const agentLocked = ChatAgentMeta.isLocked(meta);
     const modelLocked = ChatAgentMeta.isModelLocked(meta);
 

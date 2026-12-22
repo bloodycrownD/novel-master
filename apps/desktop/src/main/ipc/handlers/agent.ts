@@ -83,7 +83,7 @@ const deletedSessionCleanupSlot = {
 /** 展示层模型解析三态（模型开关 spec §5.3）：存在/已关闭/不存在；err 只留给仓储与服务商 IO 失败。 */
 type ResolvedModelLabel = { label: string; enabled: boolean; exists: boolean };
 
-async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<ResolvedModelLabel, AppError>> {
+export async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<ResolvedModelLabel, AppError>> {
     const saved = await rt.models.queryById(savedModelId);
     if (!saved.ok) return Result.err(saved.error);
     // 不存在（悬空引用）：占位 label + exists:false，展示层一律 Result.ok——报错只在两个执行落点（request / run 前奏）。
@@ -180,22 +180,21 @@ export const Agent = {
             if (!resolvedId.ok) return Result.err(resolvedId.error);
             const agentId = resolvedId.value;
             if (agentId == null) {
-                return Result.ok({ agentId: undefined, agentName: coreT({key: "ui.session.agent_unconfigured"}), modelLabel: "—", hasDedicatedModel: false });
+                return Result.ok({ agentId: undefined, agentName: coreT({key: "ui.session.agent_unconfigured"}), modelLabel: "—" });
             }
             // resolve key 走 `AgentTurnError` 抛出通道（`toIpcResult` 的 rejection 分支收口成
             // AGENT_RUN_FAILED）；本 handler 自己的 Result 通道只承载 id 解析的已知失败。
             const { definition } = await AgentRunService.resolveCurrentDefinitionOrThrow(rt);
-            const hasDedicatedModel = definition.model != null && definition.model !== "";
             // workspace 层已移除：workspace 级 agent 显示只取 agent pin，不再回退 workspace 模型。
             const savedModelId = definition.model;
             let modelLabel = coreT({key: "ui.chat.no_model_selected"});
             if (savedModelId) {
                 const label = await resolveModelLabel(rt, savedModelId);
                 if (!label.ok) return Result.err(label.error);
-                // 结构化解包只取 label：AgentResolveCurrentResponse 的字段不变（裁定 E）。
+                // 结构化解包只取展示用 label（响应只带展示字段）。
                 modelLabel = label.value.label;
             }
-            return Result.ok({ agentId, agentName: definition.name, modelLabel, hasDedicatedModel });
+            return Result.ok({ agentId, agentName: definition.name, modelLabel });
         });
     },
 

@@ -51,7 +51,7 @@ export const Scope = {
                 return Result.ok({ projectId: undefined, sessionId: undefined });
             }
 
-            const sessions = await rt.sessions.listByProject(projectId);
+            const sessions = await rt.sessions.queryByParams({ projectId, parentSessionId: null });
             if (!sessions.ok) return Result.err(sessions.error);
             if (sessionId != null && !sessions.value.some((s) => s.id === sessionId)) {
                 sessionId = undefined;
@@ -76,7 +76,7 @@ export const Scope = {
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
             await rt.state.setCurrentProjectId(req.projectId);
-            const sessions = await rt.sessions.listByProject(req.projectId);
+            const sessions = await rt.sessions.queryByParams({ projectId: req.projectId, parentSessionId: null });
             if (!sessions.ok) return Result.err(sessions.error);
             const sessionId = sessions.value[0]?.id;
             if (sessionId != null) {

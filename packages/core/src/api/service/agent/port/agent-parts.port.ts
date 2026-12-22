@@ -16,8 +16,8 @@ import type { Result } from "@/api/common/errors/result.js";
 export { AGENT_RUN_RESOLVE_KEYS };
 
 /**
- * Agent 域规则零件服务契约：对 run 解析与项目解析器的逐字转调；
- * 错误码与 Result 通道与原零件一致。本体（AgentRunShared / AgentProjectResolver）
+ * Agent 域规则零件服务契约：对 run 解析与会话解析的逐字转调；
+ * 错误码与 Result 通道与原零件一致。本体（AgentRunShared）
  * 依赖已收进类内取值属性（对象装配拍板②），签名只剩数据参数。
  */
 export interface AgentRulesService {

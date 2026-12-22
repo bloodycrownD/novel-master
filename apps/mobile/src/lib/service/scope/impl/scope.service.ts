@@ -75,7 +75,7 @@ export class ScopeService implements ScopeServicePort {
             return Result.ok({projectId: undefined, sessionId: undefined});
         }
 
-        const sessions = await this.sessions.listByProject(projectId);
+        const sessions = await this.sessions.queryByParams({projectId, parentSessionId: null});
         if (!sessions.ok) return Result.err(sessions.error);
         if (sessionId != null && !sessions.value.some(s => s.id === sessionId)) {
             sessionId = undefined;
@@ -107,7 +107,7 @@ export class ScopeService implements ScopeServicePort {
     // nm-style: keep-public — 调和面唯一出口（spec §3.2 行表 port 成员）：写指针前先列会话、择新回落、清会话指针的顺序编排，内联进宿主组件会把持久化调和策略散出 service 层。
     async setMobileProject(projectId: string): Promise<Result<MobileScopeSnapshot, AppError>> {
         await this.state.setCurrentProjectId(projectId);
-        const sessions = await this.sessions.listByProject(projectId);
+        const sessions = await this.sessions.queryByParams({projectId, parentSessionId: null});
         if (!sessions.ok) return Result.err(sessions.error);
         const sessionId = pickLatestSession(sessions.value)?.id;
         if (sessionId != null) {

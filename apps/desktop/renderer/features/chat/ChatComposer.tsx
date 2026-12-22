@@ -104,7 +104,7 @@ export function ChatComposer({
     const checkModel = useCallback(async () => {
         const result = await ipcPromptAgentMeta({ projectId, sessionId });
         if (result.ok) {
-            // 模型已关闭（modelDisabled）不算无模型：label 正常、可输入可发送，运行时才报错。
+            // 已关闭的模型与已删除的模型都显示「模型不存在」占位 label，一并按无模型处理。
             setHasModel(!isNoModelLabel(result.data.modelLabel));
         }
     }, [projectId, sessionId]);
@@ -363,7 +363,7 @@ export function ChatComposer({
     const runAgent = useCallback(
         async (content: string, allowResumeWithoutInput: boolean) => {
             const modelCheck = await ipcPromptAgentMeta({ projectId, sessionId });
-            // 无模型（未选择 / 未配置 / 模型不存在占位）才拦；已关闭放行，运行时报错。
+            // 无模型（未选择 / 未配置 / 模型不存在占位，含已关闭）才拦。
             if (modelCheck.ok && isNoModelLabel(modelCheck.data.modelLabel)) {
                 reportError(coreT({key: "ui.chat.configure_model_first"}));
                 return false;

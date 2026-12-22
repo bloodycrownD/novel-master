@@ -9,7 +9,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Agent, AgentLocation, AgentQueryParams } from "@/api/model/agent/agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 
 export interface AgentService {
     /** 按条件查询某层 Agent 实体（不合并；project 层缺 projectId 收空清单）。 */
@@ -32,7 +31,4 @@ export interface AgentService {
 
     /** 删除定义（不存在报 AGENT_NOT_FOUND；valid general 拒删；删除当前 agent 时重置指针）。 */
     deleteByParams(location: AgentLocation): Promise<Result<void, AppError>>;
-
-    /** 解析会话 agent 元信息（resolve 已知失败归一 `source: "none"`）。 */
-    resolveSessionAgentMeta(params: { projectId: string; sessionId: string }): Promise<Result<SessionAgentMeta, AppError>>;
 }

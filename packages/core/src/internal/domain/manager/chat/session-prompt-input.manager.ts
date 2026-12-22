@@ -54,7 +54,7 @@ export class SessionPromptInputManager {
     private get workplaceManager(): Pick<WorkplaceManager, "evaluateRuleView"> { return CoreContainer.get("workplaceManager"); }
 
     /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
-    private get skills(): HydratorSkillServiceSlice { return CoreContainer.get("skillsService"); }
+    private get skillManager(): HydratorSkillServiceSlice { return CoreContainer.get("skillManager"); }
 
     /**
    * 组装当前 Agent + 会话的 LLM 输入。已知失败沿 `Result.err`；分段弃权
@@ -72,7 +72,7 @@ export class SessionPromptInputManager {
         if (definition != null) {
             resolved = definition;
         } else {
-            const resolvedAgent = await CoreContainer.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
+            const resolvedAgent = await CoreContainer.get("agentRunShared").resolveDefinitionForSession(scope.projectId, scope.sessionId);
             if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
             resolved = resolvedAgent.value.definition;
         }
@@ -123,7 +123,7 @@ export class SessionPromptInputManager {
             now: new Date(),
             workplaceRootPath: wtRootPath,
             // skillAttach hydrate（`$技能` 首次引用附全文），与 agent-runner 同源。
-            skills: this.skills,
+            skills: this.skillManager,
             projectId: scope.projectId,
         };
         const prepared = await CoreContainer.get("promptAssembler").prepare(visibleMessages, prepareRuntime);

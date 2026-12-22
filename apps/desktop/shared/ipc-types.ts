@@ -1080,7 +1080,6 @@ export type AgentResolveCurrentResponse = {
     readonly agentId: string | undefined;
     readonly agentName: string;
     readonly modelLabel: string;
-    readonly hasDedicatedModel: boolean;
 };
 
 type AgentPickerRowDto = {
@@ -1262,21 +1261,13 @@ export type PromptPreviewTurnDto = {
     readonly cards: readonly PromptTurnCardDto[];
 };
 
+/** 会话当前使用的智能体与模型标签（模型标签三态：未选 / 「模型不存在」（含已关闭）/ 服务商名 模型名）。 */
 export type PromptAgentMetaResponse = {
-    readonly source: "session" | "none";
-    readonly agentId?: string;
+    /** 会话引用的智能体编号；智能体已被删除时为 null。 */
+    readonly agentId: string | null;
+    /** 智能体展示名；智能体已删除时为「未配置」占位文案。 */
     readonly agentName: string;
     readonly modelLabel: string;
-    readonly hasDedicatedModel: boolean;
-    /**
-   * 模型来源优先级链（项目智能体已下线，会话始终走 session 级）：
-   * - `agent-pin`：agent definition 自带 model，压制 session 覆盖。
-   * - `session`：会话级 modelId（agent 无 pin 时生效）。
-   * `source: 'none'` 时省略。
-   */
-    readonly modelSource?: "agent-pin" | "session";
-    /** 模型已关闭或不存在（悬空引用）时 true；未绑模型时省略。 */
-    readonly modelDisabled?: boolean;
 };
 
 /** Structured chat context usage for workspace footer (prototype token bar). */

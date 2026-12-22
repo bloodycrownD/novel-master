@@ -63,7 +63,7 @@ type CloudSyncRawConfig = {
  */
 export class CloudSyncConfigManager {
     /** 依赖构造参数改取值属性（对象装配拍板②）：kkv / secretManager 行间取，探针端口经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）。 */
-    private get kkv() { return CoreContainer.get("kkvService"); }
+    private get kkvManager() { return CoreContainer.get("kkvManager"); }
 
     private get secretManager() { return CoreContainer.get("secretManager"); }
 
@@ -88,7 +88,7 @@ export class CloudSyncConfigManager {
             CLOUD_SYNC_KEY_LAST_PULL_RESULT,
             CLOUD_SYNC_KEY_LAST_PUSH_RESULT,
         ];
-        const results = await Promise.all(keys.map((key) => Kkv.getOptional(this.kkv, CLOUD_SYNC_KKV_MODULE, key)));
+        const results = await Promise.all(keys.map((key) => Kkv.getOptional(this.kkvManager, CLOUD_SYNC_KKV_MODULE, key)));
         for (const r of results) {
             if (!r.ok) {
                 return Result.err(r.error);
@@ -163,15 +163,15 @@ export class CloudSyncConfigManager {
         const normalizedPrefix = Path.ensureTrailingSlash(input.pathPrefix.trim() || DEFAULT_CLOUD_SYNC_PATH_PREFIX);
 
         const written = await Promise.all([
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENDPOINT, input.endpoint.trim()),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_BUCKET, input.bucket.trim()),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_REGION, input.region.trim()),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_PATH_PREFIX, normalizedPrefix),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ACCESS_KEY_ID, input.accessKeyId.trim()),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_FORCE_PATH_STYLE, input.forcePathStyle ? "true" : "false"),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_DEVICE_ID, deviceId),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_DEVICE_LABEL, (input.deviceLabel ?? existing.value.deviceLabel ?? "").trim()),
-            this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, "true"),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENDPOINT, input.endpoint.trim()),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_BUCKET, input.bucket.trim()),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_REGION, input.region.trim()),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_PATH_PREFIX, normalizedPrefix),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ACCESS_KEY_ID, input.accessKeyId.trim()),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_FORCE_PATH_STYLE, input.forcePathStyle ? "true" : "false"),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_DEVICE_ID, deviceId),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_DEVICE_LABEL, (input.deviceLabel ?? existing.value.deviceLabel ?? "").trim()),
+            this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, "true"),
         ]);
         for (const write of written) {
             if (!write.ok) {
@@ -189,26 +189,26 @@ export class CloudSyncConfigManager {
 
     /** enabled 键写入（desktop-only 链路，A12 口径：mobile 不触达本成员）。 */
     setEnabled(enabled: boolean): Promise<Result<void, AppError>> {
-        return this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, enabled ? "true" : "false");
+        return this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, enabled ? "true" : "false");
     }
 
     /** 更新本机 Pull/Push 结果与时间戳（mobile B4 记账契约：flow manager 收口写入，值为展示枚举）。 */
     async patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<Result<void, AppError>> {
         const tasks: Promise<Result<void, AppError>>[] = [];
         if (patch.lastSyncedRev != null) {
-            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_SYNCED_REV, String(patch.lastSyncedRev)));
+            tasks.push(this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_SYNCED_REV, String(patch.lastSyncedRev)));
         }
         if (patch.lastPullAt != null) {
-            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_AT, patch.lastPullAt));
+            tasks.push(this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_AT, patch.lastPullAt));
         }
         if (patch.lastPushAt != null) {
-            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_AT, patch.lastPushAt));
+            tasks.push(this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_AT, patch.lastPushAt));
         }
         if (patch.lastPullResult != null) {
-            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_RESULT, patch.lastPullResult));
+            tasks.push(this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PULL_RESULT, patch.lastPullResult));
         }
         if (patch.lastPushResult != null) {
-            tasks.push(this.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_RESULT, patch.lastPushResult));
+            tasks.push(this.kkvManager.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_LAST_PUSH_RESULT, patch.lastPushResult));
         }
         const written = await Promise.all(tasks);
         for (const write of written) {

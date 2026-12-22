@@ -13,8 +13,8 @@
  *   不再写 workspace 全局。
  *
  * 锁定 / 待重选规则：
- * - `source === 'session'`（session.agentId 指向真实 agent）→ agent / model 都允许切。
- * - `source === 'none'`（agentId 指向已删 agent）→ 智能体卡放开为「待重选」：
+ * - `agentId != null`（会话引用的智能体仍存在）→ agent / model 都允许切。
+ * - `agentId == null`（会话引用的智能体已删除）→ 智能体卡放开为「待重选」：
  *   可点击弹 picker 重选，写入新 agentId 后悬空即解除（避免会话被已删
  *   agent 死锁）；模型卡保持锁定——智能体没了，pin 的模型无从解析，
  *   重选智能体后自然解锁。
@@ -245,25 +245,18 @@ export function SessionDetailDrawer({
         return null;
     }
 
-    const source = meta?.source ?? "none";
     // 智能体卡锁定口径：仅在 meta 尚未加载完时锁定（防加载中被误点）；
-    // source='none'（session.agentId 指向已删 agent，handler 内层 catch 命中）时
-    // 放开为「待重选」——可点击弹 picker 重选，写入新 agentId 后悬空即解除，
-    // 避免会话被已删 agent 死锁。项目智能体已下线，不再有 project-custom 分支。
+    // agentId == null（session 引用的智能体已删除）时放开为「待重选」——
+    // 可点击弹 picker 重选，写入新 agentId 后悬空即解除，避免会话被已删
+    // agent 死锁。项目智能体已下线，不再有 project-custom 分支。
     const agentLocked = meta == null;
-    // 已加载且解析失败 → 智能体已被删除，智能体卡处于待重选态（可点、带重选提示）。
-    const agentDeleted = meta != null && source === "none";
-    // model 卡维持 source 判定：source !== 'session' 即锁定（智能体没了，pin 的
-    // 模型无从解析，重选智能体后自然解锁；原 agent pin / 专属模型判定已废弃，
-    // 统一走 source 判定）
-    const modelLocked = source !== "session";
-    // 模型行值（模型开关 spec §5.4 desktop 3）：关闭态「{label}（已关闭）」；
-    // 缺失态直接用占位 label（「（模型不存在）」，不再叠「已关闭」后缀）。
-    const modelMissing = meta?.modelLabel === coreT({key: "ui.provider.model_missing"});
-    let modelRowValue: string = meta?.modelLabel ?? "—";
-    if (meta?.modelDisabled === true && !modelMissing && meta.modelLabel != null) {
-        modelRowValue = `${meta.modelLabel}（${coreT({key: "ui.provider.disabled_tag"})}）`;
-    }
+    // 已加载且引用的智能体已删除 → 智能体卡处于待重选态（可点、带重选提示）。
+    const agentDeleted = meta != null && meta.agentId == null;
+    // model 卡在 meta 未落定或引用的智能体已删除时锁定（智能体没了，pin 的
+    // 模型无从解析，重选智能体后自然解锁）。
+    const modelLocked = meta == null || meta.agentId == null;
+    // 已关闭 / 已删除的模型在核心侧都落「模型不存在」占位 label，直接展示 modelLabel。
+    const modelRowValue = meta?.modelLabel ?? "—";
 
     const openAgentPicker = async () => {
         if (agentLocked) {
