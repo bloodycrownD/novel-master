@@ -264,3 +264,11 @@ skill / agent 可以有版本：VFS 工具编辑它们时本来就会产生版�
 ## assistant
 
 （提交见下）手机 `StreamTokenEstimator.resolveVendorModelId` 现在按两层解析 agent 定义：先 `getFromGlobal` 兜底，再用会话读口 `get(sessionId)` 拿所属项目，项目层 `getFromProject` 有定义则优先——与核心 `AgentRunShared.resolveDefinitionForProject` 同口径。`StreamTokenEstimatorDeps.sessions` 增加 `get`、`agentService` 增加 `getFromProject`；两处装配点（`chat-prompt-tokens.service` 的 `sessions` 行、`TokenEstimatorFactory` 的 `sessionRuntimeCoreService`）本来就带 `get`，结构兼容无需改。修前项目层智能体的模型 pin 在实时估算里读不到，只能走会话 modelId 或缺省编码。
+
+## user
+
+prepareForWrite 怎么还有啊？不是换成 zod 了吗？
+
+## assistant
+
+删掉了 `AgentManager.prepareForWrite`：`insert` / `updateByParams` 直接调 `AgentText.from(agent)`（内部 zod 序列化即校验），同层展示名查重单独成私有 `assertDisplayNameUnique`（两处调用）。连带的取舍：写路径不再调 `AgentDefinitionValidator.validate`，即「工具策略引用未注册工具名」不再在落盘时拦（agent 工具路径 run-agent-turn 仍自行校验）；为防 `toWire` 对形状不符入参抛 TypeError，`AgentYamlCodec.encode` 补了 try/catch 转译成 `AGENT_INVALID_SCHEMA`。校验器里 `assertModel` 选项 manager 本来就没传。

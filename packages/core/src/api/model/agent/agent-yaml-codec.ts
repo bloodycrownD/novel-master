@@ -12,7 +12,7 @@
  * @module api/model/agent/agent-yaml-codec
  */
 
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { SerializationEncode } from "@/api/common/serialization/serialization-encode.js";
@@ -46,7 +46,14 @@ export const AgentYamlCodec = {
         // 错误沿 `Result.err` 原样回传（key / detail / descriptor 不变）。
         const validated = AgentPromptLayoutValidator.validate(def.prompts);
         if (!validated.ok) return Result.err(validated.error);
-        const doc = SerializationEncode.encode(def, agentDefinitionSchema);
+        let doc: Result<unknown, AppError>;
+        try {
+            doc = SerializationEncode.encode(def, agentDefinitionSchema);
+        } catch (error) {
+            // toWire 直接读取 def.prompts 等字段，形状不符的入参会抛 TypeError，统一转译成定义级失败。
+            const detail = error instanceof Error ? error.message : String(error);
+            return Result.err(new AppError("AGENT_INVALID_SCHEMA", { detail }));
+        }
         if (!doc.ok) return Result.err(doc.error);
         return Result.ok(SerializationStringifyText.stringify(doc.value, "yaml"));
     },

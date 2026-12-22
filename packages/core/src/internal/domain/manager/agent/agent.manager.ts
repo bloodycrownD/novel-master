@@ -1,7 +1,7 @@
 /**
  * 智能体管理器：固定 agent 定义根下的查询、两层合并、新建、整篇替换与删除。
  *
- * 写回一律是整篇替换：调用方交来 `Agent` 实体，经校验与 `AgentText` 转成 YAML，
+ * 写回一律是整篇替换：调用方交来 `Agent` 实体，经 `AgentText` 转成 YAML，
  * 由 `AgentRepository` 更新正文内容寻址，再经 `vfsVersionManager.record` 记一版。
  *
  * @module domain/manager/agent/agent.manager
@@ -14,9 +14,7 @@ import { AgentPaths } from "@/api/model/agent/agent-paths.js";
 import { AgentText } from "@/api/model/agent/agent-text.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
-import { AgentDefinitionValidator } from "@/internal/domain/component/agent/agent-definition-validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 
 export class AgentManager extends BaseManager {
     protected readonly row = "agentManager";
@@ -77,13 +75,17 @@ export class AgentManager extends BaseManager {
 
     /** 新建定义：校验、同层展示名查重、序列化 YAML 并落盘，随后记一版。 */
     async insert(agent: Agent): Promise<Result<void, AppError>> {
-        const prepared = await this.prepareForWrite(agent);
-        if (!prepared.ok) {
-            return Result.err(prepared.error);
+        const text = AgentText.from(agent);
+        if (!text.ok) {
+            return Result.err(text.error);
+        }
+        const unique = await this.assertDisplayNameUnique(agent);
+        if (!unique.ok) {
+            return unique;
         }
         const path = AgentPaths.file(agent.layer, agent.projectId, agent.id);
         return this.transactional(async (self) => {
-            const written = await self.vfsManager.write(path, prepared.value);
+            const written = await self.vfsManager.write(path, text.value);
             if (!written.ok) {
                 return Result.err(written.error);
             }
@@ -94,13 +96,17 @@ export class AgentManager extends BaseManager {
 
     /** 整篇替换定义：校验、同层展示名查重、序列化 YAML 并更新正文，随后记一版。 */
     async updateByParams(location: AgentLocation, agent: Agent): Promise<Result<void, AppError>> {
-        const prepared = await this.prepareForWrite(agent);
-        if (!prepared.ok) {
-            return Result.err(prepared.error);
+        const text = AgentText.from(agent);
+        if (!text.ok) {
+            return Result.err(text.error);
+        }
+        const unique = await this.assertDisplayNameUnique(agent);
+        if (!unique.ok) {
+            return unique;
         }
         const path = AgentPaths.file(location.layer, location.projectId, location.id);
         return this.transactional(async (self) => {
-            const updated = await self.agentRepository.updateByParams({ layer: location.layer, projectId: location.projectId, id: location.id, source: prepared.value });
+            const updated = await self.agentRepository.updateByParams({ layer: location.layer, projectId: location.projectId, id: location.id, source: text.value });
             if (!updated.ok) {
                 return Result.err(updated.error);
             }
@@ -162,21 +168,13 @@ export class AgentManager extends BaseManager {
         return agent.valid && agent.id === GENERAL_AGENT_ID;
     }
 
-    /** 写前门禁：定义校验（含内置工具名单）→ 同层展示名查重 → 序列化 YAML。 */
-    private async prepareForWrite(agent: Agent): Promise<Result<string, AppError>> {
-        // nm-style: keep-branch — 缺少定义无法序列化，入参防御提前返回，后续校验 / 查重为主流程。
-        if (agent.definition == null) {
-            return Result.err(new AppError("AGENT_INVALID_SCHEMA", { detail: "agent definition is missing" }));
-        }
-        const validation = await AgentDefinitionValidator.validate(agent.definition, new Set(BuiltinTools.names()));
-        if (!validation.ok) {
-            return Result.err(validation.error);
-        }
+    /** 同层展示名查重：同层另有有效条目用了相同展示名则拒绝。 */
+    private async assertDisplayNameUnique(agent: Agent): Promise<Result<void, AppError>> {
         const peers = await this.agentRepository.queryByParams({ layer: agent.layer, projectId: agent.projectId ?? undefined });
         if (!peers.ok) {
             return Result.err(peers.error);
         }
-        const name = agent.definition.name.trim();
+        const name = agent.definition?.name.trim();
         for (const peer of peers.value) {
             if (!peer.valid || peer.id === agent.id || peer.definition == null) {
                 continue;
@@ -185,6 +183,6 @@ export class AgentManager extends BaseManager {
                 return Result.err(new AppError("AGENT_DUPLICATE_NAME", { descriptor: { key: "error.agent.duplicate_name" } }));
             }
         }
-        return AgentText.from(agent);
+        return Result.ok(undefined);
     }
 }
