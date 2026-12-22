@@ -64,7 +64,7 @@ export interface AgentRunDeps {
  */
 export class AgentRunShared {
     /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentStateService 结构满足）。 */
-    private get state(): AgentRunDeps["state"] { return CoreContainer.get("persistentStateService"); }
+    private get state(): AgentRunDeps["state"] { return CoreContainer.get("persistentStateRepository"); }
 
     /** 两层清单窄切片（agentManager 行：项目层覆盖全局）。 */
     private get agentManager(): AgentRunDeps["agentManager"] { return CoreContainer.get("agentManager"); }

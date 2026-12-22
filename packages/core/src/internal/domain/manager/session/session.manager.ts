@@ -27,7 +27,7 @@ export class SessionManager extends BaseManager {
     protected readonly row = "sessionManager";
 
     /** 新建会话时读 workspace 当前 agentId + modelId。 */
-    private get state() { return this.container.get("persistentStateService"); }
+    private get state() { return this.container.get("persistentStateRepository"); }
 
 
     async listByProject(projectId: string): Promise<Result<Session[], AppError>> {

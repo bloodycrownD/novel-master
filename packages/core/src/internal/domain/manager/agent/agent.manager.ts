@@ -22,7 +22,7 @@ export class AgentManager extends BaseManager {
     private get agentRepository() { return this.container.get("agentRepository"); }
     private get vfsManager() { return this.container.get("vfsManager"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
-    private get state() { return this.container.get("persistentStateService"); }
+    private get state() { return this.container.get("persistentStateRepository"); }
 
     /** 按条件查某层 Agent 实体（不合并；project 层缺 projectId 收空清单）。 */
     async queryByParams(params: AgentQueryParams): Promise<Result<Agent[], AppError>> {

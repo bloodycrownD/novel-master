@@ -283,3 +283,11 @@ prepareForWrite 怎么还有啊？不是换成 zod 了吗？
 - 展示名查重整个删除：`insert` 改为按位置 `queryByParams`，已被占用报 `AGENT_DUPLICATE_NAME`（文案「Agent 名称已存在」里的名称即文件名/编号）；`updateByParams` 不再查重。
 - 连带：原来三处「未指定 agent 时默认选谁」靠「合并清单第一项是 general」——`AgentRunShared.resolveCurrentId`（新增私有 `defaultAgentOf`）、`session.manager` 新建会话、桌面 `sessions.ts` handler——改成显式找 valid general、再退到第一个有效条目。
 - 已告知的风险：同层两个不同编号的智能体现在可以展示名相同；合并按 `mergeKey`（展示名）覆盖，后者会在合并清单/选择器里盖掉前者。
+
+## user
+
+manager 不能引用 Service，只能引用 manager。
+
+## assistant
+
+规矩已写进 `docs/apm/RULE.md`「实现禁令与坑」。`AgentManager.state` 由 `persistentStateService` 改取 `persistentStateRepository`（该服务本就是仓储逐方法转调）；同写法的 `AgentRunShared.state`、`SessionManager.state` 一并改掉，核心管理器里 `persistentStateService` 归零。仍未处理的管理器引用服务（历史遗留，未在本次评审范围）：`agent-runner` / `prompt-preview` / `session-prompt-input` 三个管理器取 `skillsService`，`cloud-sync-config` / `persistent-preferences` 两个管理器取 `kkvService`。
