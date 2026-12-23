@@ -115,3 +115,14 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 - 性能拆解（5000 条、约 1550 字符/条）：只 `JSON.parse` 11ms；加逐块校验 50ms（校验约 35~38ms）；完整转换 111ms。校验阶段会重建一份内容块对象并为每个字段包一层 `Result`；之后还要造用量对象和分类器实例。慢在每条消息被反复造对象，不在 `JSON.parse`。未改。
 - `provider_id`：统计的 SQL 全部查 `usage_record`；消息上的 `provider` / `provider_id` / `model_name` 唯一读者是写消息时生成账本行的 `UsageRecord.buildFromMessage`，是「运行 → 消息 → 账本」的中转快照。是否连消息上的这三列一起删，待负责人定。
 - 门禁遗留：4 条单次使用的依赖取值属性（准则 3.11）；`LlmExport.normalize` 只剩一个调用方但它是登记行入口；`composer-send-state.ts` 三个函数与 `PromptBuilder.assemble` 的提示是存量，因本轮动过这些文件才进入扫描范围。未提交。
+
+## user
+- 可以分批提交；`provider_id` 删除。
+- 要看校验逻辑与对象构造逻辑在哪。
+
+## assistant
+- 提交：`65271d314`（仓储列表读只出存储行 + 删三个历史列 + 桌面去掉 metadata；三处在同一批文件上叠着改，拆不开）、`bfb10cf17`（记忆）、`2dcace024`（删 `chat_message.provider_id`）。
+- 删 `provider_id`：运行循环收口时本来就把 `providerId` 和用量一起传进来（`agent-runner.manager.ts` 调 `session.complete`），所以追加 / 收口的选项保留 `providerId`，只随用量记进 `usage_record`；`UsageRecord.buildFromMessage(message, providerId)` 增参；模型、分类器、转换组件、仓储端口、内存型会话、补列登记同步去掉；迁移探测名单加 `provider_id`；写侧 17 列。
+- 验证：核心 / 桌面 / 手机零错误；真实 SQLite 上跑真正的迁移模块、仓储、模板层，新库、老库（压缩列为空）、老库（压缩列有数据）都通过，账本行能直接拿到服务商编号；`nm-style check --changed` PASS、`branch --gate` PASS。
+- 给负责人的代码位置：校验在 `message-content.parser.ts`（`requireString` 30-33、`parseValue` 36 起，逐块 `switch` 里每块 `push` 一个新对象）；构造在 `message-row.codec.ts` 的 `fromRow`（45-77，用量对象七个条件展开 + 再造一个普通对象）和 `chat-message.classifier.ts` 的构造函数（30-42，把普通对象逐字段抄到类实例上）。
+- 脚本教训：长脚本必须用写文件方式落盘（heredoc 会被截断）；注释续行缩进各文件不同（1 / 3 / 5 个空格），锚点不要手写前导空格，改用按位置切或按行首正则；`^` 行首匹配要开 `re.M`。
