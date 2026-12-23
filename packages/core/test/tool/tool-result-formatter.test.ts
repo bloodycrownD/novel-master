@@ -9,7 +9,7 @@ import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import { Skill } from "../../src/api/model/skills/skill.js";
 import { SkillFrontMatterParser } from "../../src/api/model/skills/skill-front-matter.js";
 import type { WebsiteSiteDto } from "../../src/api/model/website/website-site.dto.js";
-import { ToolSummary } from "../../src/api/model/chat/presentation/tool-summary-format.js";
+import { ToolResultViews } from "../../src/api/model/chat/presentation/tool-result-view.js";
 import type { ToolResultBlock } from "../../src/api/model/message/content-block.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
@@ -389,10 +389,10 @@ describe("ToolResultFormatter.error / T-TR4", () => {
         assert.equal(ToolResultFormatter.summarize(block), undefined);
     });
 
-    it("task 被用户停掉：resultView.ok=false、短话是 failureReason、给模型看的文本不变", () => {
+    it("task 被用户停掉：ToolResultViews.from.ok=false、短话是 failureReason、给模型看的文本不变", () => {
         const value = { text: "[用户停止，无已生成文本]", subagentSessionId: "child-2", stopped: true, failureReason: "用户停止" };
         const block: ToolResultBlock = { type: "tool_result", toolUseId: "tu-task-stop", tool: "task", result: Result.ok(value) };
-        const view = ToolSummary.resultView(block);
+        const view = ToolResultViews.from(block);
         assert.equal(view.ok, false);
         assert.equal(view.summary, "用户停止");
         assert.equal(view.subagentSessionId, "child-2");

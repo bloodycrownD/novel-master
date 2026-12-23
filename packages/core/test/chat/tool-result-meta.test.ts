@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { MessageContent, ToolResultBlock } from "../../src/api/model/message/content-block.js";
-import { ToolSummary } from "../../src/api/model/chat/presentation/tool-summary-format.js";
+import { ToolResultViews } from "../../src/api/model/chat/presentation/tool-result-view.js";
 import { MessageContentCodec } from "../../src/internal/domain/component/message/message-content.codec.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 
@@ -104,7 +104,7 @@ describe("tool_result 跳转信息从 result.value 取（T-TR6）", () => {
     });
 });
 
-describe("resultView(block).skillRef（T-TR6）", () => {
+describe("ToolResultViews.from(block).skillRef（T-TR6）", () => {
     it("skill 成功（项目域）：skillRef 带域、名与 projectId", () => {
         const block: ToolResultBlock = {
             type: "tool_result",
@@ -112,7 +112,7 @@ describe("resultView(block).skillRef（T-TR6）", () => {
             tool: "skill",
             result: Result.ok({ action: "load", domain: "project", name: "demo", projectId: "proj-1", path: "SKILL.md", content: "技能正文", version: 3, truncated: false }),
         };
-        const view = ToolSummary.resultView(roundTrip(block));
+        const view = ToolResultViews.from(roundTrip(block));
         assert.equal(view.ok, true);
         assert.deepEqual(view.skillRef, { domain: "project", projectId: "proj-1", name: "demo" });
     });
@@ -124,20 +124,20 @@ describe("resultView(block).skillRef（T-TR6）", () => {
             tool: "skill",
             result: Result.ok({ action: "load", domain: "global", name: "demo", projectId: "proj-1", path: "SKILL.md", content: "技能正文", version: 3, truncated: false }),
         };
-        assert.deepEqual(ToolSummary.resultView(roundTrip(globalBlock)).skillRef, { domain: "global", name: "demo" });
+        assert.deepEqual(ToolResultViews.from(roundTrip(globalBlock)).skillRef, { domain: "global", name: "demo" });
         const failed: ToolResultBlock = {
             type: "tool_result",
             toolUseId: "tu_skill_fail",
             tool: "skill",
             result: Result.err(new AppError("TOOL_FAILED", { toolName: "skill", detail: "Tool failed: skill" })),
         };
-        assert.equal(ToolSummary.resultView(roundTrip(failed)).skillRef, undefined);
+        assert.equal(ToolResultViews.from(roundTrip(failed)).skillRef, undefined);
         const listAction: ToolResultBlock = {
             type: "tool_result",
             toolUseId: "tu_skill_list",
             tool: "skill",
             result: Result.ok({ action: "list", domain: "project", name: "demo", projectId: "proj-1" }),
         };
-        assert.equal(ToolSummary.resultView(roundTrip(listAction)).skillRef, undefined);
+        assert.equal(ToolResultViews.from(roundTrip(listAction)).skillRef, undefined);
     });
 });

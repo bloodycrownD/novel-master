@@ -535,6 +535,20 @@ describe("T-PT1 工具调用跨消息配对", () => {
         });
     });
 
+    it("task 结果成功但被用户停掉（stopped=true）：组卡 status=error、result.ok=false", async () => {
+        const stoppedValue = { text: "子代理被中断前的末条文本", subagentSessionId: "child-1", stopped: true, failureReason: "用户停止" };
+        const messages: ChatMessageData[] = [
+            message("user", "跑个子代理", 1),
+            blocksMessage("assistant", [{ type: "tool_use", id: "t-stop", name: "task", input: { description: "子任务", subagentName: "general" } }], 2),
+            blocksMessage("user", [{ type: "tool_result", toolUseId: "t-stop", tool: "task", result: Result.ok(stoppedValue) }], 3),
+        ];
+        const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
+        const [group] = groupCards(turns[1]!);
+        assert.equal(group!.status, "error");
+        assert.equal(group!.result?.ok, false);
+        assert.equal(group!.result?.body, JSON.stringify(stoppedValue, null, 2));
+    });
+
     it("input 为空对象时 inputJson 退化为 CLI 同款单行头", async () => {
         const messages: ChatMessageData[] = [
             message("user", "hi", 1),

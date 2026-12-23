@@ -16,20 +16,6 @@
 
 import { Text } from "@/api/common/util/text.js";
 import { Guards } from "@/api/common/util/guards.js";
-import type { SkillToolRef } from "@/api/model/chat/skill-tool-ref.js";
-import type { ToolResultBlock } from "@/api/model/message/content-block.js";
-import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
-import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
-
-// nm-style: keep-tmp-rule — 公开展示视图类型与 ToolSummary / ToolInput 同文件出口，文件名由既有 presentation/tool-summary-format 约定固定，不为接口改名。
-/** tool_result 块经 {@link ToolSummary.resultView} 算出的展示字段。 */
-export interface ToolResultView {
-    readonly ok: boolean;
-    readonly summary: string | undefined;
-    readonly text: string;
-    readonly subagentSessionId?: string;
-    readonly skillRef?: SkillToolRef;
-}
 
 /** 摘要入参（取三份旧签名的并集：WebView 侧允许 null/undefined）。 */
 export type ToolInput = Record<string, unknown> | null | undefined;
@@ -161,33 +147,6 @@ export const ToolSummary = {
    */
     clampSummary(raw: string): string {
         return Text.truncate(raw, 117);
-    },
-
-    /**
-     * tool_result 块 → 两端展示入口：成败、一行短话、给模型看的完整文本、
-     * 子会话编号与技能跳转引用（按需才带）。
-     *
-     * 成败取 `result.ok`；`task` 成功但 `stopped === true`（用户停掉子代理）按失败展示，
-     * 短话用 `failureReason`。给模型看的文本不受影响。
-     */
-    // nm-style: keep-public — 两端主进程经公开模型出口计算 tool_result 的展示字段，impl-desktop / impl-mobile 消费。
-    resultView(block: ToolResultBlock): ToolResultView {
-        const value: unknown = block.result.ok ? block.result.value : undefined;
-        const record = Guards.isRecord(value) ? value : undefined;
-        const stoppedTask = block.tool === "task" && block.result.ok && record?.stopped === true;
-        let summary = ToolResultFormatter.summarize(block);
-        if (stoppedTask) {
-            summary = typeof record?.failureReason === "string" ? record.failureReason : undefined;
-        }
-        const subagentSessionId = block.tool === "task" && typeof record?.subagentSessionId === "string" ? record.subagentSessionId : undefined;
-        const skillRef = SkillToolRefResolver.fromBlock(block);
-        return {
-            ok: block.result.ok && !stoppedTask,
-            summary,
-            text: ToolResultFormatter.forLlm(block),
-            ...(subagentSessionId != null ? { subagentSessionId } : {}),
-            ...(skillRef != null ? { skillRef } : {}),
-        };
     },
 
     /**

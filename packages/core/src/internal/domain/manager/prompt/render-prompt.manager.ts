@@ -19,6 +19,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
 import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
+import { ToolResultViews } from "@/api/model/chat/presentation/tool-result-view.js";
 import type { AppError } from "../../../../api/common/errors/app-error.js";
 import { Result } from "../../../../api/common/errors/result.js";
 import type {
@@ -313,7 +314,7 @@ function buildMessageCards(message: ChatMessageData, results: ReadonlyMap<string
       }
       textBuffer = [];
       const resultBlock = results.get(block.id);
-      const ok = resultBlock !== undefined && resultBlock.result.ok;
+      const ok = resultBlock !== undefined && ToolResultViews.from(resultBlock).ok;
       const inputJson = JSON.stringify(block.input, null, 2);
       let status: "lost" | "ok" | "error";
       if (resultBlock === undefined) {

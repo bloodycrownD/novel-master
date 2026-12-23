@@ -266,7 +266,7 @@ const PRESENTATION_KEY = "./model/chat/presentation/*";
  * RollbackConfirmView 值随 service/chat），文件清单相应 4→3；core-common-merge 后
  * tool-summary 拆出实现本体 tool-summary-format.ts（tool-summary.ts 改薄桶转出），
  * 文件清单回到 4。 */
-const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "tool-summary-format.ts", "tool-summary.ts"];
+const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "tool-result-view.ts", "tool-summary-format.ts", "tool-summary.ts"];
 /**
  * api/model 改为转出薄桶（实现本体迁回 internal/domain/component/chat/presentation/），
  * 通配出口整面转出（export *）：重组前该子路径直接指向实现文件本体，每文件符号面
@@ -275,6 +275,7 @@ const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "tool-summary-
 const PRESENTATION_CONTRACT: Record<string, string[]> = {
     "attachment-chip.ts": ["AttachmentChip", "AttachmentChipDescriptor", "StatusChipLabelOptions"],
     "chip-keys.ts": ["CHIP_TEMPLATE_KEY", "CHIP_BARE_KEY", "CHIP_ACTION_KEYS"],
+    "tool-result-view.ts": ["ToolResultView", "ToolResultViews"],
     "tool-summary-format.ts": ["ToolInput", "ToolSummary", "ToolCallSummarySource"],
     "tool-summary.ts": ["ToolSummary"],
 };

@@ -14,7 +14,7 @@ export type PromptToolGroupStatus = "ok" | "error" | "lost";
 /** 工具组卡的结果格数据；`null` 表示悬挂 use（丢失占位，槽位保留）。 */
 export interface PromptToolGroupResultData {
     readonly toolUseId: string;
-    /** 取 `tool_result.result.ok`。 */
+    /** 取 `ToolResultViews.from(resultBlock).ok`（task 被用户停掉按失败）。 */
     readonly ok: boolean;
     /**
    * 结果正文 —— **cards 为显示层口径（已剥行号），items/body 为 wire parity 口径（保留行号）**。
