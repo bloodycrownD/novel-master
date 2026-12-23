@@ -16,6 +16,7 @@ export type {
 export type { ChatMessageKey } from "./keys.js";
 export type { AtPathRef } from "./at-path-ref.js";
 export type { ChatLinkRoute, ChatLinkTarget } from "./chat-link-route.js";
+export type { SkillToolRef } from "./skill-tool-ref.js";
 // —— format 公式段（api/format.ts 的 mdl 部分，无状态公式派生，plan §0.3 放宽）——
 export { StreamMetricsLine } from "./format-stream-metrics-line.js";
 export type { StreamMetricsLineInput, StreamMetricsLineParts } from "./format-stream-metrics-line.js";

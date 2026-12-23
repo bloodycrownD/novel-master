@@ -1,16 +1,13 @@
 /**
- * `skill` 工具卡片跳转三元组解析：从 tool_use 输入解析 domain + projectId + name。
+ * `skill` 工具卡片跳转三元组解析：输入侧从 tool_use 输入解析 domain + projectId + name，
+ * 结果侧从成功结果的原始输出取域与名。
  *
  * @module domain/component/chat/skill-tool-ref-resolver
  */
 
-/** 技能跳转三元组（`skill` 卡片跳详情用）。 */
-export interface SkillToolRef {
-    readonly domain: "global" | "project";
-    /** project 域定位用；由解析方按会话上下文补齐，global 域缺省。 */
-    readonly projectId?: string;
-    readonly name: string;
-}
+import { Guards } from "@/api/common/util/guards.js";
+import type { SkillToolRef } from "@/api/model/chat/skill-tool-ref.js";
+import type { ToolResultBlock } from "@/api/model/message/content-block.js";
 
 /** 与 `domain/tool/builtin/skill-tool.ts` 的注册名同字符串（四处同名字符串之一）。 */
 export const SKILL_TOOL_NAME = "skill";
@@ -50,5 +47,23 @@ export const SkillToolRefResolver = {
             name,
             ...(domain === "project" && projectId != null ? { projectId } : {}),
         };
+    },
+
+    /**
+     * 成功结果的原始输出 → 技能引用：只认 `skill` 工具、`result.ok`、value 为对象且
+     * action / domain / name 合法；项目域带上输出里的 `projectId`。
+     */
+    fromBlock(block: ToolResultBlock): SkillToolRef | undefined {
+        if (block.tool === SKILL_TOOL_NAME && block.result.ok && Guards.isRecord(block.result.value)) {
+            const value = block.result.value;
+            const action = value.action;
+            const domain = SkillToolRefResolver.parseDomain(value.domain);
+            const name = SkillToolRefResolver.parseName(value.name);
+            if (typeof action === "string" && REF_ACTIONS.has(action) && domain != null && name != null) {
+                const projectId = typeof value.projectId === "string" && value.projectId.length > 0 ? value.projectId : undefined;
+                return domain === "project" && projectId != null ? { domain, name, projectId } : { domain, name };
+            }
+        }
+        return undefined;
     },
 } as const;

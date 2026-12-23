@@ -11,7 +11,7 @@ import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { SkillToolRef } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
+import type { SkillToolRef } from "@/api/model/chat/skill-tool-ref.js";
 import type { RollbackConfirmDescriptor } from "@/api/model/message/rollback-confirm.js";
 import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";

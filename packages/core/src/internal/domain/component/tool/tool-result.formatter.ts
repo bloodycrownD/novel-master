@@ -46,7 +46,7 @@ export const ToolResultFormatter = {
         return text;
     },
 
-    /** tool_result 块 → 界面一行短话：成功时字符串输出与未登记/无摘要形态返回 undefined，失败返回 error 的 message。 */
+    /** tool_result 块 → 界面一行短话：成功时字符串输出与未登记/无摘要形态返回 undefined；失败时取给模型看的错误文本去掉 `Error:` 前缀（取消无短话）。 */
     summarize(block: ToolResultBlock): string | undefined {
         if (block.result.ok) {
             const value = block.result.value;
@@ -56,12 +56,8 @@ export const ToolResultFormatter = {
             }
             return undefined;
         }
-        const error = block.result.error;
-        let message = String(error);
-        if (typeof error === "object" && error !== null && typeof (error as { readonly message?: unknown }).message === "string") {
-            message = (error as { readonly message: string }).message;
-        }
-        return message;
+        const text = ToolResultFormatter.error(block.result.error);
+        return text.startsWith("Error:") ? text.slice("Error:".length).trim() : undefined;
     },
 
     /** 工具失败 → 给模型看的 `Error:` 文案；取消（TOOL_CANCELLED）是控制流信号，文案不带前缀。 */

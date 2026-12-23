@@ -28,6 +28,8 @@ interface SkillToolLoadOutput {
     readonly action: "load";
     readonly name: string;
     readonly domain: "global" | "project";
+    /** 当前项目 id（项目域技能引用定位用）。 */
+    readonly projectId: string;
     readonly path: string;
     readonly content: string;
     readonly version: number;
@@ -70,6 +72,7 @@ ${availableSkills}
         action: z.literal("load"),
         name: z.string(),
         domain: z.enum(["global", "project"]),
+        projectId: z.string(),
         path: z.string(),
         content: z.string(),
         version: z.number(),
@@ -111,6 +114,7 @@ ${availableSkills}
                 action: "load",
                 name: skillId,
                 domain: skill.domain,
+                projectId: ctx.projectId,
                 path: SKILL_ENTRY_FILE,
                 content: SKILL_LOAD_SEEN_TIP,
                 version: skill.version,
@@ -123,6 +127,7 @@ ${availableSkills}
             action: "load",
             name: skillId,
             domain: skill.domain,
+            projectId: ctx.projectId,
             path: SKILL_ENTRY_FILE,
             content,
             version: skill.version,
