@@ -7,6 +7,7 @@
 import { Guards } from "@/api/common/util/guards.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
+import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 type AnthropicContentItem = Record<string, unknown>;
 
 /** 工具名在线路上的来回转换：发请求时转成网关能接受的名字，收响应时转回规范名。 */
@@ -22,21 +23,6 @@ export const AnthropicMapper = {
             switch (block.type) {
                 case "text":
                     return { type: "text", text: block.text };
-                case "image":
-                    if (block.source.kind === "url") {
-                        return {
-                            type: "image",
-                            source: { type: "url", url: block.source.url },
-                        };
-                    }
-                    return {
-                        type: "image",
-                        source: {
-                            type: "base64",
-                            media_type: block.source.mediaType,
-                            data: block.source.data,
-                        },
-                    };
                 case "tool_use":
                     return {
                         type: "tool_use",
@@ -48,15 +34,15 @@ export const AnthropicMapper = {
                     return {
                         type: "tool_result",
                         tool_use_id: block.toolUseId,
-                        content: block.content,
+                        content: ToolResultFormatter.forLlm(block),
                     };
                 case "thinking": {
                     const item: AnthropicContentItem = {
                         type: "thinking",
                         thinking: block.text,
                     };
-                    if (block.thinkingSignature != null) {
-                        item.signature = block.thinkingSignature;
+                    if (block.signature != null) {
+                        item.signature = block.signature;
                     }
                     return item;
                 }
@@ -85,28 +71,6 @@ export const AnthropicMapper = {
                     }
                     break;
                 }
-                case "image": {
-                    const source = item.source;
-                    if (!Guards.isRecord(source)) {
-                        break;
-                    }
-                    if (source.type === "url" && typeof source.url === "string") {
-                        blocks.push({
-                            type: "image",
-                            source: { kind: "url", url: source.url },
-                        });
-                    } else if (source.type === "base64" && typeof source.media_type === "string" && typeof source.data === "string") {
-                        blocks.push({
-                            type: "image",
-                            source: {
-                                kind: "base64",
-                                mediaType: source.media_type,
-                                data: source.data,
-                            },
-                        });
-                    }
-                    break;
-                }
                 case "tool_use":
                     if (typeof item.id === "string" && typeof item.name === "string" && Guards.isRecord(item.input)) {
                         blocks.push({
@@ -114,15 +78,6 @@ export const AnthropicMapper = {
                             id: item.id,
                             name: toolNames?.fromWire(item.name) ?? item.name,
                             input: item.input,
-                        });
-                    }
-                    break;
-                case "tool_result":
-                    if (typeof item.tool_use_id === "string") {
-                        blocks.push({
-                            type: "tool_result",
-                            toolUseId: item.tool_use_id,
-                            content: typeof item.content === "string" ? item.content : "",
                         });
                     }
                     break;
@@ -138,20 +93,15 @@ export const AnthropicMapper = {
                         blocks.push({
                             type: "thinking",
                             text,
-                            ...(signature != null ? { thinkingSignature: signature } : {}),
+                            ...(signature != null ? { signature } : {}),
                         });
                     }
                     break;
                 }
                 case "redacted_thinking": {
                     const data = typeof item.data === "string" ? item.data : "";
-                    const signature = typeof item.signature === "string" && item.signature !== "" ? item.signature : undefined;
                     if (data !== "") {
-                        blocks.push({
-                            type: "redacted_thinking",
-                            data,
-                            ...(signature != null ? { thinkingSignature: signature } : {}),
-                        });
+                        blocks.push({ type: "redacted_thinking", data });
                     }
                     break;
                 }

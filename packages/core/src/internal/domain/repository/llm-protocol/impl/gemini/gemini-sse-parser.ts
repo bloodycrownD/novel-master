@@ -22,14 +22,14 @@ type FunctionCallAccumulator = {
     name: string;
     argsJson: string;
     id: string;
-    thinkingSignature?: string;
+    signature?: string;
 };
 
 type GeminiToolUse = {
     id: string;
     name: string;
     input: Record<string, unknown>;
-    thinkingSignature?: string;
+    signature?: string;
 };
 
 /** 单条流的累加器（parser 实例持有；诊断字段与白盒测试可见）。 */
@@ -37,7 +37,7 @@ type GeminiSseParserState = SseParseDiagnostics & {
     buffer: string;
     textParts: string[];
     thinkingParts: string[];
-    thinkingSignature?: string;
+    signature?: string;
     functionCalls: Map<string, FunctionCallAccumulator>;
     usage: LlmTokenUsage | undefined;
     /** 最近一个数据块里的内容片段。 */
@@ -105,7 +105,7 @@ export class GeminiSseParser {
                 id: acc.id,
                 name: acc.name,
                 input,
-                ...(acc.thinkingSignature != null ? { thinkingSignature: acc.thinkingSignature } : {}),
+                ...(acc.signature != null ? { signature: acc.signature } : {}),
             });
         }
         return { toolUses, degradedToolCalls };
@@ -115,10 +115,13 @@ export class GeminiSseParser {
         const state = this.state;
         SseJsonEvents.feed(state, chunk, (event) => {
             const usage = UsageParser.parse("gemini", event);
-            const completionTokens = usage?.completionTokens;
-            if (usage != null && completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
-                state.lastEmittedCompletionTokens = completionTokens;
-                this.onStream?.({ type: "CHAT:USAGE", usage });
+            if (usage != null) {
+                state.usage = usage;
+                const completionTokens = usage.completionTokens;
+                if (completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
+                    state.lastEmittedCompletionTokens = completionTokens;
+                    this.onStream?.({ type: "CHAT:USAGE", usage });
+                }
             }
 
             const candidates = event.candidates;
@@ -152,14 +155,14 @@ export class GeminiSseParser {
                         state.thinkingParts.push(part.text);
                         this.onStream?.({ type: "CHAT:THINKING_DELTA", text: part.text });
                         if (thoughtSignature != null) {
-                            state.thinkingSignature = thoughtSignature;
+                            state.signature = thoughtSignature;
                         }
                     } else {
                         InlineThinkingParser.emitDirectTextDelta(state, part.text, this.onStream);
                     }
                 } else if (part.thought) {
                     if (thoughtSignature != null) {
-                        state.thinkingSignature = thoughtSignature;
+                        state.signature = thoughtSignature;
                     }
                 }
                 if (part.functionCall != null) {
@@ -182,7 +185,7 @@ export class GeminiSseParser {
                             }
                         }
                         if (thoughtSignature != null) {
-                            acc.thinkingSignature = thoughtSignature;
+                            acc.signature = thoughtSignature;
                         }
                         if (!state.emittedFunctionCallKeys.has(key) && acc.name !== "" && acc.argsJson !== "") {
                             let input: Record<string, unknown> | null = null;
@@ -210,11 +213,11 @@ export class GeminiSseParser {
         const thinking = state.thinkingParts.join("");
 
         const blocks: ContentBlock[] = [];
-        if (thinking !== "" || state.thinkingSignature != null) {
+        if (thinking !== "" || state.signature != null) {
             blocks.push({
                 type: "thinking",
                 text: thinking,
-                ...(state.thinkingSignature != null ? { thinkingSignature: state.thinkingSignature } : {}),
+                ...(state.signature != null ? { signature: state.signature } : {}),
             });
         }
         if (text !== "") {
@@ -223,8 +226,8 @@ export class GeminiSseParser {
         const { toolUses, degradedToolCalls } = this.functionCallsToToolUses(true);
         let signatureEmitted = false;
         for (const tu of toolUses) {
-            const thinkingSignature = !signatureEmitted && tu.thinkingSignature != null ? tu.thinkingSignature : undefined;
-            if (thinkingSignature != null) {
+            const signature = !signatureEmitted && tu.signature != null ? tu.signature : undefined;
+            if (signature != null) {
                 signatureEmitted = true;
             }
             blocks.push({
@@ -232,7 +235,7 @@ export class GeminiSseParser {
                 id: tu.id,
                 name: tu.name,
                 input: tu.input,
-                ...(thinkingSignature != null ? { thinkingSignature } : {}),
+                ...(signature != null ? { signature } : {}),
             });
             if (!state.emittedFunctionCallKeys.has(tu.id)) {
                 state.emittedFunctionCallKeys.add(tu.id);
@@ -265,7 +268,7 @@ export class GeminiSseParser {
         const partialInput = {
             text: state.textParts.join(""),
             thinking: state.thinkingParts.join(""),
-            thinkingSignature: state.thinkingSignature,
+            signature: state.signature,
             toolUses,
         };
         const blocks = StreamPartialBlocksBuilder.build(partialInput, this.onStream);

@@ -26,7 +26,7 @@ type ToolUseAccumulator = {
 type ActiveBlock =
     | { type: "text"; parts: string[] }
     | { type: "thinking"; text: string[]; signature: string[] }
-    | { type: "redacted_thinking"; data: string; signature?: string }
+    | { type: "redacted_thinking"; data: string }
     | { type: "tool_use"; index: number };
 
 /** 单条流的累加器（parser 实例持有；诊断字段与白盒测试可见）。 */
@@ -97,17 +97,13 @@ export class AnthropicSseParser {
                     state.blocks.push({
                         type: "thinking",
                         text,
-                        ...(signature !== "" ? { thinkingSignature: signature } : {}),
+                        ...(signature !== "" ? { signature } : {}),
                     });
                 }
                 break;
             }
             case "redacted_thinking": {
-                state.blocks.push({
-                    type: "redacted_thinking",
-                    data: active.data,
-                    ...(active.signature != null ? { thinkingSignature: active.signature } : {}),
-                });
+                state.blocks.push({ type: "redacted_thinking", data: active.data });
                 break;
             }
             case "tool_use": {
@@ -218,8 +214,7 @@ export class AnthropicSseParser {
                     state.active = { type: "thinking", text: [], signature: [] };
                 } else if (block.type === "redacted_thinking") {
                     const data = typeof block.data === "string" ? block.data : "";
-                    const signature = typeof block.signature === "string" && block.signature !== "" ? block.signature : undefined;
-                    state.active = { type: "redacted_thinking", data, signature };
+                    state.active = { type: "redacted_thinking", data };
                 } else if (block.type === "text") {
                     state.active = { type: "text", parts: [] };
                 }
@@ -274,18 +269,18 @@ export class AnthropicSseParser {
         const text = stateTextBlocks.map((b) => b.text).join("");
         const stateThinkingBlocks = this.state.blocks.filter((b): b is Extract<ContentBlock, { type: "thinking" }> => b.type === "thinking");
         const thinking = stateThinkingBlocks.map((b) => b.text).join("");
-        const thinkingSignature = stateThinkingBlocks.reduce<string | undefined>((acc, b) => (b.thinkingSignature != null ? b.thinkingSignature : acc), undefined);
+        const signature = stateThinkingBlocks.reduce<string | undefined>((acc, b) => (b.signature != null ? b.signature : acc), undefined);
         const toolUses = this.state.blocks
             .filter((b): b is Extract<ContentBlock, { type: "tool_use" }> => b.type === "tool_use")
             .map((b) => ({
                 id: b.id,
                 name: b.name,
                 input: b.input,
-                ...(b.thinkingSignature != null ? { thinkingSignature: b.thinkingSignature } : {}),
+                ...(b.signature != null ? { signature: b.signature } : {}),
             }));
         const otherBlocks = this.state.blocks.filter((b) => b.type !== "text" && b.type !== "thinking" && b.type !== "tool_use");
 
-        const blocks = StreamPartialBlocksBuilder.build({ text, thinking, thinkingSignature, toolUses }, this.onStream);
+        const blocks = StreamPartialBlocksBuilder.build({ text, thinking, signature, toolUses }, this.onStream);
         blocks.push(...otherBlocks);
 
         return { blocks, usage: this.mergeUsage(), degradedToolCalls: [] };

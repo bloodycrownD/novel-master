@@ -15,6 +15,7 @@ import type { DegradedToolCall, LlmStreamEvent } from "@/api/model/llm/index.js"
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
+import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 
 type OpenAiChatMessage = Record<string, unknown>;
 
@@ -69,9 +70,6 @@ export const OpenaiMapper = {
                             parts.push({ type: "text", text: block.text });
                         }
                         break;
-                    case "image":
-                        parts.push({ type: "image_url", image_url: { url: block.source.kind === "url" ? block.source.url : `data:${block.source.mediaType};base64,${block.source.data}` } });
-                        break;
                     case "thinking":
                         return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: "OpenAI outbound messages must not include thinking blocks; strip them before mapping" }));
                     default:
@@ -111,7 +109,7 @@ export const OpenaiMapper = {
                 out.push({
                     role: "tool",
                     tool_call_id: tr.toolUseId,
-                    content: tr.content,
+                    content: ToolResultFormatter.forLlm(tr),
                 });
             }
 
@@ -181,28 +179,6 @@ export const OpenaiMapper = {
                     }
                     if (part.type === "text" && typeof part.text === "string" && part.text !== "") {
                         textParts.push(part.text);
-                    } else if (part.type === "image_url" && Guards.isRecord(part.image_url)) {
-                        const url = part.image_url.url;
-                        if (typeof url === "string" && url !== "") {
-                            if (url.startsWith("data:")) {
-                                const match = /^data:([^;]+);base64,(.+)$/.exec(url);
-                                if (match) {
-                                    blocks.push({
-                                        type: "image",
-                                        source: {
-                                            kind: "base64",
-                                            mediaType: match[1]!,
-                                            data: match[2]!,
-                                        },
-                                    });
-                                }
-                            } else {
-                                blocks.push({
-                                    type: "image",
-                                    source: { kind: "url", url },
-                                });
-                            }
-                        }
                     }
                 }
             }
