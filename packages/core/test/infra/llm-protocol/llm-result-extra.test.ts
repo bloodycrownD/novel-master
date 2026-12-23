@@ -14,6 +14,7 @@ import { AnthropicProtocolRepository } from "../../../src/internal/domain/reposi
 import { GeminiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import { GeminiSseParser } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-sse-parser.js";
 import { SessionRepository } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
+import { ChatAgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import { DefaultLlmHttpClient } from "../../../src/internal/infra/http/llm-http-client.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
@@ -98,6 +99,43 @@ function messageWithExtra(sessionId: string, seq: number, extra?: MessageExtra):
 }
 
 describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
+    it("T-EX1 OpenAI 非流式：message.refusal 落进 extra.refusal", async () => {
+        const result = await openaiChat(false, {
+            response: { choices: [{ finish_reason: "stop", message: { content: "", refusal: "不能回答" } }] },
+        });
+        assert.equal(result.extra?.refusal, "不能回答");
+    });
+
+    it("T-EX1 工具调用停止原因归一：OpenAI tool_calls 与 Anthropic tool_use → stopReason=tool_use", async () => {
+        const openai = await openaiChat(false, {
+            response: { choices: [{ finish_reason: "tool_calls", message: { content: null } }] },
+        });
+        assert.equal(openai.extra?.stopReason, "tool_use");
+        const anthropic = await anthropicChat(false, {
+            response: { content: [], stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } },
+        });
+        assert.equal(anthropic.extra?.stopReason, "tool_use");
+    });
+
+    it("T-EX1 响应里什么都取不到时结果上不带 extra 键", async () => {
+        const openai = await openaiChat(false, { response: { choices: [{ message: { content: "hi" } }] } });
+        assert.equal("extra" in openai, false);
+        const anthropic = await anthropicChat(false, { response: { content: [{ type: "text", text: "hi" }] } });
+        assert.equal("extra" in anthropic, false);
+        const gemini = await geminiChat(false, { response: { candidates: [{ content: { parts: [{ text: "hi" }] } }] } });
+        assert.equal("extra" in gemini, false);
+    });
+
+    it("T-AD2：Gemini 流式先带用量块、后跟不带用量块，最终 usage 仍有值", async () => {
+        const chunks = [
+            'data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":4,"totalTokenCount":12}}\n\n',
+            'data: {"candidates":[{"content":{"parts":[{"text":"!"}]}}]}\n\n',
+        ];
+        const result = await geminiChat(true, { chunks });
+        assert.deepEqual(result.usage, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });
+        assert.equal("extra" in result, false);
+    });
+
     it("T-EX1 OpenAI 非流式：停止原因、推理 token、缓存命中/未命中", async () => {
         const result = await openaiChat(false, {
             response: {
@@ -357,6 +395,25 @@ describe("extra_json 持久化（T-EX3）", () => {
             const legacyRead = unwrap(await repo.queryById(legacy.id));
             assert.ok(legacyRead);
             assert.equal("extra" in legacyRead, false);
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("T-EX3 ChatAgentSession.append 带 extra 落库并读回相等", async () => {
+        const conn = await openMemoryConnection();
+        try {
+            freshCore(conn);
+            await NovelMasterBootstrap.init(conn);
+            const session = new Session(randomUUID(), "extra-chat-session", null);
+            unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
+            const chatSession = new ChatAgentSession(session.id);
+            const extra: MessageExtra = { stopReason: "tool_use", stopRaw: "tool_calls", refusal: "拒绝", reasoningTokens: 4, cacheHitTokens: 2, cacheMissTokens: 1 };
+            const appended = unwrap(await chatSession.append("assistant", TextBlocks.of("hi"), { provider: "openai", extra }));
+            assert.deepEqual(appended.extra, extra);
+            const read = unwrap(await getInternalRow("messageManager").queryById(appended.id));
+            assert.deepEqual(read?.extra, extra);
+            assert.deepEqual(Object.keys(read?.extra ?? {}).sort(), Object.keys(extra).sort());
         } finally {
             await conn.close();
         }

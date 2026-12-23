@@ -222,6 +222,35 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
         }
     });
 
+    it("同一行里 tool_use 与 tool_result 并存时能回查到工具名", async () => {
+        const conn = await openMemoryConn();
+        try {
+            await NovelMasterBootstrap.init(conn);
+            await insertLegacyRow(conn, {
+                id: "same-row-1",
+                sessionId: "session-same-row",
+                seq: 1,
+                role: "assistant",
+                provider: "anthropic",
+                contentJson: blocksJson([
+                    { type: "tool_result", toolUseId: "call-same", content: "同一行的输出", ok: true },
+                    { type: "tool_use", id: "call-same", name: "read", input: { path: "x.txt" } },
+                ]),
+            });
+
+            await rerunMigration(conn);
+
+            const contents = await readContents(conn);
+            const expected = [
+                { type: "tool_result", toolUseId: "call-same", tool: "read", result: { ok: true, value: "同一行的输出" } },
+                { type: "tool_use", id: "call-same", name: "read", input: { path: "x.txt" }, protocol: "anthropic" },
+            ];
+            assert.deepEqual(blocksOf(contents["same-row-1"]!), expected, "同一行的 tool_result 回查到本行 tool_use 名字（先登记再处理块）");
+        } finally {
+            await conn.close();
+        }
+    });
+
     it("T-MG2：对已迁移的库再跑一遍，每行 content_json 字节不变（幂等）", async () => {
         const conn = await openMemoryConn();
         try {

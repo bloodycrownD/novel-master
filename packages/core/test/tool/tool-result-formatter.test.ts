@@ -2,11 +2,26 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
+import { Completed } from "../../src/api/common/errors/outcome.js";
+import type { Agent } from "../../src/api/model/agent/agent.js";
+import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import { Skill } from "../../src/api/model/skills/skill.js";
+import { SkillFrontMatterParser } from "../../src/api/model/skills/skill-front-matter.js";
+import type { WebsiteSiteDto } from "../../src/api/model/website/website-site.dto.js";
+import { ToolSummary } from "../../src/api/model/chat/presentation/tool-summary-format.js";
 import type { ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import { unwrap } from "../helpers/result-unwrap.js";
+import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 import { ToolResultFormats } from "../../src/internal/domain/component/tool/tool-result-formats.registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import { FileTools } from "../../src/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
 import { curlTool } from "../../src/internal/domain/manager/tool/curl/curl-tool.manager.js";
+import { skillTool } from "../../src/internal/domain/manager/tool/skill/skill-tool.manager.js";
+import { subagentTool } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
+import { websiteTool } from "../../src/internal/domain/manager/tool/website/website-tool.manager.js";
 
 /** 旧实现采样出的固定样本：forLlm 文本与 summary 逐字节锁定。 */
 interface Sample {
@@ -204,6 +219,101 @@ describe("T-TR1: result.value 保存原始输出、格式化不改写", () => {
 });
 
 describe("T-TR1: 真实 run() 输出原样进入 result.value", () => {
+    function assertBlockKeepsRaw(tool: string, raw: unknown): void {
+        const block: ToolResultBlock = { type: "tool_result", toolUseId: `tu-real-${tool}`, tool, result: Result.ok(raw) };
+        assert.ok(block.result.ok);
+        if (!block.result.ok) return;
+        assert.equal(block.result.value, raw, `${tool}: result.value 原样引用 run() 输出`);
+        assert.deepEqual(JSON.parse(JSON.stringify(block.result.value)), JSON.parse(JSON.stringify(raw)), `${tool}: JSON 往返逐字段相等`);
+    }
+
+    it("文件工具 read / write / edit / glob / grep", async () => {
+        const vfs = {
+            read: async (path: string) => Result.ok({ path, content: "alpha\nbeta", version: 1, mtimeMs: 0 }),
+            write: async () => Result.ok({ version: 1 }),
+            edit: async () => Result.ok({ replacements: 1 }),
+            glob: async () => Result.ok(["/a.ts", "/b.ts"]),
+            grep: async () => Result.ok([{ path: "/a.ts", line: 1, column: 1, excerpt: "hello" }]),
+        } as unknown as BuiltinToolContext["vfs"];
+        const ctx: BuiltinToolContext = { vfs, projectId: "proj-1", sessionId: "sess-1" };
+        const tools = Object.fromEntries(FileTools.create().map((tool) => [tool.name, tool]));
+        assertBlockKeepsRaw("read", unwrap(await tools.read!.run({ path: "/a.txt" }, ctx)));
+        assertBlockKeepsRaw("write", unwrap(await tools.write!.run({ path: "/a.txt", content: "hi" }, ctx)));
+        assertBlockKeepsRaw("edit", unwrap(await tools.edit!.run({ path: "/a.txt", oldString: "hi", newString: "bye" }, ctx)));
+        assertBlockKeepsRaw("glob", unwrap(await tools.glob!.run({ pattern: "**/*.ts" }, ctx)));
+        assertBlockKeepsRaw("grep", unwrap(await tools.grep!.run({ pattern: "hello" }, ctx)));
+    });
+
+    it("fs 工具（经登记行 fsCommandManager）", async () => {
+        freshCore({} as never);
+        const vfs = { ls: async () => Result.ok([{ path: "/a.txt", kind: "file" }]) } as unknown as BuiltinToolContext["vfs"];
+        registerInternalRow("vfsManager", vfs as never);
+        const fsTool = FileTools.create().find((tool) => tool.name === "fs")!;
+        const raw = unwrap(await fsTool.run({ action: "ls", path: "/" }, { vfs, projectId: "proj-1", sessionId: "sess-1" }));
+        assertBlockKeepsRaw("fs", raw);
+    });
+
+    it("skill 工具（输出带 projectId）", async () => {
+        const source = "---\nname: demo\ndescription: 演示\n---\n技能正文";
+        const skill = new Skill("demo", "project", "proj-1", 3, source, SkillFrontMatterParser.parse(source));
+        const ctx: BuiltinToolContext = {
+            vfs: {} as never,
+            projectId: "proj-1",
+            sessionId: "sess-1",
+            skills: { service: { queryByLocation: async () => Result.ok([skill]) }, projectId: "proj-1", effective: [skill] },
+        };
+        const raw = unwrap(await skillTool.run({ name: "demo" }, ctx));
+        assertBlockKeepsRaw("skill", raw);
+        assert.equal((raw as { projectId: string }).projectId, "proj-1");
+    });
+
+    it("task 工具", async () => {
+        const childMessages: ChatMessageData[] = [{
+            id: "child-m1",
+            sessionId: "child-1",
+            seq: 1,
+            role: "assistant",
+            content: { blocks: [{ type: "text", text: "子代理结果" }] },
+            provider: null,
+            createdAtMs: 0,
+            hidden: false,
+        }];
+        const child: Agent = { id: "a1", valid: true, definition: { name: "child", prompts: { persist: [], dynamic: [] } } } as unknown as Agent;
+        const subagent: BuiltinToolSubagentContext = {
+            agentManager: { queryMergedByProjectId: async () => Result.ok([child]) },
+            messages: { queryByParams: async () => new Completed(childMessages) },
+            sessions: { queryById: async () => Result.ok(null) },
+            createChildSession: async () => Result.ok("child-1"),
+            parentSessionId: "parent-1",
+            isSessionRunActive: () => false,
+            runChildAgent: async () => Result.ok({ stopReason: "completed" } as AgentRunResult),
+            resolveChildModelId: () => Result.ok({ savedModelId: "model-1", workspaceModelId: "model-1" }),
+            depth: 0,
+            parentSignal: new AbortController().signal,
+            callableAgents: [],
+        };
+        const ctx: BuiltinToolContext = { vfs: {} as never, projectId: "proj-1", sessionId: "sess-1", subagent };
+        const raw = unwrap(await subagentTool.run({ description: "子任务", prompt: "干活", subagentName: "child" }, ctx));
+        assertBlockKeepsRaw("task", raw);
+        assert.equal((raw as { subagentSessionId: string }).subagentSessionId, "child-1");
+    });
+
+    it("website 工具", async () => {
+        const site = { id: "ddg", runnable: true } as WebsiteSiteDto;
+        const ctx: BuiltinToolContext = {
+            vfs: {} as never,
+            projectId: "proj-1",
+            sessionId: "sess-1",
+            website: {
+                queryById: async () => Result.ok(site),
+                run: () => ({ result: Promise.resolve(new Completed("html body")), abort: () => {} }),
+                siteSnapshot: [],
+            },
+        };
+        const raw = unwrap(await websiteTool.run({ site: "ddg" }, ctx));
+        assertBlockKeepsRaw("website", raw);
+    });
+
     it("curl run() 的原始输出放进块后引用不变、格式化不改写", async () => {
         const fetchFn = (async () => new Response("hello", { status: 200, headers: { "content-type": "text/plain" } })) as unknown as typeof fetch;
         const raw = await curlTool.run({ url: "https://example.com/x" }, { vfs: {} as never, projectId: "p1", sessionId: "s1", fetchFn });
@@ -258,6 +368,37 @@ describe("T-TR5: 字符串原样与未登记工具回落", () => {
 });
 
 describe("ToolResultFormatter.error / T-TR4", () => {
+    it("TOOL_FAILED 带 details.cause：短话是去掉前缀与首尾空白的原因文本", () => {
+        const block: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu-fail-cause",
+            tool: "read",
+            result: Result.err(new AppError("TOOL_FAILED", { toolName: "read", cause: new Error("  磁盘读取失败  "), detail: "Tool failed: read" })),
+        };
+        assert.equal(ToolResultFormatter.summarize(block), "磁盘读取失败");
+        assert.ok(ToolResultFormatter.forLlm(block).includes("磁盘读取失败"));
+    });
+
+    it("TOOL_CANCELLED：无短话（undefined）", () => {
+        const block: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu-cancel-summary",
+            tool: "read",
+            result: Result.err(new AppError("TOOL_CANCELLED", { toolName: "read" })),
+        };
+        assert.equal(ToolResultFormatter.summarize(block), undefined);
+    });
+
+    it("task 被用户停掉：resultView.ok=false、短话是 failureReason、给模型看的文本不变", () => {
+        const value = { text: "[用户停止，无已生成文本]", subagentSessionId: "child-2", stopped: true, failureReason: "用户停止" };
+        const block: ToolResultBlock = { type: "tool_result", toolUseId: "tu-task-stop", tool: "task", result: Result.ok(value) };
+        const view = ToolSummary.resultView(block);
+        assert.equal(view.ok, false);
+        assert.equal(view.summary, "用户停止");
+        assert.equal(view.subagentSessionId, "child-2");
+        assert.equal(view.text, JSON.stringify(value, null, 2));
+    });
+
     it("取消是控制流：不带 Error: 前缀", () => {
         assert.equal(ToolResultFormatter.error(new AppError("TOOL_CANCELLED", { toolName: "read" })), "工具调用已取消");
     });
