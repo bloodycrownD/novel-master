@@ -44,6 +44,7 @@ import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/
 import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import { AgentStreamRowCoalescer } from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
+import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { Session } from "@/api/model/session/session.js";
 import {
     EVENT_AGENT_RUN_FAILED,
@@ -120,7 +121,7 @@ export interface AgentRunnerSkills {
 export interface AgentRunnerMessages {
     queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
-    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
+    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;

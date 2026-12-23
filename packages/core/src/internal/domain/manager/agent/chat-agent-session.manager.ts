@@ -7,6 +7,7 @@
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { MessageContent } from "@/api/model/message/message.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import { assert } from "@/api/common/util/assert.js";
@@ -36,6 +37,8 @@ export interface ChatAgentSessionMessages {
             attachments?: readonly MessageAttachment[];
             /** LLM token usage（assistant message 持久化）。 */
             usage?: MessageUsage;
+            /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
+            extra?: MessageExtra;
         }
     ): Promise<Result<ChatMessageData, AppError>>;
     begin(
@@ -68,6 +71,8 @@ interface ChatAgentSessionAppendOptions {
     usage?: MessageUsage;
     /** 结构化附件：透传给 `MessageRuntimeService.append`（写 `attachments_json`）。 */
     attachments?: readonly MessageAttachment[];
+    /** 厂商响应里跟着消息走的非内容字段：透传 `MessageRuntimeService.append`（写 `extra_json`）。 */
+    extra?: MessageExtra;
 }
 
 /**
