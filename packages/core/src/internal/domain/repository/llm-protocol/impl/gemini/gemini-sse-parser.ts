@@ -17,6 +17,7 @@ import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
 import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
+import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
 
 type FunctionCallAccumulator = {
     name: string;
@@ -45,6 +46,12 @@ type GeminiSseParserState = SseParseDiagnostics & {
     emittedFunctionCallKeys: Set<string>;
     /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
     lastEmittedCompletionTokens: number | undefined;
+    finishReason: string | undefined;
+    finishMessage: string | undefined;
+    blockReason: string | undefined;
+    candidateSafetyRatings: unknown;
+    promptFeedbackSafetyRatings: unknown;
+    thoughtsTokenCount: number | undefined;
 };
 
 export type GeminiSseParserOptions = {
@@ -67,6 +74,12 @@ export class GeminiSseParser {
             malformedLineCount: 0,
             emittedFunctionCallKeys: new Set(),
             lastEmittedCompletionTokens: undefined,
+            finishReason: undefined,
+            finishMessage: undefined,
+            blockReason: undefined,
+            candidateSafetyRatings: undefined,
+            promptFeedbackSafetyRatings: undefined,
+            thoughtsTokenCount: undefined,
         };
     }
 
@@ -124,6 +137,22 @@ export class GeminiSseParser {
                 }
             }
 
+            const promptFeedback = Guards.isRecord(event.promptFeedback) ? event.promptFeedback : undefined;
+            if (promptFeedback != null) {
+                if (typeof promptFeedback.blockReason === "string") {
+                    state.blockReason = promptFeedback.blockReason;
+                }
+                if (Array.isArray(promptFeedback.safetyRatings)) {
+                    state.promptFeedbackSafetyRatings = promptFeedback.safetyRatings;
+                }
+            }
+            if (Guards.isRecord(event.usageMetadata)) {
+                const thoughtsTokenCount = UsageParser.nonNegativeNum(event.usageMetadata.thoughtsTokenCount);
+                if (thoughtsTokenCount != null) {
+                    state.thoughtsTokenCount = thoughtsTokenCount;
+                }
+            }
+
             const candidates = event.candidates;
             const firstCandidate = Array.isArray(candidates) ? candidates[0] : undefined;
             const candidateContent = firstCandidate != null && Guards.isRecord(firstCandidate) ? firstCandidate.content : undefined;
@@ -137,6 +166,15 @@ export class GeminiSseParser {
             const first = candidates[0];
             if (!Guards.isRecord(first)) {
                 return;
+            }
+            if (typeof first.finishReason === "string") {
+                state.finishReason = first.finishReason;
+            }
+            if (typeof first.finishMessage === "string") {
+                state.finishMessage = first.finishMessage;
+            }
+            if (Array.isArray(first.safetyRatings)) {
+                state.candidateSafetyRatings = first.safetyRatings;
             }
             const content = first.content;
             if (!Guards.isRecord(content) || !Array.isArray(content.parts)) {
@@ -253,11 +291,19 @@ export class GeminiSseParser {
             return Result.err(asserted.error);
         }
 
+        const extra = GeminiExtraMapper.build({
+            finishReason: state.finishReason,
+            finishMessage: state.finishMessage,
+            blockReason: state.blockReason,
+            candidateSafetyRatings: state.candidateSafetyRatings,
+            promptFeedbackSafetyRatings: state.promptFeedbackSafetyRatings,
+            thoughtsTokenCount: state.thoughtsTokenCount,
+        });
         if (blocks.length === 0 && state.lastParts != null) {
-            return Result.ok({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, degradedToolCalls });
+            return Result.ok({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, degradedToolCalls, ...(extra != null ? { extra } : {}) });
         }
 
-        return Result.ok({ blocks, usage: state.usage, degradedToolCalls });
+        return Result.ok({ blocks, usage: state.usage, degradedToolCalls, ...(extra != null ? { extra } : {}) });
     }
 
     finishPartial(): SseFinishResult {
@@ -272,7 +318,15 @@ export class GeminiSseParser {
             toolUses,
         };
         const blocks = StreamPartialBlocksBuilder.build(partialInput, this.onStream);
+        const extra = GeminiExtraMapper.build({
+            finishReason: state.finishReason,
+            finishMessage: state.finishMessage,
+            blockReason: state.blockReason,
+            candidateSafetyRatings: state.candidateSafetyRatings,
+            promptFeedbackSafetyRatings: state.promptFeedbackSafetyRatings,
+            thoughtsTokenCount: state.thoughtsTokenCount,
+        });
 
-        return { blocks, usage: state.usage, degradedToolCalls: [] };
+        return { blocks, usage: state.usage, degradedToolCalls: [], ...(extra != null ? { extra } : {}) };
     }
 }

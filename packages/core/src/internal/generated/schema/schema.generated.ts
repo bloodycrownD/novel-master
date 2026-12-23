@@ -53,6 +53,7 @@ export const CHAT_SCHEMA_STATEMENTS: readonly string[] = [
     model_name TEXT NULL,
     first_token_ms INTEGER NULL,
     duration_ms INTEGER NULL,
+    extra_json TEXT NULL,
     UNIQUE (session_id, seq)
   )
 `,

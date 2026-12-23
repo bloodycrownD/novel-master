@@ -18,6 +18,7 @@ import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
+import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { GeminiSseParser } from "./gemini-sse-parser.js";
 
@@ -94,7 +95,8 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
             const record = raw as { candidates?: Array<{ content?: { parts?: unknown[] } }> };
             const parts = record.candidates?.[0]?.content?.parts ?? [];
             const blocks = GeminiMapper.partsToBlocks(parts);
-            return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("gemini", raw) };
+            const extra = GeminiExtraMapper.fromResponse(raw);
+            return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("gemini", raw), ...(extra != null ? { extra } : {}) };
         });
     }
 

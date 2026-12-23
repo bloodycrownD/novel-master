@@ -10,6 +10,7 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { ChatMessageData, MessageAttachment, MessageContent } from "@/api/model/message/message.js";
+import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "../../../model/message/message-usage.js";
 
 /** `chat_message` 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
@@ -40,6 +41,8 @@ export interface MessageChanges {
     readonly modelName?: string | null;
     /** 给了就写用量 / 耗时列；null 清空这些列。 */
     readonly usage?: MessageUsage | null;
+    /** 给了就整列覆盖 `extra_json`。 */
+    readonly extra?: MessageExtra;
 }
 
 /** 区间隐藏更新的条件与目标状态；`prevHidden` 是 CAS 条件（只改当前等于它的行）。 */

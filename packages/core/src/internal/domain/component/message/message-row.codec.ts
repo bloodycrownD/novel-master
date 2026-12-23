@@ -7,12 +7,14 @@
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
+import { Guards } from "@/api/common/util/guards.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { MessageContentCodec } from "@/internal/domain/component/message/message-content.codec.js";
 import { MessageAttachmentSchema } from "@/api/model/message/message-attachment.schema.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
 export const MessageRowCodec = {
@@ -38,7 +40,13 @@ export const MessageRowCodec = {
         modelName: message.modelName ?? null,
         firstTokenMs: message.usage?.firstTokenMs ?? null,
         durationMs: message.usage?.durationMs ?? null,
+        extraJson: MessageRowCodec.toExtraJson(message.extra),
     }),
+
+    /** MessageExtra → `extra_json` 列：没有 extra 时为 NULL。 */
+    toExtraJson(extra: MessageExtra | null | undefined): string | null {
+        return extra == null ? null : JSON.stringify(extra);
+    },
 
     /** 存储行 → 消息；正文解析失败归 `CHAT_MESSAGE_CORRUPT`。 */
     fromRow: (row: Row): Result<ChatMessageData, AppError> => {
@@ -59,6 +67,18 @@ export const MessageRowCodec = {
             ...(row.duration_ms != null ? { durationMs: Number(row.duration_ms) } : {}),
         };
         const usage: MessageUsage | undefined = Object.keys(usageFields).length > 0 ? usageFields : undefined;
+        let extra: MessageExtra | undefined;
+        const extraText = Coerce.nullableText(row.extra_json);
+        if (extraText != null && extraText !== "") {
+            try {
+                const parsed: unknown = JSON.parse(extraText);
+                if (Guards.isRecord(parsed)) {
+                    extra = parsed as MessageExtra;
+                }
+            } catch {
+                // 解析失败按没有 extra 处理。
+            }
+        }
         return Result.ok({
             id: String(row.id),
             sessionId: String(row.session_id),
@@ -71,6 +91,7 @@ export const MessageRowCodec = {
             hidden: Number(row.hidden) === 1,
             ...(attachments != null ? { attachments } : {}),
             ...(usage != null ? { usage } : {}),
+            ...(extra != null ? { extra } : {}),
         });
     },
 } as const;

@@ -78,6 +78,7 @@ export const LlmProtocolOutcomeMapper = {
             assistantText: MessageBodyText.fromBlocks(blocks),
             blocks,
             usage: finish.usage,
+            ...(finish.extra != null ? { extra: finish.extra } : {}),
             ...(finish.degradedToolCalls.length > 0 ? { degradedToolCalls: finish.degradedToolCalls } : {}),
         };
     },

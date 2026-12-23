@@ -9,6 +9,7 @@ export type { MessageAttachment } from "./message-attachment.schema.js";
 
 import type { MessageContent } from "./content-block.js";
 import type { MessageAttachment } from "./message-attachment.schema.js";
+import type { MessageExtra } from "./message-extra.js";
 import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
 /** A single message in a session, ordered by `seq` (持久化/IPC 的纯数据形状). */
@@ -37,4 +38,9 @@ export interface ChatMessageData {
    * 老消息缺列/NULL → `undefined`。
    */
     readonly usage?: MessageUsage;
+    /**
+   * 厂商响应里跟着消息走的非内容字段（与 `extra_json` 双向映射）。
+   * 老消息缺列/NULL → `undefined`。
+   */
+    readonly extra?: MessageExtra;
 }

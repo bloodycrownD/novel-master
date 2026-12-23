@@ -20,6 +20,7 @@ import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
+import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiMapper } from "./openai-content-mapper.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
@@ -119,7 +120,8 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     private chatResultFromRaw(raw: unknown): LlmChatResult {
         const record = raw as { choices?: Array<{ message?: unknown }> };
         const blocks = OpenaiMapper.choiceToBlocks(record.choices?.[0]?.message ?? {});
-        return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("openai", raw) };
+        const extra = OpenaiExtraMapper.fromResponse(raw);
+        return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("openai", raw), ...(extra != null ? { extra } : {}) };
     }
 
     private withSystemMessage(req: LlmChatRequest, messages: unknown[]): unknown[] {

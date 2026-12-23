@@ -14,10 +14,10 @@
 -->
 <mapper namespace="chat_message">
 
-  <sql id="selectColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
+  <sql id="selectColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
 
-  <!-- 写侧 17 列，与读投影同列。列顺序与 MessageRowCodec.toParams 的对象键顺序一一对应，改一处必须同步另一处。 -->
-  <sql id="insertColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
+  <!-- 写侧 18 列，与读投影同列。列顺序与 MessageRowCodec.toParams 的对象键顺序一一对应，改一处必须同步另一处。 -->
+  <sql id="insertColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
 
   <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->
   <select id="queryByParams">
@@ -52,16 +52,16 @@
   <!-- 命名参数与 insertColumns 顺序、个数一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{provider}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs})
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{provider}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson})
   </insert>
 
   <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：? 的个数与顺序同 insertColumns。 -->
   <insert id="insertBatch">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
-  <!-- 选择性更新：给了哪个字段就改哪个；usage 给了就写七个用量 / 耗时列。 -->
+  <!-- 选择性更新：给了哪个字段就改哪个；usage 给了就写七个用量 / 耗时列，extra 给了就整列覆盖 extra_json。 -->
   <update id="updateByParams">
     UPDATE chat_message
     <trim prefix="SET " suffixOverrides=",">
@@ -71,6 +71,7 @@
       <if test="provider !== undefined">provider = #{provider},</if>
       <if test="modelName !== undefined">model_name = #{modelName},</if>
       <if test="usageProvided === true">prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens}, total_tokens = #{totalTokens}, cache_read_tokens = #{cacheReadTokens}, cache_creation_tokens = #{cacheCreationTokens}, first_token_ms = #{firstTokenMs}, duration_ms = #{durationMs},</if>
+      <if test="extraJson !== undefined">extra_json = #{extraJson},</if>
     </trim>
     WHERE id = #{id}
   </update>

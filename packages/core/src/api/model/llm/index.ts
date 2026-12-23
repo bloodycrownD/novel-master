@@ -8,6 +8,7 @@
  */
 
 import type { ContentBlock } from "@/api/model/message/content-block.js";
+import type { MessageExtra } from "@/api/model/message/message-extra.js";
 
 export type LlmProtocolKind = "openai" | "anthropic" | "gemini";
 /** 查不到服务商时使用的协议。 */
@@ -77,6 +78,8 @@ export interface LlmChatResult {
     readonly assistantText: string;
     readonly blocks: readonly ContentBlock[];
     readonly usage?: LlmTokenUsage;
+    /** 厂商响应里跟着消息走的非内容字段（停止原因、拒绝说明、安全评分、用量细分）。 */
+    readonly extra?: MessageExtra;
     /** finish 降级项；与 blocks 中对应 tool_use（input={}）按 id 对齐。 */
     readonly degradedToolCalls?: readonly DegradedToolCall[];
 }

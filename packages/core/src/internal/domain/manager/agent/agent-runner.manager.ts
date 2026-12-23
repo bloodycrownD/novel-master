@@ -765,6 +765,7 @@ export class DefaultAgentRunner {
                         // 耗时随 usage 一并落库；result.usage 缺失时仅含两个耗时字段，
                         // token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
                         usage: { ...result.usage, firstTokenMs, durationMs },
+                        extra: result.extra,
                     };
                     // 取消时的半截内容：complete 已插行、不带用量。
                     let finalAppendOptions: MessageAppendOptions = assistantAppendOptions;

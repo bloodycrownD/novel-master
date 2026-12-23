@@ -6,7 +6,7 @@
  */
 
 export const ChatMessageSql = {
-    queryByParams: `SELECT id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms
+    queryByParams: `SELECT id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json
     FROM chat_message
     <where>
       <if test="sessionId != null"> AND session_id = #{sessionId}</if>
@@ -23,17 +23,17 @@ export const ChatMessageSql = {
     <if test="limit == null and offset != null">LIMIT -1</if>
     <if test="offset != null">OFFSET #{offset}</if>
 `,
-    queryById: `SELECT id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms
+    queryById: `SELECT id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json
     FROM chat_message
     WHERE id = #{id}
 `,
     maxSeqBySession: `SELECT MAX(seq) AS max_seq FROM chat_message WHERE session_id = #{sessionId}
 `,
-    insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms)
-    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{provider}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs})
+    insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json)
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{provider}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson})
 `,
-    insertBatch: `INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    insertBatch: `INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `,
     updateByParams: `UPDATE chat_message
     <trim prefix="SET " suffixOverrides=",">
@@ -43,6 +43,7 @@ export const ChatMessageSql = {
       <if test="provider !== undefined">provider = #{provider},</if>
       <if test="modelName !== undefined">model_name = #{modelName},</if>
       <if test="usageProvided === true">prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens}, total_tokens = #{totalTokens}, cache_read_tokens = #{cacheReadTokens}, cache_creation_tokens = #{cacheCreationTokens}, first_token_ms = #{firstTokenMs}, duration_ms = #{durationMs},</if>
+      <if test="extraJson !== undefined">extra_json = #{extraJson},</if>
     </trim>
     WHERE id = #{id}
 `,
@@ -79,9 +80,9 @@ export const ChatMessageSql = {
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const ChatMessageSqlFragments = {
-    selectColumns: `id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms
+    selectColumns: `id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json
 `,
-    insertColumns: `id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms
+    insertColumns: `id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json
 `,
 } as const;
 
@@ -90,9 +91,9 @@ export const ChatMessageSqlParams = {
     queryByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq", "limit", "offset"],
     queryById: ["id"],
     maxSeqBySession: ["sessionId"],
-    insert: ["id", "sessionId", "seq", "role", "contentJson", "provider", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs"],
+    insert: ["id", "sessionId", "seq", "role", "contentJson", "provider", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs", "extraJson"],
     insertBatch: [],
-    updateByParams: ["contentJson", "hidden", "attachmentsJson", "provider", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "id"],
+    updateByParams: ["contentJson", "hidden", "attachmentsJson", "provider", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "id"],
     updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq", "prevHidden"],
     deleteByParams: ["id", "sessionId", "afterSeq"],
     listLegacyColumns: [],

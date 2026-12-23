@@ -9,6 +9,7 @@ import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
+import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiMapper } from "./openai-content-mapper.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
@@ -28,6 +29,9 @@ type OpenAiSseParserState = SseParseDiagnostics & {
     toolCalls: Map<number, ToolCallAccumulator>;
     emittedToolIndices: Set<number>;
     usage: LlmTokenUsage | undefined;
+    usageRaw: Record<string, unknown> | undefined;
+    finishReason: string | undefined;
+    refusalParts: string[];
 };
 
 export type OpenAiSseParserOptions = {
@@ -47,6 +51,9 @@ export class OpenaiSseParser {
             toolCalls: new Map(),
             emittedToolIndices: new Set(),
             usage: undefined,
+            usageRaw: undefined,
+            finishReason: undefined,
+            refusalParts: [],
             malformedLineCount: 0,
         };
     }
@@ -61,6 +68,7 @@ export class OpenaiSseParser {
         SseJsonEvents.feed(state, chunk, (event) => {
             if (Guards.isRecord(event.usage)) {
                 state.usage = UsageParser.parse("openai", event);
+                state.usageRaw = event.usage;
             }
             const choices = event.choices;
             if (!Array.isArray(choices) || choices.length === 0) {
@@ -70,7 +78,14 @@ export class OpenaiSseParser {
             if (!Guards.isRecord(first)) {
                 return;
             }
-            OpenaiMapper.streamDeltaToEvents(first.delta, state, this.onStream);
+            if (typeof first.finish_reason === "string") {
+                state.finishReason = first.finish_reason;
+            }
+            const delta = first.delta;
+            if (Guards.isRecord(delta) && typeof delta.refusal === "string" && delta.refusal !== "") {
+                state.refusalParts.push(delta.refusal);
+            }
+            OpenaiMapper.streamDeltaToEvents(delta, state, this.onStream);
         });
     }
 
@@ -81,13 +96,17 @@ export class OpenaiSseParser {
         if (!asserted.ok) {
             return Result.err(asserted.error);
         }
-        return Result.ok({ blocks, usage: this.state.usage, degradedToolCalls });
+        const refusal = this.state.refusalParts.join("");
+        const extra = OpenaiExtraMapper.build(this.state.finishReason, refusal !== "" ? refusal : undefined, this.state.usageRaw);
+        return Result.ok({ blocks, usage: this.state.usage, degradedToolCalls, ...(extra != null ? { extra } : {}) });
     }
 
     /** Abort 快照：宽松解析已累积参数、不 assert；先冲刷尾部残行。 */
     finishPartial(): SseFinishResult {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
         const blocks = OpenaiMapper.streamAccumulatorsToPartialBlocks(this.state, this.onStream);
-        return { blocks, usage: this.state.usage, degradedToolCalls: [] };
+        const refusal = this.state.refusalParts.join("");
+        const extra = OpenaiExtraMapper.build(this.state.finishReason, refusal !== "" ? refusal : undefined, this.state.usageRaw);
+        return { blocks, usage: this.state.usage, degradedToolCalls: [], ...(extra != null ? { extra } : {}) };
     }
 }

@@ -18,6 +18,7 @@ import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
+import { AnthropicExtraMapper } from "./anthropic-extra.mapper.js";
 import { AnthropicMapper } from "./anthropic-content-mapper.js";
 import { AnthropicSseParser } from "./anthropic-sse-parser.js";
 
@@ -119,7 +120,8 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
             const record = raw as { content?: unknown[] };
             const blocks = AnthropicMapper.contentToBlocks(record.content ?? [], toolNames);
-            return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("anthropic", raw) };
+            const extra = AnthropicExtraMapper.fromResponse(raw);
+            return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("anthropic", raw), ...(extra != null ? { extra } : {}) };
         });
     }
 

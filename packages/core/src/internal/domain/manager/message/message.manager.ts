@@ -11,6 +11,7 @@
 import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { ChatMessageData, MessageAttachment } from "@/api/model/message/message.js";
+import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
@@ -44,12 +45,15 @@ export type MessageAppendOptions = {
     attachments?: readonly MessageAttachment[];
     /** LLM token usage（assistant message 持久化）。 */
     usage?: MessageUsage;
+    /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
+    extra?: MessageExtra;
 };
 
 /** {@link MessageManager.complete} 的收口列：给了才写。 */
 export type MessageCompleteChanges = {
     content?: MessageContent;
     usage?: MessageUsage;
+    extra?: MessageExtra;
     provider?: string | null;
     /** 服务商配置 id：只随用量记进账本（usage_record），不写消息表。 */
     providerId?: string | null;
@@ -179,6 +183,7 @@ export class MessageManager extends BaseManager {
             hidden: false,
             ...(attachments != null ? { attachments } : {}),
             ...(options?.usage != null ? { usage: options.usage } : {}),
+            ...(options?.extra != null ? { extra: options.extra } : {}),
         };
         // 记账点（唯一）：带 token 真值的 assistant 消息与账本行同事务落库——
         // chat_message 九列照写不停写（上下文占用 chip 与 session_run_state 依赖
@@ -257,6 +262,7 @@ export class MessageManager extends BaseManager {
             hidden: false,
             ...(attachments != null ? { attachments } : {}),
             ...(options?.usage != null ? { usage: options.usage } : {}),
+            ...(options?.extra != null ? { extra: options.extra } : {}),
         };
         const inserted = await this.transactional(async (self) => {
             const result = await self.messageRepository.insert(message);
@@ -289,6 +295,7 @@ export class MessageManager extends BaseManager {
                 const row: MessageChanges = {
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+                    ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
                     ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
                     ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                 };
@@ -305,6 +312,7 @@ export class MessageManager extends BaseManager {
                     ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
                     ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+                    ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
                 };
                 const usageRecord = changes.usage !== undefined ? UsageRecord.buildFromMessage(merged, changes.providerId ?? null) : null;
                 if (usageRecord != null) {

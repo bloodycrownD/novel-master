@@ -16,6 +16,7 @@ import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
 import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "../../../../component/llm/usage.parser.js";
+import { AnthropicExtraMapper } from "./anthropic-extra.mapper.js";
 
 type ToolUseAccumulator = {
     id: string;
@@ -42,6 +43,8 @@ type AnthropicSseParserState = SseParseDiagnostics & {
     /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
     lastEmittedCompletionTokens: number | undefined;
     degradedToolCalls: DegradedToolCall[];
+    stopReasonRaw: string | undefined;
+    stopSequence: string | undefined;
 };
 
 export type AnthropicSseParserOptions = {
@@ -67,6 +70,8 @@ export class AnthropicSseParser {
             lastEmittedCompletionTokens: undefined,
             malformedLineCount: 0,
             degradedToolCalls: [],
+            stopReasonRaw: undefined,
+            stopSequence: undefined,
         };
     }
 
@@ -190,6 +195,14 @@ export class AnthropicSseParser {
                 if (Guards.isRecord(event.usage)) {
                     state.deltaUsage = event.usage;
                 }
+                if (Guards.isRecord(event.delta)) {
+                    if (typeof event.delta.stop_reason === "string") {
+                        state.stopReasonRaw = event.delta.stop_reason;
+                    }
+                    if (typeof event.delta.stop_sequence === "string") {
+                        state.stopSequence = event.delta.stop_sequence;
+                    }
+                }
                 const usage = UsageParser.parse("anthropic", event);
                 const completionTokens = usage?.completionTokens;
                 if (usage != null && completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
@@ -254,10 +267,12 @@ export class AnthropicSseParser {
         if (!asserted.ok) {
             return Result.err(asserted.error);
         }
+        const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
         return Result.ok({
             blocks: this.state.blocks,
             usage: this.mergeUsage(),
             degradedToolCalls: this.state.degradedToolCalls,
+            ...(extra != null ? { extra } : {}),
         });
     }
 
@@ -283,6 +298,7 @@ export class AnthropicSseParser {
         const blocks = StreamPartialBlocksBuilder.build({ text, thinking, signature, toolUses }, this.onStream);
         blocks.push(...otherBlocks);
 
-        return { blocks, usage: this.mergeUsage(), degradedToolCalls: [] };
+        const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
+        return { blocks, usage: this.mergeUsage(), degradedToolCalls: [], ...(extra != null ? { extra } : {}) };
     }
 }

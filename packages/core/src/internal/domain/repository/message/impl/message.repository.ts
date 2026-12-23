@@ -94,11 +94,16 @@ export class MessageRepository extends BaseRepository implements MessagePort {
             if (changes.attachments !== undefined) {
                 attachmentsJson = changes.attachments == null || changes.attachments.length === 0 ? null : JSON.stringify(changes.attachments);
             }
+            let extraJson: string | null | undefined;
+            if (changes.extra !== undefined) {
+                extraJson = MessageRowCodec.toExtraJson(changes.extra);
+            }
             const result = await this.tdbcTemplate.execute(ChatMessageSql.updateByParams, {
                 id,
                 contentJson,
                 hidden,
                 attachmentsJson,
+                extraJson,
                 provider: changes.provider,
                 modelName: changes.modelName,
                 usageProvided: changes.usage !== undefined,
