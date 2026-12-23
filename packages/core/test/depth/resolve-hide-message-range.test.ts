@@ -8,8 +8,8 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import type { ContentBlock } from "../../src/api/model/chat/content-block.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { ContentBlock } from "../../src/api/model/message/content-block.js";
 import {  HideMessageRange  } from "../../src/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
 import {  DepthSliceParser, type DepthSlice  } from "../../src/internal/domain/component/depth/depth-slice.parser.js";
 

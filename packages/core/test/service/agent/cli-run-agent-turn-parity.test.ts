@@ -16,8 +16,8 @@ import { type AgentDefinition } from "@novel-master/core/model/agent"
 import type { AgentTurnService } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import { TextBlocks } from "@novel-master/core/model/chat"
-import { MessageMetadata } from "../../../src/internal/domain/component/chat/message-metadata-reader.js";
+import { TextBlocks } from "@novel-master/core/model/message"
+import { MessageMetadata } from "../../../src/internal/domain/component/message/message-metadata-reader.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";

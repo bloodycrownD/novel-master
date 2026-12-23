@@ -6,7 +6,8 @@
 import {type AgentTurnScope} from '@novel-master/core/service/agent';
 import {type AgentRunResult} from '@novel-master/core/model/agent';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
+import type { MessageAttachment } from '@novel-master/core/model/message'
+import type { ComposerDraftTokenRange, SendAnnotateDraft } from '@novel-master/core/model/chat';
 
 export type AgentRunScope = AgentTurnScope;
 

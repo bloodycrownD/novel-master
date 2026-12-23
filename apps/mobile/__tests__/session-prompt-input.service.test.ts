@@ -28,7 +28,7 @@
  * （R7 编排单源，mobile 壳 buildAdapter 是一行转调）+ 字面量假 deps，不经 runtime / holder。
  */
 import {describe, expect, it, jest} from '@jest/globals';
-import {TextBlocks} from '@novel-master/core/model/chat';
+import { TextBlocks } from '@novel-master/core/model/message';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreContainer, type ContainerRegistry} from '../../../packages/core/dist/api/registry/core-container.js';

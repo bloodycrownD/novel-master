@@ -7,7 +7,7 @@
  * @module domain/component/chat/presentation/chip-keys
  */
 
-import type {MessageAttachmentAction} from "@/api/model/chat/message-attachment.schema.js";
+import type {MessageAttachmentAction} from "@/api/model/message/message-attachment.schema.js";
 import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
 
 /** chip 模板键（`{action}:{path}`）。 */

@@ -6,7 +6,7 @@
 import React from 'react';
 import {ScrollView, Text, View} from 'react-native';
 import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
-import {type MessageAttachment} from '@novel-master/core/model/chat';
+import { type MessageAttachment } from '@novel-master/core/model/message';
 import {Container} from '@/lib/container';
 import {coreT} from '@/lib/utils/i18n/core';
 import {attachmentDraftChipsStyles} from '@/styles/components/chat/attachment-draft-chips.styles';

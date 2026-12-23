@@ -5,7 +5,7 @@
  */
 import {Container} from '@/lib/container';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
+import type {RollbackOptions} from '@novel-master/core/service/message';
 import type {MessageRollbackService as MessageRollbackServicePort, RollbackScope} from '../port/message-rollback.port';
 
 // nm-style: keep-public — 登记行 messageRollback 的服务类（registry.ts 唯一消费，spec §3.2）

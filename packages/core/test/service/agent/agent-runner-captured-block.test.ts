@@ -25,7 +25,7 @@ DefaultModelRequestService.prototype.request = function (...args: unknown[]) {
     return Reflect.apply(origRequest, this, args);
 };
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../../helpers/split-tool-registry.js";

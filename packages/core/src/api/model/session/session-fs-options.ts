@@ -7,7 +7,7 @@
  * @module api/model/session/session-fs-options
  */
 
-import type { RollbackProbe } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
+import type { RollbackProbe } from "@/internal/domain/manager/message/message-rollback.manager.js";
 
 /**
  * Session FS 可选装配项（均缺省 = 现状行为）。

@@ -28,10 +28,10 @@ export interface HydratorSkillServiceSlice {
 }
 import { Guards } from "@/api/common/util/guards.js";
 
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
-import { TextBlocks } from "@/api/model/chat/text-blocks.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
+import { TextBlocks } from "@/api/model/message/text-blocks.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import { AttachmentBudgetTracker, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attachment-budget.tracker.js";
 import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
 import { UserVfsActionXmlCodec } from "@/internal/domain/component/vfs/user-vfs-action-xml.codec.js";

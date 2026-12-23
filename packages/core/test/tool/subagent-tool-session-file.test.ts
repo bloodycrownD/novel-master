@@ -22,8 +22,8 @@ import {  describe, it  } from "node:test";
 
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "../../src/api/model/chat/message-attachment.schema.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "../../src/api/model/message/message-attachment.schema.js";
 import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
@@ -32,8 +32,8 @@ import type {
 } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 import type { Session } from "../../src/api/model/session/session.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import { TextBlocks } from "@novel-master/core/model/message";
+import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";

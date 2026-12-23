@@ -6,7 +6,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {CoreServices} from '@novel-master/core/registry';
 import {AttachmentXmlCodec} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-xml-codec.js';
-import {type ChatMessageData, type MessageAttachment} from '@novel-master/core/model/chat';
+import { type ChatMessageData, type MessageAttachment } from '@novel-master/core/model/message';
 import {MessageAttachmentSchema} from '../test-utils/core-shim';
 import {Result, type AppError} from '@novel-master/core/common';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';

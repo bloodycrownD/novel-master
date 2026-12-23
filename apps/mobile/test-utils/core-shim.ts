@@ -37,7 +37,7 @@ export {DepthSliceParser, type DepthSlice} from '../../../packages/core/dist/int
 export {WorkplaceEval} from '../../../packages/core/dist/internal/domain/component/workplace/workplace-eval.js';
 export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/api/model/workplace/default-dir-rule.js';
 export type {WorkplaceDirRule, WorkplaceListRow} from '../../../packages/core/dist/api/model/workplace/workplace-types.js';
-export {TextBlocks} from '../../../packages/core/dist/api/model/chat/text-blocks.js';
+export {TextBlocks} from '../../../packages/core/dist/api/model/message/text-blocks.js';
 // 维护任务调度口（后台维护收敛 Step 7）：useChatTabScope 的删除流经它安排
 // purge-deleted 任务。shim 给 no-op stub——dist 窗口（workplace/agent 域暂红挡
 // build）收口后可切真实 re-export（maintenance-registry.js 窄文件），测试只关心
@@ -84,7 +84,7 @@ export {AgentPromptLayoutValidator} from '../../../packages/core/dist/internal/d
 // HeuristicTokenCounter 已随 nmtp 驱动整改平移 api/common/tokenizer（原 internal 组件路径已删）。
 export {HeuristicTokenCounter} from '../../../packages/core/dist/api/common/tokenizer/heuristic-token-counter.js';
 export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-budget.tracker.js';
-export {MessageAttachmentSchema} from '../../../packages/core/dist/api/model/chat/message-attachment.schema.js';
+export {MessageAttachmentSchema} from '../../../packages/core/dist/api/model/message/message-attachment.schema.js';
 export {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../../../packages/core/dist/api/common/i18n/keys.js';
 export type {McpConnectionManagerDeps} from '../../../packages/core/dist/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js';
 // LLM fetch 调试抓包件（setup-llm-fetch 自根面导入 DebugFetch，漏网归位后

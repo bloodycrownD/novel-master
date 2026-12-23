@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";

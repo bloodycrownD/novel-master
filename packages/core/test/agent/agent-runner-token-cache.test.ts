@@ -26,7 +26,7 @@ import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/t
 import type { AgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";

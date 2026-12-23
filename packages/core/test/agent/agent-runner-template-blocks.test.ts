@@ -16,8 +16,8 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import { TextBlocks } from "@novel-master/core/model/message";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";

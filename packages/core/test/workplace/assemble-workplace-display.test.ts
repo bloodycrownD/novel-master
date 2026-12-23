@@ -13,8 +13,8 @@ import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/defaul
 import type { FillPolicy, InclusionMode, SortField, SortOrder } from "../../src/api/model/workplace/workplace.js";
 import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import {  TextBlocks  } from "../../src/api/model/chat/text-blocks.js";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import {  TextBlocks  } from "../../src/api/model/message/text-blocks.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { SqliteSessionKkvRepository } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 

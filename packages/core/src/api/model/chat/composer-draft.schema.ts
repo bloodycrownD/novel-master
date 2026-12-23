@@ -10,7 +10,7 @@
 
 import { z } from "zod";
 import { Guards } from "@/api/common/util/guards.js";
-import { messageAttachmentObjectSchema, messageAttachmentSchema, type MessageAttachment } from "./message-attachment.schema.js";
+import { messageAttachmentObjectSchema, messageAttachmentSchema, type MessageAttachment } from "../message/message-attachment.schema.js";
 
 /** Composer 草稿中允许持久的附件（仅 attach）。 */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 仅作为 ComposerDraftAttachment 的类型源，运行期由 messageAttachmentSchema 校验

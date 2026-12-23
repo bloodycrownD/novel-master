@@ -265,7 +265,7 @@
     "comment-history|packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#preferences#// nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。": {
       "line": 289
     },
-    "comment-history|packages/core/src/api/service/chat/port/message-transcript-effects.port.ts#<top>#/** * 消息 transcript 副作用契约：tail 截断 / 置位（chat 域的对外端口）。 * * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。 * * 实现由 `api/service/chat/impl` 提供；工具与编排侧依赖本端口，不依赖 service。 *": {
+    "comment-history|packages/core/src/api/service/message/port/message-transcript-effects.port.ts#<top>#/** * 消息 transcript 副作用契约：tail 截断 / 置位（chat 域的对外端口）。 * * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。 * * 实现由 `api/service/chat/impl` 提供；工具与编排侧依赖本端口，不依赖 service。 *": {
       "line": 1
     },
     "comment-history|packages/core/src/api/service/chat/port/usage-stats.port.ts#<top>#/** * Token 用量统计能力契约（chat 域的对外端口；数据类型在 `domain/model/chat/usage-stats`）。 * * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。 * * 实现由 `api/service/chat/impl` 提供；工具与编排侧": {
@@ -343,7 +343,7 @@
     "component-file-name|packages/core/src/internal/domain/component/chat/composer-at-path-editor.ts#composer-at-path-editor.ts（后缀「editor」不在后缀表里）": {
       "line": 1
     },
-    "component-file-name|packages/core/src/internal/domain/component/chat/rollback-confirm.ts#rollback-confirm.ts（后缀「confirm」不在后缀表里）": {
+    "component-file-name|packages/core/src/internal/domain/component/message/rollback-confirm.ts#rollback-confirm.ts（后缀「confirm」不在后缀表里）": {
       "line": 1
     },
     "component-file-name|packages/core/src/internal/domain/component/common/error-domain-guards.ts#error-domain-guards.ts（后缀「guards」不在后缀表里）": {
@@ -352,7 +352,7 @@
     "component-file-name|packages/core/src/internal/domain/component/common/zlib-accelerator.ts#zlib-accelerator.ts（后缀「accelerator」不在后缀表里）": {
       "line": 1
     },
-    "component-file-name|packages/core/src/internal/domain/component/message-checkpoint/rollback-error-guards.ts#rollback-error-guards.ts（后缀「guards」不在后缀表里）": {
+    "component-file-name|packages/core/src/internal/domain/component/message/rollback-error-guards.ts#rollback-error-guards.ts（后缀「guards」不在后缀表里）": {
       "line": 1
     },
     "component-file-name|packages/core/src/internal/domain/component/tokenizer/cjk-aware-token-estimator.ts#cjk-aware-token-estimator.ts（后缀「estimator」不在后缀表里）": {
@@ -646,7 +646,7 @@
     "file-export-name|packages/core/src/internal/domain/manager/chat/chat-link-route.manager.ts#ChatLinkRouter（文件名里的「route」没出现在导出里）": {
       "line": 32
     },
-    "file-export-name|packages/core/src/internal/domain/manager/chat/message-floor-compensation.manager.ts#SetMessageFloorResult,MessageFloorOps（文件名里的「compensation」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/manager/message/message-floor-compensation.manager.ts#SetMessageFloorResult,MessageFloorOps（文件名里的「compensation」没出现在导出里）": {
       "line": 22
     },
     "file-export-name|packages/core/src/internal/domain/manager/depth/resolve-hide-message-range.manager.ts#HideMessageSeqRange,HideMessageRange（文件名里的「resolve」没出现在导出里）": {
@@ -676,10 +676,10 @@
     "file-export-name|packages/core/src/internal/domain/model/compaction-conditions/compaction-condition-trigger.ts#CompactionConditionModelContext,CompactionEvaluationContext（文件名里的「trigger」没出现在导出里）": {
       "line": 16
     },
-    "file-export-name|packages/core/src/internal/domain/model/message-checkpoint/integrity-repair-operation.ts#IntegrityRepairKind,IntegrityRepairDetection（文件名里的「operation」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/model/message/integrity-repair-operation.ts#IntegrityRepairKind,IntegrityRepairDetection（文件名里的「operation」没出现在导出里）": {
       "line": 13
     },
-    "file-export-name|packages/core/src/internal/domain/model/message-checkpoint/message-checkpoint.ts#SessionFileHead,CheckpointPayloadRecord,CheckpointPayloadEntry（文件名里的「message」没出现在导出里）": {
+    "file-export-name|packages/core/src/internal/domain/model/message/message-checkpoint.ts#SessionFileHead,CheckpointPayloadRecord,CheckpointPayloadEntry（文件名里的「message」没出现在导出里）": {
       "line": 8
     },
     "file-export-name|packages/core/src/internal/domain/model/model/model-service-types.ts#CreateModelInput,UpdateModelInput,ModelQueryParams（文件名里的「service/types」没出现在导出里）": {

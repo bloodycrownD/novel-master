@@ -20,7 +20,7 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -36,7 +36,7 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fre
 import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
-import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type { MessageCheckpointManager } from "@/internal/domain/manager/message/message-checkpoint.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 

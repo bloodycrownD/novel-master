@@ -5,7 +5,7 @@
  * 返回值与错误通道逐字不变。端口与随迁类型见 `../port/messages.port.ts`。
  */
 import type {Outcome} from '@novel-master/core/common';
-import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
 import {Container} from '@/lib/container';
 import type {MessagesService as MessagesServicePort} from '../port/messages.port';
 import type {ManualCompactionHooks} from '../port/manual-compaction.port';

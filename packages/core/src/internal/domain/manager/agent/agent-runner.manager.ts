@@ -7,8 +7,8 @@
 import { assert } from "@/api/common/util/assert.js";
 import { Text } from "@/api/common/util/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { ChatMessageData, MessageContent } from "@/api/model/chat/message.js";
-import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData, MessageContent } from "@/api/model/message/message.js";
+import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop-detector.js";
@@ -21,7 +21,7 @@ import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/bui
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type { MessageCheckpointManager } from "@/internal/domain/manager/message/message-checkpoint.manager.js";
 import { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
@@ -40,11 +40,11 @@ import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
-import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
-import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/chat/message.manager.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import { AgentStreamRowCoalescer } from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { Session } from "@/api/model/session/session.js";
 import {
     EVENT_AGENT_RUN_FAILED,

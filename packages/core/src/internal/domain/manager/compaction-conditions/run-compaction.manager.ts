@@ -37,12 +37,12 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
+import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("compaction.run");
@@ -52,7 +52,7 @@ export type CompactionTrigger = "manual" | "auto";
 
 /**
  * 压缩消费的消息读删窄切片（条件查询、区间隐藏；签名照抄
- * manager/chat/message.manager）。
+ * manager/message/message.manager）。
  */
 export interface RunCompactionMessages {
     queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;

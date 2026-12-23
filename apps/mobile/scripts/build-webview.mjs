@@ -83,7 +83,7 @@ const WEBVIEW_CORE_ALLOWLIST = {
     'api/model/chat/presentation/chip-keys.js',
     'api/model/chat/presentation/tool-summary.js',
     'api/model/chat/presentation/tool-summary-format.js',
-    'internal/domain/component/chat/message/attachment-path-calculator.js',
+    'internal/domain/component/message/attachment-path-calculator.js',
     // skill 卡片跳转三元组解析（裁决⑧ / spec §一表 11：webview 镜像已删，web 源
     // 相对直指该 dist 叶子；core 无 exports 子路径，故必须在此登记）。删了会怎样：
     // skill 卡片「跳详情」丢三元组解析，open-skill 跳转失效——重抄镜像即漂移起点。

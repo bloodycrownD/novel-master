@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
+import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/message";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";

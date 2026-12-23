@@ -12,7 +12,7 @@ import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-
 import {  UserMessageFormatter  } from "../../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "../../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {  messageAttachmentSchema, type MessageAttachment  } from "../../../src/api/model/chat/message-attachment.schema.js";
+import {  messageAttachmentSchema, type MessageAttachment  } from "../../../src/api/model/message/message-attachment.schema.js";
 import type { AnnotateDraft } from "../../../src/api/model/chat/annotate-draft.schema.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具。

@@ -28,8 +28,8 @@ import type { McpServerRepository } from "@/internal/domain/repository/mcp/impl/
 import type { BackupRepository } from "@/internal/domain/repository/backup/impl/backup.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { MessageRepository } from "@/internal/domain/repository/chat/impl/message.repository.js";
+import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
+import type { MessageRepository } from "@/internal/domain/repository/message/impl/message.repository.js";
 import type { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
 import type { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
@@ -38,7 +38,7 @@ import type { SqliteUsageRecordRepository } from "@/internal/domain/repository/u
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
 import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
-import type { MessageTranscriptEffectsService } from "@/api/service/chat/port/message-transcript-effects.port.js";
+import type { MessageTranscriptEffectsService } from "@/api/service/message/port/message-transcript-effects.port.js";
 import type { MessageRuntimeService, SessionRuntimeService } from "@/api/service/chat/port/runtime-slice.port.js";
 import type { ProjectService } from "@/api/service/project/port/project.port.js";
 import type { UsageStatsService } from "@/api/service/chat/port/usage-stats.port.js";
@@ -48,24 +48,24 @@ import type { ChatPresentationService } from "@/api/service/chat/port/presentati
 import type { ChatPartsService } from "@/api/service/chat/port/chat-parts.port.js";
 import type { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import type { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
-import type { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
+import type { MessageDeletionChain } from "@/internal/domain/manager/message/message-deletion-chain.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
-import type { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
+import type { ForkCopySeeder } from "@/internal/domain/manager/message/fork-copy-seeder.manager.js";
 import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
-import type { MessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import type { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
-import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
+import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import type { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
-import type { MessageFloorOps } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import type { MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
+import type { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
+import type { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
+import type { MessageForkOps } from "@/internal/domain/manager/message/message-fork.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
-import type { MessageRollbackManager } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
+import type { MessageRollbackManager } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
@@ -83,8 +83,8 @@ import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prom
 import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 import type { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/session-api-prompt-token-cache.manager.js";
-import type { TruncateTailManager } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
-import type { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
+import type { TruncateTailManager } from "@/internal/domain/manager/message/truncate-tail.manager.js";
+import type { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import type { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -120,7 +120,7 @@ import type { WebsiteRequestManager } from "@/internal/domain/manager/website/we
 import type { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import type { SessionRunStateService } from "@/api/service/session-run-state/port/session-run-state.port.js";
 import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/smart-sort-rule.port.js";
-import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port/message-checkpoint.port.js";
+import type { MessageCheckpointService } from "@/api/service/message/port/message-checkpoint.port.js";
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
@@ -355,7 +355,7 @@ export interface CoreContainerRows {
     readonly tokenChunkCache: TokenChunkCache;
     /** 会话级 API promptTokens 进程内缓存（按 sessionId 分桶；自 repo 缓存仓储归位成管理器）。 */
     readonly sessionApiPromptTokenCache: SessionApiPromptTokenCache;
-    // —— manager/message-checkpoint 域内部行 ——
+    // —— manager/message 域内部行 ——
     /** 共享 tail 截断事务体。 */
     readonly truncateTailManager: TruncateTailManager;
     /** 会话 workplace 子树的 live file heads 与路径换算。 */

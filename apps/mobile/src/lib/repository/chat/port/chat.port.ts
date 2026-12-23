@@ -5,7 +5,8 @@
  * 现取（核心常驻行），方法只收业务参数。实现见 ../impl/chat.repository.ts。
  */
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
-import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock} from '@novel-master/core/model/chat';
+import type { ChatMessageData, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock } from '@novel-master/core/model/message'
+import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 
 /** descriptor/notFoundMessage 的返回类型包外无独立导出（core model/common 桶未转出），经核心端口成员索引取型防漂移。 */

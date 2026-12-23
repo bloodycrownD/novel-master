@@ -38,7 +38,7 @@ import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
 import {Result} from "@/api/common/errors/result.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
-import {TextBlocks} from "@/api/model/chat/text-blocks.js";
+import {TextBlocks} from "@/api/model/message/text-blocks.js";
 
 import {
     EVENT_AGENT_RUN_FAILED,

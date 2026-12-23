@@ -620,13 +620,13 @@
       "packages/core/src/internal/domain/component/agent/doom-loop.ts:106",
       "packages/core/src/internal/domain/component/agent/in-memory-agent-session.ts:24",
       "packages/core/src/internal/domain/component/agent/in-memory-agent-session.ts:64",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:104",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:111",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:54",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:59",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:64",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:69",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:76",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:104",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:111",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:54",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:59",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:64",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:69",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:76",
       "packages/core/src/internal/domain/component/common/coordinated-write.ts:130",
       "packages/core/src/internal/domain/component/tool/tool-registry.ts:44",
       "packages/core/src/internal/domain/component/tool/tool-registry.ts:52",
@@ -662,8 +662,8 @@
       "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:350",
       "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:400",
       "packages/core/src/internal/domain/manager/mcp/save-mcp-server.manager.ts:72",
-      "packages/core/src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts:133",
-      "packages/core/src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts:312",
+      "packages/core/src/internal/domain/manager/message/backfill-baseline-checkpoints.manager.ts:133",
+      "packages/core/src/internal/domain/manager/message/backfill-baseline-checkpoints.manager.ts:312",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:47",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:55",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:63",
@@ -707,9 +707,9 @@
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:139",
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:167",
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:192",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:150",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:156",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:171",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:150",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:156",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:171",
       "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:39",
       "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:47",
       "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:51",
@@ -899,9 +899,9 @@
       "packages/core/src/api/service/chat/impl/chat-parts.service.ts:87",
       "packages/core/src/api/service/chat/impl/chat-parts.service.ts:91",
       "packages/core/src/api/service/chat/impl/composer-scan.service.ts:22",
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:38",
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:46",
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:67",
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:38",
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:46",
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:67",
       "packages/core/src/api/service/project/impl/project.service.ts:40",
       "packages/core/src/api/service/project/impl/project.service.ts:48",
       "packages/core/src/api/service/project/impl/project.service.ts:69",
@@ -968,7 +968,7 @@
       "packages/core/src/api/service/workplace/impl/workplace.service.ts:70",
       "packages/core/src/api/service/workplace/impl/workplace.service.ts:75",
       "packages/core/src/internal/domain/component/abort/abort-registry.ts:45",
-      "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts:87",
+      "packages/core/src/internal/domain/component/message/chat-message.classifier.ts:87",
       "packages/core/src/internal/domain/component/mcp/classify-mcp-failure.ts:39",
       "packages/core/src/internal/domain/component/tokenizer/heuristic-token-counter.ts:19",
       "packages/core/src/internal/domain/component/tokenizer/resolve-tokenizer-family.ts:64",
@@ -981,11 +981,11 @@
       "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts:226",
       "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts:309",
       "packages/core/src/internal/domain/manager/chat/attachment-hydrator.manager.ts:138",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:104",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:116",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:136",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:214",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:87",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:104",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:116",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:136",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:214",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:87",
       "packages/core/src/internal/domain/manager/chat/session.manager.ts:264",
       "packages/core/src/internal/domain/manager/chat/session.manager.ts:269",
       "packages/core/src/internal/domain/manager/chat/session.manager.ts:273",
@@ -1068,9 +1068,9 @@
       "packages/core/src/internal/domain/repository/llm/openai-sse-parser.ts:62",
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:134",
       "packages/core/src/internal/domain/repository/mcp/mcp-oauth-provider.ts:226",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:141",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:188",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:52",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:141",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:188",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:52",
       "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:43",
       "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:55",
       "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:75",
@@ -1186,7 +1186,7 @@
       "packages/core/src/internal/domain/manager/chat/session.manager.ts:194",
       "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts:163",
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts:227",
-      "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:57",
+      "packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts:57",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:117",
       "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts:96",
       "packages/core/src/internal/domain/manager/vfs/filtering-vfs.manager.ts:100",
@@ -1202,8 +1202,8 @@
       "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:93",
       "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts:27",
       "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts:40",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:100",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:46",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:100",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:46",
       "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:211",
       "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:229",
       "packages/core/src/internal/domain/repository/skills/impl/sqlite-skill-register.repository.ts:41",
@@ -1276,9 +1276,9 @@
       "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts:269",
       "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts:322",
       "packages/core/src/internal/domain/manager/maintenance/import-database-backup.manager.ts:78",
-      "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:62",
-      "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:66",
-      "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:70",
+      "packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts:62",
+      "packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts:66",
+      "packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts:70",
       "packages/core/src/internal/domain/manager/model/model-request.manager.ts:88",
       "packages/core/src/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.ts:300",
       "packages/core/src/internal/domain/manager/tool/core/tool-runner.manager.ts:54",
@@ -1548,15 +1548,15 @@
       "apps/mobile/src/lib/service/chat/impl/session-stream-unit.ts:691",
       "apps/mobile/src/ui/theme/scheme.ts:55",
       "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts:119",
-      "packages/core/src/api/service/chat/impl/message-transcript-effects.service.ts:26",
-      "packages/core/src/internal/domain/manager/chat/message-transcript-effects.manager.ts:46",
+      "packages/core/src/api/service/message/impl/message-transcript-effects.service.ts:26",
+      "packages/core/src/internal/domain/manager/message/message-transcript-effects.manager.ts:46",
       "packages/core/src/internal/domain/manager/mcp/mcp-connection-manager.manager.ts:118",
       "packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts:499",
       "packages/core/src/internal/domain/manager/vfs/filtering-vfs.manager.ts:144",
       "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts:197",
       "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts:191",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:146",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:135",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:135",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:76",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:90"
     ],
@@ -1766,12 +1766,12 @@
     ],
     "(: string, : string, : string)": [
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:178",
-      "packages/core/src/api/service/chat/impl/message-transcript-effects.service.ts:31",
+      "packages/core/src/api/service/message/impl/message-transcript-effects.service.ts:31",
       "packages/core/src/api/service/chat/impl/user-vfs-turn.service.ts:40",
       "packages/core/src/api/service/kkv/impl/kkv.service.ts:30",
-      "packages/core/src/internal/domain/manager/chat/message-transcript-effects.manager.ts:59",
+      "packages/core/src/internal/domain/manager/message/message-transcript-effects.manager.ts:59",
       "packages/core/src/internal/domain/manager/chat/user-vfs-turn.manager.ts:167",
-      "packages/core/src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.ts:34",
+      "packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts:34",
       "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts:36",
       "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:199",
       "packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts:242",
@@ -1877,44 +1877,44 @@
       "packages/core/src/internal/domain/manager/chat/chat-link-route.manager.ts:55"
     ],
     "(: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:26",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:112"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:26",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:112"
     ],
     "(: string, : { : number }, hooks?: LongTaskHooks)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:30",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:124"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:30",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:124"
     ],
     "(: string, : { : number; beforeSeq?: number }, hooks?: LongTaskHooks)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:34",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:132"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:34",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:132"
     ],
     "(: string, : MessageContent)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:50",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:236"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:50",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:236"
     ],
     "(: string, : string, hooks?: LongTaskHooks)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:54",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:262"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:54",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:262"
     ],
     "(: string, : number, : number)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:58",
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:62",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:266",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:279"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:58",
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:62",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:266",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:279"
     ],
     "(: string, : number, hooks?: LongTaskHooks)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:72",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:120"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:72",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:120"
     ],
     "(: string, : { : string; : number }, hooks?: LongTaskHooks)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:77",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:128"
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:77",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:128"
     ],
     "(: string, : string | null)": [
-      "packages/core/src/api/service/chat/impl/message-runtime.service.ts:82",
+      "packages/core/src/api/service/message/impl/message-runtime.service.ts:82",
       "packages/core/src/api/service/chat/impl/session-runtime.service.ts:66",
       "packages/core/src/api/service/chat/impl/session.service.ts:73",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:293",
+      "packages/core/src/internal/domain/manager/message/message.manager.ts:293",
       "packages/core/src/internal/domain/manager/chat/session.manager.ts:279",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:127",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:173"
@@ -2032,11 +2032,11 @@
     ],
     "(: string, : string, : string, options?: RollbackOptions)": [
       "packages/core/src/api/service/session-fs/impl/session-fs.service.ts:42",
-      "packages/core/src/internal/domain/manager/message-checkpoint/message-rollback.manager.ts:47"
+      "packages/core/src/internal/domain/manager/message/message-rollback.manager.ts:47"
     ],
     "(: RollbackWithDraftParams)": [
       "packages/core/src/api/service/session-fs/impl/session-fs.service.ts:47",
-      "packages/core/src/internal/domain/manager/chat/rollback-with-draft.manager.ts:54"
+      "packages/core/src/internal/domain/manager/message/rollback-with-draft.manager.ts:54"
     ],
     "(: readonly SessionRunStatus[])": [
       "packages/core/src/api/service/session-run-state/impl/session-run-state.service.ts:44",
@@ -2207,8 +2207,8 @@
       "packages/core/src/internal/domain/manager/maintenance/purge-deleted.manager.ts:169"
     ],
     "({ signal })": [
-      "packages/core/src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts:185",
-      "packages/core/src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.ts:294"
+      "packages/core/src/internal/domain/manager/message/backfill-baseline-checkpoints.manager.ts:185",
+      "packages/core/src/internal/domain/manager/message/backfill-baseline-checkpoints.manager.ts:294"
     ],
     "(: SkillDomain, projectId?: string)": [
       "packages/core/src/internal/domain/manager/skills/skills.manager.ts:132",
@@ -2296,16 +2296,16 @@
       "packages/core/src/internal/domain/repository/mcp/impl/mcp-config-store.repository.ts:44"
     ],
     "(: ReadonlyArray<string>)": [
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:30",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:30",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-content-store.repository.ts:144",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:131",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:429",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.ts:468"
     ],
     "(: string, : ReadonlyArray<string>)": [
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:118",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:176",
-      "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:58"
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:118",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:176",
+      "packages/core/src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.ts:58"
     ],
     "(: StateKey)": [
       "packages/core/src/internal/domain/repository/persistent-state/impl/persistent-state.repository.ts:100",

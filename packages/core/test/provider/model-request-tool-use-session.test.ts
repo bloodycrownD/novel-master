@@ -2,7 +2,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

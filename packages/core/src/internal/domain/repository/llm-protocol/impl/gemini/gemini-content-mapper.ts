@@ -5,11 +5,11 @@
  */
 
 import { Guards } from "@/api/common/util/guards.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
+import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 
 type GeminiPart = Record<string, unknown>;

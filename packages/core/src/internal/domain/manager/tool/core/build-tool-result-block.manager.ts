@@ -8,7 +8,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Encoding } from "@/api/common/util/encoding.js";
 import { Number } from "@/api/common/util/number.js";
 import { AppErrorOps } from "@/api/common/errors/app-error.js";
-import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
+import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/message/content-block.js";
 import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
 import { ToolOutput } from "./format-tool-output.manager.js";
 import type { ParallelToolOutcome } from "./tool-runner.manager.js";

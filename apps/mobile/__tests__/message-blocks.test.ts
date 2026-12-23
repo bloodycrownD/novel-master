@@ -1,5 +1,5 @@
 import {USER_VFS_TURN_ACK_TEXT} from '../test-utils/core-shim';
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 import {type BuildChatListItemsOptions, type ChatListItem, type ToolCallView, MessageBlocks} from '@/lib/logic/chat/message-blocks';
 // message-blocks 收敛纯展示后（T-U1：logic 层不经 Container）：成败判定 / 工具卡
 // 路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 chatParts / chatPresentation

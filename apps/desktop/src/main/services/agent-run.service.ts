@@ -7,7 +7,8 @@
  */
 import { mapResolveError, type AgentTurnScope } from "@novel-master/core/service/agent";
 import { type AgentDefinition, type AgentRunResult } from "@novel-master/core/model/agent";
-import type { AnnotateDraft, MessageAttachment } from "@novel-master/core/model/chat";
+import type { MessageAttachment } from "@novel-master/core/model/message";
+import type { AnnotateDraft } from "@novel-master/core/model/chat";
 
 import type { AppError } from "@novel-master/core/common";
 import type { Result } from "@novel-master/core/common";

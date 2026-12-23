@@ -17,9 +17,9 @@
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
-import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsRuleCodec } from "../../../src/internal/domain/component/vfs/vfs-rule-codec.js";

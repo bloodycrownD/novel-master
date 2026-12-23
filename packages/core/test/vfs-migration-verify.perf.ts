@@ -28,8 +28,8 @@ import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master
 import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { freshCore } from "./helpers/fresh-core.js";
-import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
-import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
+import { SessionFiles } from "@/internal/domain/manager/message/list-session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";

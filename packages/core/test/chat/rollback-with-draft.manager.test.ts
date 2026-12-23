@@ -13,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  RollbackWithDraftManager  } from "../../src/internal/domain/manager/chat/rollback-with-draft.manager.js";
+import {  RollbackWithDraftManager  } from "../../src/internal/domain/manager/message/rollback-with-draft.manager.js";
 // di 测试改道（对象装配拍板②）：chatAnnotateDraftStore 模块级单例退役为登记表常驻
 // 内部行，manager 的 messageRollbackService / repositoryManager 依赖改行间取——桩经
 // registerInternalRow 盖行。
@@ -23,7 +23,7 @@ import type { MessageRollbackService } from "../../src/api/service/session-fs/po
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import type { AnnotateDraft } from "../../src/api/model/chat/annotate-draft.schema.js";
 
 const SESSION = "sess-rollback-draft";

@@ -15,7 +15,7 @@
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
-import {TextBlocks} from '@novel-master/core/model/chat';
+import { TextBlocks } from '@novel-master/core/model/message';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import {DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreContainer, type ContainerRegistry} from '../../../packages/core/dist/api/registry/core-container.js';

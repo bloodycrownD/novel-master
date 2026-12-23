@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 
-import { type MessageContent } from "@novel-master/core/model/chat";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { type MessageContent } from "@novel-master/core/model/message";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import type {  MessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
+import type {  MessageManager  } from "../../src/internal/domain/manager/message/message.manager.js";
 import type {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
@@ -21,7 +21,7 @@ import {  type PersistentStateService  } from "../../src/api/service/persistent-
 import {  type AgentRegistryService  } from "../../src/api/service/agent/port/agent-registry.port.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
-import type {  ChatMessageData  } from "../../src/api/model/chat/message.js";
+import type {  ChatMessageData  } from "../../src/api/model/message/message.js";
 import {  EVENT_PROJECT_DELETE, type ProjectDeletePayload  } from "../../src/api/model/events/event-types.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";

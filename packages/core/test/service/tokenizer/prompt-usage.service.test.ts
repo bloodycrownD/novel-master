@@ -9,7 +9,7 @@
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it  } from "node:test";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
@@ -17,7 +17,7 @@ import {  LastPromptUsage  } from "../../../src/internal/domain/component/tokeni
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/cjk-aware-token-estimator.js";
-import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text-formatter.js";
+import {  MessageBodyText  } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";

@@ -10,7 +10,7 @@ import { Cancelled, Completed, Failed, type Outcome } from "../../src/api/common
 import { Result } from "../../src/api/common/errors/result.js";
 import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
 import type { LlmChatRequest, LlmChatResult } from "../../src/api/model/llm/index.js";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 const savedModelId = "saved-model";

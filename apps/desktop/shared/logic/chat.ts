@@ -14,13 +14,15 @@
 
 import { type CoreSet, CoreServices } from "@novel-master/core/registry";
 
-export type { AnnotateDraft, ChatMessageClassifier, ChatMessageData, ComposerDraftTokenRange, ContentBlock, MessageAttachment } from "@novel-master/core/model/chat";
+export type { ChatMessageClassifier, ChatMessageData, ContentBlock, MessageAttachment } from "@novel-master/core/model/message";
+export type { AnnotateDraft, ComposerDraftTokenRange } from "@novel-master/core/model/chat";
 export type { AtPathRef } from "@novel-master/core/model/chat";
-export type { RollbackMode } from "@novel-master/core/model/chat";
+export type { RollbackMode } from "@novel-master/core/model/message";
 
 export { AttachmentChip } from "@novel-master/core/model/chat/presentation/attachment-chip";
 export { ToolSummary } from "@novel-master/core/model/chat/presentation/tool-summary";
-export { ComposerDraftSchema, TextBlocks } from "@novel-master/core/model/chat";
+export { TextBlocks } from "@novel-master/core/model/message";
+export { ComposerDraftSchema } from "@novel-master/core/model/chat";
 
 export const annotateDraftService = CoreServices.get("annotateDraftService");
 export const ChatParts = CoreServices.get("chatPartsService");

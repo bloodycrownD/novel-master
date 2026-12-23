@@ -8,7 +8,7 @@
  * @module api/service/chat/port/composer-scan
  */
 
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { ComposerSendIntent, ComposerSendIntentInput } from "@/api/model/chat/composer-send-intent.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

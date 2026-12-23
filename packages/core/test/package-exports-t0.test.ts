@@ -66,7 +66,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         // 从功能桶漏出。
         const featureBuckets = [
             "service/agent", "service/chat", "service/compaction-conditions", "service/kkv",
-            "service/message-checkpoint", "service/provider", "service/session-fs",
+            "service/message", "service/provider", "service/session-fs",
             "service/session-run-state", "service/skills",
             "service/smart-sort-rule", "service/workplace", "service/tokenizer",
             "service/vfs", "service/prompt", "service/mcp", "service/maintenance",

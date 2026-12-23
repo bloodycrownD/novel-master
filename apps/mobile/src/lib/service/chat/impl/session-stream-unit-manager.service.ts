@@ -99,7 +99,7 @@ import type {
     AgentStreamUsagePayload,
     SubagentChildSessionCreatedPayload,
 } from '@novel-master/core/model/events';
-import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {EventSubscription} from '@novel-master/core/common';
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';

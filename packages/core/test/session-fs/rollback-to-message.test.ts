@@ -2,7 +2,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  isSessionFsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  freshCore  } from "../helpers/fresh-core.js";

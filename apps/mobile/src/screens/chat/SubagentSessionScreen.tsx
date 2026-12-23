@@ -26,9 +26,9 @@ import {
     useRoute,
     type RouteProp,
 } from '@react-navigation/native';
-import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import type {SkillToolRef} from '@novel-master/core/model/chat';
+import type { SkillToolRef } from '@novel-master/core/model/message';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';

@@ -32,7 +32,7 @@ const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 const { DefaultAgentRunner } = await import("../../src/internal/domain/manager/agent/agent-runner.manager.js");
 const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/agent-in-memory-session.js");
 const { TextBlocks } = await import("@novel-master/core/model/chat");
-const { MessageBodyText } = await import("../../src/internal/domain/component/chat/message-body-text-formatter.js");
+const { MessageBodyText } = await import("../../src/internal/domain/component/message/message-body-text-formatter.js");
 const { SimpleEventBus } = await import("@novel-master/core/common");
 const { BuiltinTools } = await import("../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js");
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";

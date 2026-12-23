@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import { DefaultAgentDefinition } from "./core-shim.js";
@@ -27,7 +27,7 @@ import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runt
 // 取值属性按代取（CoreContainer），替身改挂同一登记表（见 makeManager 注）。
 import { SessionPromptInputManager } from "../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { CoreServices } from "@novel-master/core/registry";
-import type { MessageRuntimeService } from "@novel-master/core/service/chat";
+import type { MessageRuntimeService } from "@novel-master/core/service/message";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,

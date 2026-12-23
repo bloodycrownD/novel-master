@@ -352,7 +352,7 @@ const MIGRATION_DEBT = new Map<string, string>([
     // —— service-rules（2026-12-10）：零件从 api/common 收回 internal 后，既有横边进入
     //    分层扫描面显形（原位置 api/ 不判层；方案 §1.4「随迁/原样保留」的边逐条落账，
     //    清偿挂拍板 3 主题合并或后续结构节点）——
-    ["internal/domain/component/chat/message-body-text-formatter.ts -> @/internal/domain/manager/tool/core/format-tool-output.manager.js", "向上引用 component:chat → manager：MessageBodyText 随方案 §1.2 表 15 收 component/chat，ToolOutput 是该零件的输入形状（方案 §1.4「保留——本轮不迁 manager 结构」），暂记"],
+    ["internal/domain/component/message/message-body-text-formatter.ts -> @/internal/domain/manager/tool/core/format-tool-output.manager.js", "向上引用 component:chat → manager：MessageBodyText 随方案 §1.2 表 15 收 component/chat，ToolOutput 是该零件的输入形状（方案 §1.4「保留——本轮不迁 manager 结构」），暂记"],
     ["internal/domain/component/tool/tool-path-policy.ts -> @/internal/domain/component/vfs/vfs-path-scope.policy.js", "R2 跨主题：工具路径策略收进 component/tool 后消费 vfs 路径范围策略（原住 manager 不判层），拍板 3 主题合并/下沉调整时清偿，暂记"],
     // zip 校验器 vfs-zip-validate 已随导入导出重写删除，该条边不复存在，键随之删。
 ]);

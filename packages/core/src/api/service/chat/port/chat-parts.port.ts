@@ -7,14 +7,14 @@
  * @module api/service/chat/port/chat-parts
  */
 
-import type { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import type { MessageMetadata } from "@/api/model/chat/message-metadata.js";
-import type { ContentBlock, SkillToolRef } from "@/api/model/chat/content-block.js";
-import type { RollbackConfirmDescriptor } from "@/api/model/chat/rollback-confirm.js";
-import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
+import type { MessageMetadata } from "@/api/model/message/message-metadata.js";
+import type { ContentBlock, SkillToolRef } from "@/api/model/message/content-block.js";
+import type { RollbackConfirmDescriptor } from "@/api/model/message/rollback-confirm.js";
+import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

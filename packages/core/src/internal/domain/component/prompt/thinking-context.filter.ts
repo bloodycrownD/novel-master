@@ -21,7 +21,7 @@
  * @module domain/component/prompt/thinking-context.filter
  */
 
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 /** 剥离选项。 */

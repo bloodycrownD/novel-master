@@ -8,7 +8,8 @@
  * 子会话屏的 notFoundMessage）。
  * 行为、返回值与错误通道逐字不变。
  */
-import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock} from '@novel-master/core/model/chat';
+import type { ChatMessageData, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock } from '@novel-master/core/model/message'
+import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import {Container} from '@/lib/container';

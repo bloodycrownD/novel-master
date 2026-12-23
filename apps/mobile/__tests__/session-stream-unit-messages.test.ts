@@ -43,7 +43,7 @@ import {
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import * as finishedNotification from '@/lib/manager/agent-finished-notification.manager';
 import {Container} from '@/lib/container';
-import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 

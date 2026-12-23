@@ -4,7 +4,7 @@
  * annotate store 各自独立，renderer 收到推送后再 ∪ 自己进程的 annotate chips。
  */
 import { CoreServices } from "@novel-master/core/registry";
-import { type MessageAttachment } from "@novel-master/core/model/chat";
+import { type MessageAttachment } from "@novel-master/core/model/message";
 
 export const ProjectComposerStatusService = {
     /**

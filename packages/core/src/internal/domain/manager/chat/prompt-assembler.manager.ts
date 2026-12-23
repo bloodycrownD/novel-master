@@ -22,8 +22,8 @@
 import {CoreContainer} from "@/api/registry/core-container.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen-tracker.js";
-import {ChatMessageClassifier} from "../../component/chat/message/chat-message.classifier.js";
-import type {ChatMessageData} from "@/api/model/chat/message.js";
+import {ChatMessageClassifier} from "../../component/message/chat-message.classifier.js";
+import type {ChatMessageData} from "@/api/model/message/message.js";
 import {AttachmentBudgetTracker} from "../../component/chat/attachment/attachment-budget.tracker.js";
 import {type AttachmentHydratorRound, type AttachmentHydratorRuntime} from "./attachment-hydrator.manager.js";
 import {AppError} from "@/api/common/errors/app-error.js";

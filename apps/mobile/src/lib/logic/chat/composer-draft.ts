@@ -3,7 +3,8 @@
  * 内存 Map 作 UI 缓存；`composer_draft_json`（text+tokenRanges，attach 恒空）为权威。
  */
 
-import {ComposerDraftSchema, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
+import { type MessageAttachment } from '@novel-master/core/model/message'
+import { ComposerDraftSchema, type ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import {Result, AppError} from '@novel-master/core/common';
 import type {Session} from '@novel-master/core/model/session';
 import type {SessionService as CoreSessionPort} from '@novel-master/core/service/session';

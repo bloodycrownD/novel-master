@@ -43,7 +43,7 @@ const mapperDir = join(coreRoot, "resources/sql/mapper");
  * mapper 必须先在本表登记落点，不允许静默落进默认目录。
  */
 const NAMESPACE_TARGETS = {
-    chat_message: "internal/generated/sql/chat",
+    chat_message: "internal/generated/sql/message",
     chat_project: "internal/generated/sql/chat",
     chat_session: "internal/generated/sql/chat",
     db_maintenance: "internal/generated/sql/db-maintenance",
@@ -57,7 +57,7 @@ const NAMESPACE_TARGETS = {
     backup: "internal/generated/sql/backup",
     mcp_server: "internal/generated/sql/mcp-server",
     website_site: "internal/generated/sql/website",
-    message_checkpoint: "internal/generated/sql/message-checkpoint",
+    message_checkpoint: "internal/generated/sql/message",
     session_run_state: "internal/generated/sql/session-run-state",
     agent: "internal/generated/sql/agents",
     skill: "internal/generated/sql/skills",

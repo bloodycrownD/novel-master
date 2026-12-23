@@ -18,7 +18,7 @@
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
+import {  TextBlocks  } from "@/api/model/message/text-blocks.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";

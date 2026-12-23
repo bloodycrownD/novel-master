@@ -30,7 +30,7 @@ import React, {
 } from 'react';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 import type {VfsService} from '@/api/vfs/vfs.service';
 /**
  * 主会话 webview 句柄类型（chat-webview-unify Step 7 起为**统一宿主**的句柄：

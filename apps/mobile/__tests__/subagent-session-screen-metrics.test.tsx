@@ -28,7 +28,7 @@ import {
 } from '@novel-master/core/model/events';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
-import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
 import type {SessionStreamMessageProjection, SessionStreamUnitView} from '../src/lib/service/chat/port/session-stream-unit-manager.port';
 
 const CHILD_SESSION_ID = 'child-1';

@@ -1,5 +1,5 @@
 import {USER_VFS_TURN_ACK_TEXT} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js';
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 import {type BuildChatListItemsOptions, MessageBlocks} from '@/lib/logic/chat/message-blocks'
 // message-blocks 收敛纯展示后（T-U1：logic 层不经 Container）：成败判定经 chat
 // 服务行同源成员直传（核心 chatPresentation 常驻行——与仓储包装逐字同一

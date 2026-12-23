@@ -13,15 +13,15 @@
 
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { MessageContent } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { SessionService } from "../../session/port/session.port.js";
-import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
-import type { MessageChanges } from "@/internal/domain/repository/chat/port/message.port.js";
-import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/chat/message.manager.js";
+import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 
 /**
  * run 时段会话读口：SessionService 端口面 ∪ agent 链建子会话的

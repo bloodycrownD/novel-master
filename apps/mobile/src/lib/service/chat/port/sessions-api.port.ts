@@ -7,7 +7,8 @@
  * 行为与错误通道逐字不变。实现住 `../impl/sessions-api.service.ts`
  * （SessionsApi 类，登记行 chatSessionsApi，spec §3.2）。
  */
-import type { ComposerDraftTokenRange, MessageAttachment } from '@novel-master/core/model/chat';
+import type { MessageAttachment } from '@novel-master/core/model/message'
+import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type { Session } from '@novel-master/core/model/session';
 import type {Result, AppError} from '@novel-master/core/common';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';

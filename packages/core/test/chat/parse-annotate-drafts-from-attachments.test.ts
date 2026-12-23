@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  AnnotateDraftSchema, type AnnotateDraft  } from "../../src/api/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 
 /** 手工构造历史消息批注伪 path 附件（发送管线已移除消息形 builder）。 */
 function fakeMessageAnnotateAttachment(

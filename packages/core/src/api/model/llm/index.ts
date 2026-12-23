@@ -7,7 +7,7 @@
  * @module api/model/llm
  */
 
-import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
 
 export type LlmProtocolKind = "openai" | "anthropic" | "gemini";
 /** 查不到服务商时使用的协议。 */
@@ -60,7 +60,7 @@ export type LlmStreamEvent =
  * 与 domain 层 `MessageUsage` 结构等价，复用同一类型定义，
  * 避免两侧各自维护导致字段漂移。
  */
-import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 export type LlmTokenUsage = MessageUsage;
 
 /** finish 路径 arguments JSON 解析失败时收集的元数据；不进入 ToolRunner。 */

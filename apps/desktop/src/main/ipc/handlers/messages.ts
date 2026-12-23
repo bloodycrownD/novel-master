@@ -8,8 +8,9 @@ import { AppError, Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
-import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/chat';
-import type { SkillToolRef, ChatLinkRoute, RollbackConfirmDescriptor } from '@novel-master/core/model/chat';
+import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/message';
+import type { SkillToolRef, RollbackConfirmDescriptor } from '@novel-master/core/model/message'
+import type { ChatLinkRoute } from '@novel-master/core/model/chat';
 import type {
     ChatMessageDto,
     ContentBlockDto,

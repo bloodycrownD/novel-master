@@ -11,7 +11,7 @@ import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/a
 import type { SessionService } from "@novel-master/core/service/session";
 import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import {  type MessageCheckpointService  } from "@novel-master/core/service/message-checkpoint";
+import {  type MessageCheckpointService  } from "@novel-master/core/service/message";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
 import type { VfsService } from "@novel-master/core/service/vfs";

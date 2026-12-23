@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  createTranslator, type MessageCatalog  } from "../../src/api/common/i18n/translator.js";
 import type { ChatMessageKey } from "@/api/model/chat/keys.js";
-import {  RollbackConfirmView  } from "@/internal/domain/component/chat/rollback-confirm.js";
+import {  RollbackConfirmView  } from "@/internal/domain/component/message/rollback-confirm.js";
 
 // i18n 双轨收敛：catalog 唯一真源迁 yaml chat 段，测试消费生成物。
 import { CHAT_CATALOGS } from "../../src/api/common/i18n/generated-chat-catalog.js";

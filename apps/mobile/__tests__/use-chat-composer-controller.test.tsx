@@ -18,7 +18,8 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {__setKeyboardHeightForTests} from '../test-utils/react-native-keyboard-controller-mock';
 import {Result} from '@novel-master/core/common';
-import {type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
+import { type MessageAttachment } from '@novel-master/core/model/message'
+import { type ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import {fakeServices} from '../test-utils/fake-services';
 
 jest.mock('react-native-safe-area-context', () => ({

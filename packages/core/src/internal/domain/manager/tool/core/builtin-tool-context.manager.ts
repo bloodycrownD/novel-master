@@ -4,8 +4,8 @@
  * 各自的窄切片闭包（对 service 层的引用以就地窄切片声明，装配点传完整实现按结构兼容）。
  */
 
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
@@ -15,7 +15,7 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
+import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";

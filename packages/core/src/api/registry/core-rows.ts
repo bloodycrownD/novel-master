@@ -13,8 +13,8 @@
  * @module api/registry/core-rows
  */
 
-import { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import { MessageRollbackManager } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
+import { MessageCheckpointManager } from "@/internal/domain/manager/message/message-checkpoint.manager.js";
+import { MessageRollbackManager } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
@@ -91,28 +91,28 @@ import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.mana
 import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
-import { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
-import { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
+import { MessageDeletionChain } from "@/internal/domain/manager/message/message-deletion-chain.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
-import { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
+import { ForkCopySeeder } from "@/internal/domain/manager/message/fork-copy-seeder.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
-import { MessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
 import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
-import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
+import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
-import { MessageFloorOps } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import { MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
+import { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
+import { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
+import { MessageForkOps } from "@/internal/domain/manager/message/message-fork.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
-import { TruncateTailManager } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
+import { TruncateTailManager } from "@/internal/domain/manager/message/truncate-tail.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -134,9 +134,9 @@ import { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.j
 import { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
 import { DefaultProjectService } from "@/api/service/project/impl/project.service.js";
 import { DefaultSessionRuntimeService } from "@/api/service/chat/impl/session-runtime.service.js";
-import { DefaultMessageRuntimeService } from "@/api/service/chat/impl/message-runtime.service.js";
+import { DefaultMessageRuntimeService } from "@/api/service/message/impl/message-runtime.service.js";
 import { DefaultUsageStatsService } from "@/api/service/chat/impl/usage-stats.service.js";
-import { DefaultMessageTranscriptEffectsService } from "@/api/service/chat/impl/message-transcript-effects.service.js";
+import { DefaultMessageTranscriptEffectsService } from "@/api/service/message/impl/message-transcript-effects.service.js";
 import { AnnotateDraftServiceImpl } from "@/api/service/chat/impl/annotate-draft.service.js";
 import { DefaultChatPartsService } from "@/api/service/chat/impl/chat-parts.service.js";
 import { DefaultChatAttachmentScanService } from "@/api/service/chat/impl/composer-scan.service.js";
@@ -164,8 +164,8 @@ import { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { MessageRepository } from "@/internal/domain/repository/chat/impl/message.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
+import { MessageRepository } from "@/internal/domain/repository/message/impl/message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
 import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";

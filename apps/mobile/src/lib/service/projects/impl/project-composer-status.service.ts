@@ -4,7 +4,7 @@
  * 转调壳。本类保留服务行（projectComposerStatus）供既有取用通道，行为与返回值
  * 逐字不变。端口面见 `../port/project-composer-status.port.ts`。
  */
-import {type MessageAttachment} from '@novel-master/core/model/chat';
+import { type MessageAttachment } from '@novel-master/core/model/message';
 import {Container} from '@/lib/container';
 import type {ProjectComposerStatusService as ProjectComposerStatusPort} from '../port/project-composer-status.port';
 

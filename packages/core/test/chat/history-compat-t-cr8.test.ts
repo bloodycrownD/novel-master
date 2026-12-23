@@ -6,8 +6,8 @@ import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import { TextBlocks } from "@novel-master/core/model/message";
+import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  AttachmentChip  } from "../../src/api/model/chat/presentation/attachment-chip.js";
 import {  CORE_CATALOGS  } from "../../src/api/common/i18n/index.js";
 import {  createTranslator  } from "../../src/api/common/i18n/translator.js";
@@ -18,8 +18,8 @@ const formatStatusLabelFromAttachment = (a: Parameters<typeof AttachmentChip.fro
     const d = AttachmentChip.fromAttachment(a, options);
     return d == null ? null : (zhT(d as never) as string);
 };
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */

@@ -25,7 +25,7 @@
  * @module domain/manager/maintenance/version-cleanup
  */
 
-import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
+import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { VfsVersionRetentionCalculator } from "@/internal/domain/component/vfs/vfs-version-retention-calculator.js";
 import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

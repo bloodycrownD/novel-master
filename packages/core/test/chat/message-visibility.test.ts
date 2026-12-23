@@ -8,7 +8,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat"
+import { TextBlocks } from "@novel-master/core/model/message"
 import type { SessionService } from "@novel-master/core/service/session";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  type PersistentStateService  } from "../../src/api/service/persistent-state/port/persistent-state.port.js";
@@ -16,7 +16,7 @@ import {  type AgentRegistryService  } from "../../src/api/service/agent/port/ag
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
-import type { MessageManager } from "../../src/internal/domain/manager/chat/message.manager.js";
+import type { MessageManager } from "../../src/internal/domain/manager/message/message.manager.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

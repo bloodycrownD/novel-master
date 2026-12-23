@@ -12,7 +12,7 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { DateTime } from "@/api/common/util/datetime.js";
-import { MessageContentParser } from "@/internal/domain/component/chat/content/message-content.parser.js";
+import { MessageContentParser } from "@/internal/domain/component/message/message-content.parser.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";

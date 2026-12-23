@@ -19,7 +19,7 @@ const SUBPATHS = [
     "service/chat",
     "service/compaction-conditions",
     "service/kkv",
-    "service/message-checkpoint",
+    "service/message",
     "service/mcp",
     "service/maintenance",
     "service/persistent-preferences",

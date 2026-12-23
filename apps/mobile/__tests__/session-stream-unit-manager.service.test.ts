@@ -17,7 +17,7 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETE} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
-import type {MessageAttachment} from '@novel-master/core/model/chat';
+import type { MessageAttachment } from '@novel-master/core/model/message';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';

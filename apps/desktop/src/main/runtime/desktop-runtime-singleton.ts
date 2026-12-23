@@ -29,10 +29,11 @@ import type { AgentService, AgentTurnService } from "@novel-master/core/service/
 import type { TemplateService } from "@novel-master/core/service/template";
 import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
 import type { CompactionConditionsService, CompactionRunService } from "@novel-master/core/service/compaction-conditions";
-import type { MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService } from "@novel-master/core/service/chat";
+import type { MessageRuntimeService, MessageTranscriptEffectsService } from "@novel-master/core/service/message";
+import type { SessionRuntimeService, UsageStatsService } from "@novel-master/core/service/chat";
 import type { ProjectService } from "@novel-master/core/service/project";
 import type { McpService } from "@novel-master/core/service/mcp";
-import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
+import type { MessageCheckpointService } from "@novel-master/core/service/message";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
 import type { ModelService } from "@novel-master/core/service/model";

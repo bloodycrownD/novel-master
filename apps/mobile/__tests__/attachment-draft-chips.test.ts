@@ -3,7 +3,7 @@
  */
 import {describe, expect, it, jest} from '@jest/globals';
 import {AttachmentChipLabel} from '@/components/chat/AttachmentDraftChips';
-import type {MessageAttachment} from '@novel-master/core/model/chat';
+import type { MessageAttachment } from '@novel-master/core/model/message';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

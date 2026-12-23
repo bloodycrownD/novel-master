@@ -12,8 +12,9 @@
  * - manager 对外契约（构造参数、startRun options、三桥、run 态持久层窄口、
  *   settled 投影与 idle 消息面读口形状）。
  */
-import type {ChatMessageData} from '@novel-master/core/model/chat';
-import type {ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
+import type { MessageAttachment } from '@novel-master/core/model/message'
+import type { ComposerDraftTokenRange, SendAnnotateDraft } from '@novel-master/core/model/chat';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChatMessageClassifier  } from "../../src/internal/domain/component/chat/message/chat-message.classifier.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
-import type { ChatMessageData, MessageAttachment } from "@novel-master/core/model/chat";
+import {  ChatMessageClassifier  } from "../../src/internal/domain/component/message/chat-message.classifier.js";
+import { TextBlocks } from "@novel-master/core/model/message";
+import type { ChatMessageData, MessageAttachment } from "@novel-master/core/model/message";
 
 function stubMessage(
     overrides: Partial<ChatMessageData> & Pick<ChatMessageData, "role" | "content">,

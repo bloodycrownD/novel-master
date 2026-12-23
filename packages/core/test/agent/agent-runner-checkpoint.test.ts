@@ -22,14 +22,14 @@ import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/t
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import { modelRequest } from "./model-request-stub.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { MessageCheckpointManager } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type { MessageCheckpointManager } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
 
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经

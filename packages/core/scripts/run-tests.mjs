@@ -6,7 +6,7 @@
  *     不是假绿——但它同时意味着 core 根本没兑现 spec §H6.2 Step 3 承诺的「仓内 Node 脚本
  *     + 守卫」；
  *  ② 更要命的是三条派生脚本（test:msg / test:vfs / test:perf）把 extglob 模式
- *     （`test/message-checkpoint/!(performance).test.ts`）当**参数**透传给 test:fast，
+ *     （`test/message/!(performance).test.ts`）当**参数**透传给 test:fast，
  *     一旦底层不经 shell 展开，它们就收集 0 条 ⇒ 退出码 0 的假绿（N-P0-02 同族）。
  *
  * 本脚本做两件事（形态与 apps/desktop/scripts/run-tests.mjs 同款，守卫本体共用
@@ -18,9 +18,9 @@
  *
  * 用法（派生脚本也走这里，目录 + --exclude 形态，不再有 shell glob）：
  *   node scripts/run-tests.mjs                                     # 全量（等价旧 test）
- *   node scripts/run-tests.mjs --dir test/message-checkpoint --exclude performance.test.ts
+ *   node scripts/run-tests.mjs --dir test/message --exclude performance.test.ts
  *   node scripts/run-tests.mjs --dir test/vfs
- *   node scripts/run-tests.mjs test/message-checkpoint/performance.test.ts   # 只跑性能那一条
+ *   node scripts/run-tests.mjs test/message/performance.test.ts   # 只跑性能那一条
  *
  * 点名的语义：--dir 是「递归扫这个子目录」，裸路径是「目录递归 / 单文件直收」，
  * 两者都**不套默认排除**（点名 performance.test.ts 就跑它）——与旧 test:fast 的透传一致。

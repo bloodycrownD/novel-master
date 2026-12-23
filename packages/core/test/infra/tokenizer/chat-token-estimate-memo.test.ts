@@ -13,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  ChatTokenEstimateMemo  } from "../../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";

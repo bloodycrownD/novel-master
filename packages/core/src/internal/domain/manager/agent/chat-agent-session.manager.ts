@@ -5,16 +5,16 @@
  */
 
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { MessageContent } from "@/api/model/chat/message.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { MessageContent } from "@/api/model/message/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import { assert } from "@/api/common/util/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
-import type { MessageCompleteChanges } from "@/internal/domain/manager/chat/message.manager.js";
+import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { InMemoryAgentSession } from "@/internal/domain/component/agent/agent-in-memory-session.js";

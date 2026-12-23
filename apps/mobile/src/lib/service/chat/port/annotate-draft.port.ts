@@ -3,7 +3,8 @@
  * 同参薄委托接口。界面与 hooks 只调这里的方法，不直接 import 核心包的有状态
  * 单例（mobile-boundary §3.4 #2）。实现住 `../impl/annotate-draft.service.ts`。
  */
-import {type AnnotateDraft, type MessageAttachment} from '@novel-master/core/model/chat';
+import { type MessageAttachment } from '@novel-master/core/model/message'
+import { type AnnotateDraft } from '@novel-master/core/model/chat';
 
 export interface AnnotateDraftService {
     /** 读本会话未发送批注草稿（快照）。 */

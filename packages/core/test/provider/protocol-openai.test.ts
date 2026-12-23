@@ -2,7 +2,7 @@ import {  after, describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";

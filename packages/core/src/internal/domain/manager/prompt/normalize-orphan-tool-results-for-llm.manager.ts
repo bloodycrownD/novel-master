@@ -12,9 +12,9 @@
  * @module domain/manager/prompt/normalize-orphan-tool-results-for-llm
  */
 
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
-import type { ContentBlock } from "@/api/model/chat/content-block.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 
 /**
  * 孤儿 tool_result / tool_use 归一化（原 OrphanToolResults 对象字面量补成类，

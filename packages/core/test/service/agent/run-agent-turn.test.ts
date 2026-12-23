@@ -8,7 +8,7 @@ import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "../../../src/api/model/chat/composer-draft.schema.js";
-import type { MessageAttachment } from "../../../src/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "../../../src/api/model/message/message-attachment.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具；

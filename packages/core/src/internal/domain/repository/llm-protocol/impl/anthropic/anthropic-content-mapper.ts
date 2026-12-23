@@ -5,8 +5,8 @@
  */
 
 import { Guards } from "@/api/common/util/guards.js";
-import type { ContentBlock } from "@/api/model/chat/content-block.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 type AnthropicContentItem = Record<string, unknown>;
 
 /** 工具名在线路上的来回转换：发请求时转成网关能接受的名字，收响应时转回规范名。 */

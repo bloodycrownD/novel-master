@@ -7,7 +7,7 @@
 import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";

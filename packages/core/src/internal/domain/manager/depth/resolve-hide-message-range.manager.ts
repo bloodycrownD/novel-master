@@ -4,8 +4,8 @@
  * @module domain/manager/depth/resolve-hide-message-range
  */
 
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
+import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { DepthSlice } from "../../component/depth/depth-slice.parser.js";
 
 interface HideMessageSeqRange {

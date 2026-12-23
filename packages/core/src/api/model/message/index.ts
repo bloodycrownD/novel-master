@@ -1,0 +1,15 @@
+/**
+ * 消息数据契约出口（`@novel-master/core/model/message`）：消息行的数据类型、
+ * 附件 zod schema、字面构造器与回滚相关的类型。带规则的消息零件走
+ * `@novel-master/core/service/chat`（ChatPartsService），回滚与运行时读口走
+ * `@novel-master/core/service/message`。
+ *
+ * @module api/model/message
+ */
+
+export type { ChatMessageData, MessageAttachment, MessageContent } from "./message.js";
+export type { ContentBlock, ToolUseBlock, ToolResultBlock, SkillToolRef } from "./content-block.js";
+export { TextBlocks } from "./text-blocks.js";
+export type { ChatMessageClassifier } from "./chat-message.js";
+export type { RollbackMode } from "./rollback-mode.js";
+export type { RollbackConfirmDescriptor, RollbackConfirmKind } from "./rollback-confirm.js";

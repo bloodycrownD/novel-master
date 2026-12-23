@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  MessageContentParser  } from "../../src/internal/domain/component/chat/content/message-content.parser.js";
+import {  MessageContentParser  } from "../../src/internal/domain/component/message/message-content.parser.js";
 
 describe("MessageContentParser.parse", () => {
     it("round-trips all five block types", () => {

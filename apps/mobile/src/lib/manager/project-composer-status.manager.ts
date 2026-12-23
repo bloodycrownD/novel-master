@@ -11,7 +11,7 @@
  *
  * @module lib/manager/project-composer-status.manager
  */
-import {type MessageAttachment} from '@novel-master/core/model/chat';
+import { type MessageAttachment } from '@novel-master/core/model/message';
 import {Container} from '@/lib/container';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 

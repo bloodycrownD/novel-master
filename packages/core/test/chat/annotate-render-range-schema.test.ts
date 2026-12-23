@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  annotateDraftSchema, type AnnotateDraft  } from "../../src/api/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 
 describe("T-RG1 annotateDraftSchema renderStart/renderEnd", () => {
     it("接受合法半开渲染坐标；缺省旧草稿仍合法", () => {

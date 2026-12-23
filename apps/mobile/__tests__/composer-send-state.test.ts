@@ -19,7 +19,7 @@
  * 本文件只锁 RN 侧这一层薄推导：**取末条可见消息** + **role 决定可否空续跑**。
  */
 import {describe, expect, it} from '@jest/globals';
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state'
 
 // derive 经 chat 服务行取 isPlainUserText（spec §3.3 改道）：测试槽按真实形态给

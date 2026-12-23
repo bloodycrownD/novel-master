@@ -928,37 +928,37 @@
       "disposition": "KEEP",
       "reason": "Outcome→throw 转码：已知失败抛出交 runner catch 统一收口（见上注释）。"
     },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#throw inserted.error;": {
+    "packages/core/src/internal/domain/manager/message/fork-copy-seeder.manager.ts#throw inserted.error;": {
       "form": "T1",
       "line": 140,
       "disposition": "KEEP",
       "reason": "事务内失败必须抛错驱动回滚，改 return Result 会让外层事务 commit 半批消息"
     },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#throw AbortError.create();": {
+    "packages/core/src/internal/domain/manager/message/fork-copy-seeder.manager.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 142,
       "disposition": "KEEP",
       "reason": "中断同理必须抛错回滚；Err/中断由调用链端点的 repository 出口转回 Outcome"
     },
-    "packages/core/src/internal/domain/manager/chat/message-deletion-chain.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `message not found: ${messageId}`, kind: \"message\", id: messageId, messageId });": {
+    "packages/core/src/internal/domain/manager/message/message-deletion-chain.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `message not found: ${messageId}`, kind: \"message\", id: messageId, messageId });": {
       "form": "T3",
       "line": 36,
       "disposition": "KEEP",
       "reason": "deleteInTransaction 的契约是「已在事务内」，消息不存在即抛错整体回滚；事务回调通道没有 Result 形态可改"
     },
-    "packages/core/src/internal/domain/manager/chat/message-fork.manager.ts#throw vfsCopied.error;": {
+    "packages/core/src/internal/domain/manager/message/message-fork.manager.ts#throw vfsCopied.error;": {
       "form": "T1",
       "line": 128,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/internal/domain/manager/chat/message-fork.manager.ts#throw AbortError.create();": {
+    "packages/core/src/internal/domain/manager/message/message-fork.manager.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 129,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `message not found: ${messageId}`, kind: \"message\", id: messageId, messageId });": {
+    "packages/core/src/internal/domain/manager/message/message.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `message not found: ${messageId}`, kind: \"message\", id: messageId, messageId });": {
       "form": "T3",
       "line": 251,
       "disposition": "ALLOWED",

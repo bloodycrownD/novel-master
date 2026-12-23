@@ -28,12 +28,12 @@
  * @module domain/manager/tokenizer/prompt-usage.manager
  */
 
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
+import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/cjk-aware-token-estimator.js";

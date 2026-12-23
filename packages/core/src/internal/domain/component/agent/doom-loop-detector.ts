@@ -12,7 +12,7 @@
  * @module domain/component/agent/doom-loop-detector
  */
 
-import type { ContentBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
+import type { ContentBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 

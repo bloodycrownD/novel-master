@@ -5,7 +5,7 @@ import type {Result} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import {useCallback, useRef} from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 
 import {FormatError} from '@/lib/errors/format-error';
 import {chatTranslator} from '@/lib/utils/i18n/chat';
@@ -15,7 +15,7 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {Container} from '@/lib/container';
-import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
+import type {RollbackOptions} from '@novel-master/core/service/message';
 import type {ManualCompactionHooks} from '@/lib/service/chat';
 import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';

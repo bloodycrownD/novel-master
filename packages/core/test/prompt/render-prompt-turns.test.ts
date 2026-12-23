@@ -3,7 +3,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  readFileSync  } from "node:fs";
 import {  join  } from "node:path";
 import {  describe, it  } from "node:test";
-import { TextBlocks, type ChatMessageData, type  ContentBlock } from "@novel-master/core/model/chat";
+import { TextBlocks, type ChatMessageData, type  ContentBlock } from "@novel-master/core/model/message";
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  tCore  } from "../helpers/core-i18n.js";
@@ -16,7 +16,7 @@ import {  UserVfsActionXmlCodec  } from "../../src/internal/domain/component/vfs
 import { type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData } from "@novel-master/core/model/prompt";
 import { type PromptTurnCardData } from "../../src/api/model/prompt/prompt-preview.js"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 

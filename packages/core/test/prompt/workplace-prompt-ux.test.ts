@@ -18,7 +18,7 @@ import { AppErrorOps } from "@novel-master/core/common";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-file-block-formatter.js";

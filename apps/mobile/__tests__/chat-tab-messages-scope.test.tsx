@@ -17,7 +17,7 @@ import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-str
 import {SimpleEventBus} from '@novel-master/core/common';
 import {Container} from '../src/lib/container';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
-import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
 
 function makeMessage(sid: string, seq: number): ChatMessageData {
     return {

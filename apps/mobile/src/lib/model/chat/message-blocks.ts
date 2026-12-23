@@ -1,5 +1,5 @@
-import {type ChatMessageData, type ToolResultBlock} from '@novel-master/core/model/chat';
-import type {SkillToolRef} from '@novel-master/core/model/chat';
+import { type ChatMessageData, type ToolResultBlock } from '@novel-master/core/model/message';
+import type { SkillToolRef } from '@novel-master/core/model/message';
 
 export interface ToolCallView {
     readonly toolUseId: string;

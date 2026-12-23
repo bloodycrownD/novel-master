@@ -6,8 +6,8 @@
  * 实现住 `../impl/messages.service.ts`（MessagesService 类，登记行
  * chatMessages，spec §3.2）。
  */
-import type { ChatMessageData, MessageContent } from '@novel-master/core/model/chat';
-import type {MessageRuntimeService} from '@novel-master/core/service/chat';
+import type { ChatMessageData, MessageContent } from '@novel-master/core/model/message';
+import type { MessageRuntimeService } from '@novel-master/core/service/message';
 import type { Session } from '@novel-master/core/model/session';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';
 import type {SessionStreamUnitManager} from './session-stream-unit-manager.port';

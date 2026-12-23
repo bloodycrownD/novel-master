@@ -37,7 +37,7 @@
  * @module domain/manager/tokenizer/chat-token-estimate-memo
  */
 
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import { Hash } from "@/api/common/util/hash.js";
 

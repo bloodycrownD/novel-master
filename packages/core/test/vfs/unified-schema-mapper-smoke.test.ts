@@ -18,7 +18,7 @@ import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.
 import { SqlTemplateParser } from "../../src/internal/infra/sql-template/index.js";
 import { VfsEntrySql } from "../../src/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 import { VfsRevisionSql } from "../../src/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
-import { MessageCheckpointSql } from "../../src/internal/generated/sql/message-checkpoint/message_checkpoint.mapper.generated.js";
+import { MessageCheckpointSql } from "../../src/internal/generated/sql/message/message_checkpoint.mapper.generated.js";
 import {
     CHAT_SCHEMA_STATEMENTS,
     MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,

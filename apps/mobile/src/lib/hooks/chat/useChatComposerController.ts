@@ -38,7 +38,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/lib/utils/i18n/core';
-import {type MessageAttachment} from '@novel-master/core/model/chat';
+import { type MessageAttachment } from '@novel-master/core/model/message';
 import {assert} from '@novel-master/core/common';
 import type {AgentRunScope} from '@/lib/service/agents';
 

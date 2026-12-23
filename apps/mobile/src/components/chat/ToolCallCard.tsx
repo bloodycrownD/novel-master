@@ -7,7 +7,7 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {MessageBlocks, type ToolCallView} from '../../lib/logic/chat/message-blocks';
 import {Container} from '@/lib/container';
 import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
-import type {SkillToolRef} from '@novel-master/core/model/chat';
+import type { SkillToolRef } from '@novel-master/core/model/message';
 import {toolCallCardStyles} from '@/styles/components/chat/tool-call-card.styles';
 
 type Props = {

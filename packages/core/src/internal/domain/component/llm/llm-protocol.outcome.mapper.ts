@@ -9,7 +9,7 @@ import { Cancelled, Completed, Failed, Replaced, type AbortReason, type Outcome 
 import type { Result } from "@/api/common/errors/result.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { LlmChatResult } from "@/api/model/llm/index.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
+import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { SseFinishResult } from "./sse-malformed-line.tracker.js";
 
 function toAppError(error: unknown): AppError {

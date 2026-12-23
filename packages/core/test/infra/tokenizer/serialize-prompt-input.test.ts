@@ -8,7 +8,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 // 静态对象补成类登记内部行 promptBuilder——取行后绑方法（模块无状态，freshCore 只为绑定 CoreContainer）。
 freshCore({} as TdbcConnection);
 const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => getInternalRow("promptBuilder").cliText(...args);
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 
 describe("serializePromptLlmInput", () => {
     it("S1: system + two messages via assembly format", async () => {

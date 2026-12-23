@@ -16,9 +16,10 @@ import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AgentService} from '@novel-master/core/service/agent';
 import type {CloudSyncService as CoreCloudSyncService} from '@novel-master/core/service/cloud-sync';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
-import type {MessageRuntimeService, MessageTranscriptEffectsService, SessionRuntimeService, UsageStatsService} from '@novel-master/core/service/chat';
+import type { MessageRuntimeService, MessageTranscriptEffectsService } from '@novel-master/core/service/message'
+import type { SessionRuntimeService, UsageStatsService } from '@novel-master/core/service/chat';
 import type {ProjectService} from '@novel-master/core/service/project';
-import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
+import type {MessageCheckpointService} from '@novel-master/core/service/message';
 import type {SimpleEventBus} from '@novel-master/core/common';
 import type {ModelService} from '@novel-master/core/service/model';
 import type {ProviderService} from '@novel-master/core/service/provider';

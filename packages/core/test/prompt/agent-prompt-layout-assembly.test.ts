@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
+import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/message";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";

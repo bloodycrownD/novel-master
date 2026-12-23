@@ -3,7 +3,7 @@
  * 外加回滚失败分流查询 isVfsDegradable（hook 失败分流的判别读口，spec §7.2）。
  * 实现住 `../impl/message-rollback.service.ts`。
  */
-import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
+import type {RollbackOptions} from '@novel-master/core/service/message';
 import type {AppError, Result} from '@novel-master/core/common';
 
 export type RollbackScope = {readonly projectId: string; readonly sessionId: string};

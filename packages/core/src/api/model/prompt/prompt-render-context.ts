@@ -4,7 +4,7 @@
  * @module domain/model/prompt/prompt-render-context
  */
 
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 
 /** 技能索引条目（生产方预解析；render-prompt 只做纯拼装，无 IO）。 */
 export interface PromptSkillIndexEntry {

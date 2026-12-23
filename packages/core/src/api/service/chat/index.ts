@@ -24,7 +24,7 @@
 
 // run 时段 runtime 读口（§5.2 切片门面）：sessions/messages 行的交付面类型，
 // 由登记表 sessions / messages 行交付的门面服务实例承担。
-export type { SessionRuntimeService, MessageRuntimeService } from "./port/runtime-slice.port.js";
+export type { SessionRuntimeService } from "./port/runtime-slice.port.js";
 export type {
     UsageStatsService,
     UsageStatsRange,
@@ -37,7 +37,6 @@ export type {
     UsageStatsRequestPageQuery,
     SessionUsageDetail,
 } from "./port/usage-stats.port.js";
-export type { MessageTranscriptEffectsService } from "./port/message-transcript-effects.port.js";
 export type { AnnotateDraftService } from "./port/annotate-draft.port.js";
 // chat 零件服务端口：composer `@路径` / chip、聊天链接（resolve / isHttpLink /
 // notFoundMessage / R9 chatLinkRoute）、技能卡、消息值判定、元数据读取、回滚

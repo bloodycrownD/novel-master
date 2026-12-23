@@ -44,8 +44,8 @@
  *
  * @module lib/service/chat/impl/session-stream-unit
  */
-import type {ChatMessageData} from '@novel-master/core/model/chat';
-import type {MessageRuntimeService} from '@novel-master/core/service/chat';
+import type { ChatMessageData } from '@novel-master/core/model/message';
+import type { MessageRuntimeService } from '@novel-master/core/service/message';
 import {Result, type AppError, type Outcome} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/common';

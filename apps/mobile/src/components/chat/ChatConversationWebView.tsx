@@ -60,7 +60,7 @@ import {chatConversationWebViewStyles} from '@/styles/components/chat/chat-conve
 // 根入口 index.d.ts 未 re-export 此类型，只能从 lib/WebViewTypes 深导入；
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 import {bootTimingLog, rollbackTimingLog, timingLog} from '@/lib/utils/run-timing';
 import Clipboard from '@react-native-clipboard/clipboard';
 import type {
@@ -103,7 +103,7 @@ import {StreamWireQueue, type StreamWireChunk} from '@/lib/logic/chat/stream-wir
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '../../lib/logic/chat/chat-transcript-selection-menu';
 import type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 import {Container} from '@/lib/container';
-import type {ToolResultBlock} from '@novel-master/core/model/chat';
+import type { ToolResultBlock } from '@novel-master/core/model/message';
 
 export type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 

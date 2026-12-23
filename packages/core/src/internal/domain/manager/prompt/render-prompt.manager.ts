@@ -7,13 +7,13 @@
  * @module domain/manager/prompt/render-prompt
  */
 
-import { ChatMessageClassifier } from "../../component/chat/message/chat-message.classifier.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import { ChatMessageClassifier } from "../../component/message/chat-message.classifier.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageLike } from "../../../../api/common/i18n/index.js";
 import { Text } from "../../../../api/common/util/text.js";
-import { TextBlocks } from "@/api/model/chat/text-blocks.js";
-import { MessageBodyText, flushTextCard } from "@/internal/domain/component/chat/message-body-text-formatter.js";
-import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
+import { TextBlocks } from "@/api/model/message/text-blocks.js";
+import { MessageBodyText, flushTextCard } from "@/internal/domain/component/message/message-body-text-formatter.js";
+import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/message/content-block.js";
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";

@@ -4,14 +4,14 @@
  * @module domain/component/chat/vfs-turn/user-vfs-turn-view.builder
  */
 
-import {MessageBodyText} from "@/internal/domain/component/chat/message-body-text-formatter.js";
+import {MessageBodyText} from "@/internal/domain/component/message/message-body-text-formatter.js";
 import {Coerce} from "@/api/common/util/coerce.js";
-import type {ToolResultBlock, ToolUseBlock} from "@/api/model/chat/content-block.js";
-import type {ChatMessageData} from "@/api/model/chat/message.js";
-import {MessageMetadata} from "@/internal/domain/component/chat/message-metadata-reader.js";
+import type {ToolResultBlock, ToolUseBlock} from "@/api/model/message/content-block.js";
+import type {ChatMessageData} from "@/api/model/message/message.js";
+import {MessageMetadata} from "@/internal/domain/component/message/message-metadata-reader.js";
 import {ActionXmlToolUsesCalculator, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses-calculator.js";
 import { UserVfsActionXmlCodec } from "../../vfs/user-vfs-action-xml.codec.js";
-import {attachmentPath} from "../message/attachment-path-calculator.js";
+import {attachmentPath} from "../../message/attachment-path-calculator.js";
 /** flush 后 assistant ack 固定文案。 */
 export const USER_VFS_TURN_ACK_TEXT = "收到通知" as const;
 

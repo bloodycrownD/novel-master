@@ -11,7 +11,7 @@
  * @module domain/component/chat/skill-tool-ref-resolver
  */
 
-import type {SkillToolRef} from "@/api/model/chat/content-block.js";
+import type {SkillToolRef} from "@/api/model/message/content-block.js";
 
 /** 与 `domain/tool/builtin/skill-tool.ts` 的注册名同字符串（四处同名字符串之一）。 */
     export const SKILL_TOOL_NAME = "skill";

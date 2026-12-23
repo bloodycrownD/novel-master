@@ -1,7 +1,7 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import {type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock} from '@novel-master/core/model/chat';
+import { type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock } from '@novel-master/core/model/message';
 
 import {Text} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';

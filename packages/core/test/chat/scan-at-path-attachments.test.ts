@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AttachmentScanner  } from "../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {  MessageAttachmentSchema, messageAttachmentsSchema, type MessageAttachment  } from "../../src/api/model/chat/message-attachment.schema.js";
+import {  MessageAttachmentSchema, messageAttachmentsSchema, type MessageAttachment  } from "../../src/api/model/message/message-attachment.schema.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 describe("scanAtPathAttachments (T-AT5 / T-AT6)", () => {

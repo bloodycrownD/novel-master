@@ -7,7 +7,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { LlmTokenUsage } from "@/api/model/llm/index.js";
-import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { DegradedToolCall, LlmProtocolKind } from "@/api/model/llm/index.js";
 

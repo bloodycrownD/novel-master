@@ -6,16 +6,16 @@
  * @module api/service/chat/impl/chat-parts
  */
 
-import { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
+import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { composerAtPath } from "@/internal/domain/component/chat/composer-at-path-editor.js";
 import { composerChips } from "@/internal/domain/component/chat/composer-chip-calculator.js";
 import { ChatLinkResolver } from "@/internal/domain/component/chat/chat-link-target-resolver.js";
 import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
-import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata-reader.js";
-import { RollbackConfirmView } from "@/internal/domain/component/chat/rollback-confirm.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text-formatter.js";
+import { MessageMetadata } from "@/internal/domain/component/message/message-metadata-reader.js";
+import { RollbackConfirmView } from "@/internal/domain/component/message/rollback-confirm.js";
+import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import { VfsToolFilePath } from "@/internal/domain/component/chat/vfs-tool-file-path-resolver.js";
 import type { ChatPartsService, ChatLinkRouteParams } from "../port/chat-parts.port.js";
 import type { ChatLinkRoute } from "@/api/model/chat/chat-link-route.js";

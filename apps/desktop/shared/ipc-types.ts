@@ -21,7 +21,8 @@ import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
 export type { AgentPromptLayout };
 import type { VfsEntryRule } from "@novel-master/core/model/vfs";
 export type { VfsEntryRule };
-import type { ChatLinkRoute, ComposerDraftTokenRange, MessageAttachment, RollbackConfirmDescriptor, SkillToolRef } from "@novel-master/core/model/chat";
+import type { MessageAttachment, RollbackConfirmDescriptor, SkillToolRef } from "@novel-master/core/model/message";
+import type { ChatLinkRoute, ComposerDraftTokenRange } from "@novel-master/core/model/chat";
 // composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
 export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor, SkillToolRef };
 

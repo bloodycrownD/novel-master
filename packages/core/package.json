@@ -57,9 +57,9 @@
     "clean": "node --input-type=module --eval \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\"",
     "test": "node scripts/run-tests.mjs",
     "test:fast": "node scripts/run-tests.mjs",
-    "test:msg": "node scripts/run-tests.mjs --dir test/message-checkpoint --exclude performance.test.ts",
+    "test:msg": "node scripts/run-tests.mjs --dir test/message --exclude performance.test.ts",
     "test:vfs": "node scripts/run-tests.mjs --dir test/vfs",
-    "test:perf": "node scripts/run-tests.mjs test/message-checkpoint/performance.test.ts",
+    "test:perf": "node scripts/run-tests.mjs test/message/performance.test.ts",
     "test:collect-guard": "node scripts/collect-check.mjs"
   },
   "dependencies": {

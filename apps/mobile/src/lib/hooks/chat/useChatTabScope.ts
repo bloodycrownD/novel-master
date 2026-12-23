@@ -6,7 +6,7 @@ import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {Project} from '@novel-master/core/model/project';
-import type {SkillToolRef} from '@novel-master/core/model/chat';
+import type { SkillToolRef } from '@novel-master/core/model/message';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';

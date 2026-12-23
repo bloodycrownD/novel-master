@@ -1,4 +1,4 @@
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {Container} from '@/lib/container';
 

@@ -13,13 +13,13 @@
 
 import { Random } from "@/api/common/util/random.js";
 import type { Session } from "@/api/model/session/session.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 
 const log = LogFactory.create("session.service");
 

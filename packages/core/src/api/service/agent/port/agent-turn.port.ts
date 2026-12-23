@@ -26,7 +26,7 @@ import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/se
 import type { Session } from "@/api/model/session/session.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";

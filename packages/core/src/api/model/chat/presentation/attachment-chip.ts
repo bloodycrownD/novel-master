@@ -8,8 +8,8 @@
  */
 
 import {Text} from "@/api/common/util/text.js";
-import type {MessageAttachment, MessageAttachmentAction} from "@/api/model/chat/message-attachment.schema.js";
-import {attachmentPath} from "@/internal/domain/component/chat/message/attachment-path-calculator.js";
+import type {MessageAttachment, MessageAttachmentAction} from "@/api/model/message/message-attachment.schema.js";
+import {attachmentPath} from "@/internal/domain/component/message/attachment-path-calculator.js";
 import type {MessageDescriptor} from "@/api/common/i18n/index.js";
 import {CHIP_ACTION_KEYS, CHIP_TEMPLATE_KEY, CHIP_BARE_KEY} from "./chip-keys.js";
 

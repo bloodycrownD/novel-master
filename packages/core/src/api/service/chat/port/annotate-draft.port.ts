@@ -9,7 +9,7 @@
  */
 
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 
 /** 批注草稿会话单的订阅回调：sessionId 维度通知。 */
 type AnnotateDraftListener = (sessionId: string) => void;

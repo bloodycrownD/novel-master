@@ -8,8 +8,8 @@
 import { z } from "zod";
 
 import { assert } from "@/api/common/util/assert.js";
-import type { TextBlock } from "@/api/model/chat/content-block.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { TextBlock } from "@/api/model/message/content-block.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";

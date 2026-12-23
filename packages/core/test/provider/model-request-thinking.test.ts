@@ -6,7 +6,7 @@ import {  Model  } from "../../src/api/model/provider/model.js";
 import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
 import {  ModelDefaultSettingsFactory  } from "../../src/internal/domain/component/model/model-default-settings.factory.js";
 import type { ModelSettings, ThinkingLevel } from "../../src/api/model/provider/model-settings.js";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import type { LlmChatRequest, LlmChatResult, LlmProtocolKind } from "../../src/api/model/llm/index.js";
 import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";

@@ -54,3 +54,17 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 - 已提交 `c902836ec`（仓储重写与流式落库改在同一批文件上，合成一个提交）。
 - 包归属核查：核心包里没有 message 包，`chat` 是七层目录的桶。`repository/chat` 只有消息仓储；`manager/chat` 17 个文件混着消息、会话输入、提示词组装、用量统计四类。引用面：`api/model/chat` 约 229 个非测试文件、`component/chat` 约 97 个。两端自己的 `service/chat` / `features/chat` 指聊天界面，不动。建议等运行循环重写后用脚本搬（按 message / 会话输入 / 提示词 / 统计分家），负责人倾向现在就用脚本做，**尚未开工**。
 - `ModelFetchManager.fetchByProviderId`：`startFetch` 内联，`??` 改 if，两处失败分支按门禁翻成肯定条件。在途表登记必须同步完成（否则并发调用重复发请求），所以方法保持非 async、用 `.then` 接回调。未提交。
+
+## user
+
+`manager/message-checkpoint` 改名成 `message`，然后把 chat 里属于消息的东西搬进去（机械改动，用脚本）。内联那处可以提交。
+
+## assistant
+
+- 内联已提交 `1a26a84d5`。
+- 搬运用脚本一次做完，**未提交**。各层 `message-checkpoint` 目录全部改名 `message`（管理器、组件、领域模型、仓储、服务出口、测试目录、生成的 SQL）。从 `chat` 搬进 `message` 的：管理器 7 个（message、message-fork、message-deletion-chain、message-floor-compensation、message-transcript-effects、fork-copy-seeder、rollback-with-draft）、消息仓储、组件 6 个（message-content.parser、chat-message.classifier、attachment-path-calculator、message-body-text-formatter、message-metadata-reader、rollback-confirm）、领域模型 message-usage、api/model 的 8 个数据文件、api/service 的 message-runtime 与 message-transcript-effects 实现及端口。
+- 留在 `chat` 的（不属于消息）：输入框扫描与草稿、批注草稿、会话提示词输入、聊天链接跳转、流式速率公式与采样器、用量统计、附件芯片与工具卡摘要、提示词装配与预览、会话复制、`session-agent-config` 与 `project-agent-config`（后两个本该归 session / project / agent，未动）。
+- 出口分家：新建 `@novel-master/core/model/message`（出口文件 `api/model/message/index.ts`），`model/chat` 出口不再转出消息符号；`@novel-master/core/service/message-checkpoint` 路径变成 `@novel-master/core/service/message`，并新增转出 `MessageRuntimeService`、`MessageTranscriptEffectsService`（端口文件 runtime-slice.port.ts 仍留在 service/chat/port，Session 与 Message 两个切片共用一个文件，未拆）。两端共 126 个文件的出口导入按符号拆成两条。
+- 改写规模：326 个文件，其中 67 个是搬动。门禁基线、package.json 的 test:msg、gen-sql-mapper 的落点一起改了。`docs/` 下的文档没改，仍是旧路径。
+- 脚本踩的坑（下次照做）：Windows 目录改名可能被进程占着报 Permission denied，让负责人退出占用进程后重试，或逐个文件 `git mv`；`os.walk` 返回的反斜杠路径要先换成 `/` 再当字典键；整体还原内容时 `git status --porcelain` 的未暂存修改是 ` M`（首列空格），解析要按两列状态位走，否则会把手工改过的配置脚本一起漏还原；拆 import 时「留下的一条」必须继续指向原出口。中途有三轮坏改动，最后是把全部内容还原到 HEAD 后用修好的脚本从头跑一遍才干净的。
+- 验证：核心 typecheck / build、两端非测试代码零错误，八项门禁全过。未做运行验证，未提交。

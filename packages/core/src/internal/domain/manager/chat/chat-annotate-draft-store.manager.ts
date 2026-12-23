@@ -11,7 +11,7 @@
  */
 
 import {AnnotateDraftSchema, type AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
-import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
+import type {MessageAttachment} from "@/api/model/message/message-attachment.schema.js";
 
 type AnnotateListener = (sessionId: string) => void;
 

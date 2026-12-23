@@ -21,7 +21,7 @@
 
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 

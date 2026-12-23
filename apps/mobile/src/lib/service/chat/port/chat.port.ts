@@ -6,7 +6,8 @@
  * chatRepository 仓储行转调核心（服务 impl 不引核心包值）。实现见
  * ../impl/chat.service.ts。
  */
-import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock} from '@novel-master/core/model/chat';
+import type { ChatMessageData, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock } from '@novel-master/core/model/message'
+import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '@/lib/repository/chat/port/chat.port';

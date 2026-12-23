@@ -1,7 +1,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ContentBlock, MessageContent } from "@/api/model/chat/content-block.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ContentBlock, MessageContent } from "@/api/model/message/content-block.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("agent.stream-row");

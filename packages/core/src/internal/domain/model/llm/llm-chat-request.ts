@@ -5,7 +5,7 @@
  */
 
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 

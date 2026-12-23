@@ -15,7 +15,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
+import {  TextBlocks  } from "@/api/model/message/text-blocks.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 // di 测试改道（对象装配拍板）：原模块级单例 DefaultCompactionRunService 退役为内部行
 // compactionRunService（两参兼容面收成单参 options，deps 改由 CompactionOps 类内取值

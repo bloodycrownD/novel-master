@@ -1,7 +1,7 @@
 /**
  * Composer 三分支发送状态（基于 core ChatMessageClassifier）。
  */
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 
 type ComposerSendState = {
     /** 末条为 user 时可空发续跑。 */

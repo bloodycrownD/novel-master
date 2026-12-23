@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { unwrap } from "../helpers/result-unwrap.js";
-import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { SessionFiles } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";

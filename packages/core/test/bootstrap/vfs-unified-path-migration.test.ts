@@ -5,7 +5,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { Hash } from "../../src/api/common/util/hash.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
+import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 import { SkillFrontMatterParser } from "../../src/internal/domain/component/skills/skill-front-matter.parser.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SqliteVfsContentRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";

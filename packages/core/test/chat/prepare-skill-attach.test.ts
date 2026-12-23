@@ -11,12 +11,12 @@ import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text-formatter.js";
+import { TextBlocks } from "@novel-master/core/model/message";
+import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
-import type { ChatMessageData } from "../../src/api/model/chat/message.js";
-import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
+import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import type {
     EffectiveSkill,
 } from "../../src/api/model/skills/effective-skill.js";

@@ -16,7 +16,7 @@ import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { TextBlocks } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
 import { getInternalRow } from "../../helpers/fresh-core.js";
 

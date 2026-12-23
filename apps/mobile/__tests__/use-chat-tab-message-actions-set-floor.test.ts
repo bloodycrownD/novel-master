@@ -5,7 +5,7 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import { type ChatMessageData } from '@novel-master/core/model/message';
 import {type Result, type AppError} from '@novel-master/core/common';
 
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';

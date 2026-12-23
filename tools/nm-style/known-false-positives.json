@@ -1171,7 +1171,7 @@
       "basis": "同 scanAtPaths 成对条目（composer-scan.service.scanAttachments 的另一半）；旧路径同 verdict。"
     },
     {
-      "file": "packages/core/src/internal/domain/component/chat/message-body-text-formatter.ts",
+      "file": "packages/core/src/internal/domain/component/message/message-body-text-formatter.ts",
       "symbol": "MessageBodyText.formatForCliPreview",
       "rule": "hygiene",
       "verdict": "INLINE_CANDIDATE",

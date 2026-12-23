@@ -8,8 +8,8 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { MessageRollbackService } from "../port/session-fs.port.js";
-import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
-import type { RollbackWithDraftParams } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
+import type { RollbackOptions } from "@/internal/domain/manager/message/message-rollback.manager.js";
+import type { RollbackWithDraftParams } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
 import type { SessionFsService } from "../port/session-fs.port.js";
 
 /**

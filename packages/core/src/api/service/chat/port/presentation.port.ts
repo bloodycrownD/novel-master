@@ -10,7 +10,7 @@
  */
 
 import type { ToolInput } from "@/api/model/chat/presentation/tool-summary-format.js";
-import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
+import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/message/content-block.js";
 
 /** chat 展示服务（工具入参摘要 / tool_result 成败判定）。 */
 export interface ChatPresentationService {

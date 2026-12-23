@@ -2860,15 +2860,15 @@
       "form": "ternary",
       "line": 41
     },
-    "packages/core/src/api/model/chat/message-attachment.schema.ts#path == null || path === \"\"": {
+    "packages/core/src/api/model/message/message-attachment.schema.ts#path == null || path === \"\"": {
       "form": "ternary",
       "line": 97
     },
-    "packages/core/src/api/model/chat/message-attachment.schema.ts#raw == null || raw === \"\"": {
+    "packages/core/src/api/model/message/message-attachment.schema.ts#raw == null || raw === \"\"": {
       "form": "guard",
       "line": 116
     },
-    "packages/core/src/api/model/chat/message-attachment.schema.ts#!Array.isArray(parsed)": {
+    "packages/core/src/api/model/message/message-attachment.schema.ts#!Array.isArray(parsed)": {
       "form": "guard",
       "line": 126
     },
@@ -3164,43 +3164,43 @@
       "form": "ternary",
       "line": 68
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#ternary#return typeof v === \"string\" && v !== \"\" ? Result.ok(v) : Result.err(new AppError(\"CHAT_INVALID_ARGUMENT\", { detail: `${label}: ${key} must be a non-empty string` }));": {
+    "packages/core/src/internal/domain/component/message/message-content.parser.ts#ternary#return typeof v === \"string\" && v !== \"\" ? Result.ok(v) : Result.err(new AppError(\"CHAT_INVALID_ARGUMENT\", { detail: `${label}: ${key} must be a non-empty string` }));": {
       "form": "long-ternary",
       "line": 32
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#!Guards.isRecord(source)": {
+    "packages/core/src/internal/domain/component/message/message-content.parser.ts#!Guards.isRecord(source)": {
       "form": "guard",
       "line": 68
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#ternary#const subagentSessionId = typeof metaValue.subagentSessionId === \"string\" && metaValue.subagentSessionId !== \"\" ? metaValue.subagentSessionId : undefined;": {
+    "packages/core/src/internal/domain/component/message/message-content.parser.ts#ternary#const subagentSessionId = typeof metaValue.subagentSessionId === \"string\" && metaValue.subagentSessionId !== \"\" ? metaValue.subagentSessionId : undefined;": {
       "form": "long-ternary",
       "line": 140
     },
-    "packages/core/src/internal/domain/component/chat/content/message-content.parser.ts#ternary#const projectId = typeof skillRefValue.projectId === \"string\" && skillRefValue.projectId !== \"\" ? skillRefValue.projectId : undefined;": {
+    "packages/core/src/internal/domain/component/message/message-content.parser.ts#ternary#const projectId = typeof skillRefValue.projectId === \"string\" && skillRefValue.projectId !== \"\" ? skillRefValue.projectId : undefined;": {
       "form": "long-ternary",
       "line": 155
     },
-    "packages/core/src/internal/domain/component/chat/message-body-text-formatter.ts#buffer.length === 0": {
+    "packages/core/src/internal/domain/component/message/message-body-text-formatter.ts#buffer.length === 0": {
       "form": "ternary",
       "line": 17
     },
-    "packages/core/src/internal/domain/component/chat/message-metadata-reader.ts#raw == null": {
+    "packages/core/src/internal/domain/component/message/message-metadata-reader.ts#raw == null": {
       "form": "guard",
       "line": 15
     },
-    "packages/core/src/internal/domain/component/chat/message-metadata-reader.ts#meta == null || typeof meta !== \"object\" || Array.isArray(meta)": {
+    "packages/core/src/internal/domain/component/message/message-metadata-reader.ts#meta == null || typeof meta !== \"object\" || Array.isArray(meta)": {
       "form": "ternary",
       "line": 19
     },
-    "packages/core/src/internal/domain/component/chat/message/attachment-path-calculator.ts#normalized === \"\" || normalized === \"/\"": {
+    "packages/core/src/internal/domain/component/message/attachment-path-calculator.ts#normalized === \"\" || normalized === \"/\"": {
       "form": "guard",
       "line": 12
     },
-    "packages/core/src/internal/domain/component/chat/message/attachment-path-calculator.ts#idx <= 0": {
+    "packages/core/src/internal/domain/component/message/attachment-path-calculator.ts#idx <= 0": {
       "form": "ternary",
       "line": 17
     },
-    "packages/core/src/internal/domain/component/chat/message/chat-message.classifier.ts#this.role !== \"user\" || this.hasToolResult()": {
+    "packages/core/src/internal/domain/component/message/chat-message.classifier.ts#this.role !== \"user\" || this.hasToolResult()": {
       "form": "guard",
       "line": 70
     },
@@ -3268,11 +3268,11 @@
       "form": "ternary",
       "line": 28
     },
-    "packages/core/src/internal/domain/component/message-checkpoint/checkpoint-payload-codec.ts#payload.length === 0": {
+    "packages/core/src/internal/domain/component/message/checkpoint-payload-codec.ts#payload.length === 0": {
       "form": "guard",
       "line": 56
     },
-    "packages/core/src/internal/domain/component/message-checkpoint/rollback-anchor-resolver.ts#anchor == null": {
+    "packages/core/src/internal/domain/component/message/rollback-anchor-resolver.ts#anchor == null": {
       "form": "guard",
       "line": 17
     },
@@ -3548,39 +3548,39 @@
       "form": "guard",
       "line": 88
     },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#toInsert.length === 0": {
+    "packages/core/src/internal/domain/manager/message/fork-copy-seeder.manager.ts#toInsert.length === 0": {
       "form": "guard",
       "line": 128
     },
-    "packages/core/src/internal/domain/manager/chat/fork-copy-seeder.manager.ts#inserted.kind !== \"completed\"": {
+    "packages/core/src/internal/domain/manager/message/fork-copy-seeder.manager.ts#inserted.kind !== \"completed\"": {
       "form": "guard",
       "line": 135
     },
-    "packages/core/src/internal/domain/manager/chat/message-floor-compensation.manager.ts#!anchorResult.ok": {
+    "packages/core/src/internal/domain/manager/message/message-floor-compensation.manager.ts#!anchorResult.ok": {
       "form": "guard",
       "line": 43
     },
-    "packages/core/src/internal/domain/manager/chat/message-floor-compensation.manager.ts#tailRead.kind === \"failed\"": {
+    "packages/core/src/internal/domain/manager/message/message-floor-compensation.manager.ts#tailRead.kind === \"failed\"": {
       "form": "guard",
       "line": 58
     },
-    "packages/core/src/internal/domain/manager/chat/message-fork.manager.ts#upTo == null || upTo.sessionId !== sessionId": {
+    "packages/core/src/internal/domain/manager/message/message-fork.manager.ts#upTo == null || upTo.sessionId !== sessionId": {
       "form": "guard",
       "line": 57
     },
-    "packages/core/src/internal/domain/manager/chat/message-fork.manager.ts#all.length === 0": {
+    "packages/core/src/internal/domain/manager/message/message-fork.manager.ts#all.length === 0": {
       "form": "guard",
       "line": 68
     },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#message == null": {
+    "packages/core/src/internal/domain/manager/message/message.manager.ts#message == null": {
       "form": "guard",
       "line": 223
     },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#session == null": {
+    "packages/core/src/internal/domain/manager/message/message.manager.ts#session == null": {
       "form": "guard",
       "line": 332
     },
-    "packages/core/src/internal/domain/manager/chat/message.manager.ts#anchor == null || anchor.sessionId !== sessionId": {
+    "packages/core/src/internal/domain/manager/message/message.manager.ts#anchor == null || anchor.sessionId !== sessionId": {
       "form": "guard",
       "line": 372
     },

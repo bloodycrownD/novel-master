@@ -11,12 +11,12 @@
  */
 
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import {  CheckpointPayload  } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload-codec.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
