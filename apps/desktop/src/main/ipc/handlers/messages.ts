@@ -4,12 +4,13 @@
  * sendIntent/scanForSend/linkRoute/skillToolRefs/toolCardPath/rollbackConfirm/
  * bodyText，spec §2.3）。
  */
-import { AppError, Result } from "@novel-master/core/common";
+import { AppError, Guards, Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
+import { ToolSummary } from "@novel-master/core/model/chat/presentation/tool-summary";
 import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/message';
-import type { SkillToolRef, RollbackConfirmDescriptor } from '@novel-master/core/model/message'
+import type { RollbackConfirmDescriptor } from '@novel-master/core/model/message'
 import type { ChatLinkRoute } from '@novel-master/core/model/chat';
 import type {
     ChatMessageDto,
@@ -42,6 +43,7 @@ import type {
     MessagesTruncateAfterRequest,
     SessionDto,
     SessionFsRollbackRequest,
+    SkillRefDto,
 } from '../../../../shared/ipc-types.js';
 import { IpcResults } from "../ipc-result.js";
 import { DesktopRuntimeSingleton } from '../../runtime/desktop-runtime-singleton.js';
@@ -66,17 +68,24 @@ function toDto(msg: ChatMessageData): ChatMessageDto {
                     return { type: 'text', text: block.text };
                 case 'thinking':
                     return { type: 'thinking', text: block.text };
+                case 'redacted_thinking':
+                    return { type: 'redacted_thinking' };
                 case 'tool_use':
                     return { type: 'tool_use', id: block.id, name: block.name, input: block.input };
-                case 'tool_result':
+                case 'tool_result': {
+                    const view = ToolSummary.resultView(block);
+                    const value = block.result.ok ? block.result.value : undefined;
+                    const subagentSessionId = Guards.isRecord(value) && typeof value.subagentSessionId === "string" ? value.subagentSessionId : undefined;
                     return {
                         type: 'tool_result',
                         toolUseId: block.toolUseId,
-                        content: block.content,
-                        ...(block.ok !== undefined ? { ok: block.ok } : {}),
-                        ...(block.summary !== undefined ? { summary: block.summary } : {}),
-                        ...(block.meta != null ? { meta: block.meta } : {}),
+                        tool: block.tool,
+                        ok: block.result.ok,
+                        text: view.text,
+                        ...(view.summary !== undefined ? { summary: view.summary } : {}),
+                        ...(subagentSessionId !== undefined ? { subagentSessionId } : {}),
                     };
+                }
                 default:
                     return null;
             }
@@ -335,7 +344,7 @@ export const Messages = {
     },
 
     /** skill 工具跳转三元组批量解析（与入参 tools 对位，无 ref 槽位为 null）。 */
-    skillToolRefs(req: MessagesSkillToolRefsRequest): Promise<IpcResult<readonly (SkillToolRef | null)[]>> {
+    skillToolRefs(req: MessagesSkillToolRefsRequest): Promise<IpcResult<readonly (SkillRefDto | null)[]>> {
         return IpcResults.from(async () => {
             const { projectId } = req;
             return Result.ok(req.tools.map((tool) => (projectId == null ? ChatParts.fromInput(tool.name, tool.input) : ChatParts.fromInput(tool.name, tool.input, projectId)) ?? null));
@@ -354,6 +363,23 @@ export const Messages = {
 
     /** 从 content blocks 提取可读正文（跳过 thinking 块）。 */
     bodyText(req: MessagesBodyTextRequest): Promise<IpcResult<string>> {
-        return IpcResults.from(async () => Result.ok(ChatParts.fromBlocks(req.blocks)));
+        return IpcResults.from(async () => {
+            // DTO 的 text 已是核心算好的最终文本，直接当成功值送 fromBlocks（失败文本已带 `Error:` 前缀，再走 error 侧会被重复加前缀）。
+            const blocks = req.blocks.map((block): ContentBlock | null => {
+                switch (block.type) {
+                    case "text":
+                        return { type: "text", text: block.text };
+                    case "thinking":
+                        return { type: "thinking", text: block.text };
+                    case "tool_use":
+                        return { type: "tool_use", id: block.id, name: block.name, input: block.input };
+                    case "tool_result":
+                        return { type: "tool_result", toolUseId: block.toolUseId, tool: block.tool, result: { ok: true, value: block.text } };
+                    default:
+                        return null;
+                }
+            }).filter((b): b is ContentBlock => b != null);
+            return Result.ok(ChatParts.fromBlocks(blocks));
+        });
     },
 } as const;

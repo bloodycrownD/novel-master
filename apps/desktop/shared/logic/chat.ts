@@ -14,7 +14,7 @@
 
 import { type CoreSet, CoreServices } from "@novel-master/core/registry";
 
-export type { ChatMessageClassifier, ChatMessageData, ContentBlock, MessageAttachment } from "@novel-master/core/model/message";
+export type { ChatMessageData, ContentBlock, MessageAttachment } from "@novel-master/core/model/message";
 export type { AnnotateDraft, ComposerDraftTokenRange } from "@novel-master/core/model/chat";
 export type { AtPathRef } from "@novel-master/core/model/chat";
 export type { RollbackMode } from "@novel-master/core/model/message";

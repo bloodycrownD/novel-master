@@ -21,9 +21,8 @@ function blockFromDto(dto: ContentBlockDto): ContentBlock | null {
             return {
                 type: "tool_result",
                 toolUseId: dto.toolUseId,
-                content: dto.content,
-                ...(dto.ok !== undefined ? { ok: dto.ok } : {}),
-                ...(dto.summary !== undefined ? { summary: dto.summary } : {}),
+                tool: dto.tool,
+                result: dto.ok ? { ok: true, value: dto.text } : { ok: false, error: { message: dto.summary ?? dto.text } },
             };
         default:
             return null;

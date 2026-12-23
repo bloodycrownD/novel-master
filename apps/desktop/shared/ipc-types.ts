@@ -21,10 +21,10 @@ import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
 export type { AgentPromptLayout };
 import type { VfsEntryRule } from "@novel-master/core/model/vfs";
 export type { VfsEntryRule };
-import type { MessageAttachment, RollbackConfirmDescriptor, SkillToolRef } from "@novel-master/core/model/message";
+import type { MessageAttachment, RollbackConfirmDescriptor } from "@novel-master/core/model/message";
 import type { ChatLinkRoute, ComposerDraftTokenRange } from "@novel-master/core/model/chat";
 // composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
-export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor, SkillToolRef };
+export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor };
 
 /** core 文案 descriptor 的 wire 形（`MessageDescriptor` 去 string 分支；值经 coreT 翻译）。 */
 type CoreDescriptorDto = Exclude<MessageLike, string>;
@@ -842,6 +842,7 @@ export type MessagesListRequest = {
 export type ContentBlockDto =
     | { readonly type: "text"; readonly text: string }
     | { readonly type: "thinking"; readonly text: string }
+    | { readonly type: "redacted_thinking" }
     | {
             readonly type: "tool_use";
             readonly id: string;
@@ -851,24 +852,16 @@ export type ContentBlockDto =
     | {
             readonly type: "tool_result";
             readonly toolUseId: string;
-            readonly content: string;
-            readonly ok?: boolean;
+            readonly tool: string;
+            /** 成败来自核心 `result.ok`（主进程算好）。 */
+            readonly ok: boolean;
+            /** 界面一行短话（核心 `ToolResultFormatter.summarize` 算出）；无短话时缺省。 */
             readonly summary?: string;
-            /**
-       * UI-only 旁路字段：task 工具携带 `subagentSessionId` 供卡片跳转子会话；
-       * skill 携带 `skillRef`（read 由工具输出解析透传，write/edit 由输入侧解析）。
-       */
-            readonly meta?: {
-                readonly subagentSessionId?: string;
-                readonly skillRef?: {
-                    readonly domain: "global" | "project";
-                    readonly projectId?: string;
-                    readonly name: string;
-                };
-            };
+            /** 给模型看的完整文本（核心 `ToolResultFormatter.forLlm` 算出）。 */
+            readonly text: string;
+            /** task 工具结果 `result.value.subagentSessionId`（主进程取好；供卡片跳转子会话）。 */
+            readonly subagentSessionId?: string;
         };
-
-
 
 export type ChatMessageDto = {
     readonly id: string;

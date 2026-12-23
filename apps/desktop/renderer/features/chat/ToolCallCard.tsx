@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChatPresentationService } from "@shared/logic/chat";
 import { coreT } from "@shared/logic/core-i18n";
+import type { SkillRefDto } from "@shared/ipc-types";
 import type { ToolCallView } from "./message-blocks";
 import { dispatchOpenSettingsView } from "@/features/skills/skill-ui";
 import { ipcMessagesSkillToolRefs, ipcMessagesToolCardPath } from "@/ipc/client";
@@ -50,7 +51,7 @@ export function ToolCallCard({
     // 依赖只钉 toolUseId + projectId：消息不可变，同一 tool_use 块的 name/input
     // 恒定，列表重渲染不重复请求。
     const [filePath, setFilePath] = useState<string | null>(null);
-    const [fallbackSkillRef, setFallbackSkillRef] = useState<ToolCallView["skillRef"]>(undefined);
+    const [skillRef, setSkillRef] = useState<SkillRefDto | undefined>(undefined);
     useEffect(() => {
         let cancelled = false;
         void ipcMessagesToolCardPath({ toolName: tool.name, input: tool.input }).then((r) => {
@@ -63,21 +64,16 @@ export function ToolCallCard({
         };
     }, [tool.toolUseId, tool.name, tool.input]);
     useEffect(() => {
-        if (tool.skillRef != null) {
-            setFallbackSkillRef(undefined);
-            return;
-        }
         let cancelled = false;
         void ipcMessagesSkillToolRefs({ tools: [{ name: tool.name, input: tool.input }], ...(projectId == null ? {} : { projectId }) }).then((r) => {
             if (!cancelled && r.ok) {
-                setFallbackSkillRef(r.data[0] ?? undefined);
+                setSkillRef(r.data[0] ?? undefined);
             }
         });
         return () => {
             cancelled = true;
         };
-    }, [tool.toolUseId, tool.name, tool.input, tool.skillRef, projectId]);
-    const skillRef = tool.skillRef ?? fallbackSkillRef;
+    }, [tool.toolUseId, tool.name, tool.input, projectId]);
     const subagentSessionId = tool.subagentSessionId;
     const canOpenFile = filePath != null && onOpenFile != null;
     const canOpenSubagent = subagentSessionId != null && onOpenSubagentSession != null;

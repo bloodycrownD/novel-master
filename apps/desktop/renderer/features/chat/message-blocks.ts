@@ -1,7 +1,6 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import { ChatPresentationService } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
 type ToolCallStatus = "success" | "error" | "pending" | "interrupted";
@@ -15,12 +14,6 @@ export interface ToolCallView {
     readonly summary?: string;
     /** task 工具产生的子会话 id；存在则卡片可点跳转子会话。 */
     readonly subagentSessionId?: string;
-    /** skill 跳转三元组（read 由 meta 透传，实际命中域在 tool_result 侧）；write/edit 的输入侧解析见 {@link skillToolRef}。 */
-    readonly skillRef?: {
-        readonly domain: "global" | "project";
-        readonly projectId?: string;
-        readonly name: string;
-    };
 }
 
 interface ChatListItem {
@@ -104,11 +97,9 @@ function isTurnToolExecutingWith(assistant: ChatMessageDto, context: ToolPairing
  */
 
 /**
- * 解析 skill 卡片的跳转三元组：优先 tool_result meta 透传的 skillRef
- * （read 缺省域命中生效副本的解析结果），否则从 tool_use 输入解析
- * （write/edit 必含；read 缺省域在 pending 时解析不出，返回 undefined）。
- * 输入侧解析（write/edit）收进核心 ChatPartsService，由 ToolCallCard 经
- * skillToolRefs 端点异步补全；meta 透传槽位本文件原样直读。
+ * skill 卡片的跳转三元组统一走输入侧解析（核心 ChatPartsService.fromInput，
+ * 由 ToolCallCard 经 skillToolRefs 端点异步补全）；tool_result 块不再携带
+ * skillRef 旁路字段。
  */
 
 // nm-style: keep-public — 消息 → 列表项的视图组装入口；MessageList 只负责渲染，解析与工具配对语义不归调用方
@@ -175,16 +166,14 @@ export function buildChatListItems(messages: readonly ChatMessageDto[], options:
                     status: unpairedStatus,
                 };
             }
-            // Prefer persisted `ok`; legacy blocks fall back to Error: prefix only (core helper).
             return {
                 toolUseId: use.id,
                 name: use.name,
                 input: use.input,
-                status: ChatPresentationService.resolveOk(result) ? "success" : "error",
-                resultContent: result.content,
+                status: result.ok ? "success" : "error",
+                resultContent: result.text,
                 ...(result.summary != null ? { summary: result.summary } : {}),
-                ...(result.meta?.subagentSessionId != null ? { subagentSessionId: result.meta.subagentSessionId } : {}),
-                ...(result.meta?.skillRef != null ? { skillRef: result.meta.skillRef } : {}),
+                ...(result.subagentSessionId != null ? { subagentSessionId: result.subagentSessionId } : {}),
             };
         });
 

@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { register } from "node:module";
 import type { ReactTestRenderer } from "react-test-renderer";
+import type { ToolCallView } from "@/features/chat/message-blocks";
 
 // 见文件头注释：先注册钩子，再动态导入 act 与组件（统一根 react 副本）。
 register(new URL("./react-alias-hook.mjs", import.meta.url));
@@ -25,7 +26,7 @@ const { ToolResultViewOverlay, toolResultViewFor } = await import(
     "@/features/chat/ToolResultViewer"
 );
 
-function makeTool(overrides: Partial<Parameters<typeof toolResultViewFor>[0]>) {
+function makeTool(overrides: Partial<ToolCallView>): ToolCallView {
     return {
         toolUseId: "tu-1",
         name: "search",
@@ -318,4 +319,53 @@ test("T-TR10b: ToolResultViewOverlay — 无 inputJson → 只渲染结果区块
     const text = collectText(renderer.root);
     assert.doesNotMatch(text, /入参/);
     assert.match(text, /结果正文/);
+});
+
+test("T-UI2: ToolCallCard — task 带 subagentSessionId 时点击跳转子会话", async () => {
+    const opened: string[] = [];
+    const restore = mockWindow();
+    try {
+        const renderer = await mountCard(
+            <ToolCallCard
+                tool={makeTool({ name: "task", input: { description: "调查" }, resultContent: "done", subagentSessionId: "sub-1" })}
+                onOpenSubagentSession={(sessionId) => opened.push(sessionId)}
+            />,
+        );
+        const button = renderer.root.findByType("button");
+        assert.match(String(button.props["aria-label"]), /sub-1/);
+        await act(async () => {
+            button.props.onClick();
+        });
+        assert.deepEqual(opened, ["sub-1"]);
+    } finally {
+        restore();
+    }
+});
+
+test("T-UI2: ToolCallCard — skill 跳转走 skillToolRefs 兜底解析（无 meta 旁路）", async () => {
+    const g = globalThis as unknown as { window?: unknown; IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const prevWindow = g.window;
+    const prevActEnv = g.IS_REACT_ACT_ENVIRONMENT;
+    g.window = {
+        novelMasterDesktop: {
+            invoke: async (channel: string) => {
+                if (channel === "nm:messages/skillToolRefs") {
+                    return { ok: true, data: [{ domain: "global", name: "demo" }] };
+                }
+                return { ok: true, data: null };
+            },
+        },
+    };
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+    try {
+        const renderer = await mountCard(
+            <ToolCallCard tool={makeTool({ name: "skill", input: { action: "load", name: "demo" } })} />,
+        );
+        const button = renderer.root.findByType("button");
+        assert.match(String(button.props["aria-label"]), /查看技能 demo/);
+        assert.match(collectText(button), /点击查看 · 技能/);
+    } finally {
+        g.window = prevWindow;
+        g.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+    }
 });

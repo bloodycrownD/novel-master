@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ChatMessageDto } from "@shared/ipc-types";
-import { USER_VFS_TURN_ACK_TEXT } from "./core-shim.js";
+import type { ChatMessageDto, SkillRefDto } from "@shared/ipc-types";
+import { USER_VFS_TURN_ACK_TEXT } from "../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js";
 
 /** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
 const wrapActions = (actionsXml: string): string => `<system-message>\n${actionsXml.trim()}\n</system-message>`;
@@ -24,8 +24,7 @@ function vfsToolFilePath(tool: ToolCallView): string | undefined {
     return ChatParts.toolCardPath(tool.name, tool.input);
 }
 
-function skillToolRef(tool: ToolCallView, projectId?: string): ToolCallView["skillRef"] {
-    if (tool.skillRef != null) return tool.skillRef;
+function skillToolRef(tool: ToolCallView, projectId?: string): SkillRefDto | undefined {
     return ChatParts.fromInput(tool.name, tool.input, projectId);
 }
 
@@ -73,7 +72,7 @@ test("T-ARP-U1：tu1 success + tu2 unpaired + runUiStopped → tu1 success、tu2
         createdAtMs: 2,
         bodyText: "",
         contentBlocks: [
-            { type: "tool_result", toolUseId: "tu1", content: "ok", ok: true },
+            { type: "tool_result", toolUseId: "tu1", tool: "read", ok: true, text: "ok" },
         ],
     };
     const items = buildChatListItems([assistant, userResult], {
@@ -215,7 +214,7 @@ test("T-SK8：skillToolRef 输入侧解析（write 缺省 project；read 缺省�
         ),
         { domain: "project", projectId: "proj-1", name: "demo" },
     );
-    // read 缺省域：pending 阶段解析不出（实际命中域只有 tool_result meta 知道）
+    // read 缺省域：输入里没带域时解析不出（read 的域由 schema 强制给出）
     assert.equal(
         skillToolRef({
             toolUseId: "s2",
@@ -237,7 +236,7 @@ test("T-SK8：skillToolRef 输入侧解析（write 缺省 project；read 缺省�
     );
 });
 
-test("T-SK8：tool_result meta.skillRef 透传进 ToolCallView 且优先于输入侧解析", () => {
+test("T-UI2：卡片成败取 result.ok，短话/全文/子会话跳转取 tool_result DTO 字段", () => {
     const messages: ChatMessageDto[] = [
         {
             id: "a1",
@@ -248,12 +247,8 @@ test("T-SK8：tool_result meta.skillRef 透传进 ToolCallView 且优先于输�
             createdAtMs: 1,
             bodyText: "",
             contentBlocks: [
-                {
-                    type: "tool_use",
-                    id: "tu-skill",
-                    name: "skill",
-                    input: { action: "read", name: "demo" },
-                },
+                { type: "tool_use", id: "tu-task", name: "task", input: { description: "调查" } },
+                { type: "tool_use", id: "tu-fail", name: "read", input: { path: "/missing.md" } },
             ],
         },
         {
@@ -265,26 +260,21 @@ test("T-SK8：tool_result meta.skillRef 透传进 ToolCallView 且优先于输�
             createdAtMs: 2,
             bodyText: "",
             contentBlocks: [
-                {
-                    type: "tool_result",
-                    toolUseId: "tu-skill",
-                    content: "ok",
-                    ok: true,
-                    meta: {
-                        skillRef: { domain: "global", name: "demo" },
-                    },
-                },
+                { type: "tool_result", toolUseId: "tu-task", tool: "task", ok: true, summary: "子会话完成", text: "完整输出", subagentSessionId: "sub-1" },
+                { type: "tool_result", toolUseId: "tu-fail", tool: "read", ok: false, summary: "读取失败", text: "Error: 读取失败" },
             ],
         },
     ];
     const items = buildChatListItems(messages);
     const tools = items[0]?.kind === "message" ? items[0].tools : [];
-    assert.deepEqual(tools[0]?.skillRef, { domain: "global", name: "demo" });
-    assert.deepEqual(
-        skillToolRef(tools[0]),
-        { domain: "global", name: "demo" },
-        "meta 透传的命中域应优先于输入侧（read 缺省域解析不出，不冲突但顺序要对）",
-    );
+    const byId = new Map(tools.map((tool) => [tool.toolUseId, tool]));
+    assert.equal(byId.get("tu-task")?.status, "success");
+    assert.equal(byId.get("tu-task")?.subagentSessionId, "sub-1");
+    assert.equal(byId.get("tu-task")?.resultContent, "完整输出");
+    assert.equal(byId.get("tu-task")?.summary, "子会话完成");
+    assert.equal(byId.get("tu-fail")?.status, "error");
+    assert.equal(byId.get("tu-fail")?.resultContent, "Error: 读取失败");
+    assert.equal(byId.get("tu-fail")?.summary, "读取失败");
 });
 
 test("T-SR3：空正文 + 仅 user_ops attachments 仍进列表", () => {
