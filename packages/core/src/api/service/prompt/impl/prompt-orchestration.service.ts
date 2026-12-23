@@ -22,7 +22,7 @@ export class PromptOrchestration {
             sessionPromptInput: { build: (scope, definition, options) => sessionPromptInput.build(scope, definition, options) },
             sessions: { queryById: (id) => this.sessions.queryById(id) },
             models: { queryById: (savedModelId) => this.modelManager.queryById(savedModelId) },
-            messages: { listBySession: (sessionId) => this.messages.listBySession(sessionId) },
+            messages: { queryByParams: (params) => this.messages.queryByParams(params) },
             workspaceModel: { getCurrentModelId: () => this.persistentState.getCurrentModelId() },
         });
     }

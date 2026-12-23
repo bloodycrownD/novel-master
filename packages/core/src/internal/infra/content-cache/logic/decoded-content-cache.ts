@@ -28,7 +28,7 @@
  *
  * 聊天正文已全库明文化，没有解压产物可缓存；消息正文池（键 = message id）
  * 及其「同 id 换正文必须失效」的不变式一并删除——那条失效义务过去挂在
- * updateContent / insert / batchInsert / delete 四处写口上，是压缩形态独有的
+ * updateByParams / insert / insertBatch / deleteByParams 四处写口上，是压缩形态独有的
  * 复杂度，不再需要。
  *
  * ## 池的作用域是进程，不是连接/库

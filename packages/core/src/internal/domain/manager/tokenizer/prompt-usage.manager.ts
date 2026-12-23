@@ -29,6 +29,7 @@
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
@@ -145,7 +146,7 @@ export interface PromptTokenUsageSessionDeps {
     /** 服务商模型读口窄切片：token counter override 解析与上下文窗口查询。 */
     readonly models: ModelReader;
     /** 会话消息读口窄切片（R15 兜底读口的序列化段：可见过滤与 `${role}: ${body}` 拼串在 PromptUsageApprox）。 */
-    readonly messages: { listBySession(sessionId: string): Promise<Outcome<ChatMessageData[]>> };
+    readonly messages: { queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>> };
     /** 工作区当前模型读口窄切片（R15 兜底读口的模型探测兜底段：build 失败容忍回 workspace 当前模型）。 */
     readonly workspaceModel: { getCurrentModelId(): Promise<Result<string | undefined, AppError>> };
 }
@@ -671,7 +672,7 @@ export class PromptUsageManager {
         if (deps == null) {
             throw new AssertionError("PromptTokenUsage.estimateSessionFallback：会话读口依赖未挂载（装配缺失）");
         }
-        const all = await deps.messages.listBySession(params.sessionId);
+        const all = await deps.messages.queryByParams({ sessionId: params.sessionId });
         if (all.kind === "failed") {
             return Result.err(all.error);
         }

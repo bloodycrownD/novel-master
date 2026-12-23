@@ -18,6 +18,7 @@ import { Result } from "@/api/common/errors/result.js";
 interface EphemeralAppendOptions {
     provider?: string | null;
     modelName?: string | null;
+    providerId?: string | null;
     raw?: Record<string, unknown> | null;
     usage?: MessageUsage;
     /**
@@ -26,6 +27,15 @@ interface EphemeralAppendOptions {
    * 文件正文（hydrate 读的就是 message.attachments）。
    */
     attachments?: readonly MessageAttachment[];
+}
+
+interface EphemeralCompleteChanges {
+    content?: MessageContent;
+    usage?: MessageUsage;
+    raw?: Record<string, unknown> | null;
+    provider?: string | null;
+    providerId?: string | null;
+    modelName?: string | null;
 }
 
 /**
@@ -54,6 +64,49 @@ export class EphemeralOverlayAgentSession {
         const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
         this.overlay.push(message);
         return Result.ok(message);
+    }
+
+    async begin(role: string, content: MessageContent, options?: EphemeralAppendOptions): Promise<Result<ChatMessageData, AppError>> {
+        const seq = this.nextSeq++;
+        const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
+        this.overlay.push(message);
+        return Result.ok(message);
+    }
+
+    async complete(messageId: string, changes: EphemeralCompleteChanges): Promise<Result<boolean, AppError>> {
+        const idx = this.overlay.findIndex((m) => m.id === messageId);
+        if (idx >= 0) {
+            const existing = this.overlay[idx]!;
+            this.overlay[idx] = {
+                ...existing,
+                ...(changes.content !== undefined ? { content: changes.content } : {}),
+                ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
+                ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
+                ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
+                ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
+                ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+            };
+            return Result.ok(true);
+        }
+        return Result.ok(false);
+    }
+
+    async updateByParams(messageId: string, changes: EphemeralCompleteChanges): Promise<Result<boolean, AppError>> {
+        const idx = this.overlay.findIndex((m) => m.id === messageId);
+        if (idx >= 0) {
+            const existing = this.overlay[idx]!;
+            this.overlay[idx] = {
+                ...existing,
+                ...(changes.content !== undefined ? { content: changes.content } : {}),
+                ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
+                ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
+                ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
+                ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
+                ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+            };
+            return Result.ok(true);
+        }
+        return Result.ok(false);
     }
 
     hideRange(fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {

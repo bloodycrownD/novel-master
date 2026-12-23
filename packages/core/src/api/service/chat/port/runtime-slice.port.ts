@@ -13,12 +13,15 @@
 
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { MessageService } from "./message.port.js";
 import type { SessionService } from "../../session/port/session.port.js";
+import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
+import type { MessageChanges } from "@/internal/domain/repository/chat/port/message.port.js";
+import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/chat/message.manager.js";
 
 /**
  * run 时段会话读口：SessionService 端口面 ∪ agent 链建子会话的
@@ -29,18 +32,38 @@ export type SessionRuntimeService = SessionService & {
     createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>>;
 };
 
-/**
- * run 时段消息读口：MessageService 端口面 ∪ 压缩执行的两个管理器独有读法
- * （listMessageHeadersBySession / listBySessionFromSeq）∪ task 工具的末条
- * 按角色读法（listBySessionTailOfRole）。
- */
-export type MessageRuntimeService = MessageService & {
-    /** 压缩执行读全会话消息头。 */
-    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>>;
-    /** 压缩执行按序读消息（片间让步经 hooks 透传）。 */
-    listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
-    /** run 时段 task 工具读子会话末条指定角色消息（收尾摘要取 assistant）。 */
-    listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
-    /** run 时段截断指定消息之后的历史（隐藏而非删除，range 失效保留）。 */
+/** run 时段消息读口：条件查询 / 点查 / 追加 / 流式插行与收口 / 改写 / 删除 / 分叉 / 区间隐藏 / 截断。 */
+export interface MessageRuntimeService {
+    /** 按条件查询会话消息（投影全列；降序取尾后由调用方自行 reverse）。 */
+    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+
+    /** 按 id 取消息；不存在返回 null。 */
+    queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
+
+    /** 追加一条消息（含发号、usage 账本与 touch 会话）。 */
+    append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>>;
+
+    /** 流式 assistant 插行（同款校验、发号与 id；只 insert + touch 会话，不写 usage 账本）。 */
+    begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>>;
+
+    /** 一步步收口：写最终内容 / 用量 / 来源，按 usage 真值补账本，返回是否改到行。 */
+    complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
+
+    /** 流式过程中的内容更新（直接转仓储，不失效缓存）。 */
+    updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
+
+    /** 替换消息正文（用户编辑）。 */
+    updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
+
+    /** 删除单条消息（连带检查点链）。 */
+    delete(id: string): Promise<Result<void, AppError>>;
+
+    /** 从指定消息分叉出新会话（Outcome 通道，取消/替换沿返回值上行）。 */
+    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>>;
+
+    /** 按 seq 区间切换隐藏状态（CAS）；返回受影响行数。 */
+    updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
+
+    /** 截断指定消息之后的历史（物理删除 tail，连带检查点与缓存失效）。 */
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
-};
+}

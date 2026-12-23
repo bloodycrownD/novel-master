@@ -45,6 +45,7 @@
  * @module lib/service/chat/impl/session-stream-unit
  */
 import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type {MessageRuntimeService} from '@novel-master/core/service/chat';
 import {Result, type AppError, type Outcome} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/common';
@@ -97,18 +98,13 @@ type StreamToolUseEvent = {
  * 消息仓库窄口（单元消息管线回源 DB 用）。
  *
  * 单元本体不持有 runtime——由 manager 构造时从 runtime.messages 透传
- * （结构上就是 core MessageService 的子集）。大结果集读口返回 `Outcome`
+ * （结构上就是 core MessageRuntimeService 的子集）。大结果集读口返回 `Outcome`
  * （分片边界可被 hooks 中断）；单元不注入 hooks，中断分支实际不可达，
  * 但通道形状必须与 core 对齐。
  */
 interface SessionStreamMessageStore {
-    listBySessionTail(
-        sessionId: string,
-        options: {limit: number},
-    ): Promise<Outcome<readonly ChatMessageData[]>>;
-    listBySessionPage(
-        sessionId: string,
-        options: {limit: number; beforeSeq?: number},
+    queryByParams(
+        params: Parameters<MessageRuntimeService['queryByParams']>[0],
     ): Promise<Outcome<readonly ChatMessageData[]>>;
 }
 
@@ -734,6 +730,10 @@ export class SessionStreamUnit {
         }
         this.flushStreamBuffers();
         if (phase === 'assistant') {
+            if (messageId != null) {
+                // 流式插行后的半截内容可能经运行中 tail 加载写进视图缓存；step commit 后 DB 已是最终内容，先失效缓存，再让下面的 force reload 回填最终行。
+                SessionViewCache.clear(SessionViewCache.key(this.projectId, this.sessionId));
+            }
             this.freezeCurrentStream(messageId);
             this.resetPartial();
             this.startStream();
@@ -1010,7 +1010,7 @@ export class SessionStreamUnit {
    * - force 在途去重：并发的 force 合流到同一 promise（蓝本 reloadInFlightRef）；
    * - 回源单查询（多取一条判定 hasMore，init-busy-yield Step 2）：tail 一次取
    *   `页大小 + 1`，返回超过页大小即 hasMore=true 并裁去多取的最旧一行
-   *   （listBySessionTail 返回 seq 升序、最旧在前，多取的一行在数组头部
+   *   （queryByParams 降序取回后 reverse 成 seq 升序、最旧在前，多取的一行在数组头部
    *   list[0]）；hasMore 探针的第二次往返消除；
    * - 缓存写在状态采纳之前：单元若在中途被销毁/替换（宽限到期、LRU 淘汰、
    *   新 run 替换吸收），缓存仍刷新到位——重进会话水合的就是最终行。同会话
@@ -1026,47 +1026,7 @@ export class SessionStreamUnit {
         if (force && this.tailReloadInFlight != null) {
             return this.tailReloadInFlight;
         }
-        const task = (async (): Promise<Result<readonly ChatMessageData[], AppError>> => {
-            const cacheKey = SessionViewCache.key(this.projectId, this.sessionId);
-            if (!force) {
-                const cached = SessionViewCache.get(cacheKey);
-                if (cached != null) {
-                    // 只有冷启动水合才裁窗口：已有消息面是用户自己翻出来的（loadOlder
-                    // 会把整面写回缓存），截回去等于当着用户的面把转录塌掉。
-                    const cold = this.messagesValue.length === 0;
-                    const adopted = cold ? SessionViewCache.hydrateWindowFromCache(cached) : cached;
-                    // 非 force 结果不消费待接管队列（缓存/普通 reload 可能是插入前的
-                    // 旧面，配对会把历史 assistant 错认成本 step 的落库行）。
-                    this.applyMessages(adopted, false);
-                    return Result.ok([...adopted.messages]);
-                }
-            }
-            const store = this.messageStore;
-            if (store == null) {
-                // 未装配消息仓库（防御降级，正常装配不会走到）：保持现状返回。
-                return Result.ok([...this.messagesValue]);
-            }
-            const limit = SESSION_STREAM_MESSAGES_PAGE_SIZE + 1;
-            const fetchedOutcome = await store.listBySessionTail(this.sessionId, {limit});
-            if (fetchedOutcome.kind === 'failed') {
-                // 读口已换 Outcome：已知失败沿 Result 接力（p26 门⑦），消费方
-                // （kickTailReloadQuietly / manager / UI 回调）按 !ok 收口，不再抛。
-                return Result.err(fetchedOutcome.error);
-            }
-            if (fetchedOutcome.kind !== 'completed') {
-                // 未注入 hooks 时中断分支不可达；真出现时按「本次不采纳」保留现状。
-                return Result.ok([...this.messagesValue]);
-            }
-            const fetched = fetchedOutcome.value;
-            const hasMore = fetched.length > SESSION_STREAM_MESSAGES_PAGE_SIZE;
-            const list = hasMore ? fetched.slice(1) : fetched;
-            // 无条件刷新视图缓存（含无 attach 的后台收尾场景——消息丢失回归的
-            // 守卫点）；键是本会话自己的，天然不串会话。
-            SessionViewCache.set(cacheKey, {messages: list, hasMoreMessages: hasMore});
-            // 只有 force（step/settle 边界的权威回源）才消费待接管队列。
-            this.applyMessages({messages: list, hasMoreMessages: hasMore}, force);
-            return Result.ok([...list]);
-        })();
+        const task = this.readTailMessages(force);
         if (!force) {
             return task;
         }
@@ -1078,6 +1038,51 @@ export class SessionStreamUnit {
                 this.tailReloadInFlight = null;
             }
         }
+    }
+
+    /** nm-style: keep-local — tail 回源独立 IO 管线；需在 await 前取得 promise 做 force 在途去重。 */
+    private async readTailMessages(force: boolean): Promise<Result<readonly ChatMessageData[], AppError>> {
+        const cacheKey = SessionViewCache.key(this.projectId, this.sessionId);
+        if (!force) {
+            const cached = SessionViewCache.get(cacheKey);
+            if (cached != null) {
+                // 只有冷启动水合才裁窗口：已有消息面是用户自己翻出来的（loadOlder
+                // 会把整面写回缓存），截回去等于当着用户的面把转录塌掉。
+                const cold = this.messagesValue.length === 0;
+                const adopted = cold ? SessionViewCache.hydrateWindowFromCache(cached) : cached;
+                // 非 force 结果不消费待接管队列（缓存/普通 reload 可能是插入前的
+                // 旧面，配对会把历史 assistant 错认成本 step 的落库行）。
+                this.applyMessages(adopted, false);
+                return Result.ok([...adopted.messages]);
+            }
+        }
+        const store = this.messageStore;
+        if (store == null) {
+            // 未装配消息仓库（防御降级，正常装配不会走到）：保持现状返回。
+            return Result.ok([...this.messagesValue]);
+        }
+        const limit = SESSION_STREAM_MESSAGES_PAGE_SIZE + 1;
+        const fetchedOutcome = await store.queryByParams({sessionId: this.sessionId, limit, descending: true});
+        if (fetchedOutcome.kind === 'failed') {
+            // 读口已换 Outcome：已知失败沿 Result 接力（p26 门⑦），消费方
+            // （kickTailReloadQuietly / manager / UI 回调）按 !ok 收口，不再抛。
+            return Result.err(fetchedOutcome.error);
+        }
+        if (fetchedOutcome.kind !== 'completed') {
+            // 未注入 hooks 时中断分支不可达；真出现时按「本次不采纳」保留现状。
+            return Result.ok([...this.messagesValue]);
+        }
+        const fetched = [...fetchedOutcome.value].reverse();
+        const hasMore = fetched.length > SESSION_STREAM_MESSAGES_PAGE_SIZE;
+        const list = hasMore ? fetched.slice(1) : fetched;
+        // 运行中的非 force 回源不写视图缓存：DB 里可能已有本 step 的流式半截行，
+        // 写进缓存会短暂留下旧内容；step/settle 边界的 force 回源（最终内容）照常写。
+        if (force || this.status !== 'running') {
+            SessionViewCache.set(cacheKey, {messages: list, hasMoreMessages: hasMore});
+        }
+        // 只有 force（step/settle 边界的权威回源）才消费待接管队列。
+        this.applyMessages({messages: list, hasMoreMessages: hasMore}, force);
+        return Result.ok([...list]);
     }
 
     /**
@@ -1105,8 +1110,7 @@ export class SessionStreamUnit {
         this.loadingMoreMessagesValue = true;
         this.onProjectionChanged?.();
         try {
-            const page = {limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq};
-            const olderOutcome = await store.listBySessionPage(this.sessionId, page);
+            const olderOutcome = await store.queryByParams({sessionId: this.sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true});
             if (olderOutcome.kind === 'failed') {
                 // 同 loadTailMessages：已知失败沿 Result 接力（p26 门⑦），不再抛。
                 return Result.err(olderOutcome.error);
@@ -1115,7 +1119,7 @@ export class SessionStreamUnit {
                 // 未注入 hooks 时中断分支不可达；中断按「本次翻页不落地」处理。
                 return Result.ok(undefined);
             }
-            const older = olderOutcome.value;
+            const older = [...olderOutcome.value].reverse();
             if (this.destroyed) {
                 return Result.ok(undefined);
             }
@@ -1197,7 +1201,8 @@ export class SessionStreamUnit {
    *
    * 每个 pending 记录带冻结时的消息面 id 快照：本轮 reload 中「不在该快照
    * 里、且未被前面的记录配走」的 assistant（seq 升序）就是它的落库行。
-   * 新增多于 pending 时多余行不配对（失败路径的 [生成失败] 行）；少于
+   * 新增多于 pending 时多余行不配对（外部/并发新增的行）；失败时若已吐过内容，
+   * DB 里的半截 assistant 行正是 pending 记录的落库行，正常配对；少于
    * pending 时剩余记录保持 messageId=null 并清空队列（spec §2.1.3 规则 5
    * 要求宿主记 warn）。
    *

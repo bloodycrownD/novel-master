@@ -4148,10 +4148,6 @@
       "form": "guard",
       "line": 29
     },
-    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#!content.ok": {
-      "form": "guard",
-      "line": 75
-    },
     "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts#!validated.ok": {
       "form": "ternary",
       "line": 92

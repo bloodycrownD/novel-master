@@ -1,5 +1,5 @@
 /**
- * Chat-backed agent session (SQLite via MessageService).
+ * Chat-backed agent session (SQLite via MessageRuntimeService).
  *
  * @module domain/manager/agent/chat-agent-session
  */
@@ -13,17 +13,15 @@ import { assert } from "@/api/common/util/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
+import type { MessageCompleteChanges } from "@/internal/domain/manager/chat/message.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { InMemoryAgentSession } from "@/internal/domain/component/agent/agent-in-memory-session.js";
 
-/** 本类消费的消息服务窄切片（原 api/service/chat/port MessageService 四成员，签名照抄；manager 层不引 service）。 */
+/** 本类消费的消息服务窄切片（签名照抄 MessageRuntimeService；manager 层不引 service）。 */
 export interface ChatAgentSessionMessages {
-    listBySession(
-        sessionId: string,
-        options?: { includeHidden?: boolean },
-        hooks?: LongTaskHooks
-    ): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     append(
         sessionId: string,
         role: string,
@@ -41,17 +39,37 @@ export interface ChatAgentSessionMessages {
             usage?: MessageUsage;
         }
     ): Promise<Result<ChatMessageData, AppError>>;
-    hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
+    begin(
+        sessionId: string,
+        role: string,
+        content: MessageContent,
+        options?: {
+            provider?: string | null;
+            /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
+            modelName?: string | null;
+            /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
+            providerId?: string | null;
+            raw?: Record<string, unknown> | null;
+            /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
+            attachments?: readonly MessageAttachment[];
+            /** LLM token usage（assistant message 持久化）。 */
+            usage?: MessageUsage;
+        }
+    ): Promise<Result<ChatMessageData, AppError>>;
+    complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
+    updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
+    updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
 }
 
-/** {@link ChatAgentSession.append} 的消息选项（透传 `MessageService.append`）。 */
+/** {@link ChatAgentSession.append} 的消息选项（透传 `MessageRuntimeService.append`）。 */
 interface ChatAgentSessionAppendOptions {
     provider?: string | null;
     modelName?: string | null;
+    providerId?: string | null;
     raw?: Record<string, unknown> | null;
     usage?: MessageUsage;
-    /** 结构化附件：透传给 `MessageService.append`（写 `attachments_json`）。 */
+    /** 结构化附件：透传给 `MessageRuntimeService.append`（写 `attachments_json`）。 */
     attachments?: readonly MessageAttachment[];
 }
 
@@ -81,10 +99,10 @@ export class ChatAgentSession {
         // 解压是大会话上的秒级卡顿源（与 UI 读口同款修法）。
         // 读口改 Outcome 后此处转回数组：已知失败抛出交 runner 收口；未注入 hooks，
         // 中断分支不可达，命中即不变量破坏（断言而非取消语义）。
-        const read = await this.messages.listBySession(this.sessionId, { includeHidden: false });
+        const read = await this.messages.queryByParams({ sessionId: this.sessionId, hidden: false });
         // nm-throw: keep — Outcome→throw 转码：已知失败抛出交 runner catch 统一收口（见上注释）。
         if (read.kind === "failed") { throw read.error; }
-        assert(read.kind === "completed", "ChatAgentSession.list 未注入 hooks，listBySession 不应产生中断");
+        assert(read.kind === "completed", "ChatAgentSession.list 未注入 hooks，queryByParams 不应产生中断");
         return read.value;
     }
 
@@ -94,8 +112,20 @@ export class ChatAgentSession {
         return this.messages.append(this.sessionId, role, content, options);
     }
 
+    async begin(role: string, content: MessageContent, options?: ChatAgentSessionAppendOptions): Promise<Result<ChatMessageData, AppError>> {
+        return this.messages.begin(this.sessionId, role, content, options);
+    }
+
+    async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
+        return this.messages.complete(messageId, changes);
+    }
+
+    async updateByParams(messageId: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {
+        return this.messages.updateByParams(messageId, changes);
+    }
+
     async hideRange(fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
-        return this.messages.hideRange(this.sessionId, fromSeq, toSeq);
+        return this.messages.updateHiddenRange(this.sessionId, fromSeq, toSeq, true);
     }
 
     /** nm-style: keep-public — 检查器跨类同名误判：AgentSession 端口契约方法，三个实现共享此名。 */

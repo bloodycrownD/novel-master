@@ -184,19 +184,15 @@ export class SessionCopyOps extends BaseManager {
             return Result.err(vfsPrepared.error);
         }
         // 步骤 4：边界内消息全量读在事务外，分批小事务写入。
-        const sourceRead = await this.messageRepository.listBySessionUpToSeq(sourceId, placeholder.copySourceSeq ?? 0);
-        if (sourceRead.kind === "completed") {
-            return this.seedPlaceholder(
-                placeholder,
-                sourceId,
-                sourceRead.value,
-            );
+        const sourceRead = await this.messageRepository.queryByParams({ sessionId: sourceId, toSeq: placeholder.copySourceSeq ?? 0 });
+        if (sourceRead.kind !== "completed") {
+            if (sourceRead.kind === "failed") {
+                await this.markFailed(placeholder.id, sourceRead.error);
+                return Result.err(sourceRead.error);
+            }
+            return Result.ok(false);
         }
-        if (sourceRead.kind === "failed") {
-            await this.markFailed(placeholder.id, sourceRead.error);
-            return Result.err(sourceRead.error);
-        }
-        return Result.ok(false);
+        return this.seedPlaceholder(placeholder, sourceId, sourceRead.value);
     }
 
     /** 每批一个小事务写入，批内复查来源与占位；全部写完把占位转成普通会话。 */

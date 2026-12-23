@@ -44,7 +44,7 @@ interface SeedMessagesInput {
     readonly targetSessionId: string;
     /** 已落到目标会话 id 的消息全文（含 hidden 状态）；seq 语义由调用方定（fork 重编、copy 保留原值）。 */
     readonly messages: ReadonlyArray<ChatMessageData>;
-    /** 透传给 batchInsert：中断写 cancelled/replaced 分支，由本成员原样交还、execute 整体回滚。 */
+    /** 透传给 insertBatch：中断写 cancelled/replaced 分支，由本成员原样交还、execute 整体回滚。 */
     readonly hooks?: LongTaskHooks;
 }
 
@@ -113,7 +113,7 @@ export class ForkCopySeeder extends BaseManager {
      * 在已开事务内、目标会话 VFS 与 revision 就绪之后调用：批量插入消息 + 按批播种
      * checkpoint（同一活树）。
      *
-     * 失败与中断沿 Outcome 通道原样上行（对象装配「事务入口」定稿）：batchInsert 的
+     * 失败与中断沿 Outcome 通道原样上行（对象装配「事务入口」定稿）：insertBatch 的
      * failed/cancelled/replaced 分支由本成员原样交还，调用方在 execute 回调内把非
      * completed 分支写进 Outcome，execute 整体回滚并把分支原样交还（不再借抛错驱动
      * 回滚——直接 return 只会落到调用方手里，不会让外层事务提交半批消息）。
@@ -121,7 +121,6 @@ export class ForkCopySeeder extends BaseManager {
     async seedMessages(input: SeedMessagesInput): Promise<Outcome<void>> {
         return this.transactionalOutcome(async (self) => {
             const checkpoints = self.messageCheckpointRepository;
-            const messages = self.messageRepository;
 
             const { projectId, targetSessionId, messages: toInsert, hooks } = input;
             if (toInsert.length === 0) {
@@ -130,7 +129,7 @@ export class ForkCopySeeder extends BaseManager {
 
             // 失败与中断分支原样交还：execute 对非 completed 分支整体回滚，中断不再折损成
             // 基础设施失败（cancelled/replaced 原样到达调用方）。
-            const inserted = await messages.batchInsert(toInsert, hooks);
+            const inserted = await self.messageRepository.insertBatch(toInsert, hooks);
             if (inserted.kind !== "completed") {
                 return inserted;
             }

@@ -4,6 +4,8 @@
  * （mobile-boundary 片5：runtime 上游总切断）。成员逐调用点镜像——方法行为、
  * 返回值与错误通道逐字不变。端口与随迁类型见 `../port/messages.port.ts`。
  */
+import type {Outcome} from '@novel-master/core/common';
+import type {ChatMessageData} from '@novel-master/core/model/chat';
 import {Container} from '@/lib/container';
 import type {MessagesService as MessagesServicePort} from '../port/messages.port';
 import type {ManualCompactionHooks} from '../port/manual-compaction.port';
@@ -24,7 +26,10 @@ export class MessagesService implements MessagesServicePort {
         return Container.get('sessionStreamUnitManager');
     }
 
-    readonly listBySession: MessagesServicePort['listBySession'] = sessionId => this.messages.listBySession(sessionId);
+    /** nm-style: keep-public — MessagesService 端口方法（手机端服务契约），实现无法脱离接口内联。 */
+    queryByParams(params: Parameters<MessagesServicePort['queryByParams']>[0]): Promise<Outcome<ChatMessageData[]>> {
+        return this.messages.queryByParams(params);
+    }
     readonly fork: MessagesServicePort['fork'] = (sessionId, upToMessageId) => this.messages.fork(sessionId, upToMessageId);
     readonly updateContent: MessagesServicePort['updateContent'] = (messageId, content) => this.messages.updateContent(messageId, content);
     /** 取消在途手动压缩：直派 abortRegistry 改道经 compactionRepository 的核心 cancelManualCompaction（R21 手动压缩取消编排成员，ABORT_KEY.compaction 登记随编排进核心）。 */

@@ -16,88 +16,37 @@
 
   <sql id="selectColumns">id, session_id, seq, role, content_json, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
 
-  <sql id="headerColumns">id, session_id, seq, role, hidden, created_at_ms</sql>
-
   <!-- 写侧 21 列：比读投影多 content_encoding / content_blob 两个存量兼容列（恒绑 NULL）。列顺序与 toMessageParams 的对象键顺序一一对应，改一处必须同步另一处。 -->
   <sql id="insertColumns">id, session_id, seq, role, content_json, content_encoding, content_blob, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
 
-  <select id="listBySession">
+  <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->
+  <select id="queryByParams">
     SELECT <include ref="selectColumns"/>
     FROM chat_message
-    WHERE session_id = #{sessionId}<if test="includeHidden === false"> AND hidden = 0</if>
-    ORDER BY seq ASC
+    <where>
+      <if test="sessionId != null"> AND session_id = #{sessionId}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)</if>
+      <if test="role != null"> AND role = #{role}</if>
+      <if test="hidden === false"> AND hidden = 0</if>
+      <if test="hidden === true"> AND hidden = 1</if>
+      <if test="fromSeq != null"> AND seq &gt;= #{fromSeq}</if>
+      <if test="toSeq != null"> AND seq &lt;= #{toSeq}</if>
+      <if test="beforeSeq != null"> AND seq &lt; #{beforeSeq}</if>
+    </where>
+    ORDER BY seq <choose><when test="descending === true">DESC</when><otherwise>ASC</otherwise></choose>
+    <if test="limit != null">LIMIT #{limit}</if>
+    <if test="limit == null and offset != null">LIMIT -1</if>
+    <if test="offset != null">OFFSET #{offset}</if>
   </select>
 
-  <select id="listBySessionFromSeq">
+  <select id="queryById">
     SELECT <include ref="selectColumns"/>
     FROM chat_message
-    WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq}
-    ORDER BY seq ASC
+    WHERE id = #{id}
   </select>
 
-  <select id="listBySessionUpToSeq">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_message
-    WHERE session_id = #{sessionId} AND seq &lt;= #{maxSeq}
-    ORDER BY seq ASC
-  </select>
-
-  <select id="listBySessionTailOfRole">
-    SELECT <include ref="selectColumns"/>
-    FROM (SELECT <include ref="selectColumns"/>
-    FROM chat_message
-    WHERE session_id = #{sessionId} AND role = #{role}
-    ORDER BY seq DESC
-    LIMIT #{limit})
-    ORDER BY seq ASC
-  </select>
-
-  <select id="listIdsBySession">
-    SELECT id FROM chat_message WHERE session_id = #{sessionId} ORDER BY seq ASC
-  </select>
-
-  <select id="listMessageHeadersBySession">
-    SELECT <include ref="headerColumns"/> FROM chat_message WHERE session_id = #{sessionId} ORDER BY seq ASC
-  </select>
-
-  <select id="countBySession">
-    SELECT COUNT(*) AS n FROM chat_message WHERE session_id = #{sessionId}
-  </select>
-
-  <select id="listBySessionOffset">
-    SELECT <include ref="headerColumns"/>
-    FROM chat_message
-    WHERE session_id = #{sessionId}
-    ORDER BY seq ASC
-    LIMIT -1 OFFSET #{offset}
-  </select>
-
-  <select id="listBySessionTail">
-    SELECT <include ref="selectColumns"/>
-    FROM (SELECT <include ref="selectColumns"/>
-    FROM chat_message
-    WHERE session_id = #{sessionId}
-    ORDER BY seq DESC
-    LIMIT #{limit})
-    ORDER BY seq ASC
-  </select>
-
-  <select id="listBySessionPage">
-    SELECT <include ref="selectColumns"/>
-    FROM (SELECT <include ref="selectColumns"/>
-    FROM chat_message
-    WHERE session_id = #{sessionId} AND (#{beforeSeq} IS NULL OR seq &lt; #{beforeSeq})
-    ORDER BY seq DESC
-    LIMIT #{limit})
-    ORDER BY seq ASC
-  </select>
-
-  <select id="nextSeq">
+  <select id="maxSeqBySession">
     SELECT MAX(seq) AS max_seq FROM chat_message WHERE session_id = #{sessionId}
-  </select>
-
-  <select id="listIdsAfterSeq">
-    SELECT id FROM chat_message WHERE session_id = #{sessionId} AND seq &gt; #{afterSeq}
   </select>
 
   <!-- 21 个命名参数与 insertColumns 顺序一一对应（写侧恒绑 NULL 的两列含内）。 -->
@@ -107,45 +56,42 @@
   </insert>
 
   <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：21 个 ? 与 insertColumns 顺序一一对应。 -->
-  <insert id="batchInsert">
+  <insert id="insertBatch">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
-  <!-- base repository 骨架：findById / delete 与 insert 同为按 id 读/写/删，
-       读投影是 selectColumns，文本与迁出前的仓储内联模板逐字一致（无软删过滤）。 -->
-  <select id="findById">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_message
-    WHERE id = #{id}
-  </select>
-
-  <delete id="delete">
-    DELETE
-    FROM chat_message
-    WHERE id = #{id}
-  </delete>
-
-  <!-- 三列齐置：写新明文的同时置 NULL 旧 blob 列，避免存量压缩行被看成双形态（T-MP1）。 -->
-  <update id="updateContent">
+  <!-- 选择性更新：给了哪个字段就改哪个；content 三列齐置（写新明文同时置 NULL 旧 blob 列，T-MP1）；usage 给了就写七个用量 / 耗时列。 -->
+  <update id="updateByParams">
     UPDATE chat_message
-    SET content_json = #{json}, content_encoding = NULL, content_blob = NULL
+    <trim prefix="SET " suffixOverrides=",">
+      <if test="contentJson !== undefined">content_json = #{contentJson}, content_encoding = NULL, content_blob = NULL,</if>
+      <if test="hidden !== undefined">hidden = #{hidden},</if>
+      <if test="rawJson !== undefined">raw_json = #{rawJson},</if>
+      <if test="attachmentsJson !== undefined">attachments_json = #{attachmentsJson},</if>
+      <if test="provider !== undefined">provider = #{provider},</if>
+      <if test="providerId !== undefined">provider_id = #{providerId},</if>
+      <if test="modelName !== undefined">model_name = #{modelName},</if>
+      <if test="usageProvided === true">prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens}, total_tokens = #{totalTokens}, cache_read_tokens = #{cacheReadTokens}, cache_creation_tokens = #{cacheCreationTokens}, first_token_ms = #{firstTokenMs}, duration_ms = #{durationMs},</if>
+    </trim>
     WHERE id = #{id}
   </update>
 
   <!-- prevHidden 绑「行当前状态」（目标态取反），替代原 JS 条件拼接——只更新未被同步过的行。 -->
-  <update id="updateHiddenRange">
+  <update id="updateHiddenBySeqRange">
     UPDATE chat_message
     SET hidden = #{hidden}
     WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq} AND seq &lt;= #{toSeq} AND hidden = #{prevHidden}
   </update>
 
-  <delete id="deleteBySession">
-    DELETE FROM chat_message WHERE session_id = #{sessionId}
-  </delete>
-
-  <delete id="deleteAfterSeq">
-    DELETE FROM chat_message WHERE session_id = #{sessionId} AND seq &gt; #{afterSeq}
+  <delete id="deleteByParams">
+    DELETE
+    FROM chat_message
+    <where>
+      <if test="id != null"> AND id = #{id}</if>
+      <if test="sessionId != null"> AND session_id = #{sessionId}</if>
+      <if test="afterSeq != null"> AND seq &gt; #{afterSeq}</if>
+    </where>
   </delete>
 
 </mapper>

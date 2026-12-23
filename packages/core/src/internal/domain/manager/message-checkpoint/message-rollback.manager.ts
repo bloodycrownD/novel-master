@@ -87,14 +87,10 @@ export class MessageRollbackManager extends BaseManager {
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsManager() { return this.container.get("vfsManager"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
     private get sessionKkv() { return this.container.get("sessionKkv"); }
     private get sessionFsOptions() { return this.container.get("sessionFsOptions"); }
@@ -206,11 +202,13 @@ export class MessageRollbackManager extends BaseManager {
                     }
                 }
 
-                const actualTailResult = await self.messageRepository.listIdsAfterSeq(sessionId, plan.truncateAfterSeq);
-                if (!actualTailResult.ok) {
-                    return Result.err(actualTailResult.error);
+                const actualTailRead = await self.messageRepository.queryByParams({ sessionId, fromSeq: plan.truncateAfterSeq + 1 });
+                // nm-style: keep-branch — 纯传错判断（Outcome 失败分支原样交还），按 3.6 例外保留提前返回。
+                if (actualTailRead.kind === "failed") {
+                    return Result.err(actualTailRead.error);
                 }
-                const actualTailIds = actualTailResult.value;
+                assert(actualTailRead.kind === "completed", "回滚未注入 hooks，消息 tail 读取不应产生中断");
+                const actualTailIds = actualTailRead.value.map((message) => message.id);
                 let sameTail = actualTailIds.length === plan.tailMessageIds.length;
                 for (let i = 0; sameTail && i < actualTailIds.length; i++) {
                     sameTail = actualTailIds[i] === plan.tailMessageIds[i];
@@ -244,7 +242,7 @@ export class MessageRollbackManager extends BaseManager {
     // nm-style: keep-local — 独立只读 IO 阶段（多次 await 读）装配不可变 RollbackPlan，与重试/事务编排分离。
     private async resolveRollbackPlan(sessionId: string, projectId: string, anchorMessageId: string): Promise<Result<RollbackPlan, AppError>> {
         const probe = this.sessionFsOptions?.probe;
-        const clickedResult = await this.messageRepository.findById(anchorMessageId);
+        const clickedResult = await this.messageRepository.queryById(anchorMessageId);
         if (!clickedResult.ok) {
             return Result.err(clickedResult.error);
         }
@@ -258,12 +256,12 @@ export class MessageRollbackManager extends BaseManager {
             return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH", { descriptor, messageId: anchorMessageId, sessionId }));
         }
 
-        const messagesRead = await this.messageRepository.listBySessionFromSeq(sessionId, clicked.seq);
+        const messagesRead = await this.messageRepository.queryByParams({ sessionId, fromSeq: clicked.seq });
         // nm-style: keep-branch — 失败分支原样交还，后一分支是未注入 hooks 时不可达的中断断言。
         if (messagesRead.kind === "failed") {
             return Result.err(messagesRead.error);
         }
-        assert(messagesRead.kind === "completed", "resolveRollbackPlan 未注入 hooks，listBySessionFromSeq 不应产生中断");
+        assert(messagesRead.kind === "completed", "resolveRollbackPlan 未注入 hooks，queryByParams 不应产生中断");
         const messagesFromClicked = messagesRead.value;
         if (probe != null) {
             let contentBytes = 0;

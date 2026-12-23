@@ -30,7 +30,7 @@ export class MessageTranscriptEffectsManager extends BaseManager {
             // nm-throw: keep — 方法签名承诺 void（服务逐方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
             throw out.error;
         }
-        // 与 MessageService.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用
+        // 与 MessageManager.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用
         // 双删（进程内热层 + session KKV 行），否则陈旧占用会继续参与阈值判定。
         await SessionApiPromptTokenEntry.invalidate(this.container.get("sessionKkv"), sessionId);
     }

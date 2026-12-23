@@ -70,8 +70,8 @@ export function findLastVisibleMessageDto( messages: readonly ChatMessageDto[] )
     return undefined;
 }
 
-/** 由末条可见消息推导 Composer 发送规则。 */
-export function deriveComposerSendState( lastMessage: ChatMessageDto | undefined ): ComposerSendState {
+/** 由末条可见消息推导 Composer 发送规则；上一次运行失败时尾部用户消息视为已应答。 */
+export function deriveComposerSendState( lastMessage: ChatMessageDto | undefined, lastRunFailed = false ): ComposerSendState {
     if (lastMessage == null) {
         return {
             canResumeWithoutInput: false,
@@ -81,6 +81,6 @@ export function deriveComposerSendState( lastMessage: ChatMessageDto | undefined
     const msg = chatMessageFromDto(lastMessage);
     return {
         canResumeWithoutInput: lastMessage.role === "user",
-        lastMessageIsPlainUserText: ChatParts.isPlainUserText(msg),
+        lastMessageIsPlainUserText: !lastRunFailed && ChatParts.isPlainUserText(msg),
     };
 }

@@ -240,16 +240,16 @@ export class SessionManager extends BaseManager {
         const src = source.value;
         if (src.copyStatus == null) {
             // 复制边界 = 来源当前 MAX(seq)：之后来源的新消息不带走（空会话为 0）。
-            const nextSeq = await this.messageRepository.nextSeq(src.id);
-            if (!nextSeq.ok) {
-                return Result.err(nextSeq.error);
+            const maxSeq = await this.messageRepository.maxSeqBySession(src.id);
+            if (!maxSeq.ok) {
+                return Result.err(maxSeq.error);
             }
             const listedSessions = await this.queryByParams({ projectId: src.projectId, parentSessionId: null });
             if (!listedSessions.ok) {
                 return Result.err(listedSessions.error);
             }
             const titles = listedSessions.value.map((session) => session.title);
-            const placeholder = new Session(src.projectId, src.title == null ? null : NumberedTitle.next(titles, src.title), null, { copyStatus: "copying", copySourceSessionId: src.id, copySourceSeq: nextSeq.value - 1 });
+            const placeholder = new Session(src.projectId, src.title == null ? null : NumberedTitle.next(titles, src.title), null, { copyStatus: "copying", copySourceSessionId: src.id, copySourceSeq: maxSeq.value });
             return this.transactional(async (self) => {
                 const scopedSessionRepository = self.container.get("sessionRepository");
                 const sourceRow = await scopedSessionRepository.queryById(src.id);

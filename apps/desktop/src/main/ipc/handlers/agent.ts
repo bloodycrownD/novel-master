@@ -156,7 +156,6 @@ function cleanupDeletedSession(sessionId: string): void {
     }
     sessionRunIds.delete(sessionId);
     CoreServices.get("agentTurnService").forgetRunState(sessionId);
-    CoreServices.get("agentStreamRegistry").unregister(sessionId);
     CoreServices.get("annotateDraftService").clear(sessionId);
     deletedSessionCleanupSlot.cleanup?.(sessionId);
 }

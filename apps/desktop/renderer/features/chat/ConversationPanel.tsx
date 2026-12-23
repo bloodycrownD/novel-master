@@ -199,7 +199,13 @@ export function ConversationPanel({
         noteUsage: noteMetricsUsage,
     } = useAgentStreamMetrics(running, metricsRunKey, createDesktopStreamTokenEstimator);
     const [composerError, setComposerError] = useState<string | undefined>();
+    const [lastRunFailed, setLastRunFailed] = useState(false);
     const [composerText, setComposerText] = useState('');
+    useEffect(() => {
+        if (running) {
+            setLastRunFailed(false);
+        }
+    }, [running]);
     const [composerAttachments, setComposerAttachments] = useState<
         MessageAttachmentDto[]
     >([]);
@@ -280,9 +286,30 @@ export function ConversationPanel({
     }, [sessionId, reloadFooter]);
 
     const composerSendState = useMemo(
-        () => deriveComposerSendState(findLastVisibleMessageDto(messages)),
-        [messages],
+        () => deriveComposerSendState(findLastVisibleMessageDto(messages), lastRunFailed),
+        [messages, lastRunFailed],
     );
+
+    // 运行中尾条 assistant 若就是本步流式插行的半截内容（正文 / 思考都是当前
+    // 流式正文的前缀），改由下方流式气泡呈现，避免同一段文字在消息行与气泡各显示一遍。
+    const displayedMessages = useMemo(() => {
+        const streamText = streamingText.trim();
+        const streamThinking = streamingThinking.trim();
+        if (running && (streamText.length > 0 || streamThinking.length > 0)) {
+            let lastIdx = messages.length - 1;
+            while (lastIdx >= 0 && messages[lastIdx]!.hidden) {
+                lastIdx -= 1;
+            }
+            const last = lastIdx >= 0 ? messages[lastIdx] : undefined;
+            if (last != null && last.role === 'assistant') {
+                const lastText = (last.contentBlocks ?? []).filter(block => block.type === 'text').map(block => block.text).join('').trim();
+                const lastThinking = (last.contentBlocks ?? []).filter(block => block.type === 'thinking').map(block => block.text).join('').trim();
+                const streamed = (lastText !== "" || lastThinking !== "") && streamText.startsWith(lastText) && streamThinking.startsWith(lastThinking);
+                return streamed ? messages.filter((_, index) => index !== lastIdx) : messages;
+            }
+        }
+        return messages;
+    }, [messages, running, streamingText, streamingThinking]);
 
     useEffect(() => {
         void reloadMessages();
@@ -335,6 +362,7 @@ export function ConversationPanel({
         resetUiForSessionChange();
         onStreamReset();
         setComposerError(undefined);
+        setLastRunFailed(false);
         composerDraftHydratedRef.current = false;
         composerDraftSnapshotRef.current = null;
         setComposerText('');
@@ -463,6 +491,7 @@ export function ConversationPanel({
                 notifyWorkspaceMutated();
             }
             vfsMutatedInRunRef.current = false;
+            setLastRunFailed(true);
             setComposerError(formatUserError(payload.error));
             showToast(payload.error);
             if (shouldReload) {
@@ -963,7 +992,7 @@ export function ConversationPanel({
                 ) : null}
                 <div ref={chatMessagesRef} className="chat-messages" id="chat-messages">
                     <MessageList
-                        messages={messages}
+                        messages={displayedMessages}
                         projectId={projectId}
                         uiRunning={running}
                         streamingText={running ? streamingText : undefined}

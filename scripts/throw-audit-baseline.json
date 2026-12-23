@@ -1216,24 +1216,6 @@
       "disposition": "KEEP",
       "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
     },
-    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"content_json\", content.error);": {
-      "form": "T6",
-      "line": 75,
-      "disposition": "KEEP",
-      "reason": "repository 读边界约定：存储行损坏转 CHAT_MESSAGE_CORRUPT 抛出，损坏数据没有可继续的业务语义，由调用侧 catch 收口展示。"
-    },
-    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"raw_json\", error);": {
-      "form": "T6",
-      "line": 95,
-      "disposition": "KEEP",
-      "reason": "repository 读边界约定：raw_json 解析失败转 CHAT_MESSAGE_CORRUPT 抛出，由调用侧 catch 收口展示（同 rowToMessage 口径）。"
-    },
-    "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts#throw AbortError.create();": {
-      "form": "T2",
-      "line": 338,
-      "disposition": "KEEP",
-      "reason": "平台强制（P1 事务回滚）：batchInsert 中断以 throw 让驱动整体回滚，不留半写批；interrupt 台账在出口转回 Outcome。"
-    },
     "packages/core/src/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.ts#throw invalidSchemaError(validated.error);": {
       "form": "T6",
       "line": 92,

@@ -38,15 +38,13 @@ export const DesktopRuntimeFactory = {
         // 下搜索/列表的全量行解压 + JSON.parse 按片让步，main 事件循环不再被单次
         // 同步 map 冻结（ic-08）。desktop 侧无 mobile 的 16ms 量子让步模块，用
         // setTimeout(0) 宏任务让步等价达成「片间交还事件循环」，messages 行体内接
-        // 给消息仓储。agentTurnExtras 的 streamRegistry 条目在 install 之后经
-        // register 补登（同一 install 实参里 get 取不到尚未就位的行条目）。
+        // 给消息仓储。
         CoreServices.install({
             conn,
             eventBus,
             yieldFn: () => new Promise((resolve) => setTimeout(resolve, 0)),
             secretCipher: secretCipher.value,
         });
-        CoreServices.register("agentTurnExtras", { streamRegistry: CoreServices.get("agentStreamRegistry") });
 
         // MCP 域装配：服务行（`mcpService`）是两端唯一入口，管理器 / 仓储都在核心行表
         // 一次装配；桌面只注入密钥加密零件（经条目），MCP 网络请求经 TransportRegistry

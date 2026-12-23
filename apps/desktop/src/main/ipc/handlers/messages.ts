@@ -4,7 +4,7 @@
  * sendIntent/scanForSend/linkRoute/skillToolRefs/toolCardPath/rollbackConfirm/
  * bodyText，spec §2.3）。
  */
-import { Result } from "@novel-master/core/common";
+import { AppError, Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
@@ -92,10 +92,10 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const messagesRead = await rt.messages.listBySession(req.sessionId);
+            const messagesRead = await rt.messages.queryByParams({ sessionId: req.sessionId });
             if (messagesRead.kind === "failed") return Result.err(messagesRead.error);
             // IPC handler 未注入 hooks（中断分支不可达）；命中即不变量破坏，断言收口。
-            assert(messagesRead.kind === "completed", "Messages.list 未注入 hooks，listBySession 不应产生中断");
+            assert(messagesRead.kind === "completed", "Messages.list 未注入 hooks，queryByParams 不应产生中断");
             return Result.ok(messagesRead.value.map(toDto));
         });
     },
@@ -117,8 +117,9 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const existing = await rt.messages.get(req.messageId);
+            const existing = await rt.messages.queryById(req.messageId);
             if (!existing.ok) return Result.err(existing.error);
+            if (existing.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${req.messageId}`, kind: "message", id: req.messageId, messageId: req.messageId }));
             // 在首个 text 块处合并编辑文本；thinking / tool_use 顺序原样保留（首个之后的 text 块丢弃）。
             const merged: ContentBlock[] = [];
             let textReplaced = false;
@@ -142,9 +143,10 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const msg = await rt.messages.get(req.messageId);
+            const msg = await rt.messages.queryById(req.messageId);
             if (!msg.ok) return Result.err(msg.error);
-            const hidden = await rt.messages.hideRange(msg.value.sessionId, msg.value.seq, msg.value.seq);
+            if (msg.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${req.messageId}`, kind: "message", id: req.messageId, messageId: req.messageId }));
+            const hidden = await rt.messages.updateHiddenRange(msg.value.sessionId, msg.value.seq, msg.value.seq, true);
             return hidden.map(() => undefined);
         });
     },
@@ -155,9 +157,10 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const msg = await rt.messages.get(req.messageId);
+            const msg = await rt.messages.queryById(req.messageId);
             if (!msg.ok) return Result.err(msg.error);
-            const shown = await rt.messages.showRange(msg.value.sessionId, msg.value.seq, msg.value.seq);
+            if (msg.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${req.messageId}`, kind: "message", id: req.messageId, messageId: req.messageId }));
+            const shown = await rt.messages.updateHiddenRange(msg.value.sessionId, msg.value.seq, msg.value.seq, false);
             return shown.map(() => undefined);
         });
     },
@@ -168,7 +171,7 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const count = await rt.messages.hideRange(req.sessionId, req.fromSeq, req.toSeq);
+            const count = await rt.messages.updateHiddenRange(req.sessionId, req.fromSeq, req.toSeq, true);
             return count.map((n) => ({ count: n }));
         });
     },
@@ -179,7 +182,7 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const count = await rt.messages.showRange(req.sessionId, req.fromSeq, req.toSeq);
+            const count = await rt.messages.updateHiddenRange(req.sessionId, req.fromSeq, req.toSeq, false);
             return count.map((n) => ({ count: n }));
         });
     },

@@ -28,7 +28,7 @@ export const ComposerSendState = {
    * message-blocks 同款纪律：lib/logic 不 import service（T-U1）。
    */
     // nm-style: keep-public — 三分支发送态语义的推导单元（composer-send-state.test.ts 专测面锁定：末条 role / 纯文本判定 / 空列表三分支），内联进 ChatTabProvider 的 useMemo 会把域推导散进组件层、专测面失主。
-    derive: (lastMessage: ChatMessageData | undefined, isPlainUserText: (message: ChatMessageData) => boolean): ComposerSendState => {
+    derive: (lastMessage: ChatMessageData | undefined, isPlainUserText: (message: ChatMessageData) => boolean, lastRunFailed = false): ComposerSendState => {
         if (lastMessage == null) {
             return {
                 canResumeWithoutInput: false,
@@ -37,7 +37,7 @@ export const ComposerSendState = {
         }
         return {
             canResumeWithoutInput: lastMessage.role === 'user',
-            lastMessageIsPlainUserText: isPlainUserText(lastMessage),
+            lastMessageIsPlainUserText: !lastRunFailed && isPlainUserText(lastMessage),
         };
     },
 } as const;

@@ -268,9 +268,6 @@
     "comment-history|packages/core/src/api/service/chat/port/message-transcript-effects.port.ts#<top>#/** * 消息 transcript 副作用契约：tail 截断 / 置位（chat 域的对外端口）。 * * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。 * * 实现由 `api/service/chat/impl` 提供；工具与编排侧依赖本端口，不依赖 service。 *": {
       "line": 1
     },
-    "comment-history|packages/core/src/api/service/chat/port/message.port.ts#<top>#/** * Chat 消息能力契约：消息 CRUD / 分叉（chat 域的对外端口）。 * * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。 * * 实现由 `api/service/chat/impl` 提供；工具与编排侧依赖本端口，不依赖 service。 * * @modu": {
-      "line": 1
-    },
     "comment-history|packages/core/src/api/service/chat/port/usage-stats.port.ts#<top>#/** * Token 用量统计能力契约（chat 域的对外端口；数据类型在 `domain/model/chat/usage-stats`）。 * * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。 * * 实现由 `api/service/chat/impl` 提供；工具与编排侧": {
       "line": 1
     },
@@ -305,9 +302,6 @@
       "line": 25
     },
     "comment-history|packages/core/src/api/service/session/port/session.port.ts#<top>#/** * Chat 会话能力契约：会话 CRUD / 模板复制 / 全量复制（chat 域的对外端口）。 * * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。 * * 实现由 `api/service/chat/impl` 提供；工具与编排侧依赖本端口，不依赖 service。 ": {
-      "line": 1
-    },
-    "comment-history|packages/core/src/internal/domain/manager/agent/agent-stream-registry.manager.ts#<top>#/** * Agent in-flight 流式 partial registry。 * * 按 sessionId 索引当前正在进行的 run 的流式累积文本（text + thinking）。 * 与 AgentAbortRegistry 并行——abort registry 管 controller，这里管 * ": {
       "line": 1
     },
     "comment-history|packages/core/src/internal/domain/manager/chat/session-prompt-input.manager.ts#build#// 挂分段弃权判据（2026-09-30 mobile「16s 原子组装段」治本的同款下沉）：": {

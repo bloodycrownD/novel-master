@@ -3,14 +3,6 @@
   "matching": "匹配键 = rule + file + symbol（可选 line）。file 是相对被扫仓根的 posix 路径；symbol 为 null 时命中该文件全部行；hygiene/oop 按行 symbol 精确相等或 \".\"+symbol 后缀匹配；signatures 按 finding 的 detail 包含 entry.symbol 匹配（v2 修正：旧的精确/后缀匹配对 signatures 的 detail 切片从未命中）。line 存在且非 0 时要求行号一致。suppressPrefixes 下的 finding 不进报告。",
   "entries": [
     {
-      "rule": "hygiene",
-      "file": "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts",
-      "symbol": "deleteAfterSeq",
-      "category": "port-impl",
-      "reason": "SqliteMessageRepository 是 MessageRepository port 的实现，deleteAfterSeq 是对外接口方法而非单点私有函数；check-methods 只数实现内的直接调用点，数不到经 port 接口的消费者。十七期删掉 MessageTranscriptEffectsService 的纯委托包装后调用点从 2 变 1，触发 INLINE_METHOD 假阳性。",
-      "basis": "domain/chat/repositories/message.repository.port.ts 声明 deleteAfterSeq；实现处 sqlite-message.repository.ts:375。界面方法不能内联进调用方，否则 port 抽象失效。"
-    },
-    {
       "rule": "signatures",
       "file": "packages/core/src/internal/domain/component/abort/abort-scope-factory.ts",
       "symbol": "raceWithCancel",

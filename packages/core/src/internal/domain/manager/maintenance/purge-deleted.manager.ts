@@ -44,7 +44,7 @@ export class SessionDataPurge extends BaseManager {
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
 
     async clear(projectId: string, sessionId: string): Promise<Result<void, AppError>> {
-        const messagesDeleted = await this.messageRepository.deleteBySession(sessionId);
+        const messagesDeleted = await this.messageRepository.deleteByParams({ sessionId });
         if (!messagesDeleted.ok) {
             return Result.err(messagesDeleted.error);
         }

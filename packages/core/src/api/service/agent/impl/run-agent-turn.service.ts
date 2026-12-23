@@ -31,7 +31,6 @@ import type {
     RunChildAgentOptions
 } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
-import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import { WEBSITE_TOOL_NAME } from "@/api/model/website/website-site.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/abort-scope-factory.js";
@@ -290,8 +289,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreContainer.get("persistentPreferencesManager"); }
     /** MCP 管理器行（内部行 mcpManager，满足 {listEnabledTools} 窄切片）。 */
     private get mcp() { return CoreContainer.get("mcpManager"); }
-    /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
-    private get extras() { return CoreContainer.get("agentTurnExtras"); }
     /** 会话 KKV（内部行；同一代共享行实例）。 */
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
@@ -476,9 +473,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     // 之前」（紧跟上面 childAbortScope 块），并保持 register 起就纳入 try/finally
     // 包络——覆盖中间每一个 await（list / skills / session.append）抛错的路径，
     // 否则那些 await 一抛错 finally 不执行，registry 留下孤儿 controller。
-    // finally 反注册带所有权比对，防误删新 run 的 controller / partial。形态对齐 runAgentTurn。
-    // streamHandle 在 try 外声明（同 childAbortScope），保证 finally 能读到。
-    let streamHandle: string | undefined;
+    // finally 反注册带所有权比对，防误删新 run 的 controller。形态对齐 runAgentTurn。
     try {
         // 并发硬互斥的 claim 落点（spec D5）：由无条件覆盖的 `register` 换成
         // 抢占式 `tryRegister`。这一行排在下面的 `session.append(prompt)` **之前**，
@@ -499,10 +494,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
         // 子检查点①：register 之后、`agentManager.queryMergedByProjectId()` 之前。
         //
-        // 位置与主 run 的检查点③同构（「list 之前」），并且刻意排在
-        // `streamRegistry.register` **之前**——命中即返回，不给子会话页留下一个
-        // 永远等不到 delta 的空 partial 条目，零清理负担。
-        //
+        // 位置与主 run 的检查点③同构（「list 之前」）。
         // 为什么要先发事件再返回：子会话页的 in-flight 计数、
         // 停止按钮状态、只读态都靠事件收口，不发 = 子会话页永久卡在「运行中」。
         const childPreListCancelled = preludeAbortResult(childAbortScope);
@@ -510,9 +502,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             this.publishPreludeRunFinished(childScope);
             return Result.ok(childPreListCancelled);
         }
-
-        // 同主 run：register 拿句柄，finally 反注册时回传做所有权比对。
-        streamHandle = this.extras?.streamRegistry?.register(childSessionId);
 
         // 装配子 agent 用的工具：内置 11 件进全局唯一那张表（含 mcp 占位，孙 agent 的
         // task 由 resolve deny），本回合名单 = 名单筛选产物。
@@ -708,17 +697,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         if (!childResult.ok) return Result.err(childResult.error);
         return Result.ok(childResult.value);
     } finally {
-        // 反注册带所有权比对，防误删新 run 的 controller / partial。
+        // 反注册带所有权比对，防误删新 run 的 controller。
         this.agentAbortRegistry.unregister(childSessionId, childController);
         // 正常收尾释放子 scope：从父 scope 的 children 集摘除并清定时器。
         childAbortScope.dispose();
-        // 句柄为 undefined = 子检查点①命中（streamRegistry.register 之前就返回了）
-        // 或前奏抛错。此时**不能**反注册：unregister 在 handle 省略时按「不带所有权
-        // 比对直接删」处理，会误删同 childSessionId 上别的 run 的 partial。与主 run
-        // 的 finally 同款。
-        if (streamHandle != null) {
-            this.extras?.streamRegistry?.unregister(childSessionId, streamHandle);
-        }
     }
     }
 
@@ -783,11 +765,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 runnerEmittedTerminal = true;
             }
         };
-        /**
-         * streamRegistry 所有权句柄：prelude 内 register、finally 回传。
-         * 声明在收口 try 之外（register 在 try 内、unregister 在 try 外）。
-         */
-        let streamHandle: AgentStreamRegistryHandle | undefined;
         /**
          * 已解析的 savedModelId 镜像（供 catch 的 onRunFailed 入参，见 resolve 处的注释）。
          */
@@ -896,10 +873,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
             if (!hasInput && allowResumeWithoutInput) {
                 stage = "resume-check-last-message";
-                // 只判末条角色：tail(1) 单行读（含 hidden，与全量末条同义）。不用全量
-                // listBySession——含 hidden 整表解压，压缩会话上秒级，且这段前奏无停止
+                // 只判末条角色：tail(1) 降序单行读（含 hidden，与全量末条同义）。不用全量
+                // 全表读——含 hidden 整表解压，压缩会话上秒级，且这段前奏无停止
                 // 观察点，用户连点停止无响应。
-                const tailRead = await this.messages.listBySessionTail(scope.sessionId, {limit: 1}, {checkpoint: () => rootScope.checkpoint()});
+                const tailRead = await this.messages.queryByParams({sessionId: scope.sessionId, limit: 1, descending: true}, {checkpoint: () => rootScope.checkpoint()});
                 // p26 门⑦边界登记（总纲 §五例外 7a）：throw 喂本函数 catch 的统一收口漏斗
                 // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
                 // FAILED('') 补发，双端 composer 解锁链断；走漏斗才保终态事件语义。
@@ -913,7 +890,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 }
                 const tail = tailRead.value;
                 // WHY: only resume on trailing user turn to avoid consecutive assistant runs.
-                if (tail[tail.length - 1]?.role !== "user") {
+                if (tail[0]?.role !== "user") {
                     // nm-throw: keep — 同上漏斗。
                     throw new AppError("AGENT_MESSAGE_EMPTY");
                 }
@@ -1277,7 +1254,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const runner = CoreContainer.get("agentRunner");
 
             // 检查点②：runner 起步前的最后一道——校验 / 名单 / 技能装配这段尾部也有
-            // 秒级窗口（大会话），命中即在此收尾、不注册 streamRegistry（零清理负担）。
+            // 秒级窗口（大会话），命中即在此收尾（零清理负担）。
             const preRunnerCancelled = preludeAbortResult(rootScope);
             if (preRunnerCancelled != null) {
                 // 先发 FINISHED('') 再返回合成 cancelled——双端据此收口。顺序不能反：事件同步分发，返回前事件必须已落到订阅方。
@@ -1286,10 +1263,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
 
             // agentAbortRegistry 的注册已在入口完成（见 {@link runAgentTurn}），这里不重复。
-            // streamRegistry.register 返回本次 run 的所有权句柄，finally 反注册时回传，
-            // 防止同一 sessionId 并发 run 时 A 的 finally 误删 B 的 partial（与 agentAbortRegistry 对称）。
-            // 句柄声明在 try 之外：下面的 finally 要读它。
-            streamHandle = this.extras?.streamRegistry?.register(scope.sessionId);
 
             stage = "runner.run";
             const maxSteps = definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
@@ -1337,15 +1310,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 未知异常在其末尾按转码矩阵保持 throw。
             return finishTurnFailure(error);
         } finally {
-            // 反注册带所有权比对：若期间 sessionId 被新 run 覆盖，不误删新 run 的 controller / partial。
+            // 反注册带所有权比对：若期间 sessionId 被新 run 覆盖，不误删新 run 的 controller。
             this.agentAbortRegistry.unregister(scope.sessionId, internalController);
-            // 句柄为 undefined = 前奏期就抛了、streamRegistry 从未 register。
-            // 此刻**不能**反注册：`unregister` 在 handle 省略时按「不带所有权比对直接删」
-            // 处理（见 AgentStreamRegistry 注释），会误删同 sessionId 上别的 run 的
-            // partial。agentAbortRegistry 的反注册走本函数外层 finally，同样幂等。
-            if (streamHandle != null) {
-                this.extras?.streamRegistry?.unregister(scope.sessionId, streamHandle);
-            }
         }
     } finally {
         // unregister 带所有权比对：内层已反注册时为 no-op（幂等兜底）。

@@ -37,11 +37,12 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
+import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("compaction.run");
@@ -50,14 +51,12 @@ const log = LogFactory.create("compaction.run");
 export type CompactionTrigger = "manual" | "auto";
 
 /**
- * 压缩消费的消息读删窄切片（消息头投影、按序全量读、区间隐藏——前两个是
- * 管理器独有读口，第三个承自 MessageService 端口；签名照抄
- * manager/chat/message.manager，api 门面不含前两者）。
+ * 压缩消费的消息读删窄切片（条件查询、区间隐藏；签名照抄
+ * manager/chat/message.manager）。
  */
 export interface RunCompactionMessages {
-    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>>;
-    listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
-    hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
+    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
 }
 
 /** runCompaction 的运行时依赖（两参兼容面的形参类型；CompactionOps 类内已改行间取，本类型随兼容面保留）。 */
@@ -80,7 +79,7 @@ export interface RunCompactionParams {
     readonly trigger?: CompactionTrigger;
     /**
    * 长任务注入钩子（可选）：入口与 hide 前各一个同步检查点，并穿透到压缩
-   * 路径最大的一次读（`listBySessionFromSeq` 的分片边界）。
+   * 路径最大的一次读（`queryByParams` 的分片边界）。
    *
    * `hide → token cache 失效 → KKV 清理` 是不可中断尾段：中途取消会留下
    * 「消息已隐藏、缓存未清」的半应用态，因此 hide 开始后不再看 checkpoint。
@@ -135,11 +134,14 @@ export class CompactionOps {
         const slice: DepthSlice = { startDepth };
 
         try {
-            const headers = await this.messages.listMessageHeadersBySession(params.sessionId);
-            if (!headers.ok) {
+            const listed = await this.messages.queryByParams({ sessionId: params.sessionId });
+            if (listed.kind === "failed") {
                 return { ok: false };
             }
-            const stubAll = headers.value.map((header) => ({ id: header.id, sessionId: header.sessionId, seq: header.seq, role: header.role, content: { blocks: [] }, provider: null, raw: null, createdAtMs: header.createdAtMs, hidden: header.hidden }));
+            if (listed.kind !== "completed") {
+                return { ok: false, cancelled: true };
+            }
+            const stubAll = listed.value.map((message) => ({ id: message.id, sessionId: message.sessionId, seq: message.seq, role: message.role, content: { blocks: [] }, provider: null, raw: null, createdAtMs: message.createdAtMs, hidden: message.hidden }));
             const visible = stubAll.filter((m) => !m.hidden);
             const ids = DepthSliceParser.messageIds(visible, slice);
             // 错误通道迁移四期：切片失败不再借 throw 走下方 catch，直接按本函数
@@ -151,7 +153,7 @@ export class CompactionOps {
                 const idSet = new Set(ids.value);
                 const minSeq = Math.min(...visible.filter((m) => idSet.has(m.id)).map((m) => m.seq));
                 // hooks 必须穿透到这次读：它是压缩路径最大的一次读，不传则整段对取消盲。
-                const fullRowsOutcome = await this.messages.listBySessionFromSeq(params.sessionId, minSeq, params.hooks);
+                const fullRowsOutcome = await this.messages.queryByParams({ sessionId: params.sessionId, fromSeq: minSeq }, params.hooks);
                 if (fullRowsOutcome.kind === "failed") {
                     return { ok: false };
                 }
@@ -170,7 +172,7 @@ export class CompactionOps {
                         return hideCancelled;
                     }
                     // 失败口径保持原样：只吞 throw（下方 catch → { ok:false }），Result.err 不翻转压缩结果。
-                    await this.messages.hideRange(params.sessionId, range.fromSeq, range.toSeq);
+                    await this.messages.updateHiddenRange(params.sessionId, range.fromSeq, range.toSeq, true);
                 }
             }
         } catch {

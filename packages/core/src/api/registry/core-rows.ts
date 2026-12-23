@@ -5,7 +5,7 @@
  * 「行体改写清单」五条改写：① 条目形参改 get('条目')；② 工厂互调改行间取；
  * ③ promptOrchestration 宿主切片六项改行间取；④ agentTurn 按 AgentTurnDeps
  * 逐键组装；⑤ compaction 两行 tokenCounters 直引核心内部单例。其余逐字。
- * 可选条目（yieldFn / sessionFsOptions / agentTurnExtras）在引擎里
+ * 可选条目（yieldFn / sessionFsOptions）在引擎里
  * 「值为 undefined 视同未装」，经 optionalEntry 容缺读取——未登记的
  * AssertionError 即「没装」，按 undefined 选用（桌面/手机两代形态两端都不变）。
  * 行体纪律（沿用手机端既有裁决）：纯装配、零外部副作用、不抛、不订阅、不定时。
@@ -16,7 +16,6 @@
 import { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import { MessageRollbackManager } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
-import { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
@@ -166,7 +165,7 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { MessageRepository } from "@/internal/domain/repository/chat/impl/message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
 import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
@@ -176,13 +175,13 @@ import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-s
 
 /** 消息仓储行：构造多收 yieldFn（可选条目），显式行工厂；repository 标记供事务范围容器按同一构造形参现造。 */
 const messageRepositoryRow = Object.assign(
-    (get: RegistryAccessor<CoreSet>) => new SqliteMessageRepository(get("tdbcTemplate"), get("yieldFn")),
-    { repository: SqliteMessageRepository },
+    (get: RegistryAccessor<CoreSet>) => new MessageRepository(get("tdbcTemplate"), get("yieldFn")),
+    { repository: MessageRepository },
 );
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
 /** 可选条目名：这些条目类型里标 ?，没装是正常状态（引擎按此名单读作 undefined，其余名字没装才抛）。 */
-export const CORE_OPTIONAL_KEYS = ["yieldFn", "sessionFsOptions", "agentTurnExtras"] as const;
+export const CORE_OPTIONAL_KEYS = ["yieldFn", "sessionFsOptions"] as const;
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
@@ -326,18 +325,11 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 取值属性，行体只剩 new
     agentManager: () => new AgentManager(),
 
-    // 来自 AgentServiceFactory.createStreamRegistry（api/factory/agent/agent-service-factory.ts）；
-    // 闭包工厂补成类 AgentStreamRegistryImpl（方案行表「类名不能叫 AgentStreamRegistry，撞存储名单守卫」），
-    // 行体只剩 new
-    // nm-style: keep-public — 桌面 agentTurnExtras 装配经 get('agentStreamRegistry') 取行（create-desktop-runtime.ts）；行间取按字符串键，按名计数不可见。
-    agentStreamRegistry: () => new AgentStreamRegistryImpl(),
-
     // 来自 AgentServiceFactory.createTurnService（api/factory/agent/agent-service-factory.ts，
     // 装配工厂随「不许工厂函数造对象」红线退役）：行体只剩 new；依赖构造参数（AgentTurnDeps）
     // 改 AgentTurnServiceImpl 类内取值属性——条目与行在用的时候才经 CoreContainer 取
     // （compactionConditionEvaluator ← compactionConditions 行、mcp ← mcp 行、skills 懒提供者
-    // ← skills 行）；streamRegistry / websiteConfig 三个可选成员只在装了
-    // agentTurnExtras 条目的代生效（桌面装、手机不装，两端各自不变，同原行注入口径）。
+    // ← skills 行）；websiteConfig 经行间取。
     agentTurnService: () => new AgentTurnServiceImpl(),
 
     // 方案行表内公开常驻行（复核整改由内部行升公开行，主代理裁决）：原模块级单例

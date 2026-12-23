@@ -157,7 +157,7 @@ export interface SessionStreamUnitView {
     readonly startedAtMs: number;
     /** 终态冻结的历时（毫秒）=「上次生成」；活跃态为 null（消费方按 startedAtMs 实时算）。 */
     readonly elapsedMs: number | null;
-    /** 本 step 的 in-flight partial（step 边界随 core streamRegistry 重置清零）。 */
+    /** 本 step 的 in-flight partial（step 边界清零）。 */
     readonly partialText: string;
     readonly partialThinking: string;
     /**

@@ -26,11 +26,54 @@ export class InMemoryAgentSession {
     }
 
     /** 追加一条内存消息；`options.attachments` 供测试断言落库形态。内存实现永不失败，恒 Ok。 */
-    async append(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; raw?: Record<string, unknown> | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessageData, AppError>> {
+    async append(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; providerId?: string | null; raw?: Record<string, unknown> | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessageData, AppError>> {
         this.seq += 1;
         const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, role, content, options });
         this.messages.push(message);
         return Result.ok(message);
+    }
+
+    async begin(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; providerId?: string | null; raw?: Record<string, unknown> | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessageData, AppError>> {
+        this.seq += 1;
+        const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, role, content, options });
+        this.messages.push(message);
+        return Result.ok(message);
+    }
+
+    async complete(messageId: string, changes: {content?: MessageContent; usage?: MessageUsage; raw?: Record<string, unknown> | null; provider?: string | null; providerId?: string | null; modelName?: string | null}): Promise<Result<boolean, AppError>> {
+        const idx = this.messages.findIndex((m) => m.id === messageId);
+        if (idx < 0) {
+            return Result.ok(false);
+        }
+        const existing = this.messages[idx]!;
+        this.messages[idx] = {
+            ...existing,
+            ...(changes.content !== undefined ? { content: changes.content } : {}),
+            ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
+            ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
+            ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
+            ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
+            ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+        };
+        return Result.ok(true);
+    }
+
+    async updateByParams(messageId: string, changes: {content?: MessageContent; usage?: MessageUsage; raw?: Record<string, unknown> | null; provider?: string | null; providerId?: string | null; modelName?: string | null}): Promise<Result<boolean, AppError>> {
+        const idx = this.messages.findIndex((m) => m.id === messageId);
+        if (idx < 0) {
+            return Result.ok(false);
+        }
+        const existing = this.messages[idx]!;
+        this.messages[idx] = {
+            ...existing,
+            ...(changes.content !== undefined ? { content: changes.content } : {}),
+            ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
+            ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
+            ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
+            ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
+            ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+        };
+        return Result.ok(true);
     }
 
     async hideRange(fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {

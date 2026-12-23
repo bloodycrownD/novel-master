@@ -31,7 +31,6 @@ import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
-import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
@@ -113,7 +112,7 @@ export interface RunAgentTurnOptions {
  * run 时段消息读口：agent 链内部消费方（会话适配器、runner、本轮直接读法）所需成员的交集。
  *
  * 清零表 #3 的 chat 域 MessageRuntimeService 成分由 manager 层 {@link AgentRunnerMessages}
- * 承接（结构等价：MessageService 全量读口的签名照抄切片），为的是不跨域直引 chat 域 port
+ * 承接（结构等价：MessageRuntimeService 全量读口的签名照抄切片），为的是不跨域直引 chat 域 port
  * （架构守卫规则①：api/service 跨域互引为零）。
  */
 type AgentTurnMessages = ChatAgentSessionMessages & AgentRunnerMessages;
@@ -167,8 +166,7 @@ type AgentTurnCheckpointOps = {
  * 存储与登记表不进装配参数（裁决②）：savedModelRepo / providerRepo /
  * sessionKkv / agentAbortRegistry / agentManager / workplace 由实现类按
  * `conn` 现取组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
- * workplace 管理器）；websiteConfig 只在装了 agentTurnExtras 条目的代经
- * `get("websiteService")` 行间取（见下方成员注释）。
+ * workplace 管理器）；websiteConfig 经 `get("websiteService")` 行间取（见下方成员注释）。
  */
 export interface AgentTurnDeps {    /**
      * 网站站点读口（website 工具的站点列表与点查）：实现类经
@@ -184,14 +182,6 @@ export interface AgentTurnDeps {    /**
     readonly messages: AgentTurnMessages;
     readonly messageCheckpointManager: AgentTurnCheckpointOps;
     readonly eventBus: SimpleEventBus;
-    /**
-     * Agent stream registry：按 sessionId 索引 in-flight run 的流式累积文本，
-     * 供子会话页首次进入时查询已生成的 partial（eventBus 无 replay）。
-     * 类型为 stream registry 端口（§4.1 端口化；应用侧装配仍自建实例传入）。
-     *
-     * CLI 不注入也能跑（`streamRegistry?.register(...)` 空安全）。
-     */
-    readonly streamRegistry?: AgentStreamRegistryPort;
     /**
      * 压缩条件评估器（对话轨压缩编排用）：评估器构造收在
      * CompactionConditionsService 内部（裁决 F），装配点经其读口喂入。

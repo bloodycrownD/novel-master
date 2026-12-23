@@ -84,7 +84,7 @@ export class SessionPromptInputManager {
         // 分片判停复用 build 的弃权判据（shouldBail）：run 起步后读口在第一个分片
         // 边界就死，不必等整份可见历史 parse 完；中断返回 null 哨兵。
         const readOptions = shouldBail == null ? undefined : { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
-        const visibleRead = await this.messages.listBySession(scope.sessionId, { includeHidden: false }, readOptions);
+        const visibleRead = await this.messages.queryByParams({ sessionId: scope.sessionId, hidden: false }, readOptions);
         if (visibleRead.kind === "failed") { return Result.err(visibleRead.error); }
         if (visibleRead.kind !== "completed") { return Result.ok(null); }
         const visibleMessages = visibleRead.value;

@@ -49,7 +49,7 @@ export class RollbackWithDraftManager {
         // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
         let anchor: ChatMessageData | null = null;
         if (params.mode === "undo-send") {
-            const found = await this.messageRepository.findById(params.messageId);
+            const found = await this.messageRepository.queryById(params.messageId);
             if (!found.ok) {
                 return Result.err(found.error);
             }

@@ -635,7 +635,6 @@
       "packages/core/src/internal/domain/manager/agent/agent-activity-tracker.manager.ts:54",
       "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts:254",
       "packages/core/src/internal/domain/manager/agent/agent-registry.manager.ts:274",
-      "packages/core/src/internal/domain/manager/agent/agent-stream-registry.manager.ts:108",
       "packages/core/src/internal/domain/manager/agent/chat-agent-session.manager.ts:69",
       "packages/core/src/internal/domain/manager/agent/ephemeral-overlay-agent-session.manager.ts:50",
       "packages/core/src/internal/domain/manager/chat/chat-annotate-draft-store.manager.ts:155",
@@ -903,8 +902,6 @@
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:38",
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:46",
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:67",
-      "packages/core/src/api/service/chat/impl/message.service.ts:46",
-      "packages/core/src/api/service/chat/impl/message.service.ts:54",
       "packages/core/src/api/service/project/impl/project.service.ts:40",
       "packages/core/src/api/service/project/impl/project.service.ts:48",
       "packages/core/src/api/service/project/impl/project.service.ts:69",
@@ -1051,11 +1048,6 @@
       "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:38",
       "packages/core/src/internal/domain/repository/chat/impl/base-sqlite-chat.repository.ts:42",
       "packages/core/src/internal/domain/repository/chat/impl/base-sqlite-chat.repository.ts:53",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:233",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:242",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:251",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:279",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:353",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:49",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:69",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:104",
@@ -1231,8 +1223,7 @@
     "(: ChatMessageData)": [
       "apps/desktop/src/main/ipc/handlers/messages.ts:48",
       "apps/mobile/src/lib/logic/chat/message-blocks.ts:15",
-      "packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts:475",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:36"
+      "packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts:475"
     ],
     "(: readonly string[])": [
       "apps/desktop/src/main/ipc/handlers/vfs.ts:110",
@@ -1564,9 +1555,6 @@
       "packages/core/src/internal/domain/manager/vfs/filtering-vfs.manager.ts:144",
       "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts:197",
       "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts:191",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:258",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:358",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:363",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:146",
       "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:135",
       "packages/core/src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.ts:76",
@@ -1890,45 +1878,33 @@
     ],
     "(: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:26",
-      "packages/core/src/api/service/chat/impl/message.service.ts:34",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:112",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:201"
+      "packages/core/src/internal/domain/manager/chat/message.manager.ts:112"
     ],
     "(: string, : { : number }, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:30",
-      "packages/core/src/api/service/chat/impl/message.service.ts:38",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:124"
     ],
     "(: string, : { : number; beforeSeq?: number }, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:34",
-      "packages/core/src/api/service/chat/impl/message.service.ts:42",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:132"
     ],
     "(: string, : MessageContent)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:50",
-      "packages/core/src/api/service/chat/impl/message.service.ts:58",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:236",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:285"
+      "packages/core/src/internal/domain/manager/chat/message.manager.ts:236"
     ],
     "(: string, : string, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:54",
-      "packages/core/src/api/service/chat/impl/message.service.ts:62",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:262"
     ],
     "(: string, : number, : number)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:58",
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:62",
-      "packages/core/src/api/service/chat/impl/message.service.ts:66",
-      "packages/core/src/api/service/chat/impl/message.service.ts:70",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:266",
       "packages/core/src/internal/domain/manager/chat/message.manager.ts:279"
     ],
     "(: string, : number, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:72",
-      "packages/core/src/internal/domain/manager/chat/message.manager.ts:120",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:210",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:216",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:267"
+      "packages/core/src/internal/domain/manager/chat/message.manager.ts:120"
     ],
     "(: string, : { : string; : number }, hooks?: LongTaskHooks)": [
       "packages/core/src/api/service/chat/impl/message-runtime.service.ts:77",
@@ -2282,8 +2258,6 @@
       "packages/core/src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.ts:82"
     ],
     "(: Row)": [
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:115",
-      "packages/core/src/internal/domain/repository/chat/impl/sqlite-message.repository.ts:70",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-project.repository.ts:16",
       "packages/core/src/internal/domain/repository/chat/impl/sqlite-session.repository.ts:16",
       "packages/core/src/internal/domain/repository/provider/impl/sqlite-provider.repository.ts:25",

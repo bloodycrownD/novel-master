@@ -9,7 +9,6 @@
 
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { KkvService } from "@/api/model/kkv/kkv.js";
-import type { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
 import type { AgentService } from "@/api/service/agent/port/agent.port.js";
 import type { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
@@ -30,7 +29,7 @@ import type { BackupRepository } from "@/internal/domain/repository/backup/impl/
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import type { MessageRepository } from "@/internal/domain/repository/chat/impl/message.repository.js";
 import type { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
 import type { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
@@ -179,8 +178,6 @@ export interface CoreEntries {
     readonly secretCipher: SecretCipher;
     /** session-fs 回滚链装配项（两端原样传：桌面不装；手机生产装 {yieldFn}，开发版再加 probe）。 */
     readonly sessionFsOptions?: SessionFsServiceOptions;
-    /** agentTurn 的两个可选依赖（可选）：桌面装 {streamRegistry}，手机不装。 */
-    readonly agentTurnExtras?: { readonly streamRegistry: AgentStreamRegistryImpl };
 }
 
 /** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
@@ -198,7 +195,6 @@ export interface CoreRows {
     readonly manualCompactionRunService: CompactionRunService;
     readonly agentManager: AgentManager;
     readonly agentService: AgentService;
-    readonly agentStreamRegistry: AgentStreamRegistryImpl;
     readonly agentTurnService: AgentTurnService;
     /** Agent run 生命周期判定（常驻公开行：原模块级单例 DefaultAgentRunLifecycleService，判定无状态；桌面 renderer 经 @shared/logic/agent 转出取用——复核整改由内部行升公开行，主代理裁决）。 */
     readonly agentRunLifecycleService: AgentRunLifecycleService;
@@ -280,7 +276,7 @@ export interface CoreContainerRows {
     readonly vfsContentRepository: SqliteVfsContentRepository;
     readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
     /** 消息仓储（构造多收 yieldFn 可选条目；事务内外共用同一具名行）。 */
-    readonly messageRepository: SqliteMessageRepository;
+    readonly messageRepository: MessageRepository;
     readonly sessionKkvRepository: SqliteSessionKkvRepository;
     readonly kkvRepository: SqliteKkvRepository;
     readonly dbMaintenanceRepository: SqliteDbMaintenanceRepository;
@@ -300,7 +296,7 @@ export interface CoreContainerRows {
     readonly sessionCopyOps: SessionCopyOps;
     // —— 以下为 manager/chat 域「取值属性只许取件」片新增：被别的文件用到的管理器类逐个登记，
     // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
-    /** 消息管理器（MessageService 沉没宿主；messageRuntime / message 服务门面与 MessageFloorOps 共用）。 */
+    /** 消息管理器（messageRuntime 服务门面与 MessageFloorOps 共用）。 */
     readonly messageManager: MessageManager;
     /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentManager 共用）。 */
     readonly sessionManager: SessionManager;

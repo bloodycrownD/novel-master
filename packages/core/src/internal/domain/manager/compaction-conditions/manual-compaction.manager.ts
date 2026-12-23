@@ -15,7 +15,7 @@
  * 无 deadline（手机端现行为）。`cancelManualCompaction(sessionId)` 与两端
  * 原取消分派逐字等价（registry.abort，默认 user-stop）。
  *
- * 取消承诺不变：`hide → token cache 失效 → KKV 清理` 与批量 `hideRange` 是
+ * 取消承诺不变：`hide → token cache 失效 → KKV 清理` 与批量 `updateHiddenRange` 是
  * **不可中断尾段**——中途抛错会留下「消息已隐藏、缓存未清」的半应用态，所以
  * 取消只承诺「真正开始前可取消」（runCompaction 的 hooks 穿透只覆盖到 hide
  * 前的检查点，进入尾段后不再看 checkpoint）。

@@ -23,9 +23,7 @@ export class TruncateTailManager extends BaseManager {
     protected readonly row = "truncateTailManager";
 
     private get messageRepository() { return this.container.get("messageRepository"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get sessionKkvRepository() { return this.container.get("sessionKkvRepository"); }
 
     /**
@@ -36,7 +34,7 @@ export class TruncateTailManager extends BaseManager {
      */
     async truncate(params: TruncateTailParams): Promise<Result<void, AppError>> {
         const { sessionId, afterSeq } = params;
-        const tailRead = await this.messageRepository.listBySessionFromSeq(sessionId, afterSeq + 1);
+        const tailRead = await this.messageRepository.queryByParams({ sessionId, fromSeq: afterSeq + 1 });
         if (tailRead.kind !== "completed") {
             if (tailRead.kind === "failed") {
                 return Result.err(tailRead.error);
@@ -52,7 +50,7 @@ export class TruncateTailManager extends BaseManager {
                 return Result.err(checkpointsDeleted.error);
             }
         }
-        const messagesDeleted = await this.messageRepository.deleteAfterSeq(sessionId, afterSeq);
+        const messagesDeleted = await this.messageRepository.deleteByParams({ sessionId, afterSeq });
         if (!messagesDeleted.ok) {
             return Result.err(messagesDeleted.error);
         }

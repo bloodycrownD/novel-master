@@ -65,7 +65,7 @@ export const MobileRuntimeFactory = {
 
         // 核心包登记表条目装配（di 方案）：本代全部核心产物改从 CoreServices.get(行名)
         // 取，行在 get 时才造、造过缓存，install 整体替换条目并清行缓存（换代通道）。
-        // 手机不装 agentTurnExtras（turn 不注入 streamRegistry）；sessionFsOptions 只在
+        // sessionFsOptions 只在
         // 开发版装回滚探针（片间让步是运行时能力，由顶层 yieldFn 条目承载，不再进
         // sessionFsOptions）。
         CoreServices.install({

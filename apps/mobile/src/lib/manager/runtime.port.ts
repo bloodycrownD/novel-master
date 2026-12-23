@@ -2,7 +2,7 @@
  * Mobile Novel Master runtime types (CLI-equivalent services).
  *
  * 契约只留装配真正需要的字段（service-rules §4.2，裁决②）：存储与登记表
- * （kkv/sessionKkv/abortRegistry/agentAbortRegistry/streamRegistry
+ * （kkv/sessionKkv/abortRegistry/agentAbortRegistry
  * store/tokenCounters/compaction 面）不再交应用持有，装配期作为条目装入核心包
  * 登记表（CoreServices.install）。MCP 与网站站点由手机端 `mcpService` / `websiteService` 行提供。
  *

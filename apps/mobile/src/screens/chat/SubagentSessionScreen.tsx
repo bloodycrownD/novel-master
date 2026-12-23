@@ -52,7 +52,7 @@ type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;
 /** 子会话 webview 句柄在单元注册表里的稳定标识（attach/detach 对账用）。 */
 const SUBAGENT_HANDLE_ID = 'subagent-transcript';
 
-/** 子会话首屏消息装载：有单元走单元管线回源（force 防首轮缓存复用旧内容），无单元走本地 listBySession 兜底；失败 toast 空面。 */
+/** 子会话首屏消息装载：有单元走单元管线回源（force 防首轮缓存复用旧内容），无单元走本地 queryByParams 兜底；失败 toast 空面。 */
 async function loadSubagentMessages(sessionId: string | undefined, manager: SessionStreamUnitManager, showToast: ToastContextValue['showToast']): Promise<readonly ChatMessageData[]> {
     if (sessionId == null) {
         return [];
@@ -73,7 +73,7 @@ async function loadSubagentMessages(sessionId: string | undefined, manager: Sess
         }
     }
     try {
-        const read = await Container.get('chatMessages').listBySession(sessionId);
+        const read = await Container.get('chatMessages').queryByParams({ sessionId });
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast 空面收口（React 回调，调用方改不动）
         if (read.kind === 'failed') throw read.error;
         // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。

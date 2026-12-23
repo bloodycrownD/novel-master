@@ -914,7 +914,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         // 无单元（Step 7 收口）：idle 路径——缓存命中采纳（仅面空时窗口化）→
         // 回源单查询（多取一条判定 hasMore）→ 写缓存。Step 2 单查询化：tail 一次
         // 取 `页大小 + 1`，返回超过页大小即 hasMore=true 并裁去多取的最旧一行
-        // （listBySessionTail 返回 seq 升序、最旧在前，多取的一行在数组头部）。
+        // （queryByParams 降序取回后 reverse 成 seq 升序、最旧在前，多取的一行在数组头部）。
         const forceReload = force ?? false;
         const projectId = options?.projectId;
         let cacheKey: string | null = null;
@@ -935,7 +935,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             }
         }
         const limit = SESSION_STREAM_MESSAGES_PAGE_SIZE + 1;
-        const fetchedRead = await this.messages.listBySessionTail(sessionId, {limit});
+        const fetchedRead = await this.messages.queryByParams({ sessionId, limit, descending: true });
         if (fetchedRead.kind === 'failed') {
             // 读口已换 Outcome：已知失败沿 Result 接力给 UI 回调（p26 门⑦），不再抛。
             return Result.err(fetchedRead.error);
@@ -944,7 +944,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             // 未注入 hooks 时中断分支不可达；真出现时按「本次不采纳」保留现有 idle 面。
             return Result.ok([...(this.idleMessageViews.get(sessionId)?.messages ?? [])]);
         }
-        const fetched = fetchedRead.value;
+        const fetched = [...fetchedRead.value].reverse();
         const hasMore = fetched.length > SESSION_STREAM_MESSAGES_PAGE_SIZE;
         const list = hasMore ? fetched.slice(1) : fetched;
         if (cacheKey != null) {
@@ -985,8 +985,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         this.idleLoadingMore.set(sessionId, {base: idle});
         this.notifyChanged();
         try {
-            const page = {limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq};
-            const olderRead = await this.messages.listBySessionPage(sessionId, page);
+            const olderRead = await this.messages.queryByParams({ sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true });
             if (olderRead.kind === 'failed') {
                 // 同 loadSessionTailMessages：已知失败沿 Result 接力（p26 门⑦），不再抛。
                 return Result.err(olderRead.error);
@@ -995,7 +994,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 // 未注入 hooks 时中断分支不可达；中断按「本次翻页不落地」处理。
                 return Result.ok(undefined);
             }
-            const older = olderRead.value;
+            const older = [...olderRead.value].reverse();
             const inFlight = this.idleLoadingMore.get(sessionId);
             if (inFlight == null) {
                 // 窗口期内会话被遗忘（forgetSession）或 manager 已 dispose：本次结果

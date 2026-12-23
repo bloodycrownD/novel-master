@@ -253,6 +253,25 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     const [messagesView, setMessagesView] = useState<
         ReturnType<typeof manager.readMessagesSnapshot>
     >(() => (sessionId != null ? manager.readMessagesSnapshot(sessionId) : null));
+    const [lastRunFailed, setLastRunFailed] = useState(false);
+    const lastRunFailedSessionRef = useRef<string | undefined>(sessionId);
+    useEffect(() => {
+        if (lastRunFailedSessionRef.current !== sessionId) {
+            lastRunFailedSessionRef.current = sessionId;
+            setLastRunFailed(false);
+            return;
+        }
+        if (unitView?.status === 'failed') {
+            setLastRunFailed(true);
+        } else if (
+            unitView?.status === 'starting' ||
+            unitView?.status === 'running' ||
+            unitView?.status === 'finished' ||
+            unitView?.status === 'interrupted'
+        ) {
+            setLastRunFailed(false);
+        }
+    }, [sessionId, unitView]);
     useEffect(() => {
         const sync = () => {
             if (sessionId == null) {
@@ -340,7 +359,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     // 投影、无单元走 idle），推导随消息面即时更新。
     const composerSendState = useMemo(() => {
         const lastVisibleMessage = ComposerSendState.findLastVisibleMessage(chatMessages);
-        const derived = ComposerSendState.derive(lastVisibleMessage, Container.get('chat').isPlainUserText);
+        const derived = ComposerSendState.derive(lastVisibleMessage, Container.get('chat').isPlainUserText, lastRunFailed);
         // 中断现场解锁输入：被杀 run 的尾部 user 消息是「没回完」的历史现场，
         // 不是「等待回复中」。partial 非空的中断由流式行投影呈现（单元
         // `streamRows` → 宿主快照）；partial 为空的（首字前被杀）没有任何可呈现
@@ -349,7 +368,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
             return {...derived, lastMessageIsPlainUserText: false};
         }
         return derived;
-    }, [chatMessages, unitView?.status]);
+    }, [chatMessages, unitView?.status, lastRunFailed]);
 
     const onLoadOlderMessages = useCallback(() => {
         if (sessionId != null) {

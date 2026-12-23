@@ -29,13 +29,12 @@ export class MessageForkOps extends BaseManager {
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
      *
-     * `hooks` 透传给上界读口与 `batchInsert`：中断写 cancelled / replaced 分支，
+     * `hooks` 透传给上界读口与 `insertBatch`：中断写 cancelled / replaced 分支，
      * execute 整体回滚并原样交还（不留半写 fork）。
      */
     async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<Session>> {
         const { sessionId, upToMessageId, hooks } = params;
         const sessions = this.sessionRepository;
-        const messages = this.messageRepository;
         const sourceResult = await sessions.queryById(sessionId);
         if (!sourceResult.ok) {
             return new Failed(sourceResult.error);
@@ -48,7 +47,7 @@ export class MessageForkOps extends BaseManager {
         if (source.copyStatus != null) {
             return new Failed(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
-        const foundUpTo = await messages.findById(upToMessageId);
+        const foundUpTo = await this.messageRepository.queryById(upToMessageId);
         if (!foundUpTo.ok) {
             return new Failed(foundUpTo.error);
         }
@@ -57,8 +56,8 @@ export class MessageForkOps extends BaseManager {
             return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${upToMessageId}`, kind: "message", id: upToMessageId, sessionId, messageId: upToMessageId }));
         }
         // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向，锚点之后的
-        // 整条尾巴是纯浪费。旧形态是 listBySession 全量读 + 事务内 filter 丢弃。
-        const allRead = await messages.listBySessionUpToSeq(sessionId, upTo.seq, hooks);
+        // 整条尾巴是纯浪费。旧形态是全量读 + 事务内 filter 丢弃。
+        const allRead = await this.messageRepository.queryByParams({ sessionId, toSeq: upTo.seq }, hooks);
         if (allRead.kind === "failed") { return new Failed(allRead.error); }
         // 中断沿返回值上行（Outcome 通道）：cancelled/replaced 原样透传，事务回调内的
         // 中断写对应分支，execute 整体回滚并原样交还。
@@ -109,7 +108,7 @@ export class MessageForkOps extends BaseManager {
             if (!prepared.ok) { return new Failed(prepared.error); }
 
             let seq = 1;
-            // 逐条 INSERT 改成先构造数组再一次 batchInsert，把 M 次 round-trip 收敛成 1 次。
+            // 逐条 INSERT 改成先构造数组再一次 insertBatch，把 M 次 round-trip 收敛成 1 次。
             // Preserve hidden state when forking。
             const forkedMessages: ChatMessageData[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
             const seeded = await self.container.get("forkCopySeeder").seedMessages({ projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks });

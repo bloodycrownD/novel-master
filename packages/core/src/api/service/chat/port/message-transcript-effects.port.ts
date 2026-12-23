@@ -22,10 +22,10 @@ export type { SetMessageFloorResult } from "@/internal/domain/manager/chat/messa
 /** 消息 tail 截断 / 置位的统一副作用服务。 */
 export interface MessageTranscriptEffectsService {
     /**
-   * 截断 tail：deleteAfterSeq + tail checkpoint 清理（共享 `TruncateTail.truncate`）。
+   * 截断 tail：deleteByParams + tail checkpoint 清理（共享 `TruncateTail.truncate`）。
    * 不做 VFS reconcile；不 capture worktree 块；版本行回收交删锚点链提交后的清理
    * 安排（变更点 24，sweepRevisions 参数已退役）。
-   * 与 `MessageService.truncateAfter` 同口径失效 prompt token 缓存。
+   * 与 `MessageManager.truncateAfter` 同口径失效 prompt token 缓存。
    */
     truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void>;
 

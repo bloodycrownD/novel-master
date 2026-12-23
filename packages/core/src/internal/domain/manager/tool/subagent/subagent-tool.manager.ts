@@ -155,7 +155,7 @@ ${callableList}
             if (subagent.isSessionRunActive(requestedSessionId)) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 正在运行中，不能同时续用。${RESUME_GUIDE}` }));
             }
-            const existingRead = await subagent.messages.listBySession(requestedSessionId);
+            const existingRead = await subagent.messages.queryByParams({ sessionId: requestedSessionId });
             if (existingRead.kind === "failed") {
                 return Result.err(existingRead.error);
             }
@@ -193,12 +193,12 @@ ${callableList}
         const result = runOutcome.value;
 
         // 子会话不压缩，按尾读 assistant 取末条文本（limit 8 给连续无正文 step 留余量）。
-        const childMessagesRead = await subagent.messages.listBySessionTailOfRole(childSessionId, { role: "assistant", limit: 8 });
+        const childMessagesRead = await subagent.messages.queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
         if (childMessagesRead.kind === "failed") {
             return Result.err(childMessagesRead.error);
         }
         assert(childMessagesRead.kind === "completed", "task 尾读未注入 hooks，不应产生中断");
-        const childMessages = childMessagesRead.value;
+        const childMessages = [...childMessagesRead.value].reverse();
         let lastText: string | undefined;
         for (let i = childMessages.length - 1; i >= 0; i--) {
             const msg = childMessages[i]!;

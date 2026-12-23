@@ -1,23 +1,23 @@
 /**
- * 消息管理器：MessageService 实现的沉没宿主（消息 CRUD / 分叉 / 区间隐藏 / 截断）。
+ * 消息管理器：消息 CRUD / 分叉 / 区间隐藏 / 截断的编排宿主。
  *
- * 自 api/service/chat/impl/message.service 整体下沉（core-api-internal 阶段二裁定五）：
- * 方法体原样搬家只换宿主；应用侧经 api 门面 DefaultMessageService 转调本类，
- * 内部消费方（chat-agent-session / subagent-tool / run-compaction 等本地结构化切片）
- * 直接注入本管理器。
+ * 对外经 messageRuntimeService 门面（DefaultMessageRuntimeService）逐方法转调；
+ * 内部消费方经本地结构化切片或直接注入本管理器。读方法只做条件查询转发，
+ * 调用方按需选 sessionId / hidden / limit / descending 等条件。
  *
  * @module domain/manager/chat/message.manager
  */
 
 import { Random } from "@/api/common/util/random.js";
+import { assert } from "@/api/common/util/assert.js";
 import { MessageContentParser } from "@/internal/domain/component/chat/content/message-content.parser.js";
 import type { MessageContent } from "@/api/model/chat/content-block.js";
-import type { ChatMessageData, ChatMessageHeader, MessageAttachment } from "@/api/model/chat/message.js";
+import type { ChatMessageData, MessageAttachment } from "@/api/model/chat/message.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/chat/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { Outcome } from "@/api/common/errors/outcome.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -26,6 +26,7 @@ import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { UsageRecord } from "@/internal/domain/component/usage/usage-record-builder.js";
+import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
 
 const log = LogFactory.create("chat.message");
 
@@ -43,6 +44,16 @@ export type MessageAppendOptions = {
     usage?: MessageUsage;
 };
 
+/** {@link MessageManager.complete} 的收口列：给了才写。 */
+export type MessageCompleteChanges = {
+    content?: MessageContent;
+    usage?: MessageUsage;
+    raw?: Record<string, unknown> | null;
+    provider?: string | null;
+    providerId?: string | null;
+    modelName?: string | null;
+};
+
 /**
  * Message manager with monotonic `seq` and fork support.
  */
@@ -53,34 +64,35 @@ export class MessageManager extends BaseManager {
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
-
+    private get messageDeletionChain() { return this.container.get("messageDeletionChain"); }
+    private get messageForkOps() { return this.container.get("messageForkOps"); }
+    private get truncateTailManager() { return this.container.get("truncateTailManager"); }
     private get sessionKkv() { return this.container.get("sessionKkv"); }
 
-
     /**
-   * 失效该会话的 API prompt 占用（进程内热层 + session KKV 行双删）。
-   *
-   * 走内部行 sessionKkv（无状态、只是仓储包装），与 message-transcript-effects /
-   * run-compaction 的失效口径一致。所有调用点
-   * 都在 `conn.transaction` 块外，KKV 删除已 await（失败只吞 warn，不冒泡）。
-   */
+     * 失效该会话的 API prompt 占用（进程内热层 + session KKV 行双删）。
+     *
+     * 走内部行 sessionKkv（无状态、只是仓储包装），与 message-transcript-effects /
+     * run-compaction 的失效口径一致。所有调用点
+     * 都在 `conn.transaction` 块外，KKV 删除已 await（失败只吞 warn，不冒泡）。
+     */
     private async invalidatePromptTokens(sessionId: string): Promise<void> {
         await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, sessionId);
     }
 
     /**
-   * 失效该会话的工具调用数缓存（usage_stats.toolUseCount，纯加速数据：
-   * 失败只影响下次读数现算，best-effort 不冒泡）。
-   *
-   * 失效口径（见 session-kkv-domains 的 usage_stats 域注释）：新增含
-   * tool_use 的消息 / 编辑 / 删除 / 回滚截断。可见性变化（hideRange/showRange）
-   * 不失效——计数含 hidden 行，可见性变化不改计数。纯文本追加不失效（不触发无谓重算）。
-   *
-   * 失效写法是**哨兵空串**而非 delete：读口
-   * 「现算回填」与失效存在竞态——SELECT 快照与回填 set 之间隔数百毫秒
-   * 解压循环，delete 先落、陈旧 set 后写会让失效被覆盖且不自愈；哨兵让
-   * 读口回填前能复核「原值是否仍等于 miss 时所见」，不等即放弃回填。
-   */
+     * 失效该会话的工具调用数缓存（usage_stats.toolUseCount，纯加速数据：
+     * 失败只影响下次读数现算，best-effort 不冒泡）。
+     *
+     * 失效口径（见 session-kkv-domains 的 usage_stats 域注释）：新增含
+     * tool_use 的消息 / 编辑 / 删除 / 回滚截断。可见性变化（updateHiddenRange）
+     * 不失效——计数含 hidden 行，可见性变化不改计数。纯文本追加不失效（不触发无谓重算）。
+     *
+     * 失效写法是**哨兵空串**而非 delete：读口
+     * 「现算回填」与失效存在竞态——SELECT 快照与回填 set 之间隔数百毫秒
+     * 解压循环，delete 先落、陈旧 set 后写会让失效被覆盖且不自愈；哨兵让
+     * 读口回填前能复核「原值是否仍等于 miss 时所见」，不等即放弃回填。
+     */
     private async invalidateToolUseCount(sessionId: string): Promise<void> {
         try {
             const saved = await this.sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
@@ -92,39 +104,12 @@ export class MessageManager extends BaseManager {
         }
     }
 
-    listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.messageRepository.listBySession(sessionId, options, hooks);
+    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
+        return this.messageRepository.queryByParams(params, hooks);
     }
 
-    listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>> {
-        return this.messageRepository.listMessageHeadersBySession(sessionId);
-    }
-
-    listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.messageRepository.listBySessionFromSeq(sessionId, fromSeq, hooks);
-    }
-
-    listBySessionTail(sessionId: string, options: { limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.messageRepository.listBySessionTail(sessionId, options.limit, hooks);
-    }
-
-    listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.messageRepository.listBySessionTailOfRole(sessionId, options.role, options.limit, hooks);
-    }
-
-    listBySessionPage(sessionId: string, options: { limit: number; beforeSeq?: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.messageRepository.listBySessionPage(sessionId, options.limit, options.beforeSeq, hooks);
-    }
-
-    async get(id: string): Promise<Result<ChatMessageData, AppError>> {
-        const found = await this.messageRepository.findById(id);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        if (found.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
-        }
-        return Result.ok(found.value);
+    queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {
+        return this.messageRepository.queryById(id);
     }
 
     async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
@@ -146,11 +131,11 @@ export class MessageManager extends BaseManager {
         }
         const normalizedContent = parsedContent.value;
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
-        const nextSeq = await this.messageRepository.nextSeq(sessionId);
-        if (!nextSeq.ok) {
-            return Result.err(nextSeq.error);
+        const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
+        if (!maxSeq.ok) {
+            return Result.err(maxSeq.error);
         }
-        const seq = nextSeq.value;
+        const seq = maxSeq.value + 1;
         const createdAtMs = Date.now();
         // New messages are visible by default
         const message: ChatMessageData = {
@@ -179,9 +164,7 @@ export class MessageManager extends BaseManager {
         // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
         const usageRecord = UsageRecord.buildFromMessage(message);
         const appended = await this.transactional(async (self) => {
-            const messageRows = self.messageRepository;
-            const sessions = self.sessionRepository;
-            const inserted = await messageRows.insert(message);
+            const inserted = await self.messageRepository.insert(message);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
             }
@@ -191,7 +174,7 @@ export class MessageManager extends BaseManager {
                     return Result.err(recorded.error);
                 }
             }
-            const touched = await sessions.updateById(message.sessionId, { updatedAtMs: message.createdAtMs });
+            const touched = await self.sessionRepository.updateById(message.sessionId, { updatedAtMs: message.createdAtMs });
             if (!touched.ok) {
                 return Result.err(touched.error);
             }
@@ -202,8 +185,8 @@ export class MessageManager extends BaseManager {
         // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
         // 同款），失效反而会让 run 起步的压缩评估与 chip 首帧跌回估算档（评估
         // 已 preferEstimate 廉价即回，真正多付的是 UI 刷新路径的后台精确计数）。
-        // 删除/改写/隐藏类路径（delete/updateContent/hideRange/
-        // showRange/truncateAfter）的失效保留——增量表达不了内容消失。
+        // 删除/改写/隐藏类路径（delete/updateContent/updateHiddenRange/
+        // truncateAfter）的失效保留——增量表达不了内容消失。
         // 工具调用数缓存：仅含 tool_use 块的追加失效（run 的工具步在此失效、
         // 纯文本追加不动缓存——避免 run 内每步无谓重算）。
         const hasToolUse = ChatMessageClassifier.from(message).toolUseCount() > 0;
@@ -213,8 +196,132 @@ export class MessageManager extends BaseManager {
         return Result.ok(ChatMessageClassifier.from(message));
     }
 
+    /**
+     * 流式 assistant 插行：和 {@link append} 同款前置校验、解析、发号与 id，
+     * 事务内只 insert + touch 会话 updated_at_ms（usage 账本等 complete 收口时写）。
+     */
+    async begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
+        const foundSession = await this.sessionRepository.queryById(sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        const session = foundSession.value;
+        if (session == null) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
+        }
+        if (session.copyStatus != null) {
+            return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
+        }
+        const parsedContent = MessageContentParser.parseValue(content);
+        if (!parsedContent.ok) {
+            return Result.err(parsedContent.error);
+        }
+        const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
+        const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
+        if (!maxSeq.ok) {
+            return Result.err(maxSeq.error);
+        }
+        const createdAtMs = Date.now();
+        const message: ChatMessageData = {
+            id: Random.uuid(),
+            sessionId,
+            seq: maxSeq.value + 1,
+            role,
+            content: parsedContent.value,
+            provider: options?.provider ?? null,
+            modelName: options?.modelName ?? null,
+            providerId: options?.providerId ?? null,
+            raw: options?.raw ?? null,
+            createdAtMs,
+            hidden: false,
+            ...(attachments != null ? { attachments } : {}),
+            ...(options?.usage != null ? { usage: options.usage } : {}),
+        };
+        const inserted = await this.transactional(async (self) => {
+            const result = await self.messageRepository.insert(message);
+            if (!result.ok) {
+                return Result.err(result.error);
+            }
+            const touched = await self.sessionRepository.updateById(message.sessionId, { updatedAtMs: message.createdAtMs });
+            if (!touched.ok) {
+                return Result.err(touched.error);
+            }
+            return Result.ok(undefined);
+        });
+        if (!inserted.ok) {
+            return Result.err(inserted.error);
+        }
+        return Result.ok(ChatMessageClassifier.from(message));
+    }
+
+    /** 一步步收口：写最终内容 / 用量 / 来源，按 usage 真值补账本，返回是否改到行。 */
+    async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
+        let invalidatedSessionId: string | null = null;
+        let shouldInvalidateToolUseCount = false;
+        const completed = await this.transactional(async (self) => {
+            const found = await self.messageRepository.queryById(messageId);
+            if (!found.ok) {
+                return Result.err(found.error);
+            }
+            const existing = found.value;
+            if (existing != null) {
+                const row: MessageChanges = {
+                    ...(changes.content !== undefined ? { content: changes.content } : {}),
+                    ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+                    ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
+                    ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
+                    ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
+                    ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
+                };
+                const updated = await self.messageRepository.updateByParams(messageId, row);
+                if (!updated.ok) {
+                    return Result.err(updated.error);
+                }
+                if (!updated.value) {
+                    return Result.ok(false);
+                }
+                const merged: ChatMessageData = {
+                    ...existing,
+                    ...(changes.content !== undefined ? { content: changes.content } : {}),
+                    ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
+                    ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
+                    ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
+                    ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
+                    ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+                };
+                const usageRecord = changes.usage !== undefined ? UsageRecord.buildFromMessage(merged) : null;
+                if (usageRecord != null) {
+                    const recorded = await self.usageRecordRepository.insert(usageRecord);
+                    if (!recorded.ok) {
+                        return Result.err(recorded.error);
+                    }
+                }
+                const touched = await self.sessionRepository.updateById(existing.sessionId, { updatedAtMs: Date.now() });
+                if (!touched.ok) {
+                    return Result.err(touched.error);
+                }
+                invalidatedSessionId = existing.sessionId;
+                shouldInvalidateToolUseCount = existing.role === "assistant" && ChatMessageClassifier.from(merged).toolUseCount() > 0;
+                return Result.ok(true);
+            }
+            return Result.ok(false);
+        });
+        if (!completed.ok) {
+            return Result.err(completed.error);
+        }
+        if (completed.value && invalidatedSessionId != null && shouldInvalidateToolUseCount) {
+            await this.invalidateToolUseCount(invalidatedSessionId);
+        }
+        return Result.ok(completed.value);
+    }
+
+    /** 流式过程中的内容更新：直接转仓储，不失效缓存（半截内容不是改写历史）。 */
+    updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {
+        return this.messageRepository.updateByParams(id, changes);
+    }
+
     async delete(id: string): Promise<Result<void, AppError>> {
-        const foundMessage = await this.messageRepository.findById(id);
+        const foundMessage = await this.messageRepository.queryById(id);
         if (!foundMessage.ok) {
             return Result.err(foundMessage.error);
         }
@@ -232,9 +339,7 @@ export class MessageManager extends BaseManager {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${message.sessionId}`, kind: "session", id: message.sessionId }));
         }
 
-        const deleted = await this.transactional(async (self) => {
-            return self.container.get("messageDeletionChain").delete({ sessionId: message.sessionId, messageId: id });
-        });
+        const deleted = await this.transactional(async (self) => self.messageDeletionChain.delete({ sessionId: message.sessionId, messageId: id }));
         if (!deleted.ok) { return deleted; }
         await this.invalidatePromptTokens(message.sessionId);
         await this.invalidateToolUseCount(message.sessionId);
@@ -249,15 +354,14 @@ export class MessageManager extends BaseManager {
         // 正文替换收进事务（行缺失即回滚、不留半写状态）。序列化与压缩编码都
         // 下沉到 repository（port 签名为 MessageContent 对象）。
         const updateTx = await this.transactional(async (self) => {
-            const messages = self.messageRepository;
-            const existing = await messages.findById(messageId);
+            const existing = await self.messageRepository.queryById(messageId);
             if (!existing.ok) {
                 return Result.err(existing.error);
             }
             if (existing.value == null) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
             }
-            const updated = await messages.updateContent(messageId, parsedContent.value);
+            const updated = await self.messageRepository.updateByParams(messageId, { content: parsedContent.value });
             if (!updated.ok) {
                 return Result.err(updated.error);
             }
@@ -267,91 +371,70 @@ export class MessageManager extends BaseManager {
             return Result.ok(undefined);
         });
         if (!updateTx.ok) { return Result.err(updateTx.error); }
-        const message = await this.get(messageId);
-        if (!message.ok) { return message; }
-        await this.invalidatePromptTokens(message.value.sessionId);
-        await this.invalidateToolUseCount(message.value.sessionId);
-        return Result.ok(message.value);
+        const updatedMessage = await this.queryById(messageId);
+        if (!updatedMessage.ok) { return Result.err(updatedMessage.error); }
+        if (updatedMessage.value == null) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
+        }
+        await this.invalidatePromptTokens(updatedMessage.value.sessionId);
+        await this.invalidateToolUseCount(updatedMessage.value.sessionId);
+        return Result.ok(updatedMessage.value);
     }
 
-    /** nm-style: keep-public — 门面转调方法（runtime.messageRuntimeService 跨端契约）；fork 状态机权威在 message-fork.manager。 */
+
     fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>> {
-        return this.container.get("messageForkOps").fork({ sessionId, upToMessageId, hooks });
+        return this.messageForkOps.fork({ sessionId, upToMessageId, hooks });
     }
 
-    async hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
-        // Verify session exists
+    async updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
-        const session = foundSession.value;
-        if (session == null) {
+        if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const hidden = await this.messageRepository.updateHiddenRange(sessionId, fromSeq, toSeq, true);
-        if (!hidden.ok) {
-            return Result.err(hidden.error);
+        const updated = await this.messageRepository.updateHiddenBySeqRange(sessionId, { fromSeq, toSeq, hidden, prevHidden: !hidden });
+        if (!updated.ok) {
+            return Result.err(updated.error);
         }
-        const count = hidden.value;
-        if (count > 0) {
+        if (updated.value > 0) {
             await this.invalidatePromptTokens(sessionId);
         }
-        return Result.ok(count);
+        return Result.ok(updated.value);
     }
 
-    async showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
-        // Verify session exists
-        const foundSession = await this.sessionRepository.queryById(sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        const session = foundSession.value;
-        if (session == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        const hidden = await this.messageRepository.updateHiddenRange(sessionId, fromSeq, toSeq, false);
-        if (!hidden.ok) {
-            return Result.err(hidden.error);
-        }
-        const count = hidden.value;
-        if (count > 0) {
-            await this.invalidatePromptTokens(sessionId);
-        }
-        return Result.ok(count);
-    }
 
-    /** nm-style: keep-public — 门面转调方法，chat-agent-session 经本地结构化切片单点调用；实现无法脱离接口内联。 */
     async truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
-        const session = foundSession.value;
-        if (session == null) {
+        if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
 
         if (afterMessageId == null) {
-            // anchor 为 null → 清空整 session：窄投影读口（1 列 id）替掉 21 列全量
-            // 读，且读移进写事务——旧形态读在事务外，读到 id 集合之后新 append 的
-            // 消息会被 deleteBySession 删掉、但它的 checkpoint 不在 ids 里 ⇒ 孤儿
+            // anchor 为 null → 清空整 session：全量查询 id 替掉只取 id 的窄口，
+            // 且读移进写事务——旧形态读在事务外，读到 id 集合之后新 append 的
+            // 消息会被 deleteByParams 删掉、但它的 checkpoint 不在 ids 里 ⇒ 孤儿
             // checkpoint。产出的 ids 就是要删的写集合，按「产出写集合的读必须留在
             // 事务内」处理。
             const cleared = await this.transactional(async (self) => {
-                const messageRows = self.messageRepository;
-                const listedIds = await messageRows.listIdsBySession(sessionId);
-                if (!listedIds.ok) {
-                    return Result.err(listedIds.error);
+                const listed = await self.messageRepository.queryByParams({ sessionId });
+                // nm-style: keep-branch — 纯传错判断（Outcome 失败分支原样交还），按 3.6 例外保留提前返回。
+                if (listed.kind === "failed") {
+                    return Result.err(listed.error);
                 }
-                const ids = listedIds.value;
+                assert(listed.kind === "completed", "truncateAfter 未注入 hooks，消息查询不应产生中断");
+                const ids = listed.value.map((message) => message.id);
                 if (ids.length > 0) {
                     const checkpointsDeleted = await self.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: ids });
                     if (!checkpointsDeleted.ok) {
                         return Result.err(checkpointsDeleted.error);
                     }
                 }
-                const deleted = await messageRows.deleteBySession(sessionId);
+                const deleted = await self.messageRepository.deleteByParams({ sessionId });
                 if (!deleted.ok) {
                     return Result.err(deleted.error);
                 }
@@ -363,7 +446,7 @@ export class MessageManager extends BaseManager {
             return Result.ok(undefined);
         }
 
-        const foundAnchor = await this.messageRepository.findById(afterMessageId);
+        const foundAnchor = await this.messageRepository.queryById(afterMessageId);
         if (!foundAnchor.ok) {
             return Result.err(foundAnchor.error);
         }
@@ -376,7 +459,7 @@ export class MessageManager extends BaseManager {
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
         const truncated = await this.transactional(async (self) => {
-            const truncation = await self.container.get("truncateTailManager").truncate({ sessionId, afterSeq: anchor.seq });
+            const truncation = await self.truncateTailManager.truncate({ sessionId, afterSeq: anchor.seq });
             if (!truncation.ok) {
                 return Result.err(truncation.error);
             }

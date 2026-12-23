@@ -15,6 +15,7 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import type { MessageQuery } from "@/internal/domain/repository/chat/port/message.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
@@ -26,10 +27,9 @@ interface SubagentAgentSlice {
     queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>>;
 }
 
-/** task 工具消费的消息读窄切片（MessageService 两读口）。 */
+/** task 工具消费的消息读窄切片（queryByParams 两个条件读法）。 */
 interface SubagentMessagesSlice {
-    listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
-    listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
 }
 
 /** task 工具消费的会话读窄切片（SessionService.queryById）。 */
