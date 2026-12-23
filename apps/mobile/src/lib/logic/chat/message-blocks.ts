@@ -159,17 +159,16 @@ export const MessageBlocks = {
             }
             return view;
         }
-        const {summary, text} = ToolSummary.resultView(result);
-        const value = result.result.ok ? result.result.value : undefined;
-        const subagentSessionId = typeof value === 'object' && value !== null ? (value as {readonly subagentSessionId?: unknown}).subagentSessionId : undefined;
+        const view = ToolSummary.resultView(result);
         return {
             toolUseId: use.id,
             name: use.name,
             input: use.input,
-            status: result.result.ok ? 'success' : 'error',
-            resultContent: text,
-            ...(summary != null ? {summary} : {}),
-            ...(typeof subagentSessionId === 'string' && subagentSessionId.length > 0 ? {subagentSessionId} : {}),
+            status: view.ok ? 'success' : 'error',
+            resultContent: view.text,
+            ...(view.summary != null ? {summary: view.summary} : {}),
+            ...(view.subagentSessionId != null ? {subagentSessionId: view.subagentSessionId} : {}),
+            ...(view.skillRef != null ? {skillRef: view.skillRef} : {}),
         };
     },
 
@@ -380,6 +379,7 @@ function transcriptRowFromItem(item: ChatListItem): TranscriptRow {
                         resultContent: t.resultContent,
                         ...(t.summary != null ? {summary: t.summary} : {}),
                         ...(t.subagentSessionId != null ? {subagentSessionId: t.subagentSessionId} : {}),
+                        ...(t.skillRef != null ? {skillRef: t.skillRef} : {}),
                     })),
                 }
             : {}),

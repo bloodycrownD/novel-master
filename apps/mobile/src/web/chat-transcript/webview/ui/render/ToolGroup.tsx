@@ -65,10 +65,11 @@ export function ToolGroup({
                 // 子会话优先；其次 skill 三元组；最后回退到文件路径打开。
                 const subagentSessionId = tool.subagentSessionId;
                 const hasSubagent = subagentSessionId != null;
-                // projectId 缺省时由宿主按会话上下文补齐（webview 无会话上下文）。
-                // 直接从 tool_use 输入解析（SKILL_TOOL_NAME 门控 / REF_ACTIONS /
+                // 优先用结果侧 tool.skillRef（skill 成功结果的 domain / name / projectId）；
+                // 取不到时回落 tool_use 输入侧解析（SKILL_TOOL_NAME 门控 / REF_ACTIONS /
                 // load·read 缺省域返回 undefined / write·edit 补默认 project）。
-                const skillRef = SkillToolRefResolver.fromInput(tool.name || '', tool.input);
+                // projectId 缺省时由宿主按会话上下文补齐（webview 无会话上下文）。
+                const skillRef = tool.skillRef ?? SkillToolRefResolver.fromInput(tool.name || '', tool.input);
                 const hasSkill = !hasSubagent && skillRef != null;
                 // 结果阅读兜底：无专属跳转（文件/子会话/技能）而有可读结果时点击进
                 // 阅读页——任何工具通用（fs/agent/website/…），点了至少有反应。

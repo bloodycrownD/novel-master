@@ -100,7 +100,7 @@ function createHarness(options?: {
     Container.register('agentRunManager', {run: runAgentTurn} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // 消息读口（settle 后 tail 回源）：空尾读口，管线断言不消费消息面。
-    Container.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
+    Container.register('messages', {queryByParams: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
     // 构造参数整改：旋钮与估算器工厂收进登记行（原构造参数 tokenEstimatorFactory 仍由
     // options 供给——本文件专测估算口径，经行数据注入；settledGraceMs 同）。
     Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
@@ -775,8 +775,8 @@ describe('子会话链接 pendingChildren（T-SUB）', () => {
         expect(h.manager.snapshot('a')?.pendingChildren).toEqual(['c1', 'c2']);
 
         // 子会话自己的 run 结束：sessionId 是子会话 id——并行 task 批整批
-        // fork-join，tool_results（含 meta.subagentSessionId）要等最慢子 agent
-        // 完成才落库；窗口期里 pending 映射是任务卡唯一可点数据源，不摘除
+        // fork-join，tool_results（task 结果 result.value.subagentSessionId）要等
+        // 最慢子 agent 完成才落库；窗口期里 pending 映射是任务卡唯一可点数据源，不摘除
         publishFinished(h.eventBus, 'c1', 'child-run-1');
         expect(h.manager.snapshot('a')?.pendingChildren).toEqual(['c1', 'c2']);
         expect(h.manager.snapshot('a')?.status).toBe('running'); // 父不受影响
@@ -785,7 +785,8 @@ describe('子会话链接 pendingChildren（T-SUB）', () => {
         expect(h.manager.snapshot('a')?.pendingChildren).toEqual(['c1', 'c2']);
         expect(h.manager.snapshot('a')?.status).toBe('running');
 
-        // 父 run 收尾统一清空：落库 result meta 接管任务卡可点性
+        // 父 run 收尾统一清空：落库 task 结果 result.value.subagentSessionId
+        // 接管任务卡可点性
         publishFinished(h.eventBus, 'a', 'r1');
         expect(h.manager.snapshot('a')?.pendingChildren).toEqual([]);
         expect(h.manager.snapshot('a')?.pendingChildrenByTitle.size).toBe(0);
@@ -810,7 +811,7 @@ describe('子会话链接 pendingChildren（T-SUB）', () => {
         expect(mid?.status).toBe('running');
 
         // 父 run 收尾（fork-join 结束、tool_results 落库后）：映射清空，
-        // 任务卡交给 result meta.subagentSessionId
+        // 任务卡交给 task 结果 result.value.subagentSessionId
         publishFinished(h.eventBus, 'a', 'r1');
         const settled = h.manager.snapshot('a');
         expect(settled?.pendingChildren).toEqual([]);

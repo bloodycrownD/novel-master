@@ -8,6 +8,7 @@
 export {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from './chat-transcript-scroll-cache';
 export type {ChatTranscriptScrollSnapshot} from './chat-transcript-scroll-cache';
 import type {ChatTranscriptScrollSnapshot} from './chat-transcript-scroll-cache';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 
 export type TranscriptToolView = {
     readonly toolUseId: string;
@@ -18,14 +19,12 @@ export type TranscriptToolView = {
     readonly summary?: string;
     /** task 工具的子会话跳转 id（对称 vfs 工具卡片的可点路径）。 */
     readonly subagentSessionId?: string;
+    /** skill 工具成功时的跳转三元组（结果侧取，见 core ToolSummary.resultView）。 */
+    readonly skillRef?: TranscriptSkillRef;
 };
 
-/** skill 卡片跳详情三元组（与 core SkillToolRef 同形，桥接层独立声明避免拉入 core 类型）。 */
-export type TranscriptSkillRef = {
-    readonly domain: 'global' | 'project';
-    readonly projectId?: string;
-    readonly name: string;
-};
+/** skill 卡片跳详情三元组（复用 core 公开模型类型 SkillToolRef）。 */
+export type TranscriptSkillRef = SkillToolRef;
 
 /** Rows sent to Web (seq ascending; Web renders forward DOM order). */
 type TranscriptAttachmentView = {

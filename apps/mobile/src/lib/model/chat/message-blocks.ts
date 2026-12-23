@@ -1,4 +1,5 @@
 import { type ChatMessageData } from '@novel-master/core/model/message';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 
 export interface ToolCallView {
     readonly toolUseId: string;
@@ -12,6 +13,8 @@ export interface ToolCallView {
    * 这里从 result.value 读出来供工具卡片点击跳转子会话只读浏览（对称 vfsToolFilePath）。
    */
     readonly subagentSessionId?: string;
+    /** 技能跳转三元组：`skill` 工具成功时从结果取（domain / projectId / name），供卡片点击跳技能详情。 */
+    readonly skillRef?: SkillToolRef;
 }
 
 // nm-style: keep-public — 导出函数的返回类型（buildChatListItems / selectTailTranscriptRows），测试直接 import 命名；撤导出会让签名退回匿名类型并破坏测试编译。

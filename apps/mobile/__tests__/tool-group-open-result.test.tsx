@@ -72,17 +72,55 @@ describe('ToolGroup 结果阅读兜底渲染分支 (T-TGO)', () => {
         expect(item.props['data-tool-use-id']).toBeUndefined();
     });
 
-    it('T-TGO3: skill 卡（skillRef 可解析）→ open-skill，不进兜底', () => {
+    it('T-TGO3: skill 卡（结果侧 skillRef）→ open-skill，data-* 带域/项目/名，不进兜底', () => {
         const [item] = itemVNodes([
             {
                 toolUseId: 'tu-3',
                 name: 'skill',
-                input: {action: 'write', name: '节拍成章', domain: 'global'},
+                input: {name: 'demo'},
+                status: 'success',
+                resultContent: '     1|# 技能正文',
+                skillRef: {domain: 'project', projectId: 'p1', name: 'demo'},
+            },
+        ]);
+        expect(item.props['data-action']).toBe('open-skill');
+        expect(item.props['data-domain']).toBe('project');
+        expect(item.props['data-project-id']).toBe('p1');
+        expect(item.props['data-name']).toBe('demo');
+        expect(item.props['data-path']).toBeUndefined();
+        expect(item.props['data-tool-use-id']).toBeUndefined();
+    });
+
+    it('T-TGO3b: tool.skillRef 优先于输入侧 fromInput 兜底', () => {
+        const [item] = itemVNodes([
+            {
+                toolUseId: 'tu-3b',
+                name: 'skill',
+                input: {action: 'read', domain: 'global', name: '旧名'},
+                status: 'success',
+                resultContent: 'ok',
+                skillRef: {domain: 'project', projectId: 'p1', name: 'demo'},
+            },
+        ]);
+        expect(item.props['data-action']).toBe('open-skill');
+        expect(item.props['data-domain']).toBe('project');
+        expect(item.props['data-project-id']).toBe('p1');
+        expect(item.props['data-name']).toBe('demo');
+    });
+
+    it('T-TGO3c: 无 skillRef 时回落输入侧 fromInput', () => {
+        const [item] = itemVNodes([
+            {
+                toolUseId: 'tu-3c',
+                name: 'skill',
+                input: {action: 'read', domain: 'global', name: '旧名'},
+                status: 'success',
                 resultContent: 'ok',
             },
         ]);
         expect(item.props['data-action']).toBe('open-skill');
-        expect(item.props['data-name']).toBe('节拍成章');
+        expect(item.props['data-domain']).toBe('global');
+        expect(item.props['data-name']).toBe('旧名');
     });
 
     it('T-TGO4: content 空串/纯空白 + summary 有信息 → 仍走兜底可点（CR-1 联动）', () => {

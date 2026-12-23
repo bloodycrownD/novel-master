@@ -2,6 +2,7 @@
  * chat-transcript boot 共享状态与版本常量。
  */
 import {DEFAULT_LABELS, type TranscriptLabels} from '../../ui/labels';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 
 export const SCHEMA_V = 2;
 export const BRIDGE_V = 1;
@@ -22,6 +23,8 @@ export type ToolCallRow = {
     toolUseId?: string;
     /** 子智能体会话 id：非空时卡片可点击进入子会话只读浏览。applySnapshot 是浅引用赋值，运行时数据已挂在对象上，这里只是补类型声明。 */
     subagentSessionId?: string;
+    /** 技能跳转三元组：skill 成功结果经桥层透传（类型见 core SkillToolRef）。 */
+    skillRef?: SkillToolRef;
 };
 
 /** 消息附件芯片。 */

@@ -1,5 +1,6 @@
 import {USER_VFS_TURN_ACK_TEXT} from '../test-utils/core-shim';
 import { type ChatMessageData } from '@novel-master/core/model/message';
+import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
 import {type BuildChatListItemsOptions, type ChatListItem, type ToolCallView, MessageBlocks} from '@/lib/logic/chat/message-blocks';
 // 工具卡路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 chatParts 常驻行——
 // 与仓储包装逐字同一真源）。
@@ -741,7 +742,7 @@ describe('message-blocks', () => {
         ).toBe('/a.md');
     });
 
-    it('T-UI2: skill 工具卡跳转不再依赖 tool_result meta，输入侧直接解析', () => {
+    it('T-TR6: skill 工具卡跳转从结果 value 取 skillRef（真实输入只有技能名）', () => {
         const messages = [
             msg(
                 'a1',
@@ -751,7 +752,7 @@ describe('message-blocks', () => {
                         type: 'tool_use',
                         id: 'tu-skill',
                         name: 'skill',
-                        input: {action: 'write', name: 'demo'},
+                        input: {name: 'demo'},
                     },
                 ],
                 1,
@@ -764,23 +765,36 @@ describe('message-blocks', () => {
                         type: 'tool_result',
                         toolUseId: 'tu-skill',
                         tool: 'skill',
-                        result: {ok: true, value: 'ok'},
+                        result: {
+                            ok: true,
+                            value: {
+                                action: 'load',
+                                domain: 'project',
+                                projectId: 'p1',
+                                name: 'demo',
+                                path: 'SKILL.md',
+                                content: '# 技能正文',
+                                version: 1,
+                                truncated: false,
+                            },
+                        },
                     },
                 ],
                 2,
                 true,
             ),
         ];
-        const results = MessageBlocks.buildToolResultByUseId(messages);
-        const use = messages[0]!.content.blocks[0] as never as {
-            type: 'tool_use';
-            id: string;
-            name: string;
-            input: Record<string, unknown>;
-        };
-        const view = MessageBlocks.toolCallViewFromUse(use, results);
-        expect(view.status).toBe('success');
-        expect(skillToolRef(view, 'proj-skill')).toEqual({domain: 'project', projectId: 'proj-skill', name: 'demo'});
+        const items = MessageBlocks.buildChatListItems(messages);
+        expect(items).toHaveLength(1);
+        if (items[0]?.kind === 'message') {
+            const view = items[0].tools[0];
+            expect(view?.status).toBe('success');
+            expect(view?.skillRef).toEqual({domain: 'project', projectId: 'p1', name: 'demo'});
+        }
+        const rows = MessageBlocks.buildTranscriptRows(messages);
+        expect(rows[0]).toMatchObject({
+            tools: [expect.objectContaining({skillRef: {domain: 'project', projectId: 'p1', name: 'demo'}})],
+        });
     });
 
     it('T-SK8: skillToolRef 输入侧解析 write 缺省 project 域并携带 projectId', () => {
@@ -1299,5 +1313,90 @@ describe('pending task 卡片可点（复用子会话）', () => {
         const view = MessageBlocks.toolCallViewFromUse({type: 'tool_use', id: 'tu-task', name: 'task', input: {description: '跑完了'}}, results);
         expect(view.status).toBe('success');
         expect(view.subagentSessionId).toBe('kid-done');
+    });
+});
+
+describe('T-TR4/T-TR6 工具结果真实形状（失败短话 / 取消 / 用户停掉 task）', () => {
+    it('T-TR4: TOOL_FAILED 带 details.cause → 视图短话是去掉 Error: 前缀的原因', () => {
+        const toolUse = {type: 'tool_use' as const, id: 'tu-fail', name: 'read', input: {path: '/missing'}};
+        const toolResult = {
+            type: 'tool_result' as const,
+            toolUseId: 'tu-fail',
+            tool: 'read',
+            result: {
+                ok: false,
+                error: {
+                    name: 'TOOL_FAILED',
+                    key: 'TOOL_FAILED',
+                    code: 104007,
+                    desc: 'tool execution failed',
+                    message: 'Tool failed: read',
+                    details: {toolName: 'read', cause: {name: 'Error', message: '磁盘读取失败'}, detail: 'Tool failed: read'},
+                },
+            },
+        };
+        const messages = [msg('a1', 'assistant', [toolUse], 1), msg('u1', 'user', [toolResult], 2)];
+        const items = MessageBlocks.buildChatListItems(messages);
+        expect(items).toHaveLength(1);
+        if (items[0]?.kind === 'message') {
+            const view = items[0].tools[0];
+            expect(view?.status).toBe('error');
+            expect(view?.summary).toBe('磁盘读取失败');
+            expect(view?.resultContent).toBe('Error: 磁盘读取失败');
+        }
+    });
+
+    it('T-TR4: TOOL_CANCELLED → ok=false 且无短话，界面回落输入摘要', () => {
+        const toolUse = {type: 'tool_use' as const, id: 'tu-cancel', name: 'read', input: {path: '/a.md'}};
+        const toolResult = {
+            type: 'tool_result' as const,
+            toolUseId: 'tu-cancel',
+            tool: 'read',
+            result: {
+                ok: false,
+                error: {
+                    name: 'TOOL_CANCELLED',
+                    key: 'TOOL_CANCELLED',
+                    code: 104009,
+                    desc: 'tool execution cancelled',
+                    message: 'tool execution cancelled',
+                    details: {toolName: 'read'},
+                },
+            },
+        };
+        const messages = [msg('a1', 'assistant', [toolUse], 1), msg('u1', 'user', [toolResult], 2)];
+        const results = MessageBlocks.buildToolResultByUseId(messages);
+        const block = results.get('tu-cancel')!;
+        const resultView = ToolSummary.resultView(block);
+        expect(resultView.ok).toBe(false);
+        expect(resultView.summary).toBeUndefined();
+        const items = MessageBlocks.buildChatListItems(messages);
+        if (items[0]?.kind === 'message') {
+            const view = items[0].tools[0]!;
+            expect(view.status).toBe('error');
+            expect(view.summary).toBeUndefined();
+            expect(view.resultContent).toBe('工具调用已取消');
+            expect(ToolSummary.callSummary(view)).toBe('/a.md');
+        }
+    });
+
+    it('T-TR6: 被用户停掉的 task → 视图失败、短话是「用户停止」、仍保留 subagentSessionId', () => {
+        const value = {text: '[用户停止，无已生成文本]', subagentSessionId: 's1', stopped: true, failureReason: '用户停止'};
+        const toolUse = {type: 'tool_use' as const, id: 'tu-task', name: 'task', input: {description: '查一下'}};
+        const toolResult = {type: 'tool_result' as const, toolUseId: 'tu-task', tool: 'task', result: {ok: true as const, value}};
+        const messages = [msg('a1', 'assistant', [toolUse], 1), msg('u1', 'user', [toolResult], 2)];
+        const results = MessageBlocks.buildToolResultByUseId(messages);
+        const resultView = ToolSummary.resultView(results.get('tu-task')!);
+        expect(resultView.ok).toBe(false);
+        expect(resultView.summary).toBe('用户停止');
+        expect(resultView.subagentSessionId).toBe('s1');
+        const items = MessageBlocks.buildChatListItems(messages);
+        if (items[0]?.kind === 'message') {
+            const view = items[0].tools[0]!;
+            expect(view.status).toBe('error');
+            expect(view.summary).toBe('用户停止');
+            expect(view.subagentSessionId).toBe('s1');
+            expect(view.resultContent).toBe(JSON.stringify(value, null, 2));
+        }
     });
 });

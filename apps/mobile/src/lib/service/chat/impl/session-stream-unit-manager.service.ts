@@ -218,10 +218,10 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    *
    * 登记于 child-created。子会话 run 终态【不】据此摘除父单元的
    * pendingChild——并行 task 批是整批 fork-join（core 侧 runParallel 全部
-   * 完成后才 append tool_results，meta.subagentSessionId 才落库），「第一个
-   * 子 agent 完成 → 最慢子 agent 完成」的窗口期里先完成的任务卡两头落空
-   * （pending 映射已删、result meta 未落库）会灰掉不可点；pending 映射须
-   * 活到父 run 收尾，由单元 settle 内的 clearPendingChildren 统一清空。
+   * 完成后才 append tool_results，task 结果的 result.value.subagentSessionId
+   * 才落库），「第一个子 agent 完成 → 最慢子 agent 完成」的窗口期里先完成的
+   * 任务卡两头落空（pending 映射已删、subagentSessionId 未落库）会灰掉不可点；
+   * pending 映射须活到父 run 收尾，由单元 settle 内的 clearPendingChildren 统一清空。
    * 本表只用于父收尾/单元出表/forgetSession/dispose 时批量清理相关条目，
    * 防僵尸条目残留。
    */
@@ -1405,8 +1405,8 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         timingLog(`finishRun(${status}) entered`);
         // 子会话 run 终态（sessionId 为子会话 id）不摘除父单元的 pending 链接：
         // 并行 task 批的 tool_results 要等最慢子 agent 完成才整批落库
-        // （meta.subagentSessionId 才接管任务卡可点性），窗口期里 pending 映射
-        // 是任务卡唯一可点数据源。链接由父 run 收尾（settle 内
+        // （task 结果 result.value.subagentSessionId 才接管任务卡可点性），
+        // 窗口期里 pending 映射是任务卡唯一可点数据源。链接由父 run 收尾（settle 内
         // clearPendingChildren + 下方父分支 clearPendingChildIndex）统一清空。
         const unit = this.units.get(sessionId);
         // runId='' 允许匹配「RUN_STARTED 未达」的受理期单元（getRunId()==null）：
