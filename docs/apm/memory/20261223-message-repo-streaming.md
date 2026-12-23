@@ -126,3 +126,16 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 - 验证：核心 / 桌面 / 手机零错误；真实 SQLite 上跑真正的迁移模块、仓储、模板层，新库、老库（压缩列为空）、老库（压缩列有数据）都通过，账本行能直接拿到服务商编号；`nm-style check --changed` PASS、`branch --gate` PASS。
 - 给负责人的代码位置：校验在 `message-content.parser.ts`（`requireString` 30-33、`parseValue` 36 起，逐块 `switch` 里每块 `push` 一个新对象）；构造在 `message-row.codec.ts` 的 `fromRow`（45-77，用量对象七个条件展开 + 再造一个普通对象）和 `chat-message.classifier.ts` 的构造函数（30-42，把普通对象逐字段抄到类实例上）。
 - 脚本教训：长脚本必须用写文件方式落盘（heredoc 会被截断）；注释续行缩进各文件不同（1 / 3 / 5 个空格），锚点不要手写前导空格，改用按位置切或按行首正则；`^` 行首匹配要开 `re.M`。
+
+## user
+- 质疑 `MessageContentParser` 复杂；认为 content_json 把三家协议混着解析，想按协议拆解析器；认为 `ChatMessageClassifier` 命名和 `content-block.ts` 模型都脏；三个 `*-protocol.repository.ts` 应内联并与 message 一起优化。
+- 问 thinking 与正文是否存在一起、思考与加密思考为何拆开、图片块从哪来；问一条消息是否只有一个 content_json。
+- 同意先定内容块模型；要求逐字段列表（异步代理）。
+
+## assistant
+- 结论：`content_json` 存的是应用统一的块格式，不是三家协议混存；协议互转已在 `llm-protocol/impl/<协议>/*-content-mapper.ts`（接口 + 三实现 + `LlmProtocolManager` 分发已存在）。按协议拆读路径解析不可行：用户消息 / 工具结果行没有协议，且会话可中途换协议，存储必须协议中立。
+- 一条消息一行、一份 `content_json`、一个 `{ blocks: [...] }`；工具结果是一步一条 `user` 行、内含多个 `tool_result` 块（`agent-runner.manager.ts` 调 `session.append("user", { blocks: toolResults })`）。
+- 更正：之前说「图片块是用户附的图片」是错的。用户附图走 `attachments_json`（`MessageAttachment`），正文按文本补水；没有任何生产代码为用户消息造 image 块，只有 OpenAI / Anthropic 的响应解码能产出，Gemini 出站直接拒绝——image 块实际处于「几乎不可达」状态。
+- 字段读写统计（异步 Explore 代理，抽查过）：见下一轮汇报。
+- 发现一个真 bug：工具代码会写 `tool_result.meta.failureReason`，但 `MessageContentParser` 重建块时只保留 `subagentSessionId` 与 `skillRef`，该字段落库前就被丢掉；全仓也没有读者。
+- 未改代码，等负责人定模型形状。
