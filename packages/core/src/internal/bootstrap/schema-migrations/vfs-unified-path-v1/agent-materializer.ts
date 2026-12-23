@@ -23,38 +23,22 @@ import { agentDefinitionSchema } from "@/api/model/agent/agent-definition.schema
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { DROP_AGENT_DEFINITION_TABLE_SQL } from "./migration-ddl.js";
 import type { MigrationStats } from "./migration-stats.js";
-
-/** 迁移事务范围取件口直接用到的行：仓储取件口与 VFS 管理器。 */
-type MigrationTxRowName = "repositoryManager" | "vfsManager";
 
 export const AgentMaterializer = {
     /** 步骤 8 主流程：落盘 → general → 表退役。 */
     // nm-style: keep-public — spec §6.1 步骤 8 的独立 IO 管线阶段（读表清洗 → YAML → 统一写入口落盘 → 表退役），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
     async materialize(tx: TdbcConnection, stats: MigrationStats): Promise<Result<void, AppError>> {
         // 统一写入口（vfs 行）只认取件口；迁移体握的是迁移事务的裸连接，
-        // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造）。
+        // 就地包一个只管本连接的取件口视图（行在视图 get 里按需构造）。
         const tdbcTemplate = new TdbcTemplate(tx);
-        const txRepos: TxRepositories = {
-            get: (ctor, ...rest) => {
-                // 条件类型 rest 经 unknown 桥接（repository-manager.scopedTo 同款）。
-                return new ctor(tdbcTemplate, ...(rest as unknown as never[])) as never;
-            },
-        };
-        // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
+        // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让行名取到的实例绑定该连接。
         const txContainer: Pickup = {
-            get: ((name: MigrationTxRowName) => {
-                if (name !== "repositoryManager") {
-                    const scoped = CoreContainer.openScoped(name, txContainer, tx);
-                    return scoped ?? CoreContainer.get(name);
-                }
-                return txRepos;
-            }) as Pickup["get"],
+            get: ((name: Parameters<Pickup["get"]>[0]) => CoreContainer.openScoped(name, txContainer, tx) ?? CoreContainer.get(name)) as Pickup["get"],
         };
-        const vfs = CoreContainer.openScoped("vfsManager", txContainer, tx)!;
+        const vfs = txContainer.get("vfsManager");
         const rows = await tdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(VfsUnifiedPathMigrationSql.listAgentRows, {});
         for (const row of rows) {
             const decoded = SerializationDecode.decode(JSON.parse(String(row.promptsJson)) as unknown, agentDefinitionSchema);

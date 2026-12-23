@@ -17,7 +17,6 @@ import type { SessionChanges } from "@/internal/domain/repository/session/port/s
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 
 const sessionNotFound = (id: string): AppError => new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id });
@@ -30,8 +29,8 @@ export class SessionManager extends BaseManager {
     private get persistentStateRepository() { return this.container.get("persistentStateRepository"); }
     private get agentManager() { return this.container.get("agentManager"); }
     private get sessionKkv() { return this.container.get("sessionKkv"); }
-    /** 消息仓储没有自己的行，经仓储管理器取；带上让路函数，大会话读序号时让出线程。 */
-    private get messageRepository() { return this.container.get("repositoryManager").get(SqliteMessageRepository, this.container.get("yieldFn")); }
+    /** 消息仓储行（带 yieldFn 可选条目，大会话读序号时让出线程）。 */
+    private get messageRepository() { return this.container.get("messageRepository"); }
 
     async queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
         return this.sessionRepository.queryByParams({ ...params, deleted: false });

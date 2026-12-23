@@ -18,8 +18,7 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
-import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
@@ -35,10 +34,10 @@ export interface RollbackWithDraftParams {
 
 /** 回滚 + 批注草稿处理合并管理器（编排体；草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
 export class RollbackWithDraftManager {
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get messageRepository() { return CoreContainer.get("messageRepository"); }
 
-    /** 回滚事务通道（messageRollback 行，rollbackToMessage 就地窄切片）。 */
-    private get rollback() { return CoreContainer.get("messageRollbackService"); }
+    /** 回滚事务通道（messageRollbackManager 行，rollbackToMessage 就地窄切片）。 */
+    private get rollback() { return CoreContainer.get("messageRollbackManager"); }
 
     /** 批注草稿进程内 store（常驻内部行）。 */
     private get chatAnnotateDraftStore() { return CoreContainer.get("chatAnnotateDraftStore"); }
@@ -50,7 +49,7 @@ export class RollbackWithDraftManager {
         // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
         let anchor: ChatMessageData | null = null;
         if (params.mode === "undo-send") {
-            const found = await this.repos.get(SqliteMessageRepository).findById(params.messageId);
+            const found = await this.messageRepository.findById(params.messageId);
             if (!found.ok) {
                 return Result.err(found.error);
             }

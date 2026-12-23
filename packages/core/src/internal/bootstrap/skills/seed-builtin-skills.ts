@@ -178,7 +178,7 @@ export const BuiltinSkills = {
     async seed(conn: TdbcConnection): Promise<Result<void, AppError>> {
         const ledgerRows = await new TdbcTemplate(conn).query<{ value: string }>(KkvSql.getValueByKey, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY });
         const appliedVersion = ledgerRows.length === 0 ? null : Number.parseInt(String(ledgerRows[0]!.value), 10);
-        // manager 依赖已收进类内取值属性（对象装配拍板②）：repos / 单树 VFS 经
+        // manager 依赖已收进类内取值属性（对象装配拍板②）：仓储行 / 单树 VFS 经
         // 内部行取，构造无参（§5.4：SkillsServiceFactory.createManager 撤公开成员，
         // core 内部装配不受公开面约束）；「管理器全部托管」——生产代码不 new 管理器类，
         // 这里经内部行 skillManager 取（与 skills 服务行同一实例，行为与原现造一致）。

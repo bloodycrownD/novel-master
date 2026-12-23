@@ -19,8 +19,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
 
 const log = LogFactory.create("session.service");
 
@@ -37,7 +36,7 @@ export class SessionCopyOps extends BaseManager {
     private get sessionRunStateRepository() { return this.container.get("sessionRunStateRepository"); }
 
     /** 消息行（按来源、边界读出待搬运的消息）。 */
-    private get messageRepository() { return this.container.get("repositoryManager").get(SqliteMessageRepository, this.container.get("yieldFn")); }
+    private get messageRepository() { return this.container.get("messageRepository"); }
 
     /** 清单个会话的数据（messages / session-fs / kkv / VFS 前缀 / workplace 会话 scope）。 */
     private get sessionDataPurge() { return this.container.get("sessionDataPurge"); }

@@ -156,8 +156,7 @@ import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-syn
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { tdbcTemplateRow } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
-import { repositoryRow, type RegistryRow } from "@/api/common/registry/registry.port.js";
+import { repositoryRow, type RegistryAccessor, type RegistryRow } from "@/api/common/registry/registry.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
@@ -167,7 +166,19 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
+import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
+import { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
+import { SqliteUsageStatsRepository } from "@/internal/domain/repository/usage-stats/impl/sqlite-usage-stats.repository.js";
+import { SqliteUsageRecordRepository } from "@/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
 import type { CoreEntries, CoreContainerRows, CoreRows, CoreSet } from "./core-set.port.js";
+
+/** 消息仓储行：构造多收 yieldFn（可选条目），显式行工厂；repository 标记供事务范围容器按同一构造形参现造。 */
+const messageRepositoryRow = Object.assign(
+    (get: RegistryAccessor<CoreSet>) => new SqliteMessageRepository(get("tdbcTemplate"), get("yieldFn")),
+    { repository: SqliteMessageRepository },
+);
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
 /** 可选条目名：这些条目类型里标 ?，没装是正常状态（引擎按此名单读作 undefined，其余名字没装才抛）。 */
@@ -214,6 +225,12 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsRevisionRepository",
     "vfsContentRepository",
     "messageCheckpointRepository",
+    "messageRepository",
+    "sessionKkvRepository",
+    "kkvRepository",
+    "dbMaintenanceRepository",
+    "usageStatsRepository",
+    "usageRecordRepository",
     "workplaceManager",
     "sessionManager",
     "messageManager",
@@ -352,8 +369,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     chatAnnotateDraftStore: () => new ChatAnnotateDraftStore(),
 
     // 内部行（manager/chat 域：原静态对象 / 对象字面量 / 闭包工厂补成类，行名 = 原对象名小驼峰）。
-    // 行体只剩 new；依赖在类内经取值属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储
-    //（repos 内部行落地前的过渡口径，事务入口迁移六片统一改 this.repos）。
+    // 行体只剩 new；依赖在类内经取值属性取，事务回调内用回调给的实例取。
     projectManager: () => new ProjectManager(),
     // 复制在途防重（常驻行）：事务内外的项目管理器实例共用同一份在途集合。
     // 仓储行（试点四个 + vfs 片）：事务外用 conn 行现造；事务里由事务范围容器用事务连接 new（见 repositoryRow）。
@@ -374,6 +390,12 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
     vfsContentRepository: repositoryRow(SqliteVfsContentRepository),
     messageCheckpointRepository: repositoryRow(SqliteMessageCheckpointRepository),
+    messageRepository: messageRepositoryRow,
+    sessionKkvRepository: repositoryRow(SqliteSessionKkvRepository),
+    kkvRepository: repositoryRow(SqliteKkvRepository),
+    dbMaintenanceRepository: repositoryRow(SqliteDbMaintenanceRepository),
+    usageStatsRepository: repositoryRow(SqliteUsageStatsRepository),
+    usageRecordRepository: repositoryRow(SqliteUsageRecordRepository),
     messageDeletionChain: () => new MessageDeletionChain(),
     composerSendScan: () => new ComposerSendScan(),
     forkCopySeeder: () => new ForkCopySeeder(),
@@ -529,8 +551,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 内部行（manager/{maintenance,template} 域：原对象字面量 / create(conn) 工厂补成类，
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；conn 在各类内经取值
-    // 属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储（repos 内部行落地前的
-    // 过渡口径，事务入口迁移六片统一改 this.repos）。
+    // 属性取，事务回调内用回调给的实例取。
     dbMaintenance: () => new DbMaintenance(),
     importDatabaseBackup: () => new ImportDatabaseBackup(),
     // 三个 GC 维护任务改登记行（项目删除/复制整改 §4）：手动清理链（db-maintenance 的
@@ -572,12 +593,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 内部行：连接绑定的 SQL 模板对象——总容器取 conn 条目造；事务范围容器按 openScoped 的 fromConnection 标记造绑事务连接的实例；仓储行的模板分支从这里取。
     tdbcTemplate: tdbcTemplateRow,
-
-    // 内部行（方案红线「管理器不碰连接」，事务入口迁移六片）：事务入口 RepositoryManager
-    //（项目删除方案 §1 定稿写法，构造改对象装配拍板②的零参取值属性形态）——管理器开事务
-    // 经 execute / executeForResult，事务外取仓储经 get；事务回调里只许用回调给的 tx 取件，
-    // 事务外那套取件口记下造它时的连接，换代后 get 发现连接换了整批重造。
-    repositoryManager: () => new RepositoryManager(),
 
     // 内部行（「管理器不碰连接守卫」拍板⑨清偿线）：manager 树内现造仓储 / 取连接的依赖
     // 收进登记表行（行体在 registry 树，不属守卫扫描面）。行名 = 类名小驼峰；带依赖的

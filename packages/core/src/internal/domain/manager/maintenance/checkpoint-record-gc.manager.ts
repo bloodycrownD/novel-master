@@ -10,7 +10,6 @@
  * @module domain/manager/maintenance/checkpoint-record-gc
  */
 
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -20,11 +19,10 @@ import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-
 export class CheckpointRecordGcTask implements MaintenanceTask {
     readonly id = "checkpoint-record-gc" as const;
 
-    /** 事务入口（红线「管理器不碰连接」）：取仓储经内部行 repos。 */
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get messageCheckpointRepository() { return CoreContainer.get("messageCheckpointRepository"); }
 
     async run(): Promise<Result<{ done: boolean }, AppError>> {
-        const deleted = await this.repos.get(SqliteMessageCheckpointRepository).deleteRecordsNotReferenced();
+        const deleted = await this.messageCheckpointRepository.deleteRecordsNotReferenced();
         if (!deleted.ok) {
             return Result.err(deleted.error);
         }

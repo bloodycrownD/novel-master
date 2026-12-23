@@ -7,7 +7,6 @@
  * @module domain/manager/maintenance/blob-gc
  */
 
-import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -17,11 +16,10 @@ import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-
 export class BlobGcTask implements MaintenanceTask {
     readonly id = "blob-gc" as const;
 
-    /** 事务入口（红线「管理器不碰连接」）：取仓储经内部行 repos。 */
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get vfsContentRepository() { return CoreContainer.get("vfsContentRepository"); }
 
     async run(): Promise<Result<{ done: boolean }, AppError>> {
-        const collected = await this.repos.get(SqliteVfsContentRepository).deleteUnreferenced();
+        const collected = await this.vfsContentRepository.deleteUnreferenced();
         if (!collected.ok) {
             return Result.err(collected.error);
         }

@@ -14,18 +14,17 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
-import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
-/** fork 状态机（repos 行 + 事务外仓储：校验与上界读在事务外，依赖经取值属性取）。 */
+/** fork 状态机：校验与上界读在事务外，依赖经取值属性取。 */
 export class MessageForkOps extends BaseManager {
     protected readonly row = "messageForkOps";
 
-    private get repos() { return this.container.get("repositoryManager"); }
+    private get sessionRepository() { return this.container.get("sessionRepository"); }
+    private get messageRepository() { return this.container.get("messageRepository"); }
 
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
@@ -35,8 +34,8 @@ export class MessageForkOps extends BaseManager {
      */
     async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<Session>> {
         const { sessionId, upToMessageId, hooks } = params;
-        const sessions = this.repos.get(SessionRepository);
-        const messages = this.repos.get(SqliteMessageRepository, this.container.get("yieldFn"));
+        const sessions = this.sessionRepository;
+        const messages = this.messageRepository;
         const sourceResult = await sessions.queryById(sessionId);
         if (!sourceResult.ok) {
             return new Failed(sourceResult.error);
@@ -79,7 +78,7 @@ export class MessageForkOps extends BaseManager {
         const forkBaseTitle = source.title?.trim() || "会话";
         const forkTitle = NumberedTitle.next(projectSessions.value.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
         const forkTransaction = this.transactionalOutcome(async (self) => {
-            const txSessions = self.container.get("repositoryManager").get(SessionRepository);
+            const txSessions = self.sessionRepository;
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
             const toCopy: ChatMessageData[] = all;

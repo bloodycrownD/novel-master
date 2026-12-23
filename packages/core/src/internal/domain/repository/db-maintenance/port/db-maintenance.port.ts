@@ -11,7 +11,7 @@ import type { StorageStats } from "@/internal/infra/db-maintenance/db-maintenanc
 /**
  * 连接级维护语句契约：这些语句不属于任何业务表（三条 PRAGMA 读统计、防御性
  * WAL checkpoint、VACUUM），单设一个仓储收口——管理器不碰连接（事务入口红线），
- * 全部经内部行 repos 取本仓储调用；三条语句均不得包事务。
+ * 经仓储行 `dbMaintenanceRepository` 取本仓储调用；三条语句均不得包事务。
  */
 export interface DbMaintenancePort {
     /** 采样当前存储统计（三条无参 PRAGMA 直读 + readSoftDeletedBytes 聚合）。 */

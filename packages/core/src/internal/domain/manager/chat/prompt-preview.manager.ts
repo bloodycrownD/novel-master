@@ -18,7 +18,6 @@
 import { AssertionError } from "@/api/common/util/assert.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
-import { SqliteModelRepository } from "@/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
@@ -61,8 +60,8 @@ export class PreviewThinkingContext {
     /** 偏好读口（内部行 preferences）：「思考内容进入上下文」开关经它现取。 */
     private get preferences() { return CoreContainer.get("persistentPreferences"); }
 
-    /** 事务外仓储取件口（内部行 repos）：savedModel 档位读数经它按当代连接现取。 */
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    /** 已保存模型仓储行：savedModel 档位读数经它按当代连接现取。 */
+    private get modelRepository() { return CoreContainer.get("modelRepository"); }
 
     /** 解析预览用的思考上下文快照（双端 prompt-preview 各调一次）；偏好/读档失败沿 `Result.err` 回传。 */
     async resolve(input: ResolvePreviewThinkingContextInput): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
@@ -73,7 +72,7 @@ export class PreviewThinkingContext {
         const savedModelId = agentModelId ?? sessionModelId;
         let requestThinkingEnabled = true;
         if (savedModelId != null && savedModelId !== "") {
-            const saved = await this.repos.get(SqliteModelRepository).queryById({ id: savedModelId });
+            const saved = await this.modelRepository.queryById({ id: savedModelId });
             if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value != null) {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";

@@ -30,6 +30,12 @@ import type { BackupRepository } from "@/internal/domain/repository/backup/impl/
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import type { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
+import type { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
+import type { SqliteDbMaintenanceRepository } from "@/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
+import type { SqliteUsageStatsRepository } from "@/internal/domain/repository/usage-stats/impl/sqlite-usage-stats.repository.js";
+import type { SqliteUsageRecordRepository } from "@/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
 import type { AgentRulesService, AgentActivityService } from "@/api/service/agent/port/agent-parts.port.js";
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
 import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
@@ -122,7 +128,6 @@ import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orche
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
 import type { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -274,6 +279,13 @@ export interface CoreContainerRows {
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
     readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
+    /** 消息仓储（构造多收 yieldFn 可选条目；事务内外共用同一具名行）。 */
+    readonly messageRepository: SqliteMessageRepository;
+    readonly sessionKkvRepository: SqliteSessionKkvRepository;
+    readonly kkvRepository: SqliteKkvRepository;
+    readonly dbMaintenanceRepository: SqliteDbMaintenanceRepository;
+    readonly usageStatsRepository: SqliteUsageStatsRepository;
+    readonly usageRecordRepository: SqliteUsageRecordRepository;
     /** 消息删除链事务体（原 MessageDeletionChain 静态对象补成类）。 */
     readonly messageDeletionChain: MessageDeletionChain;
     /** 发送链区间扫描编排（原 ComposerSendScan 静态对象补成类）。 */
@@ -453,8 +465,6 @@ export interface CoreContainerRows {
     readonly persistentStateRepository: PersistentState;
     /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
     readonly workplaceViewCacheSlot: WorkplaceViewCacheSlot;
-    /** 事务入口（方案红线「管理器不碰连接」：管理器开事务经 execute / executeForResult，事务外取仓储经 get；类 RepositoryManager，端口 RepositoryManagerPort）。 */
-    readonly repositoryManager: RepositoryManagerPort;
     // —— 以下为「构造参数整改」线 · CoordinatedWrite 托管新增（同上「管理器全部托管」口径）：
     // 跨资源写协调器是每次操作一个实例——steps 集合是实例态，注册的一套步骤随 run 一次消费，
     // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 coordinatedWrite

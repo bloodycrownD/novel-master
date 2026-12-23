@@ -29,23 +29,21 @@ import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js
 import { SkillFrontMatterRewriter } from "@/api/model/skills/skill-front-matter.rewriter.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
-import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import type { MigrationStats } from "./migration-stats.js";
-
-/** 迁移事务范围取件口直接用到的行：仓储取件口与 VFS 管理器。 */
-type MigrationTxRowName = "repositoryManager" | "vfsManager";
 
 export const SkillRenamer = {
     /** 步骤 7 主流程。 */
     // nm-style: keep-public — spec §6.1 步骤 7 的独立 IO 管线阶段（改名映射 + 子树前缀改写 + 统一写入口落盘），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
     async migrate(tx: TdbcConnection, stats: MigrationStats): Promise<Result<void, AppError>> {
         const tdbcTemplate = new TdbcTemplate(tx);
-        const contentStore = new SqliteVfsContentRepository(tdbcTemplate);
+        // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让行名取到的实例绑定该连接。
+        const txContainer: Pickup = {
+            get: ((name: Parameters<Pickup["get"]>[0]) => CoreContainer.openScoped(name, txContainer, tx) ?? CoreContainer.get(name)) as Pickup["get"],
+        };
+        const contentStore = txContainer.get("vfsContentRepository");
         // 扫描两域 meta/skills 的一级目录（绝对路径已统一：global /meta/skills、project /projects/{pid}/meta/skills）。
         // 目录行自身无 content_hash，SKILL.md 的哈希逐目录点查文件行补齐。
         const dirs = await tdbcTemplate.query<{ path: string }>(VfsUnifiedPathMigrationSql.listSkillDirectories, { skillsRangeEnd: Path.subtreeRangeEnd("/meta/skills") });
@@ -117,26 +115,9 @@ export const SkillRenamer = {
             }
 
             // 执行改名：entry 双列前缀改写（含根自身等值分支）+ revision 子树 path 同批改写。
-            // 统一写入口（vfs 行）只认取件口：迁移体握的是迁移事务的裸连接，
-            // 就地包一个只管本连接的取件口视图（仓储在视图 get 里按需构造）。
-            const txRepos: TxRepositories = {
-                get: (ctor, ...rest) => {
-                    // 条件类型 rest 经 unknown 桥接（repository-manager.scopedTo 同款）。
-                    return new ctor(tdbcTemplate, ...(rest as unknown as never[])) as never;
-                },
-            };
-            // 迁移体握的是迁移事务的裸连接：用事务连接现造一个范围取件口，让 VFS 管理器行绑定该连接。
-            const txContainer: Pickup = {
-                get: ((name: MigrationTxRowName) => {
-                    if (name !== "repositoryManager") {
-                        const scoped = CoreContainer.openScoped(name, txContainer, tx);
-                        return scoped ?? CoreContainer.get(name);
-                    }
-                    return txRepos;
-                }) as Pickup["get"],
-            };
-            const vfs = CoreContainer.openScoped("vfsManager", txContainer, tx)!;
-            const entryRepo = new SqliteVfsEntryRepository(tdbcTemplate);
+            // 统一写入口（vfs 行）与仓储行经事务范围取件口取，绑定迁移事务连接。
+            const vfs = txContainer.get("vfsManager");
+            const entryRepo = txContainer.get("vfsEntryRepository");
             for (const dir of skillDirs) {
                 const newName = renameMap.get(dir.oldName);
                 if (newName == null || newName === dir.oldName) {

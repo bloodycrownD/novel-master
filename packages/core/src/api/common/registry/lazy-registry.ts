@@ -77,7 +77,7 @@ export class LazyRegistry<TSet extends object, TEntries extends object = object>
         return this.getEntry(name) as TSet[K];
     }
 
-    /** 造一个事务内实例（事务范围容器按行名取范围行时用，RepositoryManager.execute 的回调里）：不缓存、不进条目；行不在范围名单里返回 undefined。连接绑定行（fromConnection 标记）用事务连接造实例；仓储行（repositoryRow 造的）按构造分支用 conn 或 tdbcTemplate 行造；别的行按行表现造，取件口经 bindContainer 换成调用方给的事务范围容器，实例没有 bindContainer 是装配错误（AssertionError）。 */
+    /** 造一个事务内实例（事务范围容器按行名取范围行时用，Transactional.execute 的回调里）：不缓存、不进条目；行不在范围名单里返回 undefined。连接绑定行（fromConnection 标记）用事务连接造实例；仓储行（repositoryRow 或带 repository 标记的显式行工厂）经范围取件口调行工厂（tdbcTemplate 走传入的范围容器，其余依赖照常取）；别的行按行表现造，取件口经 bindContainer 换成调用方给的事务范围容器，实例没有 bindContainer 是装配错误（AssertionError）。 */
     openScoped<K extends keyof TSet>(name: K, container: { get(name: PropertyKey): unknown }, conn: unknown): TSet[K] | undefined {
         if (!this.scopeKeys.has(name)) return undefined;
         const row = this.rows[name] as { readonly repository?: new (dependency: never) => unknown; readonly fromConnection?: (conn: unknown) => unknown } | undefined;
@@ -87,9 +87,17 @@ export class LazyRegistry<TSet extends object, TEntries extends object = object>
         }
         // nm-style: keep-branch — 仓储行分派完毕即返回，未命中继续走一般范围行的 bindContainer 路径。
         if (row?.repository != null) {
-            const dependency = container.get("tdbcTemplate");
-            const target = row.repository as unknown as new (dependency: never) => unknown;
-            return new target(dependency as never) as TSet[K];
+            const scopedAccessor: RegistryAccessor<TSet> = Object.assign(
+                <Key extends keyof TSet>(key: Key): TSet[Key] => container.get(key) as TSet[Key],
+                {
+                    pick: <Keys extends readonly (keyof TSet)[]>(...names: Keys): Pick<TSet, Keys[number]> => {
+                        const out = {} as Pick<TSet, Keys[number]>;
+                        for (const name of names) Object.defineProperty(out, name, { enumerable: true, get: () => container.get(name) });
+                        return out;
+                    },
+                },
+            );
+            return this.callRow(name, scopedAccessor);
         }
         const made: unknown = this.callRow(name, this.accessor);
         if ((typeof made === "object" || typeof made === "function") && made !== null && "bindContainer" in made) {

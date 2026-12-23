@@ -24,10 +24,6 @@ import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
-import { SqliteUsageRecordRepository } from "@/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { UsageRecord } from "@/internal/domain/component/usage/usage-record-builder.js";
 
@@ -53,7 +49,10 @@ export type MessageAppendOptions = {
 export class MessageManager extends BaseManager {
     protected readonly row = "messageManager";
 
-    private get repos() { return this.container.get("repositoryManager"); }
+    private get messageRepository() { return this.container.get("messageRepository"); }
+    private get sessionRepository() { return this.container.get("sessionRepository"); }
+    private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
+    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
 
     private get sessionKkv() { return this.container.get("sessionKkv"); }
 
@@ -94,31 +93,31 @@ export class MessageManager extends BaseManager {
     }
 
     listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySession(sessionId, options, hooks);
+        return this.messageRepository.listBySession(sessionId, options, hooks);
     }
 
     listMessageHeadersBySession(sessionId: string): Promise<Result<ChatMessageHeader[], AppError>> {
-        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listMessageHeadersBySession(sessionId);
+        return this.messageRepository.listMessageHeadersBySession(sessionId);
     }
 
     listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionFromSeq(sessionId, fromSeq, hooks);
+        return this.messageRepository.listBySessionFromSeq(sessionId, fromSeq, hooks);
     }
 
     listBySessionTail(sessionId: string, options: { limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionTail(sessionId, options.limit, hooks);
+        return this.messageRepository.listBySessionTail(sessionId, options.limit, hooks);
     }
 
     listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionTailOfRole(sessionId, options.role, options.limit, hooks);
+        return this.messageRepository.listBySessionTailOfRole(sessionId, options.role, options.limit, hooks);
     }
 
     listBySessionPage(sessionId: string, options: { limit: number; beforeSeq?: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).listBySessionPage(sessionId, options.limit, options.beforeSeq, hooks);
+        return this.messageRepository.listBySessionPage(sessionId, options.limit, options.beforeSeq, hooks);
     }
 
     async get(id: string): Promise<Result<ChatMessageData, AppError>> {
-        const found = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
+        const found = await this.messageRepository.findById(id);
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -129,7 +128,7 @@ export class MessageManager extends BaseManager {
     }
 
     async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
-        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
+        const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -147,7 +146,7 @@ export class MessageManager extends BaseManager {
         }
         const normalizedContent = parsedContent.value;
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
-        const nextSeq = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).nextSeq(sessionId);
+        const nextSeq = await this.messageRepository.nextSeq(sessionId);
         if (!nextSeq.ok) {
             return Result.err(nextSeq.error);
         }
@@ -176,18 +175,18 @@ export class MessageManager extends BaseManager {
         // 无 token 真值（prompt/completion 皆空）与无 usage 的消息不写账本。
         // 两条分支都在事务内触碰会话 updated_at_ms（会话活动时间 = 列表相对时间
         // 与回退规则的依据；只更新消息所属行，子会话的消息不冒泡到父会话）。
-        // 事务内必须用回调给的 tx 取件（tx.get）：this.repos.get 在事务持有
-        // 连接互斥锁期间会死锁（tdbc 驱动 mutex 语义），与 delete() 的多表同事务写法一致。
+        // 事务内必须经回调给的实例取仓储（绑事务连接）：在事务持有连接互斥锁期间
+        // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
         const usageRecord = UsageRecord.buildFromMessage(message);
         const appended = await this.transactional(async (self) => {
-            const messageRows = self.container.get("repositoryManager").get(SqliteMessageRepository);
-            const sessions = self.container.get("repositoryManager").get(SessionRepository);
+            const messageRows = self.messageRepository;
+            const sessions = self.sessionRepository;
             const inserted = await messageRows.insert(message);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
             }
             if (usageRecord != null) {
-                const recorded = await self.container.get("repositoryManager").get(SqliteUsageRecordRepository).insert(usageRecord);
+                const recorded = await self.usageRecordRepository.insert(usageRecord);
                 if (!recorded.ok) {
                     return Result.err(recorded.error);
                 }
@@ -215,7 +214,7 @@ export class MessageManager extends BaseManager {
     }
 
     async delete(id: string): Promise<Result<void, AppError>> {
-        const foundMessage = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(id);
+        const foundMessage = await this.messageRepository.findById(id);
         if (!foundMessage.ok) {
             return Result.err(foundMessage.error);
         }
@@ -224,7 +223,7 @@ export class MessageManager extends BaseManager {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
 
-        const foundSession = await this.repos.get(SessionRepository).queryById(message.sessionId);
+        const foundSession = await this.sessionRepository.queryById(message.sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -250,7 +249,7 @@ export class MessageManager extends BaseManager {
         // 正文替换收进事务（行缺失即回滚、不留半写状态）。序列化与压缩编码都
         // 下沉到 repository（port 签名为 MessageContent 对象）。
         const updateTx = await this.transactional(async (self) => {
-            const messages = self.container.get("repositoryManager").get(SqliteMessageRepository);
+            const messages = self.messageRepository;
             const existing = await messages.findById(messageId);
             if (!existing.ok) {
                 return Result.err(existing.error);
@@ -282,7 +281,7 @@ export class MessageManager extends BaseManager {
 
     async hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
+        const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -290,7 +289,7 @@ export class MessageManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const hidden = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, true);
+        const hidden = await this.messageRepository.updateHiddenRange(sessionId, fromSeq, toSeq, true);
         if (!hidden.ok) {
             return Result.err(hidden.error);
         }
@@ -303,7 +302,7 @@ export class MessageManager extends BaseManager {
 
     async showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         // Verify session exists
-        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
+        const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -311,7 +310,7 @@ export class MessageManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const hidden = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).updateHiddenRange(sessionId, fromSeq, toSeq, false);
+        const hidden = await this.messageRepository.updateHiddenRange(sessionId, fromSeq, toSeq, false);
         if (!hidden.ok) {
             return Result.err(hidden.error);
         }
@@ -324,7 +323,7 @@ export class MessageManager extends BaseManager {
 
     /** nm-style: keep-public — 门面转调方法，chat-agent-session 经本地结构化切片单点调用；实现无法脱离接口内联。 */
     async truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
-        const foundSession = await this.repos.get(SessionRepository).queryById(sessionId);
+        const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
@@ -340,14 +339,14 @@ export class MessageManager extends BaseManager {
             // checkpoint。产出的 ids 就是要删的写集合，按「产出写集合的读必须留在
             // 事务内」处理。
             const cleared = await this.transactional(async (self) => {
-                const messageRows = self.container.get("repositoryManager").get(SqliteMessageRepository);
+                const messageRows = self.messageRepository;
                 const listedIds = await messageRows.listIdsBySession(sessionId);
                 if (!listedIds.ok) {
                     return Result.err(listedIds.error);
                 }
                 const ids = listedIds.value;
                 if (ids.length > 0) {
-                    const checkpointsDeleted = await self.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, ids);
+                    const checkpointsDeleted = await self.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: ids });
                     if (!checkpointsDeleted.ok) {
                         return Result.err(checkpointsDeleted.error);
                     }
@@ -364,7 +363,7 @@ export class MessageManager extends BaseManager {
             return Result.ok(undefined);
         }
 
-        const foundAnchor = await this.repos.get(SqliteMessageRepository, this.container.get("yieldFn")).findById(afterMessageId);
+        const foundAnchor = await this.messageRepository.findById(afterMessageId);
         if (!foundAnchor.ok) {
             return Result.err(foundAnchor.error);
         }

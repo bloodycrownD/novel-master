@@ -11,7 +11,6 @@
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-task.js";
 
 /**
@@ -23,10 +22,10 @@ import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-
 export class FileCacheGcTask implements MaintenanceTask {
     readonly id = "file-cache-gc" as const;
 
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get sessionKkvRepository() { return CoreContainer.get("sessionKkvRepository"); }
 
     async run(): Promise<Result<{ done: boolean }, AppError>> {
-        const removed = await this.repos.get(SqliteSessionKkvRepository).deleteOrphanBlobs();
+        const removed = await this.sessionKkvRepository.deleteOrphanBlobs();
         if (!removed.ok) {
             return Result.err(removed.error);
         }

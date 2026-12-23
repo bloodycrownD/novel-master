@@ -14,12 +14,10 @@ import type { Row } from "@/api/driver/tdbc.js";
 import { DateTime } from "@/api/common/util/datetime.js";
 import { MessageContentParser } from "@/internal/domain/component/chat/content/message-content.parser.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SqliteUsageStatsRepository } from "@/internal/domain/repository/usage-stats/impl/sqlite-usage-stats.repository.js";
 import type { UsageStatsAggregateParams, UsageStatsRequestPageParams } from "@/internal/domain/repository/usage-stats/port/usage-stats.port.js";
 import type {
     SessionUsageDetail,
@@ -65,7 +63,8 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
 
 /** Usage stats 聚合器：8 类统计读口的聚合与缓存编排。 */
 export class UsageStatsAggregator {
-    private get repos() { return CoreContainer.get("repositoryManager"); }
+    private get usageStatsRepository() { return CoreContainer.get("usageStatsRepository"); }
+    private get sessionKkvRepository() { return CoreContainer.get("sessionKkvRepository"); }
 
     /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
     private readonly registry = new AbortRegistry();
@@ -76,7 +75,7 @@ export class UsageStatsAggregator {
             return Result.err(range.error);
         }
         const { fromMs, toMs } = range.value;
-        const aggregated = await this.repos.get(SqliteUsageStatsRepository).aggregate({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
+        const aggregated = await this.usageStatsRepository.aggregate({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
         if (!aggregated.ok) {
             return Result.err(aggregated.error);
         }
@@ -107,7 +106,7 @@ export class UsageStatsAggregator {
         // 单条 GROUP BY 查询替代旧实现的逐日 N+1：strftime 的 localtime 与
         // JS Date 同用进程本地时区，DST 日按挂钟日归桶；整数除法截到秒不影响
         // 日归属（日界切换发生在整秒的 0 点，毫秒截断不可能跨日）。
-        const bucketsResult = await this.repos.get(SqliteUsageStatsRepository).dailyBuckets({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
+        const bucketsResult = await this.usageStatsRepository.dailyBuckets({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
         if (!bucketsResult.ok) {
             return Result.err(bucketsResult.error);
         }
@@ -147,7 +146,7 @@ export class UsageStatsAggregator {
             const params: UsageStatsAggregateParams = { fromMs: startMs, toMs: endMs, model: filter.model, providerId: filter.providerId };
             let row: Row | undefined;
             if (startMs < endMs) {
-                const aggregated = await this.repos.get(SqliteUsageStatsRepository).aggregate(params);
+                const aggregated = await this.usageStatsRepository.aggregate(params);
                 if (!aggregated.ok) {
                     return Result.err(aggregated.error);
                 }
@@ -164,7 +163,7 @@ export class UsageStatsAggregator {
             return Result.err(range.error);
         }
         const { fromMs, toMs } = range.value;
-        const breakdown = await this.repos.get(SqliteUsageStatsRepository).modelBreakdown({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
+        const breakdown = await this.usageStatsRepository.modelBreakdown({ fromMs, toMs, model: filter.model, providerId: filter.providerId });
         if (!breakdown.ok) {
             return Result.err(breakdown.error);
         }
@@ -230,11 +229,11 @@ export class UsageStatsAggregator {
         const { fromMs, toMs } = range.value;
         // total 与行集同用一组筛选谓词：range 缺省时两者都不含时间谓词（全历史）。
         const params: UsageStatsRequestPageParams = { fromMs, toMs, model: filter.model, providerId: filter.providerId, offset, limit };
-        const totalResult = await this.repos.get(SqliteUsageStatsRepository).countRequestUsage(params);
+        const totalResult = await this.usageStatsRepository.countRequestUsage(params);
         if (!totalResult.ok) {
             return Result.err(totalResult.error);
         }
-        const rowsResult = await this.repos.get(SqliteUsageStatsRepository).listRequestUsage(params);
+        const rowsResult = await this.usageStatsRepository.listRequestUsage(params);
         if (!rowsResult.ok) {
             return Result.err(rowsResult.error);
         }
@@ -259,7 +258,7 @@ export class UsageStatsAggregator {
     async listModels(): Promise<Result<string[], AppError>> {
         // 选项与服务商配置的模型列表同源（vendor_model_id 去重），
         // 不从 chat_message 历史记录 distinct——历史模型会随模型更替不断堆积。
-        return this.repos.get(SqliteUsageStatsRepository).listModels();
+        return this.usageStatsRepository.listModels();
     }
 
     async getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>> {
@@ -276,7 +275,7 @@ export class UsageStatsAggregator {
         // fork 新会话天然 miss 重算）；miss 时解压 assistant 行现算并回填——
         // 大会话这笔现算数百毫秒量级，由失效挂点保证只在「真的变了之后」付
         // 一次。会话累计输入/输出已移除（含 hidden 的累计对用户无意义）。
-        const [lastResult, visibleResult, cachedRaw] = await Promise.all([this.repos.get(SqliteUsageStatsRepository).lastRequest(sessionId), this.repos.get(SqliteUsageStatsRepository).visibleMessageCount(sessionId), this.repos.get(SqliteSessionKkvRepository).get(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY)]);
+        const [lastResult, visibleResult, cachedRaw] = await Promise.all([this.usageStatsRepository.lastRequest(sessionId), this.usageStatsRepository.visibleMessageCount(sessionId), this.sessionKkvRepository.get(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY)]);
         if (!lastResult.ok) {
             return Result.err(lastResult.error);
         }
@@ -311,7 +310,7 @@ export class UsageStatsAggregator {
         // tool_result 不计）。只投影 content 列，不选 raw_json/attachments。
         // 坏行（parse 失败）按 0 计并 warn：计数是统计读数，单条历史坏行
         // 不该让整个弹窗报错。
-        const assistantRows = await this.repos.get(SqliteUsageStatsRepository).listAssistantMessageContents(sessionId);
+        const assistantRows = await this.usageStatsRepository.listAssistantMessageContents(sessionId);
         if (!assistantRows.ok) {
             return Result.err(assistantRows.error);
         }
@@ -336,11 +335,11 @@ export class UsageStatsAggregator {
         // 通过回填陈旧值，窗口延续到下次失效自愈——两次失效夹一次现算的低
         // 概率场景，不引入版本化哨兵。回填 best-effort，失败只影响下次读数。
         try {
-            const currentResult = await this.repos.get(SqliteSessionKkvRepository).get(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY);
+            const currentResult = await this.sessionKkvRepository.get(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY);
             if (!currentResult.ok) {
                 log.warn(`工具调用缓存回填失败（不影响本次读数）：${currentResult.error.message}`);
             } else if ((currentResult.value?.value ?? null) === cachedToolUseCount) {
-                const backfilled = await this.repos.get(SqliteSessionKkvRepository).set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, String(toolUseCount));
+                const backfilled = await this.sessionKkvRepository.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, String(toolUseCount));
                 if (!backfilled.ok) {
                     log.warn(`工具调用缓存回填失败（不影响本次读数）：${backfilled.error.message}`);
                 }

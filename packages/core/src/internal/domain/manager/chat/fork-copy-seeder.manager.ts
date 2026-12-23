@@ -22,11 +22,7 @@
  */
 
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import { SqliteMessageRepository } from "@/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -56,6 +52,11 @@ interface SeedMessagesInput {
 export class ForkCopySeeder extends BaseManager {
     protected readonly row = "forkCopySeeder";
 
+    private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
+    private get vfsContentRepository() { return this.container.get("vfsContentRepository"); }
+    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    private get messageRepository() { return this.container.get("messageRepository"); }
+
     /**
      * 在已开事务内、目标会话的 VFS 树（copyTree）落好之后调用。
      *
@@ -68,16 +69,15 @@ export class ForkCopySeeder extends BaseManager {
      */
     async prepareTarget(input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
         return this.transactional(async (self) => {
-            const repositories = self.container.get("repositoryManager");
-            const entries = repositories.get(SqliteVfsEntryRepository);
-            const contentStore = repositories.get(SqliteVfsContentRepository);
+            const entries = self.vfsEntryRepository;
+            const contentStore = self.vfsContentRepository;
 
             const { projectId, targetSessionId } = input;
             // 复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
             // revision 行、不进 record（fork 后回滚按 payload 恢复不得拨动会话 meta，
             // 验收 prd.md:223）。copyTree 的 from/to 前缀（message/session 两调用点）
             // 与本前缀同口径收窄。
-            const targetRoot = SessionFiles.workplaceRoot(projectId, targetSessionId);
+            const targetRoot = SessionFilesManager.workplaceRoot(projectId, targetSessionId);
 
             // 目标父链目录行：整树拷贝给新建目标根带上源根规则，这里补齐各级真实目录行
             //（幂等）；置于验 blob / seedUnderPrefix 之前，目录行是目标树的落址基础。
@@ -120,9 +120,8 @@ export class ForkCopySeeder extends BaseManager {
      */
     async seedMessages(input: SeedMessagesInput): Promise<Outcome<void>> {
         return this.transactionalOutcome(async (self) => {
-            const repositories = self.container.get("repositoryManager");
-            const checkpoints = repositories.get(SqliteMessageCheckpointRepository);
-            const messages = repositories.get(SqliteMessageRepository);
+            const checkpoints = self.messageCheckpointRepository;
+            const messages = self.messageRepository;
 
             const { projectId, targetSessionId, messages: toInsert, hooks } = input;
             if (toInsert.length === 0) {
