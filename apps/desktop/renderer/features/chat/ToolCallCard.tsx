@@ -20,7 +20,7 @@ type ToolCallCardProps = {
     onOpenFile?: (path: string) => void;
     /** task 工具携带子会话 id 时可点击跳转只读子会话面板。 */
     onOpenSubagentSession?: (sessionId: string) => void;
-    /** 当前会话项目 id；skill 卡片跳设置详情需要（project 域补全三元组）。 */
+    /** 当前会话项目 id；skill 卡片 DTO 缺省 skillRef 时经端点 fromInput 兜底需补全三元组。 */
     projectId?: string;
 };
 
@@ -47,11 +47,12 @@ export function ToolCallCard({
     onOpenSubagentSession,
     projectId,
 }: ToolCallCardProps) {
-    // VFS 文件路径与 skill 跳转三元组解析收进核心 ChatPartsService，经端点异步取。
+    // VFS 文件路径经端点异步取；skill 跳转引用优先用 DTO 的 tool.skillRef
+    // （核心 resultView 从结果算出），缺省才经端点由核心 ChatPartsService.fromInput 兜底。
     // 依赖只钉 toolUseId + projectId：消息不可变，同一 tool_use 块的 name/input
     // 恒定，列表重渲染不重复请求。
     const [filePath, setFilePath] = useState<string | null>(null);
-    const [skillRef, setSkillRef] = useState<SkillRefDto | undefined>(undefined);
+    const [fallbackSkillRef, setFallbackSkillRef] = useState<SkillRefDto | undefined>(undefined);
     useEffect(() => {
         let cancelled = false;
         void ipcMessagesToolCardPath({ toolName: tool.name, input: tool.input }).then((r) => {
@@ -65,15 +66,18 @@ export function ToolCallCard({
     }, [tool.toolUseId, tool.name, tool.input]);
     useEffect(() => {
         let cancelled = false;
-        void ipcMessagesSkillToolRefs({ tools: [{ name: tool.name, input: tool.input }], ...(projectId == null ? {} : { projectId }) }).then((r) => {
-            if (!cancelled && r.ok) {
-                setSkillRef(r.data[0] ?? undefined);
-            }
-        });
+        if (tool.skillRef == null) {
+            void ipcMessagesSkillToolRefs({ tools: [{ name: tool.name, input: tool.input }], ...(projectId == null ? {} : { projectId }) }).then((r) => {
+                if (!cancelled && r.ok) {
+                    setFallbackSkillRef(r.data[0] ?? undefined);
+                }
+            });
+        }
         return () => {
             cancelled = true;
         };
-    }, [tool.toolUseId, tool.name, tool.input, projectId]);
+    }, [tool.skillRef, tool.toolUseId, tool.name, tool.input, projectId]);
+    const skillRef = tool.skillRef ?? fallbackSkillRef;
     const subagentSessionId = tool.subagentSessionId;
     const canOpenFile = filePath != null && onOpenFile != null;
     const canOpenSubagent = subagentSessionId != null && onOpenSubagentSession != null;

@@ -4,7 +4,7 @@
  * sendIntent/scanForSend/linkRoute/skillToolRefs/toolCardPath/rollbackConfirm/
  * bodyText，spec §2.3）。
  */
-import { AppError, Guards, Result } from "@novel-master/core/common";
+import { AppError, Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
@@ -74,16 +74,15 @@ function toDto(msg: ChatMessageData): ChatMessageDto {
                     return { type: 'tool_use', id: block.id, name: block.name, input: block.input };
                 case 'tool_result': {
                     const view = ToolSummary.resultView(block);
-                    const value = block.result.ok ? block.result.value : undefined;
-                    const subagentSessionId = Guards.isRecord(value) && typeof value.subagentSessionId === "string" ? value.subagentSessionId : undefined;
                     return {
                         type: 'tool_result',
                         toolUseId: block.toolUseId,
                         tool: block.tool,
-                        ok: block.result.ok,
+                        ok: view.ok,
                         text: view.text,
                         ...(view.summary !== undefined ? { summary: view.summary } : {}),
-                        ...(subagentSessionId !== undefined ? { subagentSessionId } : {}),
+                        ...(view.subagentSessionId !== undefined ? { subagentSessionId: view.subagentSessionId } : {}),
+                        ...(view.skillRef !== undefined ? { skillRef: view.skillRef } : {}),
                     };
                 }
                 default:

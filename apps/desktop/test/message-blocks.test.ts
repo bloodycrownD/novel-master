@@ -277,6 +277,43 @@ test("T-UI2：卡片成败取 result.ok，短话/全文/子会话跳转取 tool_
     assert.equal(byId.get("tu-fail")?.summary, "读取失败");
 });
 
+test("T-UI2：task 被用户停掉的结果在卡片上按失败展示，仍带子会话 id 可跳转", () => {
+    const stoppedText = JSON.stringify({ text: "子代理被中断前的末条文本", subagentSessionId: "s1", stopped: true, failureReason: "用户停止" }, null, 2);
+    const messages: ChatMessageDto[] = [
+        {
+            id: "a-stop",
+            sessionId: "s1",
+            seq: 1,
+            role: "assistant",
+            hidden: false,
+            createdAtMs: 1,
+            bodyText: "",
+            contentBlocks: [{ type: "tool_use", id: "tu-stop", name: "task", input: { description: "调查" } }],
+        },
+        {
+            id: "u-stop",
+            sessionId: "s1",
+            seq: 2,
+            role: "user",
+            hidden: false,
+            createdAtMs: 2,
+            bodyText: "",
+            contentBlocks: [
+                { type: "tool_result", toolUseId: "tu-stop", tool: "task", ok: false, summary: "用户停止", text: stoppedText, subagentSessionId: "s1" },
+            ],
+        },
+    ];
+    const items = buildChatListItems(messages);
+    assert.equal(items.length, 1);
+    if (items[0]?.kind !== "message") return;
+    const tool = items[0].tools[0];
+    assert.ok(tool != null);
+    assert.equal(tool.status, "error");
+    assert.equal(tool.summary, "用户停止");
+    assert.equal(tool.subagentSessionId, "s1");
+    assert.equal(tool.resultContent, stoppedText);
+});
+
 test("T-SR3：空正文 + 仅 user_ops attachments 仍进列表", () => {
     const opsOnly: ChatMessageDto = {
         id: "u-ops",
@@ -362,11 +399,6 @@ test("T-UO2x：历史 UA 两段按普通 message，无 user_vfs_turn", () => {
             contentBlocks: [
                 { type: "text", text: wrapActions(actionXml) },
             ],
-            metadata: {
-                kind: "user_vfs_action",
-                source: "user",
-                synthetic: true,
-            },
         },
         {
             id: "a1",
@@ -377,7 +409,6 @@ test("T-UO2x：历史 UA 两段按普通 message，无 user_vfs_turn", () => {
             createdAtMs: 2,
             bodyText: USER_VFS_TURN_ACK_TEXT,
             contentBlocks: [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }],
-            metadata: { kind: "user_vfs_ack", synthetic: true },
         },
     ];
     const items = buildChatListItems(messages);

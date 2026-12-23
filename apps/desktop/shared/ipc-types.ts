@@ -861,6 +861,8 @@ export type ContentBlockDto =
             readonly text: string;
             /** task 工具结果 `result.value.subagentSessionId`（主进程取好；供卡片跳转子会话）。 */
             readonly subagentSessionId?: string;
+            /** skill 工具成功时从结果取出的跳转引用（核心 `resultView.skillRef`，主进程取好）。 */
+            readonly skillRef?: SkillRefDto;
         };
 
 export type ChatMessageDto = {

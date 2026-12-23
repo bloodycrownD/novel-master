@@ -4,8 +4,8 @@
  * - ToolCallCard 渲染分支（专属跳转优先，兜底阅读可点 + 提示文案 + aria-label）
  * - ToolResultViewOverlay 展示层（标题 + 正文 + 关闭）
  *
- * ToolCallCard 的文件路径/skill 引用解析收进 IPC 端点后由组件 useEffect 异步
- * 拉取，static render 不跑 effect 拿不到状态——渲染用例统一 react-test-renderer
+ * ToolCallCard 的文件路径经端点异步拉取、skill 跳转引用优先取 DTO 的 tool.skillRef
+ *（缺省才走端点兜底），static render 不跑 effect 拿不到状态——渲染用例统一 react-test-renderer
  * + act 范式（metrics-detail-popover.test.tsx 同款）：react-alias-hook 把本文件
  * 动态导入子树的 react 统一到根副本（组件与 renderer 必须同一份 react，组件与
  * react-dom/server 亦然，故全部动态导入），mock 拦在 window.novelMasterDesktop.
@@ -15,7 +15,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { register } from "node:module";
 import type { ReactTestRenderer } from "react-test-renderer";
-import type { ToolCallView } from "@/features/chat/message-blocks";
+import { ToolSummary } from "@novel-master/core/model/chat/presentation/tool-summary";
+import type { ToolResultBlock } from "@novel-master/core/model/message";
+import type { ChatMessageDto } from "@shared/ipc-types";
+import { buildChatListItems, type ToolCallView } from "@/features/chat/message-blocks";
 
 // 见文件头注释：先注册钩子，再动态导入 act 与组件（统一根 react 副本）。
 register(new URL("./react-alias-hook.mjs", import.meta.url));
@@ -342,28 +345,109 @@ test("T-UI2: ToolCallCard — task 带 subagentSessionId 时点击跳转子会�
     }
 });
 
-test("T-UI2: ToolCallCard — skill 跳转走 skillToolRefs 兜底解析（无 meta 旁路）", async () => {
+test("T-UI2: ToolCallCard — task 被用户停掉（error 样式）仍可点跳子会话", async () => {
+    const opened: string[] = [];
+    const restore = mockWindow();
+    try {
+        const renderer = await mountCard(
+            <ToolCallCard
+                tool={makeTool({ name: "task", input: { description: "调查" }, status: "error", summary: "用户停止", resultContent: "子会话被中断", subagentSessionId: "s1" })}
+                onOpenSubagentSession={(sessionId) => opened.push(sessionId)}
+            />,
+        );
+        const button = renderer.root.findByType("button");
+        assert.ok(String(button.props.className).split(" ").includes("tool-call-card--error"));
+        assert.match(collectText(button), /用户停止/);
+        assert.match(String(button.props["aria-label"]), /s1/);
+        await act(async () => {
+            button.props.onClick();
+        });
+        assert.deepEqual(opened, ["s1"]);
+    } finally {
+        restore();
+    }
+});
+
+test("T-UI2: ToolCallCard — skill 跳转优先用 DTO skillRef（真实输入/结果形状），点击触发技能详情跳转", async () => {
     const g = globalThis as unknown as { window?: unknown; IS_REACT_ACT_ENVIRONMENT?: boolean };
     const prevWindow = g.window;
     const prevActEnv = g.IS_REACT_ACT_ENVIRONMENT;
+    const events: { readonly type?: string; readonly detail?: unknown }[] = [];
+    const invokedChannels: string[] = [];
     g.window = {
         novelMasterDesktop: {
             invoke: async (channel: string) => {
+                invokedChannels.push(channel);
                 if (channel === "nm:messages/skillToolRefs") {
-                    return { ok: true, data: [{ domain: "global", name: "demo" }] };
+                    // 端点兜底故意回另一份引用：卡片必须优先使用 DTO 的 skillRef。
+                    return { ok: true, data: [{ domain: "global", name: "fallback" }] };
                 }
-                return { ok: true, data: null };
+                return { ok: false, data: null };
             },
+        },
+        dispatchEvent: (event: { readonly type?: string; readonly detail?: unknown }) => {
+            events.push(event);
+            return true;
         },
     };
     g.IS_REACT_ACT_ENVIRONMENT = true;
     try {
-        const renderer = await mountCard(
-            <ToolCallCard tool={makeTool({ name: "skill", input: { action: "load", name: "demo" } })} />,
-        );
+        const resultBlock: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu-skill",
+            tool: "skill",
+            result: { ok: true, value: { action: "load", domain: "project", projectId: "p1", name: "demo", path: "SKILL.md", content: "技能正文", version: 1, truncated: false } },
+        };
+        const view = ToolSummary.resultView(resultBlock);
+        const messages: ChatMessageDto[] = [
+            {
+                id: "a1",
+                sessionId: "s1",
+                seq: 1,
+                role: "assistant",
+                hidden: false,
+                createdAtMs: 1,
+                bodyText: "",
+                contentBlocks: [{ type: "tool_use", id: "tu-skill", name: "skill", input: { name: "demo" } }],
+            },
+            {
+                id: "u1",
+                sessionId: "s1",
+                seq: 2,
+                role: "user",
+                hidden: false,
+                createdAtMs: 2,
+                bodyText: "",
+                contentBlocks: [
+                    {
+                        type: "tool_result",
+                        toolUseId: "tu-skill",
+                        tool: "skill",
+                        ok: view.ok,
+                        text: view.text,
+                        ...(view.summary !== undefined ? { summary: view.summary } : {}),
+                        ...(view.skillRef !== undefined ? { skillRef: view.skillRef } : {}),
+                    },
+                ],
+            },
+        ];
+        const item = buildChatListItems(messages)[0];
+        assert.equal(item?.kind, "message");
+        if (item?.kind !== "message") return;
+        const tool = item.tools[0];
+        assert.ok(tool != null);
+        assert.deepEqual(tool.skillRef, { domain: "project", projectId: "p1", name: "demo" });
+        const renderer = await mountCard(<ToolCallCard tool={tool} />);
         const button = renderer.root.findByType("button");
         assert.match(String(button.props["aria-label"]), /查看技能 demo/);
         assert.match(collectText(button), /点击查看 · 技能/);
+        await act(async () => {
+            button.props.onClick();
+        });
+        assert.equal(events.length, 1);
+        assert.equal(events[0]?.type, "open-settings-view");
+        assert.deepEqual(events[0]?.detail, { view: "skillDetail", skillRef: { domain: "project", projectId: "p1", name: "demo" } });
+        assert.ok(!invokedChannels.includes("nm:messages/skillToolRefs"), "DTO 已带 skillRef 时不应再走 skillToolRefs 端点");
     } finally {
         g.window = prevWindow;
         g.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
