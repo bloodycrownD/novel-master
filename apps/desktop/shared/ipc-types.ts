@@ -868,14 +868,7 @@ export type ContentBlockDto =
             };
         };
 
-/** 会话消息 synthetic 元数据（对应 core `MessageMetadata`）。 */
-type MessageMetadataDto = {
-    readonly source?: "user";
-    readonly actor?: "user";
-    readonly synthetic?: boolean;
-    readonly kind?: string;
-    readonly toolInputCompressed?: boolean;
-};
+
 
 export type ChatMessageDto = {
     readonly id: string;
@@ -887,7 +880,6 @@ export type ChatMessageDto = {
     readonly bodyText: string;
     readonly contentBlocks: readonly ContentBlockDto[];
     /** synthetic 识别（VFS UA 折叠等）；无则 undefined。 */
-    readonly metadata?: MessageMetadataDto;
     /** 结构化附件；与 Core `ChatMessageData.attachments` 对齐。 */
     readonly attachments?: readonly MessageAttachmentDto[];
 };

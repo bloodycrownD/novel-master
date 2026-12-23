@@ -32,7 +32,6 @@ export interface ChatAgentSessionMessages {
             modelName?: string | null;
             /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
             providerId?: string | null;
-            raw?: Record<string, unknown> | null;
             /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
             attachments?: readonly MessageAttachment[];
             /** LLM token usage（assistant message 持久化）。 */
@@ -49,7 +48,6 @@ export interface ChatAgentSessionMessages {
             modelName?: string | null;
             /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
             providerId?: string | null;
-            raw?: Record<string, unknown> | null;
             /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
             attachments?: readonly MessageAttachment[];
             /** LLM token usage（assistant message 持久化）。 */
@@ -67,7 +65,6 @@ interface ChatAgentSessionAppendOptions {
     provider?: string | null;
     modelName?: string | null;
     providerId?: string | null;
-    raw?: Record<string, unknown> | null;
     usage?: MessageUsage;
     /** 结构化附件：透传给 `MessageRuntimeService.append`（写 `attachments_json`）。 */
     attachments?: readonly MessageAttachment[];

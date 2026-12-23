@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS chat_message (
     content_json TEXT NOT NULL,
     provider TEXT,
     provider_id TEXT NULL,
-    raw_json TEXT,
     created_at_ms INTEGER NOT NULL,
     hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
     attachments_json TEXT NULL,
@@ -47,13 +46,6 @@ CREATE TABLE IF NOT EXISTS chat_message (
     model_name TEXT NULL,
     first_token_ms INTEGER NULL,
     duration_ms INTEGER NULL,
-    -- 消息正文存储（明文为正形态）：写侧直写 content_json，两列恒 NULL。
-    -- 两列仅作为历史列保留（存量压缩行的痕迹），读路径只认 content_json。
-    -- CHECK 对 NULL 放行（写法对齐 vfs_content_blob.encoding 先例）——
-    -- legacy 明文行两列皆 NULL，永远合法，这是迁移可中断、e2e fixture 直插
-    -- 明文仍可用的地基。
-    content_encoding TEXT NULL CHECK (content_encoding IN ('zlib', 'zlib-b64')),
-    content_blob BLOB NULL,
     UNIQUE (session_id, seq)
   );
 

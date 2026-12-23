@@ -6,7 +6,7 @@
  */
 
 export const DbMaintenanceSql = {
-    softDeletedMessageBytes: `SELECT COALESCE(SUM(LENGTH(m.content_json) + COALESCE(LENGTH(m.raw_json), 0)), 0) AS n
+    softDeletedMessageBytes: `SELECT COALESCE(SUM(LENGTH(m.content_json)), 0) AS n
        FROM chat_message m
        WHERE m.session_id IN (
          SELECT s.id FROM chat_session s JOIN chat_project p ON s.project_id = p.id

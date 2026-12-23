@@ -8,7 +8,6 @@ import {MessageBodyText} from "@/internal/domain/component/message/message-body-
 import {Coerce} from "@/api/common/util/coerce.js";
 import type {ToolResultBlock, ToolUseBlock} from "@/api/model/message/content-block.js";
 import type {ChatMessageData} from "@/api/model/message/message.js";
-import {MessageMetadata} from "@/internal/domain/component/message/message-metadata-reader.js";
 import {ActionXmlToolUsesCalculator, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses-calculator.js";
 import { UserVfsActionXmlCodec } from "../../vfs/user-vfs-action-xml.codec.js";
 import {attachmentPath} from "../../message/attachment-path-calculator.js";
@@ -118,10 +117,8 @@ export const UserVfsTurnViewBuilder = {
         const m1 = messages[startIndex + 1];
         if (m0 == null || m1 == null) return null;
         if (m0.hidden || m1.hidden) return null;
-        if (MessageMetadata.read(m0.raw)?.kind !== "user_vfs_action") return null;
         if (!MessageBodyText.fromBlocks(m0.content.blocks).includes("<action")) return null;
         if (m1.role !== "assistant") return null;
-        if (MessageMetadata.read(m1.raw)?.kind !== "user_vfs_ack") return null;
         const ackBlocks = m1.content.blocks ?? [];
         if (ackBlocks.length === 0) return null;
         if (ackBlocks.some((block) => block.type !== "text")) return null;

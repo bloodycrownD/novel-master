@@ -194,18 +194,6 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "ref_count",
         addColumnSql: "ALTER TABLE vfs_content_blob ADD COLUMN ref_count INTEGER NOT NULL DEFAULT 0",
     },
-    // 消息正文存储两列（明文为正形态）：老库靠 bump 走慢路径补列；新列全 NULL = 明文行的
-    // 正常形态（存量压缩行已由后台任务搬回收敛，不再需要 align 回填）。
-    {
-        table: "chat_message",
-        column: "content_encoding",
-        addColumnSql: "ALTER TABLE chat_message ADD COLUMN content_encoding TEXT NULL CHECK (content_encoding IN ('zlib', 'zlib-b64'))",
-    },
-    {
-        table: "chat_message",
-        column: "content_blob",
-        addColumnSql: "ALTER TABLE chat_message ADD COLUMN content_blob BLOB NULL",
-    },
     {
         table: "smart_sort_rule",
         column: "builtin",

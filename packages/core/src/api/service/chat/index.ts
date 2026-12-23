@@ -7,7 +7,7 @@
  * 类型与实现在 `api/service/project`，出口是 `@novel-master/core/service/project`。
  * 服务规则整改后，原 `@novel-master/core/common` 直接导出的 chat 零件
  * （composerAtPath / composerChips / ComposerSendPolicy / ChatLinkResolver /
- * SkillToolRefResolver / MessageMetadata / VfsToolFilePath / AttachmentScanner
+ * SkillToolRefResolver / VfsToolFilePath / AttachmentScanner
  * 的 mergeByPath / RollbackConfirmView / MessageBodyText）全部收回
  * `internal/domain/component/chat`，经 chatParts 行成员暴露（零件成员逐字 +
  * R9 chatLinkRoute/isHttpLink + R18 applyTextEdit）；AttachmentXmlCodec 搬
@@ -42,4 +42,4 @@ export type { AnnotateDraftService } from "./port/annotate-draft.port.js";
 // notFoundMessage / R9 chatLinkRoute）、技能卡、消息值判定、元数据读取、回滚
 // 确认 descriptor、正文提取（fromBlocks）、R18 消息编辑合并（applyTextEdit）、
 // 工具卡路径（toolCardPath）；值经登记表 chatParts 行取。
-export type { ChatPartsService, ChatMessageLike, ChatLinkRouteParams, MessageMetadata } from "./port/chat-parts.port.js";
+export type { ChatPartsService, ChatMessageLike, ChatLinkRouteParams } from "./port/chat-parts.port.js";

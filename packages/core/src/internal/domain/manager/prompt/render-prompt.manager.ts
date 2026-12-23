@@ -75,7 +75,6 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
         role,
         content: TextBlocks.of(body),
         provider: null,
-        raw: null,
         createdAtMs: 0,
         hidden: false,
     };

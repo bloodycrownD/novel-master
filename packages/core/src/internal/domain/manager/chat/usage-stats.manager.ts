@@ -307,7 +307,7 @@ export class UsageStatsAggregator {
             return Result.ok({ last, visibleMessageCount, toolUseCount: cached });
         }
         // 缓存 miss：现算 assistant 行（含 hidden 行——累计口径；user 侧
-        // tool_result 不计）。只投影 content 列，不选 raw_json/attachments。
+        // tool_result 不计）。只投影 content 列。
         // 坏行（parse 失败）按 0 计并 warn：计数是统计读数，单条历史坏行
         // 不该让整个弹窗报错。
         const assistantRows = await this.usageStatsRepository.listAssistantMessageContents(sessionId);

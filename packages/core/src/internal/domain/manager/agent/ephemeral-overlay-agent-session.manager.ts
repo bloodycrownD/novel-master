@@ -19,7 +19,6 @@ interface EphemeralAppendOptions {
     provider?: string | null;
     modelName?: string | null;
     providerId?: string | null;
-    raw?: Record<string, unknown> | null;
     usage?: MessageUsage;
     /**
    * 结构化附件：overlay 虽然不落 SQLite，但附件必须带上——
@@ -32,7 +31,6 @@ interface EphemeralAppendOptions {
 interface EphemeralCompleteChanges {
     content?: MessageContent;
     usage?: MessageUsage;
-    raw?: Record<string, unknown> | null;
     provider?: string | null;
     providerId?: string | null;
     modelName?: string | null;
@@ -80,7 +78,6 @@ export class EphemeralOverlayAgentSession {
             this.overlay[idx] = {
                 ...existing,
                 ...(changes.content !== undefined ? { content: changes.content } : {}),
-                ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
                 ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
                 ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                 ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
@@ -98,7 +95,6 @@ export class EphemeralOverlayAgentSession {
             this.overlay[idx] = {
                 ...existing,
                 ...(changes.content !== undefined ? { content: changes.content } : {}),
-                ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
                 ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
                 ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                 ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),

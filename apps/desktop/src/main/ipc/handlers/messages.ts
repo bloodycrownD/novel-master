@@ -52,7 +52,6 @@ const ChatParts = CoreServices.get("chatPartsService");
 const ChatAttachmentScanService = CoreServices.get("chatAttachmentScanService");
 
 function toDto(msg: ChatMessageData): ChatMessageDto {
-    const metadata = ChatParts.read(msg.raw);
     return {
         id: msg.id,
         sessionId: msg.sessionId,
@@ -82,7 +81,6 @@ function toDto(msg: ChatMessageData): ChatMessageDto {
                     return null;
             }
         }).filter((b): b is ContentBlockDto => b != null),
-        ...(metadata != null ? { metadata } : {}),
         ...(msg.attachments != null && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
     };
 }

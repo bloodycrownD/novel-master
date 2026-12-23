@@ -4,6 +4,7 @@
  * @module domain/repo/chat/message.port
  */
 
+import type { Row } from "@/api/driver/tdbc.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -34,7 +35,6 @@ export interface MessageQuery {
 export interface MessageChanges {
     readonly content?: MessageContent;
     readonly hidden?: boolean;
-    readonly raw?: Record<string, unknown> | null;
     readonly attachments?: readonly MessageAttachment[] | null;
     readonly provider?: string | null;
     readonly providerId?: string | null;
@@ -59,18 +59,14 @@ export interface MessageDeleteQuery {
 }
 
 /**
- * Persistence for `chat_message` rows.
+ * Persistence for `chat_message` rows：只做 SQL 与行转换，不解析业务语义。
  *
- * 大结果集读 `queryByParams` 与批量写 `insertBatch` 接受方法级可选 `hooks`，
- * **不塞构造器**：注入方按调用点决定是否可中断，repository 实例本身保持无状态
- * （同连接可能同时服务可中断与不可中断的调用方）。
- *
- * 中断语义：分片边界先 `hooks.checkpoint()` 同步判停，命中返回 `Outcome` 的
- * `cancelled` / `replaced` 分支、**不返回半份结果**；`failed` 只装业务失败。
+ * 批量写 `insertBatch` 接受方法级可选 `hooks`，**不塞构造器**：注入方按调用点决定
+ * 是否可中断，repository 实例本身保持无状态（同连接可能同时服务可中断与不可中断的调用方）。
  */
 export interface MessagePort {
-    /** 按条件查消息，投影固定取全列；`descending: true` 按 seq 降序，否则升序。 */
-    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    /** 按条件查存储行（全列）；`descending: true` 按 seq 降序，否则升序。ids 传空数组返回空列表。 */
+    queryByParams(params: MessageQuery): Promise<Result<Row[], AppError>>;
 
     /** 按 id 取一行；不存在返回 null。 */
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;

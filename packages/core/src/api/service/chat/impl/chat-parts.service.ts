@@ -13,7 +13,6 @@ import { composerAtPath } from "@/internal/domain/component/chat/composer-at-pat
 import { composerChips } from "@/internal/domain/component/chat/composer-chip-calculator.js";
 import { ChatLinkResolver } from "@/internal/domain/component/chat/chat-link-target-resolver.js";
 import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
-import { MessageMetadata } from "@/internal/domain/component/message/message-metadata-reader.js";
 import { RollbackConfirmView } from "@/internal/domain/component/message/rollback-confirm.js";
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import { VfsToolFilePath } from "@/internal/domain/component/chat/vfs-tool-file-path-resolver.js";
@@ -86,10 +85,6 @@ export class DefaultChatPartsService implements ChatPartsService {
 
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string) {
         return SkillToolRefResolver.fromInput(toolName, input, projectId);
-    }
-
-    read(raw: Record<string, unknown> | null | undefined) {
-        return MessageMetadata.read(raw);
     }
 
     descriptor(mode: Parameters<ChatPartsService["descriptor"]>[0], kind: Parameters<ChatPartsService["descriptor"]>[1], ctx?: { missingPaths?: readonly string[] }) {

@@ -68,8 +68,8 @@ const log = LogFactory.create("bootstrap");
  * - blob 触发器 `..._v2` 且 canonical DDL 同句 DROP 旧名：v2 触发器的 DELETE/UPDATE
  *   守卫子查询校验 content_hash 无其他引用，删共享 hash 的 revision 不再误删别的
  *   entry 的 blob；守卫子查询走 idx_vfs_entry_content_hash 部分索引，避免删行全表扫。
- * - chat_message 的 content_encoding / content_blob 两列保留恒 NULL：明文已是唯一
- *   正形态，存量压缩行已由后台任务搬回收敛，列暂不删。
+ * - chat_message 的历史列 content_encoding / content_blob / raw_json 由 chat-message-drop-legacy-columns-v1 删除；
+ *   压缩列仍有非空行的老库不删那两列，列留着但不再读写。
  * - SQLite 的 CHECK 约束变更对已存在的表不生效，须配 migration rebuild（如规则表 sort_field 扩枚举）。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */

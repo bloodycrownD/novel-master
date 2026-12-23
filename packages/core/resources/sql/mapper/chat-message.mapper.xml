@@ -14,10 +14,10 @@
 -->
 <mapper namespace="chat_message">
 
-  <sql id="selectColumns">id, session_id, seq, role, content_json, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
+  <sql id="selectColumns">id, session_id, seq, role, content_json, provider, provider_id, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
 
-  <!-- 写侧 21 列：比读投影多 content_encoding / content_blob 两个存量兼容列（恒绑 NULL）。列顺序与 toMessageParams 的对象键顺序一一对应，改一处必须同步另一处。 -->
-  <sql id="insertColumns">id, session_id, seq, role, content_json, content_encoding, content_blob, provider, provider_id, raw_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
+  <!-- 写侧 18 列，与读投影同列。列顺序与 MessageRowCodec.toParams 的对象键顺序一一对应，改一处必须同步另一处。 -->
+  <sql id="insertColumns">id, session_id, seq, role, content_json, provider, provider_id, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms</sql>
 
   <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->
   <select id="queryByParams">
@@ -49,25 +49,24 @@
     SELECT MAX(seq) AS max_seq FROM chat_message WHERE session_id = #{sessionId}
   </select>
 
-  <!-- 21 个命名参数与 insertColumns 顺序一一对应（写侧恒绑 NULL 的两列含内）。 -->
+  <!-- 命名参数与 insertColumns 顺序、个数一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{contentEncoding}, #{contentBlob}, #{provider}, #{providerId}, #{rawJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs})
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{provider}, #{providerId}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs})
   </insert>
 
-  <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：21 个 ? 与 insertColumns 顺序一一对应。 -->
+  <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：? 的个数与顺序同 insertColumns。 -->
   <insert id="insertBatch">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
-  <!-- 选择性更新：给了哪个字段就改哪个；content 三列齐置（写新明文同时置 NULL 旧 blob 列，T-MP1）；usage 给了就写七个用量 / 耗时列。 -->
+  <!-- 选择性更新：给了哪个字段就改哪个；usage 给了就写七个用量 / 耗时列。 -->
   <update id="updateByParams">
     UPDATE chat_message
     <trim prefix="SET " suffixOverrides=",">
-      <if test="contentJson !== undefined">content_json = #{contentJson}, content_encoding = NULL, content_blob = NULL,</if>
+      <if test="contentJson !== undefined">content_json = #{contentJson},</if>
       <if test="hidden !== undefined">hidden = #{hidden},</if>
-      <if test="rawJson !== undefined">raw_json = #{rawJson},</if>
       <if test="attachmentsJson !== undefined">attachments_json = #{attachmentsJson},</if>
       <if test="provider !== undefined">provider = #{provider},</if>
       <if test="providerId !== undefined">provider_id = #{providerId},</if>
@@ -93,5 +92,15 @@
       <if test="afterSeq != null"> AND seq &gt; #{afterSeq}</if>
     </where>
   </delete>
+
+  <!-- chat-message-drop-legacy-columns-v1 迁移专用：content_encoding / content_blob / raw_json 三个历史列里哪些还在。 -->
+  <select id="listLegacyColumns">
+    SELECT name FROM pragma_table_info('chat_message') WHERE name IN ('content_encoding', 'content_blob', 'raw_json')
+  </select>
+
+  <!-- 同一迁移专用：压缩列还有非空行的库不删列，免得悄悄丢掉旧数据的最后一份。只在两列还在时执行。 -->
+  <select id="countLegacyContentBlobRows">
+    SELECT COUNT(*) AS n FROM chat_message WHERE content_blob IS NOT NULL
+  </select>
 
 </mapper>

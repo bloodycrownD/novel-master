@@ -11,7 +11,6 @@ import type { ChatMessageClassifier } from "@/internal/domain/component/message/
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
-import type { MessageMetadata } from "@/api/model/message/message-metadata.js";
 import type { ContentBlock, SkillToolRef } from "@/api/model/message/content-block.js";
 import type { RollbackConfirmDescriptor } from "@/api/model/message/rollback-confirm.js";
 import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
@@ -22,9 +21,6 @@ import type { Result } from "@/api/common/errors/result.js";
 
 /** 消息值判定与规则方法的入参形态：幂等（领域实例或纯数据均可）。 */
 export type ChatMessageLike = ChatMessageData | ChatMessageClassifier;
-
-/** 元数据读取结果（类型住公开类型层 api/model/chat）。 */
-export type { MessageMetadata };
 
 /** R9 链接路由入参（形状真源住公开类型层 api/model/chat，此处随端口面转出）。 */
 export type { ChatLinkRouteParams };
@@ -77,9 +73,6 @@ export interface ChatPartsService {
 
     /** 从 tool_use 输入解析技能跳转三元组（供 UI 卡片「跳详情」门控使用）。 */
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined;
-
-    /** 从 `raw` 对象读取 metadata（无则 undefined）。 */
-    read(raw: Record<string, unknown> | null | undefined): MessageMetadata | undefined;
 
     /** 解析回滚确认 Alert 的 descriptor（primary / degraded / backfill）。 */
     descriptor(mode: RollbackMode, kind: "primary" | "degraded" | "backfill", ctx?: { missingPaths?: readonly string[] }): RollbackConfirmDescriptor;

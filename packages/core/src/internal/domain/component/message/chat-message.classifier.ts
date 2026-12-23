@@ -12,7 +12,6 @@ import type {ChatMessageData} from "@/api/model/message/message.js";
 import type {MessageAttachment} from "@/api/model/message/message-attachment.schema.js";
 import type {ContentBlock, MessageContent} from "@/api/model/message/content-block.js";
 import type {MessageUsage} from "../../model/message/message-usage.js";
-import {MessageMetadata} from "@/internal/domain/component/message/message-metadata-reader.js";
 
 /** 单条消息的领域对象。 */
 export class ChatMessageClassifier {
@@ -24,7 +23,6 @@ export class ChatMessageClassifier {
     readonly provider: string | null;
     declare readonly providerId?: string | null;
     declare readonly modelName?: string | null;
-    readonly raw: Record<string, unknown> | null;
     readonly createdAtMs: number;
     readonly hidden: boolean;
     declare readonly attachments?: readonly MessageAttachment[];
@@ -39,7 +37,6 @@ export class ChatMessageClassifier {
         this.provider = data.provider;
         if (data.providerId !== undefined) this.providerId = data.providerId;
         if (data.modelName !== undefined) this.modelName = data.modelName;
-        this.raw = data.raw;
         this.createdAtMs = data.createdAtMs;
         this.hidden = data.hidden;
         if (data.attachments !== undefined) this.attachments = data.attachments;
@@ -103,7 +100,6 @@ export class ChatMessageClassifier {
     /** 是否为 plain text user Undo Send 锚点。 */
     isUndoSendEligible(): boolean {
         if (this.role !== "user" || this.hasToolResult()) return false;
-        if (MessageMetadata.read(this.raw)?.kind === "user_vfs_action") return false;
         return this.editableText() != null || this.hasAnnotateAttachment();
     }
 

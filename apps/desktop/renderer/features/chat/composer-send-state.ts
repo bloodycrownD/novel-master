@@ -40,7 +40,6 @@ export function chatMessageFromDto(dto: ChatMessageDto): ChatMessageData {
         hidden: dto.hidden,
         createdAtMs: dto.createdAtMs,
         provider: null,
-        raw: dto.metadata != null ? { metadata: dto.metadata } : null,
         content: {
             blocks: dto.contentBlocks
                 .map(blockFromDto)

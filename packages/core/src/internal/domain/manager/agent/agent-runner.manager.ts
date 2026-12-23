@@ -121,8 +121,8 @@ export interface AgentRunnerSkills {
 export interface AgentRunnerMessages {
     queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
-    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; raw?: Record<string, unknown> | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
-    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; raw?: Record<string, unknown> | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
+    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
+    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
@@ -568,7 +568,7 @@ export class DefaultAgentRunner {
                     skillsIndex,
                 });
                 const protocol = provider.protocol;
-                const exportMessages = CoreContainer.get("llmExport").normalize(llmInput.messages, protocol, zones);
+                const exportMessages = CoreContainer.get("llmExport").normalize(llmInput.messages, zones);
                 // 思考上下文剥离：LlmExport.normalize 之后、orphan 归一化之前。
                 // 容量 1 判定只看 assistant 消息，与 orphan 归一化顺序无耦合，
                 // 此处保持既有插入位置（历史顺序、避免无关行为差异）。

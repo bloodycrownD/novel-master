@@ -36,7 +36,7 @@ export class SessionCopyOps extends BaseManager {
     private get sessionRunStateRepository() { return this.container.get("sessionRunStateRepository"); }
 
     /** 消息行（按来源、边界读出待搬运的消息）。 */
-    private get messageRepository() { return this.container.get("messageRepository"); }
+    private get messageManager() { return this.container.get("messageManager"); }
 
     /** 清单个会话的数据（messages / session-fs / kkv / VFS 前缀 / workplace 会话 scope）。 */
     private get sessionDataPurge() { return this.container.get("sessionDataPurge"); }
@@ -184,7 +184,7 @@ export class SessionCopyOps extends BaseManager {
             return Result.err(vfsPrepared.error);
         }
         // 步骤 4：边界内消息全量读在事务外，分批小事务写入。
-        const sourceRead = await this.messageRepository.queryByParams({ sessionId: sourceId, toSeq: placeholder.copySourceSeq ?? 0 });
+        const sourceRead = await this.messageManager.queryByParams({ sessionId: sourceId, toSeq: placeholder.copySourceSeq ?? 0 });
         if (sourceRead.kind !== "completed") {
             if (sourceRead.kind === "failed") {
                 await this.markFailed(placeholder.id, sourceRead.error);

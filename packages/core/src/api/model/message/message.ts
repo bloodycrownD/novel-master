@@ -30,7 +30,6 @@ export interface ChatMessageData {
    * 映射 `chat_message.model_name` 列）。老消息缺列/NULL → `null`。
    */
     readonly modelName?: string | null;
-    readonly raw: Record<string, unknown> | null;
     readonly createdAtMs: number;
     /** Whether this message is hidden from LLM prompt rendering. */
     readonly hidden: boolean;

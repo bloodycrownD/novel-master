@@ -25,6 +25,7 @@ export class MessageForkOps extends BaseManager {
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get messageRepository() { return this.container.get("messageRepository"); }
+    private get messageManager() { return this.container.get("messageManager"); }
 
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
@@ -57,7 +58,7 @@ export class MessageForkOps extends BaseManager {
         }
         // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向，锚点之后的
         // 整条尾巴是纯浪费。旧形态是全量读 + 事务内 filter 丢弃。
-        const allRead = await this.messageRepository.queryByParams({ sessionId, toSeq: upTo.seq }, hooks);
+        const allRead = await this.messageManager.queryByParams({ sessionId, toSeq: upTo.seq }, hooks);
         if (allRead.kind === "failed") { return new Failed(allRead.error); }
         // 中断沿返回值上行（Outcome 通道）：cancelled/replaced 原样透传，事务回调内的
         // 中断写对应分支，execute 整体回滚并原样交还。

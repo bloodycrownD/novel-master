@@ -138,7 +138,7 @@
     SELECT COUNT(*) AS n FROM chat_message WHERE session_id = #{sessionId} AND hidden = 0
   </select>
 
-  <!-- 工具调用现算：只投影 content 列（不选 raw_json/attachments），含 hidden 行——累计口径；
+  <!-- 工具调用现算：只投影 content 列，含 hidden 行——累计口径；
        user 侧 tool_result 不计。 -->
   <select id="listAssistantMessageContents">
     SELECT id, content_json FROM chat_message WHERE session_id = #{sessionId} AND role = 'assistant'

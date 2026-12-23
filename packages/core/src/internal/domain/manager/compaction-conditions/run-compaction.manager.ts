@@ -141,7 +141,7 @@ export class CompactionOps {
             if (listed.kind !== "completed") {
                 return { ok: false, cancelled: true };
             }
-            const stubAll = listed.value.map((message) => ({ id: message.id, sessionId: message.sessionId, seq: message.seq, role: message.role, content: { blocks: [] }, provider: null, raw: null, createdAtMs: message.createdAtMs, hidden: message.hidden }));
+            const stubAll = listed.value.map((message) => ({ id: message.id, sessionId: message.sessionId, seq: message.seq, role: message.role, content: { blocks: [] }, provider: null, createdAtMs: message.createdAtMs, hidden: message.hidden }));
             const visible = stubAll.filter((m) => !m.hidden);
             const ids = DepthSliceParser.messageIds(visible, slice);
             // 错误通道迁移四期：切片失败不再借 throw 走下方 catch，直接按本函数

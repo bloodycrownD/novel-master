@@ -2,14 +2,13 @@
  * 消息管理器：消息 CRUD / 分叉 / 区间隐藏 / 截断的编排宿主。
  *
  * 对外经 messageRuntimeService 门面（DefaultMessageRuntimeService）逐方法转调；
- * 内部消费方经本地结构化切片或直接注入本管理器。读方法只做条件查询转发，
- * 调用方按需选 sessionId / hidden / limit / descending 等条件。
+ * 内部消费方经本地结构化切片或直接注入本管理器。列表读由仓储出存储行，行解析
+ * （每行一次 JSON.parse）在这里按片进行。
  *
  * @module domain/manager/message/message.manager
  */
 
 import { Random } from "@/api/common/util/random.js";
-import { assert } from "@/api/common/util/assert.js";
 import { MessageContentParser } from "@/internal/domain/component/message/message-content.parser.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { ChatMessageData, MessageAttachment } from "@/api/model/message/message.js";
@@ -17,6 +16,7 @@ import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -26,9 +26,13 @@ import type { MessageUsage } from "@/internal/domain/model/message/message-usage
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { UsageRecord } from "@/internal/domain/component/usage/usage-record-builder.js";
+import { MessageRowCodec } from "@/internal/domain/component/message/message-row.codec.js";
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 
 const log = LogFactory.create("chat.message");
+
+/** 列表行解析分片大小：每片至多 50 行（两条消息 ≈ 一屏页），让步次数 O(行数/50)，一次让步间不累积过长。 */
+const MESSAGE_ROW_PARSE_CHUNK = 50;
 
 /** {@link MessageManager.append} 的可选列。 */
 export type MessageAppendOptions = {
@@ -37,7 +41,6 @@ export type MessageAppendOptions = {
     modelName?: string | null;
     /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
     providerId?: string | null;
-    raw?: Record<string, unknown> | null;
     /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
     attachments?: readonly MessageAttachment[];
     /** LLM token usage（assistant message 持久化）。 */
@@ -48,7 +51,6 @@ export type MessageAppendOptions = {
 export type MessageCompleteChanges = {
     content?: MessageContent;
     usage?: MessageUsage;
-    raw?: Record<string, unknown> | null;
     provider?: string | null;
     providerId?: string | null;
     modelName?: string | null;
@@ -61,6 +63,7 @@ export class MessageManager extends BaseManager {
     protected readonly row = "messageManager";
 
     private get messageRepository() { return this.container.get("messageRepository"); }
+    private get yieldFn() { return this.container.get("yieldFn"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
@@ -104,8 +107,39 @@ export class MessageManager extends BaseManager {
         }
     }
 
-    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.messageRepository.queryByParams(params, hooks);
+    /**
+     * 列表读：仓储出存储行，这里逐片解析。片间先同步判停再让步——判停命中返回中断、
+     * 不返回半份结果。
+     */
+    async queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
+        const read = await this.messageRepository.queryByParams(params);
+        if (!read.ok) {
+            return new Failed(read.error);
+        }
+        const entryHit = hooks?.checkpoint?.();
+        if (entryHit == null) {
+            const rows = read.value;
+            const messages: ChatMessageData[] = [];
+            for (let start = 0; start < rows.length; start += MESSAGE_ROW_PARSE_CHUNK) {
+                const end = Math.min(start + MESSAGE_ROW_PARSE_CHUNK, rows.length);
+                for (let i = start; i < end; i++) {
+                    const message = MessageRowCodec.fromRow(rows[i]!);
+                    if (!message.ok) {
+                        return new Failed(message.error);
+                    }
+                    messages.push(message.value);
+                }
+                if (end < rows.length) {
+                    const hit = hooks?.checkpoint?.();
+                    if (hit != null) {
+                        return hit;
+                    }
+                    await this.yieldFn?.();
+                }
+            }
+            return new Completed(messages);
+        }
+        return entryHit;
     }
 
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {
@@ -147,7 +181,6 @@ export class MessageManager extends BaseManager {
             provider: options?.provider ?? null,
             modelName: options?.modelName ?? null,
             providerId: options?.providerId ?? null,
-            raw: options?.raw ?? null,
             createdAtMs,
             hidden: false,
             ...(attachments != null ? { attachments } : {}),
@@ -231,7 +264,6 @@ export class MessageManager extends BaseManager {
             provider: options?.provider ?? null,
             modelName: options?.modelName ?? null,
             providerId: options?.providerId ?? null,
-            raw: options?.raw ?? null,
             createdAtMs,
             hidden: false,
             ...(attachments != null ? { attachments } : {}),
@@ -268,7 +300,6 @@ export class MessageManager extends BaseManager {
                 const row: MessageChanges = {
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
-                    ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
                     ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
                     ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                     ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
@@ -283,7 +314,6 @@ export class MessageManager extends BaseManager {
                 const merged: ChatMessageData = {
                     ...existing,
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
-                    ...(changes.raw !== undefined ? { raw: changes.raw } : {}),
                     ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
                     ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                     ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
@@ -351,26 +381,15 @@ export class MessageManager extends BaseManager {
         if (!parsedContent.ok) {
             return Result.err(parsedContent.error);
         }
-        // 正文替换收进事务（行缺失即回滚、不留半写状态）。序列化与压缩编码都
-        // 下沉到 repository（port 签名为 MessageContent 对象）。
-        const updateTx = await this.transactional(async (self) => {
-            const existing = await self.messageRepository.queryById(messageId);
-            if (!existing.ok) {
-                return Result.err(existing.error);
-            }
-            if (existing.value == null) {
-                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
-            }
-            const updated = await self.messageRepository.updateByParams(messageId, { content: parsedContent.value });
-            if (!updated.ok) {
-                return Result.err(updated.error);
-            }
-            if (!updated.value) {
-                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
-            }
-            return Result.ok(undefined);
-        });
-        if (!updateTx.ok) { return Result.err(updateTx.error); }
+        // 序列化与压缩编码下沉到 repository（port 签名为 MessageContent 对象）；
+        // 单条 UPDATE 自身原子，没改到行即消息不存在。
+        const updated = await this.messageRepository.updateByParams(messageId, { content: parsedContent.value });
+        if (!updated.ok) {
+            return Result.err(updated.error);
+        }
+        if (!updated.value) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
+        }
         const updatedMessage = await this.queryById(messageId);
         if (!updatedMessage.ok) { return Result.err(updatedMessage.error); }
         if (updatedMessage.value == null) {
@@ -415,19 +434,16 @@ export class MessageManager extends BaseManager {
         }
 
         if (afterMessageId == null) {
-            // anchor 为 null → 清空整 session：全量查询 id 替掉只取 id 的窄口，
-            // 且读移进写事务——旧形态读在事务外，读到 id 集合之后新 append 的
-            // 消息会被 deleteByParams 删掉、但它的 checkpoint 不在 ids 里 ⇒ 孤儿
-            // checkpoint。产出的 ids 就是要删的写集合，按「产出写集合的读必须留在
-            // 事务内」处理。
+            // anchor 为 null → 清空整 session。读留在写事务内：读到编号集合之后新 append 的
+            // 消息会被 deleteByParams 删掉、但它的 checkpoint 不在集合里 ⇒ 孤儿 checkpoint。
+            // 产出的编号就是要删的写集合，按「产出写集合的读必须留在事务内」处理。
+            // 这里只要编号不解析正文，所以直取存储行。
             const cleared = await this.transactional(async (self) => {
                 const listed = await self.messageRepository.queryByParams({ sessionId });
-                // nm-style: keep-branch — 纯传错判断（Outcome 失败分支原样交还），按 3.6 例外保留提前返回。
-                if (listed.kind === "failed") {
+                if (!listed.ok) {
                     return Result.err(listed.error);
                 }
-                assert(listed.kind === "completed", "truncateAfter 未注入 hooks，消息查询不应产生中断");
-                const ids = listed.value.map((message) => message.id);
+                const ids = listed.value.map((row) => String(row.id));
                 if (ids.length > 0) {
                     const checkpointsDeleted = await self.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: ids });
                     if (!checkpointsDeleted.ok) {
