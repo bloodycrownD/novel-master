@@ -62,6 +62,19 @@ export const ChatMessageSql = {
 `,
     countLegacyContentBlobRows: `SELECT COUNT(*) AS n FROM chat_message WHERE content_blob IS NOT NULL
 `,
+    listContentBlocksRowsPage: `SELECT id, session_id AS sessionId, seq, role, provider, content_json AS contentJson
+    FROM chat_message
+    <where>
+      <if test="afterSessionId != null">
+        session_id > #{afterSessionId}
+        OR (session_id = #{afterSessionId} AND (seq > #{afterSeq} OR (seq = #{afterSeq} AND id > #{afterId})))
+      </if>
+    </where>
+    ORDER BY session_id, seq, id
+    LIMIT #{limit}
+`,
+    updateContentJsonById: `UPDATE chat_message SET content_json = #{contentJson} WHERE id = #{id}
+`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
@@ -84,4 +97,6 @@ export const ChatMessageSqlParams = {
     deleteByParams: ["id", "sessionId", "afterSeq"],
     listLegacyColumns: [],
     countLegacyContentBlobRows: [],
+    listContentBlocksRowsPage: ["afterSessionId", "afterSeq", "afterId", "limit"],
+    updateContentJsonById: ["contentJson", "id"],
 } as const;

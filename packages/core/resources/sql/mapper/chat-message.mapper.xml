@@ -102,4 +102,23 @@
     SELECT COUNT(*) AS n FROM chat_message WHERE content_blob IS NOT NULL
   </select>
 
+  <!-- chat-message-content-blocks-v2 迁移专用：按 (session_id, seq, id) 键集分页读行。 -->
+  <select id="listContentBlocksRowsPage">
+    SELECT id, session_id AS sessionId, seq, role, provider, content_json AS contentJson
+    FROM chat_message
+    <where>
+      <if test="afterSessionId != null">
+        session_id &gt; #{afterSessionId}
+        OR (session_id = #{afterSessionId} AND (seq &gt; #{afterSeq} OR (seq = #{afterSeq} AND id &gt; #{afterId})))
+      </if>
+    </where>
+    ORDER BY session_id, seq, id
+    LIMIT #{limit}
+  </select>
+
+  <!-- 同一迁移专用：按主键回写改写后的 content_json。 -->
+  <update id="updateContentJsonById">
+    UPDATE chat_message SET content_json = #{contentJson} WHERE id = #{id}
+  </update>
+
 </mapper>
