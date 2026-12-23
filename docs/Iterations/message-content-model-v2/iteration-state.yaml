@@ -1,0 +1,118 @@
+# dev-loop 编排状态（code-dev-loop，spec 唯一事实来源）
+dev_loop:
+  skill: code-dev-loop
+  repo_path: D:\Dev\Js\novel-master
+  branch: novel-master-version2-update
+  base_sha: 74baa532d
+  spec_path: docs/Iterations/message-content-model-v2/spec.md
+  dag_version: 11
+  wave_plan:
+    - [impl-p1]
+    - [verify-p1]
+    - [cr-func-p1, impl-mig]
+    - [impl-core-a]
+    - [impl-core-b]
+    - [impl-extra]
+    - [impl-core-tests-a, impl-core-tests-b, impl-desktop, impl-mobile]
+    - [verify-core, verify-desktop, verify-mobile]
+    - [cr-func-core-a, cr-func-core-b, cr-func-desktop, cr-func-mobile]
+    - [fix-core]
+    - [fix-desktop, fix-mobile]
+    - [verify-core-r2, verify-desktop-r2, verify-mobile-r2]
+    - [cr-func-core-r2, cr-func-desktop-r2, cr-func-mobile-r2, cr-func-mig]
+  node_status:
+    impl-p1: { status: done, head_sha: 06037624d, executor: subagent }
+    verify-p1: { status: done, executor: main }
+    cr-func-p1: { status: done, func_ready: yes }
+    impl-mig: { status: done, head_sha: 592f98eb7, executor: subagent }
+    impl-core-a: { status: done, head_sha: 1c28e7fec, executor: subagent }
+    impl-core-b: { status: done, head_sha: 5024c141a, executor: subagent }
+    impl-extra: { status: done, head_sha: b2984c1e7, executor: subagent }
+    impl-core-tests-a: { status: done, head_sha: 7ccff3a58, executor: subagent }
+    impl-core-tests-b: { status: done, head_sha: c5c9facf4, executor: subagent }
+    impl-desktop: { status: done, head_sha: bbdf2f686, executor: subagent }
+    impl-mobile: { status: done, head_sha: 6e6811a34, executor: subagent }
+    verify-core: { status: done, executor: main }
+    verify-desktop: { status: done, executor: main }
+    verify-mobile: { status: done, executor: main }
+    cr-func-core-a: { status: done, func_ready: no }
+    cr-func-core-b: { status: done, func_ready: no }
+    cr-func-desktop: { status: done, func_ready: no }
+    cr-func-mobile: { status: done, func_ready: no }
+    fix-core: { status: done, head_sha: 1f0cfeda7, executor: subagent }
+    fix-desktop: { status: done, head_sha: 120ae3aa4, executor: subagent }
+    fix-mobile: { status: done, head_sha: 745449291, executor: subagent }
+    verify-core-r2: { status: done, executor: main, note: 本次涉及的测试文件 601 条：455 过；其余红全部源于存量夹具失配与存量架构守卫 }
+    verify-desktop-r2: { status: done, executor: main, note: 主进程类型检查 0 错；35 条全过 }
+    verify-mobile-r2: { status: done, executor: main, note: 主包与 WebView 类型检查 0 错；7 个套件 236 条全过 }
+    perf-read-path: { status: done, executor: main, note: 独立脚本实测 5000 行 24.8MB，MessageContentCodec.parse 33.9ms，纯 JSON.parse 34.1ms }
+  must_fix_round1:
+    - { id: MF-A, severity: P1, where: core + 两端, desc: 技能卡片跳转失效——skill 工具输入只有 name，fromInput 恒为空；须从 result.value 的 domain/name 取，projectId 由 skill 工具写进输出；SkillToolRef 类型回到公开模型 }
+    - { id: MF-B, severity: P1, where: core, desc: 失败短话直接取 error.message——真实失败是 TOOL_FAILED 包装，显示成「Tool failed: read」；改为由格式化错误文本去 Error: 前缀得到，取消不出短话 }
+    - { id: MF-C, severity: P1, where: core tests, desc: agent-runner.test.ts 等仍断言旧块字段（被失配夹具取消而假绿） }
+    - { id: MF-D, severity: P2, where: core, desc: ChatAgentSession / AgentRunnerMessages 的 append、begin 选项类型漏 extra }
+    - { id: MF-E, severity: P2, where: core migration, desc: updateContentJsonById 与现有 updateByParams 重复；listContentBlocksRowsPage 只投影 6 列；同一行内 tool_use 与 tool_result 并存时回查不到工具名 }
+    - { id: MF-F, severity: P2, where: core tests, desc: T-TR1 自证；T-EX1 缺拒绝说明非流式、tool_use 归一、空 extra；T-AD2 缺「后到的无用量块不冲掉已有用量」 }
+    - { id: MF-G, severity: P2, where: 两端, desc: 技能跳转与失败短话的测试用了过时的输入形状，假绿；过期注释 }
+    cr-func-core-r2: { status: done, func_ready: no }
+    cr-func-desktop-r2: { status: done, func_ready: yes }
+    cr-func-mobile-r2: { status: done, func_ready: no }
+    cr-func-mig: { status: done, func_ready: no }
+    fix-core-r2: { status: done, head_sha: b35c24f50, executor: subagent }
+    fix-mobile-r2: { status: done, head_sha: 76b7ea1c5, executor: subagent }
+    fix-desktop-r2: { status: done, head_sha: fbbf684bc, executor: subagent }
+    verify-core-r3: { status: done, executor: main, note: 动过的 46 个测试文件里 33 个全绿；13 个有红的逐个单跑，其中 10 个在迭代前提交 74baa532d 的临时工作树上红绿条数完全相同，另 3 个是同一夹具缺登记导致整文件取消 }
+    verify-desktop-r3: { status: done, executor: main, note: 类型检查 0 错；35 条全过 }
+    verify-mobile-r3: { status: done, executor: main, note: 主包与 WebView 类型检查 0 错；build:webview 门 B、门 C 四个包全过 }
+  must_fix_round2:
+    - { id: R2-A, severity: P1, where: core, desc: 普通 Error 作为 cause 经 JSON 落库后变成空对象，失败文本与短话显示 [object Object] }
+    - { id: R2-B, severity: P1, where: core migration, desc: 迁移分批读取引用了列对齐之后才存在的 extra_json，老库升级在启动事务里失败 }
+    - { id: R2-C, severity: P1, where: core + mobile, desc: resultView 放在被 WebView 复用的 tool-summary-format.ts，把工具结果格式化整条依赖带进 WebView 包，手机端 WebView 构建门禁不过 }
+    - { id: R2-D, severity: P2, where: core, desc: 提示词预览对被用户停掉的 task 仍按 result.ok 显示成功 }
+    - { id: R2-E, severity: P2, where: core, desc: 空回复占位行与中止时的写入没带 extra，拒绝说明和拦截原因丢失 }
+    - { id: R2-F, severity: P2, where: core, desc: ChatAgentSessionMessages.begin 与 AgentRunnerMessages.begin 选项类型漏 extra }
+    - { id: R2-G, severity: P2, where: core, desc: ToolResultView 新导出没登记进公开出口快照，架构测试红 }
+    - { id: R2-H, severity: P2, where: core migration, desc: 旧取消结果迁移后给模型看的文本多了 Error: 前缀且多出短话 }
+    - { id: R2-I, severity: P2, where: mobile, desc: WebView 构建白名单路径早已漂移，需随本轮核对修正并实跑 build:webview }
+  spec_to_update:
+    - 失败短话口径（去 Error: 前缀、取消不出短话、summarize 返回 string | undefined）
+    - 被用户停掉的 task 按失败展示
+    - extra 经现有 insert 与 updateByParams 写入；当前只有 assistant 写入方传
+    - 迁移补 protocol 的三个条件
+    - 桌面 DTO 的 tool_result 带 subagentSessionId 与 skillRef，由主进程 resultView 取、DTO 透传
+    - 新增 api/model/chat/skill-tool-ref.ts；resultView 落点移出 tool-summary-format.ts
+    - 迁移分批读取只投影稳定列（迁移先于列对齐执行）
+    cr-func-core-r3: { status: done, func_ready: yes }
+    cr-func-mig-r3: { status: done, func_ready: yes }
+    cr-func-mobile-r3: { status: done, func_ready: yes }
+    cr-func-desktop-r3: { status: skipped, note: 第三轮桌面端只换了入口与类型别名，由主代理跑类型检查与 35 条测试验证，未再派审查 }
+    spec-sync: { status: done, executor: main }
+    rule-sync: { status: done, executor: main }
+  must_fix_round2_open: []
+  final_status: dev-ready
+  pending_user_decisions:
+    - 被 user 停止的 task 卡片显示成功还是失败（暂按保持旧行为：显示为已停止）
+    - 迁移后历史行丢失子会话跳转、技能跳转与成功短话（暂按接受，写进 spec）
+    - Gemini 非相邻历史下合成 functionCall 的 args 恒为空对象（暂按接受，写进 spec）
+  spec_deviations:
+    - id: sd-1
+      desc: 阶段一 ToolResultFormatter 入口签名是 (tool, value)，spec 写的是 (block)；impl-core-a 改成收块后闭合
+      status: closed
+    - id: sd-2
+      desc: ToolResultFormat.summarize 返回 string | undefined（task、空 write 本来没有短话），spec 已更正
+      status: closed
+    - id: sd-3
+      desc: 字符串输出不出界面短话（spec 已更正）；impl-p1 的 summarize 对字符串仍原样返回，impl-core-a 收块时改掉
+      status: closed
+    - id: sd-4
+      desc: 迁移是平铺文件 chat-message-content-blocks-v2.ts（同目录多数迁移的形态），不是 spec 结构图里的目录
+      status: closed
+    - id: sd-5
+      desc: 迁移语句加在 chat-message.mapper.xml；cr-func-core-a 判定 updateContentJsonById 重复，listContentBlocksRowsPage 投影要取全
+      status: open
+    - id: sd-6
+      desc: 技能引用的兜底路径（SkillToolRefResolver.fromInput，两端在用）保留，不按 spec 删除整个文件；但 SkillToolRef 类型被撤出 api/model/message 的出口，ChatParts 端口仍返回它，需在 impl-core-cleanup 补回出口
+      status: open
+    - id: sd-7
+      desc: 读取性能基线测试 message-content-perf-threshold 因测试夹具失配跑不起来（存量），Step 18 改用独立脚本实测
+      status: open

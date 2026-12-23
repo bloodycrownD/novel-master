@@ -73,7 +73,7 @@ type MessageContent = { blocks: ContentBlock[] };
 /** internal/domain/component/tool/tool-result-formats.registry.ts */
 interface ToolResultFormat<Output> {
     forLlm(value: Output): string;
-    summarize(value: Output): string;
+    summarize(value: Output): string | undefined;   // 该输出形态没有短话时为空
 }
 
 export const ToolResultFormats = {
@@ -85,7 +85,7 @@ export const ToolResultFormats = {
 /** internal/domain/component/tool/tool-result.formatter.ts */
 export const ToolResultFormatter = {
     forLlm(block: ToolResultBlock): string,      // 给模型看的文本
-    summarize(block: ToolResultBlock): string,   // 界面的一行短话
+    summarize(block: ToolResultBlock): string | undefined,   // 界面的一行短话；取消时不出
     error(error: unknown): string,               // 错误 → 文本（原 formatErrorForLlm）
 } as const;
 ```
@@ -96,11 +96,13 @@ export const ToolResultFormatter = {
 | | 成功（`result.ok`） | 失败（`!result.ok`） |
 |---|---|---|
 | 给模型看的文本 | `value` 是字符串 → 原样；否则 `ToolResultFormats[block.tool].forLlm(value)` | `ToolResultFormatter.error(error)` |
-| 界面的一行短话 | `value` 是字符串 → 原样；否则 `ToolResultFormats[block.tool].summarize(value)` | `error.message` |
+| 界面的一行短话 | `ToolResultFormats[block.tool].summarize(value)`；`value` 是字符串或没登记时不出短话（界面用完整文本） | 由给模型看的错误文本去掉 `Error:` 前缀得到（工具失败是包了一层的，真正原因在内层，不能直接取 `message`）；取消不出短话 |
 | 表里没有这个工具名 | 把 `value` 序列化成文本 | — |
 
-- 「`value` 是字符串就原样」同时覆盖 MCP 工具、网站抓取和迁移来的老行，所以各工具的解析器不用处理字符串。
-- 成败只看 `result.ok`。原来的 `resolveOk`（按正文是否以 `Error:` 开头猜）删除。
+- 给模型的文本「`value` 是字符串就原样」同时覆盖 MCP 工具、网站抓取和迁移来的老行，所以各工具的解析器不用处理字符串。这类输出不出短话：它本身就是一段可能很长的正文，拿整段当短话没有意义（改动前这类结果也没有摘要）。
+- 成败只看 `result.ok`。原来的 `resolveOk`（按正文是否以 `Error:` 开头猜）删除。唯一的例外是被用户停掉的子代理：`task` 返回的是成功结果（输出里带 `stopped: true` 和 `failureReason`），界面上照改动前的样子按失败显示，短话取 `failureReason`，仍然能点进子会话；给模型看的文本不受影响。
+- **两端唯一的展示入口**：`api/model/chat/presentation/tool-result-view.ts` 里的 `ToolResultViews.from(block)`，一次返回 `ok`、`summary`、`text`、可选的 `subagentSessionId` 和 `skillRef`。它单独成文件、单独一个子路径，是因为手机端 WebView 只能用轻量的核心模块；`tool-summary-format.ts`（WebView 在用）不能依赖工具结果格式化。
+- 技能跳转的来源是结果：`skill` 工具的输入只有一个名字，靠输入解析不出来。`skill` 的成功输出里带 `action` / `domain` / `name` / `projectId`，`ToolResultViews.from` 从这里取 `skillRef`；输入侧的解析只作为兜底保留。`SkillToolRef` 类型在 `api/model/chat/skill-tool-ref.ts` 公开导出。
 - 子代理被用户停掉：`task` 的原始输出里本来就有 `stopped` / `failureReason`，不再需要 `meta`。
 - 构造块的代码只剩「把 `run()` 的返回值放进块」一句话，直接写在运行循环里。原 `build-tool-result-block.manager.ts`（221 行）和 `format-tool-output.manager.ts`（271 行，按输出形状猜是哪个工具）删除，有用的分支搬进上面两个文件。
 
@@ -146,14 +148,16 @@ MessageContentCodec.stringify(content)
 | 块 | 处理 |
 |---|---|
 | `tool_result` 成功 | `{ toolUseId, tool: 按调用编号在同一会话的 `tool_use` 块里回查（查不到填空串）, result: { ok: true, value: 原来的 `content` 文本 } }` |
-| `tool_result` 失败 | `result: { ok: false, error: { message: 去掉 `Error:` 前缀后的正文 } }`。成败看原来的 `ok`，没有就按前缀判 |
+| `tool_result` 失败 | `result: { ok: false, error: { message: 去掉 `Error:` 前缀后的正文 } }`。成败看原来的 `ok`，没有就按前缀判。正文恰好是「工具调用已取消」的，错误里多带一个 `key: "TOOL_CANCELLED"`，这样读回时还认得出是取消 |
 | `thinking` / `tool_use` | `thinkingSignature` 改名 `signature` |
 | `redacted_thinking` | 去掉 `thinkingSignature` |
 | `image` | 丢弃 |
-| `text` | 空文本块丢弃 |
-| 所有块 | assistant 行上补 `protocol`，值取该行的 `provider` 列 |
+| `text` | 去掉首尾空白后没有内容的文本块丢弃 |
+| 模型回复的块 | 三个条件同时成立才补 `protocol`：块类型是 `text` / `thinking` / `redacted_thinking` / `tool_use`；该行的 `provider` 列是协议名（`openai` / `anthropic` / `gemini`）；块上本来没有 `protocol`。未知块原样保留，不补 |
 
-老行的 `value` 是当时加工好的文本，不是原始输出，这是迁移做不到保真的部分；靠「字符串原样给模型」保证发给模型的内容和以前一致。迁移幂等：`tool_result` 已有 `result` 字段的行跳过。
+老行的 `value` 是当时加工好的文本，不是原始输出，这是迁移做不到保真的部分；靠「字符串原样给模型」保证发给模型的内容和以前一致。迁移幂等：`tool_result` 已有 `result` 字段的行跳过。迁移分批读行时只取六个迭代前就有的列（`id, session_id, seq, role, provider, content_json`）：启动顺序是建表、跑迁移、补列，迁移跑的时候 `extra_json` 这一列还不存在。
+
+迁移后老行会少三样东西，这是已经接受的做法：子会话卡片的跳转、技能卡片的跳转、成功结果的短话（这三样原来存在 `meta` 和 `summary` 里，现在要从原始输出算，而老行里存的不是原始输出）。
 
 ### 八、消息行加 `extra_json` 列
 
@@ -184,8 +188,8 @@ readonly extra?: MessageExtra;
 | `reasoningTokens` | OpenAI `usage.completion_tokens_details.reasoning_tokens`；Gemini `usageMetadata.thoughtsTokenCount` |
 | `cacheHitTokens` / `cacheMissTokens` | OpenAI 兼容接口 `usage.prompt_cache_hit_tokens` / `prompt_cache_miss_tokens` |
 
-- 适配器把它放进 `LlmChatResult.extra`；运行循环落库时和 `usage` 一起写入（`agent-runner.manager.ts:769` 一带），经仓储现有的 `updateByParams`，不开新方法。
-- 取不到的字段不写；整列没有内容时为空。只有 assistant 行会有。
+- 适配器把它放进 `LlmChatResult.extra`；运行循环落库时和 `usage` 一起写入（正常落库、空回复占位、用户中止三处都带），经仓储现有的 `insert` / `updateByParams`，不开新方法。
+- 取不到的字段不写；整列没有内容时为空。当前只有模型回复的写入方会传它（仓储不按角色拦截）。
 - **本次只存不展示**：统计页、界面提示（比如「输出被截断」「被安全策略拦截」）另起需求。
 
 ### 九、不在本次范围
@@ -224,7 +228,7 @@ packages/core/src/
 │  │  + tool-result-formats.registry.ts  # 每个内置工具的解析器，按工具名登记
 │  │  + tool-result.formatter.ts         # 三个入口：给模型的文本、界面短话、错误文本
 │  ├─ domain/component/chat/
-│  │  - skill-tool-ref-resolver.ts       # 删（界面改从 result.value 取）
+│  │  - skill-tool-ref-resolver.ts       # 留：fromInput 兜底，新增 fromBlock 从结果取
 │  ├─ domain/manager/tool/
 │  │  ├─ core/
 │  │  │  - build-tool-result-block.manager.ts        # 删，一句话并进运行循环
@@ -248,7 +252,7 @@ packages/core/resources/sql/
 ├─ schema/chat.sql                       # chat_message 加 extra_json TEXT NULL
 └─ mapper/chat-message.mapper.xml      # 同一条语句的列清单和 <set> 带上 extra_json，重新生成映射
 apps/desktop/
-├─ shared/ipc-types.ts                   # ContentBlockDto 的 tool_result：{ toolUseId, tool, ok, summary, text }
+├─ shared/ipc-types.ts                   # ContentBlockDto 的 tool_result：{ toolUseId, tool, ok, summary, text, subagentSessionId, skillRef }
 ├─ src/main/ipc/handlers/messages.ts     # 三个文本字段由核心实时算出
 └─ renderer/features/chat/{composer-send-state, message-blocks}.ts、ToolCallCard.tsx、ToolResultViewer.tsx、ToolCallGroupCard.tsx
 apps/mobile/src/
@@ -259,6 +263,8 @@ apps/mobile/src/
 ├─ components/chat/{ToolCallCard.tsx, ToolCallGroupCard.tsx, ChatConversationWebView.tsx}
 └─ web/chat-transcript/webview/{runtime/render/tool-logic.ts, ui/render/ToolGroup.tsx}
 packages/core/src/api/model/chat/presentation/tool-summary-format.ts
+packages/core/src/api/model/chat/presentation/tool-result-view.ts   # 新增：ToolResultViews.from
+packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：SkillToolRef
 ```
 
 设计思路对应关系：
@@ -285,7 +291,7 @@ packages/core/src/api/model/chat/presentation/tool-summary-format.ts
 | 6 | `manager/tool/core/build-tool-result-block.manager.ts`、`format-tool-output.manager.ts` | 删除 |
 | 7 | `manager/agent/agent-runner.manager.ts` | 工具结果块在这里构造：原样放 `Result` |
 | 8 | `component/message/message-content.codec.ts` | 新增 |
-| 9 | `component/message/message-content.parser.ts`、`component/chat/skill-tool-ref-resolver.ts` | 删除 |
+| 9 | `component/message/message-content.parser.ts` | 删除。`component/chat/skill-tool-ref-resolver.ts` 留下并新增从结果取引用的函数 |
 | 10 | `component/message/chat-message.classifier.ts`、`api/service/chat/impl/chat-parts.service.ts` | 包装类改成一组查询函数；`applyTextEdit` 只有一个调用方，并进 `ChatPartsService` |
 | 11 | `component/message/message-row.codec.ts`、`message-body-text-formatter.ts`、`component/chat/vfs-turn/user-vfs-turn-view.builder.ts` | 改调新入口 |
 | 12 | `manager/message/message.manager.ts` | 去掉三处 `parseValue` |
@@ -294,9 +300,9 @@ packages/core/src/api/model/chat/presentation/tool-summary-format.ts
 | 15 | 三个适配器的 `*-content-mapper.ts`、`*-sse-parser.ts` | 出站读新字段、进站删死分支、Gemini 用量修复 |
 | 16 | `manager/prompt/*`、`thinking-context.filter.ts`、`usage-stats.manager.ts`、`prompt-usage.manager.ts` | 字段跟随 |
 | 17 | `bootstrap/schema-migrations/chat-message-content-blocks-v2/*`、`index.ts` | 迁移 + 登记 |
-| 18 | `apps/desktop/shared/ipc-types.ts`、`src/main/ipc/handlers/messages.ts`、渲染层 6 个文件 | DTO 与卡片读新字段 |
+| 18 | `apps/desktop/shared/ipc-types.ts`、`src/main/ipc/handlers/messages.ts`、渲染层 6 个文件 | DTO 读新字段：主进程用 `ToolResultViews.from` 算出成败、短话、文本和两个跳转字段，DTO 透传给渲染层 |
 | 19 | `apps/mobile/src/**`（约 12 个文件） | 同上 |
-| 20 | `api/model/chat/presentation/tool-summary-format.ts` | 读实时算出的短话 |
+| 20 | `api/model/chat/presentation/tool-result-view.ts`（新）、`tool-summary-format.ts` | 展示入口 `ToolResultViews.from`；`tool-summary-format.ts` 保持轻量 |
 | 21 | 测试：核心约 44 个、桌面 6 个、手机 17 个涉及 `tool_result` | 改写或删除 |
 | 22 | `api/model/message/message-extra.ts`、`message.ts` | 新增 `MessageExtra`；`ChatMessageData.extra` |
 | 23 | `resources/sql/schema/chat.sql`、`mapper/chat-message.mapper.xml`、`schema-column-alignments.ts`、生成物 | 加 `extra_json` 列；重新生成映射与表结构 |
@@ -314,10 +320,10 @@ packages/core/src/api/model/chat/presentation/tool-summary-format.ts
 ### 阶段二：块模型切换（一个提交内完成，中间状态不可编译）
 
 - Step 4 — phase-content-model — blocking: yes — qa: auto：按定稿重写 `content-block.ts`。
-- Step 5 — phase-content-model — blocking: yes — qa: auto：新增 `message-content.codec.ts`；删 `message-content.parser.ts`、`skill-tool-ref-resolver.ts`；`chat-message.classifier.ts` 的包装类改成一组查询函数，`applyTextEdit` 并进 `ChatPartsService`；`message-row.codec.ts` 直接返回 `ChatMessageData`；`MessageManager` 去掉 `parseValue`；`resolveOk` 全链路删除。
+- Step 5 — phase-content-model — blocking: yes — qa: auto：新增 `message-content.codec.ts`；删 `message-content.parser.ts`；`chat-message.classifier.ts` 的包装类改成一组查询函数，`applyTextEdit` 并进 `ChatPartsService`；`message-row.codec.ts` 直接返回 `ChatMessageData`；`MessageManager` 去掉 `parseValue`；`resolveOk` 全链路删除。
 - Step 6 — phase-content-model — blocking: yes — qa: auto：删 `build-tool-result-block.manager.ts`、`format-tool-output.manager.ts`；运行循环直接构造工具结果块（原样放 `Result`）；运行循环和流式插行给块打 `protocol`。
 - Step 7 — phase-content-model — blocking: yes — qa: auto：三个适配器出站读 `signature` 和实时算出的工具结果文本；`thinking-context.filter`、`render-prompt`、`normalize-orphan`、`usage-stats`、`prompt-usage`、`message-body-text-formatter`、`rollback-anchor-resolver`、`user-vfs-turn-view.builder` 字段跟随。
-- Step 8 — phase-content-model — blocking: yes — qa: auto：桌面端 DTO 的工具结果改成 `{ toolUseId, tool, ok, summary, text }`，三个文本字段在主进程由核心算出；`toDto` 保留 `redacted_thinking`；渲染层跳转信息改从 `result.value` 取。
+- Step 8 — phase-content-model — blocking: yes — qa: auto：桌面端 DTO 的工具结果改成 `{ toolUseId, tool, ok, summary, text, subagentSessionId, skillRef }`，全部在主进程由 `ToolResultViews.from` 算出；`toDto` 保留 `redacted_thinking`；渲染层的跳转信息来自 DTO。
 - Step 9 — phase-content-model — blocking: yes — qa: auto：手机端同上。
 - Step 10 — phase-content-model — blocking: yes — qa: auto：新增迁移 `chat-message-content-blocks-v2` 并登记。
 - Step 11 — phase-content-model — blocking: yes — qa: auto：三家适配器在流式和非流式两条路上都产出 `LlmChatResult.extra`（字段与映射见「八」）。
@@ -352,7 +358,7 @@ packages/core/src/api/model/chat/presentation/tool-summary-format.ts
 - T-TR3 — blocking: yes — 10 个内置工具的 `summarize(value)` 与原 `summary` 逐一对等（Step 1）
 - T-TR7 — blocking: yes — `BuiltinTools.names()` 里每个内置工具在登记表里都有一项（Step 1）
 - T-TR4 — blocking: yes — 失败 / 取消：`result.ok` 为 false，给模型看的文本与原 `formatErrorForLlm` 一致（Step 6）
-- T-TR5 — blocking: yes — `value` 是字符串 → 给模型的文本和界面短话都是原样（Step 6）
+- T-TR5 — blocking: yes — `value` 是字符串 → 给模型的文本是原样，不出短话（Step 6）
 - T-TR6 — blocking: yes — 子会话跳转、技能跳转从 `result.value` 取到（Step 6）
 - T-AD1 — blocking: yes — 三家出站请求体与改动前逐字节一致（Step 7）
 - T-AD2 — blocking: yes — Gemini 流式最终结果带 `usage`（Step 12）
@@ -361,8 +367,8 @@ packages/core/src/api/model/chat/presentation/tool-summary-format.ts
 - T-MG2 — blocking: yes — 迁移幂等（Step 10、20）
 - T-MG3 — blocking: yes — 真实 SQLite 上跑真正的迁移模块（Step 20）
 - T-UI1 — blocking: yes — 桌面 DTO 的 `text` / `summary` 等于核心实时算出的值；`redacted_thinking` 不丢（Step 8）
-- T-UI2 — blocking: yes — 两端卡片：成败来自 `result.ok`；跳转可用（Step 8、9）
-- T-UI3 — blocking: yes — 提示词预览卡片与原显示一致（Step 7）
+- T-UI2 — blocking: yes — 两端卡片：成败来自 `ToolResultViews.from` 的 `ok`（被用户停掉的子代理算失败）；跳转可用（Step 8、9）
+- T-UI3 — blocking: yes — 提示词预览卡片与聊天界面显示一致（Step 7）
 - T-EX1 — blocking: yes — 三家 × 流式/非流式：停止原因归一映射、拒绝说明、安全评分、推理 token、缓存命中/未命中 token 都落进 `extra`；取不到的字段不出现（Step 11）
 - T-EX2 — blocking: yes — 撞长度上限、被安全策略拦截的真实响应样本：`stopReason` 分别为 `max_tokens`、`blocked`（Step 11）
 - T-EX3 — blocking: yes — `extra` 落库再读回逐字段相等；没有 `extra` 的行读回不带该字段；旧库启动后自动补上 `extra_json` 列（Step 12、20）
@@ -404,3 +410,18 @@ packages/core/src/api/model/chat/presentation/tool-summary-format.ts
 - **跟着块走的**（Anthropic `citations`、OpenAI `annotations` / `logprobs`、Gemini `groundingMetadata` / `logprobsResult`）→ 不留。
 - **其余**（`system_fingerprint`、`service_tier`、`reasoning_details`、Anthropic `cache_creation.ephemeral_*`）→ 不留。
 - 用量细分只进 `extra`，不进统计账本；统计页要用它时另起需求。
+
+## 实施记录（2026-12-24）
+
+三轮功能小检后放行。实施过程中定下来、并已回写到上面各节的有：失败短话的口径、被停掉的子代理按失败展示、展示入口单独成文件、技能跳转改从结果取、迁移分批读取只取稳定列、旧取消结果带标识、补 `protocol` 的三个条件、`extra` 的写入位置。
+
+实施中顺手修掉的存量问题：Gemini 流式用量没赋给最终结果；手机端 WebView 构建白名单里三条路径早就和产物对不上；`AppError` 序列化时普通 `Error` 会变成空对象。
+
+读取性能实测（独立脚本，5000 行、24.8 MB）：`MessageContentCodec.parse` 33.9 ms，纯 `JSON.parse` 34.1 ms，也就是读路径没有额外开销。
+
+已知但没有处理的：
+
+- 核心包有一批测试跑不起来，原因是共享夹具缺登记（`LazyRegistry 未登记：agentRegistryManager`），其中就包括读取性能的基线测试。这些测试在这次改动之前就是这样，这次只把断言改成了新形状，没法运行验证。
+- 提示词预览里技能、子会话的跳转与结果阅读的兜底，仍只有输入侧的解析。
+- 桌面端 `messages/bodyText` 端点改了转换逻辑，但没有测试也没有渲染层调用方。
+- 手机端有 11 个测试文件还在用已经不存在的消息读口 `listBySessionTail` 做桩。

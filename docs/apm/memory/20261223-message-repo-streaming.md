@@ -295,3 +295,22 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 
 ## assistant
 - spec 已确认，进入开发。
+
+## assistant
+- 开发编排进行中（状态在 `docs/Iterations/message-content-model-v2/iteration-state.yaml`）：阶段一「工具结果解析器登记表」已实现并通过功能小检；存量迁移 `chat-message-content-blocks-v2` 已实现并在真实 SQLite 上验证；核心包非适配器部分的块模型切换已完成（适配器目录留 31 条类型错误待下一节点）。
+- 已定的小决定：工具的取消分支落库只留 `TOOL_CANCELLED` 这个错误；`tool_result.result` 的类型同时容纳 `Result` 实例和读回的线上形态。
+
+## assistant
+- 核心包、桌面端、手机端的实现与测试修写都已提交；三端类型检查通过。
+- 四名功能小检审查者都判「不通过」，查出两个回归：技能卡片跳转失效（`skill` 工具输入只剩名字，靠输入解析引用的路走不通，两端没去读结果里的域和名）、失败卡片短话变成「Tool failed: 某工具」（真实失败是包装错误，不能直接取消息）。
+- 另有类型漏写、旧测试没跟上、迁移里一条重复语句。已重编排：先修核心包，两端跟随，再重跑验证与小检。
+- 存量情况：核心包测试夹具早已失配（容器行 `agentRegistryManager` 没登记等），大量测试跑不起来，读取性能基线测试也在其中；不是这次改动造成的。
+
+## assistant
+- 第二轮小检查出两个严重问题并已修：老库升级会在启动事务里失败（迁移分批读取引用了列对齐之后才有的 `extra_json`，退回只取六个稳定列，并补了真实的老库升级回归）；普通 `Error` 作为失败原因落库后变成空对象，失败文本显示成 `[object Object]`（错误序列化时归一成 `{ name, message }`）。
+- 展示入口 `ToolResultViews.from` 单独放到 `api/model/chat/presentation/tool-result-view.ts`：原来放在 `tool-summary-format.ts`，而手机端 WebView 复用那个文件，工具结果格式化的整条依赖被带进 WebView 包，构建门禁不过。顺带修正了 WebView 白名单里三条早已漂移的路径。
+- 第三轮小检核心、迁移、手机三路都通过，状态 dev-ready。
+- 验证口径：本次动过的 46 个核心测试文件里 13 个有红，其中 10 个在迭代前提交的临时工作树上红绿条数完全相同，另 3 个是同一夹具缺登记导致整文件取消——都是存量。
+- 读取性能实测：5000 行 24.8MB，`MessageContentCodec.parse` 33.9ms，纯 `JSON.parse` 34.1ms。
+- spec 已按实施中的偏差回写，末尾加了「实施记录」；RULE.md 加了「消息内容块模型 v2」一条。
+- 留给负责人的判断：`normalizeWire` 没有循环引用保护、会丢掉 `Error` 子类的自有字段（如 `TdbcError` 的 `code`）；`Result.err` 里直接塞普通对象再夹 `Error` 的情况没有归一；`bodyText` 端点去留；RULE.md 里「消息正文存储」那一条出现了两次（第 34 行和第 131 行，这次两条后面都加了新条目）。
