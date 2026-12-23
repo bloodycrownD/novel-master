@@ -8,5 +8,5 @@
  * @module api/service/message-checkpoint
  */
 
-export type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
+export type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 export type { MessageCheckpointService } from "./port/message-checkpoint.port.js";

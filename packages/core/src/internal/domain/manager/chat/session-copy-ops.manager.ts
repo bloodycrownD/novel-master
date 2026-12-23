@@ -174,7 +174,7 @@ export class SessionCopyOps extends BaseManager {
         // 步骤 3：VFS 树复制 + revision + workplace scope，会话级一次性。
         const vfsPrepared = await this.transactional(async (self) => {
             // 统一路径模型：workplace 子树前缀复制（会话 meta/ 不复制、不进 record）。
-            const vfsCopied = await self.vfsTreeManager.copy({ from: SessionFiles.workplaceRoot(placeholder.projectId, sourceId), to: SessionFiles.workplaceRoot(placeholder.projectId, placeholder.id) });
+            const vfsCopied = await self.vfsTreeManager.copy({ from: SessionFilesManager.workplaceRoot(placeholder.projectId, sourceId), to: SessionFilesManager.workplaceRoot(placeholder.projectId, placeholder.id) });
             if (!vfsCopied.ok) {
                 return Result.err(vfsCopied.error);
             }

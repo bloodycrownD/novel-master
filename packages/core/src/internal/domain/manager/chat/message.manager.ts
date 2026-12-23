@@ -373,11 +373,11 @@ export class MessageManager extends BaseManager {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${afterMessageId}`, kind: "message", id: afterMessageId, sessionId, messageId: afterMessageId }));
         }
 
-        // tail 截断核心与回滚 / 批量删共用 `TruncateTail.truncate`：删除链、backfill
+        // tail 截断核心与回滚 / 批量删共用 `TruncateTailManager.truncate`：删除链、backfill
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
         const truncated = await this.transactional(async (self) => {
-            const truncation = await self.container.get("truncateTail").truncate({ sessionId, afterSeq: anchor.seq });
+            const truncation = await self.container.get("truncateTailManager").truncate({ sessionId, afterSeq: anchor.seq });
             if (!truncation.ok) {
                 return Result.err(truncation.error);
             }

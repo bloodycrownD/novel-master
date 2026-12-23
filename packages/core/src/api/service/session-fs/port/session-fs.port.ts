@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
+import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 
 /**
  * Session-scoped rollback entry point (delegates to message checkpoint restore).

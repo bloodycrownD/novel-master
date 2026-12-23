@@ -60,7 +60,7 @@ import type { RollbackWithDraftManager } from "@/internal/domain/manager/chat/ro
 import type { MessageFloorOps } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 import type { MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
-import type { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
+import type { MessageRollbackManager } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
@@ -78,12 +78,8 @@ import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prom
 import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 import type { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import type { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/session-api-prompt-token-cache.manager.js";
-import type { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
-import type { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
-import type { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
-import type { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
-import type { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
-import type { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import type { TruncateTailManager } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
+import type { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import type { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -108,7 +104,7 @@ import type { ModelService } from "@/api/service/model/port/model.port.js";
 import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
 import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
-import type { MessageRollbackService, SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";
+import type { SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";
 import type { SessionCacheService } from "@/api/service/session-cache/port/session-cache.port.js";
 import type { WebsiteService } from "@/api/service/website/port/website.port.js";
 import type { WebsiteSiteRepository } from "@/internal/domain/repository/website/impl/website-site.repository.js";
@@ -148,7 +144,6 @@ import type { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner
 import type { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
-import type { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
@@ -213,7 +208,7 @@ export interface CoreRows {
     readonly chatPresentationService: ChatPresentationService;
     readonly messageTranscriptEffectsService: MessageTranscriptEffectsService;
     readonly messageCheckpointManager: MessageCheckpointService;
-    readonly messageRollbackService: MessageRollbackService;
+    readonly messageRollbackManager: MessageRollbackManager;
     readonly sessionFsService: SessionFsService;
     /** 会话缓存服务：清会话提示词缓存与文件缓存（行体转调 SessionPromptCaches）。 */
     readonly sessionCacheService: SessionCacheService;
@@ -352,21 +347,11 @@ export interface CoreContainerRows {
     readonly tokenChunkCache: TokenChunkCache;
     /** 会话级 API promptTokens 进程内缓存（按 sessionId 分桶；自 repo 缓存仓储归位成管理器）。 */
     readonly sessionApiPromptTokenCache: SessionApiPromptTokenCache;
-    // —— 以下为 manager/message-checkpoint 域（消息检查点线）新增（同上先例：原对象字面量补成类，行名 = 原对象名小驼峰）——
-    /** 检查点 capture 事务（原 CheckpointCapture 对象字面量补成类）。 */
-    readonly checkpointCapture: CheckpointCapture;
-    /** 回滚前缺失 revision 检测（原 MissingRevisions 对象字面量补成类）。 */
-    readonly missingRevisions: MissingRevisions;
-    /** 回滚 target 树解析（原 RollbackTargetTree 对象字面量补成类）。 */
-    readonly rollbackTargetTree: RollbackTargetTree;
-    /** 共享 tail 截断事务体（原 TruncateTail 对象字面量补成类）。 */
-    readonly truncateTail: TruncateTail;
-    /** 回滚 restore 前父目录链重建（原 DirectoryChain 对象字面量补成类）。 */
-    readonly directoryChain: DirectoryChain;
-    /** 回滚族操作对象（messageRollback 行 rollbackToMessage 的状态机本体；「取值属性只许取件」片新增）。 */
-    readonly rollbackFlow: RollbackFlow;
-    /** 会话 workplace 子树的 live file heads 与路径换算（检查点 capture / 回滚恢复共用）。 */
-    readonly sessionFiles: SessionFiles;
+    // —— manager/message-checkpoint 域内部行 ——
+    /** 共享 tail 截断事务体。 */
+    readonly truncateTailManager: TruncateTailManager;
+    /** 会话 workplace 子树的 live file heads 与路径换算。 */
+    readonly sessionFilesManager: SessionFilesManager;
     /** 单树 VFS 树操作（整树拷贝 / 替换 / 前缀删除）。 */
     readonly vfsTreeManager: VfsTreeManager;
     readonly vfsMetaManager: VfsMetaManager;
@@ -460,8 +445,6 @@ export interface CoreContainerRows {
     readonly fsCommandManager: FsCommandManager;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */
     readonly attachmentHydrator: AttachmentHydrator;
-    /** 回滚单路径恢复操作对象（message-checkpoint/restore-path.manager；事务通道由 rollback-flow 在事务回调内按 tx 取件组装、逐方法上传）。 */
-    readonly restorePathOps: RestorePathOps;
     /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */
     readonly compactionOps: CompactionOps;
     // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 modelsAbortRegistry 口径）——

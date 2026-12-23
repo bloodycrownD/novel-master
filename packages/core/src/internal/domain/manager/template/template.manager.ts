@@ -59,7 +59,7 @@ export class TemplateManager extends BaseManager {
     async pull(projectId: string, sessionId: string, options: { readonly clearCheckpoints: boolean }): Promise<Result<void, AppError>> {
         const pulled = await this.transactional(async (self) => {
             if (options.clearCheckpoints) {
-                const checkpointsDeleted = await self.messageCheckpointRepository.deleteCheckpointsForSession(sessionId);
+                const checkpointsDeleted = await self.messageCheckpointRepository.deleteByParams({ sessionId });
                 if (!checkpointsDeleted.ok) {
                     return Result.err(checkpointsDeleted.error);
                 }

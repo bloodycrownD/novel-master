@@ -1,49 +1,60 @@
 /**
- * Default {@link MessageCheckpointManager} implementation.
+ * Message checkpoint manager.
  *
- * @module domain/manager/message-checkpoint/message-checkpoint
+ * @module domain/manager/message-checkpoint/message-checkpoint.manager
  */
 
-import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { AppError } from "@/api/common/errors/app-error.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 /**
  * Scans session files and writes a checkpoint tree (files only, no empty dirs).
- *
- * 对象装配拍板②③：无依赖构造参数，事务入口经取值属性 repos（内部行）用的时候
- * 才取，类不存连接 / 仓储字段；事务回调内用 self.container 取事务内实例（内部行 checkpointCapture）。
  */
 export class MessageCheckpointManager extends BaseManager {
     protected readonly row = "messageCheckpointManager";
 
-    /**
-   * capture 事务（扫描持锁 + 建点）在 {@link CheckpointCapture.capture}。
-   *
-   * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
-   */
+    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
+    private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
+
+    /** 给范围内文件记版本并写入检查点树（只含文件，不含空目录）。 */
+ // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const captured = await self.container.get("checkpointCapture").capture({ sessionId, projectId, messageId });
-            if (!captured.ok) {
-                return Result.err(captured.error);
+            const heads = await self.sessionFilesManager.listHeads(projectId, sessionId);
+            if (!heads.ok) {
+                return Result.err(heads.error);
+            }
+            if (heads.value.length > 0) {
+                const recorded = await self.vfsVersionManager.record(heads.value.map((head) => head.path), "agent", "valid");
+                if (!recorded.ok) {
+                    return Result.err(recorded.error);
+                }
+            }
+            const record = await self.sessionFilesManager.encodeRecord(projectId, sessionId);
+            if (!record.ok) {
+                return Result.err(record.error);
+            }
+            if (record.value != null) {
+                const inserted = await self.messageCheckpointRepository.insert({ sessionId, messageId, createdAtMs: Date.now(), record: record.value });
+                if (!inserted.ok) {
+                    return Result.err(inserted.error);
+                }
             }
             return Result.ok(undefined);
         });
     }
 
-
-    /**
-   * {@link release} 的默认实现：经 repos 取 checkpoint 仓储删行。
-   *
-   * 单条 delete 不值得再裹一层事务——`deleteCheckpointsForMessages` 自己按
-   * ≤900 变量分块发确定 SQL，没有中间态。幂等：消息没有 checkpoint 时 repo 层
-   * 也不会抛错。
-   */
-    release(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
-        return this.container.get("repositoryManager").get(SqliteMessageCheckpointRepository).deleteCheckpointsForMessages(sessionId, [messageId]);
+    /** 删除指定消息的检查点锚点。 */
+    async release(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
+        const deleted = await this.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: [messageId] });
+        if (!deleted.ok) {
+            return Result.err(deleted.error);
+        }
+        return Result.ok(undefined);
     }
 
     isVfsDegradable(error: unknown): boolean {

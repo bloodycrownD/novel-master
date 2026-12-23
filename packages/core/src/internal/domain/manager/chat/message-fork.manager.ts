@@ -99,7 +99,7 @@ export class MessageForkOps extends BaseManager {
             }
             // 回调内已知失败/中断写 Outcome 分支：execute 对非 completed 分支整体回滚
             // 并原样交还（不再借抛错驱动回滚）。树拷贝取内部行 vfsTreeManager，仓储在方法体内经取件口取。
-            const vfsCopied = await self.container.get("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(source.projectId, source.id), to: SessionFiles.workplaceRoot(source.projectId, forked.id) });
+            const vfsCopied = await self.container.get("vfsTreeManager").copy({ from: SessionFilesManager.workplaceRoot(source.projectId, source.id), to: SessionFilesManager.workplaceRoot(source.projectId, forked.id) });
             // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
             if (!vfsCopied.ok) { return new Failed(vfsCopied.error); }
 

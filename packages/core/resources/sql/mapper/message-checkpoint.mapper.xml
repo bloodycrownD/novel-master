@@ -1,96 +1,51 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  message_checkpoint / checkpoint_record 两张表的 SQL mapper（紧凑记录形态；schema 见
-  resources/sql/schema/message-checkpoint.sql），消费方是
-  domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts。
-
-  结构约定同 chat-message.mapper.xml：
-  - id 与 repo 方法同名（camelCase）；一个方法发多条语句时，方法名做前缀 + 动作后缀
-    （如 insertCheckpointDeleteCheckpoint）。
-  - 紧凑记录形态：锚点行只记 record_hash，树状态存 checkpoint_record.payload
-    （\x1E 分隔条目、每条目 version\x1F相对路径、按路径排序；message_checkpoint_file
-    指针表已删除）。payload 编解码（含「控制字符 ∪ %」转义）在应用层，mapper 只存取原串。
-  - IN 列表的占位符序列由 <foreach collection="ids" item="id"> 展开，块大小仍由 repo
-    的 chunkIdList 控制（含 sessionId 每块 ≤900 个绑定变量）。
-  - seedCheckpoints 的多值 INSERT 用 <foreach collection="rows"> 重复一行占位符组
-    （占位符组写死一份，块内由 foreach 按行数展开）。
-  - ref 聚合与文件行语句随紧凑化删除：版本引用由清理任务现算（存活锚点 DISTINCT
-    record_hash → 解 payload 取版本号集合），mapper 只提供 listAliveRecordHashes。
-  - XML 保留字符转义：< → &lt;（必须）。
+  message_checkpoint / checkpoint_record 表 SQL。
+  锚点行只记 record_hash；树状态存 checkpoint_record.payload（编解码在应用层）。
+  IN 列表按 <=900 绑定变量分块，块大小由仓储控制。
 -->
 <mapper namespace="message_checkpoint">
 
-  <select id="hasCheckpoint">
-SELECT 1 AS one FROM message_checkpoint
-       WHERE session_id = #{sessionId} AND message_id = #{messageId}
-       LIMIT 1
-  </select>
-
-  <select id="hasAnyCheckpointForSession">
-SELECT 1 AS one FROM message_checkpoint
-       WHERE session_id = #{sessionId}
-       LIMIT 1
-  </select>
-
-  <!-- 分块计数：每条消息至多一行（PK + insertCheckpoint 替换语义），各块之和 == 整段计数。 -->
-  <select id="countCheckpointsForMessages">
-SELECT COUNT(*) AS n
+  <select id="queryByParams">
+SELECT session_id, message_id, created_at_ms, record_hash
     FROM message_checkpoint
-    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+    <where>
+      <if test="sessionId != null"> AND session_id = #{sessionId}</if>
+      <if test="messageIds != null and messageIds.length != 0"> AND message_id IN (<foreach collection="messageIds" item="id" separator=", ">#{id}</foreach>)</if>
+    </where>
+    ORDER BY session_id ASC, message_id ASC
   </select>
 
-  <!-- insertCheckpoint：替换语义 = 先删旧锚点行再插新锚点行（树状态去重落 checkpoint_record，
-       应用层先算 record_hash 并 INSERT OR IGNORE）。 -->
-  <delete id="insertCheckpointDeleteCheckpoint">
+  <!-- 替换锚点：先删旧行再插新行，记录行由 insertRecordIgnore 幂等写入。 -->
+  <delete id="insertDeleteAnchor">
 DELETE FROM message_checkpoint
        WHERE session_id = #{sessionId} AND message_id = #{messageId}
   </delete>
 
-  <insert id="insertCheckpointInsertCheckpoint">
+  <insert id="insertAnchor">
 INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash)
        VALUES (#{sessionId}, #{messageId}, #{createdAtMs}, #{recordHash})
   </insert>
 
-  <!-- seedCheckpoints（fork/copy 播种）锚点行多值 INSERT：占位符组写死一份，foreach 按块内消息数展开；
-       全部锚点指向同一 record_hash（同一棵树只存一份记录）。 -->
-  <insert id="seedCheckpointsInsertCheckpoints">
+  <insert id="insertBatchAnchors">
 INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
   </insert>
 
-  <!-- 锚点 → record 读侧：按消息 id 块取 (message_id, record_hash)，恢复按 record 解 payload。
-       分块顺序 == id 顺序 ⇒ 返回行集合与顺序都与整段版一致。 -->
-  <select id="findRecordHashesByMessageIds">
-SELECT message_id, record_hash
-    FROM message_checkpoint
-    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-  </select>
-
-  <!-- checkpoint_record 存取：同一棵树只存一份记录，重复树 INSERT OR IGNORE 幂等。 -->
   <insert id="insertRecordIgnore">
 INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
        VALUES (#{recordHash}, #{payload})
   </insert>
 
-  <select id="findPayloadByHash">
-SELECT payload FROM checkpoint_record
-       WHERE record_hash = #{recordHash}
-  </select>
-
-  <!-- 批量取 payload：调用处按 hash 集合分片（200）。 -->
-  <select id="findPayloadsByHashes">
+  <select id="queryRecordsByParams">
 SELECT record_hash, payload
     FROM checkpoint_record
-    WHERE record_hash IN (<foreach collection="hashes" item="h" separator=", ">#{h}</foreach>)
+    WHERE record_hash IN (<foreach collection="recordHashes" item="h" separator=", ">#{h}</foreach>)
   </select>
 
-  <!-- 存活锚点的 DISTINCT record_hash：版本清理判定引用集、checkpoint-record-gc 判定
-       孤儿记录都以本语句的存活集合为准（孤儿 record 不保护任何版本）。 -->
   <select id="listAliveRecordHashes">
 SELECT DISTINCT record_hash FROM message_checkpoint
   </select>
 
-  <!-- checkpoint-record-gc：删除无任何存活锚点引用的记录行（与 version-cleanup 相互独立、
-       无先后依赖；record 体积小，NOT IN 子查询走锚点表全表 DISTINCT 一次）。 -->
   <delete id="deleteRecordsNotReferenced">
 DELETE FROM checkpoint_record
        WHERE record_hash NOT IN (SELECT DISTINCT record_hash FROM message_checkpoint)
@@ -106,18 +61,13 @@ SELECT mc.message_id
        LIMIT 1
   </select>
 
-  <!-- 删锚点（截断、单条消息删除、purge）：版本交给 version-cleanup，record 交给
-       checkpoint-record-gc，两者都由锚点删除链的 service 层在提交后安排，不在本 mapper。 -->
-  <delete id="deleteCheckpointsForMessagesDeleteCheckpoints">
+  <delete id="deleteByParams">
 DELETE
     FROM message_checkpoint
-    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-  </delete>
-
-  <delete id="deleteCheckpointsForSessionDeleteCheckpoints">
-DELETE
-    FROM message_checkpoint
-    WHERE session_id = #{sessionId}
+    <where>
+      <if test="sessionId != null"> AND session_id = #{sessionId}</if>
+      <if test="messageIds != null and messageIds.length != 0"> AND message_id IN (<foreach collection="messageIds" item="id" separator=", ">#{id}</foreach>)</if>
+    </where>
   </delete>
 
 </mapper>

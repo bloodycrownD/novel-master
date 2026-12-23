@@ -20,7 +20,7 @@ export class MessageTranscriptEffectsManager extends BaseManager {
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
         // 截断只删消息与检查点锚点，版本行与孤儿记录留待手动「数据清理」回收。
         const out = await this.transactional(async (self) => {
-            const truncation = await self.container.get("truncateTail").truncate({ sessionId, afterSeq });
+            const truncation = await self.container.get("truncateTailManager").truncate({ sessionId, afterSeq });
             if (!truncation.ok) {
                 return Result.err(truncation.error);
             }

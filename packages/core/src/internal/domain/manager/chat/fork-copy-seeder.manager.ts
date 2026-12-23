@@ -136,7 +136,7 @@ export class ForkCopySeeder extends BaseManager {
                 return inserted;
             }
 
-            const record = await self.container.get("sessionFiles").encodeRecord(projectId, targetSessionId);
+            const record = await self.container.get("sessionFilesManager").encodeRecord(projectId, targetSessionId);
             if (!record.ok) {
                 return new Failed(record.error);
             }
@@ -144,9 +144,11 @@ export class ForkCopySeeder extends BaseManager {
                 return new Completed(undefined);
             }
             const createdAtMs = Date.now();
+            const recordValue = record.value;
             // 批量播种：全部锚点指向同一条 record（所有消息共享同一棵树；版本号是
-            // prepareTarget 全局发号播种的目标会话新号），替代逐条 insertCheckpoint 循环。
-            const seeded = await checkpoints.seedCheckpoints(targetSessionId, toInsert, record.value, createdAtMs);
+            // prepareTarget 全局发号播种的目标会话新号）。
+            const inputs = toInsert.map((message) => ({ sessionId: targetSessionId, messageId: message.id, createdAtMs, record: recordValue }));
+            const seeded = await checkpoints.insertBatch(inputs);
             if (!seeded.ok) {
                 return new Failed(seeded.error);
             }

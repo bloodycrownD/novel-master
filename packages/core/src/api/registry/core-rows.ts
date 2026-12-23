@@ -14,7 +14,7 @@
  */
 
 import { MessageCheckpointManager } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
+import { MessageRollbackManager } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
 import { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
@@ -92,8 +92,7 @@ import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.mana
 import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
-import { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
-import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message-checkpoint/session-files.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
@@ -114,12 +113,7 @@ import { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollbac
 import { MessageFloorOps } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 import { MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
-import { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
-import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
-import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
-import { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
-import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
-import { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
+import { TruncateTailManager } from "@/internal/domain/manager/message-checkpoint/truncate-tail.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -229,13 +223,10 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionCopyOps",
     "messageDeletionChain",
     "messageCheckpointManager",
-    "checkpointCapture",
-    "rollbackFlow",
-    "directoryChain",
-    "restorePathOps",
+    "messageRollbackManager",
     "fsCommandManager",
-    "sessionFiles",
-    "truncateTail",
+    "sessionFilesManager",
+    "truncateTailManager",
     "agentManager",
     "skillManager",
     "smartSortRuleManager",
@@ -439,30 +430,17 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 类内取值属性（对象装配拍板②），行体只剩 new。
     messageTranscriptEffectsService: () => new DefaultMessageTranscriptEffectsService(),
 
-    // 来自 MessageCheckpointFactory.create（api/factory/message-checkpoint/message-checkpoint-factory.ts）；
-    // conn 装配收进 MessageCheckpointManager 的类内取值属性（对象装配拍板②），行体只剩 new
+    // 消息检查点管理器；依赖在类内经取值属性取。
     messageCheckpointManager: () => new MessageCheckpointManager(),
 
-    // 来自 MessageCheckpointFactory.createRollback（api/factory/message-checkpoint/message-checkpoint-factory.ts）；
-    // 装配（conn / sessionFsOptions 条目的 probe·yieldFn / 事务内 VFS 装配）收进
-    // DefaultMessageRollbackService 与 RollbackFlow 的类内取值属性（对象装配拍板②），行体只剩 new。
-    // sessionFsOptions 条目（生产里唯一调用方 session-fs 行透传的同源装配项）在类内经 CoreContainer 容缺读取
-    // nm-style: keep-public — 行间取经字符串键：sessionFs 行体 get('messageRollbackService') 注入 DefaultSessionFsService（本文件），测试经 freshCore 取行；按名计数链不上字符串键。
-    messageRollbackService: () => new DefaultMessageRollbackService(),
+    // 消息回滚管理器；回滚状态机与提交后收口都在类内。
+    messageRollbackManager: () => new MessageRollbackManager(),
 
-    // 内部行（manager/message-checkpoint 域：原对象字面量补成类，行名 = 原对象名小驼峰，
-    // 同上方 manager/chat 域先例）。行体只剩 new；事务回调内仍用回调给的 tx 现造仓储
-    //（repos 内部行落地前的过渡口径，事务入口迁移六片统一改 this.repos）。
-    checkpointCapture: () => new CheckpointCapture(),
-    missingRevisions: () => new MissingRevisions(),
-    rollbackTargetTree: () => new RollbackTargetTree(),
-    truncateTail: () => new TruncateTail(),
-    directoryChain: () => new DirectoryChain(),
-    // 「取值属性只许取件」片新增：原来方法体内 new 出来的零参管理器改经行取。
-    rollbackFlow: () => new RollbackFlow(),
-    // 内部行（manager/message-checkpoint 域）：会话 workplace 子树的 live file heads 与
-    // 路径换算（检查点 capture / 回滚恢复共用）。行体只剩 new。
-    sessionFiles: () => new SessionFiles(),
+    // 共享 tail 截断管理器。
+    truncateTailManager: () => new TruncateTailManager(),
+
+    // 会话 workplace 子树读口与路径换算。
+    sessionFilesManager: () => new SessionFilesManager(),
 
     // 来自 SessionFsServiceFactory.create（api/factory/session-fs/create-session-fs-service.ts）；
     // 装配（messageRollback 行间取、R20 锚点消息读口现造）收进 DefaultSessionFsService
@@ -627,7 +605,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     toolRunner: () => new ToolRunner<BuiltinToolContext>(),
     fsCommandManager: () => new FsCommandManager(),
     attachmentHydrator: () => new AttachmentHydrator(),
-    restorePathOps: () => new RestorePathOps(),
     compactionOps: () => new CompactionOps(),
     // CoordinatedWrite（manager/common/coordinated-write.manager）：跨资源写协调器是「每次
     // 操作一个实例」的行——steps 集合是实例态，注册的一套步骤随 run 一次消费，不能像普通行
