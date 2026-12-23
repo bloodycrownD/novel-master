@@ -7,7 +7,7 @@ import type { PersistentStateService } from "@novel-master/core/service/persiste
 import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import { type AgentRegistryService } from "@novel-master/core/service/agent";
 // api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。
-import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
 import type { SessionService } from "@novel-master/core/service/session";
 import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
