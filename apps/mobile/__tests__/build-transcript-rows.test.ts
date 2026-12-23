@@ -1,15 +1,6 @@
 import {USER_VFS_TURN_ACK_TEXT} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js';
 import { type ChatMessageData } from '@novel-master/core/model/message';
 import {type BuildChatListItemsOptions, MessageBlocks} from '@/lib/logic/chat/message-blocks'
-// message-blocks 收敛纯展示后（T-U1：logic 层不经 Container）：成败判定经 chat
-// 服务行同源成员直传（核心 chatPresentation 常驻行——与仓储包装逐字同一
-// 真源），注入点随 options 传入（调用方契约：备行必须传），断言与期望值零改动。
-// （模块级单例 ChatPresentationService 出口已退役，改取核心登记表行。）
-import {CoreServices} from '@novel-master/core/registry';
-
-const ChatPresentationService = CoreServices.get('chatPresentationService');
-const resolveOk = (block: Parameters<typeof ChatPresentationService.resolveOk>[0]): boolean => ChatPresentationService.resolveOk(block);
-const withResolveOk = (options?: BuildChatListItemsOptions): BuildChatListItemsOptions => ({...options, resolveOk});
 
 // 核心 api 出口已撤 userVfsTurnStorage（§4-31 生产零消费撤面，core-shim 随之断供）；
 // 历史 UA fixture 改为内联撤面前的落库包裹（与原 core 实现逐字一致），断言面不变。
@@ -308,11 +299,11 @@ describe('buildTranscriptRows', () => {
             msg(
                 'u2',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 3,
             ),
         ];
-        const rows = MessageBlocks.buildTranscriptRows(messages, withResolveOk());
+        const rows = MessageBlocks.buildTranscriptRows(messages);
         expect(rows.every(r => String(r.kind) !== 'tool')).toBe(true);
         const assistant = rows.find(r => r.kind === 'message' && r.id === 'a1');
         expect(assistant).toMatchObject({
@@ -342,7 +333,7 @@ describe('buildTranscriptRows', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
             ),
         ];
@@ -374,17 +365,13 @@ describe('buildTranscriptRows', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
                 true,
             ),
         ];
-        const tailOnly = MessageBlocks.buildTranscriptRows([messages[0]!], withResolveOk({
-            agentRunning: true,
-        }))[0];
-        const fromFull = MessageBlocks.selectTailTranscriptRows(messages, [messages[0]!], withResolveOk({
-            agentRunning: true,
-        }))[0];
+        const tailOnly = MessageBlocks.buildTranscriptRows([messages[0]!], {agentRunning: true})[0];
+        const fromFull = MessageBlocks.selectTailTranscriptRows(messages, [messages[0]!], {agentRunning: true})[0];
         expect(tailOnly).toMatchObject({
             tools: [expect.objectContaining({toolUseId: 'tu1', status: 'pending'})],
         });
@@ -450,8 +437,8 @@ function buildDenseToolMessages(rounds: number): ChatMessageData[] {
             {
                 type: 'tool_result',
                 toolUseId: readId,
-                content: `ok ${round}`,
-                ok: true,
+                tool: 'read',
+                result: {ok: true, value: `ok ${round}`},
             },
         ];
         if (round % 9 !== 4) {
@@ -460,14 +447,14 @@ function buildDenseToolMessages(rounds: number): ChatMessageData[] {
                     ? {
                             type: 'tool_result',
                             toolUseId: listId,
-                            content: `目录 ${round}`,
-                            ok: true,
+                            tool: 'list',
+                            result: {ok: true, value: `目录 ${round}`},
                         }
                     : {
                             type: 'tool_result',
                             toolUseId: listId,
-                            content: `Error: 失败 ${round}`,
-                            ok: false,
+                            tool: 'list',
+                            result: {ok: false, error: {message: `失败 ${round}`}},
                         },
             );
         }

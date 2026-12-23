@@ -1,13 +1,13 @@
 /**
- * chat 仓储实现：核心 ChatAttachmentScanService / ChatParts / ChatPresentationService
+ * chat 仓储实现：核心 ChatAttachmentScanService / ChatParts
  * 的手机端包装（服务规则整改「chat 服务行」改道通道）。核心扫描与零件经取值属性现取（核心常驻行
- * chatAttachmentScan / chatParts / chatPresentation，原出口单例已退役）；方法体
+ * chatAttachmentScan / chatParts，原出口单例已退役）；方法体
  * 逐字转调，不夹带业务判断。
  */
 import {CoreServices} from '@novel-master/core/registry';
 import type {CoreRows} from '@novel-master/core/registry';
-import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
-import type { ChatMessageData, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock } from '@novel-master/core/model/message'
+import type {ChatPartsService} from '@novel-master/core/service/chat';
+import type { ChatMessageData, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
 import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ChatRepositoryPort, ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '../port/chat.port';
@@ -29,11 +29,6 @@ export class ChatRepository implements ChatRepository {
         return CoreServices.get('chatPartsService');
     }
 
-    /** chat 展示零件（核心常驻行 chatPresentation）：tool_result 成败判定。 */
-    private get chatPresentationCoreService(): CoreRows['chatPresentationService'] {
-        return CoreServices.get('chatPresentationService');
-    }
-
     scanAttachments(text: string): MessageAttachment[] {
         return this.chatAttachmentScanCoreService.scanAttachments(text);
     }
@@ -50,19 +45,19 @@ export class ChatRepository implements ChatRepository {
         return this.chatPartsCoreService.detectQuery(text, cursor, trigger);
     }
 
-    isPlainUserText(message: ChatMessageLike): boolean {
+    isPlainUserText(message: ChatMessageData): boolean {
         return this.chatPartsCoreService.isPlainUserText(message);
     }
 
-    isUndoSendEligible(message: ChatMessageLike): boolean {
+    isUndoSendEligible(message: ChatMessageData): boolean {
         return this.chatPartsCoreService.isUndoSendEligible(message);
     }
 
-    editableText(message: ChatMessageLike): string | null {
+    editableText(message: ChatMessageData): string | null {
         return this.chatPartsCoreService.editableText(message);
     }
 
-    applyTextEdit(message: ChatMessageLike, editedText: string): Result<ChatMessageData, AppError> {
+    applyTextEdit(message: ChatMessageData, editedText: string): Result<ChatMessageData, AppError> {
         return this.chatPartsCoreService.applyTextEdit(message, editedText);
     }
 
@@ -82,11 +77,7 @@ export class ChatRepository implements ChatRepository {
         return this.chatPartsCoreService.isHttpLink(url);
     }
 
-    resolveOk(block: ToolResultBlock): boolean {
-        return this.chatPresentationCoreService.resolveOk(block);
-    }
-
-    fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined {
+    fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): ReturnType<ChatPartsService['fromInput']> {
         return this.chatPartsCoreService.fromInput(toolName, input, projectId);
     }
 

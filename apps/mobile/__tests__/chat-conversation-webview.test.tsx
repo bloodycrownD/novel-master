@@ -2261,7 +2261,7 @@ describe('ChatConversationWebView · 开屏快照与增量判路', () => {
             seq: 2,
             role: 'user',
             content: {
-                blocks: [{type: 'tool_result', toolUseId: 'call-1', content: 'ok'}],
+                blocks: [{type: 'tool_result', toolUseId: 'call-1', tool: 'read', result: {ok: true, value: 'ok'}}],
             },
             provider: null,
             raw: null,

@@ -1,21 +1,13 @@
 import {USER_VFS_TURN_ACK_TEXT} from '../test-utils/core-shim';
 import { type ChatMessageData } from '@novel-master/core/model/message';
 import {type BuildChatListItemsOptions, type ChatListItem, type ToolCallView, MessageBlocks} from '@/lib/logic/chat/message-blocks';
-// message-blocks 收敛纯展示后（T-U1：logic 层不经 Container）：成败判定 / 工具卡
-// 路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 chatParts / chatPresentation
-// 常驻行——与仓储包装逐字同一真源），注入点随 options 传入，断言与期望值零改动。
+// 工具卡路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 chatParts 常驻行——
+// 与仓储包装逐字同一真源）。
 import {CoreServices} from '@novel-master/core/registry';
 
 const chatParts = CoreServices.get('chatPartsService');
-const chatPresentation = CoreServices.get('chatPresentationService');
-const resolveOk = (block: Parameters<typeof chatPresentation.resolveOk>[0]): boolean => chatPresentation.resolveOk(block);
 const vfsToolFilePath = (tool: ToolCallView): string | undefined => chatParts.toolCardPath(tool.name, tool.input);
-const skillToolRef = (tool: ToolCallView, projectId?: string): ReturnType<typeof chatParts.fromInput> => (tool.skillRef as ReturnType<typeof chatParts.fromInput>) ?? chatParts.fromInput(tool.name, tool.input, projectId);
-
-// 备行 options 统一注入同源成败判定（resolveOk）——与生产 ChatConversationWebView
-// 的 transcriptListOptions 注入同款，用例的 options 变体与期望值零改动。
-const withResolveOk = (options?: BuildChatListItemsOptions): BuildChatListItemsOptions => ({...options, resolveOk});
-const buildChatListItems = (messages: readonly ChatMessageData[], options?: BuildChatListItemsOptions): ChatListItem[] => MessageBlocks.buildChatListItems(messages, withResolveOk(options));
+const skillToolRef = (tool: ToolCallView, projectId?: string): ReturnType<typeof chatParts.fromInput> => chatParts.fromInput(tool.name, tool.input, projectId);
 
 // 核心 api 出口已撤 userVfsTurnStorage（§4-31 生产零消费撤面，core-shim 随之断供）；
 // 历史 UA fixture 改为内联撤面前的落库包裹（与原 core 实现逐字一致），断言面不变。
@@ -68,17 +60,17 @@ describe('message-blocks', () => {
                     {
                         type: 'tool_result',
                         toolUseId: 'tu1',
-                        content: JSON.stringify(
-                            {path: '/poem.txt', content: ravenSnippet, truncated: false},
-                            null,
-                            2,
-                        ),
+                        tool: 'read',
+                        result: {
+                            ok: true,
+                            value: JSON.stringify({path: '/poem.txt', content: ravenSnippet, truncated: false}, null, 2),
+                        },
                     },
                 ],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
         }
@@ -108,24 +100,23 @@ describe('message-blocks', () => {
                     {
                         type: 'tool_result',
                         toolUseId: 'tu1',
-                        ok: true,
-                        content: JSON.stringify(
-                            {path: '/poem.txt', content: ravenSnippet, truncated: false},
-                            null,
-                            2,
-                        ),
+                        tool: 'read',
+                        result: {
+                            ok: true,
+                            value: JSON.stringify({path: '/poem.txt', content: ravenSnippet, truncated: false}, null, 2),
+                        },
                     },
                 ],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
         }
     });
 
-    it('R6: legacy tool_result without ok uses Error: prefix for status', () => {
+    it('T-UI2: 卡片成败来自 result.ok（ok=true 成功 / ok=false 失败）', () => {
         const messages = [
             msg(
                 'a1',
@@ -143,11 +134,11 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'file body'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'file body'}}],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
         }
@@ -173,19 +164,22 @@ describe('message-blocks', () => {
                     {
                         type: 'tool_result',
                         toolUseId: 'tu2',
-                        content: 'Error: Path not found: /missing',
+                        tool: 'read',
+                        result: {ok: false, error: {message: 'Path not found: /missing'}},
                     },
                 ],
                 4,
             ),
         ];
-        const errorItems = buildChatListItems(errorMessages);
+        const errorItems = MessageBlocks.buildChatListItems(errorMessages);
         if (errorItems[0]?.kind === 'message') {
             expect(errorItems[0].tools[0]?.status).toBe('error');
+            expect(errorItems[0].tools[0]?.resultContent).toBe('Error: Path not found: /missing');
+            expect(errorItems[0].tools[0]?.summary).toBe('Path not found: /missing');
         }
     });
 
-    it('marks tool_result starting with Error: as error', () => {
+    it('T-UI2: 正文以 Error: 开头但 result.ok=true 仍为 success', () => {
         const messages = [
             msg(
                 'a1',
@@ -207,15 +201,17 @@ describe('message-blocks', () => {
                     {
                         type: 'tool_result',
                         toolUseId: 'tu1',
-                        content: 'Error: Path not found: /missing',
+                        tool: 'read',
+                        result: {ok: true, value: 'Error: Path not found: /missing'},
                     },
                 ],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
-            expect(items[0].tools[0]?.status).toBe('error');
+            expect(items[0].tools[0]?.status).toBe('success');
+            expect(items[0].tools[0]?.resultContent).toBe('Error: Path not found: /missing');
         }
     });
 
@@ -230,7 +226,7 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
             ),
         ];
@@ -238,7 +234,6 @@ describe('message-blocks', () => {
         const view = MessageBlocks.toolCallViewFromUse(
             {type: 'tool_use', id: 'tu1', name: 'read', input: {path: '/a'}},
             map,
-            {resolveOk},
         );
         expect(view.status).toBe('success');
         expect(view.resultContent).toBe('ok');
@@ -253,7 +248,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = buildChatListItems(messages, {agentRunning: false});
+        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: false});
         expect(items).toHaveLength(1);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(1);
@@ -280,11 +275,11 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages, {runUiStopped: true});
+        const items = MessageBlocks.buildChatListItems(messages, {runUiStopped: true});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(2);
             expect(items[0].tools[0]?.status).toBe('success');
@@ -301,7 +296,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = buildChatListItems(messages, {
+        const items = MessageBlocks.buildChatListItems(messages, {
             agentRunning: true,
             runUiStopped: true,
         });
@@ -319,7 +314,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = buildChatListItems(messages, {agentRunning: true});
+        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: true});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(1);
             expect(items[0].tools[0]?.status).toBe('pending');
@@ -337,11 +332,11 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages, {agentRunning: true});
+        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: true});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(1);
             expect(items[0].tools[0]?.status).toBe('success');
@@ -363,7 +358,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = buildChatListItems(messages, {agentRunning: true});
+        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: true});
         const byId = new Map(
             items.filter(i => i.kind === 'message').map(i => [i.message.id, i]),
         );
@@ -380,7 +375,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = buildChatListItems(messages, {agentRunning: false});
+        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: false});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('error');
             expect(items[0].tools[0]?.status).not.toBe('pending');
@@ -400,7 +395,7 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
             ),
         ];
@@ -445,14 +440,14 @@ describe('message-blocks', () => {
                 'u1',
                 'user',
                 [
-                    {type: 'tool_result', toolUseId: 'tu1', content: 'a'},
-                    {type: 'tool_result', toolUseId: 'tu2', content: 'b'},
-                    {type: 'tool_result', toolUseId: 'tu3', content: 'c'},
+                    {type: 'tool_result', toolUseId: 'tu1', tool: 'vfs.read', result: {ok: true, value: 'a'}},
+                    {type: 'tool_result', toolUseId: 'tu2', tool: 'vfs.list', result: {ok: true, value: 'b'}},
+                    {type: 'tool_result', toolUseId: 'tu3', tool: 'vfs.write', result: {ok: true, value: 'c'}},
                 ],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items).toHaveLength(1);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(3);
@@ -474,11 +469,11 @@ describe('message-blocks', () => {
             msg(
                 'u2',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 3,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items.map(i => i.kind)).toEqual(['message', 'message']);
         if (items[1]?.kind === 'message') {
             expect(items[1].tools).toHaveLength(1);
@@ -490,7 +485,7 @@ describe('message-blocks', () => {
             msg('u1', 'user', [{type: 'text', text: 'visible'}], 1),
             msg('u2', 'user', [{type: 'text', text: 'hidden row'}], 2, true),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items).toHaveLength(2);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         if (items[1]?.kind === 'message') {
@@ -509,14 +504,14 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
                 true,
             ),
         ];
         const map = MessageBlocks.buildToolResultByUseId(messages);
-        const items = buildChatListItems(messages);
-        expect(map.get('tu1')?.content).toBe('ok');
+        const items = MessageBlocks.buildChatListItems(messages);
+        expect(map.get('tu1')?.result).toEqual({ok: true, value: 'ok'});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
         }
@@ -532,7 +527,7 @@ describe('message-blocks', () => {
                 true,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items).toHaveLength(1);
         if (items[0]?.kind === 'message') {
             expect(items[0].message.hidden).toBe(true);
@@ -560,7 +555,7 @@ describe('message-blocks', () => {
                 },
             ],
         };
-        const items = buildChatListItems([emptyBodyWithAttach]);
+        const items = MessageBlocks.buildChatListItems([emptyBodyWithAttach]);
         expect(items).toHaveLength(1);
         expect(items[0]?.kind).toBe('message');
         if (items[0]?.kind === 'message') {
@@ -581,7 +576,7 @@ describe('message-blocks', () => {
                 },
             ],
         };
-        expect(buildChatListItems([opsOnly])).toHaveLength(0);
+        expect(MessageBlocks.buildChatListItems([opsOnly])).toHaveLength(0);
     });
 
     it('omits tool_results-only user messages from list', () => {
@@ -595,11 +590,11 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items).toHaveLength(1);
         expect(items[0]?.message.id).toBe('a1');
     });
@@ -619,8 +614,8 @@ describe('message-blocks', () => {
                 'u1',
                 'user',
                 [
-                    {type: 'tool_result', toolUseId: 'tu1', content: 'a'},
-                    {type: 'tool_result', toolUseId: 'tu2', content: 'b'},
+                    {type: 'tool_result', toolUseId: 'tu1', tool: 'vfs.read', result: {ok: true, value: 'a'}},
+                    {type: 'tool_result', toolUseId: 'tu2', tool: 'vfs.list', result: {ok: true, value: 'b'}},
                 ],
                 2,
             ),
@@ -643,7 +638,7 @@ describe('message-blocks', () => {
             msg(
                 'u2',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 3,
             ),
         ];
@@ -665,11 +660,11 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok'}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 2,
             ),
         ];
-        const item = buildChatListItems(messages)[0];
+        const item = MessageBlocks.buildChatListItems(messages)[0];
         expect(item?.kind).toBe('message');
         if (item?.kind === 'message') {
             expect(item.thinkingParts).toEqual(['hmm']);
@@ -746,7 +741,7 @@ describe('message-blocks', () => {
         ).toBe('/a.md');
     });
 
-    it('T-SK8: skill tool_result meta.skillRef 透传进 ToolCallView，skillToolRef 优先取 meta', () => {
+    it('T-UI2: skill 工具卡跳转不再依赖 tool_result meta，输入侧直接解析', () => {
         const messages = [
             msg(
                 'a1',
@@ -756,8 +751,8 @@ describe('message-blocks', () => {
                         type: 'tool_use',
                         id: 'tu-skill',
                         name: 'skill',
-                        input: {action: 'read', name: 'demo'},
-                    } as never,
+                        input: {action: 'write', name: 'demo'},
+                    },
                 ],
                 1,
             ),
@@ -768,10 +763,9 @@ describe('message-blocks', () => {
                     {
                         type: 'tool_result',
                         toolUseId: 'tu-skill',
-                        content: 'ok',
-                        ok: true,
-                        meta: {skillRef: {domain: 'global', name: 'demo'}},
-                    } as never,
+                        tool: 'skill',
+                        result: {ok: true, value: 'ok'},
+                    },
                 ],
                 2,
                 true,
@@ -784,10 +778,9 @@ describe('message-blocks', () => {
             name: string;
             input: Record<string, unknown>;
         };
-        const view = MessageBlocks.toolCallViewFromUse(use, results, {resolveOk});
-        expect(view.skillRef).toEqual({domain: 'global', name: 'demo'});
-        // meta 透传优先；输入侧（read 缺省域）解析不出也不影响
-        expect(skillToolRef(view)).toEqual({domain: 'global', name: 'demo'});
+        const view = MessageBlocks.toolCallViewFromUse(use, results);
+        expect(view.status).toBe('success');
+        expect(skillToolRef(view, 'proj-skill')).toEqual({domain: 'project', projectId: 'proj-skill', name: 'demo'});
     });
 
     it('T-SK8: skillToolRef 输入侧解析 write 缺省 project 域并携带 projectId', () => {
@@ -802,7 +795,7 @@ describe('message-blocks', () => {
                 'proj-1',
             ),
         ).toEqual({domain: 'project', projectId: 'proj-1', name: 'demo'});
-        // read 缺省域 pending：解析不出（等 tool_result meta）
+        // read 缺省域：解析不出
         expect(
             skillToolRef({
                 toolUseId: 't-r',
@@ -839,7 +832,7 @@ describe('message-blocks', () => {
                 {metadata: {kind: 'user_vfs_ack', synthetic: true}},
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items).toHaveLength(2);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         expect(items[0]?.kind === 'message' && items[0].message.id).toBe('u1');
@@ -872,7 +865,7 @@ describe('message-blocks', () => {
                 {metadata: {kind: 'user_vfs_ack', synthetic: true}},
             ),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items).toHaveLength(2);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         expect(items[0]?.kind === 'message' && items[0].message.hidden).toBe(true);
@@ -916,7 +909,7 @@ describe('message-blocks', () => {
             msg(
                 'u2',
                 'user',
-                [{type: 'tool_result', toolUseId: 'tu1', content: 'ok', ok: true}],
+                [{type: 'tool_result', toolUseId: 'tu1', tool: 'read', result: {ok: true, value: 'ok'}}],
                 3,
                 false,
                 {metadata: {source: 'user', synthetic: true}},
@@ -925,7 +918,7 @@ describe('message-blocks', () => {
                 metadata: {kind: 'tool_turn_bridge', synthetic: true},
             }),
         ];
-        const items = buildChatListItems(messages);
+        const items = MessageBlocks.buildChatListItems(messages);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         expect(items.length).toBeGreaterThan(1);
     });
@@ -1040,7 +1033,7 @@ function legacyBuildChatListItems(
                 : 'error'
             : undefined;
         const tools = toolUses.map(use => {
-            const view = MessageBlocks.toolCallViewFromUse(use, results, {...options, resolveOk});
+            const view = MessageBlocks.toolCallViewFromUse(use, results, options);
             if (view.status === 'pending' && unpairedStatus != null) {
                 return {...view, status: unpairedStatus};
             }
@@ -1115,8 +1108,8 @@ function buildDenseToolMessages(plan: DenseToolPlan): ChatMessageData[] {
             {
                 type: 'tool_result',
                 toolUseId: readId,
-                content: `ok ${round}`,
-                ok: true,
+                tool: 'read',
+                result: {ok: true, value: `ok ${round}`},
             },
         ];
         if (!plan.partialRounds?.has(round)) {
@@ -1125,14 +1118,14 @@ function buildDenseToolMessages(plan: DenseToolPlan): ChatMessageData[] {
                     ? {
                             type: 'tool_result',
                             toolUseId: listId,
-                            content: `目录 ${round}`,
-                            ok: true,
+                            tool: 'list',
+                            result: {ok: true, value: `目录 ${round}`},
                         }
                     : {
                             type: 'tool_result',
                             toolUseId: listId,
-                            content: `Error: 失败 ${round}`,
-                            ok: false,
+                            tool: 'list',
+                            result: {ok: false, error: {message: `失败 ${round}`}},
                         },
             );
         }
@@ -1161,9 +1154,7 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
                 dropLastResults: true,
             });
             expect(messages).toHaveLength(539);
-            expect(buildChatListItems(messages, options)).toEqual(
-                legacyBuildChatListItems(messages, options),
-            );
+            expect(MessageBlocks.buildChatListItems(messages, options)).toEqual(legacyBuildChatListItems(messages, options));
         },
         20000,
     );
@@ -1178,9 +1169,7 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
                 partialRounds: new Set(Array.from({length: 20}, (_, i) => 4 + i * 9)),
             });
             expect(messages).toHaveLength(540);
-            expect(buildChatListItems(messages, options)).toEqual(
-                legacyBuildChatListItems(messages, options),
-            );
+            expect(MessageBlocks.buildChatListItems(messages, options)).toEqual(legacyBuildChatListItems(messages, options));
         },
         20000,
     );
@@ -1195,14 +1184,14 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
             partialRounds,
             dropLastResults: true,
         });
-        const running = buildChatListItems(withDroppedLast, {agentRunning: true});
+        const running = MessageBlocks.buildChatListItems(withDroppedLast, {agentRunning: true});
         const lastAssistant = running.find(item => item.message.id === 'a-179');
         expect(lastAssistant?.tools.map(t => t.status)).toEqual([
             'pending',
             'pending',
         ]);
         // agentRunning=false 时同一轮直接 error。
-        const stopped = buildChatListItems(withDroppedLast, {agentRunning: false});
+        const stopped = MessageBlocks.buildChatListItems(withDroppedLast, {agentRunning: false});
         expect(
             stopped
                 .find(item => item.message.id === 'a-179')
@@ -1221,7 +1210,7 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
             rounds: 180,
             partialRounds,
         });
-        const midRunning = buildChatListItems(midIncomplete, {agentRunning: true});
+        const midRunning = MessageBlocks.buildChatListItems(midIncomplete, {agentRunning: true});
         const lastPartial = midRunning.find(item => item.message.id === 'a-175');
         // 4 + i*9 的最后一个 ≤ 179 是 4 + 19*9 = 175。partial 轮 read 已配对
         //（success）、list 悬空且该轮正是 lastIncomplete + agentRunning → pending。
@@ -1293,5 +1282,22 @@ describe('pending task 卡片可点（复用子会话）', () => {
 
     it('无 sessionId 且未传映射时不注入 subagentSessionId', () => {
         expect(pendingTask({description: 'x'}).subagentSessionId).toBeUndefined();
+    });
+
+    it('T-UI2: 已完成的 task 工具从 result.value.subagentSessionId 得到跳转 id', () => {
+        const results = new Map([
+            [
+                'tu-task',
+                {
+                    type: 'tool_result',
+                    toolUseId: 'tu-task',
+                    tool: 'task',
+                    result: {ok: true, value: {text: 'ok', subagentSessionId: 'kid-done'}},
+                },
+            ],
+        ]);
+        const view = MessageBlocks.toolCallViewFromUse({type: 'tool_use', id: 'tu-task', name: 'task', input: {description: '跑完了'}}, results);
+        expect(view.status).toBe('success');
+        expect(view.subagentSessionId).toBe('kid-done');
     });
 });

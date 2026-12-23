@@ -306,7 +306,7 @@ describe('planMessagesUpdate（纯函数 · 分支优先级）', () => {
         const prev = [message('m1', 1)];
         const toolResult = message('tr1', 2, {
             content: {
-                blocks: [{type: 'tool_result', toolUseId: 'c1', content: 'ok'}],
+                blocks: [{type: 'tool_result', toolUseId: 'c1', tool: 'read', result: {ok: true, value: 'ok'}}],
             },
         });
         const plan = ChatConversationUpdatePlan.planMessagesUpdate(
@@ -326,7 +326,7 @@ describe('planMessagesUpdate（纯函数 · 分支优先级）', () => {
         const plain = message('u2', 2);
         const toolResult = message('tr1', 3, {
             content: {
-                blocks: [{type: 'tool_result', toolUseId: 'c1', content: 'ok'}],
+                blocks: [{type: 'tool_result', toolUseId: 'c1', tool: 'read', result: {ok: true, value: 'ok'}}],
             },
         });
         const plan = ChatConversationUpdatePlan.planMessagesUpdate(

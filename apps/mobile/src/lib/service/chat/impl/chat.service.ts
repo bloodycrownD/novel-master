@@ -4,13 +4,13 @@
  * 消费点的实际调用并集：useChatComposerController 的 scanAttachments/
  * evaluateSendIntent/scanForSend/detectQuery、composer-send-state 的
  * isPlainUserText、transcript 线的 isUndoSendEligible/
- * editableText/applyTextEdit/descriptor/resolveOk/fromInput/toolCardPath、
+ * editableText/applyTextEdit/descriptor/fromInput/toolCardPath、
  * 子会话屏的 notFoundMessage）。
  * 行为、返回值与错误通道逐字不变。
  */
-import type { ChatMessageData, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock } from '@novel-master/core/model/message'
+import type { ChatMessageData, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
 import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
-import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
+import type {ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import type {ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '@/lib/repository/chat/port/chat.port';
@@ -53,8 +53,6 @@ export class DefaultChatService implements ChatService {
     readonly resolve: ChatService['resolve'] = href => this.chatRepository.resolve(href);
 
     readonly isHttpLink: ChatService['isHttpLink'] = url => this.chatRepository.isHttpLink(url);
-
-    readonly resolveOk: ChatService['resolveOk'] = block => this.chatRepository.resolveOk(block);
 
     readonly fromInput: ChatService['fromInput'] = (toolName, input, projectId) => this.chatRepository.fromInput(toolName, input, projectId);
 

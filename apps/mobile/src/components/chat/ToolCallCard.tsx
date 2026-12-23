@@ -7,7 +7,7 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {MessageBlocks, type ToolCallView} from '../../lib/logic/chat/message-blocks';
 import {Container} from '@/lib/container';
 import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
-import type { SkillToolRef } from '@novel-master/core/model/message';
+import type {TranscriptSkillRef} from '@/lib/model/chat/ChatTranscriptBridge';
 import {toolCallCardStyles} from '@/styles/components/chat/tool-call-card.styles';
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
     /** 当 tool 带 subagentSessionId 时，点击跳转子会话只读浏览。 */
     onOpenSubagentSession?: (sessionId: string) => void;
     /** skill 卡片点击跳技能详情（project 域缺 projectId 时由调用方补会话项目）。 */
-    onOpenSkillDetail?: (ref: SkillToolRef) => void;
+    onOpenSkillDetail?: (ref: TranscriptSkillRef) => void;
 };
 
 /** 状态 → 文案与主题色键（单表驱动，卡片头部与配色同源）。 */
@@ -35,11 +35,11 @@ export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFil
     // 工具卡片可打开的逻辑文件路径；不可打开时返回 undefined（解析规则单源在核心，经 chat 服务行）。
     const filePath = Container.get('chat').toolCardPath(tool.name, tool.input);
     const subagentSessionId = tool.subagentSessionId;
-    // skill 跳转三元组：meta 透传优先，否则从 input 解析（write/edit 必含；
+    // skill 跳转三元组直接从 tool_use 输入解析（write/edit 必含；
     // read 缺省域在 pending 时解析不出，返回 undefined）。解析规则单源在核心
     // （SkillToolRefResolver 吸收成员），经 chat 服务行。
     // projectId 由最终导航方按会话上下文补齐，这里不传。
-    const skillRef = onOpenSkillDetail != null ? tool.skillRef ?? Container.get('chat').fromInput(tool.name, tool.input) : undefined;
+    const skillRef = onOpenSkillDetail != null ? Container.get('chat').fromInput(tool.name, tool.input) : undefined;
     // canOpen 对称 vfs 文件路径：任一可跳转目标存在即视为可点。
     const canOpenFile = filePath != null && onOpenFile != null;
     // prettier-ignore

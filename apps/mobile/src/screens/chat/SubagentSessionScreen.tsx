@@ -27,8 +27,8 @@ import {
     type RouteProp,
 } from '@react-navigation/native';
 import type { ChatMessageData } from '@novel-master/core/model/message';
+import type {TranscriptSkillRef} from '@/lib/model/chat/ChatTranscriptBridge';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import type { SkillToolRef } from '@novel-master/core/model/message';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';
@@ -226,7 +226,7 @@ export function SubagentSessionScreen() {
     // write/edit 缺省域解析出的三元组不带 projectId（webview 侧无会话上下文），
     // 这里按当前子会话所属项目补齐——补不出来（无项目）则不跳，避免进错项目。
     const openSkillDetail = useCallback(
-        (ref: SkillToolRef) => {
+        (ref: TranscriptSkillRef) => {
             const isProject = ref.domain === 'project';
             const target = isProject ? ref.projectId ?? projectId : undefined;
             if (isProject && target == null) {

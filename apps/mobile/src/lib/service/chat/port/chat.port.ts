@@ -6,9 +6,9 @@
  * chatRepository 仓储行转调核心（服务 impl 不引核心包值）。实现见
  * ../impl/chat.service.ts。
  */
-import type { ChatMessageData, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock } from '@novel-master/core/model/message'
+import type { ChatMessageData, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
 import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
-import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
+import type {ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '@/lib/repository/chat/port/chat.port';
 
@@ -26,13 +26,13 @@ export interface ChatService {
     /** `@`/`$` 半截查询检测（picker 确认时从查询起点替换到光标）。 */
     detectQuery(text: string, cursor: number, trigger?: '@' | '$'): {readonly start: number; readonly query: string} | null;
     /** 是否为 plain text user 消息（composer 发送状态判定）。 */
-    isPlainUserText(message: ChatMessageLike): boolean;
+    isPlainUserText(message: ChatMessageData): boolean;
     /** 是否为可撤销发送锚点（撤销发送入口判定，transcript 线消费）。 */
-    isUndoSendEligible(message: ChatMessageLike): boolean;
+    isUndoSendEligible(message: ChatMessageData): boolean;
     /** 可编辑正文提取（消息编辑入口/复制正文，transcript 线消费）。 */
-    editableText(message: ChatMessageLike): string | null;
+    editableText(message: ChatMessageData): string | null;
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序（transcript 线消费）。 */
-    applyTextEdit(message: ChatMessageLike, editedText: string): Result<ChatMessageData, AppError>;
+    applyTextEdit(message: ChatMessageData, editedText: string): Result<ChatMessageData, AppError>;
     /** 回滚确认 Alert descriptor（RollbackConfirmView 吸收成员，transcript 线消费）。 */
     descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
     /** 聊天链接「路径不存在」文案 descriptor（子会话屏消费）。 */
@@ -41,10 +41,8 @@ export interface ChatService {
     resolve(href: string): string | null;
     /** http(s) 外跳判定（核心 ChatParts.isHttpLink 逐字，R9 纯展示判定，chat-link-nav 链路消费）。 */
     isHttpLink(url: string): boolean;
-    /** tool_result 块成败判定（工具卡状态映射，transcript 线 message-blocks 消费）。 */
-    resolveOk(block: ToolResultBlock): boolean;
     /** skill 卡跳转三元组解析（tool_use 输入侧，transcript 线 message-blocks 消费）。 */
-    fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined;
+    fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): ReturnType<ChatPartsService['fromInput']>;
     /** 工具卡可打开的逻辑文件路径（transcript 线 message-blocks 消费）。 */
     toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined;
     /** 拆成状态 / attach（composer chips 状态条消费；attach 仅兼容旧数据过滤，UI 不再渲染）。 */

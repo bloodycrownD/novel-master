@@ -4,6 +4,7 @@
 import { type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock } from '@novel-master/core/model/message';
 
 import {Text} from '@novel-master/core/common';
+import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {ToolCallView} from '@/lib/model/chat/message-blocks';
@@ -158,21 +159,17 @@ export const MessageBlocks = {
             }
             return view;
         }
-        const subagentSessionId = result.meta?.subagentSessionId;
-        const skillRef = result.meta?.skillRef;
+        const {summary, text} = ToolSummary.resultView(result);
+        const value = result.result.ok ? result.result.value : undefined;
+        const subagentSessionId = typeof value === 'object' && value !== null ? (value as {readonly subagentSessionId?: unknown}).subagentSessionId : undefined;
         return {
             toolUseId: use.id,
             name: use.name,
             input: use.input,
-            // 成败判定经注入的 chat 服务行 resolveOk（message-blocks 纯展示，T-U1）；
-            // 备行方未注入时按 error 收（调用方契约：备行必须传）。
-            status: options?.resolveOk?.(result) === true ? 'success' : 'error',
-            resultContent: result.content,
-            ...(result.summary != null ? {summary: result.summary} : {}),
-            ...(typeof subagentSessionId === 'string' && subagentSessionId.length > 0
-                ? {subagentSessionId}
-                : {}),
-            ...(skillRef != null ? {skillRef} : {}),
+            status: result.result.ok ? 'success' : 'error',
+            resultContent: text,
+            ...(summary != null ? {summary} : {}),
+            ...(typeof subagentSessionId === 'string' && subagentSessionId.length > 0 ? {subagentSessionId} : {}),
         };
     },
 
@@ -383,7 +380,6 @@ function transcriptRowFromItem(item: ChatListItem): TranscriptRow {
                         resultContent: t.resultContent,
                         ...(t.summary != null ? {summary: t.summary} : {}),
                         ...(t.subagentSessionId != null ? {subagentSessionId: t.subagentSessionId} : {}),
-                        ...(t.skillRef != null ? {skillRef: t.skillRef} : {}),
                     })),
                 }
             : {}),

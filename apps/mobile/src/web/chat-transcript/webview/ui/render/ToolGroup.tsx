@@ -66,10 +66,9 @@ export function ToolGroup({
                 const subagentSessionId = tool.subagentSessionId;
                 const hasSubagent = subagentSessionId != null;
                 // projectId 缺省时由宿主按会话上下文补齐（webview 无会话上下文）。
-                // 行数据 meta 透传优先（read 缺省域的命中结果），否则从 tool_use 输入解析
-                //（与原镜像 resolve 的两分支逐判据一致：SKILL_TOOL_NAME 门控 / REF_ACTIONS /
-                // load·read 缺省域返回 undefined 等 meta / write·edit 补默认 project）。
-                const skillRef = tool.skillRef ?? SkillToolRefResolver.fromInput(tool.name || '', tool.input);
+                // 直接从 tool_use 输入解析（SKILL_TOOL_NAME 门控 / REF_ACTIONS /
+                // load·read 缺省域返回 undefined / write·edit 补默认 project）。
+                const skillRef = SkillToolRefResolver.fromInput(tool.name || '', tool.input);
                 const hasSkill = !hasSubagent && skillRef != null;
                 // 结果阅读兜底：无专属跳转（文件/子会话/技能）而有可读结果时点击进
                 // 阅读页——任何工具通用（fs/agent/website/…），点了至少有反应。

@@ -90,7 +90,7 @@ describe('composer-send-state 薄推导', () => {
         // 这是 T-PM5 的核心：tool_result 的 user 轮**不该**被当「纯文本轮」锁死，
         // 用户能接着打字；isPlainUserText 的 tool_result 守卫见 core T-B3-06。
         const last = message('m1', 'user', [
-            {type: 'tool_result', toolUseId: 't1', content: 'done', ok: true},
+            {type: 'tool_result', toolUseId: 't1', tool: 'read', result: {ok: true, value: 'done'}},
         ]);
         expect(derive(last)).toEqual({
             canResumeWithoutInput: true,
