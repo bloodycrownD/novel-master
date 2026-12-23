@@ -139,3 +139,159 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 - 字段读写统计（异步 Explore 代理，抽查过）：见下一轮汇报。
 - 发现一个真 bug：工具代码会写 `tool_result.meta.failureReason`，但 `MessageContentParser` 重建块时只保留 `subagentSessionId` 与 `skillRef`，该字段落库前就被丢掉；全仓也没有读者。
 - 未改代码，等负责人定模型形状。
+
+## user
+- 工具结果块：`ok` 是否需要持久化（应实时计算）；工具应有统一输出结构（参考 web：`{success,msg,data,source}`），方便映射为提示词；问 `summary`、`meta` 是干什么的、为什么要存；`content` 不应是预先格式化的文本，而应存结构化结果、用的时候再格式化（如 read 带行号）。
+- 问两个 `thinkingSignature` 为何「同名」；图片块与思考签名符合协议应保留；问 `failureReason` 是干什么的。
+- 提出底表存 raw json、读时按协议转成 message 对象；工具结果与三家关系不大、与 nm 自身关系大，其格式统一是合理的。
+
+## assistant
+- 查证：工具执行结果没有标准形状（`ParallelToolOutcome` 成功态是 `{ ok: true, output: unknown }`，各工具自定）。落库的 `tool_result.content` 是 `ToolOutput.formatForLlm(output)` 在执行时生成的文本（按输出形状猜是 read / grep / curl…）；`ok`、`summary`、`meta` 都是从这个随后被丢弃的 `output` 派生出来才落库的。老行没有 `ok` 时靠 `Error:` 前缀推断。
+- `summary`：工具卡片上的一行界面提示（如 `12 lines`、`truncated · 30/200 lines`、`ok`），三家适配器都不读。`failureReason`：子代理被用户中断时工具标失败并带原因，目前落库前被解析器丢掉。
+- 两个 `thinkingSignature` 不是 bug，是同一个概念（原样带回的协议签名）挂在思考块和工具调用块两种块上；Gemini 两种部件都带，Anthropic 只有思考带。
+- 看法：工具结果存 nm 自己的结构化 Result、用时再格式化 —— 同意；模型生成的部分存厂商原始格式 —— 不建议（会话可换协议、流式先写后到、厂商格式会变），建议保留统一块格式并加协议私货槽。
+- 未改代码，等负责人定 Result 的形状。
+
+## user
+- 反驳「厂商格式会变」：厂商基本不变，nm 自己变的可能性更大。
+- 指出人家把持久化与内存混为一谈：落盘存厂商原始 json，内存对象是 nm 自己的协议，两者可以分开。
+- 流式写入可以自己拼出 raw。
+
+## assistant
+- 认错：第 1 条理由不成立（撤回）；第 2 条是把两件事混了——负责人同意内存里保留中立对象，设计是把「厂商格式 → 中立对象」从写入时挪到读取时，并不取消中立对象。该设计还顺带消掉了「协议私货渗进块模型」的问题（签名等天然留在 raw 里）。
+- 仍然成立的考虑：流式期间要先拼出 raw 再落库，拼接本身是各协议各自的活；被编辑过的模型消息行会变成 nm 格式，需要显式格式标记而不是按角色推断；存量数据是 nm 格式，打上标记即可继续用现有解码器。
+- 未改代码。
+
+## user
+- 纠正：用量、日志概率不是「用不上」，是 nm 自己没存。
+- 提出消息表加 `protocol` 列（取自服务商的协议）；指出两个方案都合理：存 nm 自己的格式则读取只需一次 JSON.parse、应删除整个 MessageContentParser；存厂商 raw 则写入简单、解析放在读取。从性能看存自己的格式没问题。
+
+## assistant
+- 认错：不该替负责人判断厂商返回的哪些字段用不上。补充事实：用量现在没有丢（解析进用量列与账本），日志概率等其余字段确实在写入时被丢。
+- 看法：两方案性能差距很小（此前实测 5000 条：纯 JSON.parse 11ms，现有完整流程 111ms），不构成决策依据；差别在改动面与保真度。推荐存 nm 自己的格式：删解析器、去掉读取时的包装与校验，把「厂商 → nm 格式」做成写入时唯一一处转换，并先盘清厂商返回里哪些字段现在被丢、要不要留。`protocol` 列在此方案下只作记录用途。
+- 未改代码，等负责人定方案与要保留的厂商字段。
+
+## user
+- 确认耗时在对象构建而非 if 解析；质疑「用户编辑过的模型消息会变成 nm 格式」；指出即便存 nm 格式，流式也得解析各家格式（`openai-sse-parser.ts` 就是）。
+
+## assistant
+- 确认：5000 条实测 JSON.parse 11ms、加校验 50ms、完整 111ms，多出的都在重建对象与包装；但方案 B 读取时「厂商 → 中立」的映射成本未单独实测，「两个方案差不多」是推断。
+- 更正：「编辑后变成 nm 格式」是人家假设的最省事实现，不是必然——也可以按厂商结构把文本写回 raw，只是那又是一段每家各写的代码。
+- 更正：流式的厂商格式解析两个方案都需要，现有三个 `*-sse-parser.ts` 已经是每家一份并直接产出 nm 块与流事件；方案 B 的差别只是让它们额外按厂商形状攒一份 raw，不是凭空多出一类工作。
+- 未改代码。
+
+## user
+- 要求实测对比：自己格式 `JSON.parse` 后直接组装消息对象，对比「解析厂商原始 json 再转换、再组装对象」；模拟即可。
+
+## assistant
+- 实测（开发机 Node，5000 条，7 轮取后 5 轮中位数，映射为简化模拟、不含校验）：
+  - 典型回复（思考 + 正文 + 2 个工具调用，约 1.7KB）：只 JSON.parse 18.8ms；方案 A 19.1ms；方案 B Claude 19.7ms / OpenAI 24.8ms / Gemini 22.0ms。
+  - 纯文字回复（约 0.58KB）：只 JSON.parse 5.5ms；方案 A 5.6ms；方案 B 6.0 / 4.5 / 5.2ms。
+- 结论：两方案读取耗时差在每 5000 条 1~6ms，属于噪声量级；性能不构成决策依据。OpenAI 略高是因为工具参数在 raw 里是 JSON 字符串、要多解析一次。此前 111ms 的完整流程里多出的近 100ms 全在校验重建与包装，两个方案都会去掉。
+- 未改代码。
+
+## user
+- 追问：raw 方案真的能把「逐字段校验并包结果对象」和「包装类实例」去掉吗？
+
+## assistant
+- 补测（Claude 原始格式、典型回复 4 个块、5000 条）：不校验直接转换 19.4ms；保留逐字段校验并包结果对象再转换 20.7ms，只多 1.3ms。
+- 更正：之前把「加校验 50ms - 纯解析 11ms」的差值归到校验头上，是在另一批构造数据上测的，块数不明、脚本已不在，归因不可靠；新测说明逐字段校验本身很便宜。111ms 里真正贵的是同一条消息被反复构造多遍（校验时重建一遍、用量与消息对象一遍、包装类再抄一遍），不是校验。
+- 结论：包装类两个方案都能去掉；校验在 raw 方案里不必去掉、也不该去掉（三种外部形状、旧行由旧版解码器写入），保留的代价可忽略。
+- 未改代码。
+
+## user
+- 觉得现状写得很脏但「应该是有理由的」，猜测多层对象包装是因为不信任协议。
+
+## assistant
+- 翻注释与提交史得到的来历：解析器 2026-05-26 以「strict parsing」引入；之后每遇一次数据问题就往读取里加一条规则——2026-06-04 丢弃空文本块（自家 GLM 只出推理的追加曾写入 `text: ""`）、2026-06-10 补回被解析器白名单丢掉的思考签名、2026-06-11/12 持久化 `ok` / `summary` 并对类型不对的报错、2026-09~10 `contentRef` 先加白名单后删除改为「未知字段静默忽略」。包装类是 2026-10-25「promote ChatMessage to domain class」的 DDD 重构产物，与信任无关。
+- 结论：不信任协议只是其一，且用错了对象——解析器校验的是自家内存对象（写入）与自家落库数据（读取），真正的外部数据在适配器边界另有校验。它实际同时承担了三种角色：边界校验器、隐藏的历史数据迁移机制（格式每变一次就往读取里加一条修补规则）、按编码约定逐字段包结果对象。
+- 未改代码。
+
+## user
+- 让人家看 omz 是怎么存 message 的，是否同时存了 raw 与自己格式两份。
+
+## assistant
+- 只读查看 `~/.omz/cli/db/db.sqlite`（9.4GB，28 张表）得到：只存 omz 自己的格式，没有厂商 raw。
+- 结构：`message`（id、session_id、sequence、time、`data` JSON：role、modelId、providerId、tokens、cost、parentID）+ `part`（每个部件一行：`text` / `reasoning` / `tool` / `step-start` / `step-finish`，各带 `data` JSON 与 sequence）；用量另有 `turn_usage` / `model_usage` / `tool_usage` 表。
+- 厂商私货放在按厂商名分的槽里：思考部件 `metadata.anthropic.signature`。即「中立格式 + 按厂商分槽」的方案 A。
+- 工具部件存的是 `state`（status、结构化 `input`、字符串 `output`、`title`、截断元数据、起止时间），输出仍是已格式化的字符串，不是结构化 Result。
+- 一条 assistant 消息可跨多次模型调用（step-start…step-finish 可重复出现），与 nm「每次回复一行」不同。
+- 看不到 omz 的读取代码，无法判断它读时是否校验。
+- 未改代码。
+
+## user
+- 总结方案 A 的真正优点：只在 insert 时做一次格式转换，其余 query / update 等所有路径都只需 `JSON.parse`；方案 B 则除了插入以外每条路径都要管格式。
+
+## assistant
+- 同意，并补充：读路径和改写路径很多（提示词组装、界面列表、尾页、单条、分叉、复制、压缩、导出、用量统计、死循环检测等），B 意味着每一条都要先认识三家格式，且新旧两种格式的行要长期并存；解码失败在 A 里只发生在收到响应当下（可重试），在 B 里会落到之后每一次读取上。
+- 未改代码，等负责人确认是否定方案 A。
+
+## user
+- 要先看定好的 content json schema。
+
+## assistant
+- 说明了现状定义（`api/model/message/content-block.ts`）与讨论中已达成的改动，并给出草稿：保留 text / thinking / redacted_thinking / tool_use / image；tool_result 改为 `{ toolUseId, result: { success, message, data, source } }`，去掉 `ok` / `summary` / `meta`；厂商私货放按厂商分的 `vendor` 槽（照 omz）。
+- 标出仍未定的：Result 四个字段的含义（尤其 `source`）、给模型看的正文如何从 `data` 生成、界面信息如何从 `data` 取、存量 `tool_result`（只有文本、没有 `data`）的兼容、`data` 的截断。
+- 未改代码。
+
+## user
+- 对 schema 草稿的拍板：`source` 其实是工具名（为方便前端适配，保留）；老数据不做读取兼容，迁移时伪造 `result`；移除 `image` 块；`tool_result` 通用，其余块是各协议特有；块设计打平为 `{ type, protocol, ...属性 }`，用 type 加 protocol 区分，不要嵌套对象。并质疑大结果截断场景是否存在。
+
+## assistant
+- 认同打平设计（有 `protocol` 后签名可统一叫 `signature`，不需要按厂商分槽）；建议 `tool_result` 也打平。
+- 核实截断：`TOOL_OUTPUT_MAX_BYTES` 50KB、`TOOL_OUTPUT_MAX_LINES` 2000、单行 2000 字符，作用于工具输出本身（read / grep / glob / ls 等），所以 `data` 也受限，该场景基本不存在；但限额是各工具自行套用，无统一兜底。
+- 未改代码。
+
+## user
+- 拍板：`protocol` 五种块都带（未来需要，迁移好处理）；加密思考块不并入思考块。并问还有什么问题。
+
+## assistant
+- 给出定稿草稿，并列出剩余待定：给模型看的正文如何从 `data` 生成；`message` 与 `data` 的分工；加密思考块上存了但从不回传的签名去留；界面提示信息从 `data` 取时老数据没有的问题；存量图片块迁移时如何处理；各工具统一返回 `ToolResult` 的改造范围。
+- 未改代码。
+
+## user
+- `protocol` 写在哪些块上无所谓，未来需要再加、迁移也好处理；加密思考是否并入思考块取决于 Anthropic 是否同时支持普通 thinking；问还有什么问题。
+
+## assistant
+- Anthropic 两种都有（普通 `thinking` 带文字和签名；`redacted_thinking` 只在被安全系统拦下时出现），所以保持两种类型不并。
+- 剩余未定：各工具 `data` 的形状与「给模型看的文本」如何从 `data` 生成（现有 `ToolOutput.formatForLlm` 可承接）；日志概率等非内容字段要不要留、留在哪；子会话编号、技能引用要从相关工具的 `data` 里取。
+- 未改代码。
+
+## user
+- 要看厂商响应里没被读取的非内容字段有哪些；提出工具结果解析器应随工具注册写在 `manager/tool`；让写 spec，且 spec 要有项目结构，用来审设计思路。
+
+## assistant
+- 派 4 个只读探索代理（厂商字段、工具注册与结果流、消息读写各层、适配器与其他持久化副本），抽查了三条关键结论后落盘 `docs/Iterations/message-content-model-v2/spec.md`（待负责人确认）。
+- 探索要点：Gemini 流式解析解析了用量却从未赋给最终结果（`gemini-sse-parser.ts:117`）；内容序列化有两处（行转换组件与仓储 `updateByParams`）；工具接口上没有结果格式化成员，格式化在 `format-tool-output.manager.ts` 按输出形状猜；`tool_result` 的 `ok`/`summary`/`meta` 三家适配器都不读，只有界面和提示词预览读；消息行的 `provider` 列在 assistant 行上存的就是协议名；JS 改写行的迁移有先例（`vfs-unified-path-v1/agent-materializer.ts`）。
+- spec 结构：工具接口加 `result: { fromOutput, forLlm }`；新增 `MessageContentCodec`（只做 `JSON.parse` 加损坏兜底）、`message-content-queries.ts`（原包装类 7 个方法）、`ToolResultText.forLlm(block)`；迁移 `chat-message-content-blocks-v2` 一次性伪造新形状；分四个阶段共 17 步。
+- 待负责人定：非内容字段留哪些（建议留停止原因、拒绝、安全拦截原因）、适配器文件是否改名、OpenAI 纯文本快捷路径是否保留。
+
+## user
+- 纠正 spec：工具结果不走「转换后再存」，工具输出原样存（方案 B），因为给模型看的文本可能是带行号这种加工过的，必须保留原始内容；外部块仍走方案 A。
+- `success` / `message` / `data` 三个字段合成一个 `Result`：块为 `{ type: "tool_result", toolUseId, tool, result }`。
+- 界面的一行短话因为存的是原始输出，读取时实时算。
+- 问厂商响应里没读的非内容字段是挂在块上还是消息上。
+
+## assistant
+- 重写 `docs/Iterations/message-content-model-v2/spec.md`（待确认）：`tool_result` 只剩 `toolUseId`、`tool`、`result`（项目现有 `Result`，`toJSON` 落成 `{ ok, value }` / `{ ok, error }`）；工具注册带 `{ forLlm, summarize }` 两个纯函数；`value` 是字符串就原样给模型和界面（覆盖 MCP、网站抓取、迁移老行）；迁移把老的成功正文放进 `result.value`，失败正文去掉 `Error:` 前缀放进 `error.message`。
+- 回答：非内容字段多数挂消息（停止原因、拒绝说明、拦截原因、用量细分），只有 Anthropic 引用、OpenAI 批注和日志概率挂块。
+
+## user
+- 拍板：消息行加一列 `extra` 存放，留人家建议的那些字段。
+
+## assistant
+- spec 增补「八、消息行加 `extra_json` 列」：`stopReason`（归一为 stop / max_tokens / blocked / tool_use）、`stopRaw`、`refusal`、`safety`、`reasoningTokens`、`cacheHitTokens` / `cacheMissTokens`；适配器流式与非流式都产出 `LlmChatResult.extra`，运行循环落库时写入；加列走现有的列对齐机制（`schema-column-alignments.ts`），映射改 `chat-message.mapper.xml` 后重新生成。本次只存不展示。
+- 仍待负责人确认 spec。
+
+## user
+- 代码风格要照 `nm-tmp-rule` 与 `nm-code-style`；仓储用 `queryByParams` / `updateByParams` 这种风格；其余没意见。
+
+## assistant
+- 对照两份规矩改了 spec：解析器改成按工具名登记的 `tool-result-formats.registry.ts`（住组件层，因为适配器在仓储层取不到管理器层的工具定义），入口 `tool-result.formatter.ts`；`Tool` 接口不加成员；`build-tool-result-block.manager.ts` 和 `format-tool-output.manager.ts` 删除；包装类改成一组查询函数、文件沿用 `chat-message.classifier.ts`，`applyTextEdit` 并进 `ChatPartsService`；消息仓储方法不增不减，`extra_json` 进现有语句。
+- 新增「代码风格约束」一节与门禁清单。相邻问题记下不改：`queryById`、`updateHiddenBySeqRange`、用量统计的裁列语句。
+
+## user
+- 「没事，开工吧，反正我之后还会再 CR 的」——确认 `docs/Iterations/message-content-model-v2/spec.md`，开始实现。
+
+## assistant
+- spec 已确认，进入开发。
