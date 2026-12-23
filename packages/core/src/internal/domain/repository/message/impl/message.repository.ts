@@ -12,6 +12,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
+import { MessageContentCodec } from "@/internal/domain/component/message/message-content.codec.js";
 import { MessageRowCodec } from "@/internal/domain/component/message/message-row.codec.js";
 import type { MessageChanges, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageQuery } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
@@ -83,7 +84,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         if (Object.values(changes).some((value) => value !== undefined)) {
             let contentJson: string | undefined;
             if (changes.content !== undefined) {
-                contentJson = JSON.stringify(changes.content);
+                contentJson = MessageContentCodec.stringify(changes.content);
             }
             let hidden: number | undefined;
             if (changes.hidden !== undefined) {

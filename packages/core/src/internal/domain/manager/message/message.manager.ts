@@ -9,7 +9,6 @@
  */
 
 import { Random } from "@/api/common/util/random.js";
-import { MessageContentParser } from "@/internal/domain/component/message/message-content.parser.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { ChatMessageData, MessageAttachment } from "@/api/model/message/message.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
@@ -160,11 +159,6 @@ export class MessageManager extends BaseManager {
         if (session.copyStatus != null) {
             return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
-        const parsedContent = MessageContentParser.parseValue(content);
-        if (!parsedContent.ok) {
-            return Result.err(parsedContent.error);
-        }
-        const normalizedContent = parsedContent.value;
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
         if (!maxSeq.ok) {
@@ -178,7 +172,7 @@ export class MessageManager extends BaseManager {
             sessionId,
             seq,
             role,
-            content: normalizedContent,
+            content,
             provider: options?.provider ?? null,
             modelName: options?.modelName ?? null,
             createdAtMs,
@@ -222,11 +216,11 @@ export class MessageManager extends BaseManager {
         // truncateAfter）的失效保留——增量表达不了内容消失。
         // 工具调用数缓存：仅含 tool_use 块的追加失效（run 的工具步在此失效、
         // 纯文本追加不动缓存——避免 run 内每步无谓重算）。
-        const hasToolUse = ChatMessageClassifier.from(message).toolUseCount() > 0;
+        const hasToolUse = ChatMessageClassifier.toolUseCount(message) > 0;
         if (role === "assistant" && hasToolUse) {
             await this.invalidateToolUseCount(sessionId);
         }
-        return Result.ok(ChatMessageClassifier.from(message));
+        return Result.ok(message);
     }
 
     /**
@@ -245,10 +239,6 @@ export class MessageManager extends BaseManager {
         if (session.copyStatus != null) {
             return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
-        const parsedContent = MessageContentParser.parseValue(content);
-        if (!parsedContent.ok) {
-            return Result.err(parsedContent.error);
-        }
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
         if (!maxSeq.ok) {
@@ -260,7 +250,7 @@ export class MessageManager extends BaseManager {
             sessionId,
             seq: maxSeq.value + 1,
             role,
-            content: parsedContent.value,
+            content,
             provider: options?.provider ?? null,
             modelName: options?.modelName ?? null,
             createdAtMs,
@@ -282,7 +272,7 @@ export class MessageManager extends BaseManager {
         if (!inserted.ok) {
             return Result.err(inserted.error);
         }
-        return Result.ok(ChatMessageClassifier.from(message));
+        return Result.ok(message);
     }
 
     /** 一步步收口：写最终内容 / 用量 / 来源，按 usage 真值补账本，返回是否改到行。 */
@@ -328,7 +318,7 @@ export class MessageManager extends BaseManager {
                     return Result.err(touched.error);
                 }
                 invalidatedSessionId = existing.sessionId;
-                shouldInvalidateToolUseCount = existing.role === "assistant" && ChatMessageClassifier.from(merged).toolUseCount() > 0;
+                shouldInvalidateToolUseCount = existing.role === "assistant" && ChatMessageClassifier.toolUseCount(merged) > 0;
                 return Result.ok(true);
             }
             return Result.ok(false);
@@ -374,13 +364,9 @@ export class MessageManager extends BaseManager {
     }
 
     async updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>> {
-        const parsedContent = MessageContentParser.parseValue(content);
-        if (!parsedContent.ok) {
-            return Result.err(parsedContent.error);
-        }
         // 序列化与压缩编码下沉到 repository（port 签名为 MessageContent 对象）；
         // 单条 UPDATE 自身原子，没改到行即消息不存在。
-        const updated = await this.messageRepository.updateByParams(messageId, { content: parsedContent.value });
+        const updated = await this.messageRepository.updateByParams(messageId, { content });
         if (!updated.ok) {
             return Result.err(updated.error);
         }

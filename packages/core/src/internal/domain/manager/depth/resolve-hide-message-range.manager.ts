@@ -54,7 +54,7 @@ export const HideMessageRange = {
             if (m.seq > maxSeq || m.seq < minSeq) {
                 continue;
             }
-            if (m.role === "user" && !ChatMessageClassifier.from(m).hasToolResult()) {
+            if (m.role === "user" && !ChatMessageClassifier.hasToolResult(m)) {
                 toSeq = m.seq - 1;
                 break;
             }

@@ -8,8 +8,7 @@
  */
 
 export type { ChatMessageData, MessageAttachment, MessageContent } from "./message.js";
-export type { ContentBlock, ToolUseBlock, ToolResultBlock, SkillToolRef } from "./content-block.js";
+export type { ContentBlock, ToolUseBlock, ToolResultBlock } from "./content-block.js";
 export { TextBlocks } from "./text-blocks.js";
-export type { ChatMessageClassifier } from "./chat-message.js";
 export type { RollbackMode } from "./rollback-mode.js";
 export type { RollbackConfirmDescriptor, RollbackConfirmKind } from "./rollback-confirm.js";

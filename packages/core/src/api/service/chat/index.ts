@@ -42,4 +42,4 @@ export type { AnnotateDraftService } from "./port/annotate-draft.port.js";
 // notFoundMessage / R9 chatLinkRoute）、技能卡、消息值判定、元数据读取、回滚
 // 确认 descriptor、正文提取（fromBlocks）、R18 消息编辑合并（applyTextEdit）、
 // 工具卡路径（toolCardPath）；值经登记表 chatParts 行取。
-export type { ChatPartsService, ChatMessageLike, ChatLinkRouteParams } from "./port/chat-parts.port.js";
+export type { ChatPartsService, ChatLinkRouteParams } from "./port/chat-parts.port.js";

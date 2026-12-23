@@ -8,17 +8,11 @@
 
 import { ToolSummary } from "@/api/model/chat/presentation/tool-summary.js";
 import type { ToolInput } from "@/api/model/chat/presentation/tool-summary-format.js";
-import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/message/content-block.js";
-import { ToolResultBlock } from "@/internal/domain/manager/tool/core/build-tool-result-block.manager.js";
 import type { ChatPresentationService as ChatPresentationServicePort } from "../port/presentation.port.js";
 
-/** 无状态展示单例（工具入参摘要 / tool_result 成败判定）。 */
+/** 无状态展示单例（工具入参摘要）。 */
 export class DefaultChatPresentationService implements ChatPresentationServicePort {
     summarizeInput(name: string, input: ToolInput): string {
         return ToolSummary.summarizeInput(name, input);
-    }
-
-    resolveOk(block: ChatToolResultBlock): boolean {
-        return ToolResultBlock.resolveOk(block);
     }
 }

@@ -276,7 +276,7 @@ export class MessageRollbackManager extends BaseManager {
             });
         }
         const anchor = RollbackAnchor.resolve(messagesFromClicked, anchorMessageId) ?? clicked;
-        const undoSendEligible = ChatMessageClassifier.from(anchor).isUndoSendEligible();
+        const undoSendEligible = ChatMessageClassifier.isUndoSendEligible(anchor);
         const mode: RollbackMode = undoSendEligible ? "undo_send" : "rewind";
         const truncateAfterSeq = mode === "undo_send" ? anchor.seq - 1 : anchor.seq;
         let tail: ChatMessageData[];

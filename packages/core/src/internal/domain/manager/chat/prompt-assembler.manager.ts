@@ -92,7 +92,7 @@ export class PromptAssembler {
         let latestUserInputIndex = -1;
         for (let i = messages.length - 1; i >= 0; i--) {
             const message = messages[i]!;
-            if (message.role === "user" && !message.hidden && ChatMessageClassifier.from(message).isUserInput()) {
+            if (message.role === "user" && !message.hidden && ChatMessageClassifier.isUserInput(message)) {
                 latestUserInputIndex = i;
                 break;
             }
@@ -111,7 +111,7 @@ export class PromptAssembler {
                 continue;
             }
             // tool_result 等非用户输入的 user 消息直接透传；wrap 会拍平 block 导致 tool 配对错误。
-            if (!ChatMessageClassifier.from(message).isUserInput()) {
+            if (!ChatMessageClassifier.isUserInput(message)) {
                 out.push(message);
                 continue;
             }

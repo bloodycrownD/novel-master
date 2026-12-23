@@ -7,7 +7,7 @@
  */
 
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
-import {CoreContainer} from "@/api/registry/core-container.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { composerAtPath } from "@/internal/domain/component/chat/composer-at-path-editor.js";
 import { composerChips } from "@/internal/domain/component/chat/composer-chip-calculator.js";
@@ -18,30 +18,44 @@ import { MessageBodyText } from "@/internal/domain/component/message/message-bod
 import { VfsToolFilePath } from "@/internal/domain/component/chat/vfs-tool-file-path-resolver.js";
 import type { ChatPartsService, ChatLinkRouteParams } from "../port/chat-parts.port.js";
 import type { ChatLinkRoute } from "@/api/model/chat/chat-link-route.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
+import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 
 /** 无状态纯规则 + R9 编排单例（双端 renderer / main / hook 共用同一零件本体）。 */
 export class DefaultChatPartsService implements ChatPartsService {
     isUndoSendEligible(message: Parameters<ChatPartsService["isUndoSendEligible"]>[0]): boolean {
-        return ChatMessageClassifier.from(message).isUndoSendEligible();
+        return ChatMessageClassifier.isUndoSendEligible(message);
     }
 
     isPlainUserText(message: Parameters<ChatPartsService["isPlainUserText"]>[0]): boolean {
-        return ChatMessageClassifier.from(message).isPlainUserText();
+        return ChatMessageClassifier.isPlainUserText(message);
     }
 
     editableText(message: Parameters<ChatPartsService["editableText"]>[0]): string | null {
-        return ChatMessageClassifier.from(message).editableText();
+        return ChatMessageClassifier.editableText(message);
     }
 
     decodeAnnotateDrafts(attachments: Parameters<ChatPartsService["decodeAnnotateDrafts"]>[0]) {
         return AttachmentXmlCodec.decodeAnnotateDrafts(attachments);
     }
 
-    /** R18 消息编辑合并：规则本体在 ChatMessageClassifier.applyTextEdit，此处包 Result 通道。 */
-    applyTextEdit(message: Parameters<ChatPartsService["applyTextEdit"]>[0], editedText: string) {
-        return Result.ok({ ...message, content: ChatMessageClassifier.from(message).applyTextEdit(editedText) });
+    /** R18 消息编辑合并：替换进首个 text 块、非文本块保序。 */
+    applyTextEdit(message: ChatMessageData, editedText: string): Result<ChatMessageData, AppError> {
+        const blocks: ContentBlock[] = [];
+        let textReplaced = false;
+        for (const block of message.content.blocks) {
+            if (block.type === "text") {
+                if (!textReplaced) {
+                    blocks.push({ type: "text", text: editedText });
+                    textReplaced = true;
+                }
+            } else {
+                blocks.push(block);
+            }
+        }
+        return Result.ok({ ...message, content: { blocks } });
     }
 
     formatToken(path: string, isDir: boolean) {

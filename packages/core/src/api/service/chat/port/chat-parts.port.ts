@@ -7,20 +7,17 @@
  * @module api/service/chat/port/chat-parts
  */
 
-import type { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
-import type { ContentBlock, SkillToolRef } from "@/api/model/message/content-block.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
+import type { SkillToolRef } from "@/internal/domain/component/chat/skill-tool-ref-resolver.js";
 import type { RollbackConfirmDescriptor } from "@/api/model/message/rollback-confirm.js";
 import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-
-/** 消息值判定与规则方法的入参形态：幂等（领域实例或纯数据均可）。 */
-export type ChatMessageLike = ChatMessageData | ChatMessageClassifier;
 
 /** R9 链接路由入参（形状真源住公开类型层 api/model/chat，此处随端口面转出）。 */
 export type { ChatLinkRouteParams };
@@ -30,19 +27,19 @@ export type { ChatLinkRouteParams };
  */
 export interface ChatPartsService {
     /** 是否为 plain text user Undo Send 锚点。 */
-    isUndoSendEligible(message: ChatMessageLike): boolean;
+    isUndoSendEligible(message: ChatMessageData): boolean;
 
     /** 是否为 plain user 文本（含「只有批注、无正文」）。 */
-    isPlainUserText(message: ChatMessageLike): boolean;
+    isPlainUserText(message: ChatMessageData): boolean;
 
     /** 提取可编辑正文（仅 text 块；多段以双换行拼接）。 */
-    editableText(message: ChatMessageLike): string | null;
+    editableText(message: ChatMessageData): string | null;
 
     /** 从消息附件解码批注草稿 XML（形态与原 codec 逐位一致）。 */
     decodeAnnotateDrafts(attachments: readonly MessageAttachment[] | null | undefined): AnnotateDraft[];
 
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序。 */
-    applyTextEdit(message: ChatMessageLike, editedText: string): Result<ChatMessageData, AppError>;
+    applyTextEdit(message: ChatMessageData, editedText: string): Result<ChatMessageData, AppError>;
 
     /** 插入正文的 `@path`（目录带尾 `/`，落库扫描后带前导 `/`）。 */
     formatToken(path: string, isDir: boolean): Result<string, AppError>;
