@@ -98,14 +98,14 @@ describe("gemini-sse-parser", () => {
         }
     });
 
-    it("extracts thought_signature from streamed thinking parts", () => {
+    it("extracts signature from streamed thinking parts", () => {
         const parser = GeminiSseParser.create();
         parser.feed('data: {"candidates":[{"content":{"parts":[{"text":"plan","thought":true,"thought_signature":"sig-stream"}]}}]}\n');
         const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0]?.type, "thinking");
         if (blocks[0]?.type === "thinking") {
-            assert.equal(blocks[0].thinkingSignature, "sig-stream");
+            assert.equal(blocks[0].signature, "sig-stream");
         }
     });
 
@@ -117,7 +117,7 @@ describe("gemini-sse-parser", () => {
         assert.equal(blocks[0]?.type, "tool_use");
         if (blocks[0]?.type === "tool_use") {
             assert.equal(blocks[0].name, "read");
-            assert.equal(blocks[0].thinkingSignature, "sig-fc-only");
+            assert.equal(blocks[0].signature, "sig-fc-only");
         }
     });
 

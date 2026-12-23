@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 
 /**
  * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
  */
 function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
-    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, raw: null, createdAtMs: 0, hidden: false };
+    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, createdAtMs: 0, hidden: false };
 }
 
 
@@ -15,14 +16,6 @@ function msg(role: string, content: ChatMessageData["content"]): ChatMessageData
 // AppError），调用点与断言语义零改动。
 const blocksToGeminiParts = (blocks: Parameters<typeof GeminiMapper.blocksToParts>[0]) => {
     const result = GeminiMapper.blocksToParts(blocks);
-    if (!result.ok) throw result.error;
-    return result.value;
-};
-const chatMessagesToGeminiContents = (
-    messages: Parameters<typeof GeminiMapper.chatMessagesToContents>[0],
-    options?: Parameters<typeof GeminiMapper.chatMessagesToContents>[1],
-) => {
-    const result = GeminiMapper.chatMessagesToContents(messages, options);
     if (!result.ok) throw result.error;
     return result.value;
 };
@@ -40,7 +33,7 @@ describe("gemini thought_signature", () => {
         assert.equal(blocks[0]?.type, "thinking");
         if (blocks[0]?.type === "thinking") {
             assert.equal(blocks[0].text, "reasoning");
-            assert.equal(blocks[0].thinkingSignature, "sig-thinking-abc");
+            assert.equal(blocks[0].signature, "sig-thinking-abc");
         }
     });
 
@@ -54,13 +47,13 @@ describe("gemini thought_signature", () => {
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0]?.type, "tool_use");
         if (blocks[0]?.type === "tool_use") {
-            assert.equal(blocks[0].thinkingSignature, "sig-fc-xyz");
+            assert.equal(blocks[0].signature, "sig-fc-xyz");
         }
     });
 
     it("round-trips thinking thought_signature", () => {
         const parts = blocksToGeminiParts([
-            { type: "thinking", text: "plan", thinkingSignature: "sig-round" },
+            { type: "thinking", text: "plan", signature: "sig-round" },
         ]);
         assert.equal(parts.length, 1);
         assert.equal(parts[0]?.thought, true);
@@ -68,7 +61,7 @@ describe("gemini thought_signature", () => {
         const back = GeminiMapper.partsToBlocks(parts);
         assert.equal(back[0]?.type, "thinking");
         if (back[0]?.type === "thinking") {
-            assert.equal(back[0].thinkingSignature, "sig-round");
+            assert.equal(back[0].signature, "sig-round");
         }
     });
 
@@ -79,14 +72,14 @@ describe("gemini thought_signature", () => {
                 id: "c1",
                 name: "read",
                 input: {},
-                thinkingSignature: "sig-first",
+                signature: "sig-first",
             },
             {
                 type: "tool_use",
                 id: "c2",
                 name: "write",
                 input: {},
-                thinkingSignature: "sig-second",
+                signature: "sig-second",
             },
         ]);
         assert.equal(parts.length, 2);
@@ -101,7 +94,7 @@ describe("gemini thought_signature", () => {
                     {
                         type: "thinking",
                         text: "plan",
-                        thinkingSignature: "sig-history",
+                        signature: "sig-history",
                     },
                     {
                         type: "tool_use",
@@ -112,7 +105,7 @@ describe("gemini thought_signature", () => {
                 ],
             }),
         ];
-        const contents = chatMessagesToGeminiContents(messages);
+        const contents = unwrap(GeminiMapper.chatMessagesToContents(messages));
         const modelTurn = contents.find((c) => c.role === "model");
         assert.ok(modelTurn);
         const thinkingPart = modelTurn!.parts.find((p) => p.thought === true);

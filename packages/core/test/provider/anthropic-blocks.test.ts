@@ -40,8 +40,17 @@ describe("anthropic content mapper", () => {
         assert.equal(blocks.length, 1);
         if (blocks[0]?.type === "thinking") {
             assert.equal(blocks[0].text, "old");
-            assert.equal(blocks[0].thinkingSignature, undefined);
+            assert.equal(blocks[0].signature, undefined);
         }
+    });
+
+    it("T-AD3: 进站 image 与 tool_result 按忽略处理（分支已删除）", () => {
+        const blocks = AnthropicMapper.contentToBlocks([
+            { type: "image", source: { type: "base64", media_type: "image/png", data: "xxx" } },
+            { type: "tool_result", tool_use_id: "tu_1", content: "old result" },
+            { type: "text", text: "done" },
+        ]);
+        assert.deepEqual(blocks, [{ type: "text", text: "done" }]);
     });
 
     it("blocksToAnthropicContent includes tool_use", () => {

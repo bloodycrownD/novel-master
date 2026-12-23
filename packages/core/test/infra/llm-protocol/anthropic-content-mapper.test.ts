@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 
 /**
  * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
  */
 function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
-    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, raw: null, createdAtMs: 0, hidden: false };
+    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, createdAtMs: 0, hidden: false };
 }
 
 
@@ -29,7 +30,8 @@ describe("anthropic-content-mapper", () => {
                     {
                         type: "tool_result",
                         toolUseId: "call_1",
-                        content: "file body",
+                        tool: "read",
+                        result: Result.ok("file body"),
                     },
                 ],
             }),

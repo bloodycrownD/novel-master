@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
 import {  OrphanToolResults  } from "../../../src/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js"
+import {  Result  } from "../../../src/api/common/errors/result.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -11,7 +12,7 @@ const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults")
 
 /** 构造一条完整 ChatMessageData 夹具（只关心 role 与 blocks）。 */
 function message(role: string, blocks: ChatMessageData["content"]["blocks"]): ChatMessageData {
-    return { id: "m-1", sessionId: "s-1", seq: 0, role, content: { blocks }, provider: null, raw: null, createdAtMs: 0, hidden: false };
+    return { id: "m-1", sessionId: "s-1", seq: 0, role, content: { blocks }, provider: null, createdAtMs: 0, hidden: false };
 }
 
 describe("normalizeOrphanToolResultsForLlm", () => {
@@ -21,7 +22,8 @@ describe("normalizeOrphanToolResultsForLlm", () => {
                 {
                     type: "tool_result",
                     toolUseId: "call_1",
-                    content: "file body",
+                    tool: "read",
+                    result: Result.ok("file body"),
                 },
             ]),
         ];
@@ -50,7 +52,8 @@ describe("normalizeOrphanToolResultsForLlm", () => {
                 {
                     type: "tool_result",
                     toolUseId: "call_1",
-                    content: "file body",
+                    tool: "read",
+                    result: Result.ok("file body"),
                 },
             ]),
         ];

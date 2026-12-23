@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 
 /**
  * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
  */
 function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
-    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, raw: null, createdAtMs: 0, hidden: false };
+    return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, createdAtMs: 0, hidden: false };
 }
 
 
@@ -24,7 +25,7 @@ describe("anthropic thinking signature", () => {
         assert.equal(blocks[0]?.type, "thinking");
         if (blocks[0]?.type === "thinking") {
             assert.equal(blocks[0].text, "internal");
-            assert.equal(blocks[0].thinkingSignature, "sig-anthropic-123");
+            assert.equal(blocks[0].signature, "sig-anthropic-123");
         }
     });
 
@@ -33,7 +34,7 @@ describe("anthropic thinking signature", () => {
             {
                 type: "thinking",
                 text: "plan",
-                thinkingSignature: "sig-out",
+                signature: "sig-out",
             },
         ]);
         assert.equal(api[0]?.type, "thinking");
@@ -41,7 +42,7 @@ describe("anthropic thinking signature", () => {
         const back = AnthropicMapper.contentToBlocks(api);
         assert.equal(back[0]?.type, "thinking");
         if (back[0]?.type === "thinking") {
-            assert.equal(back[0].thinkingSignature, "sig-out");
+            assert.equal(back[0].signature, "sig-out");
         }
     });
 
@@ -52,7 +53,7 @@ describe("anthropic thinking signature", () => {
         assert.equal(blocks.length, 1);
         if (blocks[0]?.type === "thinking") {
             assert.equal(blocks[0].text, "");
-            assert.equal(blocks[0].thinkingSignature, "sig-only");
+            assert.equal(blocks[0].signature, "sig-only");
         }
     });
 
@@ -75,7 +76,7 @@ describe("anthropic thinking signature", () => {
                     {
                         type: "thinking",
                         text: "plan",
-                        thinkingSignature: "sig-turn",
+                        signature: "sig-turn",
                     },
                     {
                         type: "tool_use",
@@ -90,7 +91,8 @@ describe("anthropic thinking signature", () => {
                     {
                         type: "tool_result",
                         toolUseId: "tu_1",
-                        content: "ok",
+                        tool: "read",
+                        result: Result.ok("ok"),
                     },
                 ],
             }),

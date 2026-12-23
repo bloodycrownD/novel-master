@@ -12,6 +12,8 @@ import {  tCore  } from "../helpers/core-i18n.js";
 const summaryOf = (m: unknown) => tCore(m as Parameters<typeof tCore>[0]);
 const metaOf = (parts: readonly unknown[]) => parts.map((m) => summaryOf(m)).join(" · ");
 import {  UserVfsActionXmlCodec  } from "../../src/internal/domain/component/vfs/user-vfs-action-xml.codec.js";
+import { Result } from "../../src/api/common/errors/result.js";
+import { AppError } from "../../src/api/common/errors/app-error.js";
 
 import { type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData } from "@novel-master/core/model/prompt";
 import { type PromptTurnCardData } from "../../src/api/model/prompt/prompt-preview.js"
@@ -42,7 +44,6 @@ function blocksMessage(
         role,
         content: { blocks },
         provider: null,
-        raw: null,
         createdAtMs: seq,
         hidden: false,
     };
@@ -90,7 +91,7 @@ describe("T-R1 切轮正确性", () => {
             { type: "tool_use", id: "t1", name: "read", input: { path: "test.md" } },
             { type: "text", text: "先读文件" },
         ], 2),
-        blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", content: "读完 test.md" }], 3),
+        blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完 test.md") }], 3),
         message("assistant", "改好了", 4),
         message("user", "再改改", 5),
         message("assistant", "行", 6),
@@ -362,7 +363,7 @@ describe("T-R4 assistant 轮摘要", () => {
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
             ], 2),
-            blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", content: "读完" }], 3),
+            blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完") }], 3),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
         const turn = turns[1]!;
@@ -382,7 +383,7 @@ describe("T-R4 assistant 轮摘要", () => {
             ], 2),
             // 工具结果回传消息自带 text 块，role 是 user：不能拿它当 assistant 轮摘要
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: "读完 a.md", ok: true },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完 a.md") },
                 { type: "text", text: "继续" },
             ], 3),
             message("assistant", "收尾", 4),
@@ -513,7 +514,7 @@ describe("T-PT1 工具调用跨消息配对", () => {
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
             ], 2),
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: "读完 a.md", ok: true },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完 a.md") },
             ], 3),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
@@ -557,7 +558,7 @@ describe("T-PT1 工具调用跨消息配对", () => {
             // hidden 不进提示词，其 tool_result 不该把 use 从 lost 救成 ok
             {
                 ...blocksMessage("user", [
-                    { type: "tool_result", toolUseId: "t1", content: "读完 a.md", ok: true },
+                    { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完 a.md") },
                 ], 3),
                 hidden: true,
             },
@@ -580,8 +581,8 @@ describe("T-PT2 并行工具调用按 id 配对", () => {
             ], 2),
             // 结果乱序回传：按 id 配对而非按位置猜
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t2", content: "命中 3 个", ok: true },
-                { type: "tool_result", toolUseId: "t1", content: "读完 a.md", ok: true },
+                { type: "tool_result", toolUseId: "t2", tool: "glob", result: Result.ok("命中 3 个") },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完 a.md") },
             ], 3),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
@@ -610,8 +611,8 @@ describe("T-PT2 并行工具调用按 id 配对", () => {
     });
 });
 
-describe("T-PT3 失败双路判定", () => {
-    it("显式 ok:false 与 legacy 缺省 + Error: 前缀都判 status=error", async () => {
+describe("T-PT3 成败只看 result.ok", () => {
+    it("result.ok=false 判 error；result.ok=true 即使正文带 Error: 前缀也判 ok（不再按前缀猜）", async () => {
         const messages: ChatMessageData[] = [
             message("user", "跑一下", 1),
             blocksMessage("assistant", [
@@ -619,33 +620,19 @@ describe("T-PT3 失败双路判定", () => {
                 { type: "tool_use", id: "t2", name: "read", input: { path: "b.md" } },
             ], 2),
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: "Error: 显式失败", ok: false },
-                // legacy 行：无 ok 字段，靠 Error: 前缀启发式
-                { type: "tool_result", toolUseId: "t2", content: "Error: legacy 失败" },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.err(new AppError("TOOL_FAILED", { toolName: "read", detail: "显式失败" })) },
+                // resolveOk 已删：成功但正文以 Error: 开头也判 ok
+                { type: "tool_result", toolUseId: "t2", tool: "read", result: Result.ok("Error: 看起来像失败") },
             ], 3),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
         const groups = groupCards(turns[1]!);
-        assert.ok(groups.every((card) => card.status === "error"));
+        assert.equal(groups[0]!.status, "error");
         assert.equal(groups[0]!.result?.ok, false);
-        assert.equal(groups[1]!.result?.ok, false);
-        // 失败正文原样透出（Error: 前缀不走 JSON 美化）
+        assert.equal(groups[1]!.status, "ok");
+        assert.equal(groups[1]!.result?.ok, true);
         assert.equal(groups[0]!.result?.body, "Error: 显式失败");
-        assert.equal(groups[1]!.result?.body, "Error: legacy 失败");
-    });
-
-    it("legacy 缺省但正文非 Error 前缀 → 判 ok", async () => {
-        const messages: ChatMessageData[] = [
-            message("user", "hi", 1),
-            blocksMessage("assistant", [
-                { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
-            ], 2),
-            blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: "legacy 成功" },
-            ], 3),
-        ];
-        const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
-        assert.equal(groupCards(turns[1]!)[0]!.status, "ok");
+        assert.equal(groups[1]!.result?.body, "Error: 看起来像失败");
     });
 });
 
@@ -781,7 +768,7 @@ describe("T-PT7 assistant 轮摘要与计数拆分", () => {
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
             ], 2),
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: "读完", ok: true },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完") },
             ], 3),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
@@ -800,8 +787,8 @@ describe("T-PT7 assistant 轮摘要与计数拆分", () => {
                 { type: "text", text: "收工" },
             ], 2),
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: "ok1", ok: true },
-                { type: "tool_result", toolUseId: "t2", content: "Error: 炸了", ok: false },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("ok1") },
+                { type: "tool_result", toolUseId: "t2", tool: "read", result: Result.err(new AppError("TOOL_FAILED", { toolName: "read", detail: "炸了" })) },
             ], 3),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
@@ -837,7 +824,7 @@ describe("T-PT8 cards 因果顺序与 items 段序解耦", () => {
                 { type: "text", text: "读了" },
             ], 2),
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: "读完 a.md", ok: true },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完 a.md") },
                 { type: "text", text: "继续" },
             ], 3),
         ];
@@ -911,7 +898,7 @@ describe("T-PT9 items / body / 切轮零改动回归", () => {
             { type: "text", text: "先读文件" },
         ], 2),
         blocksMessage("user", [
-            { type: "tool_result", toolUseId: "t1", content: "读完 test.md", ok: true },
+            { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok("读完 test.md") },
         ], 3),
         message("assistant", "改好了", 4),
         message("user", "再改改", 5),
@@ -1033,6 +1020,41 @@ describe("T-PT10 thinking 卡门控与 redacted 形态", () => {
     });
 });
 
+describe("T-UI3 提示词预览卡片与原显示一致", () => {
+    it("成功工具结果卡：工具名、入参 JSON、成功态与剥行号正文与旧展示一致", async () => {
+        const messages: ChatMessageData[] = [
+            message("user", "跑", 1),
+            blocksMessage("assistant", [{ type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } }], 2),
+            blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok(readOutput("甲\n乙")) }], 3),
+        ];
+        const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
+        assert.deepEqual(cardTypes(turns[1]!), ["toolGroup"]);
+        const [group] = groupCards(turns[1]!);
+        assert.equal(group!.id, "group-t1");
+        assert.equal(group!.toolName, "read");
+        assert.equal(group!.status, "ok");
+        assert.equal(group!.inputJson, JSON.stringify({ path: "a.md" }, null, 2));
+        assert.deepEqual(group!.result, { toolUseId: "t1", ok: true, body: "甲\n乙" });
+    });
+
+    it("失败工具结果卡与 thinking 卡正文沿用旧展示", async () => {
+        const failed = Result.err(new AppError("TOOL_FAILED", { toolName: "read", detail: "炸了" }));
+        const messages: ChatMessageData[] = [
+            message("user", "跑", 1),
+            blocksMessage("assistant", [{ type: "thinking", text: "先想想" }, { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } }], 2),
+            blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: failed }], 3),
+        ];
+        const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, ""), { includeThinkingBlocks: true }));
+        const turn = turns[1]!;
+        assert.deepEqual(cardTypes(turn), ["thinking", "toolGroup"]);
+        const thinkingCard = turn.cards[0]!;
+        assert.equal(thinkingCard.type === "thinking" ? thinkingCard.body : "", "先想想");
+        const [group] = groupCards(turn);
+        assert.equal(group!.status, "error");
+        assert.deepEqual(group!.result, { toolUseId: "t1", ok: false, body: "Error: 炸了" });
+    });
+});
+
 /* ───────────────────── T-PL 行号剥离（仅显示层，wire 不动） ───────────────────── */
 
 /** 带 workplace 段的 layout（workplace 组卡的数据源是 ctx.workplaceFiles）。 */
@@ -1062,32 +1084,26 @@ function workplaceFilesOf(turn: PromptPreviewTurn) {
 /**
  * 一轮「assistant 工具调用 + tool_result 回传」：组卡的 result.body 即断言对象。
  *
- * @param toolName 工具名（只影响组卡标签，不影响正文判据）。
- * @param content tool_result 原始 content（走 `ToolOutput.formatContentForDisplay`）。
+ * @param toolName 工具名（决定 ToolResultFormatter 按哪个工具解析）。
+ * @param value 工具 `run()` 的原始输出（放进 `result.ok` 的 value）。
  */
-async function toolResultBodyOf(toolName: string, content: string): Promise<string> {
+async function toolResultBodyOf(toolName: string, value: unknown): Promise<string> {
     const messages: ChatMessageData[] = [
         message("user", "跑", 1),
         blocksMessage("assistant", [
             { type: "tool_use", id: "t1", name: toolName, input: { path: "a.md" } },
         ], 2),
-        blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", content }], 3),
+        blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", tool: toolName, result: Result.ok(value) }], 3),
     ];
     const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
     const [group] = groupCards(turns[1]!);
     return group!.result!.body;
 }
 
-/** read / skill load 的行号正文（`String(n).padStart(6, " ")` 右对齐）。 */
-function readOutputJson(content: string, extra?: Record<string, unknown>): string {
-    return JSON.stringify({
-        path: "a.md",
-        content,
-        totalLines: content.split("\n").length,
-        returnedLines: content.split("\n").length,
-        truncated: false,
-        ...extra,
-    });
+/** read / skill load 的原始输出（formatter 按字段渲染带行号正文）。 */
+function readOutput(content: string, extra?: Record<string, unknown>): Record<string, unknown> {
+    const lines = content.split("\n").length;
+    return { path: "a.md", content, totalLines: lines, returnedLines: lines, truncated: false, ...extra };
 }
 
 describe("T-PL1 workplace full 档逐行剥行号", () => {
@@ -1132,14 +1148,14 @@ describe("T-PL2 workplace filename / header 档剥前缀", () => {
 
 describe("T-PL3 tool result read 行号剥离", () => {
     it("6 位右对齐行号逐行剥掉", async () => {
-        const body = await toolResultBodyOf("read", readOutputJson("甲\n乙\n丙"));
+        const body = await toolResultBodyOf("read", readOutput("甲\n乙\n丙"));
         assert.equal(body, "甲\n乙\n丙");
     });
 
     it("截断追加行（无行号）原样保留", async () => {
         const body = await toolResultBodyOf(
             "read",
-            readOutputJson("甲\n乙", { truncated: true, totalLines: 100, nextOffset: 3 })
+            readOutput("甲\n乙", { truncated: true, totalLines: 100, nextOffset: 3 })
         );
         assert.equal(body, "甲\n乙\n\nOutput truncated. Total lines: 100. Continue with offset=3.");
     });
@@ -1150,45 +1166,39 @@ describe("T-PL3 tool result read 行号剥离", () => {
         // 若将来放宽判据，此用例会红，提示同步更新 spec 的「已知边界」登记。
         const body = await toolResultBodyOf(
             "read",
-            readOutputJson("甲", { offset: 100000 })
+            readOutput("甲", { offset: 100000 })
         );
         assert.match(body, /^100000\|甲$/);
     });
 });
 
 describe("T-PL4 tool result 非 read 输出零改动", () => {
-    it("skill load 追加行（续读提示 / 附属文件列表）不误剥", async () => {
-        const body = await toolResultBodyOf(
-            "skill",
-            JSON.stringify({
-                action: "load",
-                content: "甲\n乙",
-                version: 1,
-                truncated: true,
-                files: ["ref/a.md", "ref/b.md"],
-            })
-        );
+    it("skill load 追加行（续读提示）不误剥", async () => {
+        const body = await toolResultBodyOf("skill", {
+            action: "load",
+            content: "甲\n乙",
+            version: 1,
+            truncated: true,
+            files: ["ref/a.md", "ref/b.md"],
+        });
         assert.equal(
             body,
-            "甲\n乙\n\nOutput truncated.\n续读请用 read 工具按技能文件的完整绝对路径与 offset/limit 读取。\n\n附属文件（相对技能目录）：ref/a.md、ref/b.md"
+            "甲\n乙\n\nOutput truncated.\n续读请用 read 工具按技能文件的完整绝对路径与 offset/limit 读取。"
         );
     });
 
     it("grep 的 `path:line:col:` 输出零改动", async () => {
-        const body = await toolResultBodyOf(
-            "grep",
-            JSON.stringify({
-                matches: [{ path: "src/a.ts", line: 12, column: 5, excerpt: "  1|const x = 1" }],
-                total: 1,
-                truncated: false,
-            })
-        );
+        const body = await toolResultBodyOf("grep", {
+            matches: [{ path: "src/a.ts", line: 12, column: 5, excerpt: "  1|const x = 1" }],
+            total: 1,
+            truncated: false,
+        });
         // excerpt 里恰好含 `  1|` 形态，但它不在行首（前缀是 `src/a.ts:12:5:`），不触剥。
         assert.equal(body, "src/a.ts:12:5:   1|const x = 1");
     });
 
     it("JSON 兜底输出零改动", async () => {
-        const body = await toolResultBodyOf("custom", JSON.stringify({ a: 1, b: "x" }));
+        const body = await toolResultBodyOf("custom", { a: 1, b: "x" });
         assert.equal(body, '{\n  "a": 1,\n  "b": "x"\n}');
     });
 });
@@ -1205,7 +1215,7 @@ describe("T-PL5 原文自身含 `12|34` 只剥外层一次", () => {
 
     it("tool result 里内层 `|` 同样只剥一次", async () => {
         // read 输出形态：`     1|12|34` / `     2|7|7|7` → 各剥外层一次。
-        const body = await toolResultBodyOf("read", readOutputJson("12|34\n7|7|7"));
+        const body = await toolResultBodyOf("read", readOutput("12|34\n7|7|7"));
         assert.equal(body, "12|34\n7|7|7");
     });
 
@@ -1372,7 +1382,7 @@ describe("T-PL8 metaText 字数按剥后正文", () => {
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
             ], 2),
             blocksMessage("user", [
-                { type: "tool_result", toolUseId: "t1", content: readOutputJson("甲\n乙") },
+                { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok(readOutput("甲\n乙")) },
             ], 3),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  AnthropicSseParser  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
-import {  UsageParser  } from "../../../src/internal/domain/component/llm/usage.parser.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 
 describe("anthropic-sse-parser", () => {
@@ -76,7 +75,7 @@ describe("anthropic-sse-parser", () => {
         assert.equal(blocks.filter((b) => b.type === "tool_use").length, 1);
     });
 
-    it("accumulates signature_delta fragments into thinkingSignature", () => {
+    it("accumulates signature_delta fragments into signature", () => {
         const parser = AnthropicSseParser.create();
         parser.feed(
             [
@@ -97,7 +96,7 @@ describe("anthropic-sse-parser", () => {
         assert.equal(blocks[0]?.type, "thinking");
         if (blocks[0]?.type === "thinking") {
             assert.equal(blocks[0].text, "plan");
-            assert.equal(blocks[0].thinkingSignature, "sig-part2");
+            assert.equal(blocks[0].signature, "sig-part2");
         }
     });
 

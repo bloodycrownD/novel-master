@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
 import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
@@ -38,7 +39,6 @@ describe("openai-content-mapper", () => {
                     ],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
@@ -100,12 +100,12 @@ describe("openai-content-mapper", () => {
                         {
                             type: "tool_result",
                             toolUseId: "call_abc",
-                            content: "file contents here",
+                            tool: "read",
+                            result: Result.ok("file contents here"),
                         },
                     ],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
@@ -118,7 +118,7 @@ describe("openai-content-mapper", () => {
         assert.equal(out[0]!.content, "file contents here");
     });
 
-    it("R7: tool_result ok/summary metadata omitted from OpenAI POST body", () => {
+    it("R7: tool_result 出站只含 tool_call_id 与实时算出的 content 文本", () => {
         const messages: ChatMessageData[] = [
             {
                 id: "u1",
@@ -130,41 +130,29 @@ describe("openai-content-mapper", () => {
                         {
                             type: "tool_result",
                             toolUseId: "call_abc",
-                            content: "file contents here",
-                            ok: true,
-                            summary: "30 lines",
+                            tool: "read",
+                            result: Result.ok("file contents here"),
                         },
                     ],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
         ];
 
         const out = chatMessagesToOpenAi(messages);
-        assert.equal(out.length, 1);
-        assert.equal(out[0]!.role, "tool");
-        assert.equal(out[0]!.tool_call_id, "call_abc");
-        assert.equal(out[0]!.content, "file contents here");
-        assert.equal((out[0] as Record<string, unknown>).ok, undefined);
-        assert.equal((out[0] as Record<string, unknown>).summary, undefined);
+        assert.deepEqual(out, [{ role: "tool", tool_call_id: "call_abc", content: "file contents here" }]);
     });
 
-    it("O6: image url block → vision image_url part", () => {
-        const content = blocksToOpenAiMessageContent([
-            { type: "text", text: "describe this" },
-            {
-                type: "image",
-                source: { kind: "url", url: "https://example.com/a.png" },
-            },
-        ]);
-        assert.ok(Array.isArray(content));
-        const parts = content as Array<{ type: string; image_url?: { url: string } }>;
-        assert.equal(parts.length, 2);
-        assert.equal(parts[1]!.type, "image_url");
-        assert.equal(parts[1]!.image_url!.url, "https://example.com/a.png");
+    it("T-AD3: 进站 image_url 按忽略处理（图片分支已删除，只保留 text）", () => {
+        const blocks = OpenaiMapper.choiceToBlocks({
+            content: [
+                { type: "image_url", image_url: { url: "https://example.com/a.png" } },
+                { type: "text", text: "describe this" },
+            ],
+        });
+        assert.deepEqual(blocks, [{ type: "text", text: "describe this" }]);
     });
 
     it("rejects thinking blocks outbound", () => {
@@ -221,7 +209,6 @@ describe("openai-content-mapper", () => {
                 role: "user",
                 content: { blocks: [{ type: "text", text: "" }] },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
@@ -232,7 +219,6 @@ describe("openai-content-mapper", () => {
                 role: "user",
                 content: { blocks: [{ type: "text", text: "hi" }] },
                 provider: null,
-                raw: null,
                 createdAtMs: 1,
                 hidden: false,
             },
@@ -257,12 +243,12 @@ describe("openai-content-mapper", () => {
                         {
                             type: "tool_result",
                             toolUseId: "call_abc",
-                            content: "file contents here",
+                            tool: "read",
+                            result: Result.ok("file contents here"),
                         },
                     ],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
@@ -275,7 +261,6 @@ describe("openai-content-mapper", () => {
                     blocks: [{ type: "text", text: "换个话题" }],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 1,
                 hidden: false,
             },
@@ -303,7 +288,6 @@ describe("openai-content-mapper", () => {
                     ],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
@@ -332,7 +316,6 @@ describe("openai-content-mapper", () => {
                     ],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
@@ -354,7 +337,6 @@ describe("openai-content-mapper", () => {
                 role: "assistant",
                 content: { blocks: [{ type: "thinking", text: "只有思考" }] },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
@@ -380,7 +362,6 @@ describe("openai-content-mapper", () => {
                 ],
             },
             provider: null,
-            raw: null,
             createdAtMs: 0,
             hidden: false,
         });
@@ -391,7 +372,6 @@ describe("openai-content-mapper", () => {
             role: "user",
             content: { blocks: [{ type: "text", text: "问" }] },
             provider: null,
-            raw: null,
             createdAtMs: 0,
             hidden: false,
         });

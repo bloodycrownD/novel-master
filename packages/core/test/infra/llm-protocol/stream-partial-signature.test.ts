@@ -1,9 +1,9 @@
 /**
- * C1-10：中断（partial）路径必须与正常收尾路径一样保留 `thinkingSignature`。
+ * C1-10：中断（partial）路径必须与正常收尾路径一样保留 `signature`。
  *
  * 修复前 `StreamPartialToolUse` 类型里根本没有该字段、thinking 块构造也不带签名
  * ⇒ 同一份输入「正常收尾带签名、中断收尾不带」，回传时无签名的 thought/thinking
- * 块会被 400。核心断言是**两条路径的 `(type, thinkingSignature)` 序列一致**。
+ * 块会被 400。核心断言是**两条路径的 `(type, signature)` 序列一致**。
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -11,13 +11,13 @@ import {  GeminiSseParser  } from "../../../src/internal/domain/repository/llm-p
 import {  AnthropicSseParser  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-sse-parser.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 
-type Block = { type: string; thinkingSignature?: string } & Record<
+type Block = { type: string; signature?: string } & Record<
     string,
     unknown
 >;
 
 function signatureShape(blocks: readonly unknown[]): Array<[string, unknown]> {
-    return (blocks as Block[]).map((b) => [b.type, b.thinkingSignature]);
+    return (blocks as Block[]).map((b) => [b.type, b.signature]);
 }
 
 function geminiChunk(parts: unknown[]): string {
@@ -26,7 +26,7 @@ function geminiChunk(parts: unknown[]): string {
   })}\n\n`;
 }
 
-describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => {
+describe("中断 partial 与正常收尾的 signature 对称性", () => {
     it("T-SPS1 gemini：有文本档 + signature-only 档两条路径签名序列一致", () => {
         // 档①：thinking 有文本。
         const feedWithText = (parser: ReturnType<typeof GeminiSseParser.create>) => {
@@ -46,7 +46,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
         assert.deepEqual(
             signatureShape(abort1.finishPartial().blocks),
             signatureShape(unwrap(normal1.finish()).blocks),
-            "有文本档：中断与正常收尾的 (type, thinkingSignature) 序列必须相同",
+            "有文本档：中断与正常收尾的 (type, signature) 序列必须相同",
         );
 
         // 档②：signature-only（thinking 文本为空、只有签名——Claude 4+ 的常态形态）。
@@ -110,13 +110,13 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
         }
     });
 
-    it("T-SPS3 无签名输入不产生 thinkingSignature 键（严格 deepEqual）", () => {
+    it("T-SPS3 无签名输入不产生 signature 键（严格 deepEqual）", () => {
         const parser = GeminiSseParser.create();
         parser.feed(geminiChunk([{ text: "plain" }]));
         const blocks = parser.finishPartial().blocks as unknown[] as Block[];
         for (const b of blocks) {
             assert.equal(
-                Object.prototype.hasOwnProperty.call(b, "thinkingSignature"),
+                Object.prototype.hasOwnProperty.call(b, "signature"),
                 false,
                 "无签名时不得凭空造出该键",
             );
@@ -139,7 +139,7 @@ describe("中断 partial 与正常收尾的 thinkingSignature 对称性", () => 
         assert.ok(toolUseEvents.length >= 1);
         for (const e of toolUseEvents) {
             assert.equal(
-                Object.prototype.hasOwnProperty.call(e, "thinkingSignature"),
+                Object.prototype.hasOwnProperty.call(e, "signature"),
                 false,
                 "LlmStreamEvent 的 tool-use 变体不扩该字段",
             );

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import { Result } from "../../../src/api/common/errors/result.js";
+import { unwrap } from "../../helpers/result-unwrap.js";
 import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
 import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
@@ -13,22 +15,12 @@ const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiMapper.chatMessa
     if (!result.ok) throw result.error;
     return result.value;
 };
-const chatMessagesToGeminiContents = (
-    messages: Parameters<typeof GeminiMapper.chatMessagesToContents>[0],
-    options?: Parameters<typeof GeminiMapper.chatMessagesToContents>[1],
-) => {
-    const result = GeminiMapper.chatMessagesToContents(messages, options);
-    if (!result.ok) throw result.error;
-    return result.value;
-};
 
 /**
- * T-M1 / P1-8：LLM adapter 的 content mapper 天然忽略 tool_result 的 meta/summary/ok。
- *
- * 入参含带 meta.subagentSessionId + summary + ok 的 tool_result 块，
- * 断言出参 wire 中**不含** `meta`/`summary`/`ok` 字段——验证无需额外剥离代码改动。
+ * T-M1 / P1-8：LLM adapter 的 content mapper 出站只输出线格式字段，
+ * 块上的内部字段（result / tool / toolUseId）不得漏给厂商。
  */
-describe("LLM content mapper 天然忽略 meta/summary/ok（T-M1 / P1-8）", () => {
+describe("LLM content mapper 出站只输出线格式字段（T-M1 / P1-8）", () => {
     const messages: ChatMessageData[] = [
         {
             id: "u1",
@@ -37,43 +29,26 @@ describe("LLM content mapper 天然忽略 meta/summary/ok（T-M1 / P1-8）", () 
             role: "user",
             hidden: false,
             provider: null,
-            raw: null,
             createdAtMs: 0,
-            content: { blocks: [{ type: "tool_result", toolUseId: "tu1", content: "hello", ok: true, summary: "ok", meta: { subagentSessionId: "child-1" } }] },
+            content: { blocks: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("hello") }] },
         },
     ];
 
     it("Anthropic: tool_result wire 只含 tool_use_id + content", () => {
         const out = AnthropicMapper.chatMessagesTo(messages);
-        const json = JSON.stringify(out);
-        assert.ok(json.includes("tu1"));
-        assert.ok(json.includes("hello"));
-        // 不应泄给 LLM：
-        assert.ok(!json.includes("subagentSessionId"));
-        assert.ok(!json.includes('"summary"'));
-        assert.ok(!json.includes('"ok"'));
-        assert.ok(!json.includes('"meta"'));
+        assert.deepEqual(out, [{ role: "user", content: [{ type: "tool_result", tool_use_id: "tu1", content: "hello" }] }]);
     });
 
     it("OpenAI: tool 消息 wire 只含 tool_call_id + content", () => {
         const out = chatMessagesToOpenAi(messages);
-        const json = JSON.stringify(out);
-        assert.ok(json.includes("tu1"));
-        assert.ok(json.includes("hello"));
-        assert.ok(!json.includes("subagentSessionId"));
-        assert.ok(!json.includes('"summary"'));
-        assert.ok(!json.includes('"ok"'));
-        assert.ok(!json.includes('"meta"'));
+        assert.deepEqual(out, [{ role: "tool", tool_call_id: "tu1", content: "hello" }]);
     });
 
     it("Gemini: functionResponse.response.output 只含 content 文本", () => {
-        const out = chatMessagesToGeminiContents(messages);
-        const json = JSON.stringify(out);
-        assert.ok(json.includes("tu1"));
-        assert.ok(json.includes("hello"));
-        assert.ok(!json.includes("subagentSessionId"));
-        assert.ok(!json.includes('"summary"'));
-        assert.ok(!json.includes('"ok"'));
-        assert.ok(!json.includes('"meta"'));
+        const out = unwrap(GeminiMapper.chatMessagesToContents(messages));
+        assert.deepEqual(out, [
+            { role: "model", parts: [{ functionCall: { name: "read", args: {}, id: "tu1" } }] },
+            { role: "user", parts: [{ functionResponse: { name: "read", response: { output: "hello" }, id: "tu1" } }] },
+        ]);
     });
 });

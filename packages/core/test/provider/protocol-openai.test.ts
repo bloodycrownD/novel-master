@@ -16,10 +16,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         const calls: Array<{ url: string; init: RequestInit }> = [];
         const fetchFn = mock.fn(async (url: string, init?: RequestInit) => {
             calls.push({ url, init: init ?? {} });
-            return new Response(
-                JSON.stringify({ data: [{ id: "gpt-4o" }] }),
-                { status: 200, headers: { "Content-Type": "application/json" } },
-            );
+            return new Response(JSON.stringify({ data: [{ id: "gpt-4o" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
@@ -40,19 +37,8 @@ describe("OpenaiProtocolRepository HTTP", () => {
         const calls: Array<{ body: string }> = [];
         const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
             calls.push({ body: String(init?.body ?? "") });
-            return new Response(
-                JSON.stringify({
-                    choices: [
-                        {
-                            message: {
-                                role: "assistant",
-                                content: "ok",
-                            },
-                        },
-                    ],
-                }),
-                { status: 200, headers: { "Content-Type": "application/json" } },
-            );
+            const reply = { choices: [{ message: { role: "assistant", content: "ok" } }] };
+            return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
@@ -92,12 +78,8 @@ describe("OpenaiProtocolRepository HTTP", () => {
             const calls: Array<{ body: string }> = [];
             const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
                 calls.push({ body: String(init?.body ?? "") });
-                return new Response(
-                    JSON.stringify({
-                        choices: [{ message: { role: "assistant", content: "ok" } }],
-                    }),
-                    { status: 200, headers: { "Content-Type": "application/json" } },
-                );
+                const reply = { choices: [{ message: { role: "assistant", content: "ok" } }] };
+                return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
             });
 
             TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
@@ -253,8 +235,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             });
         });
 
-        const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> =
-            [];
+        const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
         let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
@@ -285,72 +266,12 @@ describe("OpenaiProtocolRepository HTTP", () => {
         assert.ok(done);
     });
 
-    it("O6: history with image maps to vision content in POST body", async () => {
-        const calls: Array<{ body: string }> = [];
-        const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
-            calls.push({ body: String(init?.body ?? "") });
-            return new Response(
-                JSON.stringify({
-                    choices: [{ message: { role: "assistant", content: "seen" } }],
-                }),
-                { status: 200, headers: { "Content-Type": "application/json" } },
-            );
-        });
-
-        const history: ChatMessageData[] = [
-            {
-                id: "m1",
-                sessionId: "s1",
-                seq: 1,
-                role: "user",
-                content: {
-                    blocks: [
-                        { type: "text", text: "what is this?" },
-                        {
-                            type: "image",
-                            source: { kind: "url", url: "https://example.com/a.png" },
-                        },
-                    ],
-                },
-                provider: null,
-                raw: null,
-                createdAtMs: 0,
-                hidden: false,
-            },
-        ];
-
-        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
-        unwrap(await adapter.chat({
-            baseUrl: "https://api.openai.com/v1",
-            apiKey: "sk-test",
-            vendorModelId: "gpt-4o",
-            userContent: "ignored",
-            history,
-            tools: [{ name: "t", description: "d", inputSchema: {} }],
-        }).result);
-
-        const parsed = JSON.parse(calls[0]!.body) as {
-            messages?: Array<{ role: string; content: unknown }>;
-        };
-        const userMsg = parsed.messages?.find((m) => m.role === "user");
-        assert.ok(userMsg);
-        const content = userMsg!.content as Array<{ type: string; image_url?: { url: string } }>;
-        assert.ok(Array.isArray(content));
-        assert.equal(content[1]!.type, "image_url");
-        assert.equal(content[1]!.image_url!.url, "https://example.com/a.png");
-    });
-
     it("text-only shortcut still uses single user message", async () => {
         const calls: Array<{ body: string }> = [];
         const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
             calls.push({ body: String(init?.body ?? "") });
-            return new Response(
-                JSON.stringify({
-                    choices: [{ message: { role: "assistant", content: "pong" } }],
-                }),
-                { status: 200, headers: { "Content-Type": "application/json" } },
-            );
+            const reply = { choices: [{ message: { role: "assistant", content: "pong" } }] };
+            return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
@@ -406,12 +327,8 @@ describe("OpenaiProtocolRepository HTTP", () => {
         const calls: Array<{ body: string }> = [];
         const fetchFn = async (_url: string, init?: RequestInit) => {
             calls.push({ body: String(init?.body ?? "") });
-            return new Response(
-                JSON.stringify({
-                    choices: [{ message: { role: "assistant", content: "ok" } }],
-                }),
-                { status: 200, headers: { "Content-Type": "application/json" } },
-            );
+            const reply = { choices: [{ message: { role: "assistant", content: "ok" } }] };
+            return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
         };
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
@@ -429,7 +346,6 @@ describe("OpenaiProtocolRepository HTTP", () => {
                     ],
                 },
                 provider: null,
-                raw: null,
                 createdAtMs: 0,
                 hidden: false,
             },
