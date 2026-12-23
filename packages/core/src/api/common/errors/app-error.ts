@@ -213,8 +213,8 @@ export class AppError<K extends ErrorKey = ErrorKey> extends Error {
             code: this.code,
             desc: this.desc,
             message: this.message,
-            ...(this.messageKey == null ? {} : { messageKey: this.messageKey, messageParams: this.messageParams }),
-            details: this.details,
+            ...(this.messageKey == null ? {} : { messageKey: this.messageKey, messageParams: AppErrorOps.normalizeWire(this.messageParams) as MessageParams }),
+            details: AppErrorOps.normalizeWire(this.details) as Record<string, unknown> | undefined,
         };
     }
 }
@@ -251,6 +251,32 @@ export const AppErrorOps = {
             out[name.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`)] = value;
         }
         return out;
+    },
+
+    /**
+     * 线上形态归一：非 AppError 的 Error 摊成 `{ name, message }`（JSON.stringify 直接
+     * 序列化 Error 只剩 `{}`），普通对象与数组里的同类值逐层展开；AppError 原样留给它
+     * 自己的 toJSON。
+     */
+    normalizeWire(value: unknown): unknown {
+        if (value instanceof Error) {
+            return value instanceof AppError ? value : { name: value.name, message: value.message };
+        }
+        if (Array.isArray(value)) {
+            return value.map((item) => AppErrorOps.normalizeWire(item));
+        }
+        if (typeof value !== "object" || value === null) {
+            return value;
+        }
+        const proto = Object.getPrototypeOf(value);
+        if (proto === Object.prototype || proto === null) {
+            const out: Record<string, unknown> = {};
+            for (const [key, item] of Object.entries(value)) {
+                out[key] = AppErrorOps.normalizeWire(item);
+            }
+            return out;
+        }
+        return value;
     },
 
     /** `instanceof` 收窄；给了 key 时再校一次业务码，并把 key 收窄到该字面量。 */

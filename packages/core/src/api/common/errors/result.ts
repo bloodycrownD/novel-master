@@ -24,7 +24,7 @@
  */
 
 import { ErrorCodes, type ErrorKey } from "@/api/common/errors/error-codes.js";
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 
 /**
  * Result 的线上形态：跨 IPC / JSON 传输时的纯数据 DTO。
@@ -126,7 +126,7 @@ export class Err<T, E> {
         }
         const plain: Record<string, unknown> = { name: error.name, message: error.message };
         for (const [key, value] of Object.entries(error)) {
-            plain[key] = value;
+            plain[key] = AppErrorOps.normalizeWire(value);
         }
         return { ok: false, error: plain };
     }
