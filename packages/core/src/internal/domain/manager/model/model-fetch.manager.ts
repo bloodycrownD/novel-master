@@ -25,41 +25,41 @@ export class ModelFetchManager extends BaseManager {
      * 拿到返回值时已经拿到真正的在途请求，终止权直接交给调用方。
      */
     fetchByProviderId(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
-        return this.inFlight.get(providerId) ?? this.startFetch(providerId);
-    }
-
-    private startFetch(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
-        const execute = async (): Promise<InFlightRequest<FetchedModel[]>> => {
-            const got = await this.providerManager.queryById(providerId);
-            if (!got.ok) {
-                const failure: InFlightRequest<FetchedModel[]> = { result: Promise.resolve(new Failed(got.error)), abort: () => {} };
-                return failure;
-            }
-            const provider = got.value;
-            const apiKey = await this.providerManager.queryApiKeyByProvider(provider);
-            if (!apiKey.ok) {
-                const failure: InFlightRequest<FetchedModel[]> = { result: Promise.resolve(new Failed(apiKey.error)), abort: () => {} };
-                return failure;
-            }
-            const listRequest = this.llmProtocolManager.listModels(provider.protocol, { baseUrl: provider.baseUrl, apiKey: apiKey.value, extraHeaders: provider.headers });
-            return {
-                abort: () => listRequest.abort(),
-                result: listRequest.result.then((outcome): Outcome<FetchedModel[]> => {
-                    if (outcome.kind === "completed") {
-                        return new Completed(outcome.value.models.map((model) => ({
-                            vendorModelId: ModelIdCodec.normalize(providerId, model.vendorModelId),
-                            displayName: model.displayName ?? null,
-                        })));
+        const existing = this.inFlight.get(providerId);
+        if (existing == null) {
+            const requestPromise = this.providerManager.queryById(providerId).then(async (got): Promise<InFlightRequest<FetchedModel[]>> => {
+                if (got.ok) {
+                    const provider = got.value;
+                    const apiKey = await this.providerManager.queryApiKeyByProvider(provider);
+                    if (apiKey.ok) {
+                        const listRequest = this.llmProtocolManager.listModels(provider.protocol, {
+                            baseUrl: provider.baseUrl,
+                            apiKey: apiKey.value,
+                            extraHeaders: provider.headers,
+                        });
+                        return {
+                            abort: () => listRequest.abort(),
+                            result: listRequest.result.then((outcome): Outcome<FetchedModel[]> => {
+                                if (outcome.kind === "completed") {
+                                    return new Completed(outcome.value.models.map((model) => ({
+                                        vendorModelId: ModelIdCodec.normalize(providerId, model.vendorModelId),
+                                        displayName: model.displayName ?? null,
+                                    })));
+                                }
+                                return outcome;
+                            }),
+                        };
                     }
-                    return outcome;
-                }),
-            };
-        };
-        const requestPromise = execute();
-        this.inFlight.set(providerId, requestPromise);
-        void requestPromise.then((request) => request.result).finally(() => {
-            this.inFlight.delete(providerId);
-        });
-        return requestPromise;
+                    return { result: Promise.resolve(new Failed(apiKey.error)), abort: () => {} };
+                }
+                return { result: Promise.resolve(new Failed(got.error)), abort: () => {} };
+            });
+            this.inFlight.set(providerId, requestPromise);
+            void requestPromise.then((request) => request.result).finally(() => {
+                this.inFlight.delete(providerId);
+            });
+            return requestPromise;
+        }
+        return existing;
     }
 }

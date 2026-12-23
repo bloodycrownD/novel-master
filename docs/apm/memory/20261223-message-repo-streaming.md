@@ -44,3 +44,13 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 ### 遗留
 - 子代理压缩已打开但未运行验证；`EphemeralOverlayAgentSession` 全仓走不到，是死代码可删。
 - 桌面失败提示与手机 toast 是临时的，没有持久化的错误 UI。
+
+## user
+
+提交。另：chat 有一部分（比如 message 管理）应该放 message 包而不是 chat 包。搬目录是机械改动，用脚本做。`model-fetch.manager.ts` 的 `startFetch` 只有一处引用，内联；用 if 不用三元。
+
+## assistant
+
+- 已提交 `c902836ec`（仓储重写与流式落库改在同一批文件上，合成一个提交）。
+- 包归属核查：核心包里没有 message 包，`chat` 是七层目录的桶。`repository/chat` 只有消息仓储；`manager/chat` 17 个文件混着消息、会话输入、提示词组装、用量统计四类。引用面：`api/model/chat` 约 229 个非测试文件、`component/chat` 约 97 个。两端自己的 `service/chat` / `features/chat` 指聊天界面，不动。建议等运行循环重写后用脚本搬（按 message / 会话输入 / 提示词 / 统计分家），负责人倾向现在就用脚本做，**尚未开工**。
+- `ModelFetchManager.fetchByProviderId`：`startFetch` 内联，`??` 改 if，两处失败分支按门禁翻成肯定条件。在途表登记必须同步完成（否则并发调用重复发请求），所以方法保持非 async、用 `.then` 接回调。未提交。
