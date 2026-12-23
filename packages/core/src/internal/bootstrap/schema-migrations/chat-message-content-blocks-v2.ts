@@ -9,7 +9,7 @@
  * - 丢弃 `image` 块与全空白 `text` 块；
  * - assistant 行上（`provider` 为三家协议之一时）给文本/思考/工具调用块补 `protocol`。
  *
- * 按 `session_id, seq, id` 键集分页读行（每批 500 行），同会话前面行的 `tool_use`
+ * 按 `session_id, seq, id` 键集分页读行（每批 500 行），同会话（含本行先扫到的）`tool_use`
  * 攒成 `id → name` 表给 `tool_result` 回查。坏 JSON / 非对象 / `blocks` 非数组的行
  * 原样跳过；改写前后序列化结果相同就不写库（幂等）。
  *
@@ -29,11 +29,11 @@ const BATCH_SIZE = 500;
 
 type ContentBlocksRow = {
     id: string;
-    sessionId: string;
+    session_id: string;
     seq: number;
     role: string;
     provider: string | null;
-    contentJson: string;
+    content_json: string;
 };
 
 /** 判定 plain object（排除 null 与数组）。 */
@@ -61,8 +61,8 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
                 break;
             }
             for (const row of rows) {
-                if (row.sessionId !== currentSessionId) {
-                    currentSessionId = row.sessionId;
+                if (row.session_id !== currentSessionId) {
+                    currentSessionId = row.session_id;
                     toolNames.clear();
                 }
                 let protocol: string | null = null;
@@ -71,7 +71,7 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
                 }
                 let parsed: unknown;
                 try {
-                    parsed = JSON.parse(row.contentJson);
+                    parsed = JSON.parse(row.content_json);
                 } catch {
                     parsed = null;
                 }
@@ -79,6 +79,12 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
                     continue;
                 }
                 const before = JSON.stringify(parsed);
+                // 先登记本行的 tool_use 名字，同行的 tool_result 才能回查到。
+                for (const block of parsed.blocks) {
+                    if (isRecord(block) && block.type === "tool_use" && typeof block.id === "string" && typeof block.name === "string") {
+                        toolNames.set(block.id, block.name);
+                    }
+                }
                 const nextBlocks: unknown[] = [];
                 for (const block of parsed.blocks) {
                     if (!isRecord(block)) {
@@ -113,15 +119,10 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
                     }
                     nextBlocks.push(next);
                 }
-                for (const block of nextBlocks) {
-                    if (isRecord(block) && block.type === "tool_use" && typeof block.id === "string" && typeof block.name === "string") {
-                        toolNames.set(block.id, block.name);
-                    }
-                }
                 parsed.blocks = nextBlocks;
                 const after = JSON.stringify(parsed);
                 if (after !== before) {
-                    await tdbcTemplate.execute(ChatMessageSql.updateContentJsonById, { contentJson: after, id: row.id });
+                    await tdbcTemplate.execute(ChatMessageSql.updateByParams, { id: row.id, contentJson: after });
                     rewrittenRows += 1;
                 }
             }
@@ -129,7 +130,7 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
                 break;
             }
             const lastRow: ContentBlocksRow = rows[rows.length - 1]!;
-            cursor = { sessionId: lastRow.sessionId, seq: Number(lastRow.seq), id: lastRow.id };
+            cursor = { sessionId: lastRow.session_id, seq: Number(lastRow.seq), id: lastRow.id };
         }
         log.info(`migration rewrote ${rewrittenRows} chat_message row(s)`);
     },
