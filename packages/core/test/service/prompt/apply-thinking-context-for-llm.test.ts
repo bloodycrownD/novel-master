@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
 
 function msg(
@@ -38,7 +39,7 @@ function user(text: string, id?: string): ChatMessageData {
 function toolResultUser(toolUseId: string, id?: string): ChatMessageData {
     return msg("user", {
         id,
-        blocks: [{ type: "tool_result", toolUseId, content: "ok" }],
+        blocks: [{ type: "tool_result", toolUseId, tool: "read", result: Result.ok("ok") }],
     });
 }
 
@@ -54,7 +55,7 @@ function assistantThinking(options?: {
             type: "thinking",
             text: options?.text ?? "思考中…",
             ...(options?.withSignature
-                ? { thinkingSignature: "sig-abc123" }
+                ? { signature: "sig-abc123" }
                 : {}),
         },
     ];
@@ -172,7 +173,7 @@ describe("applyThinkingContextForLlm", () => {
         assert.equal(thinkingBlocks(out[1]!).length, 0);
         assert.equal(out[3], a2);
         assert.deepEqual(thinkingBlocks(out[3]!), [
-            { type: "thinking", text: "思考中…", thinkingSignature: "sig-abc123" },
+            { type: "thinking", text: "思考中…", signature: "sig-abc123" },
             { type: "redacted_thinking", data: "opaque-data" },
         ]);
     });

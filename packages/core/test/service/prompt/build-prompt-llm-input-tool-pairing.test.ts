@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
 import { type ChatMessageData } from "@novel-master/core/model/message";
+import { Result } from "../../../src/api/common/errors/result.js";
 
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
@@ -46,7 +47,8 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
                         {
                             type: "tool_result",
                             toolUseId: "call_1",
-                            content: "file body",
+                            tool: "read",
+                            result: Result.ok("file body"),
                         },
                     ],
                 },

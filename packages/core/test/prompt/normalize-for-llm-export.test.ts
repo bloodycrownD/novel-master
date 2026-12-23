@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import {  LlmExport  } from "../../src/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
@@ -88,7 +89,7 @@ describe("llmExport.normalize", () => {
         const text = msg("user", "a", { id: "u1" });
         const tool = msg("user", "", {
             id: "u2",
-            blocks: [{ type: "tool_result", toolUseId: "tu_1", content: "ok" }],
+            blocks: [{ type: "tool_result", toolUseId: "tu_1", tool: "read", result: Result.ok("ok") }],
         });
         const out = llmExport.normalize([text, tool], "anthropic", {
             persistCount: 0,

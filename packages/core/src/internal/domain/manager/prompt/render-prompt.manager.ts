@@ -240,7 +240,7 @@ const WORKPLACE_LINE_PREFIX = /^\d+\|/;
  * tool result 行的行号前缀：`^ +\d+\|`（**至少 1 个前导空格**）。
  *
  * @remarks read / skill load 用 `String(n).padStart(6, " ")` 右对齐
- * （`format-tool-output.ts` 的 `formatLineNumber`），行号 < 100000 时**必有前导空格**；
+ * （`tool-result-formats.registry.ts` 的 `ReadLines.format`），行号 < 100000 时**必有前导空格**；
  * 「至少一空格」的判据把「普通文本恰好以 `数字|` 开头」的误伤面压到近零。
  * 追加行（`Output truncated.` / `续读请用 skill read 的 offset/limit。` / 附属文件清单）
  * 无行号，自然保留。

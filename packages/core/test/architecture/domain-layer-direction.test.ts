@@ -112,8 +112,8 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // 随实现同居 manager/prompt，manager/tokenizer 的计数链（count-prompt-llm-input /
     // resolve-current-prompt-tokens）直引它——token 计数与提示词序列化必须逐字节同源。
     "manager:tokenizer -> manager:prompt",
-    // render-prompt 迁 manager/prompt 后组装链复用 manager/tool 的 ToolResultBlock /
-    // ToolOutput（工具结果块构造与输出格式化的唯一实现，component 落点撞 R2 跨主题）。
+    // render-prompt 迁 manager/prompt 后组装链复用 manager/tool 的内置工具定义与工具结果块
+    // （结果格式化住 component/tool，component 落点撞 R2 跨主题）。
     "manager:prompt -> manager:tool",
     // bootstrap 拆分（2026-12-08）：CompactionConditionEvaluator 契约落
     // manager/compaction-conditions（签名引 AgentSession——manager union，落 model
@@ -338,7 +338,7 @@ const MIGRATION_DEBT = new Map<string, string>([
     ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml.codec.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
     ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts -> ../../vfs/action-xml-to-tool-uses-calculator.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
     ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts -> ../../vfs/user-vfs-action-xml.codec.js", "R2 跨主题：同上，暂记（组件改名后文件名同步）"],
-    // Step 4 归层复核结论：format-tool-output 认识 vfs/tool 输出形状（引 component/vfs 的
+    // Step 4 归层复核结论：工具结果格式化（tool-result-formats.registry）认识 vfs/tool 输出形状（引 component/vfs 的
     // VfsErrorForLlm），落 component/tool 会与 component/vfs 形成 R2 跨主题（vfs 非公共
     // 主题）、落 component/chat 则反向依赖 tool 输出知识——两向都造新违规，维持
     // manager/tool 现位，留拍板 3 主题合并调整时一并处理。

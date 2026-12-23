@@ -621,7 +621,7 @@ describe("T-PT3 成败只看 result.ok", () => {
             ], 2),
             blocksMessage("user", [
                 { type: "tool_result", toolUseId: "t1", tool: "read", result: Result.err(new AppError("TOOL_FAILED", { toolName: "read", detail: "显式失败" })) },
-                // resolveOk 已删：成功但正文以 Error: 开头也判 ok
+                // 成败只看 result.ok：成功但正文以 Error: 开头也判 ok
                 { type: "tool_result", toolUseId: "t2", tool: "read", result: Result.ok("Error: 看起来像失败") },
             ], 3),
         ];

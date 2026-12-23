@@ -23,6 +23,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/regist
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  ToolResultFormatter  } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
@@ -650,7 +651,7 @@ describe("AgentRunner", () => {
             .find((b) => b.type === "tool_result");
         assert.ok(toolResult);
         if (toolResult.type === "tool_result") {
-            assert.equal(toolResult.ok, true);
+            assert.equal(toolResult.result.ok, true);
         }
     });
 
@@ -1038,7 +1039,7 @@ describe("AgentRunner", () => {
         );
     });
 
-    it("tool_result content includes VfsError path from ToolOutput.formatErrorForLlm", async () => {
+    it("tool_result 文本包含 VfsError 路径（ToolResultFormatter.forLlm）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -1099,13 +1100,14 @@ describe("AgentRunner", () => {
             (b) => b.type === "tool_result",
         );
         assert.ok(resultBlock && resultBlock.type === "tool_result");
-        assert.equal(resultBlock.ok, false);
-        assert.ok(resultBlock.content.includes("Error:"));
-        assert.ok(resultBlock.content.includes("[NOT_FOUND]"));
-        assert.ok(resultBlock.content.includes("/missing.txt"));
-        assert.ok(!resultBlock.content.includes("/projects/"));
-        assert.ok(!resultBlock.content.includes("/sessions/"));
-        assert.notEqual(resultBlock.content, "Error: Tool failed: read");
+        assert.equal(resultBlock.result.ok, false);
+        const text = ToolResultFormatter.forLlm(resultBlock);
+        assert.ok(text.includes("Error:"));
+        assert.ok(text.includes("[NOT_FOUND]"));
+        assert.ok(text.includes("/missing.txt"));
+        assert.ok(!text.includes("/projects/"));
+        assert.ok(!text.includes("/sessions/"));
+        assert.notEqual(text, "Error: Tool failed: read");
     });
 
     /** 从会话消息中提取首个 tool_result block。 */
@@ -1182,11 +1184,12 @@ describe("AgentRunner", () => {
         }));
 
         const resultBlock = await firstToolResultBlock(session.id);
-        assert.equal(resultBlock.ok, false);
-        assert.ok(resultBlock.content.includes("[REPLACE_NOT_FOUND]"));
-        assert.ok(resultBlock.content.includes("/edit-lcs.txt"));
-        assert.ok(!resultBlock.content.includes("/projects/"));
-        assert.ok(!resultBlock.content.includes("/sessions/"));
+        assert.equal(resultBlock.result.ok, false);
+        const text = ToolResultFormatter.forLlm(resultBlock);
+        assert.ok(text.includes("[REPLACE_NOT_FOUND]"));
+        assert.ok(text.includes("/edit-lcs.txt"));
+        assert.ok(!text.includes("/projects/"));
+        assert.ok(!text.includes("/sessions/"));
     });
 
     it("T-AR-02: write 工具不再有版本冲突：stale options 被 schema 剥离，last-write-wins 成功", async () => {
@@ -1248,11 +1251,12 @@ describe("AgentRunner", () => {
 
         const resultBlock = await firstToolResultBlock(session.id);
         // 版本参数已从 write 工具移除：stale options 被忽略，覆盖成功无 [CONFLICT]
-        assert.equal(resultBlock.ok, true);
-        assert.ok(!resultBlock.content.includes("[CONFLICT]"));
+        assert.equal(resultBlock.result.ok, true);
+        const text = ToolResultFormatter.forLlm(resultBlock);
+        assert.ok(!text.includes("[CONFLICT]"));
         assert.equal(unwrap(await vfs.read("/conflict.txt")).content, "stale");
-        assert.ok(!resultBlock.content.includes("/projects/"));
-        assert.ok(!resultBlock.content.includes("/sessions/"));
+        assert.ok(!text.includes("/projects/"));
+        assert.ok(!text.includes("/sessions/"));
     });
 
     it("T-AR-03: edit failure tool_result includes LCS snippet", async () => {
@@ -1312,9 +1316,10 @@ describe("AgentRunner", () => {
         }));
 
         const resultBlock = await firstToolResultBlock(session.id);
-        assert.equal(resultBlock.ok, false);
-        assert.ok(resultBlock.content.includes("function hello()"));
-        assert.ok(resultBlock.content.includes("occurrences="));
+        assert.equal(resultBlock.result.ok, false);
+        const text = ToolResultFormatter.forLlm(resultBlock);
+        assert.ok(text.includes("function hello()"));
+        assert.ok(text.includes("occurrences="));
     });
 
     it("T-AR-04: edit failure must not be bare Tool failed: edit", async () => {
@@ -1374,8 +1379,8 @@ describe("AgentRunner", () => {
         }));
 
         const resultBlock = await firstToolResultBlock(session.id);
-        assert.equal(resultBlock.ok, false);
-        assert.notEqual(resultBlock.content, "Error: Tool failed: edit");
+        assert.equal(resultBlock.result.ok, false);
+        assert.notEqual(ToolResultFormatter.forLlm(resultBlock), "Error: Tool failed: edit");
     });
 
     it("propagates doom_loop from cross-round A-B-A-B pattern", async () => {
@@ -1478,8 +1483,8 @@ describe("AgentRunner", () => {
             .flatMap((m) => m.content.blocks)
             .find((b) => b.type === "tool_result");
         assert.ok(toolResult && toolResult.type === "tool_result");
-        assert.equal(toolResult.ok, false);
-        assert.ok(toolResult.content.trimStart().startsWith("Error:"));
+        assert.equal(toolResult.result.ok, false);
+        assert.ok(ToolResultFormatter.forLlm(toolResult).trimStart().startsWith("Error:"));
     });
 
     it("T-ITA-04: degraded + valid tool mixed, id-aligned, only valid runs", async () => {
@@ -1542,8 +1547,8 @@ describe("AgentRunner", () => {
         const goodResult = toolResults.find((r) => r.toolUseId === "good1");
         assert.ok(badResult);
         assert.ok(goodResult);
-        assert.equal(badResult.ok, false);
-        assert.equal(goodResult.ok, true);
+        assert.equal(badResult.result.ok, false);
+        assert.equal(goodResult.result.ok, true);
         const file = unwrap(await vfs.read("/ok.txt"));
         assert.equal(file.content, "hi");
     });

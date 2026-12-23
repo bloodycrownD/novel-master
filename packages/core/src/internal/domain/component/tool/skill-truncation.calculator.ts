@@ -29,7 +29,7 @@ export const SkillTruncationCalculator = {
    * load 恒从第 1 行起、取 {@link TOOL_OUTPUT_MAX_LINES} 行（无 offset/limit
    * 入参），截断判定 = 字节预算命中 或 行数帽命中（`byteCapped.lines.length <
    * lines.length`）。load 输出**不带** totalLines/returnedLines（wire 侧
-   * `ToolOutput.formatForLlm` 的 skill load 分支只吃 path/content/truncated/files），故这里也不返回。
+   * `tool-result-formats.registry.ts` 的 skill `forLlm` 只吃 content/truncated 等字段），故这里也不返回。
    *
    * nm-style: keep-public — 本模块存在理由即「skill load 与 vfs read 是两条不同截断管线」（逐行 truncateLine + capUtf8Bytes 整行丢弃 vs capUtf8BytesFill 末行填满），口径边界由本方法承载；唯一生产调用方 skill-tool.manager 只消费推导结果，不拥有口径。
    */
