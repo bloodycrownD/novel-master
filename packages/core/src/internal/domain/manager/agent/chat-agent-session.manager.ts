@@ -55,6 +55,8 @@ export interface ChatAgentSessionMessages {
             attachments?: readonly MessageAttachment[];
             /** LLM token usage（assistant message 持久化）。 */
             usage?: MessageUsage;
+            /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
+            extra?: MessageExtra;
         }
     ): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;

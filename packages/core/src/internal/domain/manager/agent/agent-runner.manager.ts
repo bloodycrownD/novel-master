@@ -122,7 +122,7 @@ export interface AgentRunnerMessages {
     queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
     append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
-    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
+    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
@@ -775,6 +775,7 @@ export class DefaultAgentRunner {
                             provider: protocol,
                             modelName: savedModel.vendorModelId,
                             providerId: savedModel.providerId,
+                            extra: result.extra,
                         };
                     }
                     if (streamRow.id != null) {
@@ -805,7 +806,7 @@ export class DefaultAgentRunner {
                     await streamRow.settle(false);
                     stopStreamingRowOnStop = null;
                     if (!aborted && persistMessages && streamRow.id != null) {
-                        const completed = await session.complete(streamRow.id, { content: { blocks: [{ type: "text", text: "（本次生成无内容输出）", protocol }] } });
+                        const completed = await session.complete(streamRow.id, { content: { blocks: [{ type: "text", text: "（本次生成无内容输出）", protocol }] }, extra: result.extra });
                         if (!completed.ok) {
                             log.error("empty_reply_placeholder_complete_failed", {
                                 stage: "empty_reply_placeholder_complete",
@@ -833,11 +834,11 @@ export class DefaultAgentRunner {
                 // ① persistMessages=false（EphemeralOverlay run 落了不可见）；
                 // ② 本轮已有 assistant 落库（assistantAppendedInRun——多步 run 中途
                 //    空回合时尾部是 tool_results user，本就不锁，再落会双条）。
-                // 占位不带 usage/raw——模型没有产出可统计的内容，避免脏统计行。
+                // 占位不带 usage——模型没有产出可统计的内容，避免脏统计行。
                 // 能走到这里且未置位，本 step 必无 tool_use，后继必然 finished。
                 if (persistMessages && !assistantAppendedInRun) {
                     try {
-                        const appended = await session.append("assistant", { blocks: [{ type: "text", text: "（本次生成无内容输出）", protocol }] });
+                        const appended = await session.append("assistant", { blocks: [{ type: "text", text: "（本次生成无内容输出）", protocol }] }, { extra: result.extra });
                         // nm-throw: keep — 占位落库失败不把成功 run 翻成 FAILED：喂同函数本地
                         // catch 记日志后照常收尾（接住后唯一效果就是下方 catch 的 log.error）。
                         if (!appended.ok) { throw appended.error; }
