@@ -39,7 +39,7 @@ export type MessageAppendOptions = {
     provider?: string | null;
     /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
     modelName?: string | null;
-    /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
+    /** 服务商配置 id：只随用量记进账本（usage_record），不写消息表。 */
     providerId?: string | null;
     /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
     attachments?: readonly MessageAttachment[];
@@ -52,6 +52,7 @@ export type MessageCompleteChanges = {
     content?: MessageContent;
     usage?: MessageUsage;
     provider?: string | null;
+    /** 服务商配置 id：只随用量记进账本（usage_record），不写消息表。 */
     providerId?: string | null;
     modelName?: string | null;
 };
@@ -180,7 +181,6 @@ export class MessageManager extends BaseManager {
             content: normalizedContent,
             provider: options?.provider ?? null,
             modelName: options?.modelName ?? null,
-            providerId: options?.providerId ?? null,
             createdAtMs,
             hidden: false,
             ...(attachments != null ? { attachments } : {}),
@@ -195,7 +195,7 @@ export class MessageManager extends BaseManager {
         // 与回退规则的依据；只更新消息所属行，子会话的消息不冒泡到父会话）。
         // 事务内必须经回调给的实例取仓储（绑事务连接）：在事务持有连接互斥锁期间
         // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
-        const usageRecord = UsageRecord.buildFromMessage(message);
+        const usageRecord = UsageRecord.buildFromMessage(message, options?.providerId ?? null);
         const appended = await this.transactional(async (self) => {
             const inserted = await self.messageRepository.insert(message);
             if (!inserted.ok) {
@@ -263,7 +263,6 @@ export class MessageManager extends BaseManager {
             content: parsedContent.value,
             provider: options?.provider ?? null,
             modelName: options?.modelName ?? null,
-            providerId: options?.providerId ?? null,
             createdAtMs,
             hidden: false,
             ...(attachments != null ? { attachments } : {}),
@@ -301,7 +300,6 @@ export class MessageManager extends BaseManager {
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
                     ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
-                    ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                     ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                 };
                 const updated = await self.messageRepository.updateByParams(messageId, row);
@@ -315,11 +313,10 @@ export class MessageManager extends BaseManager {
                     ...existing,
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
                     ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
-                    ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                     ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
                 };
-                const usageRecord = changes.usage !== undefined ? UsageRecord.buildFromMessage(merged) : null;
+                const usageRecord = changes.usage !== undefined ? UsageRecord.buildFromMessage(merged, changes.providerId ?? null) : null;
                 if (usageRecord != null) {
                     const recorded = await self.usageRecordRepository.insert(usageRecord);
                     if (!recorded.ok) {

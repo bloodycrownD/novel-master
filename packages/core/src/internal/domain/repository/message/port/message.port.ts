@@ -37,7 +37,6 @@ export interface MessageChanges {
     readonly hidden?: boolean;
     readonly attachments?: readonly MessageAttachment[] | null;
     readonly provider?: string | null;
-    readonly providerId?: string | null;
     readonly modelName?: string | null;
     /** 给了就写用量 / 耗时列；null 清空这些列。 */
     readonly usage?: MessageUsage | null;

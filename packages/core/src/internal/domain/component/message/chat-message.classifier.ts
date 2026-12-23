@@ -21,7 +21,6 @@ export class ChatMessageClassifier {
     readonly role: string;
     readonly content: MessageContent;
     readonly provider: string | null;
-    declare readonly providerId?: string | null;
     declare readonly modelName?: string | null;
     readonly createdAtMs: number;
     readonly hidden: boolean;
@@ -35,7 +34,6 @@ export class ChatMessageClassifier {
         this.role = data.role;
         this.content = data.content;
         this.provider = data.provider;
-        if (data.providerId !== undefined) this.providerId = data.providerId;
         if (data.modelName !== undefined) this.modelName = data.modelName;
         this.createdAtMs = data.createdAtMs;
         this.hidden = data.hidden;

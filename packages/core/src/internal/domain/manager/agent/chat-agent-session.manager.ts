@@ -30,7 +30,7 @@ export interface ChatAgentSessionMessages {
             provider?: string | null;
             /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
             modelName?: string | null;
-            /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
+            /** 服务商配置 id：只随用量记进账本，不写消息表。 */
             providerId?: string | null;
             /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
             attachments?: readonly MessageAttachment[];
@@ -46,7 +46,7 @@ export interface ChatAgentSessionMessages {
             provider?: string | null;
             /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
             modelName?: string | null;
-            /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
+            /** 服务商配置 id：只随用量记进账本，不写消息表。 */
             providerId?: string | null;
             /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
             attachments?: readonly MessageAttachment[];

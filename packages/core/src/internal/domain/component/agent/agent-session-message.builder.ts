@@ -18,7 +18,6 @@ import type { MessageAttachment } from "@/api/model/message/message-attachment.s
 interface AgentSessionMessageOptions {
     provider?: string | null;
     modelName?: string | null;
-    providerId?: string | null;
     usage?: MessageUsage;
     attachments?: readonly MessageAttachment[];
 }
@@ -47,7 +46,6 @@ export const AgentSessionMessageBuilder = {
             content: args.content,
             provider: args.options?.provider ?? null,
             modelName: args.options?.modelName ?? null,
-            ...(args.options?.providerId != null ? { providerId: args.options.providerId } : {}),
             createdAtMs: Date.now(),
             hidden: false,
             ...(args.options?.usage != null ? { usage: args.options.usage } : {}),

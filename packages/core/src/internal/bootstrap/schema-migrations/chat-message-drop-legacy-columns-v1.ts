@@ -8,20 +8,22 @@ const DROP_COLUMN_SQL = {
     content_encoding: "ALTER TABLE chat_message DROP COLUMN content_encoding",
     content_blob: "ALTER TABLE chat_message DROP COLUMN content_blob",
     raw_json: "ALTER TABLE chat_message DROP COLUMN raw_json",
+    provider_id: "ALTER TABLE chat_message DROP COLUMN provider_id",
 } as const;
 
 /**
- * 删掉 chat_message 的三个历史列：
+ * 删掉 chat_message 的四个历史列：
  * - content_encoding / content_blob：正文早已只写明文（content_json），两列不再读写。
  *   压缩列还有非空行的老库不删这两列——读路径已经只认 content_json，这里只是不悄悄丢掉旧数据的最后一份。
  * - raw_json：已没有任何写入方。
+ * - provider_id：账本行改由调用方直接给服务商配置 id，消息上不再存。
  */
 export const ChatMessageDropLegacyColumnsV1: SchemaMigration = {
     id: "chat-message-drop-legacy-columns-v1",
     async up(tx: TdbcConnection): Promise<void> {
         const tdbcTemplate = new TdbcTemplate(tx);
         const present = new Set((await tdbcTemplate.query<{ name: string }>(ChatMessageSql.listLegacyColumns, {})).map((column) => column.name));
-        if (!present.has("raw_json") && !present.has("content_encoding") && !present.has("content_blob")) {
+        if (present.size === 0) {
             return;
         }
         // 数压缩行的语句用到 content_blob，列在才数。

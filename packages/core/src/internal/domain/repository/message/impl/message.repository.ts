@@ -99,7 +99,6 @@ export class MessageRepository extends BaseRepository implements MessagePort {
                 hidden,
                 attachmentsJson,
                 provider: changes.provider,
-                providerId: changes.providerId,
                 modelName: changes.modelName,
                 usageProvided: changes.usage !== undefined,
                 promptTokens: changes.usage?.promptTokens ?? null,

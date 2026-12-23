@@ -79,7 +79,6 @@ export class EphemeralOverlayAgentSession {
                 ...existing,
                 ...(changes.content !== undefined ? { content: changes.content } : {}),
                 ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
-                ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                 ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                 ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
             };
@@ -96,7 +95,6 @@ export class EphemeralOverlayAgentSession {
                 ...existing,
                 ...(changes.content !== undefined ? { content: changes.content } : {}),
                 ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
-                ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}),
                 ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                 ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
             };

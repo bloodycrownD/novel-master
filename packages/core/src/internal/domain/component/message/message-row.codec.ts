@@ -28,7 +28,6 @@ export const MessageRowCodec = {
         role: message.role,
         contentJson: JSON.stringify(message.content),
         provider: message.provider,
-        providerId: message.providerId ?? null,
         createdAtMs: message.createdAtMs,
         hidden: message.hidden ? 1 : 0,
         attachmentsJson: message.attachments == null || message.attachments.length === 0 ? null : JSON.stringify(message.attachments),
@@ -65,14 +64,12 @@ export const MessageRowCodec = {
                 role: String(row.role),
                 content: content.value,
                 provider: Coerce.nullableText(row.provider),
-                providerId: Coerce.nullableText(row.provider_id),
                 modelName: Coerce.nullableText(row.model_name),
                 createdAtMs: Number(row.created_at_ms),
                 hidden: Number(row.hidden) === 1,
                 ...(attachments != null ? { attachments } : {}),
                 ...(usage != null ? { usage } : {}),
             }));
-
         }
         const cause = content.error instanceof Error ? content.error.message : String(content.error);
         return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} content_json 损坏：${cause}`, messageId: String(row.id), field: "content_json" }));

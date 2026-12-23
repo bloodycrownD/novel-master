@@ -16,12 +16,13 @@ export const UsageRecord = {
    * ② prompt / completion 至少一侧非空——无 token 真值的请求（三方网关不给
    * usage、非流式无上报）不入账本，旧口径下这些行同样不计任何求和与次数。
    *
- * 其余统计列（total / cache / 耗时 / 协议 / 服务商 / 模型）原样快照，缺省记
+ * 服务商配置 id 不在消息上，由调用方随用量一起给。其余统计列（total / cache / 耗时 /
+ * 协议 / 服务商 / 模型）原样快照，缺省记
  * NULL——口径由读侧 SQL 决定，账本侧不做二次加工。
  *
  * nm-style: keep-public — 入账条件（assistant ∧ token 真值，与读侧 USAGE_NOT_NULL_SQL 同源防漂移）由本方法单点把关；唯一生产调用方 message.manager 的落库链只消费账本行，内联会把入账口径搬进 manager。
  */
-    buildFromMessage(message: ChatMessageData): UsageRecordInsert | null {
+    buildFromMessage(message: ChatMessageData, providerId: string | null): UsageRecordInsert | null {
         if (message.role !== "assistant") {
             return null;
         }
@@ -36,7 +37,7 @@ export const UsageRecord = {
             sessionId: message.sessionId,
             messageSeq: message.seq,
             provider: message.provider ?? null,
-            providerId: message.providerId ?? null,
+            providerId,
             modelName: message.modelName ?? null,
             promptTokens: usage.promptTokens ?? null,
             completionTokens: usage.completionTokens ?? null,
