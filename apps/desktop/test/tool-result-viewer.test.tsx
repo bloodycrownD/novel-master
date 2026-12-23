@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { register } from "node:module";
 import type { ReactTestRenderer } from "react-test-renderer";
-import { ToolSummary } from "@novel-master/core/model/chat/presentation/tool-summary";
+import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
 import type { ToolResultBlock } from "@novel-master/core/model/message";
 import type { ChatMessageDto } from "@shared/ipc-types";
 import { buildChatListItems, type ToolCallView } from "@/features/chat/message-blocks";
@@ -398,7 +398,7 @@ test("T-UI2: ToolCallCard — skill 跳转优先用 DTO skillRef（真实输入/
             tool: "skill",
             result: { ok: true, value: { action: "load", domain: "project", projectId: "p1", name: "demo", path: "SKILL.md", content: "技能正文", version: 1, truncated: false } },
         };
-        const view = ToolSummary.resultView(resultBlock);
+        const view = ToolResultViews.from(resultBlock);
         const messages: ChatMessageDto[] = [
             {
                 id: "a1",

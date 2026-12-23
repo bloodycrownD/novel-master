@@ -48,7 +48,7 @@ export function ToolCallCard({
     projectId,
 }: ToolCallCardProps) {
     // VFS 文件路径经端点异步取；skill 跳转引用优先用 DTO 的 tool.skillRef
-    // （核心 resultView 从结果算出），缺省才经端点由核心 ChatPartsService.fromInput 兜底。
+    // （核心 `ToolResultViews.from` 从结果算出），缺省才经端点由核心 ChatPartsService.fromInput 兜底。
     // 依赖只钉 toolUseId + projectId：消息不可变，同一 tool_use 块的 name/input
     // 恒定，列表重渲染不重复请求。
     const [filePath, setFilePath] = useState<string | null>(null);

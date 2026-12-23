@@ -14,7 +14,7 @@ export interface ToolCallView {
     readonly summary?: string;
     /** task 工具产生的子会话 id；存在则卡片可点跳转子会话。 */
     readonly subagentSessionId?: string;
-    /** skill 工具成功时的跳转引用（核心 resultView 经 DTO skillRef 下发）；存在则卡片可点跳技能详情。 */
+    /** skill 工具成功时的跳转引用（核心 `ToolResultViews.from` 经 DTO skillRef 下发）；存在则卡片可点跳技能详情。 */
     readonly skillRef?: SkillRefDto;
 }
 
@@ -99,7 +99,7 @@ function isTurnToolExecutingWith(assistant: ChatMessageDto, context: ToolPairing
  */
 
 /**
- * skill 卡片的跳转引用由核心 `resultView` 从工具结果算出（经 tool_result DTO 的
+ * skill 卡片的跳转引用由核心 `ToolResultViews.from` 从工具结果算出（经 tool_result DTO 的
  * skillRef 下发）；入参侧解析（核心 `ChatPartsService.fromInput`，经 skillToolRefs
  * 端点）只作 DTO 缺省时的兜底。
  */

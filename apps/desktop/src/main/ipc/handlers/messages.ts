@@ -8,7 +8,7 @@ import { AppError, Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
-import { ToolSummary } from "@novel-master/core/model/chat/presentation/tool-summary";
+import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
 import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/message';
 import type { RollbackConfirmDescriptor } from '@novel-master/core/model/message'
 import type { ChatLinkRoute } from '@novel-master/core/model/chat';
@@ -73,7 +73,7 @@ function toDto(msg: ChatMessageData): ChatMessageDto {
                 case 'tool_use':
                     return { type: 'tool_use', id: block.id, name: block.name, input: block.input };
                 case 'tool_result': {
-                    const view = ToolSummary.resultView(block);
+                    const view = ToolResultViews.from(block);
                     return {
                         type: 'tool_result',
                         toolUseId: block.toolUseId,

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { AppError, Result } from "@novel-master/core/common";
 import type { ContentBlock, ToolResultBlock } from "@novel-master/core/model/message";
-import { ToolSummary } from "@novel-master/core/model/chat/presentation/tool-summary";
+import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
@@ -86,7 +86,7 @@ describe("messages 列表 DTO 的 tool_result 与 redacted_thinking（T-UI1）",
         assert.equal(tools.length, 5);
         const dtoById = new Map(tools.map((tool) => [tool.toolUseId, tool]));
         for (const block of toolResults) {
-            const view = ToolSummary.resultView(block);
+            const view = ToolResultViews.from(block);
             const dto = dtoById.get(block.toolUseId);
             assert.ok(dto != null);
             assert.equal(dto.ok, view.ok);
@@ -119,7 +119,7 @@ describe("messages 列表 DTO 的 tool_result 与 redacted_thinking（T-UI1）",
         assert.equal(stopDto?.skillRef, undefined);
     });
 
-    it("skill 成功结果：DTO 从 resultView 带出 skillRef（域/项目/名）", async () => {
+    it("skill 成功结果：DTO 从 ToolResultViews.from 带出 skillRef（域/项目/名）", async () => {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) throw built.error;
         const rt = built.value;
