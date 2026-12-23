@@ -4,7 +4,7 @@
 import { type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock } from '@novel-master/core/model/message';
 
 import {Text} from '@novel-master/core/common';
-import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
+import {ToolResultViews} from '@novel-master/core/model/chat/presentation/tool-result-view';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {ToolCallView} from '@/lib/model/chat/message-blocks';
@@ -159,7 +159,7 @@ export const MessageBlocks = {
             }
             return view;
         }
-        const view = ToolSummary.resultView(result);
+        const view = ToolResultViews.from(result);
         return {
             toolUseId: use.id,
             name: use.name,

@@ -35,10 +35,10 @@ export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFil
     // 工具卡片可打开的逻辑文件路径；不可打开时返回 undefined（解析规则单源在核心，经 chat 服务行）。
     const filePath = Container.get('chat').toolCardPath(tool.name, tool.input);
     const subagentSessionId = tool.subagentSessionId;
-    // skill 跳转三元组优先取工具结果上的 tool.skillRef（core resultView 从 skill
+    // skill 跳转三元组优先取工具结果上的 tool.skillRef（core ToolResultViews.from 从 skill
     // 成功结果取 domain / name / projectId）；取不到（pending 或旧数据）再回落
     // tool_use 输入侧解析（write/edit 必含，read 缺省域解析不出返回 undefined）。
-    // 解析规则单源在核心（SkillToolRefResolver / ToolSummary.resultView），经 chat 服务行。
+    // 解析规则单源在核心（SkillToolRefResolver / ToolResultViews.from），经 chat 服务行。
     // projectId 由最终导航方按会话上下文补齐，这里不传。
     const skillRef = onOpenSkillDetail != null ? tool.skillRef ?? Container.get('chat').fromInput(tool.name, tool.input) : undefined;
     // canOpen 对称 vfs 文件路径：任一可跳转目标存在即视为可点。

@@ -1,6 +1,7 @@
 import {USER_VFS_TURN_ACK_TEXT} from '../test-utils/core-shim';
 import { type ChatMessageData } from '@novel-master/core/model/message';
 import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
+import {ToolResultViews} from '@novel-master/core/model/chat/presentation/tool-result-view';
 import {type BuildChatListItemsOptions, type ChatListItem, type ToolCallView, MessageBlocks} from '@/lib/logic/chat/message-blocks';
 // 工具卡路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 chatParts 常驻行——
 // 与仓储包装逐字同一真源）。
@@ -1367,7 +1368,7 @@ describe('T-TR4/T-TR6 工具结果真实形状（失败短话 / 取消 / 用户�
         const messages = [msg('a1', 'assistant', [toolUse], 1), msg('u1', 'user', [toolResult], 2)];
         const results = MessageBlocks.buildToolResultByUseId(messages);
         const block = results.get('tu-cancel')!;
-        const resultView = ToolSummary.resultView(block);
+        const resultView = ToolResultViews.from(block);
         expect(resultView.ok).toBe(false);
         expect(resultView.summary).toBeUndefined();
         const items = MessageBlocks.buildChatListItems(messages);
@@ -1386,7 +1387,7 @@ describe('T-TR4/T-TR6 工具结果真实形状（失败短话 / 取消 / 用户�
         const toolResult = {type: 'tool_result' as const, toolUseId: 'tu-task', tool: 'task', result: {ok: true as const, value}};
         const messages = [msg('a1', 'assistant', [toolUse], 1), msg('u1', 'user', [toolResult], 2)];
         const results = MessageBlocks.buildToolResultByUseId(messages);
-        const resultView = ToolSummary.resultView(results.get('tu-task')!);
+        const resultView = ToolResultViews.from(results.get('tu-task')!);
         expect(resultView.ok).toBe(false);
         expect(resultView.summary).toBe('用户停止');
         expect(resultView.subagentSessionId).toBe('s1');

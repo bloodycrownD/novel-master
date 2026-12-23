@@ -396,7 +396,7 @@ export class SessionStreamUnit {
         this.settledAtMsValue = Date.now();
         const span = Math.max(0, this.settledAtMsValue - this.startedAtMsValue);
         this.elapsedMsValue = this.startedAtMsValue > 0 ? span : 0;
-        // 父 run 收尾即清空子会话链接：落库 result meta 接管任务卡可点性，
+        // 父 run 收尾即清空子会话链接：任务卡可点性由 task 结果的 result.value.subagentSessionId 接管，
         // 且避免同 title 陈旧条目串到下一 run（蓝本父 FINISHED 清理语义）。
         if (this.pendingChildrenValue.length > 0) {
             this.requestForceSnapshot();

@@ -520,7 +520,7 @@ describe('T-U6: subagent 长任务期间消息可见（force 快照驱动）', (
         // 父 run 不受子终态影响
         expect(h.manager.snapshot('sess-a')?.status).toBe('running');
 
-        // 父 run 收尾：链接清空（任务卡交给落库 result meta）+ force 快照广播刷新基线
+        // 父 run 收尾：链接清空（任务卡可点性交给 task 结果的 result.value.subagentSessionId）+ force 快照广播刷新基线
         publishFinished(h.eventBus, 'sess-a', 'ra');
         expect(h.manager.snapshot('sess-a')?.pendingChildren).toEqual([]);
         expect(w1.controls).toHaveLength(2);
