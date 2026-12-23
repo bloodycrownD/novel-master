@@ -1,6 +1,6 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ContentBlock, MessageContent } from "@/api/model/message/content-block.js";
+import type { ContentBlock, LlmProtocol, MessageContent } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
@@ -33,7 +33,7 @@ export class AgentStreamRowCoalescer {
     private closing = false;
     private lastFlushAtMs = 0;
 
-    constructor(private readonly session: AgentStreamRowSession, private readonly logContext: { sessionId: string; projectId: string }, private readonly onRowBegun: () => void) {}
+    constructor(private readonly session: AgentStreamRowSession, private readonly logContext: { sessionId: string; projectId: string }, private readonly onRowBegun: () => void, private readonly protocol: LlmProtocol) {}
 
     /** 已经插进去的那一行；还没插或插失败时是 null。 */
     get id(): string | null {
@@ -69,10 +69,10 @@ export class AgentStreamRowCoalescer {
     private content(): MessageContent {
         const blocks: ContentBlock[] = [];
         if (this.thinking !== "") {
-            blocks.push({ type: "thinking", text: this.thinking });
+            blocks.push({ type: "thinking", text: this.thinking, protocol: this.protocol });
         }
         if (this.text !== "") {
-            blocks.push({ type: "text", text: this.text });
+            blocks.push({ type: "text", text: this.text, protocol: this.protocol });
         }
         return { blocks };
     }

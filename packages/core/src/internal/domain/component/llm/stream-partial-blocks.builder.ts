@@ -20,7 +20,7 @@ type StreamPartialToolUse = {
    * ⚠️ 正常收尾路径的 blocks **本来就带**这个字段；缺了它，同一份输入在「正常收尾」
    * 与「用户中断」两条路产出的块形状不同，回传时无签名的 thought/thinking 块会被 400。
    */
-    readonly thinkingSignature?: string;
+    readonly signature?: string;
 };
 
 type StreamPartialInput = {
@@ -32,7 +32,7 @@ type StreamPartialInput = {
    * ⚠️ 该字段**仅由 gemini / anthropic 两个 partial 收尾函数**提供；openai 的调用点
    * （`openai-content-mapper.ts`）既不传 `toolUses` 也不传本字段——OpenAI 侧无签名概念。
    */
-    readonly thinkingSignature?: string;
+    readonly signature?: string;
     readonly toolUses?: readonly StreamPartialToolUse[];
 };
 
@@ -49,11 +49,11 @@ export const StreamPartialBlocksBuilder = {
         // （`anthropic-sse-parser` / `gemini-sse-parser` 的 finish 路径），
         // 而「只有签名、没有文本」正是 Claude 4+ 的常态形态——不拓宽守卫，partial 侧
         // 对这类块根本不 push，两条路就此不对称。
-        if (thinking.trim() !== "" || input.thinkingSignature != null) {
+        if (thinking.trim() !== "" || input.signature != null) {
             blocks.push({
                 type: "thinking",
                 text: thinking,
-                ...(input.thinkingSignature != null ? { thinkingSignature: input.thinkingSignature } : {}),
+                ...(input.signature != null ? { signature: input.signature } : {}),
             });
         }
         if (text.length > 0) {
@@ -65,7 +65,7 @@ export const StreamPartialBlocksBuilder = {
                 id: tu.id,
                 name: tu.name,
                 input: tu.input,
-                ...(tu.thinkingSignature != null ? { thinkingSignature: tu.thinkingSignature } : {}),
+                ...(tu.signature != null ? { signature: tu.signature } : {}),
             });
             // 流事件侧不带签名：`LlmStreamEvent` 的 CHAT:TOOL_USE 变体没有该字段（不扩它）。
             onStream?.({
