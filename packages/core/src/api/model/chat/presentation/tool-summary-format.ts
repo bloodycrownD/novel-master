@@ -16,6 +16,8 @@
 
 import { Text } from "@/api/common/util/text.js";
 import { Guards } from "@/api/common/util/guards.js";
+import type { ToolResultBlock } from "@/api/model/message/content-block.js";
+import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 
 /** 摘要入参（取三份旧签名的并集：WebView 侧允许 null/undefined）。 */
 export type ToolInput = Record<string, unknown> | null | undefined;
@@ -147,6 +149,12 @@ export const ToolSummary = {
    */
     clampSummary(raw: string): string {
         return Text.truncate(raw, 117);
+    },
+
+    /** tool_result 块 → 实时算出的界面短话（无短话时为 undefined）与完整文本。 */
+    // nm-style: keep-public — 两端主进程经公开模型出口计算 tool_result 的 summary/text，impl-desktop / impl-mobile 消费。
+    resultView(block: ToolResultBlock): { readonly summary: string | undefined; readonly text: string } {
+        return { summary: ToolResultFormatter.summarize(block), text: ToolResultFormatter.forLlm(block) };
     },
 
     /**

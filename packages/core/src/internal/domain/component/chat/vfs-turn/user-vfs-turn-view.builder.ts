@@ -6,6 +6,7 @@
 
 import {MessageBodyText} from "@/internal/domain/component/message/message-body-text-formatter.js";
 import {Coerce} from "@/api/common/util/coerce.js";
+import {Result} from "@/api/common/errors/result.js";
 import type {ToolResultBlock, ToolUseBlock} from "@/api/model/message/content-block.js";
 import type {ChatMessageData} from "@/api/model/message/message.js";
 import {ActionXmlToolUsesCalculator, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses-calculator.js";
@@ -147,8 +148,8 @@ export const UserVfsTurnViewBuilder = {
             toolResults: toolUses.map((toolUse) => ({
                 type: "tool_result" as const,
                 toolUseId: toolUse.id,
-                content: "ok",
-                ok: true
+                tool: toolUse.name,
+                result: Result.ok("ok"),
             })),
             bridgeText: MessageBodyText.fromBlocks(ackMsg.content.blocks),
         };

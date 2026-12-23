@@ -8,13 +8,13 @@ export interface PromptPreviewSegment {
     readonly body: string;
 }
 
-/** 工具组卡状态：`ok` 成功 / `error` 失败（显式 `ok:false` 或 legacy `Error:` 前缀）/ `lost` 悬挂未回结果。 */
+/** 工具组卡状态：`ok` 成功 / `error` 失败 / `lost` 悬挂未回结果。 */
 export type PromptToolGroupStatus = "ok" | "error" | "lost";
 
 /** 工具组卡的结果格数据；`null` 表示悬挂 use（丢失占位，槽位保留）。 */
 export interface PromptToolGroupResultData {
     readonly toolUseId: string;
-    /** `ToolResultBlock.resolveOk` 产出（显式 `ok` 优先，legacy 回落 `Error:` 前缀）。 */
+    /** 取 `tool_result.result.ok`。 */
     readonly ok: boolean;
     /**
    * 结果正文 —— **cards 为显示层口径（已剥行号），items/body 为 wire parity 口径（保留行号）**。

@@ -4,7 +4,7 @@
  * @module domain/component/message/message-body-text-formatter
  */
 
-import { ToolOutput } from "@/internal/domain/manager/tool/core/format-tool-output.manager.js";
+import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 
@@ -28,8 +28,6 @@ export const MessageBodyText = {
                 const text = block.text.replace(/<\/(?:thought|thinking|think|redacted_thinking)\b[^>]*>/gi, "").trim();
                 return text === "" ? null : text;
             }
-            case "image":
-                return "[image]";
             case "tool_use": {
                 const head = `[tool_use name=${block.name} id=${block.id}]`;
                 const inputJson = JSON.stringify(block.input, null, 2);
@@ -37,7 +35,7 @@ export const MessageBodyText = {
             }
             case "tool_result": {
                 const head = `[tool_result id=${block.toolUseId}]`;
-                const body = ToolOutput.formatContentForDisplay(block.content);
+                const body = ToolResultFormatter.forLlm(block);
                 return body === "" ? head : `${head}\n\n${body}`;
             }
             case "thinking":
@@ -67,7 +65,7 @@ export const MessageBodyText = {
 
         for (const block of message.content.blocks) {
             if (block.type === "tool_result") {
-                const body = ToolOutput.formatContentForDisplay(block.content);
+                const body = ToolResultFormatter.forLlm(block);
                 if (body !== "") {
                     toolResultBodies.push(body);
                 }

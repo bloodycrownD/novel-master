@@ -2,8 +2,7 @@
  * 工具结果格式登记表（ToolResultFormats）：按工具名登记各内置工具原始输出的两个
  * 纯函数——给模型看的文本（`forLlm`）与界面一行短话（`summarize`）。
  *
- * 输出类型在本文件就地声明（组件层不引用管理器层）；`forLlm` 与 `summarize` 的
- * 文本格式沿用工具结果展示的既有口径，已退役的 agent / skill 读写动作分支不在此表里。
+ * 输出类型在本文件就地声明（组件层不引用管理器层）。
  *
  * @module domain/component/tool/tool-result-formats.registry
  */
@@ -13,7 +12,7 @@ import { Number } from "@/api/common/util/number.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 
 /** 单个工具的原始输出解析器。 */
-export interface ToolResultFormat<Output> {
+interface ToolResultFormat<Output> {
     /** 原始输出 → 给模型看的工具结果文本。 */
     forLlm(value: Output): string;
     /** 原始输出 → 界面一行短话；该输出形态没有摘要时返回 undefined。 */

@@ -18,8 +18,7 @@ import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prom
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
 import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
-import { ToolResultBlock } from "../tool/core/build-tool-result-block.manager.js";
-import { ToolOutput } from "../tool/core/format-tool-output.manager.js";
+import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import type { AppError } from "../../../../api/common/errors/app-error.js";
 import { Result } from "../../../../api/common/errors/result.js";
 import type {
@@ -220,11 +219,11 @@ const USER_INPUT_CLOSE = "</user-input>";
 
 /** 单块的纯文本（复用 `MessageBodyText.fromBlocks` 的清洗口径：剥离孤立闭合思考标签）。 */
 function blockTextForCard(block: ContentBlock): string | null {
-    if (block.type !== "text" && block.type !== "image") {
-        return null;
+    if (block.type === "text") {
+        const text = MessageBodyText.fromBlocks([block]);
+        return text === "" ? null : text;
     }
-    const text = MessageBodyText.fromBlocks([block]);
-    return text === "" ? null : text;
+    return null;
 }
 
 /**
@@ -314,7 +313,7 @@ function buildMessageCards(message: ChatMessageData, results: ReadonlyMap<string
       }
       textBuffer = [];
       const resultBlock = results.get(block.id);
-      const ok = resultBlock !== undefined && ToolResultBlock.resolveOk(resultBlock);
+      const ok = resultBlock !== undefined && resultBlock.result.ok;
       const inputJson = JSON.stringify(block.input, null, 2);
       let status: "lost" | "ok" | "error";
       if (resultBlock === undefined) {
@@ -337,7 +336,7 @@ function buildMessageCards(message: ChatMessageData, results: ReadonlyMap<string
                 toolUseId: resultBlock.toolUseId,
                 ok,
                 // cards 是显示层口径 → 剥行号；同源 wire 正文在 items/body 段原样保留。
-                body: Text.stripLinePrefix(ToolOutput.formatContentForDisplay(resultBlock.content), TOOL_RESULT_LINE_PREFIX),
+                body: Text.stripLinePrefix(ToolResultFormatter.forLlm(resultBlock), TOOL_RESULT_LINE_PREFIX),
               },
         status,
         parallel,
@@ -576,7 +575,7 @@ export class PromptBuilder {
         return Result.err(assembled.error);
     }
     const segments = assembled.value;
-    const userInputMessageIds = new Set(ctx.messages.filter((message) => ChatMessageClassifier.from(message).isUserInput()).map((message) => message.id));
+    const userInputMessageIds = new Set(ctx.messages.filter((message) => ChatMessageClassifier.isUserInput(message)).map((message) => message.id));
     // cards 旁路的两个预扫：消息 id → 消息本体（段侧 messageId 回查），以及全量 toolUseId→result 配对表。
     // hidden 消息整条跳过（与段产出侧 `continue` 同一口径）：hidden 不进提示词，
     // 它的 tool_result 不该把 use 的组卡从「lost」救成「ok」，否则会出现「段里没有、卡里有」。
