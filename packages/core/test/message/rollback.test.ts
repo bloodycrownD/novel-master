@@ -1,4 +1,5 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
@@ -239,7 +240,7 @@ describe("MessageRollbackService (revision model)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
 
         const toolUser = unwrap(await ctx.messages.append(session.id, "user", {
-            blocks: [{ type: "tool_result", toolUseId: "tu1", content: "ok" }],
+            blocks: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") }],
         }));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
@@ -411,7 +412,7 @@ describe("MessageRollbackService (revision model)", () => {
         await svfs.write(`${wp}/a.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         unwrap(await ctx.messages.append(session.id, "user", {
-            blocks: [{ type: "tool_result", toolUseId: "tu1", content: "ok" }],
+            blocks: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") }],
         }));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));

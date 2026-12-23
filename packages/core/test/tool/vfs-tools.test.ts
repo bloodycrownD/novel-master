@@ -14,7 +14,7 @@ import type { VfsService } from "../../src/api/service/vfs/port/vfs.port.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 
 import {  TOOL_OUTPUT_MAX_BYTES, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
-import {  ToolOutput  } from "../../src/internal/domain/manager/tool/core/format-tool-output.manager.js";
+import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
@@ -500,7 +500,7 @@ describe("Builtin file tools V2 (integration)", () => {
         // 被截行是文件末行：跳过后无剩余内容，不给 nextOffset（避免续读超界）。
         assert.equal(read.nextOffset, undefined);
         // formatter 提示注明末行截断、尾部不可续读。
-        const formatted = ToolOutput.formatForLlm(read);
+        const formatted = ToolResultFormatter.forLlm({ type: "tool_result", toolUseId: "tu-read", tool: "read", result: Result.ok(read) });
         assert.match(formatted, /tail is not resumable/);
     });
 

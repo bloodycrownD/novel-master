@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
-import {  UserVfsTurnViewBuilder, USER_VFS_TURN_ACK_TEXT  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js";
+import { describe, it } from "node:test";
+import { Result } from "../../src/api/common/errors/result.js";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
+import { UserVfsTurnViewBuilder, USER_VFS_TURN_ACK_TEXT } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js";
 import type { ChatMessageData } from "../../src/api/model/message/message.js";
 
 /** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
 const wrapActions = (actionsXml: string): string => `<system-message>\n${actionsXml.trim()}\n</system-message>`;
 
-function msg(
-    id: string,
-    seq: number,
-    role: ChatMessageData["role"],
-    blocks: ChatMessageData["content"]["blocks"],
-    raw?: Record<string, unknown>,
-): ChatMessageData {
+function msg(id: string, seq: number, role: ChatMessageData["role"], blocks: ChatMessageData["content"]["blocks"]): ChatMessageData {
     return {
         id,
         sessionId: "s1",
@@ -21,7 +16,6 @@ function msg(
         role,
         content: { blocks },
         provider: null,
-        raw: raw ?? null,
         createdAtMs: seq,
         hidden: false,
     };
@@ -31,11 +25,8 @@ function msg(
  * 产品契约（annotate-user-ops-unify / vfs-user-ops）：落库与解析真源为
  * `<action name="…">{json}</action>`；旧 `<user-vfs-action kind=…>` 夹具已过时，不再作为解析输入。
  */
-const DELETE_ACTION_XML =
-    '<action name="delete">\n{"path":"/a.md"}\n</action>';
-const BURST_ACTIONS_XML =
-    '<action name="delete">\n{"path":"/a.md"}\n</action>\n' +
-    '<action name="edit">\n{"path":"/b.md","oldString":"x","newString":"y"}\n</action>';
+const DELETE_ACTION_XML = '<action name="delete">\n{"path":"/a.md"}\n</action>';
+const BURST_ACTIONS_XML = '<action name="delete">\n{"path":"/a.md"}\n</action>\n' + '<action name="edit">\n{"path":"/b.md","oldString":"x","newString":"y"}\n</action>';
 
 describe("parseAllUserVfsActionsFromText", () => {
     it("解析 burst 合并的多条 action", () => {
@@ -50,12 +41,8 @@ describe("parseAllUserVfsActionsFromText", () => {
 describe("matchUserVfsTurnAt", () => {
     it("UA 两段可匹配（LLM 路径）", () => {
         const messages: ChatMessageData[] = [
-            msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }], {
-                metadata: { kind: "user_vfs_action", source: "user", synthetic: true },
-            }),
-            msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }], {
-                metadata: { kind: "user_vfs_ack", synthetic: true },
-            }),
+            msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }]),
+            msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }]),
         ];
         const turn = UserVfsTurnViewBuilder.matchAt(messages, 0);
         assert.ok(turn != null);
@@ -68,43 +55,18 @@ describe("matchUserVfsTurnAt", () => {
 
     it("hidden UA 对：At 返回 null", () => {
         const hiddenMessages: ChatMessageData[] = [
-            msg(
-                "u1",
-                1,
-                "user",
-                [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }],
-                { metadata: { kind: "user_vfs_action", source: "user", synthetic: true } },
-            ),
-            msg(
-                "a1",
-                2,
-                "assistant",
-                [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }],
-                { metadata: { kind: "user_vfs_ack", synthetic: true } },
-            ),
+            msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }]),
+            msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }]),
         ];
         hiddenMessages[0] = { ...hiddenMessages[0]!, hidden: true };
         hiddenMessages[1] = { ...hiddenMessages[1]!, hidden: true };
-
         assert.equal(UserVfsTurnViewBuilder.matchAt(hiddenMessages, 0), null);
     });
 
     it("仅 ack hidden 时 At 返回 null", () => {
         const messages: ChatMessageData[] = [
-            msg(
-                "u1",
-                1,
-                "user",
-                [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }],
-                { metadata: { kind: "user_vfs_action", source: "user", synthetic: true } },
-            ),
-            msg(
-                "a1",
-                2,
-                "assistant",
-                [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }],
-                { metadata: { kind: "user_vfs_ack", synthetic: true } },
-            ),
+            msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }]),
+            msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }]),
         ];
         messages[1] = { ...messages[1]!, hidden: true };
         assert.equal(UserVfsTurnViewBuilder.matchAt(messages, 0), null);
@@ -112,18 +74,10 @@ describe("matchUserVfsTurnAt", () => {
 
     it("旧 U-A-U-A 四段不匹配", () => {
         const messages: ChatMessageData[] = [
-            msg("u1", 1, "user", [{ type: "text", text: DELETE_ACTION_XML }], {
-                metadata: { kind: "user_vfs_action", source: "user", synthetic: true },
-            }),
-            msg("a1", 2, "assistant", [
-                { type: "tool_use", id: "tu1", name: "fs", input: { action: "ls" } },
-            ], { metadata: { synthetic: true, actor: "user", toolInputCompressed: true } }),
-            msg("u2", 3, "user", [
-                { type: "tool_result", toolUseId: "tu1", content: "ok", ok: true },
-            ], { metadata: { source: "user", synthetic: true } }),
-            msg("a2", 4, "assistant", [{ type: "text", text: "【done】" }], {
-                metadata: { kind: "tool_turn_bridge", synthetic: true },
-            }),
+            msg("u1", 1, "user", [{ type: "text", text: DELETE_ACTION_XML }]),
+            msg("a1", 2, "assistant", [{ type: "tool_use", id: "tu1", name: "fs", input: { action: "ls" } }]),
+            msg("u2", 3, "user", [{ type: "tool_result", toolUseId: "tu1", tool: "fs", result: Result.ok("ok") }]),
+            msg("a2", 4, "assistant", [{ type: "text", text: "【done】" }]),
         ];
         assert.equal(UserVfsTurnViewBuilder.matchAt(messages, 0), null);
     });
@@ -133,8 +87,8 @@ describe("MessageBodyText.formatForCliPreview", () => {
     it("同一消息多条 tool_result 合并为一个 tool 段", () => {
         const segments = MessageBodyText.formatForCliPreview(
             msg("u2", 3, "user", [
-                { type: "tool_result", toolUseId: "tu1", content: "ok", ok: true },
-                { type: "tool_result", toolUseId: "tu2", content: "ok", ok: true },
+                { type: "tool_result", toolUseId: "tu1", tool: "fs", result: Result.ok("ok") },
+                { type: "tool_result", toolUseId: "tu2", tool: "fs", result: Result.ok("ok") },
             ]),
         );
         assert.equal(segments.filter((s) => s.role === "tool").length, 1);
@@ -145,12 +99,7 @@ describe("MessageBodyText.formatForCliPreview", () => {
         const segments = MessageBodyText.formatForCliPreview(
             msg("a1", 20, "assistant", [
                 { type: "text", text: "已完成删除。" },
-                {
-                    type: "tool_use",
-                    id: "call_1",
-                    name: "fs",
-                    input: { action: "ls", path: "/" },
-                },
+                { type: "tool_use", id: "call_1", name: "fs", input: { action: "ls", path: "/" } },
             ]),
         );
         assert.equal(segments.length, 2);
@@ -162,11 +111,7 @@ describe("MessageBodyText.formatForCliPreview", () => {
 
     it("剥离 text 块中泄漏的闭合思考标签", () => {
         const closeTag = "</" + "redacted_thinking" + ">";
-        const segments = MessageBodyText.formatForCliPreview(
-            msg("a2", 21, "assistant", [
-                { type: "text", text: `回复正文${closeTag}` },
-            ]),
-        );
+        const segments = MessageBodyText.formatForCliPreview(msg("a2", 21, "assistant", [{ type: "text", text: `回复正文${closeTag}` }]));
         assert.equal(segments[0]?.body, "回复正文");
     });
 });

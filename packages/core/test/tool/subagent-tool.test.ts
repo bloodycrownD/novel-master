@@ -149,7 +149,7 @@ describe("subagent-tool / task", () => {
                 // 子 agent 中间有 tool_use，末条才是最终 assistant text。
                 childMessages: [
                     { role: "assistant", content: { blocks: [{ type: "tool_use", id: "tu1", name: "read", input: { path: "/o.md" } }] } } as unknown as ChatMessageData,
-                    { role: "user", content: { blocks: [{ type: "tool_result", toolUseId: "tu1", content: "..." }] } } as unknown as ChatMessageData,
+                    { role: "user", content: { blocks: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("...") }] } } as unknown as ChatMessageData,
                     { role: "assistant", content: { blocks: [{ type: "text", text: expectedText }] } } as unknown as ChatMessageData,
                 ],
                 result: { stepsExecuted: 3, finished: true, stopReason: "completed", rounds: [] },

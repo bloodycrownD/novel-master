@@ -1,199 +1,104 @@
 /**
- * agent-subagent M1 / Step 4 (C5 + C36) ToolResultBlock.meta 持久化闭环测试。
+ * 工具结果块从 result.value 取跳转信息（T-TR6）。
  *
- * T-S5（P1-A）：写入 tool_result 带 meta.subagentSessionId 后，重读消息
- * （走 MessageContentParser.parse 反序列化）仍能拿到同一个 subagentSessionId。
- *
- * 这里同时覆盖纯函数层（MessageContentParser.parse）和集成层（messages service
- * 写 → list 读 → MessageContentParser.parse）。
- *
- * @module test/chat/tool-result-meta.test
+ * 子会话编号在 `task` 的原始输出 `subagentSessionId` 里；技能跳转域/名在 `skill`
+ * 的原始输出 `domain` / `name` 里。经 codec 落库往返后仍在 `result.value` 上。
  */
 
-import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
-import type { ToolResultBlock } from "../../src/api/model/message/content-block.js";
-import {  MessageContentParser  } from "../../src/internal/domain/component/message/message-content.parser.js";
-import {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
-import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  getInternalRow  } from "../helpers/fresh-core.js";
+import { describe, it } from "node:test";
+import { AppError } from "../../src/api/common/errors/app-error.js";
+import { Result } from "../../src/api/common/errors/result.js";
+import type { MessageContent, ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import { MessageContentCodec } from "../../src/internal/domain/component/message/message-content.codec.js";
+import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 
-novelMasterTestFixture();
-
-/** createSubSession 仅管理器有（门面已删）：取登记表里的 sessionManager 行（零参托管，依赖行内自取）。 */
-function sessionManagerFor(_ctx: NovelMasterTestContext): SessionManager {
-    return getInternalRow("sessionManager");
+/** 宽读线上 Result 形态：parse 回来后 result 是普通对象而不是带方法的 Result 实例。 */
+interface ResultWireView {
+    readonly ok: boolean;
+    readonly value?: Record<string, unknown>;
+    readonly error?: { readonly message?: string };
 }
 
-describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
-    it("tool_result 带 meta.subagentSessionId round-trip", () => {
-        const payload = {
-            blocks: [
-                {
-                    type: "tool_result",
-                    toolUseId: "tu_1",
-                    content: "子代理回流文本",
-                    meta: { subagentSessionId: "sess-child-001" },
-                },
-            ],
-        };
-        const parsed = MessageContentParser.parse(JSON.stringify(payload));
-        assert.ok(parsed.ok);
-        assert.equal(parsed.value.blocks.length, 1);
-        const block = parsed.value.blocks[0] as ToolResultBlock;
-        assert.equal(block.type, "tool_result");
-        assert.equal(block.meta?.subagentSessionId, "sess-child-001");
-    });
+function roundTrip(block: ToolResultBlock): ToolResultBlock {
+    const content: MessageContent = { blocks: [block] };
+    const parsed = MessageContentCodec.parse(MessageContentCodec.stringify(content));
+    assert.ok(parsed.ok);
+    return parsed.value.blocks[0] as ToolResultBlock;
+}
 
-    it("tool_result meta 不存在时 meta 为 undefined（老消息兼容）", () => {
-        const payload = {
-            blocks: [
-                {
-                    type: "tool_result",
-                    toolUseId: "tu_1",
-                    content: "old",
-                    ok: true,
-                },
-            ],
-        };
-        const parsed = MessageContentParser.parse(JSON.stringify(payload));
-        assert.ok(parsed.ok);
-        const block = parsed.value.blocks[0] as ToolResultBlock;
-        assert.equal(block.meta, undefined);
-    });
-
-    it("tool_result meta 是对象但无 subagentSessionId 时 meta 为 undefined（未知字段静默忽略）", () => {
-        const payload = {
-            blocks: [
-                {
-                    type: "tool_result",
-                    toolUseId: "tu_1",
-                    content: "x",
-                    meta: { unknownFutureField: "foo" },
-                },
-            ],
-        };
-        const parsed = MessageContentParser.parse(JSON.stringify(payload));
-        assert.ok(parsed.ok);
-        const block = parsed.value.blocks[0] as ToolResultBlock;
-        // subagentSessionId 缺失 → meta 折叠成 undefined（向前兼容）。
-        assert.equal(block.meta, undefined);
-    });
-
-    it("tool_result meta.subagentSessionId 非字符串时返回 CHAT_INVALID_ARGUMENT", () => {
-        const parsed = MessageContentParser.parse(
-            JSON.stringify({
-                blocks: [
-                    {
-                        type: "tool_result",
-                        toolUseId: "tu_1",
-                        content: "x",
-                        meta: { subagentSessionId: 123 },
-                    },
-                ],
-            }),
-        );
-        assert.equal(parsed.ok, false);
-        if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.match(parsed.error.message, /subagentSessionId must be a string/);
-    });
-
-    it("tool_result meta 非对象时返回 CHAT_INVALID_ARGUMENT", () => {
-        const parsed = MessageContentParser.parse(
-            JSON.stringify({
-                blocks: [
-                    {
-                        type: "tool_result",
-                        toolUseId: "tu_1",
-                        content: "x",
-                        meta: "not-an-object",
-                    },
-                ],
-            }),
-        );
-        assert.equal(parsed.ok, false);
-        if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.match(parsed.error.message, /meta must be an object/);
-    });
-
-    it("meta 与 summary/ok 可同时存在", () => {
-        const payload = {
-            blocks: [
-                {
-                    type: "tool_result",
-                    toolUseId: "tu_1",
-                    content: "ok body",
-                    ok: true,
-                    summary: "3 行",
-                    meta: { subagentSessionId: "child-1" },
-                },
-            ],
-        };
-        const parsed = MessageContentParser.parse(JSON.stringify(payload));
-        assert.ok(parsed.ok);
-        const block = parsed.value.blocks[0] as ToolResultBlock;
-        assert.equal(block.ok, true);
-        assert.equal(block.summary, "3 行");
-        assert.equal(block.meta?.subagentSessionId, "child-1");
-    });
-});
-
-describe("ToolResultBlock.meta 持久化闭环（T-S5，集成）", () => {
-    it("messages.append 写入带 meta.subagentSessionId 的 tool_result，重读仍拿到同一值", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "main" }));
-
-        const block: ToolResultBlock = {
-            type: "tool_result",
-            toolUseId: "tu_subagent_1",
-            content: "子代理末条 assistant 文本回流",
-            meta: { subagentSessionId: "sess-subagent-xyz" },
-        };
-
-        unwrap(await ctx.messages.append(session.id, "user", { blocks: [block] }));
-
-        const list = outcomeValue(await ctx.messages.listBySession(session.id));
-        assert.equal(list.length, 1);
-        const loaded = list[0]!;
-        assert.equal(loaded.role, "user");
-        const loadedBlock = loaded.content.blocks[0] as ToolResultBlock;
-        assert.equal(loadedBlock.type, "tool_result");
-        assert.equal(loadedBlock.meta?.subagentSessionId, "sess-subagent-xyz");
-        assert.equal(loadedBlock.content, "子代理末条 assistant 文本回流");
-    });
-
-    it("子 agent 场景：createSubSession + append tool_result meta，闭环一致", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const parent = unwrap(await ctx.sessions.create(project.id, { title: "父" }));
-        const child = unwrap(await sessionManagerFor(ctx).createSubSession(
-            parent.id,
-            project.id,
-            "查大纲",
-        ));
-
-        // 子 session 写一条 assistant 消息（模拟子 agent 跑完落库）。
-        unwrap(await ctx.messages.append(child.id, "assistant", TextBlocks.of("子代理结果")));
-
-        // 父 session 写一条 user 消息带 tool_result，meta.subagentSessionId 指向 child。
+describe("tool_result 跳转信息从 result.value 取（T-TR6）", () => {
+    it("task 成功：子会话编号在 result.value.subagentSessionId，落库往返后仍可取到", () => {
         const block: ToolResultBlock = {
             type: "tool_result",
             toolUseId: "tu_task_1",
-            content: "子代理结果",
-            meta: { subagentSessionId: child.id },
+            tool: "task",
+            result: Result.ok({ text: "子代理已完成", subagentSessionId: "sess-child-001" }),
         };
-        unwrap(await ctx.messages.append(parent.id, "user", { blocks: [block] }));
+        const loaded = roundTrip(block);
+        assert.equal(loaded.result.ok, true);
+        const value = (loaded.result as ResultWireView).value;
+        assert.equal(value?.subagentSessionId, "sess-child-001");
+        assert.equal(value?.text, "子代理已完成");
+        // task 没有界面短话，界面用完整 JSON 文本。
+        assert.equal(ToolResultFormatter.summarize(loaded), undefined);
+        // 给模型看的 JSON 里保留 subagentSessionId（不再剥成 meta）。
+        const forLlm = ToolResultFormatter.forLlm(loaded);
+        assert.equal(JSON.parse(forLlm).subagentSessionId, "sess-child-001");
+    });
 
-        const parentMessages = outcomeValue(await ctx.messages.listBySession(parent.id));
-        assert.equal(parentMessages.length, 1);
-        const loaded = parentMessages[0]!.content.blocks[0] as ToolResultBlock;
-        assert.equal(loaded.meta?.subagentSessionId, child.id);
+    it("task 被停止：stopped/failureReason/subagentSessionId 留在 result.value，result.ok 仍为 true", () => {
+        const block: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu_task_stop",
+            tool: "task",
+            result: Result.ok({
+                text: "子代理被中断前的末条文本",
+                subagentSessionId: "sess-child-stop",
+                stopped: true,
+                failureReason: "用户停止",
+            }),
+        };
+        const loaded = roundTrip(block);
+        assert.equal(loaded.result.ok, true);
+        const value = (loaded.result as ResultWireView).value;
+        assert.equal(value?.subagentSessionId, "sess-child-stop");
+        assert.equal(value?.stopped, true);
+        assert.equal(value?.failureReason, "用户停止");
+    });
+
+    it("skill load 成功：跳转用域与名在 result.value.domain / result.value.name", () => {
+        const block: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu_skill_1",
+            tool: "skill",
+            result: Result.ok({
+                action: "load",
+                domain: "project",
+                name: "demo",
+                path: "SKILL.md",
+                content: "技能正文",
+                version: 3,
+                truncated: false,
+            }),
+        };
+        const loaded = roundTrip(block);
+        const value = (loaded.result as ResultWireView).value;
+        assert.equal(value?.domain, "project");
+        assert.equal(value?.name, "demo");
+        assert.equal(ToolResultFormatter.summarize(loaded), "project:demo");
+        assert.match(ToolResultFormatter.forLlm(loaded), /1\|技能正文/);
+    });
+
+    it("失败结果：result.ok 为 false，错误在 result.error", () => {
+        const block: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu_fail",
+            tool: "task",
+            result: Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: "任务工具失败" })),
+        };
+        const loaded = roundTrip(block);
+        assert.equal(loaded.result.ok, false);
+        assert.match(ToolResultFormatter.forLlm(loaded), /^Error: /);
     });
 });

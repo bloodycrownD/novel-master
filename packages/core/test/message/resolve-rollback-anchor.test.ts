@@ -19,7 +19,6 @@ function msg(
         role,
         content: { blocks },
         provider: null,
-        raw: null,
         createdAtMs: seq,
         hidden: false,
     };
@@ -32,7 +31,7 @@ describe("RollbackAnchor.resolve", () => {
                 { type: "tool_use", id: "tu1", name: "read", input: {} },
             ], 1),
             msg("u1", "user", [
-                { type: "tool_result", toolUseId: "tu1", content: "ok" },
+                { type: "tool_result", toolUseId: "tu1", tool: "read", result: { ok: true, value: "ok" } },
             ], 2),
         ];
         const effective = RollbackAnchor.resolve(messages, "a1");

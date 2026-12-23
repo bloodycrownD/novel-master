@@ -4,6 +4,7 @@
  */
 
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -48,7 +49,6 @@ function userMsg(
         role: "user",
         content: TextBlocks.of(text),
         provider: null,
-        raw: null,
         createdAtMs: 0,
         hidden: options?.hidden ?? false,
         ...(options?.attachments != null
@@ -466,7 +466,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             { attachments },
         ));
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks), "你好");
-        assert.equal(ChatMessageClassifier.from(stored).editableText(), "你好");
+        assert.equal(ChatMessageClassifier.editableText(stored), "你好");
         assert.deepEqual(stored.attachments, attachments);
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks).includes("<user-input>"), false);
     });
@@ -1268,12 +1268,12 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
                     {
                         type: "tool_result",
                         toolUseId: "tu_1",
-                        content: "result text",
+                        tool: "read",
+                        result: Result.ok("result text"),
                     },
                 ],
             },
             provider: null,
-            raw: null,
             createdAtMs: 0,
             hidden: false,
         };
@@ -1306,12 +1306,12 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
                     {
                         type: "tool_result",
                         toolUseId: "tu_2",
-                        content: "result text",
+                        tool: "read",
+                        result: Result.ok("result text"),
                     },
                 ],
             },
             provider: null,
-            raw: null,
             createdAtMs: 0,
             hidden: false,
         };

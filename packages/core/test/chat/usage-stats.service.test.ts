@@ -16,6 +16,7 @@
 
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
@@ -1483,7 +1484,8 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
                 {
                     type: "tool_result",
                     toolUseId: "t1",
-                    content: "ok",
+                    tool: "read",
+                    result: Result.ok("ok"),
                 },
             ],
         });

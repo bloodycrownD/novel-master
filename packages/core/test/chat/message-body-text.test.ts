@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
+import { describe, it } from "node:test";
+import { Result } from "../../src/api/common/errors/result.js";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 
 describe("MessageBodyText.fromBlocks", () => {
     it("text only → hello", () => {
@@ -11,7 +12,7 @@ describe("MessageBodyText.fromBlocks", () => {
         const body = MessageBodyText.fromBlocks([
             { type: "text", text: "run tool" },
             { type: "tool_use", id: "tu_1", name: "grep", input: {} },
-            { type: "tool_result", toolUseId: "tu_1", content: "hits" },
+            { type: "tool_result", toolUseId: "tu_1", tool: "grep", result: Result.ok("hits") },
         ]);
         assert.ok(body.includes("run tool"));
         assert.match(body, /\[tool_use name=grep id=tu_1\]/);
@@ -20,22 +21,8 @@ describe("MessageBodyText.fromBlocks", () => {
         assert.ok(!body.startsWith("{"));
     });
 
-    it("thinking only → empty", () => {
-        assert.equal(
-            MessageBodyText.fromBlocks([{ type: "thinking", text: "secret" }]),
-            "",
-        );
-    });
-
-    it("image → [image]", () => {
-        assert.equal(
-            MessageBodyText.fromBlocks([
-                {
-                    type: "image",
-                    source: { kind: "url", url: "https://x.test/p.png" },
-                },
-            ]),
-            "[image]",
-        );
+    it("thinking / redacted_thinking → 不进入正文", () => {
+        assert.equal(MessageBodyText.fromBlocks([{ type: "thinking", text: "secret" }]), "");
+        assert.equal(MessageBodyText.fromBlocks([{ type: "redacted_thinking", data: "cipher" }]), "");
     });
 });

@@ -10,8 +10,7 @@ import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/regi
 import {  curlTool  } from "../../src/internal/domain/manager/tool/curl/curl-tool.manager.js";
 import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import {  ToolOutput  } from "../../src/internal/domain/manager/tool/core/format-tool-output.manager.js";
-import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/core/build-tool-result-block.manager.js";
+import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 /** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
 const agentTools = new AgentTools();
@@ -308,7 +307,7 @@ describe("curl 工具", () => {
         await rejectsErr(pending, (err) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
-            const message = ToolOutput.formatErrorForLlm(err);
+            const message = ToolResultFormatter.error(err);
             assert.match(message, /timed out/);
             assert.match(message, /https:\/\/example\.com\/slow/);
         });
@@ -336,7 +335,7 @@ describe("curl 工具", () => {
         await rejectsErr(pending, (err) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
-            const message = ToolOutput.formatErrorForLlm(err);
+            const message = ToolResultFormatter.error(err);
             assert.match(message, /timed out/);
             assert.match(message, /https:\/\/example\.com\/slow-body/);
         });
@@ -357,7 +356,7 @@ describe("curl 工具", () => {
         );
         assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
         assert.equal(err.key, "TOOL_FAILED");
-        assert.match(ToolOutput.formatErrorForLlm(err), /Network request failed/);
+        assert.match(ToolResultFormatter.error(err), /Network request failed/);
     });
 
     it("T-CT6: HTTP 404 不是错误：照常返回输出（status=404，body 照常处理）", async () => {
@@ -428,7 +427,7 @@ describe("curl 工具", () => {
         const rec = out as { url: string; finalUrl: string };
         assert.equal(rec.url, "https://example.com/old");
         assert.equal(rec.finalUrl, "https://example.com/new");
-        const formatted = ToolOutput.formatForLlm(out);
+        const formatted = ToolResultFormatter.forLlm({ type: "tool_result", toolUseId: "tu-curl", tool: "curl", result: Result.ok(out) });
         assert.ok(formatted.includes("curl GET https://example.com/old → https://example.com/new"));
         assert.ok(formatted.includes("moved"));
     });
@@ -460,7 +459,7 @@ describe("curl 工具", () => {
         const { runner } = makeRunner();
         const { vfs } = makeRecordingVfs();
         const out = unwrap(await runner.call("curl", { url: "https://example.com/big" }, makeCtx(mock.fn(async () => fakeResponse({ body: "b".repeat(300_000) })) as unknown as typeof fetch, { vfs })));
-        const formatted = ToolOutput.formatForLlm(out);
+        const formatted = ToolResultFormatter.forLlm({ type: "tool_result", toolUseId: "tu-curl", tool: "curl", result: Result.ok(out) });
         assert.ok(!formatted.trimStart().startsWith("{"), "不应回落 JSON.stringify");
         assert.ok(formatted.startsWith("curl GET https://example.com/big"));
         assert.ok(formatted.includes("Status: 200"));
@@ -469,8 +468,8 @@ describe("curl 工具", () => {
         assert.ok(formatted.includes("可用 read 分页读取"));
     });
 
-    it("T-CT10 回归: curl 输出形状不误撞 read/grep/glob/fs 形状", () => {
-        const curlOut = {
+    it("T-CT11: 摘要——正常 `200 · 12.3KB`、降级截断 `truncated · 50KB/1.2MB`、落盘 `已落盘 …`", () => {
+        const normalOutput = {
             url: "https://example.com",
             finalUrl: "https://example.com",
             method: "GET",
@@ -478,109 +477,44 @@ describe("curl 工具", () => {
             contentType: "text/html",
             body: "x",
             truncated: false,
-            originalBytes: 1,
+            originalBytes: 12_646,
         };
-        assert.equal(ToolOutput.isCurl(curlOut), true);
-        assert.equal(ToolOutput.isRead(curlOut), false);
-        assert.equal(ToolOutput.isGrep(curlOut), false);
-        assert.equal(ToolOutput.isGlob(curlOut), false);
+        const normal = { type: "tool_result", toolUseId: "tu-normal", tool: "curl", result: Result.ok(normalOutput) } as const;
+        assert.equal(ToolResultFormatter.summarize(normal), "200 · 12.3KB");
+        assert.ok(ToolResultFormatter.forLlm(normal).startsWith("curl GET https://example.com"));
 
-        // 反向：read 输出也不会被 ToolOutput.isCurl 误撞（无 url+status 字段）。
-        const readOut = {
-            path: "/a.md",
-            content: "line-1",
-            totalLines: 1,
-            returnedLines: 1,
-            truncated: false,
-        };
-        assert.equal(ToolOutput.isCurl(readOut), false);
-    });
-
-    it("T-CT11: ToolResultBlock.build 摘要——正常 `200 · 12.3KB`、降级截断 `truncated · 50KB/1.2MB`、落盘 `已落盘 …`", () => {
-        const normal = ToolResultBlock.build(
-            "tu-normal",
-            {
-                ok: true,
-                output: {
-                    url: "https://example.com",
-                    finalUrl: "https://example.com",
-                    method: "GET",
-                    status: 200,
-                    contentType: "text/html",
-                    body: "x",
-                    truncated: false,
-                    originalBytes: 12_646,
-                },
-            },
-            { toolName: "curl" }
-        );
-        assert.equal(normal.summary, "200 · 12.3KB");
-        assert.ok(normal.content.startsWith("curl GET https://example.com"));
-
-        const truncated = ToolResultBlock.build(
-            "tu-trunc",
-            {
-                ok: true,
-                output: {
-                    url: "https://example.com",
-                    finalUrl: "https://example.com",
-                    method: "GET",
-                    status: 200,
-                    contentType: "text/html",
-                    body: "x".repeat(300_000),
-                    truncated: true,
-                    originalBytes: 1_258_291,
-                },
-            },
-            { toolName: "curl" }
-        );
+        const truncated = { type: "tool_result", toolUseId: "tu-trunc", tool: "curl", result: Result.ok({
+            url: "https://example.com",
+            finalUrl: "https://example.com",
+            method: "GET",
+            status: 200,
+            contentType: "text/html",
+            body: "x".repeat(300_000),
+            truncated: true,
+            originalBytes: 1_258_291,
+        }) } as const;
         // body 300_000 字节 > 50KB 预算 → 保留量按预算值口径展示 50KB
         // （降级截断路径；正常超预算路径走落盘形态，见下方 saved 断言）。
-        assert.equal(truncated.summary, "truncated · 50KB/1.2MB");
+        assert.equal(ToolResultFormatter.summarize(truncated), "truncated · 50KB/1.2MB");
 
         // 落盘形态（savedPath）：summary 显示已落盘路径，优先于体积档位。
-        const saved = ToolResultBlock.build(
-            "tu-saved",
-            {
-                ok: true,
-                output: {
-                    url: "https://example.com",
-                    finalUrl: "https://example.com",
-                    method: "GET",
-                    status: 200,
-                    contentType: "text/html",
-                    body: "",
-                    truncated: true,
-                    originalBytes: 1_258_291,
-                    savedPath: "/tmp/curl-20260906-1f2e.html",
-                    message: "输出超过 50KB 预算，全文已自动保存，可用 read 分页读取。",
-                },
-            },
-            { toolName: "curl" }
-        );
-        assert.equal(saved.summary, "已落盘 /tmp/curl-20260906-1f2e.html");
+        const saved = { type: "tool_result", toolUseId: "tu-saved", tool: "curl", result: Result.ok({
+            url: "https://example.com",
+            finalUrl: "https://example.com",
+            method: "GET",
+            status: 200,
+            contentType: "text/html",
+            body: "",
+            truncated: true,
+            originalBytes: 1_258_291,
+            savedPath: "/tmp/curl-20260906-1f2e.html",
+            message: "输出超过 50KB 预算，全文已自动保存，可用 read 分页读取。",
+        }) } as const;
+        assert.equal(ToolResultFormatter.summarize(saved), "已落盘 /tmp/curl-20260906-1f2e.html");
 
         // 字节格式化规则抽查：1024 进位、保留 1 位小数。
-        assert.equal(
-            ToolResultBlock.build(
-                "tu-b",
-                {
-                    ok: true,
-                    output: {
-                        url: "u",
-                        finalUrl: "u",
-                        method: "GET",
-                        status: 301,
-                        contentType: "",
-                        body: "x",
-                        truncated: false,
-                        originalBytes: 512,
-                    },
-                },
-                { toolName: "curl" }
-            ).summary,
-            "301 · 512B"
-        );
+        const tinyOutput = { url: "u", finalUrl: "u", method: "GET", status: 301, contentType: "", body: "x", truncated: false, originalBytes: 512 };
+        assert.equal(ToolResultFormatter.summarize({ type: "tool_result", toolUseId: "tu-b", tool: "curl", result: Result.ok(tinyOutput) }), "301 · 512B");
     });
 
     it("T-CT12: 注册与策略——deny 摘除、孙 agent（depth>=2）不摘", () => {
@@ -728,7 +662,7 @@ describe("curl 工具", () => {
         await rejectsErr(pending, (err) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
-            const message = ToolOutput.formatErrorForLlm(err);
+            const message = ToolResultFormatter.error(err);
             assert.match(message, /timed out after 2000ms/);
             assert.match(message, /https:\/\/example\.com\/slow/);
         });
@@ -745,7 +679,7 @@ describe("curl 工具", () => {
             // 取消统一 TOOL_CANCELLED 控制流码；formatter 渲染为中性文案
             // （不带 Error 前缀、不携带 URL，UI 卡片不弹错误）。
             assert.equal(err.key, "TOOL_CANCELLED");
-            assert.equal(ToolOutput.formatErrorForLlm(err), "工具调用已取消");
+            assert.equal(ToolResultFormatter.error(err), "工具调用已取消");
         });
         assert.equal(fetchFn.mock.callCount(), 0, "预取消不得发起任何请求");
     });

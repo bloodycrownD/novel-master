@@ -1,184 +1,95 @@
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  MessageContentParser  } from "../../src/internal/domain/component/message/message-content.parser.js";
+import { describe, it } from "node:test";
+import { Result } from "../../src/api/common/errors/result.js";
+import type { MessageContent, ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import { MessageContentCodec } from "../../src/internal/domain/component/message/message-content.codec.js";
 
-describe("MessageContentParser.parse", () => {
-    it("round-trips all five block types", () => {
-        const payload = {
-            blocks: [
-                { type: "text", text: "hello" },
-                {
-                    type: "image",
-                    source: { kind: "url", url: "https://example.com/a.png" },
-                },
-                {
-                    type: "image",
-                    source: {
-                        kind: "base64",
-                        mediaType: "image/png",
-                        data: "abc",
-                    },
-                },
-                {
-                    type: "tool_use",
-                    id: "tu_1",
-                    name: "grep",
-                    input: { pattern: "foo" },
-                },
-                {
-                    type: "tool_result",
-                    toolUseId: "tu_1",
-                    content: "found",
-                },
-                { type: "thinking", text: "hmm" },
-            ],
-        };
-        const parsed = MessageContentParser.parse(JSON.stringify(payload));
+describe("MessageContentCodec.parse（T-CB1）", () => {
+    it("合法内容返回对象：新块形状与 protocol/signature 原样保留", () => {
+        const blocks = [
+            { type: "text", protocol: "openai", text: "hello" },
+            { type: "thinking", protocol: "anthropic", text: "hmm", signature: "sig-t" },
+            { type: "redacted_thinking", protocol: "anthropic", data: "cipher" },
+            { type: "tool_use", protocol: "gemini", id: "tu1", name: "grep", input: { pattern: "foo" }, signature: "sig-u" },
+            { type: "tool_result", toolUseId: "tu1", tool: "grep", result: { ok: true, value: { matches: [] } } },
+        ];
+        const parsed = MessageContentCodec.parse(JSON.stringify({ blocks }));
         assert.ok(parsed.ok);
-        assert.equal(parsed.value.blocks.length, 6);
-        assert.equal(parsed.value.blocks[0]!.type, "text");
-        assert.equal(parsed.value.blocks[3]!.type, "tool_use");
+        assert.equal(parsed.value.blocks.length, blocks.length);
+        assert.deepEqual(parsed.value.blocks, blocks);
     });
 
-    it("accepts thinking-only blocks (no empty text)", () => {
-        const parsed = MessageContentParser.parse(
-            JSON.stringify({ blocks: [{ type: "thinking", text: "chain only" }] }),
-        );
-        assert.ok(parsed.ok);
-        assert.equal(parsed.value.blocks.length, 1);
-        assert.equal(parsed.value.blocks[0]!.type, "thinking");
-    });
-
-    it("strips legacy empty text blocks on parse and validation", () => {
-        const legacy = {
-            blocks: [
-                { type: "thinking", text: "reasoning" },
-                { type: "text", text: "" },
-            ],
-        };
-        const parsed = MessageContentParser.parse(JSON.stringify(legacy));
-        assert.ok(parsed.ok);
-        assert.equal(parsed.value.blocks.length, 1);
-
-        const inMemory = MessageContentParser.parseValue(legacy);
-        assert.ok(inMemory.ok);
-        assert.equal(inMemory.value.blocks.length, 1);
-        // 不再就地改写调用方对象：归一结果是新值。
-        assert.equal(legacy.blocks.length, 2);
-    });
-
-    it("rejects legacy { content } shape with CHAT_INVALID_ARGUMENT", () => {
-        const parsed = MessageContentParser.parse(JSON.stringify({ content: "x" }));
+    it("非 JSON 文本 → CHAT_MESSAGE_CORRUPT", () => {
+        const parsed = MessageContentCodec.parse("{");
         assert.equal(parsed.ok, false);
         if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.equal(parsed.error.code, 106001);
-        assert.match(parsed.error.message, /Legacy message content shape/);
+        assert.equal(parsed.error.key, "CHAT_MESSAGE_CORRUPT");
+        assert.match(parsed.error.message, /不是合法 JSON/);
     });
 
-    it("rejects legacy { parts } shape", () => {
-        const parsed = MessageContentParser.parse(
-            JSON.stringify({ parts: [{ type: "text", text: "x" }] }),
-        );
-        assert.equal(parsed.ok, false);
-        if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.match(parsed.error.message, /Legacy message content shape/);
+    it("JSON 不是对象（数组 / 原始值 / null）→ CHAT_MESSAGE_CORRUPT", () => {
+        for (const json of ["[]", "123", "\"x\"", "null"]) {
+            const parsed = MessageContentCodec.parse(json);
+            assert.equal(parsed.ok, false, json);
+            assert.equal(parsed.ok ? undefined : parsed.error.key, "CHAT_MESSAGE_CORRUPT");
+        }
     });
 
-    it("rejects unknown block type", () => {
-        const parsed = MessageContentParser.parse(
-            JSON.stringify({ blocks: [{ type: "video", url: "x" }] }),
-        );
-        assert.equal(parsed.ok, false);
-        if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
+    it("缺 blocks 或 blocks 不是数组 → CHAT_MESSAGE_CORRUPT", () => {
+        for (const json of ["{}", JSON.stringify({ blocks: "x" }), JSON.stringify({ blocks: null })]) {
+            const parsed = MessageContentCodec.parse(json);
+            assert.equal(parsed.ok, false, json);
+            assert.equal(parsed.ok ? undefined : parsed.error.key, "CHAT_MESSAGE_CORRUPT");
+        }
     });
 
     it("allows empty blocks array", () => {
-        const parsed = MessageContentParser.parse(JSON.stringify({ blocks: [] }));
+        const parsed = MessageContentCodec.parse(JSON.stringify({ blocks: [] }));
         assert.ok(parsed.ok);
         assert.deepEqual(parsed.value.blocks, []);
     });
+});
 
-    it("rejects invalid JSON", () => {
-        const parsed = MessageContentParser.parse("{");
-        assert.equal(parsed.ok, false);
-        if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.match(parsed.error.message, /Invalid JSON in message content/);
-    });
-
-    it("MessageContentParser.parseValue validates in memory", () => {
-        const parsed = MessageContentParser.parseValue({
-            blocks: [{ type: "text", text: "ok" }],
-        });
+describe("MessageContentCodec.parse（T-CB2）", () => {
+    it("未知块类型原样保留，不拒绝也不改写", () => {
+        const unknown = { type: "video", url: "x", nested: { a: 1 } };
+        const parsed = MessageContentCodec.parse(JSON.stringify({ blocks: [unknown, { type: "text", text: "hi" }] }));
         assert.ok(parsed.ok);
-        assert.equal(parsed.value.blocks[0]!.type, "text");
+        assert.equal(parsed.value.blocks.length, 2);
+        assert.deepEqual(parsed.value.blocks[0], unknown);
+        assert.deepEqual(parsed.value.blocks[1], { type: "text", text: "hi" });
     });
 
-    it("rejects tool_result with non-boolean ok", () => {
-        const parsed = MessageContentParser.parse(
-            JSON.stringify({
-                blocks: [
-                    {
-                        type: "tool_result",
-                        toolUseId: "tu_1",
-                        content: "found",
-                        ok: "false",
-                    },
-                ],
-            }),
-        );
-        assert.equal(parsed.ok, false);
-        if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.match(parsed.error.message, /ok must be a boolean/);
+    it("constraints: tool_result 的失败结果原样读回", () => {
+        const blocks = [
+            {
+                type: "tool_result",
+                toolUseId: "tu1",
+                tool: "read",
+                result: { ok: false, error: { key: "TOOL_FAILED", message: "工具失败" } },
+            },
+        ];
+        const parsed = MessageContentCodec.parse(JSON.stringify({ blocks }));
+        assert.ok(parsed.ok);
+        const block = parsed.value.blocks[0] as ToolResultBlock;
+        assert.equal(block.type, "tool_result");
+        assert.equal(block.result.ok, false);
+        if (block.result.ok) return;
+        assert.match(JSON.stringify(block.result.error), /TOOL_FAILED/);
     });
 
-    it("rejects tool_result with non-string summary", () => {
-        const parsed = MessageContentParser.parse(
-            JSON.stringify({
-                blocks: [
-                    {
-                        type: "tool_result",
-                        toolUseId: "tu_1",
-                        content: "found",
-                        ok: true,
-                        summary: 30,
-                    },
-                ],
-            }),
-        );
-        assert.equal(parsed.ok, false);
-        if (parsed.ok) return;
-        assert.equal(parsed.error.key, "CHAT_INVALID_ARGUMENT");
-        assert.match(parsed.error.message, /summary must be a string/);
-    });
-
-    it("R3: round-trips tool_result ok and summary", () => {
-        const payload = {
+    it("stringify 往返保持块形状与 protocol", () => {
+        const content: MessageContent = {
             blocks: [
-                {
-                    type: "tool_result",
-                    toolUseId: "tu_1",
-                    content: "file body",
-                    ok: true,
-                    summary: "30 lines",
-                },
+                { type: "text", protocol: "openai", text: "原文" },
+                { type: "tool_result", toolUseId: "tu2", tool: "write", result: Result.ok({ version: 1 }) },
             ],
         };
-        const parsed = MessageContentParser.parse(JSON.stringify(payload));
+        const parsed = MessageContentCodec.parse(MessageContentCodec.stringify(content));
         assert.ok(parsed.ok);
-        if (!parsed.ok) return;
-        assert.equal(parsed.value.blocks.length, 1);
-        const block = parsed.value.blocks[0]!;
+        assert.deepEqual(parsed.value.blocks[0], content.blocks[0]);
+        const block = parsed.value.blocks[1] as ToolResultBlock;
         assert.equal(block.type, "tool_result");
-        if (block.type !== "tool_result") {
-            return;
-        }
-        assert.equal(block.ok, true);
-        assert.equal(block.summary, "30 lines");
-        assert.equal(block.content, "file body");
+        assert.deepEqual(block.result, { ok: true, value: { version: 1 } });
     });
 });

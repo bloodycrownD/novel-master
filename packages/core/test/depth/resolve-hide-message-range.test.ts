@@ -31,7 +31,6 @@ function makeMsg(id: string, seq: number, role: string, blocks?: readonly Conten
         role,
         content: { blocks: blocks ?? [{ type: "text", text: id }] },
         provider: null,
-        raw: null,
         createdAtMs: seq,
         hidden: false,
     };
@@ -57,7 +56,7 @@ describe("HideMessageRange.resolve", () => {
     });
 
     it("T-CF1：边界切断轮次时向旧锚定，锚点整轮保留（复刻 Metro 场景）", () => {
-        const msgs = [makeMsg("m1", 1, "user"), makeMsg("m2", 2, "assistant"), makeMsg("m3", 3, "user"), makeMsg("m4", 4, "assistant", [{ type: "tool_use", id: "t1", name: "read", input: {} }]), makeMsg("m5", 5, "user", [{ type: "tool_result", toolUseId: "t1", content: "ok" }]), makeMsg("m6", 6, "assistant", [{ type: "tool_use", id: "t2", name: "read", input: {} }]), makeMsg("m7", 7, "user", [{ type: "tool_result", toolUseId: "t2", content: "ok" }]), makeMsg("m8", 8, "assistant"), makeMsg("m9", 9, "user"), makeMsg("m10", 10, "assistant"), makeMsg("m11", 11, "user"), makeMsg("m12", 12, "assistant")];
+        const msgs = [makeMsg("m1", 1, "user"), makeMsg("m2", 2, "assistant"), makeMsg("m3", 3, "user"), makeMsg("m4", 4, "assistant", [{ type: "tool_use", id: "t1", name: "read", input: {} }]), makeMsg("m5", 5, "user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: { ok: true, value: "ok" } }]), makeMsg("m6", 6, "assistant", [{ type: "tool_use", id: "t2", name: "read", input: {} }]), makeMsg("m7", 7, "user", [{ type: "tool_result", toolUseId: "t2", tool: "read", result: { ok: true, value: "ok" } }]), makeMsg("m8", 8, "assistant"), makeMsg("m9", 9, "user"), makeMsg("m10", 10, "assistant"), makeMsg("m11", 11, "user"), makeMsg("m12", 12, "assistant")];
         const vis = filterVisible(msgs);
         // n=12，startDepth=6 → seq ≤ 6；边界切在轮中段（seq4..8 是同一轮的
         // tool 往返）。向旧锚定到 seq3 真用户输入，只隐藏 1..2；保留
@@ -104,7 +103,7 @@ describe("HideMessageRange.resolve", () => {
     });
 
     it("T-CF5：slice 内无真用户输入（病态残留）时不触发压缩", () => {
-        const msgs = [makeMsg("m1", 1, "user", [{ type: "tool_result", toolUseId: "t0", content: "ok" }]), makeMsg("m2", 2, "assistant", [{ type: "tool_use", id: "t1", name: "read", input: {} }]), makeMsg("m3", 3, "user", [{ type: "tool_result", toolUseId: "t1", content: "ok" }]), makeMsg("m4", 4, "assistant"), makeMsg("m5", 5, "user"), makeMsg("m6", 6, "assistant"), makeMsg("m7", 7, "user"), makeMsg("m8", 8, "assistant"), makeMsg("m9", 9, "user")];
+        const msgs = [makeMsg("m1", 1, "user", [{ type: "tool_result", toolUseId: "t0", tool: "read", result: { ok: true, value: "ok" } }]), makeMsg("m2", 2, "assistant", [{ type: "tool_use", id: "t1", name: "read", input: {} }]), makeMsg("m3", 3, "user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: { ok: true, value: "ok" } }]), makeMsg("m4", 4, "assistant"), makeMsg("m5", 5, "user"), makeMsg("m6", 6, "assistant"), makeMsg("m7", 7, "user"), makeMsg("m8", 8, "assistant"), makeMsg("m9", 9, "user")];
         const vis = filterVisible(msgs);
         // n=9，depth 5..8 → seq 1..4：范围内只有 tool 往返和 assistant，
         // 找不到真用户输入（seq1 真用户输入已隐藏的病态残留形态）——

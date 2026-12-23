@@ -57,7 +57,7 @@ function toolResult(id: string): ChatMessageData {
     return {
         role: "user",
         content: {
-            blocks: [{ type: "tool_result", toolUseId: id, content: "..." }],
+            blocks: [{ type: "tool_result", toolUseId: id, tool: "read", result: Result.ok("...") }],
         },
     } as unknown as ChatMessageData;
 }

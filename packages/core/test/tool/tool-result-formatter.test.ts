@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
+import { Result } from "../../src/api/common/errors/result.js";
+import type { ToolResultBlock } from "../../src/api/model/message/content-block.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 import { ToolResultFormats } from "../../src/internal/domain/component/tool/tool-result-formats.registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import { curlTool } from "../../src/internal/domain/manager/tool/curl/curl-tool.manager.js";
 
 /** 旧实现采样出的固定样本：forLlm 文本与 summary 逐字节锁定。 */
 interface Sample {
@@ -167,6 +170,10 @@ const SAMPLES: readonly Sample[] = [
     },
 ];
 
+function sampleBlock(sample: Sample): ToolResultBlock {
+    return { type: "tool_result", toolUseId: `tu-${sample.name}`, tool: sample.tool, result: Result.ok(sample.output) };
+}
+
 describe("T-TR2/T-TR3: 内置工具解析器与改动前文本逐字节一致", () => {
     it("样本覆盖 10 个内置工具", () => {
         assert.deepEqual([...new Set(SAMPLES.map((sample) => sample.tool))].sort(), ["curl", "edit", "fs", "glob", "grep", "read", "skill", "task", "website", "write"]);
@@ -174,12 +181,40 @@ describe("T-TR2/T-TR3: 内置工具解析器与改动前文本逐字节一致", 
 
     for (const sample of SAMPLES) {
         it(`T-TR2: ${sample.name} forLlm`, () => {
-            assert.equal(ToolResultFormatter.forLlm(sample.tool, sample.output), sample.forLlm);
+            assert.equal(ToolResultFormatter.forLlm(sampleBlock(sample)), sample.forLlm);
         });
         it(`T-TR3: ${sample.name} summarize`, () => {
-            assert.equal(ToolResultFormatter.summarize(sample.tool, sample.output), sample.summary);
+            assert.equal(ToolResultFormatter.summarize(sampleBlock(sample)), sample.summary);
         });
     }
+});
+
+describe("T-TR1: result.value 保存原始输出、格式化不改写", () => {
+    for (const sample of SAMPLES) {
+        it(`${sample.name}: 格式化前后 result.value 与 run() 原始输出一致`, () => {
+            const block = sampleBlock(sample);
+            assert.equal(block.result.ok, true);
+            if (!block.result.ok) return;
+            assert.equal(block.result.value, sample.output, "result.value 必须原样引用工具输出");
+            ToolResultFormatter.forLlm(block);
+            ToolResultFormatter.summarize(block);
+            assert.deepEqual(block.result.value, sample.output);
+        });
+    }
+});
+
+describe("T-TR1: 真实 run() 输出原样进入 result.value", () => {
+    it("curl run() 的原始输出放进块后引用不变、格式化不改写", async () => {
+        const fetchFn = (async () => new Response("hello", { status: 200, headers: { "content-type": "text/plain" } })) as unknown as typeof fetch;
+        const raw = await curlTool.run({ url: "https://example.com/x" }, { vfs: {} as never, projectId: "p1", sessionId: "s1", fetchFn });
+        assert.ok(raw.ok);
+        const block: ToolResultBlock = { type: "tool_result", toolUseId: "tu-real-curl", tool: "curl", result: Result.ok(raw.value) };
+        assert.ok(block.result.ok);
+        if (!block.result.ok) return;
+        assert.equal(block.result.value, raw.value);
+        assert.match(ToolResultFormatter.forLlm(block), /curl GET https:\/\/example.com\/x/);
+        assert.equal(block.result.value, raw.value);
+    });
 });
 
 describe("T-TR7: 内置工具名单与登记表对齐", () => {
@@ -191,36 +226,63 @@ describe("T-TR7: 内置工具名单与登记表对齐", () => {
     });
 });
 
-describe("字符串原样与未登记工具回落", () => {
-    it("value 是字符串：forLlm 与 summarize 都原样返回", () => {
+describe("T-TR5: 字符串原样与未登记工具回落", () => {
+    it("T-TR5: value 是字符串 → forLlm 原样返回，summarize 不出短话", () => {
         for (const tool of ["read", "website", "mcp__db__query", "mystery"]) {
-            assert.equal(ToolResultFormatter.forLlm(tool, "原始文本"), "原始文本");
-            assert.equal(ToolResultFormatter.summarize(tool, "原始文本"), "原始文本");
+            const block: ToolResultBlock = { type: "tool_result", toolUseId: "tu-str", tool, result: Result.ok("原始文本") };
+            assert.equal(ToolResultFormatter.forLlm(block), "原始文本");
+            assert.equal(ToolResultFormatter.summarize(block), undefined);
         }
     });
 
     it("未登记工具：forLlm 走 JSON.stringify，summarize 返回 undefined", () => {
         const value = { a: 1, nested: { b: "x" } };
-        assert.equal(ToolResultFormatter.forLlm("mystery", value), JSON.stringify(value, null, 2));
-        assert.equal(ToolResultFormatter.summarize("mystery", value), undefined);
+        const block: ToolResultBlock = { type: "tool_result", toolUseId: "tu-unknown", tool: "mystery", result: Result.ok(value) };
+        assert.equal(ToolResultFormatter.forLlm(block), JSON.stringify(value, null, 2));
+        assert.equal(ToolResultFormatter.summarize(block), undefined);
     });
 
     it("已知工具收到非对象非字符串值时回落 JSON / undefined", () => {
-        assert.equal(ToolResultFormatter.forLlm("read", 42), "42");
-        assert.equal(ToolResultFormatter.forLlm("read", null), "null");
-        assert.equal(ToolResultFormatter.summarize("read", 42), undefined);
-        assert.equal(ToolResultFormatter.summarize("read", null), undefined);
+        for (const value of [42, null]) {
+            const block: ToolResultBlock = { type: "tool_result", toolUseId: "tu-read", tool: "read", result: Result.ok(value) };
+            assert.equal(ToolResultFormatter.forLlm(block), String(value));
+            assert.equal(ToolResultFormatter.summarize(block), undefined);
+        }
     });
 
     it("数组等非记录形态同样回落", () => {
-        assert.equal(ToolResultFormatter.forLlm("write", [1, 2]), "[\n  1,\n  2\n]");
-        assert.equal(ToolResultFormatter.summarize("write", [1, 2]), undefined);
+        const block: ToolResultBlock = { type: "tool_result", toolUseId: "tu-write", tool: "write", result: Result.ok([1, 2]) };
+        assert.equal(ToolResultFormatter.forLlm(block), "[\n  1,\n  2\n]");
+        assert.equal(ToolResultFormatter.summarize(block), undefined);
     });
 });
 
-describe("ToolResultFormatter.error", () => {
+describe("ToolResultFormatter.error / T-TR4", () => {
     it("取消是控制流：不带 Error: 前缀", () => {
         assert.equal(ToolResultFormatter.error(new AppError("TOOL_CANCELLED", { toolName: "read" })), "工具调用已取消");
+    });
+
+    it("失败块 result.ok=false，给模型看的文本带 Error: 前缀", () => {
+        const block: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu-fail",
+            tool: "read",
+            result: Result.err(new AppError("TOOL_FAILED", { toolName: "read", detail: "Tool failed: read" })),
+        };
+        assert.equal(block.result.ok, false);
+        assert.equal(ToolResultFormatter.forLlm(block), "Error: Tool failed: read");
+        assert.equal(ToolResultFormatter.summarize(block), "Tool failed: read");
+    });
+
+    it("取消块 result.ok=false，文本为「工具调用已取消」", () => {
+        const block: ToolResultBlock = {
+            type: "tool_result",
+            toolUseId: "tu-cancel",
+            tool: "read",
+            result: Result.err(new AppError("TOOL_CANCELLED", { toolName: "read" })),
+        };
+        assert.equal(block.result.ok, false);
+        assert.equal(ToolResultFormatter.forLlm(block), "工具调用已取消");
     });
 
     it("TOOL_FAILED 解包 VFS cause", () => {

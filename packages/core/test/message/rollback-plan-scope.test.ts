@@ -10,6 +10,7 @@
  *   （既有 rollback-optimistic-lock.test.ts 回归兜底，此处断言 SQL 口径）。
  */
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -38,7 +39,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         }));
         const toolResults = unwrap(await ctx.messages.append(session.id, "user", {
             blocks: [
-                { type: "tool_result", toolUseId: "tu-1", content: "ok" },
+                { type: "tool_result", toolUseId: "tu-1", tool: "read", result: Result.ok("ok") },
             ],
         }));
         unwrap(await ctx.messages.append(session.id, "assistant", {
