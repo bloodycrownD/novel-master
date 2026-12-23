@@ -3736,26 +3736,6 @@
       "form": "guard",
       "line": 78
     },
-    "packages/core/src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.ts#pairs.length === 0": {
-      "form": "guard",
-      "line": 50
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/integrity-repair.manager.ts#!read.ok": {
-      "form": "ternary",
-      "line": 175
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/integrity-repair.manager.ts#!detection.needsRepair": {
-      "form": "guard",
-      "line": 189
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#messagesRead.kind === \"failed\"": {
-      "form": "guard",
-      "line": 170
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#currentMaxVersion !== plan.maxVersionSnapshot": {
-      "form": "guard",
-      "line": 436
-    },
     "packages/core/src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.ts#!raw.ok && !AppErrorOps.is(raw.error, \"KKV_NOT_FOUND\")": {
       "form": "ternary",
       "line": 88
@@ -4183,14 +4163,6 @@
     "packages/core/src/internal/domain/repository/kkv/impl/sqlite-kkv.repository.ts#rows.length === 0": {
       "form": "guard",
       "line": 25
-    },
-    "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#messageIds.length === 0": {
-      "form": "guard",
-      "line": 170
-    },
-    "packages/core/src/internal/domain/repository/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts#anchorRows.length === 0": {
-      "form": "guard",
-      "line": 99
     },
     "packages/core/src/internal/domain/repository/model/impl/sqlite-model.repository.ts#tableColumns.has(column)": {
       "form": "guard",

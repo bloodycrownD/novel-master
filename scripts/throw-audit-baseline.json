@@ -1048,36 +1048,6 @@
       "disposition": "KEEP",
       "reason": "读失败必须按任务失败收场：吞掉会按「无当前版本」续跑、把全部 live head 当成可清理候选（误删）；失败交 schedule/runAllAtStartup 吞错通道兜住"
     },
-    "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_CONFLICT\", { descriptor: { key: \"error.session_fs.rollback_conflict\", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } }, expectedMessageCount: plan.maxVersionSnapshot, actualMessageCount: currentMaxVersion, sessionId, messageId: anchorMessageId, });": {
-      "form": "T3",
-      "line": 482,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED\", { descriptor: { key: \"error.session_fs.vfs_restore_failed\", params: { detail } }, sessionId, messageId: anchorMessageId });": {
-      "form": "T3",
-      "line": 503,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_TAIL_DRIFT\", { descriptor: { key: \"error.session_fs.rollback_tail_drift\", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } }, expectedMessageCount: plan.tailMessageIds.length, actualMessageCount: actualTailIds.length, sessionId, messageId: anchorMessageId, });": {
-      "form": "T3",
-      "line": 519,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.ts#throw tailRead.error;": {
-      "form": "T1",
-      "line": 48,
-      "disposition": "KEEP",
-      "reason": "事务回滚边界：已知失败抛错触发整体回滚，事务外调用没有回滚面。"
-    },
-    "packages/core/src/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.ts#throw AbortError.create();": {
-      "form": "T2",
-      "line": 50,
-      "disposition": "KEEP",
-      "reason": "取消哨兵：hooks 未注入时中断分支不可达，命中即调用链被改动，按事务边界语义转抛。"
-    },
     "packages/core/src/internal/domain/manager/skills/skills.manager.ts#throw new AppError(\"SKILL_MISSING_PROJECT_ID\", { descriptor: { key: \"error.skill.missing_project_id\", params: { skill_name: location.name } }, skillName: location.name });": {
       "form": "T3",
       "line": 409,

@@ -658,15 +658,6 @@
     "file-export-name|packages/core/src/internal/domain/manager/depth/resolve-hide-message-range.manager.ts#HideMessageSeqRange,HideMessageRange（文件名里的「resolve」没出现在导出里）": {
       "line": 11
     },
-    "file-export-name|packages/core/src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.ts#FindMissingRevisionParams,MissingRevisions（文件名里的「detect」没出现在导出里）": {
-      "line": 19
-    },
-    "file-export-name|packages/core/src/internal/domain/manager/message-checkpoint/list-session-files.manager.ts#SessionFiles（文件名里的「list」没出现在导出里）": {
-      "line": 28
-    },
-    "file-export-name|packages/core/src/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.ts#RollbackTargetTreeResolution,RollbackTargetTree（文件名里的「resolve」没出现在导出里）": {
-      "line": 21
-    },
     "file-export-name|packages/core/src/internal/domain/manager/prompt/expand-dynamic-macros.manager.ts#DynamicMacroContext,DynamicMacroError,DynamicMacrosExpansion（文件名里的「expand」没出现在导出里）": {
       "line": 15
     },

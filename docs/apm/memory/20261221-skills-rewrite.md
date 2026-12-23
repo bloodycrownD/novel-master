@@ -414,3 +414,47 @@ manager 不能引用 Service，只能引用 manager。
 - 复制：`SessionCopyOps.resume`（扫全部 `copying` 占位续做）和单飞槽删除，改成 `run(sessionId)` 只搬运刚落库的那一个占位；`resumeCopies` 从会话端口和两个核心实现删除；核心 `SessionService.copy` 落占位后自己后台 `run`（失败只记日志）；桌面启动、手机启动清理、手机会话服务里的续做调用全部删除。状态机按「找占位 → 来源复查 → 清残留与拷树与读消息 → 分批写入」拆成四个私有方法，取依赖改 getter。
 - 后果（负责人拍板接受）：应用中断留下的 `copying` 占位不再续做，会一直停在「复制中」。
 - 验证：核心 typecheck / build、两端非测试代码零错误，八项门禁全过。未做运行验证，未提交。
+
+## user
+
+（点评 `SessionManager`）`create` 里拉合并清单再 filter 找默认智能体是烂逻辑，应该「`queryAgentFromProject` 为空才查 `queryAgentFromGlobal`」；绑定对象不用分有无 modelId 两种写法；`updateByParams` 里的可变映射类型难懂，还有两次 `queryById`，更新不该这么复杂，「不就是一个 updateSelective」。
+
+## assistant
+
+- `AgentManager.getFromProject` / `getFromGlobal` 改名 `queryAgentFromProject` / `queryAgentFromGlobal`，查不到（或定义无效）返回 null，不再报 `AGENT_NOT_FOUND`；端口、服务、两端包装与全部调用点跟着改。`AgentRunShared.resolveDefinitionForProject` 两层都没有时仍报 `AGENT_NOT_FOUND`。
+- 默认智能体三处（`SessionManager.create`、`AgentRunShared.resolveCurrentId`、桌面 `setAgentBinding`）改成「项目层的 general → 没有再查全局的 general」，删掉 `defaultAgentOf` 和两处清单 filter。`queryMergedByProjectId` 只剩真正的清单消费（选择器行、子代理候选、重名检查）。
+- 行为变化：general 两层都没有时不再回落「第一个有效智能体」——新建会话报智能体缺失，当前智能体解析为未配置。
+- `SessionManager.create` 绑定直接写 `{ agentId, modelId }`。`updateByParams` 收成：按给到的字段填 `SessionChanges`（`SessionChanges` 去掉 readonly）→ 一次 `updateById` → 一次读回；删掉更新前那次 `queryById` 和 schema 校验；带了 `agentConfig` 就清提示词占用缓存（不再比较是否真变了）。
+- 验证：核心 typecheck / build、两端非测试代码零错误，八项门禁全过。未做运行验证，未提交。
+
+## user
+
+「`packages/core\src\internal\domain\manager\message-checkpoint` 重写吧，也是参考 queryByParam 的风格，`nm-tmp-rule` 的 getter、if 括号之类别忘记了。」
+
+## assistant
+
+- 派子代理重写，主代理抽查。目录从 12 个文件 1343 行收成 4 个文件 713 行：
+  - `MessageCheckpointManager`（`capture` / `release` / `isVfsDegradable`；原 `CheckpointCapture` 并进 `capture`）。
+  - `MessageRollbackManager`（行 `messageRollbackManager`，对外只有 `rollbackToMessage`；并进原 `RollbackFlow`、`MissingRevisions`、`RollbackTargetTree`、`RestorePathOps`、`DirectoryChain` 与 `DefaultMessageRollbackService` 的提交后收尾）。
+  - `SessionFilesManager`（行 `sessionFiles` → `sessionFilesManager`）、`TruncateTailManager`（行 `truncateTail` → `truncateTailManager`），各有两个以上外部调用方，保留。
+- 删除的登记行：`checkpointCapture`、`missingRevisions`、`rollbackTargetTree`、`directoryChain`、`rollbackFlow`、`restorePathOps`、`messageRollbackService`。`IntegrityRepairRegistry` 生产零引用，整条链删除（`model/message-checkpoint/integrity-repair-operation.ts` 留着）。`CheckpointRepoDeps`、`RestorePathParams` 等类型文件删除。
+- 仓储 `MessageCheckpointPort` 收成：`queryByParams({ sessionId?, messageIds? })`（锚点行）、`insert`、`insertBatch`、`queryRecordsByParams({ recordHashes })`（记录行）、`deleteByParams({ sessionId, messageIds? })`；形状确实不同的保留 `listAliveRecordHashes`、`findCheckpointMessageIdAtOrBefore`（与消息表 JOIN）、`deleteRecordsNotReferenced`（NOT IN 子查询）。`hasCheckpoint` / `hasAnyCheckpointForSession` / `countCheckpointsForMessages` 的生产调用为零，并入的 `countByParams` 主代理复核时也删了（SQL 源 `resources/sql/mapper/message-checkpoint.mapper.xml`，`npm run gen:sql-mapper` 重新生成）。记录 payload 的解码从仓储挪到管理器（`loadRecordTree`、`VersionCleanup`）。
+- 消息仓储与会话 KKV 仓储没有具名行，`TruncateTailManager`、`MessageRollbackManager` 仍经 `repositoryManager` 按类取（取值属性形态）。`truncate` 的取消哨兵仍 `throw AbortError.create()`（调用方是 Result 通道的事务回调）。
+- 行为变化很小：回滚 rewind 分支少一次重复读记录；`queryByParams` 显式按主键排序；`insertBatch` 支持多条不同记录；`RestorePathOutcome` 去掉生产从未返回的两个 skipped 值。
+- 门禁基线只摘了被删文件的条目。`nm-style check` 对这个目录 PASS（`capture`、`rollbackToMessage` 是登记行的对外入口，写了带理由的 keep-public）。
+- 验证：核心 typecheck / build、两端非测试代码零错误，八项门禁全过。旧测试欠账：核心测试里 34 个文件、桌面测试里 28 个文件引用旧接口或本分支其它未提交改动，未修。未做运行验证，未提交。
+
+## user
+
+「【消息仓储和会话 KKV 仓储还是经 repositoryManager 按类取的】也进行收敛吧」
+
+## assistant
+
+- 按类取仓储的地方一共 12 个仓储类、约 110 处、18 个管理器，所以把 `repositoryManager` 整个收掉（派子代理执行，主代理核事务语义）。
+- 新增六个具名仓储行并进 `CORE_SCOPE_KEYS`：`messageRepository`（显式行工厂，构造带 `yieldFn` 可选条目）、`sessionKkvRepository`、`kkvRepository`、`dbMaintenanceRepository`、`usageStatsRepository`、`usageRecordRepository`。其余 8 个类本来就有行，调用点直接改用。
+- 删除：`RepositoryManager` 类、登记行 `repositoryManager`、`Repositories.on`、`RepositoryManagerPort`、`TxRepositories`、`TxScope`（`Transactional.execute` 回调收窄成 `Pickup`）、`TxScopeImpl.byName` 的特判。迁移脚本 `vfs-unified-path-v1` 的 agent-materializer / skill-renamer 改成按具名仓储行在迁移事务里取。
+- `lazy-registry.ts` 的 `openScoped`：带 `repository` 标记的行工厂改成经事务范围取件器调（原来直接 `new Cls(container.get("tdbcTemplate"))`），其余仓储行行为等价。
+- 事务语义核对：事务回调里全部改成 `self.xxxRepository`（绑事务连接）；非 `BaseManager` 的类仍用 `CoreContainer.get("xxxRepository")`（根容器，与改造前一致）。没有「原来绕过事务、现在绑上事务」的点。
+- **行为变化（待负责人定）**：`messageRepository` 行统一带 `yieldFn`。原来 truncate-tail、message-deletion-chain、fork-copy-seeder、rollback-with-draft 和 `message.manager` 事务内的几处是不带 `yieldFn` 的（事务里不让步）；现在手机端装了 `yieldFn` 时这些地方读大结果集、批量写也会分片让步，事务持锁时间略长。桌面端没装 `yieldFn`，等价。要保住原来的区分得拆成两个行。
+- `WorkplaceMaterializeEngine` 从对象字面量改成类静态方法 + 私有静态取值属性（公开调用面不变）。
+- 验证：核心 typecheck / build、两端非测试代码零错误，八项门禁全过。旧测试另有 25 个文件引用 `repositoryManager` 等已删符号，未修。未做运行验证，未提交。
