@@ -68,3 +68,50 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 - 改写规模：326 个文件，其中 67 个是搬动。门禁基线、package.json 的 test:msg、gen-sql-mapper 的落点一起改了。`docs/` 下的文档没改，仍是旧路径。
 - 脚本踩的坑（下次照做）：Windows 目录改名可能被进程占着报 Permission denied，让负责人退出占用进程后重试，或逐个文件 `git mv`；`os.walk` 返回的反斜杠路径要先换成 `/` 再当字典键；整体还原内容时 `git status --porcelain` 的未暂存修改是 ` M`（首列空格），解析要按两列状态位走，否则会把手工改过的配置脚本一起漏还原；拆 import 时「留下的一条」必须继续指向原出口。中途有三轮坏改动，最后是把全部内容还原到 HEAD 后用修好的脚本从头跑一遍才干净的。
 - 验证：核心 typecheck / build、两端非测试代码零错误，八项门禁全过。未做运行验证，未提交。
+
+## user
+发现 `message.manager.ts` 依赖八个行且多数不是仓储，不是增删改查：`queryMergedByProjectId` 式的连带逻辑堆在管理器里；要求先只把 query / update 重写干净，写消息的事务编排由负责人自己审。
+
+## assistant
+- 盘点：真正的增删改查只有 `queryByParams` / `queryById` / `updateByParams`（各 4 行转手）；`append` / `begin` / `complete` / `updateContent` / `delete` / `updateHiddenRange` / `truncateAfter` 每个拖 4~7 个依赖，重复的是「查会话在不在、碰会话更新时间、清提示词缓存与工具计数缓存」，另加用量账本、检查点。生产调用方只有 `DefaultMessageRuntimeService` 与 `message-floor-compensation.manager`。
+- 墙：`api/service` 下没有任何开事务的先例，事务只能由管理器开；`append`（消息 + 账本 + 会话时间同事务）和 `truncateAfter(null)`（查出写集合再删）搬不进服务层。给了负责人三个方向（拆掉跨表事务由服务顺序编排 / 拆两个管理器 / 只换成调各领域入口），负责人选「先只做 query / update」。
+- 本轮只改 `updateContent`：去掉事务壳和更新前的存在性查询，单条 UPDATE 自身原子、没改到行即不存在；两种缓存失效原样保留。
+- 验证：核心 typecheck 零错误，`nm-style check --changed` 与 `branch --gate` 通过。未提交。
+
+## user
+- 问 `queryByParams` 带的 `LongTaskHooks` 是不是耗时行为需要的。
+- 贴出仓储里的 `mapRows`（分片解析 + 让步 + 判停）：「repo 怎么有这种逻辑？搬出来，用 component 或者什么在 manager 处理」。
+- 要 `chat_message` 的 schema，看哪些字段是 JSON、哪些是压缩。
+
+## assistant
+- hooks：查询 SQL 本身不慢，慢在逐行 `JSON.parse`；全会话读（压缩评估、提示词输入、压缩编排三处传了 hooks）需要片间判停；`run-agent-turn.service.ts:879` 的 `limit: 1` 查询传 hooks 是多余的，未改。
+- 更正：正文不是压缩存储。`content_json` 明文 blocks JSON；`content_encoding` / `content_blob` 两列恒 NULL、读路径不认，是历史列。JSON 列：content_json、raw_json、attachments_json。
+- 搬迁：新建 `component/message/message-row.codec.ts`（`MessageRowCodec.toParams` / `fromRow`）；仓储 `queryByParams` 改为返回 `Result<Row[]>`，只做 SQL，340 行 → 193 行；分片解析（片大小 50、片间判停再让步、去掉无让步直通分支）放进 `MessageManager.queryByParams`，经 `yieldFn` 条目取让步函数；6 处直接调仓储列表读的管理器（会话复制、分叉、回滚两处、截断尾巴、清空会话分支）改调管理器 / 直接取行编号。
+- 未动：`insertBatch` 的分片写（参数按片构造、片间判停、throw 触发回滚）仍在仓储里，唯一生产调用方是 fork-copy-seeder 且在外层事务内。
+- 门禁：核心 typecheck / build、桌面零错误；`branch --gate` 过；`nm-style check --changed` 报 4 条 `INLINE_CANDIDATE`，全是单次使用的依赖取值属性——准则 3.11 第 420 行要求「只有一个使用点也照写取值属性」，工具 `judgePrivate` 的单引用分支不调用 `isPickerGetter`，已提交的 `session.manager` 同形态同样报。未改工具、未登记假阳性清单，待负责人定。未提交。
+
+## user
+- `content_encoding` / `content_blob` 两列早就废弃，移除。
+- 问：`content_json` 的作用是什么，反正都由 `raw_json` 翻译而来、性能也差不多，为什么不只存 `raw_json`？
+- 问：`provider_id` 干什么用，不是有服务商名称了吗？
+- 问：JSON 解析很耗性能吗？直接查 5000 条消息再解析，非常耗性能吗？
+
+## assistant
+- 删列：mapper 去掉两列（写侧 21 → 19 列）、`MessageRowCodec.toParams` 去掉两个键、`resources/sql/schema/chat.sql` 去掉两列、列对齐登记去掉两条、新增迁移 `chat-message-drop-content-blob-v1`（探测两列还在才删；`content_blob` 仍有非空行的库不删）并登记到 `SCHEMA_MIGRATIONS` 末尾；`gen-sql-mapper` 重新生成且 `--check` 通过。在 better-sqlite3 3.49.2 上实测 `DROP COLUMN` 成功。仓库里已没有把老压缩行转明文的代码，读路径只认 `content_json`。
+- raw 的实情：写入只有「调用方在 append / begin / complete 的选项里传 raw」一条通道，全仓生产代码没有任何调用点传它；三处读 `raw.metadata.kind` 的地方（`user_vfs_action` 等）只对老数据有意义。所以 `raw_json` 不是模型原始响应的常态存储，新消息恒为空；`content_json` 也不是从它翻译来的。
+- provider_id：`provider` 列是服务商显示名的快照，`provider_id` 是配置编号的快照，统计页按「服务商 × 模型」分组与筛选用它（改名 / 删除服务商后历史行仍能归到同一组）；模型字段注释写明用途。是否删由负责人定，未动。
+- 实测（开发机 Node 22，`MessageRowCodec.fromRow`，5000 条，取 5 轮中位数）：正文约 1100 字符 / 条时，只 `JSON.parse` 正文 11ms、完整解析 102ms；约 4400 字符 / 条时，`JSON.parse` 26ms、完整解析 119ms；分片循环本身开销 4~10ms。`JSON.parse` 本身很快，耗时在解析后的逐块校验与对象构造上；手机大约慢数倍，未实测。
+- 验证：核心 typecheck / build、桌面、手机（滤掉测试、网页层、测试工具后）零错误；`branch --gate` 过；`nm-style check --changed` 仍是那 4 条单次使用取值属性。未提交，迁移未在真实应用启动链上跑过。
+
+## user
+- `raw_json` 没人写，删除，不需要保留。
+- 问：数据统计不是有单独的表吗，为什么走消息上的 `provider_id`？
+- 问：JSON 解析快、校验组装慢，是 new 对象耗性能还是校验耗性能？
+
+## assistant
+- 先认错并修掉上一轮的漏改：删 `content_encoding` / `content_blob` 时只改了 mapper 的列清单，`insert` 的占位符与 `insertBatch` 的问号仍是 21 个，列数与值数不齐，一插消息就会失败；类型检查查不出。现已对齐为 18 列（含后续删 `raw_json`），并用真实 SQLite 验证两种插入。
+- 删 `raw_json`：迁移改名为 `chat-message-drop-legacy-columns-v1`（同时删三列；先查哪些历史列还在，`content_blob` 在且仍有非空行时不删压缩两列；修过一个 bug：只剩 `content_encoding` 时去数压缩行会报列不存在）。模型去掉 `raw` 字段，`message-metadata.ts` 与 `message-metadata-reader.ts` 删除，`ChatPartsService.read` 与 `MessageMetadata` 类型出口删除，分类器、VFS 两段识别（只剩按内容判定）、LLM 导出归并（去掉 VFS 语义段与 OpenAI 的 tool_turn_bridge 过滤，`normalize` 不再收 protocol 参数）、各内存会话与追加选项、仓储与转换组件、`db-maintenance` 的体积统计同步修改；桌面端去掉 `ChatMessageDto.metadata` 与 `MessageMetadataDto`。共改 28 个文件、删 3 个文件。
+- 验证：核心 / 桌面 / 手机（滤测试、网页层、测试工具）零错误；用最小驱动适配器把真正的迁移模块、仓储、模板层跑在 better-sqlite3 上，新库、老库（压缩列为空）、老库（压缩列有数据）、只剩部分历史列四种情况全部通过（插入、批量、更新、按编号查、列表查）；`gen-sql-mapper --check`、`branch --gate` 通过。
+- 性能拆解（5000 条、约 1550 字符/条）：只 `JSON.parse` 11ms；加逐块校验 50ms（校验约 35~38ms）；完整转换 111ms。校验阶段会重建一份内容块对象并为每个字段包一层 `Result`；之后还要造用量对象和分类器实例。慢在每条消息被反复造对象，不在 `JSON.parse`。未改。
+- `provider_id`：统计的 SQL 全部查 `usage_record`；消息上的 `provider` / `provider_id` / `model_name` 唯一读者是写消息时生成账本行的 `UsageRecord.buildFromMessage`，是「运行 → 消息 → 账本」的中转快照。是否连消息上的这三列一起删，待负责人定。
+- 门禁遗留：4 条单次使用的依赖取值属性（准则 3.11）；`LlmExport.normalize` 只剩一个调用方但它是登记行入口；`composer-send-state.ts` 三个函数与 `PromptBuilder.assemble` 的提示是存量，因本轮动过这些文件才进入扫描范围。未提交。
