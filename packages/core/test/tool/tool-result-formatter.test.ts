@@ -1,0 +1,241 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { AppError } from "../../src/api/common/errors/app-error.js";
+import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
+import { ToolResultFormats } from "../../src/internal/domain/component/tool/tool-result-formats.registry.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+
+/** 旧实现采样出的固定样本：forLlm 文本与 summary 逐字节锁定。 */
+interface Sample {
+    readonly name: string;
+    readonly tool: string;
+    readonly output: unknown;
+    readonly forLlm: string;
+    readonly summary: string | undefined;
+}
+
+const CURL_LARGE_BODY = "x".repeat(300_000);
+
+const SAMPLES: readonly Sample[] = [
+    {
+        name: "read-normal",
+        tool: "read",
+        output: { path: "/poem.txt", content: "alpha\nbeta", version: 1, mtimeMs: 0, offset: 1, limit: 2000, totalLines: 2, returnedLines: 2, truncated: false },
+        forLlm: "     1|alpha\n     2|beta",
+        summary: "2 lines",
+    },
+    {
+        name: "read-offset",
+        tool: "read",
+        output: { path: "/a.md", content: "line-ten\nline-eleven", version: 1, mtimeMs: 0, offset: 10, limit: 2000, totalLines: 20, returnedLines: 2, truncated: false },
+        forLlm: "    10|line-ten\n    11|line-eleven",
+        summary: "2 lines",
+    },
+    {
+        name: "read-truncated",
+        tool: "read",
+        output: { path: "/a.md", content: "line-1\nline-2", version: 1, mtimeMs: 0, offset: 1, limit: 2000, totalLines: 5000, returnedLines: 2000, truncated: true, nextOffset: 2001 },
+        forLlm: "     1|line-1\n     2|line-2\n\nOutput truncated. Total lines: 5000. Continue with offset=2001.",
+        summary: "truncated · 2000/5000 lines",
+    },
+    {
+        name: "read-lastline-truncated",
+        tool: "read",
+        output: { path: "/big.txt", content: "first\nvery-long-tail", version: 1, mtimeMs: 0, offset: 1, limit: 2000, totalLines: 2, returnedLines: 2, truncated: true, lastLineTruncated: true, nextOffset: 2 },
+        forLlm: "     1|first\n     2|very-long-tail\n\nOutput truncated. Last line was cut at the 50KB byte budget; its tail is not resumable (continue from the next line). Total lines: 2. Continue with offset=2.",
+        summary: "truncated · 2/2 lines",
+    },
+    { name: "write-empty", tool: "write", output: {}, forLlm: "{}", summary: undefined },
+    { name: "write-version", tool: "write", output: { version: 1 }, forLlm: "ok", summary: "ok" },
+    { name: "edit-one", tool: "edit", output: { replacements: 1 }, forLlm: "{\n  \"replacements\": 1\n}", summary: "ok" },
+    { name: "edit-many", tool: "edit", output: { replacements: 3 }, forLlm: "{\n  \"replacements\": 3\n}", summary: "3 replacements" },
+    { name: "edit-legacy", tool: "edit", output: { version: 2, replacements: 2 }, forLlm: "ok", summary: "2 replacements" },
+    {
+        name: "fs-ls",
+        tool: "fs",
+        output: { entries: [{ path: "/创作规则.md", kind: "file" }, { path: "/原著", kind: "directory" }], total: 2, truncated: false },
+        forLlm: "/创作规则.md\tfile\n/原著\tdirectory",
+        summary: "2 entries",
+    },
+    {
+        name: "fs-ls-truncated",
+        tool: "fs",
+        output: { entries: [{ path: "/a", kind: "file" }], total: 100, truncated: true, omitted: 99 },
+        forLlm: "/a\tfile\n\nOutput truncated (99 entries omitted; total 100).",
+        summary: "1/100 entries",
+    },
+    { name: "fs-mutation", tool: "fs", output: { ok: true }, forLlm: "ok", summary: "ok" },
+    {
+        name: "fs-mv-batch",
+        tool: "fs",
+        output: { ok: true, moved: 1, skipped: 0, movedPaths: ["/b"] },
+        forLlm: "{\n  \"ok\": true,\n  \"moved\": 1,\n  \"skipped\": 0,\n  \"movedPaths\": [\n    \"/b\"\n  ]\n}",
+        summary: "ok",
+    },
+    { name: "glob-normal", tool: "glob", output: { paths: ["/src/a.ts", "/src/b.ts"], total: 2, truncated: false }, forLlm: "/src/a.ts\n/src/b.ts", summary: "2 paths" },
+    { name: "glob-truncated", tool: "glob", output: { paths: ["/a.ts"], total: 10, truncated: true }, forLlm: "/a.ts\n\nOutput truncated (9 more omitted; total 10).", summary: "1/10 paths" },
+    {
+        name: "grep-normal",
+        tool: "grep",
+        output: { matches: [{ path: "/src/a.ts", line: 3, column: 5, excerpt: "const x = 1;" }, { path: "/src/b.ts", line: 10, column: 1, excerpt: "export {}" }], total: 2, truncated: false },
+        forLlm: "/src/a.ts:3:5: const x = 1;\n/src/b.ts:10:1: export {}",
+        summary: "2 matches",
+    },
+    {
+        name: "grep-truncated",
+        tool: "grep",
+        output: { matches: [{ path: "/a.ts", line: 1, column: 1, excerpt: "foo" }], total: 50, truncated: true },
+        forLlm: "/a.ts:1:1: foo\n\nOutput truncated (49 more omitted; total 50).",
+        summary: "1/50 matches",
+    },
+    {
+        name: "task-normal",
+        tool: "task",
+        output: { text: "子代理已完成：角色档案已生成。", subagentSessionId: "child-1" },
+        forLlm: "{\n  \"text\": \"子代理已完成：角色档案已生成。\",\n  \"subagentSessionId\": \"child-1\"\n}",
+        summary: undefined,
+    },
+    {
+        name: "task-stopped",
+        tool: "task",
+        output: { text: "[用户停止，无已生成文本]", subagentSessionId: "child-2", stopped: true, failureReason: "用户停止" },
+        forLlm: "{\n  \"text\": \"[用户停止，无已生成文本]\",\n  \"subagentSessionId\": \"child-2\",\n  \"stopped\": true,\n  \"failureReason\": \"用户停止\"\n}",
+        summary: undefined,
+    },
+    {
+        name: "skill-load",
+        tool: "skill",
+        output: { action: "load", domain: "project", name: "demo", path: "SKILL.md", content: "# 技能标题\n\n第一段。", version: 1, truncated: false },
+        forLlm: "     1|# 技能标题\n     2|\n     3|第一段。",
+        summary: "project:demo",
+    },
+    {
+        name: "skill-load-truncated",
+        tool: "skill",
+        output: { action: "load", domain: "global", name: "demo", path: "SKILL.md", content: "line1\nline2", version: 1, truncated: true },
+        forLlm: "     1|line1\n     2|line2\n\nOutput truncated.\n续读请用 read 工具按技能文件的完整绝对路径与 offset/limit 读取。",
+        summary: "global:demo",
+    },
+    {
+        name: "skill-load-seen",
+        tool: "skill",
+        output: { action: "load", domain: "project", name: "demo", path: "SKILL.md", content: "该技能 SKILL.md 全文已在本请求提示词中（$ 引用或先前 load），无需重复装载。", version: 1, truncated: false, alreadyReferenced: true },
+        forLlm: "该技能 SKILL.md 全文已在本请求提示词中（$ 引用或先前 load），无需重复装载。",
+        summary: "project:demo · 已在提示词中",
+    },
+    {
+        name: "skill-load-files",
+        tool: "skill",
+        output: { action: "load", domain: "project", name: "demo", path: "SKILL.md", content: "# 演示", version: 1, files: ["references/x.md", "assets/tpl.txt"], truncated: false },
+        forLlm: "     1|# 演示",
+        summary: "project:demo · 2 files",
+    },
+    {
+        name: "curl-normal",
+        tool: "curl",
+        output: { url: "https://example.com/page", finalUrl: "https://example.com/page", method: "GET", status: 200, contentType: "text/html", body: "<html></html>", truncated: false, originalBytes: 13 },
+        forLlm: "curl GET https://example.com/page\nStatus: 200 · text/html\n\n<html></html>",
+        summary: "200 · 13B",
+    },
+    {
+        name: "curl-redirect",
+        tool: "curl",
+        output: { url: "https://example.com/a", finalUrl: "https://example.com/b", method: "POST", status: 301, contentType: "", body: "moved", truncated: false, originalBytes: 5 },
+        forLlm: "curl POST https://example.com/a → https://example.com/b\nStatus: 301\n\nmoved",
+        summary: "301 · 5B",
+    },
+    {
+        name: "curl-truncated",
+        tool: "curl",
+        output: { url: "https://example.com", finalUrl: "https://example.com", method: "GET", status: 200, contentType: "text/html", body: CURL_LARGE_BODY, truncated: true, originalBytes: 1_258_291 },
+        forLlm: `curl GET https://example.com\nStatus: 200 · text/html\n\n${CURL_LARGE_BODY}`,
+        summary: "truncated · 50KB/1.2MB",
+    },
+    {
+        name: "curl-saved",
+        tool: "curl",
+        output: { url: "https://example.com", finalUrl: "https://example.com", method: "GET", status: 200, contentType: "text/html", body: "", truncated: true, originalBytes: 1_258_291, savedPath: "/tmp/curl-20260906-1f2e.html", message: "输出超过 50KB 预算，全文已自动保存，可用 read 分页读取。" },
+        forLlm: "curl GET https://example.com\nStatus: 200 · text/html\n\n已落盘 /tmp/curl-20260906-1f2e.html\n输出超过 50KB 预算，全文已自动保存，可用 read 分页读取。",
+        summary: "已落盘 /tmp/curl-20260906-1f2e.html",
+    },
+    {
+        name: "website-saved",
+        tool: "website",
+        output: { site: "ddg", savedPath: "/tmp/website-1.txt", message: "输出超过 50KB 预算，全文已自动保存，可用 read 分页读取。" },
+        forLlm: "已落盘 /tmp/website-1.txt\n输出超过 50KB 预算，全文已自动保存，可用 read 分页读取。",
+        summary: "已落盘 /tmp/website-1.txt",
+    },
+];
+
+describe("T-TR2/T-TR3: 内置工具解析器与改动前文本逐字节一致", () => {
+    it("样本覆盖 10 个内置工具", () => {
+        assert.deepEqual([...new Set(SAMPLES.map((sample) => sample.tool))].sort(), ["curl", "edit", "fs", "glob", "grep", "read", "skill", "task", "website", "write"]);
+    });
+
+    for (const sample of SAMPLES) {
+        it(`T-TR2: ${sample.name} forLlm`, () => {
+            assert.equal(ToolResultFormatter.forLlm(sample.tool, sample.output), sample.forLlm);
+        });
+        it(`T-TR3: ${sample.name} summarize`, () => {
+            assert.equal(ToolResultFormatter.summarize(sample.tool, sample.output), sample.summary);
+        });
+    }
+});
+
+describe("T-TR7: 内置工具名单与登记表对齐", () => {
+    it("BuiltinTools.names() 里每个内置工具（mcp 占位除外）在登记表里都有一项", () => {
+        // mcp 是装配期占位（真实 MCP 工具名带 mcp__ 前缀、结果为字符串），不在结果格式登记表范围内。
+        const registered = BuiltinTools.names().filter((name) => name !== "mcp");
+        assert.deepEqual(registered, ["read", "write", "edit", "fs", "glob", "grep", "task", "skill", "curl", "website"]);
+        assert.deepEqual([...registered].sort(), Object.keys(ToolResultFormats).sort());
+    });
+});
+
+describe("字符串原样与未登记工具回落", () => {
+    it("value 是字符串：forLlm 与 summarize 都原样返回", () => {
+        for (const tool of ["read", "website", "mcp__db__query", "mystery"]) {
+            assert.equal(ToolResultFormatter.forLlm(tool, "原始文本"), "原始文本");
+            assert.equal(ToolResultFormatter.summarize(tool, "原始文本"), "原始文本");
+        }
+    });
+
+    it("未登记工具：forLlm 走 JSON.stringify，summarize 返回 undefined", () => {
+        const value = { a: 1, nested: { b: "x" } };
+        assert.equal(ToolResultFormatter.forLlm("mystery", value), JSON.stringify(value, null, 2));
+        assert.equal(ToolResultFormatter.summarize("mystery", value), undefined);
+    });
+
+    it("已知工具收到非对象非字符串值时回落 JSON / undefined", () => {
+        assert.equal(ToolResultFormatter.forLlm("read", 42), "42");
+        assert.equal(ToolResultFormatter.forLlm("read", null), "null");
+        assert.equal(ToolResultFormatter.summarize("read", 42), undefined);
+        assert.equal(ToolResultFormatter.summarize("read", null), undefined);
+    });
+
+    it("数组等非记录形态同样回落", () => {
+        assert.equal(ToolResultFormatter.forLlm("write", [1, 2]), "[\n  1,\n  2\n]");
+        assert.equal(ToolResultFormatter.summarize("write", [1, 2]), undefined);
+    });
+});
+
+describe("ToolResultFormatter.error", () => {
+    it("取消是控制流：不带 Error: 前缀", () => {
+        assert.equal(ToolResultFormatter.error(new AppError("TOOL_CANCELLED", { toolName: "read" })), "工具调用已取消");
+    });
+
+    it("TOOL_FAILED 解包 VFS cause", () => {
+        const cause = new AppError("VFS_NOT_FOUND", { path: "/missing", detail: "Path not found: /missing" });
+        const error = new AppError("TOOL_FAILED", { toolName: "read", cause, detail: "Tool failed: read" });
+        assert.equal(ToolResultFormatter.error(error), "Error: [NOT_FOUND] Path not found: /missing");
+    });
+
+    it("TOOL_INVALID_ARGUMENT 汇总 zod issues", () => {
+        const error = new AppError("TOOL_INVALID_ARGUMENT", { toolName: "write", issues: [{ code: "custom", path: ["path"], message: "Required" }], detail: "Invalid input for tool: write" });
+        assert.equal(ToolResultFormatter.error(error), "Error: Required");
+    });
+
+    it("普通 Error 与裸值回落", () => {
+        assert.equal(ToolResultFormatter.error(new Error("boom")), "Error: boom");
+        assert.equal(ToolResultFormatter.error("boom"), "Error: boom");
+    });
+});
