@@ -4,7 +4,6 @@
  * @module domain/manager/agent/agent-run-shared
  */
 
-import type { Agent } from "@/api/model/agent/agent.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { Session } from "@/api/model/session/session.js";
@@ -47,9 +46,8 @@ export interface AgentRunDeps {
     };
     /** 两层清单的窄切片：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
     readonly agentManager: {
-        queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>>;
-        getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>>;
-        getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>>;
+        queryAgentFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition | null, AppError>>;
+        queryAgentFromGlobal(agentId: string): Promise<Result<AgentDefinition | null, AppError>>;
     };
     readonly sessions: {
         queryById(id: string): Promise<Result<Session | null, AppError>>;
@@ -79,12 +77,19 @@ export class AgentRunShared {
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
-        const merged = await this.agentManager.queryMergedByProjectId(projectId);
-        if (!merged.ok) {
-            return Result.err(merged.error);
+        // 没配指针就是默认的 general：先看项目层，项目层没有再看全局层。
+        const fromProject = await this.agentManager.queryAgentFromProject(projectId ?? "", GENERAL_AGENT_ID);
+        if (!fromProject.ok) {
+            return Result.err(fromProject.error);
         }
-        // 默认 general（valid 文件）；general 缺失/损坏时回落到按 id 排序的第一个有效 agent。
-        return Result.ok(this.defaultAgentOf(merged.value)?.id);
+        if (fromProject.value != null) {
+            return Result.ok(GENERAL_AGENT_ID);
+        }
+        const fromGlobal = await this.agentManager.queryAgentFromGlobal(GENERAL_AGENT_ID);
+        if (!fromGlobal.ok) {
+            return Result.err(fromGlobal.error);
+        }
+        return Result.ok(fromGlobal.value != null ? GENERAL_AGENT_ID : undefined);
     }
 
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。带 projectId 时项目层定义优先于全局层同名身份。 */
@@ -106,24 +111,25 @@ export class AgentRunShared {
         return Result.ok({ agentId, definition: definition.value });
     }
 
-    /** 清单里的默认 agent：valid general，其次按清单顺序第一个有效条目。 */
-    private defaultAgentOf(agents: readonly Agent[]): Agent | undefined {
-        return agents.find((agent) => agent.valid && agent.id === GENERAL_AGENT_ID) ?? agents.find((agent) => agent.valid);
-    }
-
     /** 按项目解析定义：项目层有效定义优先，其次全局层；projectId 缺省只看全局层。 */
     async resolveDefinitionForProject(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        let definition = await this.agentManager.getFromGlobal(agentId);
         if (projectId != null && projectId.length > 0) {
-            const project = await this.agentManager.getFromProject(projectId, agentId);
-            if (!project.ok && !AppErrorOps.is(project.error, "AGENT_NOT_FOUND")) {
+            const project = await this.agentManager.queryAgentFromProject(projectId, agentId);
+            if (!project.ok) {
                 return Result.err(project.error);
             }
-            if (project.ok) {
-                definition = project;
+            if (project.value != null) {
+                return Result.ok(project.value);
             }
         }
-        return definition;
+        const global = await this.agentManager.queryAgentFromGlobal(agentId);
+        if (!global.ok) {
+            return Result.err(global.error);
+        }
+        if (global.value == null) {
+            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
+        }
+        return Result.ok(global.value);
     }
 
     /**

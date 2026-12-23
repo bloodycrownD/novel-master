@@ -22,12 +22,12 @@ export class DefaultAgentService implements AgentService {
         return this.manager.queryMergedByProjectId(projectId);
     }
 
-    async getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        return this.manager.getFromProject(projectId, agentId);
+    async queryAgentFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
+        return this.manager.queryAgentFromProject(projectId, agentId);
     }
 
-    async getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        return this.manager.getFromGlobal(agentId);
+    async queryAgentFromGlobal(agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
+        return this.manager.queryAgentFromGlobal(agentId);
     }
 
     async insert(agent: Agent): Promise<Result<void, AppError>> {

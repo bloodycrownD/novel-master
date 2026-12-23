@@ -52,30 +52,24 @@ export class AgentManager extends BaseManager {
         return Result.ok([...merged.values()].sort((a, b) => a.id.localeCompare(b.id)));
     }
 
-    /** 只查项目层的单条有效定义：未命中或定义无效一律 AGENT_NOT_FOUND，不回落全局。 */
-    async getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>> {
+    /** 只查项目层的单条有效定义：没有（或定义无效）返回 null，不回落全局层。 */
+    async queryAgentFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
         const found = await this.agentRepository.queryByParams({ layer: "project", projectId, id: agentId });
         if (!found.ok) {
             return Result.err(found.error);
         }
         const agent = found.value[0];
-        if (agent == null || !agent.valid || agent.definition == null) {
-            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
-        }
-        return Result.ok(agent.definition);
+        return agent != null && agent.valid && agent.definition != null ? Result.ok(agent.definition) : Result.ok(null);
     }
 
-    /** 只查全局层的单条有效定义：未命中或定义无效一律 AGENT_NOT_FOUND。 */
-    async getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>> {
+    /** 只查全局层的单条有效定义：没有（或定义无效）返回 null。 */
+    async queryAgentFromGlobal(agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
         const found = await this.agentRepository.queryByParams({ layer: "global", id: agentId });
         if (!found.ok) {
             return Result.err(found.error);
         }
         const agent = found.value[0];
-        if (agent == null || !agent.valid || agent.definition == null) {
-            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
-        }
-        return Result.ok(agent.definition);
+        return agent != null && agent.valid && agent.definition != null ? Result.ok(agent.definition) : Result.ok(null);
     }
 
     /** 新建定义：位置已被占用报 AGENT_DUPLICATE_NAME；序列化 YAML 并落盘，随后记一版。 */

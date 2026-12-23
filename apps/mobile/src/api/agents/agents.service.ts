@@ -4,7 +4,7 @@
  *
  * @module api/agents/agents.service
  */
-import {Errors, Result, type AppError} from '@novel-master/core/common';
+import {AppError, Errors, Result} from '@novel-master/core/common';
 import {Agent, AgentPickerRows, AgentYamlCodec, type AgentDefinition, type AgentLocation, type AgentPickerRow, type AgentQueryParams} from '@novel-master/core/model/agent';
 import type {AgentService as CoreAgentPort} from '@novel-master/core/service/agent';
 import {CoreServices} from '@novel-master/core/registry';
@@ -41,12 +41,12 @@ export class AgentsService implements CoreAgentPort {
         return this.agentCoreService.queryMergedByProjectId(projectId);
     }
 
-    getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        return this.agentCoreService.getFromProject(projectId, agentId);
+    queryAgentFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
+        return this.agentCoreService.queryAgentFromProject(projectId, agentId);
     }
 
-    getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        return this.agentCoreService.getFromGlobal(agentId);
+    queryAgentFromGlobal(agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
+        return this.agentCoreService.queryAgentFromGlobal(agentId);
     }
 
     insert(agent: Agent): Promise<Result<void, AppError>> {
@@ -67,13 +67,8 @@ export class AgentsService implements CoreAgentPort {
         let label = '—';
         const agentId = resolved.ok ? resolved.value : undefined;
         if (agentId != null && agentId !== '') {
-            const def = await this.agentCoreService.getFromGlobal(agentId);
-            if (def.ok) {
-                const name = def.value.name.trim();
-                label = name !== '' ? name : agentId;
-            } else {
-                label = agentId;
-            }
+            const def = await this.agentCoreService.queryAgentFromGlobal(agentId);
+            label = def.ok && def.value != null && def.value.name.trim() !== '' ? def.value.name.trim() : agentId;
         }
         return label;
     }
@@ -81,15 +76,18 @@ export class AgentsService implements CoreAgentPort {
     /** 导出 YAML 并弹系统另存为；失败统一带「YAML 导出失败」前缀沿 Result 上行。 */
     async exportYaml(agentId: string): Promise<Result<'saved' | 'cancelled', Error>> {
         try {
-            const def = await this.agentCoreService.getFromGlobal(agentId);
-            if (def.ok) {
+            const def = await this.agentCoreService.queryAgentFromGlobal(agentId);
+            if (def.ok && def.value != null) {
                 const encoded = AgentYamlCodec.encode(def.value);
                 if (encoded.ok) {
                     return Result.ok(await this.yamlDocumentManager.exportWithDialog(encoded.value, `${agentId}.agent.yaml`));
                 }
                 return Result.err(Errors.normalizeYaml(encoded.error, {key: 'error.agent.yaml_export_failed'}));
             }
-            return Result.err(Errors.normalizeYaml(def.error, {key: 'error.agent.yaml_export_failed'}));
+            if (!def.ok) {
+                return Result.err(Errors.normalizeYaml(def.error, {key: 'error.agent.yaml_export_failed'}));
+            }
+            return Result.err(new AppError('AGENT_NOT_FOUND', {agentId}));
         } catch (error) {
             return Result.err(Errors.normalizeYaml(error, {key: 'error.agent.yaml_export_failed'}));
         }

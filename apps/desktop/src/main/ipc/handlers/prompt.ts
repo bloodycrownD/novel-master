@@ -97,14 +97,9 @@ export const Prompt = {
             if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
             const config = session.value.agentConfig;
             // 先取项目层定义，项目层没有再取全局定义（同核心 AgentRunShared.resolveDefinitionForProject）。
-            const fromProject = await rt.agentService.getFromProject(req.projectId, config?.agentId ?? "");
-            const fromGlobal = await rt.agentService.getFromGlobal(config?.agentId ?? "");
-            let definition = null;
-            if (fromProject.ok) {
-                definition = fromProject.value;
-            } else if (fromGlobal.ok) {
-                definition = fromGlobal.value;
-            }
+            const fromProject = await rt.agentService.queryAgentFromProject(req.projectId, config?.agentId ?? "");
+            const fromGlobal = fromProject.ok && fromProject.value != null ? fromProject : await rt.agentService.queryAgentFromGlobal(config?.agentId ?? "");
+            const definition = fromGlobal.ok ? fromGlobal.value : null;
             if (config != null && definition != null) {
                 let modelLabel = coreT({ key: "ui.chat.no_model_selected" });
                 const savedModelId = definition.model ?? config.modelId;

@@ -17,7 +17,6 @@ import { AppError } from "@novel-master/core/common";
 import { ModelSettings } from "@novel-master/core/model/provider";
 import { Result } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
-import type { AgentDefinition } from "@novel-master/core/model/agent";
 
 import { LogFactory } from "@novel-master/core/common";
 import type { SessionTokenStats } from "@novel-master/core/model/tokenizer";
@@ -134,15 +133,10 @@ export const ChatPromptTokensService = {
             // 读失败（已知失败）与定义解析失败同判：宁可信「变了」去补读一次。
             if (session.ok && session.value != null) {
                 const sessionAgentId = session.value.agentConfig?.agentId ?? "";
-                let definition: Result<AgentDefinition, AppError> | null = null;
-                if (scope.projectId.length > 0) {
-                    definition = await runtime.agentService.getFromProject(scope.projectId, sessionAgentId);
-                }
-                if (definition == null || !definition.ok) {
-                    definition = await runtime.agentService.getFromGlobal(sessionAgentId);
-                }
-                if (!definition.ok) return false;
-                return (definition.value.model ?? session.value.agentConfig?.modelId) === warmModelId;
+                // 项目层没有（projectId 为空时项目层查询本身就是空的）再看全局层。
+                const fromProject = await runtime.agentService.queryAgentFromProject(scope.projectId, sessionAgentId);
+                const resolved = fromProject.ok && fromProject.value != null ? fromProject : await runtime.agentService.queryAgentFromGlobal(sessionAgentId);
+                return resolved.ok && resolved.value != null ? (resolved.value.model ?? session.value.agentConfig?.modelId) === warmModelId : false;
             }
             return false;
         } catch {

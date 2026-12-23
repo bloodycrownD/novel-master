@@ -14,8 +14,8 @@ export interface StreamTokenEstimatorDeps {
     };
     readonly agentService: {
         // 单条定义的两个读口（各只查本层）：读口已知失败走 Result（结构同 ResultWire）。
-        getFromProject(projectId: string, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
-        getFromGlobal(agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
+        queryAgentFromProject(projectId: string, agentId: string): Promise<ResultWire<{model?: string | undefined} | null>>;
+        queryAgentFromGlobal(agentId: string): Promise<ResultWire<{model?: string | undefined} | null>>;
     };
     readonly models: {
         // 五期门⑦：queryById 已知失败走 Result（结构同 ResultWire）。

@@ -22,6 +22,7 @@ import type {
     SessionSetModelOverrideRequest,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { IpcResults } from "../ipc-result.js";
@@ -51,6 +52,19 @@ function toDto(session: {
         copySourceSessionId: session.copySourceSessionId,
         copySourceSeq: session.copySourceSeq,
     };
+}
+
+/** 默认智能体是 general：先看项目层，项目层没有再看全局层；两层都没有返回 null。 */
+async function defaultAgentId(rt: DesktopNovelMasterRuntime): Promise<string | null> {
+    const fromProject = await rt.agentService.queryAgentFromProject("", GENERAL_AGENT_ID);
+    if (!fromProject.ok) {
+        return null;
+    }
+    if (fromProject.value != null) {
+        return GENERAL_AGENT_ID;
+    }
+    const fromGlobal = await rt.agentService.queryAgentFromGlobal(GENERAL_AGENT_ID);
+    return fromGlobal.ok && fromGlobal.value != null ? GENERAL_AGENT_ID : null;
 }
 
 export const Sessions = {
@@ -174,21 +188,15 @@ export const Sessions = {
             const session = await rt.sessions.queryById(req.sessionId);
             if (!session.ok) return Result.err(session.error);
             if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
-            // null 表示同步到 workspace 当前 agent（state 优先，缺失回落合并清单首个有效 agent）。
+            // null 表示同步到 workspace 当前 agent（state 优先，缺失用默认的 general）。
             // 会话始终持有 agentId，不存在「解绑」语义。
             let agentId = req.agentId;
             if (agentId == null) {
                 const fromState = await rt.state.getCurrentAgentId();
                 if (!fromState.ok) return Result.err(fromState.error);
-                const merged = await rt.agentService.queryMergedByProjectId(undefined);
-                if (!merged.ok) {
-                    return Result.err(merged.error);
-                }
-                // 默认 general（valid 文件）；general 缺失/损坏时回落到按 id 排序的第一个有效 agent。
-                const fallback = merged.value.find((agent) => agent.valid && agent.id === GENERAL_AGENT_ID) ?? merged.value.find((agent) => agent.valid);
-                agentId = fromState.value && fromState.value !== "" ? fromState.value : (fallback?.id ?? null);
+                agentId = fromState.value && fromState.value !== "" ? fromState.value : await defaultAgentId(rt);
                 if (agentId == null || agentId === "") {
-                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，且合并清单为空" }));
+                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，也没有默认的 general" }));
                 }
             }
             // 只换 agent，会话当前的 modelId 原样带着。

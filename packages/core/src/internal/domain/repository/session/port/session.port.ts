@@ -24,15 +24,15 @@ export interface SessionQuery {
 /** 按 id 查询时附带的过滤条件（id 由 queryById 的第一个参数给出）。 */
 export type SessionFilter = Omit<SessionQuery, "id" | "ids">;
 
-/** 会话行的选择性更新：给了哪个字段就写哪个。 */
+/** 会话行的选择性更新：调用方逐个字段填，填了哪个就写哪个。 */
 export interface SessionChanges {
-    readonly title?: string;
-    readonly agentConfigJson?: string | null;
-    readonly composerDraftJson?: string | null;
+    title?: string;
+    agentConfigJson?: string | null;
+    composerDraftJson?: string | null;
     /** null 清空复制态三列（copy_status / copy_source_session_id / copy_source_seq）。 */
-    readonly copyStatus?: SessionCopyStatus | null;
-    readonly deletedAtMs?: number;
-    readonly updatedAtMs?: number;
+    copyStatus?: SessionCopyStatus | null;
+    deletedAtMs?: number;
+    updatedAtMs?: number;
 }
 
 /** 更新的条件参数：deleted 与查询同义，false 只改未删除行，true 只改已删除行。 */

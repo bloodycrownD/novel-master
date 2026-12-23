@@ -117,16 +117,19 @@ export const AgentRegistry = {
             if (!built.ok) {
                 return Result.err(built.error);
             }
-            const def = await built.value.agentService.getFromGlobal(req.agentId);
+            const def = await built.value.agentService.queryAgentFromGlobal(req.agentId);
+            if (def.ok && def.value != null) {
+                const encoded = AgentYamlCodec.encode(def.value);
+                if (!encoded.ok) {
+                    return Result.err(encoded.error);
+                }
+                const result = await YamlShared.exportWithDialog(encoded.value, `${req.agentId}.agent.yaml`, BrowserWindow.getFocusedWindow());
+                return Result.ok(result);
+            }
             if (!def.ok) {
                 return Result.err(def.error);
             }
-            const encoded = AgentYamlCodec.encode(def.value);
-            if (!encoded.ok) {
-                return Result.err(encoded.error);
-            }
-            const result = await YamlShared.exportWithDialog(encoded.value, `${req.agentId}.agent.yaml`, BrowserWindow.getFocusedWindow());
-            return Result.ok(result);
+            return Result.err(new AppError("AGENT_NOT_FOUND", { agentId: req.agentId }));
         });
     },
 

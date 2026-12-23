@@ -20,7 +20,7 @@ export type ChatAgentMeta = ChatAgentMetaContract;
 /** ChatAgentMeta.load 的声明式依赖：会话、智能体、模型、服务商四个服务行。 */
 export interface ChatAgentMetaDeps {
     readonly sessionService: Pick<SessionService, 'queryById'>;
-    readonly agents: Pick<AgentService, 'getFromGlobal' | 'getFromProject'>;
+    readonly agents: Pick<AgentService, 'queryAgentFromGlobal' | 'queryAgentFromProject'>;
     readonly models: Pick<ModelService, 'queryById'>;
     readonly providers: Pick<ProviderService, 'queryById'>;
 }
@@ -59,14 +59,9 @@ export const ChatAgentMeta = {
                 return Result.err(new AppError('CHAT_NOT_FOUND', {detail: `session not found: ${sessionId}`, kind: 'session', id: sessionId}));
             }
             const config = session.value.agentConfig;
-            const fromGlobal = await deps.agents.getFromGlobal(config?.agentId ?? '');
-            const fromProject = await deps.agents.getFromProject(projectId, config?.agentId ?? '');
-            let definition = null;
-            if (fromProject.ok) {
-                definition = fromProject.value;
-            } else if (fromGlobal.ok) {
-                definition = fromGlobal.value;
-            }
+            const fromProject = await deps.agents.queryAgentFromProject(projectId, config?.agentId ?? '');
+            const resolved = fromProject.ok && fromProject.value != null ? fromProject : await deps.agents.queryAgentFromGlobal(config?.agentId ?? '');
+            const definition = resolved.ok ? resolved.value : null;
             if (config != null && definition != null) {
                 let modelLabel = coreT({key: "ui.chat.no_model_selected"});
                 const savedModelId = definition.model ?? config.modelId;

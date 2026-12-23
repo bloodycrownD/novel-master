@@ -17,11 +17,11 @@ export interface AgentService {
     /** 项目视角合并清单（项目层按展示名覆盖全局层、valid general 首位、其余按 id 排序）。 */
     queryMergedByProjectId(projectId?: string): Promise<Result<Agent[], AppError>>;
 
-    /** 只查项目层的单条有效定义（不回落全局；不存在报 AGENT_NOT_FOUND）。 */
-    getFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>>;
+    /** 只查项目层的单条有效定义（不回落全局；没有返回 null）。 */
+    queryAgentFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition | null, AppError>>;
 
-    /** 只查全局层的单条有效定义（不存在报 AGENT_NOT_FOUND）。 */
-    getFromGlobal(agentId: string): Promise<Result<AgentDefinition, AppError>>;
+    /** 只查全局层的单条有效定义（没有返回 null）。 */
+    queryAgentFromGlobal(agentId: string): Promise<Result<AgentDefinition | null, AppError>>;
 
     /** 新建 Agent 定义（校验 + 同层展示名查重 + 序列化落盘 + 记版本）。 */
     insert(agent: Agent): Promise<Result<void, AppError>>;

@@ -13,8 +13,6 @@ import type { SessionRef } from "@/api/model/events/event-types.js";
 import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
-import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
 import type { SessionChanges } from "@/internal/domain/repository/session/port/session.port.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
@@ -64,16 +62,24 @@ export class SessionManager extends BaseManager {
         if (!currentModelId.ok) {
             return Result.err(currentModelId.error);
         }
-        let agentId = currentAgentId.value;
-        if (!agentId) {
-            const merged = await this.agentManager.queryMergedByProjectId(projectId);
-            if (!merged.ok) {
-                return Result.err(merged.error);
+        const binding: { agentId: string; modelId?: string } = { agentId: currentAgentId.value ?? "", modelId: currentModelId.value || undefined };
+        if (binding.agentId === "") {
+            // 没配指针就是默认的 general：先看项目层，项目层没有再看全局层。
+            const fromProject = await this.agentManager.queryAgentFromProject(projectId, GENERAL_AGENT_ID);
+            if (!fromProject.ok) {
+                return Result.err(fromProject.error);
             }
-            agentId = (merged.value.find((agent) => agent.valid && agent.id === GENERAL_AGENT_ID) ?? merged.value.find((agent) => agent.valid))?.id;
+            if (fromProject.value != null) {
+                binding.agentId = GENERAL_AGENT_ID;
+            } else {
+                const fromGlobal = await this.agentManager.queryAgentFromGlobal(GENERAL_AGENT_ID);
+                if (!fromGlobal.ok) {
+                    return Result.err(fromGlobal.error);
+                }
+                binding.agentId = fromGlobal.value != null ? GENERAL_AGENT_ID : "";
+            }
         }
-        if (agentId) {
-            const binding = currentModelId.value ? { agentId, modelId: currentModelId.value } : { agentId };
+        if (binding.agentId !== "") {
             return this.transactional(async (self) => {
                 const sessionRepository = self.container.get("sessionRepository");
                 // 默认标题：传入 autoTitlePrefix（前缀由调用方按当前语言取译文）时由核心起名
@@ -119,34 +125,24 @@ export class SessionManager extends BaseManager {
         return Result.ok(session);
     }
 
-    /** 改会话行上的列：标题、输入框草稿、智能体绑定，给了哪个改哪个。智能体或模型真的换了才清掉这个会话的提示词占用缓存。 */
+    /** 改会话行上的列：给了哪个字段就改哪个。智能体或模型真换了才清掉这个会话的提示词占用缓存。 */
     async updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>> {
         const { id, title, composerDraftJson, agentConfig } = changes;
-        const existing = await this.queryById(id);
-        if (!existing.ok) {
-            return Result.err(existing.error);
-        }
-        if (existing.value == null) {
-            return Result.err(sessionNotFound(id));
-        }
-        const row: { -readonly [K in keyof SessionChanges]: SessionChanges[K] } = title != null || agentConfig != null ? { updatedAtMs: Date.now() } : {};
+        const row: SessionChanges = {};
         if (title != null) {
             row.title = title.trim();
             if (row.title.length === 0) {
                 return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "session title must not be empty" }));
             }
+            row.updatedAtMs = Date.now();
         }
         if (composerDraftJson !== undefined) {
             row.composerDraftJson = composerDraftJson;
         }
-        let bindingChanged = false;
         if (agentConfig != null) {
-            const validated = SerializationDecode.decode(agentConfig, sessionAgentConfigSchema);
-            if (!validated.ok) {
-                return Result.err(validated.error);
-            }
-            row.agentConfigJson = JSON.stringify(validated.value);
-            bindingChanged = validated.value.agentId !== existing.value.agentConfig?.agentId || validated.value.modelId !== existing.value.agentConfig?.modelId;
+            row.agentConfigJson = JSON.stringify(agentConfig);
+            row.updatedAtMs = Date.now();
+            await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, id);
         }
         const updated = await this.sessionRepository.updateById(id, row, { deleted: false });
         if (!updated.ok) {
@@ -154,9 +150,6 @@ export class SessionManager extends BaseManager {
         }
         if (!updated.value) {
             return Result.err(sessionNotFound(id));
-        }
-        if (bindingChanged) {
-            await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, id);
         }
         const after = await this.queryById(id);
         if (!after.ok) {
