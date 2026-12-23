@@ -13,8 +13,10 @@ import { describe, it } from "node:test";
 import { TdbcOpen } from "@novel-master/core/common";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { ToolResultBlock } from "../../src/api/model/message/content-block.js";
 import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { SchemaMigrationsTable } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
+import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 
 const MIGRATION_ID = "chat-message-content-blocks-v2";
 const CREATED_AT_MS = 1_700_000_000_000;
@@ -217,6 +219,61 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
                 { type: "tool_result", toolUseId: "call-b-1", tool: "write", result: { ok: true, value: "写入完成" } },
                 { type: "tool_result", toolUseId: "call-1", tool: "", result: { ok: true, value: "会话 A 的调用不应命中" } },
             ], "工具名回查按会话隔离；非 assistant 行不补 protocol");
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("旧取消结果迁移后带 TOOL_CANCELLED 标识：forLlm 无 Error: 前缀、无界面短话", async () => {
+        const conn = await openMemoryConn();
+        try {
+            await NovelMasterBootstrap.init(conn);
+            await insertLegacyRow(conn, {
+                id: "cancel-1",
+                sessionId: "session-cancel",
+                seq: 1,
+                role: "user",
+                provider: null,
+                contentJson: blocksJson([{ type: "tool_result", toolUseId: "call-cancel", content: "工具调用已取消", ok: false }]),
+            });
+
+            await rerunMigration(conn);
+
+            const contents = await readContents(conn);
+            const migrated = JSON.parse(contents["cancel-1"]!) as { blocks: ToolResultBlock[] };
+            const expected = [{ type: "tool_result", toolUseId: "call-cancel", tool: "", result: { ok: false, error: { key: "TOOL_CANCELLED", message: "工具调用已取消" } } }];
+            assert.deepEqual(migrated.blocks, expected, "旧取消结果的 error 带 TOOL_CANCELLED 标识");
+            const block = migrated.blocks[0]!;
+            assert.equal(ToolResultFormatter.forLlm(block), "工具调用已取消");
+            assert.equal(ToolResultFormatter.summarize(block), undefined);
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("老库还没对齐 extra_json 列：迁移投影不引用对齐后的列，升级不抛错且列被补回", async () => {
+        const conn = await openMemoryConn();
+        try {
+            await NovelMasterBootstrap.init(conn);
+            await insertLegacyRow(conn, {
+                id: "old-db-1",
+                sessionId: "session-old",
+                seq: 1,
+                role: "assistant",
+                provider: "anthropic",
+                contentJson: blocksJson([{ type: "thinking", text: "旧库思考", thinkingSignature: "sig-old" }]),
+            });
+            await conn.execute("ALTER TABLE chat_message DROP COLUMN extra_json");
+            await conn.execute("DELETE FROM schema_migrations WHERE id = ?", [MIGRATION_ID]);
+            await conn.execute("PRAGMA user_version = 32");
+
+            await NovelMasterBootstrap.init(conn);
+
+            const contents = await readContents(conn);
+            const expected = [{ type: "thinking", text: "旧库思考", signature: "sig-old", protocol: "anthropic" }];
+            assert.deepEqual(blocksOf(contents["old-db-1"]!), expected, "旧行已迁移成新形状");
+            const columns = await conn.query<{ name: string }>("SELECT name FROM pragma_table_info('chat_message')");
+            assert.ok(columns.some((column) => column.name === "extra_json"), "列对齐把 extra_json 补回来了");
         } finally {
             await conn.close();
         }

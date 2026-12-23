@@ -103,7 +103,15 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
                         const content = typeof block.content === "string" ? block.content : "";
                         const toolUseId = typeof block.toolUseId === "string" ? block.toolUseId : "";
                         const ok = typeof block.ok === "boolean" ? block.ok : !content.trimStart().startsWith("Error:");
-                        const result = ok ? { ok: true, value: content } : { ok: false, error: { message: content.trimStart().replace(/^Error:/, "").trim() } };
+                        const body = content.trimStart().replace(/^Error:/, "").trim();
+                        let result: unknown;
+                        if (ok) {
+                            result = { ok: true, value: content };
+                        } else if (body === "工具调用已取消") {
+                            result = { ok: false, error: { key: "TOOL_CANCELLED", message: body } };
+                        } else {
+                            result = { ok: false, error: { message: body } };
+                        }
                         next = { type: "tool_result", toolUseId, tool: toolNames.get(toolUseId) ?? "", result };
                     } else if ((type === "thinking" || type === "tool_use") && "thinkingSignature" in block) {
                         const { thinkingSignature, ...rest } = block;

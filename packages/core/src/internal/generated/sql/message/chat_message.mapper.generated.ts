@@ -63,7 +63,7 @@ export const ChatMessageSql = {
 `,
     countLegacyContentBlobRows: `SELECT COUNT(*) AS n FROM chat_message WHERE content_blob IS NOT NULL
 `,
-    listContentBlocksRowsPage: `SELECT id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json
+    listContentBlocksRowsPage: `SELECT id, session_id, seq, role, provider, content_json
     FROM chat_message
     <where>
       <if test="afterSessionId != null">

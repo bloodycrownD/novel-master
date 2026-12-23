@@ -103,9 +103,9 @@
     SELECT COUNT(*) AS n FROM chat_message WHERE content_blob IS NOT NULL
   </select>
 
-  <!-- chat-message-content-blocks-v2 迁移专用：按 (session_id, seq, id) 键集分页读行，投影列与 queryByParams 同列取全。 -->
+  <!-- chat-message-content-blocks-v2 迁移专用：按 (session_id, seq, id) 键集分页读行；迁移先于列对齐执行，不能引用对齐后才有的列（如 extra_json），投影只取稳定列。 -->
   <select id="listContentBlocksRowsPage">
-    SELECT <include ref="selectColumns"/>
+    SELECT id, session_id, seq, role, provider, content_json
     FROM chat_message
     <where>
       <if test="afterSessionId != null">
