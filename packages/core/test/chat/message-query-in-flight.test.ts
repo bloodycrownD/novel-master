@@ -87,7 +87,7 @@ describe("MessageManager.queryByParams 在途请求", () => {
         );
         request = manager.queryByParams({ sessionId: "s1" });
         const outcome = await request.result;
-        assert.deepEqual(outcome, { kind: "cancelled", reason: "user-stop" });
+        assert.deepEqual({ ...outcome }, { kind: "cancelled", reason: "user-stop" });
         // 中断点先于第二次让步：命中后直接离开，不再让步。
         assert.equal(yieldCalls, 1);
         assert.equal("value" in outcome, false);
@@ -102,7 +102,7 @@ describe("MessageManager.queryByParams 在途请求", () => {
         const request = manager.queryByParams({ sessionId: "s1" });
         request.abort();
         const outcome = await request.result;
-        assert.deepEqual(outcome, { kind: "cancelled", reason: "user-stop" });
+        assert.deepEqual({ ...outcome }, { kind: "cancelled", reason: "user-stop" });
         assert.equal(yieldCalls, 0);
     });
 

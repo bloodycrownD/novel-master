@@ -351,3 +351,9 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 存量清理挪到迁移 `chat-message-attachments-prune-v1`：不合规的附件逐条丢弃，坏 JSON 或丢空写回 NULL，合规行字节不变（幂等）。语句 `listAttachmentRows` 进 `chat-message.mapper.xml`。
 - 前提核查：写侧一直在追加时校验；本机桌面库只有 18 条消息、没有带附件的行，验证不了老数据。
 - 测试：`test/bootstrap/chat-message-attachments-prune-migration.test.ts`（真实 SQLite + bootstrap）；读行测试补两条附件用例。手机端 `T-CA8` 是改动前就红的存量项。
+
+## user（2026-12-24 查询的中止标记收成布尔值）
+
+- 负责人问 `AbortScopeFactory.create()` / `checkpoint` 为什么出现在查询里。`InFlightRequest` 只是接口（`result` + `abort()`），不记状态；「有没有被中止」得由查询内部自己记，原来用的是四百多行的 `AbortScope`。
+- 改成方法内的一个布尔值：`abort()` 置真，仓储返回后和每片（50 行）之间各看一眼，命中返回 `new Cancelled("user-stop")`。参照 `model-fetch.manager.ts`（它把 abort 转手给下层请求）。
+- 中断返回值从普通对象 `{ kind, reason }` 变成 `Cancelled` 类实例；测试断言改成先展开再比。

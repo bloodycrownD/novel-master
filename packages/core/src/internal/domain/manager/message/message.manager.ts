@@ -15,9 +15,9 @@ import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
-import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
+
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
+import { Cancelled, Completed, Failed } from "@/api/common/errors/outcome.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -113,45 +113,39 @@ export class MessageManager extends BaseManager {
 
     /**
      * 列表读：仓储出存储行，这里逐片解析。立即返回在途请求，结果从 result 取；
-     * 片间先同步判停（abort 命中）再让步——中止返回中断、不返回半份结果。
+     * 片间先判停再让步——中止返回中断、不返回半份结果。
      */
     queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]> {
-        const scope = AbortScopeFactory.create();
+        let aborted = false;
         const result = (async (): Promise<Outcome<ChatMessageData[]>> => {
-            try {
-                const read = await this.messageRepository.queryByParams(params);
-                if (!read.ok) {
-                    return new Failed(read.error);
-                }
-                const entryHit = scope.checkpoint();
-                if (entryHit == null) {
-                    const rows = read.value;
-                    const messages: ChatMessageData[] = [];
-                    for (let start = 0; start < rows.length; start += MESSAGE_ROW_PARSE_CHUNK) {
-                        const end = Math.min(start + MESSAGE_ROW_PARSE_CHUNK, rows.length);
-                        for (let i = start; i < end; i++) {
-                            const message = ChatMessageData.fromRow(rows[i]!);
-                            if (!message.ok) {
-                                return new Failed(message.error);
-                            }
-                            messages.push(message.value);
-                        }
-                        if (end < rows.length) {
-                            const hit = scope.checkpoint();
-                            if (hit != null) {
-                                return hit;
-                            }
-                            await this.yieldFn?.();
-                        }
-                    }
-                    return new Completed(messages);
-                }
-                return entryHit;
-            } finally {
-                scope.dispose();
+            const read = await this.messageRepository.queryByParams(params);
+            if (!read.ok) {
+                return new Failed(read.error);
             }
+            if (aborted) {
+                return new Cancelled("user-stop");
+            }
+            const rows = read.value;
+            const messages: ChatMessageData[] = [];
+            for (let start = 0; start < rows.length; start += MESSAGE_ROW_PARSE_CHUNK) {
+                const end = Math.min(start + MESSAGE_ROW_PARSE_CHUNK, rows.length);
+                for (let i = start; i < end; i++) {
+                    const message = ChatMessageData.fromRow(rows[i]!);
+                    if (!message.ok) {
+                        return new Failed(message.error);
+                    }
+                    messages.push(message.value);
+                }
+                if (end < rows.length) {
+                    if (aborted) {
+                        return new Cancelled("user-stop");
+                    }
+                    await this.yieldFn?.();
+                }
+            }
+            return new Completed(messages);
         })();
-        return { result, abort: () => scope.abort() };
+        return { result, abort: () => { aborted = true; } };
     }
 
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {
@@ -368,7 +362,6 @@ export class MessageManager extends BaseManager {
         return Result.ok(updatedMessage.value);
     }
 
-
     fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>> {
         return this.messageForkOps.fork({ sessionId, upToMessageId });
     }
@@ -390,7 +383,6 @@ export class MessageManager extends BaseManager {
         }
         return Result.ok(updated.value);
     }
-
 
     async truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
