@@ -12,10 +12,6 @@ import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { SseFinishResult } from "./sse-malformed-line.tracker.js";
 
 export const LlmProtocolOutcomeMapper = {
-    failed<T>(error: AppError): InFlightRequest<T> {
-        const result: Promise<Outcome<T>> = Promise.resolve(new Failed(error));
-        return { result, abort: () => {} };
-    },
     /**
      * 客户端请求 → 协议层结果。`onValue` 把请求带回的值转成结果：非流式拿的是响应体，流式只拿到
      * 「请求发出去了」、结果要从解析器里取。`onCancelled` 只有流式需要——被取消时把半截结果交给

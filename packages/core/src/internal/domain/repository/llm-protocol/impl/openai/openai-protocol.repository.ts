@@ -6,6 +6,7 @@
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
+import { Failed } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
@@ -66,20 +67,20 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                 const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
                 return LlmProtocolOutcomeMapper.fromClient(request, (raw) => this.chatResultFromRaw(raw));
             }
-            return LlmProtocolOutcomeMapper.failed(userText.error);
+            return { result: Promise.resolve(new Failed(userText.error)), abort: () => {} };
         }
         const stream = req.stream === true;
         let messages: unknown[];
         if (req.history != null && req.history.length > 0) {
             const mapped = OpenaiMapper.chatMessagesTo(req.history);
             if (!mapped.ok) {
-                return LlmProtocolOutcomeMapper.failed(mapped.error);
+                return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
             }
             messages = this.withSystemMessage(req, mapped.value);
         } else {
             const content = this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
             if (!content.ok) {
-                return LlmProtocolOutcomeMapper.failed(content.error);
+                return { result: Promise.resolve(new Failed(content.error)), abort: () => {} };
             }
             messages = this.withSystemMessage(req, [{ role: "user", content: content.value }]);
         }

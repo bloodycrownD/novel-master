@@ -5,6 +5,7 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import { Failed } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
@@ -48,13 +49,13 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         if (req.history != null && req.history.length > 0) {
             const mapped = GeminiMapper.chatMessagesToContents(req.history);
             if (!mapped.ok) {
-                return LlmProtocolOutcomeMapper.failed(mapped.error);
+                return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
             }
             contents = mapped.value;
         } else {
             const parts = GeminiMapper.blocksToParts(TextBlocks.of(req.userContent).blocks);
             if (!parts.ok) {
-                return LlmProtocolOutcomeMapper.failed(parts.error);
+                return { result: Promise.resolve(new Failed(parts.error)), abort: () => {} };
             }
             contents = [{ role: "user", parts: parts.value }];
         }

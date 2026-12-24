@@ -436,3 +436,13 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 两个方法收成 `fromClient<T, V>(request, onValue, onCancelled?)`。`onValue` 统一返回 `Result<T, AppError>`（非流式拿响应体、流式从解析器取结果），请求本身失败、转换失败都由映射器包成 Failed；`onCancelled` 只负责把半截结果交给调用方（发结束事件），「已取消」这个分支由映射器自己返回。
 - 三家流式分支里各写一遍的「请求没发成就返回失败」随之删除；非流式 6 处的转换补 `Result.ok`。
 - 验证：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。
+
+## user（2026-12-24 `LlmProtocolOutcomeMapper.failed` 要不要内联）：
+
+- 一个对象字面量包成方法，一行的代码收敛是过度抽象；「以后在途请求形状会变」这种理由没有真实场景。
+
+## assistant
+
+- 认同，内联。`failed<T>` 删除，5 处调用（OpenAI 3、Gemini 2）直接写 `{ result: Promise.resolve(new Failed(error)), abort: () => {} }`，泛型由外层函数返回类型推出。
+- 教训：替一个抽象找理由时，只能拿已经存在的调用方数量和真实变更说事，不要编「以后可能会变」。
+- 验证：核心包整包测试与基线逐组相同、失败名单零差异；各道门禁全过。
