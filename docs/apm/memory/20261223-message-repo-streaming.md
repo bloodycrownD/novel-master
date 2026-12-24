@@ -446,3 +446,16 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 认同，内联。`failed<T>` 删除，5 处调用（OpenAI 3、Gemini 2）直接写 `{ result: Promise.resolve(new Failed(error)), abort: () => {} }`，泛型由外层函数返回类型推出。
 - 教训：替一个抽象找理由时，只能拿已经存在的调用方数量和真实变更说事，不要编「以后可能会变」。
 - 验证：核心包整包测试与基线逐组相同、失败名单零差异；各道门禁全过。
+
+## user（2026-12-24 `DegradedToolCall` 是什么、内容块表达不了吗；`LlmChatResult` 用 class）：
+
+- `DegradedToolCall` 是什么？`ContentBlock` 表达不了吗？
+- `LlmChatResult` 用 class（builder 或构造方法）；`chatResult(finish)` 只有一个入参，用构造函数直接吃掉，这个转手方法删掉。
+
+## assistant
+
+- `DegradedToolCall` 是「模型发的工具调用参数不是合法 JSON」时的旁路清单：流式解析器照常造 `tool_use` 块但 `input={}`，另把原始参数记进 `LlmChatResult.degradedToolCalls`；运行循环按 id 对名单，不执行、直接合成失败的工具结果。
+- 改成块上的字段：`ToolUseBlock.invalidArguments?: string`（解析不了时的原文；有它表示 `input` 是空占位、这次调用不执行）。删除 `DegradedToolCall`、`degradedToolCalls`、运行循环里按 id 对名单的映射表、三家流式解析器各自的清单。标记会随块落库，历史里不再出现「模型传了空参数」的假象。
+- 顺带修的存量问题：非流式 OpenAI 遇到坏参数原来 `catch` 后悄悄当空参数，会真的拿着 `{}` 把工具执行一遍；现在同样在块上打标记。补了测试 `protocol-openai` O4c。
+- `LlmChatResult`：接口 → class，构造函数直接收流式收尾结果（或同形状对象），`usage` / `extra` 没有就不建键；builder 写了又删（构造函数能直接收，builder 没有存在的地方）。`LlmProtocolOutcomeMapper.chatResult` 删除，映射器只剩 `fromClient`。测试里写对象字面量的地方不用改（只有公开字段的类在类型上接受字面量）。
+- 验证：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。

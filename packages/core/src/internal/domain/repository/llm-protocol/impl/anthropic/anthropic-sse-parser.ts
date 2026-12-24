@@ -8,7 +8,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
@@ -42,7 +42,6 @@ type AnthropicSseParserState = SseParseDiagnostics & {
     deltaUsage: Record<string, unknown> | undefined;
     /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
     lastEmittedCompletionTokens: number | undefined;
-    degradedToolCalls: DegradedToolCall[];
     stopReasonRaw: string | undefined;
     stopSequence: string | undefined;
 };
@@ -69,7 +68,6 @@ export class AnthropicSseParser {
             deltaUsage: undefined,
             lastEmittedCompletionTokens: undefined,
             malformedLineCount: 0,
-            degradedToolCalls: [],
             stopReasonRaw: undefined,
             stopSequence: undefined,
         };
@@ -116,23 +114,13 @@ export class AnthropicSseParser {
                 if (tu != null) {
                     const parsed = ToolArguments.tryParseJson(tu.inputJson);
                     const name = this.toolNames?.fromWire(tu.name) ?? tu.name;
-                    let input: Record<string, unknown>;
-                    if (parsed.ok) {
-                        input = parsed.value;
-                    } else {
-                        input = {};
-                        state.degradedToolCalls.push({
-                            id: tu.id,
-                            name,
-                            rawArguments: parsed.raw,
-                            reason: "INVALID_TOOL_ARGUMENTS",
-                        });
-                    }
+                    const input = parsed.ok ? parsed.value : {};
                     state.blocks.push({
                         type: "tool_use",
                         id: tu.id,
                         name,
                         input,
+                        ...(parsed.ok ? {} : { invalidArguments: parsed.raw }),
                     });
                     this.onStream?.({
                         type: "CHAT:TOOL_USE",
@@ -271,7 +259,6 @@ export class AnthropicSseParser {
         return Result.ok({
             blocks: this.state.blocks,
             usage: this.mergeUsage(),
-            degradedToolCalls: this.state.degradedToolCalls,
             ...(extra != null ? { extra } : {}),
         });
     }
@@ -299,6 +286,6 @@ export class AnthropicSseParser {
         blocks.push(...otherBlocks);
 
         const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
-        return { blocks, usage: this.mergeUsage(), degradedToolCalls: [], ...(extra != null ? { extra } : {}) };
+        return { blocks, usage: this.mergeUsage(), ...(extra != null ? { extra } : {}) };
     }
 }

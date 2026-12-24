@@ -72,6 +72,45 @@ describe("OpenaiProtocolRepository HTTP", () => {
         assert.equal(firstMsg?.role, "system");
     });
 
+    it("O4c: 非流式回复里参数不是合法 JSON 的工具调用，块上带 invalidArguments", async () => {
+        const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
+            const reply = {
+                choices: [
+                    {
+                        message: {
+                            role: "assistant",
+                            content: "",
+                            tool_calls: [
+                                { id: "c1", type: "function", function: { name: "read", arguments: '{"path":' } },
+                                { id: "c2", type: "function", function: { name: "read", arguments: '{"path":"/ok"}' } },
+                            ],
+                        },
+                    },
+                ],
+            };
+            return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
+        });
+
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
+            baseUrl: "https://api.openai.com/v1",
+            apiKey: "sk-test",
+            vendorModelId: "gpt-4o",
+            userContent: "hello",
+            tools: [{ name: "read", description: "read file", inputSchema: { type: "object" } }],
+        }).result);
+
+        const toolUses = result.blocks.filter((b) => b.type === "tool_use");
+        assert.equal(toolUses.length, 2);
+        const bad = toolUses[0]!;
+        assert.equal(bad.type === "tool_use" ? bad.invalidArguments : undefined, '{"path":');
+        assert.deepEqual(bad.type === "tool_use" ? bad.input : null, {});
+        const good = toolUses[1]!;
+        assert.equal(good.type === "tool_use" ? good.invalidArguments : undefined, undefined);
+        assert.deepEqual(good.type === "tool_use" ? good.input : null, { path: "/ok" });
+    });
+
     it("O4b: OPENAI_TOOL_CHOICE_REQUIRED=1 sends tool_choice required", async () => {
         const prev = process.env.OPENAI_TOOL_CHOICE_REQUIRED;
         process.env.OPENAI_TOOL_CHOICE_REQUIRED = "1";

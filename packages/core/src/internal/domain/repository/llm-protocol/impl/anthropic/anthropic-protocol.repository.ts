@@ -6,10 +6,11 @@
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
-import type { LlmChatResult, LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
+import type { LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
 import { Result } from "@/api/common/errors/result.js";
+import { LlmChatResult } from "@/api/model/llm/index.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -118,12 +119,12 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                     if (!finished.ok) {
                         return Result.err(finished.error);
                     }
-                    const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
+                    const result = new LlmChatResult(finished.value);
                     req.onStream?.({ type: "CHAT:END", result });
                     return Result.ok(result);
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: LlmProtocolOutcomeMapper.chatResult(parser.finishPartial()) });
+                    req.onStream?.({ type: "CHAT:END", result: new LlmChatResult(parser.finishPartial()) });
                 },
             );
         }
@@ -132,7 +133,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
             const record = raw as { content?: unknown[] };
             const blocks = AnthropicMapper.contentToBlocks(record.content ?? [], toolNames);
             const extra = AnthropicExtraMapper.fromResponse(raw);
-            return Result.ok({ blocks, usage: UsageParser.parse("anthropic", raw), ...(extra != null ? { extra } : {}) });
+            return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("anthropic", raw), extra }));
         });
     }
 }

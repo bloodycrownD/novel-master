@@ -11,7 +11,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
-import type { DegradedToolCall, LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
@@ -35,7 +35,7 @@ type OpenAiStreamAccumulatorState = {
     emittedToolIndices: Set<number>;
 };
 
-type OpenAiStreamBlocks = { blocks: ContentBlock[]; degradedToolCalls: DegradedToolCall[] };
+type OpenAiStreamBlocks = { blocks: ContentBlock[] };
 
 export const OpenaiMapper = {
     /**
@@ -196,19 +196,13 @@ export const OpenaiMapper = {
                         continue;
                     }
                     const id = typeof tc.id === "string" ? tc.id : "";
-                    let input: Record<string, unknown> = {};
-                    if (typeof fn.arguments === "string" && fn.arguments !== "") {
-                        try {
-                            input = JSON.parse(fn.arguments) as Record<string, unknown>;
-                        } catch {
-                            input = {};
-                        }
-                    }
+                    const args = ToolArguments.tryParseJson(typeof fn.arguments === "string" ? fn.arguments : "");
                     blocks.push({
                         type: "tool_use",
                         id,
                         name: fn.name,
-                        input,
+                        input: args.ok ? args.value : {},
+                        ...(args.ok ? {} : { invalidArguments: args.raw }),
                     });
                 }
             }
@@ -294,29 +288,18 @@ export const OpenaiMapper = {
      */
     streamAccumulatorsToBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): OpenAiStreamBlocks {
         const blocks = OpenaiMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
-        const degradedToolCalls: DegradedToolCall[] = [];
 
         const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
         for (const index of indices) {
             const acc = state.toolCalls.get(index)!;
             const parsed = ToolArguments.tryParseJson(acc.argumentsJson);
-            let input: Record<string, unknown>;
-            if (parsed.ok) {
-                input = parsed.value;
-            } else {
-                input = {};
-                degradedToolCalls.push({
-                    id: acc.id,
-                    name: acc.name,
-                    rawArguments: parsed.raw,
-                    reason: "INVALID_TOOL_ARGUMENTS",
-                });
-            }
+            const input = parsed.ok ? parsed.value : {};
             blocks.push({
                 type: "tool_use",
                 id: acc.id,
                 name: acc.name,
                 input,
+                ...(parsed.ok ? {} : { invalidArguments: parsed.raw }),
             });
             if (!state.emittedToolIndices.has(index)) {
                 state.emittedToolIndices.add(index);
@@ -329,7 +312,7 @@ export const OpenaiMapper = {
             }
         }
 
-        return { blocks, degradedToolCalls };
+        return { blocks };
     },
 
     /**

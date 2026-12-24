@@ -7,9 +7,10 @@
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
+import { LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
-import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
+import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
@@ -110,12 +111,12 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                     if (!finished.ok) {
                         return Result.err(finished.error);
                     }
-                    const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
+                    const result = new LlmChatResult(finished.value);
                     req.onStream?.({ type: "CHAT:END", result });
                     return Result.ok(result);
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: LlmProtocolOutcomeMapper.chatResult(parser.finishPartial()) });
+                    req.onStream?.({ type: "CHAT:END", result: new LlmChatResult(parser.finishPartial()) });
                 },
             );
         }
@@ -128,7 +129,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         const record = raw as { choices?: Array<{ message?: unknown }> };
         const blocks = OpenaiMapper.choiceToBlocks(record.choices?.[0]?.message ?? {});
         const extra = OpenaiExtraMapper.fromResponse(raw);
-        return Result.ok({ blocks, usage: UsageParser.parse("openai", raw), ...(extra != null ? { extra } : {}) });
+        return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("openai", raw), extra }));
     }
 
     private withSystemMessage(req: LlmChatRequest, messages: unknown[]): unknown[] {

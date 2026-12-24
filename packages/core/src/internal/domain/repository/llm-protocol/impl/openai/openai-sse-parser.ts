@@ -91,14 +91,14 @@ export class OpenaiSseParser {
 
     finish(): Result<SseFinishResult, AppError> {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
-        const { blocks, degradedToolCalls } = OpenaiMapper.streamAccumulatorsToBlocks(this.state, this.onStream);
+        const { blocks } = OpenaiMapper.streamAccumulatorsToBlocks(this.state, this.onStream);
         const asserted = SseMalformedLineTracker.checkResult(this.state, blocks, "openai");
         if (!asserted.ok) {
             return Result.err(asserted.error);
         }
         const refusal = this.state.refusalParts.join("");
         const extra = OpenaiExtraMapper.build(this.state.finishReason, refusal !== "" ? refusal : undefined, this.state.usageRaw);
-        return Result.ok({ blocks, usage: this.state.usage, degradedToolCalls, ...(extra != null ? { extra } : {}) });
+        return Result.ok({ blocks, usage: this.state.usage, ...(extra != null ? { extra } : {}) });
     }
 
     /** Abort 快照：宽松解析已累积参数、不 assert；先冲刷尾部残行。 */
@@ -107,6 +107,6 @@ export class OpenaiSseParser {
         const blocks = OpenaiMapper.streamAccumulatorsToPartialBlocks(this.state, this.onStream);
         const refusal = this.state.refusalParts.join("");
         const extra = OpenaiExtraMapper.build(this.state.finishReason, refusal !== "" ? refusal : undefined, this.state.usageRaw);
-        return { blocks, usage: this.state.usage, degradedToolCalls: [], ...(extra != null ? { extra } : {}) };
+        return { blocks, usage: this.state.usage, ...(extra != null ? { extra } : {}) };
     }
 }

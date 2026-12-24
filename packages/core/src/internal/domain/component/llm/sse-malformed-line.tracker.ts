@@ -10,7 +10,7 @@ import type { LlmTokenUsage } from "@/api/model/llm/index.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { DegradedToolCall, LlmProtocolKind } from "@/api/model/llm/index.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 const log = LogFactory.create("llm.sse-parse");
 
@@ -23,7 +23,6 @@ export interface SseParseDiagnostics {
 export type SseFinishResult = {
     blocks: ContentBlock[];
     usage: LlmTokenUsage | undefined;
-    degradedToolCalls: DegradedToolCall[];
     extra?: MessageExtra;
 };
 

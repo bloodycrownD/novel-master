@@ -43,6 +43,8 @@ export interface ToolUseBlock {
     readonly input: Record<string, unknown>;
     /** 原样带回给厂商的签名（Gemini 函数调用的 thought_signature）。 */
     readonly signature?: string;
+    /** 参数不是合法 JSON、解析不出来时的原文。有它表示 `input` 只是空占位，这次调用不执行。 */
+    readonly invalidArguments?: string;
 }
 
 export interface ToolResultBlock {

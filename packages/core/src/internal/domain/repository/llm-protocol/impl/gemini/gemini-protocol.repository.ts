@@ -6,9 +6,10 @@
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Failed } from "@/api/common/errors/outcome.js";
+import { LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
-import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
+import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
@@ -85,12 +86,12 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                     if (!finished.ok) {
                         return Result.err(finished.error);
                     }
-                    const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
+                    const result = new LlmChatResult(finished.value);
                     req.onStream?.({ type: "CHAT:END", result });
                     return Result.ok(result);
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: LlmProtocolOutcomeMapper.chatResult(parser.finishPartial()) });
+                    req.onStream?.({ type: "CHAT:END", result: new LlmChatResult(parser.finishPartial()) });
                 },
             );
         }
@@ -100,7 +101,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
             const parts = record.candidates?.[0]?.content?.parts ?? [];
             const blocks = GeminiMapper.partsToBlocks(parts);
             const extra = GeminiExtraMapper.fromResponse(raw);
-            return Result.ok({ blocks, usage: UsageParser.parse("gemini", raw), ...(extra != null ? { extra } : {}) });
+            return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("gemini", raw), extra }));
         });
     }
 }

@@ -213,14 +213,12 @@ describe("openai-sse-parser", () => {
             ],
         });
         parser.feed("data: " + bad + "\n\n");
-        const { blocks, degradedToolCalls } = unwrap(parser.finish());
-        assert.equal(degradedToolCalls.length, 1);
-        assert.equal(degradedToolCalls[0]!.id, "c1");
-        assert.equal(degradedToolCalls[0]!.name, "read");
-        assert.equal(degradedToolCalls[0]!.reason, "INVALID_TOOL_ARGUMENTS");
-        assert.equal(degradedToolCalls[0]!.rawArguments, "{bad");
+        const { blocks } = unwrap(parser.finish());
         const toolUse = blocks.find((b) => b.type === "tool_use");
         assert.ok(toolUse && toolUse.type === "tool_use");
+        assert.equal(toolUse.id, "c1");
+        assert.equal(toolUse.name, "read");
+        assert.equal(toolUse.invalidArguments, "{bad");
         assert.deepEqual(toolUse.input, {});
     });
 

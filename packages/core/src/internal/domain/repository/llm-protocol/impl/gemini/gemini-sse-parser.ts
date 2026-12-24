@@ -8,7 +8,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { DegradedToolCall, LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
@@ -31,6 +31,7 @@ type GeminiToolUse = {
     name: string;
     input: Record<string, unknown>;
     signature?: string;
+    invalidArguments?: string;
 };
 
 /** 单条流的累加器（parser 实例持有；诊断字段与白盒测试可见）。 */
@@ -88,23 +89,18 @@ export class GeminiSseParser {
         return new GeminiSseParser(options);
     }
 
-    functionCallsToToolUses(strict = false): { toolUses: GeminiToolUse[]; degradedToolCalls: DegradedToolCall[] } {
+    functionCallsToToolUses(strict = false): GeminiToolUse[] {
         const toolUses: GeminiToolUse[] = [];
-        const degradedToolCalls: DegradedToolCall[] = [];
         for (const acc of this.state.functionCalls.values()) {
             let input: Record<string, unknown> = {};
+            let invalidArguments: string | undefined;
             if (acc.argsJson !== "") {
                 if (strict) {
                     const parsed = ToolArguments.tryParseJson(acc.argsJson);
                     if (parsed.ok) {
                         input = parsed.value;
                     } else {
-                        degradedToolCalls.push({
-                            id: acc.id,
-                            name: acc.name,
-                            rawArguments: parsed.raw,
-                            reason: "INVALID_TOOL_ARGUMENTS",
-                        });
+                        invalidArguments = parsed.raw;
                     }
                 } else {
                     try {
@@ -119,9 +115,10 @@ export class GeminiSseParser {
                 name: acc.name,
                 input,
                 ...(acc.signature != null ? { signature: acc.signature } : {}),
+                ...(invalidArguments != null ? { invalidArguments } : {}),
             });
         }
-        return { toolUses, degradedToolCalls };
+        return toolUses;
     }
 
     feed(chunk: string): void {
@@ -261,7 +258,7 @@ export class GeminiSseParser {
         if (text !== "") {
             blocks.push({ type: "text", text });
         }
-        const { toolUses, degradedToolCalls } = this.functionCallsToToolUses(true);
+        const toolUses = this.functionCallsToToolUses(true);
         let signatureEmitted = false;
         for (const tu of toolUses) {
             const signature = !signatureEmitted && tu.signature != null ? tu.signature : undefined;
@@ -274,6 +271,7 @@ export class GeminiSseParser {
                 name: tu.name,
                 input: tu.input,
                 ...(signature != null ? { signature } : {}),
+                ...(tu.invalidArguments != null ? { invalidArguments: tu.invalidArguments } : {}),
             });
             if (!state.emittedFunctionCallKeys.has(tu.id)) {
                 state.emittedFunctionCallKeys.add(tu.id);
@@ -300,17 +298,17 @@ export class GeminiSseParser {
             thoughtsTokenCount: state.thoughtsTokenCount,
         });
         if (blocks.length === 0 && state.lastParts != null) {
-            return Result.ok({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, degradedToolCalls, ...(extra != null ? { extra } : {}) });
+            return Result.ok({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, ...(extra != null ? { extra } : {}) });
         }
 
-        return Result.ok({ blocks, usage: state.usage, degradedToolCalls, ...(extra != null ? { extra } : {}) });
+        return Result.ok({ blocks, usage: state.usage, ...(extra != null ? { extra } : {}) });
     }
 
     finishPartial(): SseFinishResult {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
 
         const state = this.state;
-        const { toolUses } = this.functionCallsToToolUses();
+        const toolUses = this.functionCallsToToolUses();
         const partialInput = {
             text: state.textParts.join(""),
             thinking: state.thinkingParts.join(""),
@@ -327,6 +325,6 @@ export class GeminiSseParser {
             thoughtsTokenCount: state.thoughtsTokenCount,
         });
 
-        return { blocks, usage: state.usage, degradedToolCalls: [], ...(extra != null ? { extra } : {}) };
+        return { blocks, usage: state.usage, ...(extra != null ? { extra } : {}) };
     }
 }

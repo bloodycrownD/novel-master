@@ -1402,15 +1402,7 @@ describe("AgentRunner", () => {
         const model = createMockModel([
             {
                 blocks: [
-                    { type: "tool_use", id: "bad1", name: "read", input: {} },
-                ],
-                degradedToolCalls: [
-                    {
-                        id: "bad1",
-                        name: "read",
-                        rawArguments: "{bad",
-                        reason: "INVALID_TOOL_ARGUMENTS",
-                    },
+                    { type: "tool_use", id: "bad1", name: "read", input: {}, invalidArguments: "{bad" },
                 ],
                 raw: {},
             },
@@ -1456,20 +1448,12 @@ describe("AgentRunner", () => {
         const model = createMockModel([
             {
                 blocks: [
-                    { type: "tool_use", id: "bad1", name: "read", input: {} },
+                    { type: "tool_use", id: "bad1", name: "read", input: {}, invalidArguments: "{bad" },
                     {
                         type: "tool_use",
                         id: "good1",
                         name: "write",
                         input: { path: "/ok.txt", content: "hi" },
-                    },
-                ],
-                degradedToolCalls: [
-                    {
-                        id: "bad1",
-                        name: "read",
-                        rawArguments: "{bad",
-                        reason: "INVALID_TOOL_ARGUMENTS",
                     },
                 ],
                 raw: {},

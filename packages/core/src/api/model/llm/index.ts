@@ -64,21 +64,23 @@ export type LlmStreamEvent =
 import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 export type LlmTokenUsage = MessageUsage;
 
-/** finish 路径 arguments JSON 解析失败时收集的元数据；不进入 ToolRunner。 */
-export interface DegradedToolCall {
-    readonly id: string;
-    readonly name: string;
-    /** 原始 arguments 片段（截断），供 tool_result content / 调试。 */
-    readonly rawArguments: string;
-    /** 固定为 ProviderError code。 */
-    readonly reason: "INVALID_TOOL_ARGUMENTS";
-}
-
-export interface LlmChatResult {
+/** 一次模型回复的结果：内容块、用量、厂商的非内容字段。 */
+export class LlmChatResult {
     readonly blocks: readonly ContentBlock[];
-    readonly usage?: LlmTokenUsage;
-    /** 厂商响应里跟着消息走的非内容字段（停止原因、拒绝说明、安全评分、用量细分）。 */
-    readonly extra?: MessageExtra;
-    /** finish 降级项；与 blocks 中对应 tool_use（input={}）按 id 对齐。 */
-    readonly degradedToolCalls?: readonly DegradedToolCall[];
+    declare readonly usage?: LlmTokenUsage;
+    /**
+     * 厂商响应里跟着消息走的非内容字段（停止原因、拒绝说明、安全评分、用量细分）。
+     */
+    declare readonly extra?: MessageExtra;
+
+    /** 直接收流式解析器的收尾结果（或同形状的对象）；`usage` / `extra` 没有就不带这个键。 */
+    constructor(result: { blocks: readonly ContentBlock[]; usage?: LlmTokenUsage; extra?: MessageExtra }) {
+        this.blocks = result.blocks;
+        if (result.usage !== undefined) {
+            this.usage = result.usage;
+        }
+        if (result.extra != null) {
+            this.extra = result.extra;
+        }
+    }
 }

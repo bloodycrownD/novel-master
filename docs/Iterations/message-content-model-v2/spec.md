@@ -462,3 +462,9 @@ packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：S
 - 测试：运行循环的测试夹具把容器每一行置空，走到记账那步的测试要自己登记 `usageRecordManager`（目前只有 `agent-runner-protocol-tagging` 需要）。
 - 验证同上一轮：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。
 - **协议结果映射收敛**：`fromClientResult` + `fromClientOutcome` 收成 `LlmProtocolOutcomeMapper.fromClient(request, onValue, onCancelled?)`。`onValue` 返回 `Result`；`onCancelled` 只交出半截结果，「已取消」分支由映射器返回。三家流式分支不再各写「请求没发成就失败」。
+
+### CR 后续五：坏参数标记并进工具调用块、`LlmChatResult` 改成类（2026-12-24）
+
+- `ToolUseBlock` 新增可选字段 `invalidArguments`：参数不是合法 JSON 时的原文，有它表示 `input` 是空占位、这次调用不执行。删除 `DegradedToolCall`、`LlmChatResult.degradedToolCalls` 与运行循环里按 id 对名单的映射表。
+- 非流式 OpenAI 的坏参数原来被悄悄当成空参数执行，现在同样打标记（`protocol-openai` O4c）。
+- `LlmChatResult` 由接口改成类，构造函数直接收流式收尾结果或同形状对象；`LlmProtocolOutcomeMapper.chatResult` 删除。

@@ -894,16 +894,14 @@ export class DefaultAgentRunner {
                     break;
                 }
 
-                const degradedById = new Map((result.degradedToolCalls ?? []).map((d) => [d.id, d] as const));
                 const outcomes: Array<ParallelToolOutcome | null> = [];
                 const runnableCalls: ToolCall[] = [];
 
                 for (const tu of toolUses) {
-                    const degraded = degradedById.get(tu.id);
-                    if (degraded != null) {
+                    if (tu.invalidArguments != null) {
                         outcomes.push({
                             ok: false,
-                            error: new AppError("PROVIDER_INVALID_TOOL_ARGUMENTS", { detail: `${protocol}: invalid tool arguments JSON (${Text.truncate(degraded.rawArguments, 80)})` }),
+                            error: new AppError("PROVIDER_INVALID_TOOL_ARGUMENTS", { detail: `${protocol}: invalid tool arguments JSON (${Text.truncate(tu.invalidArguments, 80)})` }),
                         });
                         continue;
                     }
