@@ -2,7 +2,8 @@
  * 智能排序规则列表页（ui 组件层版）行为测试：批量启用 / 禁用、内置规则行菜单没有删除、
  * 行内开关失败回滚并提示。多选入口是长按行（「管理」按钮已退役）；多选态顶栏标题换成
  * 「已选 N 项」、返回键退出、动作位是全选开关，操作收进底部操作胶囊（删除 / 启用 / 停用
- * 三颗直接摆，不收「更多」），「新建」在顶栏动作位、导入/导出/恢复默认收进顶栏菜单。
+ * 三颗直接摆，不收「更多」），「新建」在顶栏动作位、恢复默认收进顶栏菜单（导入/导出
+ * 已随「智能排序改自增主键」整改退役）。
  * 行组件（ListCard / PreferenceSwitch）不 mock；行菜单走真实 PopoverMenu（openPopoverMenu
  * 驱动），顶栏库级菜单在裸渲染里没有 AppHeader 宿主，断言 override.menuIcon 上的 items；
  * 顶栏覆盖读 headerOverrides，胶囊操作项直接读 BatchActionCapsule 渲染出的 Pressable props。
@@ -18,9 +19,11 @@ import {lightTheme} from '../src/ui/theme/tokens';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-const mockListRules = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockSetEnabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockSetEnabledBatch = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockQueryByParams = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEnabledByParams = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockDeleteByParams = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockReorderByIds = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockResetDefaults = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 确认弹窗桥替身：本套件只断言「删除入口弹了确认」，不点确认（回填取消侧即可）。
 const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
@@ -33,7 +36,6 @@ jest.mock('@/lib/container', () => ({
 }));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
-jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
@@ -74,7 +76,7 @@ const capsuleItem = (root: TestRenderer.ReactTestInstance, testID: string) => ro
 
 import {SmartSortRulesScreen} from '@/screens/smart-sort/SmartSortRulesScreen';
 
-const rule = (ruleId: string, patch: Partial<SmartSortRule> = {}) => ({ruleId, name: ruleId, pattern: '(\\d+)', flags: '', captureKind: 'smart', description: '', enabled: true, sortOrder: 0, createdAtMs: 0, updatedAtMs: 0, ...patch}) as SmartSortRule;
+const rule = (id: number, patch: Partial<SmartSortRule> = {}) => ({id, name: `规则${id}`, pattern: '(\\d+)', flags: '', captureKind: 'smart', description: '', enabled: true, sortOrder: 0, builtin: false, createdAtMs: 0, updatedAtMs: 0, ...patch}) as SmartSortRule;
 
 function has(root: TestRenderer.ReactTestInstance, testID: string) {
     return root.findAll(n => n.props && n.props.testID === testID).length > 0;
@@ -118,16 +120,21 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 beforeEach(() => {
     jest.clearAllMocks();
     resetFakeServices();
-    fakeServices('smartSortRule', {rule: {listRules: (...args: unknown[]) => mockListRules(...args), setEnabled: (...args: unknown[]) => mockSetEnabled(...args), setEnabledBatch: (...args: unknown[]) => mockSetEnabledBatch(...args)}});
+    fakeServices('smartSortRule', {
+        queryByParams: (...args: unknown[]) => mockQueryByParams(...args),
+        setEnabledByParams: (...args: unknown[]) => mockSetEnabledByParams(...args),
+        deleteByParams: (...args: unknown[]) => mockDeleteByParams(...args),
+        reorderByIds: (...args: unknown[]) => mockReorderByIds(...args),
+        resetDefaults: (...args: unknown[]) => mockResetDefaults(...args),
+    });
     headerOverrides.length = 0;
     mockAppConfirm.mockResolvedValue(null);
-    mockSetEnabled.mockResolvedValue(Result.ok(undefined));
-    mockSetEnabledBatch.mockResolvedValue(Result.ok(undefined));
+    mockSetEnabledByParams.mockResolvedValue(Result.ok(undefined));
 });
 
 describe('SmartSortRulesScreen 列表与行菜单', () => {
-    it('空态显示空提示；「新建」在顶栏动作位（与页面同底色）、没有「管理」按钮；导入/导出/恢复默认收进顶栏菜单；新建跳编辑器', async () => {
-        mockListRules.mockResolvedValue(Result.ok([]));
+    it('空态显示空提示；「新建」在顶栏动作位（与页面同底色）、没有「管理」按钮；恢复默认收进顶栏菜单；新建跳编辑器', async () => {
+        mockQueryByParams.mockResolvedValue(Result.ok([]));
         const renderer = await render();
 
         expect(has(renderer.root, 'smart-sort-rules-state')).toBe(true);
@@ -145,21 +152,21 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
         });
         expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {});
 
-        // 导入 / 导出 / 恢复默认收进顶栏菜单：override.menuIcon 是锚在顶栏按钮上的 PopoverMenu，
-        // onMenu 负责打开；裸渲染里没有 AppHeader 宿主，直接断言它携带的 items。
+        // 恢复默认收进顶栏菜单（导入/导出已随自增主键整改退役）：override.menuIcon 是锚在顶栏
+        // 按钮上的 PopoverMenu，onMenu 负责打开；裸渲染里没有 AppHeader 宿主，直接断言它携带的 items。
         const more = (headerOverrides.at(-1)!.menuIcon as React.ReactElement<{items: ReadonlyArray<{label: string; line: string; onPress: () => void}>}>).props.items;
-        expect(more.map(item => item.label)).toEqual([coreT({key: 'ui.agent.import_yaml'}), coreT({key: 'ui.agent.export_yaml'}), coreT({key: 'ui.common.reset_default'})]);
-        expect(more.map(item => item.line)).toEqual(['import', 'export', 'restore']);
+        expect(more.map(item => item.label)).toEqual([coreT({key: 'ui.common.reset_default'})]);
+        expect(more.map(item => item.line)).toEqual(['restore']);
     });
 
     it('内置规则的行菜单没有删除；自建规则有删除（danger 色 trash 图标）；选「编辑」跳编辑器', async () => {
-        mockListRules.mockResolvedValue(Result.ok([rule('builtin-chapter', {name: '章节'}), rule('rule-mine', {name: '我的'})]));
+        mockQueryByParams.mockResolvedValue(Result.ok([rule(1, {name: '章节', builtin: true}), rule(2, {name: '我的'})]));
         const renderer = await render();
 
-        const builtinCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-builtin-chapter', 'smart-sort-rule-menu-content-builtin-chapter');
+        const builtinCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-1', 'smart-sort-rule-menu-content-1');
         expect(popoverItemLabels(builtinCard)).toEqual([coreT({key: 'ui.common.edit'}), coreT({key: 'ui.common.move_top'}), coreT({key: 'ui.common.move_up'}), coreT({key: 'ui.common.move_down'}), coreT({key: 'ui.common.move_bottom'})]);
 
-        const mineCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-rule-mine', 'smart-sort-rule-menu-content-rule-mine');
+        const mineCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-2', 'smart-sort-rule-menu-content-2');
         const deleteItem = mineCard.findAll(node => node.props.accessibilityLabel === coreT({key: 'ui.common.delete'}) && typeof node.props.onPress === 'function').at(-1)!;
         // 危险项：文字取 danger 色（unistyles 样式表解析后的单对象样式）、图标是 trash。
         const deleteLabel = deleteItem.findAll(node => node.type === Text)[0]!;
@@ -169,52 +176,52 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
         await act(async () => {
             pressPopoverItem(mineCard, coreT({key: 'ui.common.edit'}));
         });
-        expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {ruleId: 'rule-mine'});
+        expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {id: 2});
     });
 
     it('行内小字带内置前缀；点行跳编辑器', async () => {
-        mockListRules.mockResolvedValue(Result.ok([rule('builtin-chapter', {name: '章节', description: '第X章'})]));
+        mockQueryByParams.mockResolvedValue(Result.ok([rule(1, {name: '章节', description: '第X章', builtin: true})]));
         const renderer = await render();
 
-        const row = renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-builtin-chapter')[0]!;
+        const row = renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-1')[0]!;
         expect(row.props.subtitle).toBe(`${coreT({key: 'ui.smart_sort.builtin_prefix'})}第X章`);
-        await press(renderer.root, 'smart-sort-rule-builtin-chapter');
-        expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {ruleId: 'builtin-chapter'});
+        await press(renderer.root, 'smart-sort-rule-1');
+        expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {id: 1});
     });
 });
 
 describe('SmartSortRulesScreen 开关与批量', () => {
     it('开关失败回滚并提示', async () => {
-        mockListRules.mockResolvedValue(Result.ok([rule('rule-mine')]));
+        mockQueryByParams.mockResolvedValue(Result.ok([rule(2)]));
         // 写入挂在手上：先看乐观翻转，再让它失败看回滚。
         let rejectWrite: (error: Error) => void = () => undefined;
-        mockSetEnabled.mockReturnValue(new Promise<undefined>((_resolve, reject) => { rejectWrite = reject; }));
+        mockSetEnabledByParams.mockReturnValue(new Promise<undefined>((_resolve, reject) => { rejectWrite = reject; }));
         const renderer = await render();
 
-        expect(switchChecked(renderer.root, 'smart-sort-rule-switch-rule-mine')).toBe(true);
+        expect(switchChecked(renderer.root, 'smart-sort-rule-switch-2')).toBe(true);
         await act(async () => {
-            tappable(renderer.root, 'smart-sort-rule-switch-rule-mine').props.onPress();
+            tappable(renderer.root, 'smart-sort-rule-switch-2').props.onPress();
         });
-        expect(switchChecked(renderer.root, 'smart-sort-rule-switch-rule-mine')).toBe(false);
-        expect(mockSetEnabled).toHaveBeenCalledWith('rule-mine', false);
+        expect(switchChecked(renderer.root, 'smart-sort-rule-switch-2')).toBe(false);
+        expect(mockSetEnabledByParams).toHaveBeenCalledWith({ids: [2], enabled: false});
         await act(async () => {
             rejectWrite(new Error('db locked'));
         });
         await flush();
 
-        expect(switchChecked(renderer.root, 'smart-sort-rule-switch-rule-mine')).toBe(true);
+        expect(switchChecked(renderer.root, 'smart-sort-rule-switch-2')).toBe(true);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         expect(mockShowToast.mock.calls[0]![0]).toContain(coreT({key: 'ui.common.op_failed'}));
         expect(mockShowToast.mock.calls[0]![0]).toContain('db locked');
     });
 
     it('长按行进入多选：顶栏标题换已选计数、返回键退出、动作位换全选开关；底部胶囊直接摆删除 / 启用 / 停用三颗', async () => {
-        mockListRules.mockResolvedValue(Result.ok([rule('rule-a'), rule('rule-b')]));
+        mockQueryByParams.mockResolvedValue(Result.ok([rule(1), rule(2)]));
         const renderer = await render();
 
         // 长按一行进入多选并勾上按中的行（「管理」按钮已退役）。
         await act(async () => {
-            tappable(renderer.root, 'smart-sort-rule-rule-a').props.onLongPress();
+            tappable(renderer.root, 'smart-sort-rule-1').props.onLongPress();
         });
         await flush();
         expect(has(renderer.root, 'smart-sort-rules-header-action')).toBe(false);
@@ -225,10 +232,10 @@ describe('SmartSortRulesScreen 开关与批量', () => {
         expect(batching.showMenu).toBeUndefined();
         expect(batching.action).toMatchObject({props: {testID: 'smart-sort-batch-select-all'}});
 
-        // 批量态点行即勾选：长按已勾上 rule-a，再点 rule-b 行把第二行勾上。
-        await press(renderer.root, 'smart-sort-rule-rule-b');
+        // 批量态点行即勾选：长按已勾上第 1 行，再点第 2 行把第二行勾上。
+        await press(renderer.root, 'smart-sort-rule-2');
         await flush();
-        expect(renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-rule-b-check' && n.props.status != null)[0]!.props.status).toBe('checked');
+        expect(renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-2-check' && n.props.status != null)[0]!.props.status).toBe('checked');
 
         // 底部胶囊三颗操作项，accessibilityLabel 是对应文案；勾着两行，全部可点。
         const deleteItem = capsuleItem(renderer.root, 'smart-sort-batch-delete');
@@ -239,16 +246,16 @@ describe('SmartSortRulesScreen 开关与批量', () => {
         expect(disableItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.disable'}));
         expect(enableItem.props.accessibilityState).toEqual({disabled: false});
 
-        // 启用 / 停用各调一次 setEnabledBatch（传当前勾选集）。
+        // 启用 / 停用各调一次 setEnabledByParams（传当前勾选集）。
         await act(async () => {
             enableItem.props.onPress();
         });
         await act(async () => {
             disableItem.props.onPress();
         });
-        expect(mockSetEnabledBatch).toHaveBeenCalledTimes(2);
-        expect(mockSetEnabledBatch).toHaveBeenNthCalledWith(1, ['rule-a', 'rule-b'], true);
-        expect(mockSetEnabledBatch).toHaveBeenNthCalledWith(2, ['rule-a', 'rule-b'], false);
+        expect(mockSetEnabledByParams).toHaveBeenCalledTimes(2);
+        expect(mockSetEnabledByParams).toHaveBeenNthCalledWith(1, {ids: [1, 2], enabled: true});
+        expect(mockSetEnabledByParams).toHaveBeenNthCalledWith(2, {ids: [1, 2], enabled: false});
 
         // 删除走确认弹窗（非内置规则不被拦截）。
         await act(async () => {
@@ -257,8 +264,8 @@ describe('SmartSortRulesScreen 开关与批量', () => {
         expect(mockAppConfirm).toHaveBeenCalledWith(expect.objectContaining({title: coreT({key: 'ui.smart_sort.delete_title'}), message: expect.any(String)}));
 
         // 逐个取消勾选：没选中时三颗全置灰（卸掉 onPress，不能只靠调用方自觉）。
-        await press(renderer.root, 'smart-sort-rule-rule-a');
-        await press(renderer.root, 'smart-sort-rule-rule-b');
+        await press(renderer.root, 'smart-sort-rule-1');
+        await press(renderer.root, 'smart-sort-rule-2');
         await flush();
         expect(capsuleNode(renderer.root, 'smart-sort-batch-delete').props.accessibilityState).toEqual({disabled: true});
         expect(capsuleNode(renderer.root, 'smart-sort-batch-enable').props.onPress).toBeUndefined();

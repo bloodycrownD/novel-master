@@ -1,84 +1,86 @@
 /**
  * @module test/smart-sort-rule-service
  *
- * 智能排序规则域服务：YAML 导入导出编排（文档选择器 mock）。断言取消 / 成功 / 已知失败三态的返回形状。
+ * 智能排序规则域服务（api/smart-sort-rule/smart-sort-rule.service）：核心包
+ * SmartSortRuleService 端口的手机端实现，九个方法逐个把参数原样交给核心包
+ * smartSortRuleService 行，返回值原样上行。YAML 导入导出编排已随「智能排序改
+ * 自增主键」整改移除（提交 7bcf7c3b4），不在服务内。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
 
-const mockImportWithDialog = jest.fn<(consume: (yaml: string) => Promise<unknown>) => Promise<unknown>>();
-const mockExportWithDialog = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockRuleImportYaml = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockRuleExportYaml = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+jest.mock('@novel-master/core/registry', () => ({CoreServices: {get: jest.fn()}}));
 
-// YAML 解析/拼装已串进核心（R5）：core 桩只露 importYaml / exportYaml 两个序列化成员
-// 与 rule 句柄用到的 listRules。
-const mockRule = {importYaml: mockRuleImportYaml, exportYaml: mockRuleExportYaml, listRules: jest.fn()};
-const mockParts = {validateDraft: jest.fn()};
-
-// YAML 编排的假依赖按字面量传进工厂（spec §10.2），成员写成调用时再转手的箭头。
-const fakeYamlDocumentManager = {
-    importWithDialog: (consume: (yaml: string) => Promise<unknown>) => mockImportWithDialog(consume),
-    exportWithDialog: (...args: unknown[]) => mockExportWithDialog(...args),
-};
-
-import {SmartSortRuleService} from '@/lib/service/smart-sort-rule/impl/smart-sort-rule.service';
 import {CoreServices} from '@novel-master/core/registry';
+import {SmartSortRuleService} from '@/api/smart-sort-rule/smart-sort-rule.service';
 
-// 树内实现已切登记表取件：Container.get 接 fake-services 槽；coreSmartSortParts 经核心行
-// （CoreServices.get('smartSortPartsService')），mock 断言面经核心条目 install 保住（条目先于行缓存）。
-jest.mock('@/lib/container', () => ({
-    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
-}));
-import {fakeServices} from '../test-utils/fake-services';
+const mockCoreGet = CoreServices.get as unknown as jest.Mock<(name: string) => unknown>;
 
-const makeService = () => {
-    fakeServices('coreSmartSortRule', mockRule as never);
-    fakeServices('yamlDocumentManager', fakeYamlDocumentManager as never);
-    CoreServices.install({smartSortPartsService: mockParts as never});
-    return new SmartSortRuleService();
-};
+describe('SmartSortRuleService（手机端端口转发）', () => {
+    let core: Record<string, jest.Mock>;
+    let service: SmartSortRuleService;
 
-describe('smart-sort-rule service', () => {
     beforeEach(() => {
-        jest.clearAllMocks();
+        core = {
+            queryByParams: jest.fn(),
+            insert: jest.fn(),
+            updateByParams: jest.fn(),
+            deleteByParams: jest.fn(),
+            setEnabledByParams: jest.fn(),
+            reorderByIds: jest.fn(),
+            resetDefaults: jest.fn(),
+            validateDraft: jest.fn(),
+            matchPattern: jest.fn(),
+        };
+        mockCoreGet.mockReset().mockReturnValue(core);
+        service = new SmartSortRuleService();
     });
 
-    it('rule 成员委托传入的 core 规则服务（手机端窄句柄）', async () => {
-        await makeService().rule.listRules();
-        expect(mockRule.listRules).toHaveBeenCalledTimes(1);
+    it('读写口逐参数原样转调核心 smartSortRuleService 行，结果原样上行', async () => {
+        const rules = [{id: 1, pattern: 'p'}];
+        const query = {};
+        const input = {name: 'n', pattern: 'p'};
+        const update = {ids: [1], pattern: 'q'};
+        const remove = {ids: [1]};
+        const enabled = {ids: [1, 2], enabled: false};
+        const ordered = [3, 1, 2];
+        core.queryByParams.mockResolvedValue(Result.ok(rules));
+        core.insert.mockResolvedValue(Result.ok(rules[0]));
+        core.updateByParams.mockResolvedValue(Result.ok(undefined));
+        core.deleteByParams.mockResolvedValue(Result.ok(undefined));
+        core.setEnabledByParams.mockResolvedValue(Result.ok(undefined));
+        core.reorderByIds.mockResolvedValue(Result.ok(undefined));
+        core.resetDefaults.mockResolvedValue(Result.ok(undefined));
+
+        await expect(service.queryByParams(query)).resolves.toEqual(Result.ok(rules));
+        await expect(service.insert(input)).resolves.toEqual(Result.ok(rules[0]));
+        await expect(service.updateByParams(update)).resolves.toEqual(Result.ok(undefined));
+        await expect(service.deleteByParams(remove)).resolves.toEqual(Result.ok(undefined));
+        await expect(service.setEnabledByParams(enabled)).resolves.toEqual(Result.ok(undefined));
+        await expect(service.reorderByIds(ordered)).resolves.toEqual(Result.ok(undefined));
+        await expect(service.resetDefaults()).resolves.toEqual(Result.ok(undefined));
+
+        expect(core.queryByParams).toHaveBeenCalledWith(query);
+        expect(core.insert).toHaveBeenCalledWith(input);
+        expect(core.updateByParams).toHaveBeenCalledWith(update);
+        expect(core.deleteByParams).toHaveBeenCalledWith(remove);
+        expect(core.setEnabledByParams).toHaveBeenCalledWith(enabled);
+        expect(core.reorderByIds).toHaveBeenCalledWith(ordered);
+        expect(core.resetDefaults).toHaveBeenCalledWith();
+        expect(mockCoreGet).toHaveBeenCalledWith('smartSortRuleService');
     });
 
-    it('导入：文档选择器取消返回 ok(null)，不落库', async () => {
-        mockImportWithDialog.mockResolvedValue(Result.ok(undefined));
-        expect(await makeService().importRules()).toEqual(Result.ok(null));
-        expect(mockRuleImportYaml).not.toHaveBeenCalled();
-    });
+    it('validateDraft / matchPattern 同步口原样转调，返回值原样上行', () => {
+        const fields = {name: 'n', pattern: 'p', flags: ''};
+        const draftResult = Result.err(new Error('bad'));
+        const matchResult = {matched: true};
+        core.validateDraft.mockReturnValue(draftResult);
+        core.matchPattern.mockReturnValue(matchResult);
 
-    it('导入：成功返回导入条数，落库拿到的是 YAML 原文（解析已串进核心）', async () => {
-        mockRuleImportYaml.mockResolvedValue(Result.ok({count: 2}));
-        mockImportWithDialog.mockImplementation(async (consume: (yaml: string) => Promise<unknown>) => consume('yaml text'));
-        expect(await makeService().importRules()).toEqual(Result.ok(2));
-        expect(mockRuleImportYaml).toHaveBeenCalledWith('yaml text');
-    });
+        expect(service.validateDraft(fields)).toBe(draftResult);
+        expect(service.matchPattern({pattern: 'p', flags: '', text: 't'})).toBe(matchResult);
 
-    it('导入：core 拒绝沿失败位接力', async () => {
-        mockRuleImportYaml.mockResolvedValue(Result.err(new Error('bad')));
-        mockImportWithDialog.mockImplementation(async (consume: (yaml: string) => Promise<unknown>) => consume('x'));
-        const imported = await makeService().importRules();
-        expect(imported.ok).toBe(false);
-    });
-
-    it('导入：选择器自身的失败原样接力', async () => {
-        mockImportWithDialog.mockResolvedValue(Result.err(new Error('pick failed')));
-        const imported = await makeService().importRules();
-        expect(imported).toEqual(Result.err(new Error('pick failed')));
-    });
-
-    it('导出：core 序列化好的 YAML 交给文档选择器，文件名固定', async () => {
-        mockRuleExportYaml.mockResolvedValue(Result.ok('{}'));
-        mockExportWithDialog.mockResolvedValue('saved');
-        expect(await makeService().exportRules()).toBe('saved');
-        expect(mockExportWithDialog).toHaveBeenCalledWith('{}', 'smart-sort-rules.yaml');
+        expect(core.validateDraft).toHaveBeenCalledWith(fields, undefined);
+        expect(core.matchPattern).toHaveBeenCalledWith({pattern: 'p', flags: '', text: 't'});
     });
 });
