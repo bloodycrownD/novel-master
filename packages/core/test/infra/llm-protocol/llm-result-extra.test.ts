@@ -27,7 +27,6 @@ import { TextBlocks } from "../../../src/api/model/message/text-blocks.js";
 import { TdbcOpen } from "../../../src/api/common/index.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "../../helpers/result-unwrap.js";
-import { outcomeValue } from "../../helpers/outcome-value.js";
 import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
 
 afterEach(() => TransportRegistry.clear());
@@ -356,7 +355,7 @@ describe("extra_json 持久化（T-EX3）", () => {
             assert.equal("extra" in plainRead, false);
 
             const batched = messageWithExtra(sessionId, 3, { stopReason: "tool_use" });
-            outcomeValue(await repo.insertBatch([batched]));
+            assert.ok((await repo.insertBatch([batched])).ok);
             const batchRead = unwrap(await repo.queryById(batched.id));
             assert.deepEqual({ ...batchRead?.extra }, { stopReason: "tool_use" });
 

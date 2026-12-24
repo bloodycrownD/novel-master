@@ -5,8 +5,6 @@
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { ChatMessageData, MessageAttachment, MessageContent } from "@/api/model/message/message.js";
@@ -78,16 +76,7 @@ export interface MessagePort {
 
     insert(message: ChatMessageData): Promise<Result<void, AppError>>;
 
-    /**
-     * 批量写入消息：同一事务内按 200 条分片多次 `conn.batch`；空数组是 no-op
-     * （不发出 SQL），方便调用方在不判断长度时直接传入。
-     *
-     * `hooks.checkpoint` 在分片边界（紧挨既有让路点之前）同步判停：命中时**在
-     * 事务闭包内 throw `createAbortError()`** 让 better-sqlite3 整体回滚（平台
-     * 协议例外），外层 catch 转回 `Outcome.cancelled` / `replaced`——目标表无本批
-     * 残留；外层事务路径（copy/fork）的回滚由外层事务边界负责。
-     */
-    insertBatch(messages: readonly ChatMessageData[], hooks?: LongTaskHooks): Promise<Outcome<void>>;
+    insertBatch(messages: readonly ChatMessageData[]): Promise<Result<void, AppError>>;
 
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;

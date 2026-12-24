@@ -372,3 +372,12 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - `MessageManager.queryByParams` 与端口、六个结构等价切片、手机端 `SessionStreamMessageStore` / `MessagesServicePort` 统一改成 `Promise<Result<ChatMessageData[], AppError>>`。
 - 调用点（核心 11 个文件约 15 处、手机 4 处、桌面 1 处）：`.kind === "failed"` 改 `!x.ok`，「不是完成」分支、为它服务的完成断言与注释一并删除；嵌套写法（会话复制、截断尾部）收成一个失败判断。`fork` 对外仍返回 `Outcome<Session>`（整条流程的结果），只把内部读消息那一步换成 `Result`。
 - 验证：三端类型检查 0 错误（手机剩测试与 web 图层存量）；核心、手机、桌面相关测试改动前后失败名单一致；WebView 构建门禁、nm-style 通过。
+
+## user（2026-12-24 分叉也不是控制流，回到 Result）
+
+- 负责人指出：Outcome 是控制流（可能被打断的操作），Either 才是结果；分叉是有成功有失败的结果。核对属实——取消钩子拿掉后，分叉链上没有任何中止来源，`Outcome` 是遗留。
+- `MessageForkOps.fork` 改成 `Result<Session, AppError>`；`ForkCopySeeder.seedMessages` 改成 `Result<void, AppError>`；`MessageRepository.insertBatch` 去掉 `LongTaskHooks` 与「事务内抛 AbortError 回滚再转中断分支」那套，返回 `Result<void, AppError>`（片间让步保留）。两个调用方（分叉、异步复制）本来就不传钩子。
+- 基类删掉 `transactionalOutcome`，只留 `transactional`。底层 `Transactional.execute` 约定回调不抛、结果写成 Outcome（非完成整体回滚），那是基础设施控制提交回滚的机制，没动；基类把 Result 回调包给它、结果再转回 Result。
+- 调用点：桌面 `Messages.fork` 处理器、手机 `MessagesServicePort` 与 `useChatTabMessageActions` 的分叉，去掉中断分支。
+- 测试：`llm-result-extra`、`rollback-unified` 两处直接调批量插入/播种的断言改成 `.ok`。三端类型检查 0 错误，核心相关测试改动前后一致，WebView 门禁与 nm-style 通过。
+- 教训：不要把遗留当成设计替它找理由；判断该用 Result 还是 Outcome 只看「有没有中止来源」。

@@ -207,8 +207,8 @@ export class SessionCopyOps extends BaseManager {
                     return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "copy cancelled: source or placeholder removed mid-copy" }));
                 }
                 const seeded = await self.forkCopySeeder.seedMessages({ projectId: placeholder.projectId, targetSessionId: placeholder.id, messages: batch });
-                if (seeded.kind !== "completed") {
-                    return Result.err(seeded.kind === "failed" ? seeded.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: "copy batch seed interrupted" }));
+                if (!seeded.ok) {
+                    return Result.err(seeded.error);
                 }
                 return Result.ok(undefined);
             });

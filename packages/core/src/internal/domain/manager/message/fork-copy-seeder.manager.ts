@@ -24,10 +24,8 @@
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
 
 type ForkCopySeedError = AppError;
 
@@ -44,8 +42,6 @@ interface SeedMessagesInput {
     readonly targetSessionId: string;
     /** 已落到目标会话 id 的消息全文（含 hidden 状态）；seq 语义由调用方定（fork 重编、copy 保留原值）。 */
     readonly messages: ReadonlyArray<ChatMessageData>;
-    /** 透传给 insertBatch：中断写 cancelled/replaced 分支，由本成员原样交还、execute 整体回滚。 */
-    readonly hooks?: LongTaskHooks;
 }
 
 /** fork / 异步复制共用的播种入口（原 ForkCopySeeder 静态对象补成类，登记内部行 forkCopySeeder）。 */
@@ -113,33 +109,28 @@ export class ForkCopySeeder extends BaseManager {
      * 在已开事务内、目标会话 VFS 与 revision 就绪之后调用：批量插入消息 + 按批播种
      * checkpoint（同一活树）。
      *
-     * 失败与中断沿 Outcome 通道原样上行（对象装配「事务入口」定稿）：insertBatch 的
-     * failed/cancelled/replaced 分支由本成员原样交还，调用方在 execute 回调内把非
-     * completed 分支写进 Outcome，execute 整体回滚并把分支原样交还（不再借抛错驱动
-     * 回滚——直接 return 只会落到调用方手里，不会让外层事务提交半批消息）。
+     * 失败沿 Result 上行：事务包装对失败整体回滚。
      */
-    async seedMessages(input: SeedMessagesInput): Promise<Outcome<void>> {
-        return this.transactionalOutcome(async (self) => {
+    async seedMessages(input: SeedMessagesInput): Promise<Result<void, ForkCopySeedError>> {
+        return this.transactional(async (self) => {
             const checkpoints = self.messageCheckpointRepository;
 
-            const { projectId, targetSessionId, messages: toInsert, hooks } = input;
+            const { projectId, targetSessionId, messages: toInsert } = input;
             if (toInsert.length === 0) {
-                return new Completed(undefined);
+                return Result.ok(undefined);
             }
 
-            // 失败与中断分支原样交还：execute 对非 completed 分支整体回滚，中断不再折损成
-            // 基础设施失败（cancelled/replaced 原样到达调用方）。
-            const inserted = await self.messageRepository.insertBatch(toInsert, hooks);
-            if (inserted.kind !== "completed") {
+            const inserted = await self.messageRepository.insertBatch(toInsert);
+            if (!inserted.ok) {
                 return inserted;
             }
 
             const record = await self.container.get("sessionFilesManager").encodeRecord(projectId, targetSessionId);
             if (!record.ok) {
-                return new Failed(record.error);
+                return Result.err(record.error);
             }
             if (record.value == null) {
-                return new Completed(undefined);
+                return Result.ok(undefined);
             }
             const createdAtMs = Date.now();
             const recordValue = record.value;
@@ -148,9 +139,9 @@ export class ForkCopySeeder extends BaseManager {
             const inputs = toInsert.map((message) => ({ sessionId: targetSessionId, messageId: message.id, createdAtMs, record: recordValue }));
             const seeded = await checkpoints.insertBatch(inputs);
             if (!seeded.ok) {
-                return new Failed(seeded.error);
+                return Result.err(seeded.error);
             }
-            return new Completed(undefined);
+            return Result.ok(undefined);
         });
     }
 }

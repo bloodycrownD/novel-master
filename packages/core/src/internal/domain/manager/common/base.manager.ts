@@ -30,24 +30,21 @@ export abstract class BaseManager implements ScopeAware {
         this.container = container;
     }
 
-    /** 事务内实例直接执行核心逻辑；事务外实例开事务后取事务内实例执行（行名取子类声明的 row，行值可能是工厂函数）。 */
+    /**
+     * 事务内实例直接执行核心逻辑；事务外实例开事务后取事务内实例执行（行名取子类声明的 row，行值可能是工厂函数）。
+     * 事务执行器按 Outcome 收口（回调不抛、非完成整体回滚），这里把 Result 回调接上去、结果再转回 Result。
+     */
     protected async transactional<T>(run: (self: this) => Promise<Result<T, AppError>>): Promise<Result<T, AppError>> {
-        return Outcome.toResult(await this.transactionalOutcome(async (self) => {
-            const result = await run(self);
-            return result.ok ? new Completed(result.value) : new Failed(result.error);
-        }));
-    }
-
-    /** 可能被中断的操作（带 hooks 的长任务）走这条：回调返回 Outcome 四分支，事务按非 completed 分支回滚并原样交还。 */
-    protected async transactionalOutcome<T>(run: (self: this) => Promise<Outcome<T>>): Promise<Outcome<T>> {
         const rowName = this.row as ManagerRowName;
         if (this.container === CoreContainer) {
             assert(rowName != null, `BaseManager.transactional: ${this.row} 未登记进行表`);
-            return Transactional.execute(async (scope) => {
+            const executed = await Transactional.execute(async (scope) => {
                 const row: unknown = scope.get(rowName);
                 const self = (typeof row === "function" ? (row as () => unknown)() : row) as this;
-                return run(self);
+                const result = await run(self);
+                return result.ok ? new Completed(result.value) : new Failed(result.error);
             });
+            return Outcome.toResult(executed);
         }
         return run(this);
     }

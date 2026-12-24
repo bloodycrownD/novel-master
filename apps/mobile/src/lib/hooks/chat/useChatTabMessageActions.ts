@@ -160,9 +160,7 @@ export function useChatTabMessageActions({
             }
             try {
                 const forked = await Container.get('chatMessages').fork(sessionId, messageId);
-                // 中断沿返回值上行（Outcome 通道）：取消/替换静默（控制流不是失败，与桌面 IPC_ABORTED 同口径）。
-                if (forked.kind === 'cancelled' || forked.kind === 'replaced') return;
-                if (forked.kind === 'failed') {
+                if (!forked.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.fork_failed"}), forked.error), {kind: 'error'});
                     return;
                 }

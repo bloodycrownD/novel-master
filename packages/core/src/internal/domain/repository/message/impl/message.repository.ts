@@ -6,16 +6,12 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageChanges, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageQuery } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 
 /**
  * 消息 → 与 INSERT 列顺序对齐的参数对象。
@@ -169,49 +165,25 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     }
 
     /** nm-style: keep-public — MessagePort 端口写口；fork-copy-seeder 经端口在事务内消费。 */
-    async insertBatch(messages: readonly ChatMessageData[], hooks?: LongTaskHooks): Promise<Outcome<void>> {
+    async insertBatch(messages: readonly ChatMessageData[]): Promise<Result<void, AppError>> {
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
         // 也让 fork/copy 在源会话无消息时不用特殊判断。
         if (messages.length === 0) {
-            return new Completed(undefined);
+            return Result.ok(undefined);
         }
-        // 入口判停：必然取消时不开启事务、不构造任何参数。
-        const entryHit = hooks?.checkpoint?.();
-        if (entryHit != null) return entryHit;
-        // 参数按片构造、按片下发：峰值内存 O(片大小)。
-        // 让步语义照旧：mobile 注入 createQuantumYield 时真正让出事件循环，
-        // desktop/CLI/测试缺省注入时退化为一次 microtask 让步（与构造器注入的
-        // 片间让步共用同一个 yieldFn，装配端只注入一处）。
-        //
-        // 中断语义（T-S13）：分片边界命中 checkpoint 时必须**在事务闭包内 throw**
-        // 才能让 better-sqlite3 回滚整个小事务（平台协议例外）——直接 return 会让
-        // 小事务 commit 已下发的分片，留下半批；外层 catch 再把这次 throw 转回
-        // `Outcome.cancelled` / `replaced`。外层事务路径（copy/fork）的回滚由外层
-        // 事务边界负责，本方法只交出中断结果。
+        // 参数按片构造、按片下发：峰值内存 O(片大小)。片间经 yieldFn 让步
+        // （mobile 注入 createQuantumYield 时真正让出事件循环，其余装配方退化为一次 microtask）。
         const chunkSize = MessageRepository.BATCH_PARAM_BUILD_CHUNK;
-        let interrupt: Interrupt | null = null;
         try {
             for (let start = 0; start < messages.length; start += chunkSize) {
                 const end = Math.min(start + chunkSize, messages.length);
                 const parameters = messages.slice(start, end).map((message) => Object.values(toParams(message)));
                 await this.tdbcTemplate.batch(ChatMessageSql.insertBatch, {}, parameters);
-                // 分片边界（紧挨既有 yieldFn 之前）：先同步判停，命中即抛出触发回滚。
-                const hit = hooks?.checkpoint?.();
-                if (hit != null) {
-                    interrupt = hit;
-                    // nm-throw: keep — 与 better-sqlite3 的边界：其事务只在回调抛异常时整体回滚，不认 Result/Outcome 返回值；
-                    // 中断以 throw 触发回滚不留半写批，interrupt 台账在出口转回 Outcome。
-                    throw AbortError.create();
-                }
                 await this.yieldFn?.();
             }
-            return new Completed(undefined);
+            return Result.ok(undefined);
         } catch (error) {
-            // 取消不是错误：AbortError 只是事务回滚的载体，转回 Outcome 中断分支。
-            if (interrupt != null) return interrupt;
-            // 事务已结束，非中断异常收进 Outcome 失败分支：事务回调内的调用方按
-            // `kind === "failed"` 转抛触发外层回滚（错误通道总纲：Outcome 方法不 reject）。
-            return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
         }
     }
 }

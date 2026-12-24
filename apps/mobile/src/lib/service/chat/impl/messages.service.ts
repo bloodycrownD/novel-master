@@ -4,7 +4,7 @@
  * （mobile-boundary 片5：runtime 上游总切断）。成员逐调用点镜像——方法行为、
  * 返回值与错误通道逐字不变。端口与随迁类型见 `../port/messages.port.ts`。
  */
-import type {AppError, Outcome, Result} from '@novel-master/core/common';
+import type {AppError, Result} from '@novel-master/core/common';
 import type { ChatMessageData } from '@novel-master/core/model/message';
 import {Container} from '@/lib/container';
 import type {MessagesService as MessagesServicePort} from '../port/messages.port';

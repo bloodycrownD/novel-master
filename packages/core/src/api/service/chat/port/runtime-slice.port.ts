@@ -11,7 +11,6 @@
  * @module api/service/chat/port/runtime-slice.port
  */
 
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
@@ -58,7 +57,7 @@ export interface MessageRuntimeService {
     delete(id: string): Promise<Result<void, AppError>>;
 
     /** 从指定消息分叉出新会话（Outcome 通道，取消/替换沿返回值上行）。 */
-    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
+    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>>;
 
     /** 按 seq 区间切换隐藏状态（CAS）；返回受影响行数。 */
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;

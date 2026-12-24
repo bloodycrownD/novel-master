@@ -229,7 +229,7 @@ describe("T-RB3: 截断点语义", () => {
         if (!prepared.ok) throw prepared.error;
         const forkMessage = { id: `${tgtSid}-m1`, sessionId: tgtSid, seq: 1, role: "user", content: { blocks: [{ type: "text" as const, text: "m1" }] }, provider: null, modelName: null, providerId: null, raw: null, createdAtMs: Date.now(), hidden: false };
         const seededMessages = await seeder.seedMessages({ projectId, targetSessionId: tgtSid, messages: [forkMessage] });
-        if (seededMessages.kind !== "completed") throw seededMessages.kind === "failed" ? seededMessages.error : new Error("cancelled");
+        if (!seededMessages.ok) throw seededMessages.error;
 
         // fork 目标写 meta 文件 + 改写 workplace（真实链中 meta 不复制，这里是
         // fork 之后用户/智能体在 fork 会话里新建的 meta 内容）。

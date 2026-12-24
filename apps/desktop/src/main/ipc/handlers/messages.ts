@@ -5,7 +5,6 @@
  * bodyText，spec §2.3）。
  */
 import { AppError, Result } from "@novel-master/core/common";
-import { AbortError } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
 import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/message';
@@ -234,10 +233,8 @@ export const Messages = {
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
             const forked = await rt.messages.fork(req.sessionId, req.messageId);
-            // nm-throw: keep — 本项目 IPC 取消约定（P4 协议）——IpcResult 线格式没有「取消」表达，中断分支转 AbortError，依赖方 formatIpcError 映射 IPC_ABORTED（run-scope.ts 边界同款）。
-            if (forked.kind === "cancelled" || forked.kind === "replaced") throw AbortError.create();
             // nm-throw: keep — 本项目边界转码约定——core Result 失败解包上抛，依赖方 IpcResults.from 的 catch 统一收编转 IpcResult（五期 handler 既有形态）。
-            if (forked.kind === "failed") throw forked.error;
+            if (!forked.ok) throw forked.error;
             const session = forked.value;
             return Result.ok({
                 id: session.id,

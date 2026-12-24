@@ -16,8 +16,8 @@ import type {ManualCompactionHooks, ManualCompactionService} from './manual-comp
 export interface MessagesService {
     /** 会话消息条件查询（大结果集 Outcome 读口）：子会话屏无单元时的本地回源。 */
     queryByParams(params: Parameters<MessageRuntimeService['queryByParams']>[0]): Promise<Result<ChatMessageData[], AppError>>;
-    /** 从指定消息分叉出新会话（Outcome 通道，取消/替换沿返回值上行）。 */
-    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
+    /** 从指定消息分叉出新会话。 */
+    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>>;
     /** 替换消息正文（用户编辑）。 */
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
     /** 取消在途手动压缩：经 compactionRepository 调核心 cancelManualCompaction（R21 取消编排成员，ABORT_KEY.compaction 登记随编排进核心）。 */

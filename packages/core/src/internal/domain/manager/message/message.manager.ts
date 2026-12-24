@@ -16,7 +16,6 @@ import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -336,7 +335,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(updatedMessage.value);
     }
 
-    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>> {
+    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
         return this.messageForkOps.fork({ sessionId, upToMessageId });
     }
 
