@@ -21,7 +21,7 @@ function message(role: string, content: string, seq: number): ChatMessageData {
         sessionId: "s1",
         seq,
         role,
-        content: TextBlocks.of(content),
+        content: new TextBlocks(content),
         provider: null,
         raw: null,
         createdAtMs: seq,

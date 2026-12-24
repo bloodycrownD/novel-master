@@ -46,7 +46,7 @@ function makeMessages(sessionId: string, count: number): ChatMessageData[] {
         sessionId,
         seq: index + 1,
         role: index % 2 === 0 ? "user" : "assistant",
-        content: TextBlocks.of(`批量消息 ${index}`),
+        content: new TextBlocks(`批量消息 ${index}`),
         provider: null,
         raw: null,
         createdAtMs: now,
@@ -70,7 +70,7 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
         const project = unwrap(await ctx.projects.create(`P-ts12-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         for (let i = 0; i < 120; i++) {
-            unwrap(await ctx.messages.append(session.id, i % 2 === 0 ? "user" : "assistant", TextBlocks.of(`消息 ${i}`)));
+            unwrap(await ctx.messages.append(session.id, i % 2 === 0 ? "user" : "assistant", new TextBlocks(`消息 ${i}`)));
         }
 
         // 直通基准：不传 hooks（`hooks?.checkpoint?.()` 得 undefined）必须走 completed。

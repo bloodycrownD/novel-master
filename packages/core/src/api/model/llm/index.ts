@@ -9,6 +9,7 @@
 
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
 export type LlmProtocolKind = "openai" | "anthropic" | "gemini";
 /** 查不到服务商时使用的协议。 */
@@ -51,30 +52,21 @@ export type LlmStreamEvent =
        * step 内累计，协议层不节流（上层合批/节流吸收）。
        */
             readonly type: "CHAT:USAGE";
-            readonly usage: LlmTokenUsage;
+            readonly usage: MessageUsage;
         }
     | { readonly type: "CHAT:END"; readonly result: LlmChatResult };
-
-/**
- * Normalized token usage from provider responses.
- *
- * 与 domain 层 `MessageUsage` 结构等价，复用同一类型定义，
- * 避免两侧各自维护导致字段漂移。
- */
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
-export type LlmTokenUsage = MessageUsage;
 
 /** 一次模型回复的结果：内容块、用量、厂商的非内容字段。 */
 export class LlmChatResult {
     readonly blocks: readonly ContentBlock[];
-    declare readonly usage?: LlmTokenUsage;
+    declare readonly usage?: MessageUsage;
     /**
      * 厂商响应里跟着消息走的非内容字段（停止原因、拒绝说明、安全评分、用量细分）。
      */
     declare readonly extra?: MessageExtra;
 
     /** 直接收流式解析器的收尾结果（或同形状的对象）；`usage` / `extra` 没有就不带这个键。 */
-    constructor(result: { blocks: readonly ContentBlock[]; usage?: LlmTokenUsage; extra?: MessageExtra }) {
+    constructor(result: { blocks: readonly ContentBlock[]; usage?: MessageUsage; extra?: MessageExtra }) {
         this.blocks = result.blocks;
         if (result.usage !== undefined) {
             this.usage = result.usage;

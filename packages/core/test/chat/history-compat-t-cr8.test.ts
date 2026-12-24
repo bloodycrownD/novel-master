@@ -40,7 +40,7 @@ function userMsg(
         sessionId,
         seq: 1,
         role: "user",
-        content: TextBlocks.of(text),
+        content: new TextBlocks(text),
         provider: null,
         raw: null,
         createdAtMs: 0,

@@ -87,7 +87,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
 
         // 锡点消息：使其有 checkpoint 可回滚，避免被 S-13 护栏拦下。
         await svfs.write(`${wp}/a.md`, "at-anchor");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
@@ -137,7 +137,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/a.md`, "v1");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         await svfs.write(`${wp}/a.md`, "v2");
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -177,7 +177,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/a.md`, "v1");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         await svfs.write(`${wp}/a.md`, "v2");
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {

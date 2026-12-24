@@ -6,8 +6,25 @@
 
 import { Coerce } from "@/api/common/util/coerce.js";
 
+type StopReason = "stop" | "max_tokens" | "blocked" | "tool_use";
+
+/** 三家的停止原因原值 → 归一后的停止原因；对不上的原值不归一。 */
+const STOP_REASONS = new Map<string, StopReason>([
+    ["stop", "stop"],
+    ["end_turn", "stop"],
+    ["STOP", "stop"],
+    ["length", "max_tokens"],
+    ["max_tokens", "max_tokens"],
+    ["MAX_TOKENS", "max_tokens"],
+    ["content_filter", "blocked"],
+    ["refusal", "blocked"],
+    ["SAFETY", "blocked"],
+    ["tool_calls", "tool_use"],
+    ["tool_use", "tool_use"],
+]);
+
 type MessageExtraFields = {
-    stopReason?: "stop" | "max_tokens" | "blocked" | "tool_use";
+    stopReason?: StopReason;
     stopRaw?: string;
     refusal?: string;
     safety?: { category: string; probability: string }[];
@@ -18,7 +35,7 @@ type MessageExtraFields = {
 /** 厂商响应里跟着消息走的非内容字段，只存不展示。 */
 export class MessageExtra {
     /** 归一后的停止原因。 */
-    declare readonly stopReason?: "stop" | "max_tokens" | "blocked" | "tool_use";
+    declare readonly stopReason?: StopReason;
     /** 厂商原值 + 补充说明（Gemini finishMessage、Anthropic stop_sequence）。 */
     declare readonly stopRaw?: string;
     /** OpenAI 的拒绝说明。 */
@@ -81,56 +98,53 @@ class MessageExtraBuilder {
         return this;
     }
 
-    stopReason(stopReason: "stop" | "max_tokens" | "blocked" | "tool_use" | undefined) {
-        if (stopReason !== undefined) {
-            this.fields.stopReason = stopReason;
-        }
-        return this;
+    stopReason(stopReason: StopReason | null | undefined) {
+        return this.set("stopReason", stopReason);
     }
 
-    stopRaw(stopRaw: string | undefined) {
-        if (stopRaw !== undefined) {
-            this.fields.stopRaw = stopRaw;
-        }
-        return this;
+    /** 厂商的停止原因原值；查不到对应值时不设置。 */
+    stopSignal(signal: string | null | undefined) {
+        return this.set("stopReason", signal == null ? undefined : STOP_REASONS.get(signal));
     }
 
-    refusal(refusal: string | undefined) {
-        if (refusal !== undefined) {
-            this.fields.refusal = refusal;
-        }
-        return this;
+    stopRaw(stopRaw: string | null | undefined) {
+        return this.set("stopRaw", stopRaw);
     }
 
-    safety(safety: { category: string; probability: string }[] | undefined) {
-        if (safety !== undefined) {
-            this.fields.safety = safety;
-        }
-        return this;
+    refusal(refusal: string | null | undefined) {
+        return this.set("refusal", refusal);
     }
 
-    reasoningTokens(reasoningTokens: number | undefined) {
-        if (reasoningTokens !== undefined) {
-            this.fields.reasoningTokens = reasoningTokens;
-        }
-        return this;
+    safety(safety: { category: string; probability: string }[] | null | undefined) {
+        return this.set("safety", safety);
     }
 
-    cacheHitTokens(cacheHitTokens: number | undefined) {
-        if (cacheHitTokens !== undefined) {
-            this.fields.cacheHitTokens = cacheHitTokens;
-        }
-        return this;
+    reasoningTokens(reasoningTokens: number | null | undefined) {
+        return this.set("reasoningTokens", reasoningTokens);
     }
 
-    cacheMissTokens(cacheMissTokens: number | undefined) {
-        if (cacheMissTokens !== undefined) {
-            this.fields.cacheMissTokens = cacheMissTokens;
-        }
-        return this;
+    cacheHitTokens(cacheHitTokens: number | null | undefined) {
+        return this.set("cacheHitTokens", cacheHitTokens);
+    }
+
+    cacheMissTokens(cacheMissTokens: number | null | undefined) {
+        return this.set("cacheMissTokens", cacheMissTokens);
     }
 
     build(): MessageExtra {
         return new MessageExtra(this);
+    }
+
+    /** 一个字段都没给时返回 `undefined`，消息行上就不带 `extra`。 */
+    buildOptional(): MessageExtra | undefined {
+        const extra = new MessageExtra(this);
+        return Object.keys(extra).length > 0 ? extra : undefined;
+    }
+
+    private set<K extends keyof MessageExtraFields>(key: K, value: MessageExtraFields[K] | null | undefined) {
+        if (value != null) {
+            this.fields[key] = value;
+        }
+        return this;
     }
 }

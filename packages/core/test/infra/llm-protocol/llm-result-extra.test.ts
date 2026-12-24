@@ -88,7 +88,7 @@ function messageWithExtra(sessionId: string, seq: number, extra?: MessageExtra):
         sessionId,
         seq,
         role: "assistant",
-        content: TextBlocks.of(`seq-${seq}`),
+        content: new TextBlocks(`seq-${seq}`),
         provider: "openai",
         modelName: "gpt-4o",
         createdAtMs: 1_700_000_000_000 + seq,
@@ -408,7 +408,7 @@ describe("extra_json 持久化（T-EX3）", () => {
             unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
             const chatSession = new ChatAgentSession(session.id);
             const extra: MessageExtra = { stopReason: "tool_use", stopRaw: "tool_calls", refusal: "拒绝", reasoningTokens: 4, cacheHitTokens: 2, cacheMissTokens: 1 };
-            const appended = unwrap(await chatSession.append("assistant", TextBlocks.of("hi"), { provider: "openai", extra }));
+            const appended = unwrap(await chatSession.append("assistant", new TextBlocks("hi"), { provider: "openai", extra }));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             const read = unwrap(await getInternalRow("messageManager").queryById(appended.id));
             assert.deepEqual({ ...read?.extra }, { ...extra });
@@ -427,16 +427,16 @@ describe("extra_json 持久化（T-EX3）", () => {
             unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
             const messageManager = getInternalRow("messageManager");
             const extra: MessageExtra = { stopReason: "stop", stopRaw: "end_turn" };
-            const appended = unwrap(await messageManager.append(session.id, "assistant", TextBlocks.of("hi"), { provider: "anthropic", extra }));
+            const appended = unwrap(await messageManager.append(session.id, "assistant", new TextBlocks("hi"), { provider: "anthropic", extra }));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             assert.deepEqual({ ...unwrap(await messageManager.queryById(appended.id))?.extra }, { ...extra });
 
-            const begun = unwrap(await messageManager.begin(session.id, "assistant", TextBlocks.of("stream")));
+            const begun = unwrap(await messageManager.begin(session.id, "assistant", new TextBlocks("stream")));
             const begunRead = unwrap(await messageManager.queryById(begun.id));
             assert.ok(begunRead);
             assert.equal("extra" in begunRead, false);
             const completedExtra: MessageExtra = { stopReason: "max_tokens", stopRaw: "length" };
-            unwrap(await messageManager.complete(begun.id, { content: TextBlocks.of("done"), extra: completedExtra }));
+            unwrap(await messageManager.complete(begun.id, { content: new TextBlocks("done"), extra: completedExtra }));
             assert.deepEqual({ ...unwrap(await messageManager.queryById(begun.id))?.extra }, { ...completedExtra });
         } finally {
             await conn.close();

@@ -29,13 +29,13 @@ describe("TruncateTail.truncate", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const notePath = `/projects/${project.id}/sessions/${session.id}/workplace/a.md`;
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
         }));
         await svfs.write(notePath, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
 
         await Transactional.execute(async (tx) => {
             const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
@@ -82,8 +82,8 @@ describe("TruncateTail.truncate", () => {
             "value",
         );
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
 
         await Transactional.execute(async (tx) => {
             const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
@@ -127,7 +127,7 @@ describe("TruncateTail.truncate", () => {
             '{"body":"x","mtimeMs":1}',
         );
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("only")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("only")));
 
         await Transactional.execute(async (tx) => {
             const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });

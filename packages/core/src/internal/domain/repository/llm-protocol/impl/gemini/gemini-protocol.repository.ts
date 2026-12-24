@@ -60,7 +60,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
             }
             contents = mapped.value;
         } else {
-            const parts = GeminiMapper.blocksToParts(TextBlocks.of(req.userContent).blocks);
+            const parts = GeminiMapper.blocksToParts(new TextBlocks(req.userContent).blocks);
             if (!parts.ok) {
                 return { result: Promise.resolve(new Failed(parts.error)), abort: () => {} };
             }
@@ -103,7 +103,10 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         }
         const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const blocks = GeminiMapper.responseToBlocks(raw);
+            // 第一个候选者没有 parts 数组按空回复处理
+            const first = Guards.isRecord(raw) && Array.isArray(raw.candidates) ? raw.candidates[0] : undefined;
+            const content = first != null && Guards.isRecord(first) ? first.content : undefined;
+            const blocks = Guards.isRecord(content) && Array.isArray(content.parts) ? GeminiMapper.partsToBlocks(content.parts) : [];
             const extra = GeminiExtraMapper.fromResponse(raw);
             return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("gemini", raw), extra }));
         });

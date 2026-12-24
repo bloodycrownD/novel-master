@@ -483,3 +483,25 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 三家非流式解析的 `raw as {...}` 删除：各内容映射器新增 `responseToBlocks(raw, ...)`，先判断是不是对象、目标字段是不是数组，再交给原有的转换；形状不对按空回复。仓储里不再出现强转。
 - `nm-style branch` 的 `ternary`：`if` 体和其后各只有一条 return 时要写成三元（二选一取值），Anthropic 的 `responseToBlocks` 照此写成三元。
 - 验证：核心包整包测试与基线逐组相同、失败名单零差异；类型检查与各道门禁通过。
+
+## user（2026-12-25 TextBlocks 用类；extra 映射用 builder；删 LlmTokenUsage 别名；继续内联单点方法）：
+
+- `TextBlocks.of(text)` 改成类，用构造函数更清爽。
+- `blocksToTextOnly` 与 `isTextOnlyChat` 适合抽成 text 使用的组件；OpenAI 纯文本捷径把历史拼成 `role: text` 很怪，OpenAI 协议没这玩意。
+- `ThinkingBodyCodec.apply("openai", body, req.thinking)` 没看懂：是注入 thinking 吗？开关是假的吗？
+- `choiceToBlocks`、`responseToBlocks` 一处使用，继续内联。
+- `OpenaiExtraMapper` 那一坨（嵌套三元 + 先攒 tokens 对象）优化成 builder 或构造函数的方式。
+- `UsageParser` 看着像通用方法（又是 path 又是 number），没看到业务逻辑。
+- `export type LlmTokenUsage = MessageUsage` 重命名何意味？`MessageUsage` 不是有 builder 吗？
+
+## assistant
+
+- `TextBlocks` 改成类：`new TextBlocks(text)`，实例本身就是消息正文（`blocks` 里一个文本块）。全仓 77 个文件 426 处 `TextBlocks.of(` 机械替换（核心包源码、两端源码、三端测试）。
+- `ThinkingBodyCodec.apply` 不是假开关：思考参数为空或协议对不上时直接返回，什么也不写；正常路径下由它把 `reasoning_effort` / `thinking` / `thinkingConfig` 写进请求体。纯文本捷径的前提就是思考参数为空，所以捷径里那一行是空转，已删。
+- 内联：`OpenaiMapper.choiceToBlocks`（54 行）和 `responseToBlocks` 内联进仓储的 `chatResultFromRaw`；Anthropic、Gemini 的 `responseToBlocks` 各一处调用，内联进非流式分支的箭头函数。三家内容映射器里不再有「响应体 → 块」的单点方法。
+- 三家 extra 映射：`fromResponse` 取值用 `Coerce.strictText` 代替嵌套三元；`build` 改成 `MessageExtra` 的 builder 链。`MessageExtraBuilder` 的设置器收 `null` / `undefined` 都当没给，新增 `stopSignal`（厂商原值查表归一）、`buildOptional`（一个字段都没有就返回 `undefined`）。归一表 `STOP_REASONS` 搬进模型文件，`component/llm/llm-extra.mapper.ts` 删除。`build` 保留：流式解析器也在调它。
+- `LlmTokenUsage` 只是 `MessageUsage` 的别名，没有任何附加含义，删除；17 处直接用 `MessageUsage`，从类型自己的文件导入。发现一个存量问题：`MessageUsage` 类在 `internal/domain/model/message/`，而 api 层两处从 internal 导入它（兄弟模型都在 `api/model/message/`）。
+- `UsageParser` 的「路径」是一张表：记的是每家把 prompt / completion / total / 缓存 token 放在响应的哪个位置（Claude 在 `usage`、Gemini 在 `usageMetadata`、OpenAI 在 `usage`，字段名各不相同），业务逻辑就是这张表加 Claude「total = prompt + completion」的特例。是否按协议拆成三个小函数待负责人定。
+- 纯文本捷径（2026-05-29 随第一个 OpenAI 适配器引入）把整段历史压成一条 user 消息、每条前面加 `role: `，是 nm 自己发明的，不是 OpenAI 协议；正常路径本来就能把纯文本历史按角色正确发出去。另外读到：捷径里带历史时，当前这轮的用户输入会被历史拼出的文本覆盖掉。删不删待负责人定。
+- 验证：核心包整包测试与基线逐组相同、失败名单零差异（抓到 5 条是直接调被内联方法的测试，已改成走仓储的 `chat` 入口）；桌面端 747 条、52 条失败与之前一致，其中动过的一个文件用提交版本对比确认是存量；手机端 3391 条里 373 条失败，报错带本次改动特征的 0 条，两个动过的测试文件对比提交版本没有新增失败；三端类型检查 0 错误，WebView 构建与各道门禁通过。
+- 教训：改测试桩时协议层的 `fromClient` 等的是「在途结果（Outcome）包着一层 Result」，桩要给 `new Completed(Result.ok(...))`。

@@ -47,7 +47,7 @@ function userMsg(
         sessionId: options?.sessionId ?? "s1",
         seq: 1,
         role: "user",
-        content: TextBlocks.of(text),
+        content: new TextBlocks(text),
         provider: null,
         createdAtMs: 0,
         hidden: options?.hidden ?? false,
@@ -89,7 +89,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("继续"),
+            new TextBlocks("继续"),
         ));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare([stored], {
@@ -122,7 +122,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("继续"),
+            new TextBlocks("继续"),
             { attachments },
         ));
         const sk = testSessionKkv(ctx.conn);
@@ -159,17 +159,17 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const first = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("第一条"),
+            new TextBlocks("第一条"),
         ));
         const second = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("第二条"),
+            new TextBlocks("第二条"),
         ));
         const third = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("第三条"),
+            new TextBlocks("第三条"),
         ));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare(
@@ -201,12 +201,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const first = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("第一条"),
+            new TextBlocks("第一条"),
         ));
         const second = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("第二条"),
+            new TextBlocks("第二条"),
         ));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare(
@@ -230,12 +230,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const visible1 = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("可见一"),
+            new TextBlocks("可见一"),
         ));
         const visible2 = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("可见二"),
+            new TextBlocks("可见二"),
         ));
         // hidden user 出现在最后，但不该被当作「最新一条」。
         // messages.append 不支持 hidden 参数，用内存对象构造（对齐 T-HD1 做法）。
@@ -289,7 +289,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("继续"),
+            new TextBlocks("继续"),
             { attachments },
         ));
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks), "继续");
@@ -462,7 +462,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("你好"),
+            new TextBlocks("你好"),
             { attachments },
         ));
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks), "你好");
@@ -482,7 +482,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("你好"),
+            new TextBlocks("你好"),
             {
                 attachments: [
                     {
@@ -565,7 +565,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("继续"),
+            new TextBlocks("继续"),
             {
                 attachments: [
                     {

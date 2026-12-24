@@ -255,7 +255,7 @@ describe("AgentRunner session API prompt token cache", () => {
 
     it("T-T4: completed 且 pick 有值 → set 后 trigger 与 resolve 同值", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const model = createMockModel([
             {
@@ -331,7 +331,7 @@ describe("AgentRunner session API prompt token cache", () => {
 
     it("T-T4 (persistMessages=false): overlay completed run 不落热层/KKV", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         // 两步 run：step1 tool_use（usage 4000，chokepoint ② 落 tool_results 后）、
         // step2 收尾文本（usage 5000）。观察点用 STEP_COMMITTED 事件而非压缩评估
@@ -412,7 +412,7 @@ describe("AgentRunner session API prompt token cache", () => {
         await seedPromptTokenEntry(7777);
 
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const model = createMockModel([
             {
@@ -459,7 +459,7 @@ describe("AgentRunner session API prompt token cache", () => {
         await seedPromptTokenEntry(7777);
 
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const model = createMockModel([
             {
@@ -510,7 +510,7 @@ describe("AgentRunner session API prompt token cache", () => {
         await seedPromptTokenEntry(8888);
 
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
             request: mock.fn(() => modelRequest(() => {
@@ -589,7 +589,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
 
     it("两步 run：step2 的压缩评估命中 step1 回锚的 api 基线（含增量），run 末终值带锚点", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         // step1：tool_use（usage 4000）→ step2：收尾文本（usage 5000）
         const model = createMockModel([
@@ -745,7 +745,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
     it("T-G1a: 重启（clearAll）后第二轮的压缩评估仍用 KKV 里的 api 值", async () => {
         // 第一轮：正常 completed，落下 4242 的 api 值。
         const firstSession = new InMemoryAgentSession();
-        unwrap(await firstSession.append("user", TextBlocks.of("go")));
+        unwrap(await firstSession.append("user", new TextBlocks("go")));
         const firstModel = createMockModel([
             {
                 blocks: [{ type: "text", text: "done" }],
@@ -780,7 +780,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         // 第二轮：真实链路（触发器经内部行 sessionKkv 自取 → 读口）必须命中 KKV 的
         // api 值 4242，而不是回退本地估算（本地档远小于 4242）。
         const secondSession = new InMemoryAgentSession();
-        unwrap(await secondSession.append("user", TextBlocks.of("go again")));
+        unwrap(await secondSession.append("user", new TextBlocks("go again")));
         const secondModel = createMockModel([
             {
                 blocks: [{ type: "text", text: "done" }],
@@ -869,7 +869,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             const readings: { tokenCount: number; toolCount: number }[] = [];
             const realTrigger = new TokenRatioConditionTrigger(MUST_TRIGGER_OPTIONS);
             const session = new InMemoryAgentSession();
-            unwrap(await session.append("user", TextBlocks.of("go")));
+            unwrap(await session.append("user", new TextBlocks("go")));
             const model = createMockModel([
                 {
                     blocks: [{ type: "text", text: "done" }],
@@ -966,7 +966,7 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
         // sessionId 三合一（workplaceScope / kkvScope 都指自身）：assemble 的
         // kkvSessionId = session.kkvScopeSessionId，必须与下面预置的 KKV 同键。
         const session = new InMemoryAgentSession(SESSION_ID);
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         // 规则只存在条目上：真文件树落条目供评估，file_cache 按绝对路径预置——assemble 走
         // 「缓存命中」路径；本用例锁的是「指纹有没有传下去」，不是组装本身。

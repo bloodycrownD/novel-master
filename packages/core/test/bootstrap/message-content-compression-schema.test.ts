@@ -156,7 +156,7 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
             const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
             const read = unwrap(await repo.findById(legacyMessageId));
             assert.ok(read);
-            assert.deepEqual(read!.content, TextBlocks.of("legacy-plaintext"));
+            assert.deepEqual(read!.content, new TextBlocks("legacy-plaintext"));
 
             // 新写入在新列就位后可正常 INSERT/SELECT（压缩形态断言由
             // T-C1 往返用例覆盖，此处只锁 schema 语义）。
@@ -165,7 +165,7 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
                 sessionId,
                 seq: 2,
                 role: "user" as const,
-                content: TextBlocks.of("compressed-new"),
+                content: new TextBlocks("compressed-new"),
                 provider: null,
                 raw: null,
                 createdAtMs: now + 1,
@@ -174,7 +174,7 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
             unwrap(await repo.insert(message));
             const readNew = unwrap(await repo.findById(message.id));
             assert.ok(readNew);
-            assert.deepEqual(readNew!.content, TextBlocks.of("compressed-new"));
+            assert.deepEqual(readNew!.content, new TextBlocks("compressed-new"));
 
             // ALIGN 补列必须带 CHECK 值域（防 align SQL 与 canonical DDL 漂移——
             // 值域放宽/收紧测不出就是这里的缺口）：'gzip' 不在值域内被拒，

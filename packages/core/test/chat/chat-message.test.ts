@@ -123,7 +123,7 @@ describe("ChatPartsService.applyTextEdit（T-CB3）", () => {
     });
 
     it("TextBlocks.of 的正文可被替换并保持 role", () => {
-        const message = makeMsg("user", TextBlocks.of("你好").blocks);
+        const message = makeMsg("user", new TextBlocks("你好").blocks);
         const edited = chatParts.applyTextEdit(message, "你好呀");
         assert.ok(edited.ok);
         assert.deepEqual(edited.value.content.blocks, [{ type: "text", text: "你好呀" }]);

@@ -135,7 +135,7 @@ function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
 describe("AgentRunner macro turn snapshot", () => {
     it("T-SNAP2: renderFileTree 只调一次且 dynamic 块仅 step0 注入（展开值取自回合快照）", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", TextBlocks.of("go"));
+        await session.append("user", new TextBlocks("go"));
 
         const definition: AgentDefinition = {
             name: "snap-agent",
@@ -235,7 +235,7 @@ describe("AgentRunner macro turn snapshot", () => {
 
     it("T-SNAP3: 文本不含 $filetree 时不预取（renderFileTree 零调用）", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", TextBlocks.of("go"));
+        await session.append("user", new TextBlocks("go"));
 
         const definition: AgentDefinition = {
             name: "snap-agent",

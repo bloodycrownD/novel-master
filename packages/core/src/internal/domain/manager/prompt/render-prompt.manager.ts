@@ -73,7 +73,7 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
         sessionId: ctx.messages[0]?.sessionId ?? "",
         seq: 0,
         role,
-        content: TextBlocks.of(body),
+        content: new TextBlocks(body),
         provider: null,
         createdAtMs: 0,
         hidden: false,

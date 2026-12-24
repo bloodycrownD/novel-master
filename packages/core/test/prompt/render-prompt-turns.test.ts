@@ -29,7 +29,7 @@ const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
 function message(role: string, content: string, seq: number): ChatMessageData {
-    return blocksMessage(role, TextBlocks.of(content).blocks, seq);
+    return blocksMessage(role, new TextBlocks(content).blocks, seq);
 }
 
 function blocksMessage(
@@ -496,7 +496,7 @@ function userMessageWithAttachments(
     count: number
 ): ChatMessageData {
     return {
-        ...blocksMessage("user", TextBlocks.of(content).blocks, seq),
+        ...blocksMessage("user", new TextBlocks(content).blocks, seq),
         attachments: Array.from({ length: count }, (_, index) => ({
             name: `a${index}.md`,
             source: "attach" as const,
@@ -1428,7 +1428,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
     /** user 轮 text 卡正文（唯一的 user 轮卡片）。 */
     async function userCardBody(text: string): Promise<string> {
         const messages: ChatMessageData[] = [
-            blocksMessage("user", TextBlocks.of(text).blocks, 1),
+            blocksMessage("user", new TextBlocks(text).blocks, 1),
             message("assistant", "好", 2),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
@@ -1449,7 +1449,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
         // 本用例的 items/body 断言立刻红。
         const wrapped = userAttachBody("1|第一行\n2|第二行");
         const messages: ChatMessageData[] = [
-            blocksMessage("user", TextBlocks.of(wrapped).blocks, 1),
+            blocksMessage("user", new TextBlocks(wrapped).blocks, 1),
             message("assistant", "好", 2),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(
@@ -1512,7 +1512,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
         const messages: ChatMessageData[] = [
             blocksMessage(
                 "user",
-                TextBlocks.of(userAttachBody("1|附件行")).blocks,
+                new TextBlocks(userAttachBody("1|附件行")).blocks,
                 1
             ),
             message("assistant", "好", 2),

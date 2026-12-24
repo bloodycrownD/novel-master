@@ -18,14 +18,14 @@ async function setupR1Scenario() {
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-    const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("poem")));
+    const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("poem")));
     const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "here" }],
     }));
     await svfs.write(`${wp}/poem.md`, "roses");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-    unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+    unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
     const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "later" }],
     }));
@@ -60,7 +60,7 @@ async function setupMultiFilePartialScenario() {
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-    const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
+    const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
     const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "write" }],
     }));
@@ -68,7 +68,7 @@ async function setupMultiFilePartialScenario() {
     await svfs.write(`${wp}/b.md`, "anchor-b");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-    unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+    unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
     const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "later" }],
     }));
@@ -104,14 +104,14 @@ describe("MessageRollbackService (revision missing)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
         await svfs.write(`${wp}/gone2.md`, "anchor-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));

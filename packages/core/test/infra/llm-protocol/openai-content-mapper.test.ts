@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
+import { Completed } from "../../../src/api/common/errors/outcome.js";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
+import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
@@ -17,6 +20,16 @@ const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiMapper.chatMessa
     const result = OpenaiMapper.chatMessagesTo(messages);
     if (!result.ok) throw result.error;
     return result.value;
+};
+
+/** 走仓储的非流式入口：把 `choices[0].message` 包成响应体，取回转好的内容块。 */
+const choiceToBlocksViaChat = async (message: unknown): Promise<ContentBlock[]> => {
+    const http = { postJson: () => ({ result: Promise.resolve(new Completed(Result.ok({ choices: [{ message }] }))), abort: () => {} }) };
+    const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
+    const request = repository.chat({ baseUrl: "http://localhost", apiKey: "k", vendorModelId: "m", userContent: "hi" } as unknown as Parameters<typeof repository.chat>[0]);
+    const outcome = await request.result;
+    assert.ok(outcome.kind === "completed");
+    return outcome.value.blocks;
 };
 
 describe("openai-content-mapper", () => {
@@ -62,8 +75,8 @@ describe("openai-content-mapper", () => {
         });
     });
 
-    it("O2: OpenAI tool_calls response → tool_use blocks", () => {
-        const blocks = OpenaiMapper.choiceToBlocks({
+    it("O2: OpenAI tool_calls response → tool_use blocks", async () => {
+        const blocks = await choiceToBlocksViaChat({
             role: "assistant",
             content: null,
             tool_calls: [
@@ -145,8 +158,8 @@ describe("openai-content-mapper", () => {
         assert.deepEqual(out, [{ role: "tool", tool_call_id: "call_abc", content: "file contents here" }]);
     });
 
-    it("T-AD3: 进站 image_url 按忽略处理（图片分支已删除，只保留 text）", () => {
-        const blocks = OpenaiMapper.choiceToBlocks({
+    it("T-AD3: 进站 image_url 按忽略处理（图片分支已删除，只保留 text）", async () => {
+        const blocks = await choiceToBlocksViaChat({
             content: [
                 { type: "image_url", image_url: { url: "https://example.com/a.png" } },
                 { type: "text", text: "describe this" },
@@ -163,8 +176,8 @@ describe("openai-content-mapper", () => {
         );
     });
 
-    it("maps reasoning_content inbound to thinking when content is present", () => {
-        const blocks = OpenaiMapper.choiceToBlocks({
+    it("maps reasoning_content inbound to thinking when content is present", async () => {
+        const blocks = await choiceToBlocksViaChat({
             content: "answer",
             reasoning_content: "internal chain",
         });
@@ -173,8 +186,8 @@ describe("openai-content-mapper", () => {
         assert.equal(blocks[1]!.type, "text");
     });
 
-    it("string content 含内嵌标签时原样进 text，不挖入 thinking", () => {
-        const blocks = OpenaiMapper.choiceToBlocks({
+    it("string content 含内嵌标签时原样进 text，不挖入 thinking", async () => {
+        const blocks = await choiceToBlocksViaChat({
             content: "<thought>secret</thought>可见回复",
             reasoning_content: "structured",
         });
@@ -187,8 +200,8 @@ describe("openai-content-mapper", () => {
         }
     });
 
-    it("maps reasoning-only inbound to thinking only (no GLM promotion)", () => {
-        const blocks = OpenaiMapper.choiceToBlocks({
+    it("maps reasoning-only inbound to thinking only (no GLM promotion)", async () => {
+        const blocks = await choiceToBlocksViaChat({
             content: "",
             reasoning_content: "visible reply",
         });

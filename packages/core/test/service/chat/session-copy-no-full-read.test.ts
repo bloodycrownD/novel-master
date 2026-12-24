@@ -243,7 +243,7 @@ async function seedSession(prefix: string): Promise<{
         const m = unwrap(await ctx.messages.append(
             session.id,
             i % 2 === 0 ? "user" : "assistant",
-            TextBlocks.of(`${prefix}-m${i}`),
+            new TextBlocks(`${prefix}-m${i}`),
         ));
         lastMessageId = m.id;
     }
@@ -379,7 +379,7 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         const session = unwrap(await ctx.sessions.create(project.id, { title: `S-${testIsolationSuffix()}` }));
 
         // ① user + attachments
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("第一条"), {
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("第一条"), {
             attachments: [
                 {
                     name: "/notes/a.md",
@@ -394,7 +394,7 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("第二条"),
+            new TextBlocks("第二条"),
             {
                 provider: "anthropic",
                 providerId: "prov-1",
@@ -408,7 +408,7 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
             }
         ));
         // ③ hidden 行（明文；V1' 后全库单形态明文读，布局内不再造压缩行）。
-        const m3 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("第三条")));
+        const m3 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("第三条")));
         await ctx.conn.execute(
             `UPDATE chat_message SET hidden = 1 WHERE id = ?`,
             [m3.id]
@@ -465,7 +465,7 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         // 第三条的明文正文与源一致。
         assert.deepEqual(
             JSON.parse(copyRows[2]!.content_json),
-            TextBlocks.of("第三条"),
+            new TextBlocks("第三条"),
             "副本正文与源一致"
         );
 

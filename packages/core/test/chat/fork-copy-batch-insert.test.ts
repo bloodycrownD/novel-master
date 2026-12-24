@@ -107,7 +107,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
             const m = unwrap(await c.messages.append(
                 session.id,
                 i % 2 === 0 ? "user" : "assistant",
-                TextBlocks.of(`m${i}`),
+                new TextBlocks(`m${i}`),
             ));
             lastId = m.id;
         }
@@ -155,7 +155,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
             unwrap(await c.messages.append(
                 session.id,
                 i % 2 === 0 ? "user" : "assistant",
-                TextBlocks.of(`c${i}`),
+                new TextBlocks(`c${i}`),
             ));
         }
 

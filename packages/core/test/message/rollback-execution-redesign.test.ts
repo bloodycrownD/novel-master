@@ -26,21 +26,21 @@ describe("rollback execution redesign", () => {
         const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         const stablePath = `/projects/${project.id}/sessions/${session.id}/workplace/stable.md`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "cp1" }],
         }));
         await svfs.write(stablePath, "chapter-1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "cp2" }],
         }));
         await svfs.write(stablePath, "chapter-2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
         const assistant3 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "cp3" }],
         }));

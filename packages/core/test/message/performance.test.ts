@@ -88,7 +88,7 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             );
 
             for (let i = 0; i < 50; i++) {
-                unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of(`msg ${i}`)));
+                unwrap(await ctx.messages.append(session.id, "user", new TextBlocks(`msg ${i}`)));
             }
 
             for (let i = 0; i < FILE_COUNT; i++) {

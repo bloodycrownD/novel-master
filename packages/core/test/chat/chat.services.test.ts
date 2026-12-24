@@ -170,7 +170,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        const m = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         unwrap(await ctx.messages.delete(m.id));
         const list = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(list.length, 0);
@@ -180,9 +180,9 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const u1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("partial")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tool_results")));
+        const u1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("partial")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("tool_results")));
 
         unwrap(await messageManagerFor(ctx).truncateAfter(session.id, u1.id));
         const list = outcomeValue(await ctx.messages.listBySession(session.id));
@@ -194,8 +194,8 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("a")));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("b")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("a")));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("b")));
 
         unwrap(await messageManagerFor(ctx).truncateAfter(session.id, null));
         const list = outcomeValue(await ctx.messages.listBySession(session.id));
@@ -206,8 +206,8 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const u1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
-        const a1 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("partial")));
+        const u1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
+        const a1 = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("partial")));
 
         const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         await checkpointRepo.insertCheckpoint({
@@ -232,10 +232,10 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        const m = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         const updated = unwrap(await ctx.messages.updateContent(
             m.id,
-            TextBlocks.of("edited"),
+            new TextBlocks("edited"),
         ));
         assert.equal(firstTextBlock(updated.content), "edited");
         const loaded = unwrap(await ctx.messages.get(m.id));
@@ -246,8 +246,8 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("hey")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("hey")));
         const list = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(list.length, 2);
         assert.equal(list[0]!.seq, 1);
@@ -259,7 +259,7 @@ describe("Chat services", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         for (let i = 1; i <= 8; i += 1) {
-            unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of(`m${i}`)));
+            unwrap(await ctx.messages.append(session.id, "user", new TextBlocks(`m${i}`)));
         }
         const all = outcomeValue(await ctx.messages.listBySession(session.id));
         const tail = outcomeValue(await ctx.messages.listBySessionTail(session.id, { limit: 3 }));
@@ -290,9 +290,9 @@ describe("Chat services", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const notePath = `${sessionWorkplaceRoot(project.id, session.id)}/note.md`;
         await svfs.write(notePath, "edited");
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
+        const m2 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
         assert.equal(forked.title, "会话_分叉_1");
@@ -311,7 +311,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "新会话1"}));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
 
         const first = unwrap(await ctx.messages.fork(session.id, m1.id));
         assert.equal(first.title, "新会话1_分叉_1");
@@ -324,7 +324,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         // 先设一个非默认配置（agentId + modelId 都改掉），再 fork 验证继承。
         unwrap(await ctx.sessions.setSessionAgentConfig(session.id, { agentId: "agent-fk-src", modelId: "model-fk-x" }));
 
@@ -339,7 +339,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         // service 层 setSessionAgentConfig 不允许置空 agentId，
         // 这里走 repo 层直接把源会话 agent_config_json 清成 NULL。
         const sessionRepo = new SessionRepository(new TdbcTemplate(ctx.conn));
@@ -355,12 +355,12 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
+        const m2 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
-        unwrap(await ctx.messages.append(forked.id, "user", TextBlocks.of("fork-only")));
+        unwrap(await ctx.messages.append(forked.id, "user", new TextBlocks("fork-only")));
 
         const sourceMsgs = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(sourceMsgs.length, 3);
@@ -381,8 +381,8 @@ describe("Chat services", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const notePath = `${sessionWorkplaceRoot(project.id, session.id)}/note.md`;
         await svfs.write(notePath, "body");
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("hey")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("hey")));
 
         const copy = unwrap(await ctx.sessions.copy(session.id));
         assert.equal(copy.copyStatus, "copying", "占位落库即 copying");
@@ -410,7 +410,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("checkpoint")));
+        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("checkpoint")));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
@@ -425,7 +425,7 @@ describe("Chat services", () => {
         // capture 空树不建点——先给会话写一个文件，锚点行才真实存在，「数据仍在」才有断言对象。
         const project2 = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session2 = unwrap(await ctx.sessions.create(project2.id));
-        const msg2 = unwrap(await ctx.messages.append(session2.id, "assistant", TextBlocks.of("checkpoint")));
+        const msg2 = unwrap(await ctx.messages.append(session2.id, "assistant", new TextBlocks("checkpoint")));
         await ctx.sessionVfs(project2.id, session2.id).write(`${sessionWorkplaceRoot(project2.id, session2.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session2.id, project2.id, msg2.id));
         unwrap(await ctx.projects.deleteByIds([project2.id]));
@@ -442,7 +442,7 @@ describe("Chat services", () => {
         const assistant = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("checkpoint"),
+            new TextBlocks("checkpoint"),
         ));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
@@ -477,7 +477,7 @@ describe("Chat services", () => {
             const assistant = unwrap(await ctx.messages.append(
                 session.id,
                 "assistant",
-                TextBlocks.of("checkpoint"),
+                new TextBlocks("checkpoint"),
             ));
             await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
             unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
@@ -554,7 +554,7 @@ async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>
     const session = unwrap(await ctx.sessions.create(project.id));
     await ctx.projectVfs(project.id).write(`${projectWorkplaceRoot(project.id)}/tpl.md`, "T");
     await ctx.projectVfs(project.id).write(`/projects/${project.id}/meta/skill.md`, "S");
-    const assistant = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("hello")));
+    const assistant = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("hello")));
     await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
     await ctx.sessionKkv.set(session.id, "test", "k", "v");
@@ -607,7 +607,7 @@ describe("project soft delete", () => {
         const a = unwrap(await ctx.projects.create(`A-${suffix}`));
         const b = unwrap(await ctx.projects.create(`B-${suffix}`));
         const sessionB = unwrap(await ctx.sessions.create(b.id));
-        unwrap(await ctx.messages.append(sessionB.id, "assistant", TextBlocks.of("keep")));
+        unwrap(await ctx.messages.append(sessionB.id, "assistant", new TextBlocks("keep")));
 
         unwrap(await ctx.projects.deleteByIds([a.id]));
         const stale = unwrapErr(await ctx.projects.deleteByIds([b.id, a.id]));
@@ -648,7 +648,7 @@ describe("project soft delete", () => {
         const project = unwrap(await ctx.projects.create(`Evt-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id));
-        unwrap(await ctx.messages.append(parent.id, "user", TextBlocks.of("hi")));
+        unwrap(await ctx.messages.append(parent.id, "user", new TextBlocks("hi")));
 
         const eventBus = getInternalRow("eventBus");
         const published: { payload: ProjectDeletePayload; markedAtFire: boolean }[] = [];
@@ -808,7 +808,7 @@ describe("session soft delete / async copy", () => {
     async function seedSessionWithData(ctx: ReturnType<typeof getNovelMasterTestContext>, suffix: string): Promise<{ project: { id: string }; session: { id: string } }> {
         const project = unwrap(await ctx.projects.create(`P-SSD-${suffix}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("hello")));
+        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("hello")));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         await ctx.sessionKkv.set(session.id, "test", "k", "v");
@@ -852,7 +852,7 @@ describe("session soft delete / async copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(session.id, project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("keep")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("keep")));
         const runStates = freshCore(ctx.conn).get("sessionRunStateService");
         await runStates.upsert(runState(session.id, project.id, "running"));
 
@@ -929,11 +929,11 @@ describe("session soft delete / async copy", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         // 把活动时间拨回固定旧值再断言前进——依赖 Date.now() 的毫秒差会让断言空转。
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [session.id]);
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("plain")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("plain")));
         assert.ok((unwrap(await ctx.sessions.get(session.id))).updatedAtMs > 1000, "普通分支触碰活动时间");
 
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [session.id]);
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("with usage"), { usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } }));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("with usage"), { usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } }));
         assert.ok((unwrap(await ctx.sessions.get(session.id))).updatedAtMs > 1000, "带用量分支触碰活动时间");
     });
 
@@ -945,7 +945,7 @@ describe("session soft delete / async copy", () => {
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [parent.id]);
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [child.id]);
 
-        unwrap(await ctx.messages.append(child.id, "user", TextBlocks.of("to child")));
+        unwrap(await ctx.messages.append(child.id, "user", new TextBlocks("to child")));
 
         assert.equal((unwrap(await ctx.sessions.get(parent.id))).updatedAtMs, 1000, "子会话消息不冒泡到父会话");
         assert.ok((unwrap(await ctx.sessions.get(child.id))).updatedAtMs > 1000);
@@ -955,7 +955,7 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "编号源"}));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const deleted = unwrap(await ctx.sessions.create(project.id, {title: "编号源_分叉_7"}));
         unwrap(await ctx.sessions.delete([deleted.id]));
 
@@ -969,8 +969,8 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("a")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("b")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("a")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("b")));
 
         const copy = unwrap(await ctx.sessions.copy(session.id));
 
@@ -993,11 +993,11 @@ describe("session soft delete / async copy", () => {
         const srcFile = `${sessionWorkplaceRoot(withFile.id, srcA.id)}/cp.md`;
         unwrap(await freshCore(ctx.conn).get("vfsMetaService").update(srcFile, { kind: "file", inclusionMode: "hide" }));
         for (const text of ["1", "2", "3"]) {
-            unwrap(await ctx.messages.append(srcA.id, "user", TextBlocks.of(text)));
+            unwrap(await ctx.messages.append(srcA.id, "user", new TextBlocks(text)));
         }
         const noFile = unwrap(await ctx.projects.create(`P-CNF-${suffix}`));
         const srcB = unwrap(await ctx.sessions.create(noFile.id, {title: "srcB"}));
-        unwrap(await ctx.messages.append(srcB.id, "user", TextBlocks.of("only")));
+        unwrap(await ctx.messages.append(srcB.id, "user", new TextBlocks("only")));
 
         const copyA = unwrap(await ctx.sessions.copy(srcA.id));
         const copyB = unwrap(await ctx.sessions.copy(srcB.id));
@@ -1022,11 +1022,11 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
 
         const copy = unwrap(await ctx.sessions.copy(session.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3-late")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3-late")));
         unwrap(await distSessions(ctx.conn));
 
         const msgs = outcomeValue(await ctx.messages.listBySession(copy.id));
@@ -1039,7 +1039,7 @@ describe("session soft delete / async copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         await ctx.sessionVfs(project.id, session.id).write("/cp.md", "v1");
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
 
         const copy = unwrap(await ctx.sessions.copy(session.id));
         unwrap(await ctx.sessions.delete([session.id]));
@@ -1065,7 +1065,7 @@ describe("session soft delete / async copy", () => {
             sessionId: session.id,
             seq: i + 1,
             role: "user",
-            content: TextBlocks.of(`m${i}`),
+            content: new TextBlocks(`m${i}`),
             provider: null,
             modelName: null,
             providerId: null,
@@ -1101,7 +1101,7 @@ describe("session soft delete / async copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
 
         const copy = unwrap(await ctx.sessions.copy(session.id));
         unwrap(await ctx.projects.deleteByIds([project.id]));
@@ -1119,7 +1119,7 @@ describe("session soft delete / async copy", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         for (const text of ["1", "2", "3"]) {
-            unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of(text)));
+            unwrap(await ctx.messages.append(session.id, "user", new TextBlocks(text)));
         }
         const copy = unwrap(await ctx.sessions.copy(session.id));
 
@@ -1147,7 +1147,7 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const copying = unwrap(await ctx.sessions.copy(session.id));
         assert.equal(unwrapErr(await ctx.sessions.copy(copying.id)).key, "SESSION_COPYING", "对 copying 的会话再 copy 被拦");
         unwrap(await distSessions(ctx.conn));
@@ -1157,10 +1157,10 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const copying = unwrap(await ctx.sessions.copy(session.id));
 
-        assert.equal(unwrapErr(await ctx.messages.append(copying.id, "user", TextBlocks.of("x"))).key, "SESSION_COPYING", "append 到 copying 占位被拦");
+        assert.equal(unwrapErr(await ctx.messages.append(copying.id, "user", new TextBlocks("x"))).key, "SESSION_COPYING", "append 到 copying 占位被拦");
         assert.equal(unwrapErr(outcomeAsResult(await ctx.messages.fork(copying.id, m1.id))).key, "SESSION_COPYING", "copying 占位不能作 fork 来源");
         assert.equal(unwrapErr(await ctx.sessions.copy(copying.id)).key, "SESSION_COPYING");
 
@@ -1168,7 +1168,7 @@ describe("session soft delete / async copy", () => {
         const sessionRepo = new SessionRepository(new TdbcTemplate(ctx.conn));
         assert.equal(unwrap(await sessionRepo.updateById(copying.id, { copyStatus: "failed", updatedAtMs: Date.now() })), true);
         assert.ok((await ctx.sessions.get(copying.id)).ok, "failed 占位可以 get");
-        assert.equal(unwrapErr(await ctx.messages.append(copying.id, "user", TextBlocks.of("x"))).key, "SESSION_COPYING");
+        assert.equal(unwrapErr(await ctx.messages.append(copying.id, "user", new TextBlocks("x"))).key, "SESSION_COPYING");
         assert.equal(unwrapErr(outcomeAsResult(await ctx.messages.fork(copying.id, m1.id))).key, "SESSION_COPYING");
         assert.equal(unwrapErr(await ctx.sessions.copy(copying.id)).key, "SESSION_COPYING");
         unwrap(await ctx.sessions.delete([copying.id]));

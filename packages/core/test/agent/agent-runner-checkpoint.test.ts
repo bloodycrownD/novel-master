@@ -144,7 +144,7 @@ function mutatingToolRoundModel(): Pick<DefaultModelRequestService, "request"> {
 describe("AgentRunner message checkpoint", () => {
     it("capture 失败时抛错且不 append tool_results", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.of("go"));
+        await session.append("user", new TextBlocks("go"));
 
         const captureError = new AppError("TOOL_FAILED", { toolName: "write", detail: "capture failed" });
         const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {
@@ -187,7 +187,7 @@ describe("AgentRunner message checkpoint", () => {
 
     it("capture 成功时正常 append tool_results", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.of("go"));
+        await session.append("user", new TextBlocks("go"));
 
         const capture = mock.fn(async () => Result.ok(undefined));
         const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {

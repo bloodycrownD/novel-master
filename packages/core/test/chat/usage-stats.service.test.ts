@@ -151,7 +151,7 @@ async function seedMsg(
         content:
             seed.blocks != null
                 ? { blocks: seed.blocks }
-                : TextBlocks.of("usage-stats-seed"),
+                : new TextBlocks("usage-stats-seed"),
         provider: seed.provider ?? null,
         providerId: seed.providerId ?? null,
         modelName: seed.modelName ?? null,
@@ -1792,7 +1792,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const appended = unwrap(await messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("hello"),
+            new TextBlocks("hello"),
             {
                 provider: "anthropic",
                 providerId: "prov-1",
@@ -1838,11 +1838,11 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(Number(msgRow[0]?.prompt_tokens), 100);
 
         // 不入账本的三类：无 usage 的 assistant、带 usage 的 user、只有耗时无 token 真值。
-        unwrap(await messages.append(session.id, "assistant", TextBlocks.of("no usage")));
-        unwrap(await messages.append(session.id, "user", TextBlocks.of("user with usage"), {
+        unwrap(await messages.append(session.id, "assistant", new TextBlocks("no usage")));
+        unwrap(await messages.append(session.id, "user", new TextBlocks("user with usage"), {
             usage: { promptTokens: 7, completionTokens: 3 },
         }));
-        unwrap(await messages.append(session.id, "assistant", TextBlocks.of("timing only"), {
+        unwrap(await messages.append(session.id, "assistant", new TextBlocks("timing only"), {
             usage: { firstTokenMs: 5, durationMs: 10 },
         }));
         const count = await ctx.conn.query<{ n: number }>(

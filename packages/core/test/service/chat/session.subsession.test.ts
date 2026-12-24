@@ -137,8 +137,8 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         ));
 
         // 给子 / 孙 各写一条消息，验证级联清消息。
-        unwrap(await ctx.messages.append(child.id, "user", TextBlocks.of("子消息")));
-        unwrap(await ctx.messages.append(grandchild.id, "assistant", TextBlocks.of("孙消息")));
+        unwrap(await ctx.messages.append(child.id, "user", new TextBlocks("子消息")));
+        unwrap(await ctx.messages.append(grandchild.id, "assistant", new TextBlocks("孙消息")));
 
         // 软删：delete 整树标记（行保留、数据不动），purge 才真删。
         unwrap(await ctx.sessions.delete([parent.id]));
@@ -198,7 +198,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
             project.id,
             "c",
         ));
-        unwrap(await ctx.messages.append(child.id, "user", TextBlocks.of("子消息")));
+        unwrap(await ctx.messages.append(child.id, "user", new TextBlocks("子消息")));
 
         await deleteAndPurge(project.id);
 
@@ -238,8 +238,8 @@ describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系"
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, { title: "父" }));
         unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id, "子"));
-        const m1 = unwrap(await ctx.messages.append(parent.id, "user", TextBlocks.of("1")));
-        unwrap(await ctx.messages.append(parent.id, "assistant", TextBlocks.of("2")));
+        const m1 = unwrap(await ctx.messages.append(parent.id, "user", new TextBlocks("1")));
+        unwrap(await ctx.messages.append(parent.id, "assistant", new TextBlocks("2")));
 
         const forked = unwrap(await ctx.messages.fork(parent.id, m1.id));
 

@@ -7,7 +7,8 @@
  */
 
 import { Guards } from "@/api/common/util/guards.js";
-import type { LlmProtocolKind, LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
 /** 各协议 usage 的字段落点（声明式，无独有算法）。 */
 type UsageShape = {
@@ -75,7 +76,7 @@ export const UsageParser = {
     },
 
     /** Parses provider response usage by protocol. */
-    parse(protocol: LlmProtocolKind, raw: unknown): LlmTokenUsage | undefined {
+    parse(protocol: LlmProtocolKind, raw: unknown): MessageUsage | undefined {
         if (Guards.isRecord(raw)) {
             const shape = USAGE_SHAPES[protocol];
             const usage = shape.roots.map((path) => UsageParser.readPath(raw, path)).find((value) => Guards.isRecord(value));

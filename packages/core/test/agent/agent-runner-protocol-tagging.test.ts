@@ -93,7 +93,7 @@ describe("T-CB5 块打 protocol", () => {
         registerInternalRow("workplaceManager", {} as unknown as CoreSet["workplaceManager"]);
 
         const session = new InMemoryAgentSession("s1");
-        await session.append("user", TextBlocks.of("读一下"));
+        await session.append("user", new TextBlocks("读一下"));
         const definition: AgentDefinition = { name: "test", prompts: { persist: [], dynamic: [] } };
         const result = await new DefaultAgentRunner().run({
             definition,

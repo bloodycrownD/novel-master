@@ -56,7 +56,7 @@ describe("message usage round-trip (T-S1)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("hello"),
+            new TextBlocks("hello"),
             {
                 usage: {
                     promptTokens: 12,
@@ -98,7 +98,7 @@ describe("message usage round-trip (T-S1)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("hi"),
+            new TextBlocks("hi"),
         ));
         assert.equal(appended.usage, undefined);
 
@@ -120,7 +120,7 @@ describe("message usage round-trip (T-S1)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.of("legacy"),
+            content: new TextBlocks("legacy"),
             provider: null,
             raw: null,
             createdAtMs: Date.now(),
@@ -143,7 +143,7 @@ describe("message usage round-trip (T-S1)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("partial"),
+            new TextBlocks("partial"),
             {
                 usage: { promptTokens: 99 },
             },
@@ -171,7 +171,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("timed"),
+            new TextBlocks("timed"),
             { usage },
         ));
         assert.deepEqual(appended.usage, usage);
@@ -188,7 +188,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("token-only"),
+            new TextBlocks("token-only"),
             {
                 usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             },
@@ -214,7 +214,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.of("timing-only"),
+            content: new TextBlocks("timing-only"),
             provider: "openai",
             modelName: "gpt-5.2",
             raw: null,
@@ -256,7 +256,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("cached"),
+            new TextBlocks("cached"),
             {
                 provider: "anthropic",
                 modelName: "claude-sonnet-4-5",
@@ -288,7 +288,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("no-model"),
+            new TextBlocks("no-model"),
         ));
         assert.equal(appended.modelName, null);
 
@@ -304,7 +304,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("no-cache"),
+            new TextBlocks("no-cache"),
             {
                 usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             },
@@ -325,7 +325,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const session = unwrap(await ctx.sessions.create(project.id, {title: "invariant-new-msg"}));
 
         // append 带 provider + cache 的正常路径消息。
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("inv"), {
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("inv"), {
             provider: "anthropic",
             modelName: "claude-sonnet-4-5",
             usage: {
@@ -342,7 +342,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             sessionId: session.id,
             seq: 2,
             role: "assistant",
-            content: TextBlocks.of("inv-repo"),
+            content: new TextBlocks("inv-repo"),
             provider: "openai",
             modelName: "gpt-5.2",
             raw: null,
@@ -369,7 +369,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const appended = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("no-provider"),
+            new TextBlocks("no-provider"),
             {
                 usage: {
                     promptTokens: 10,
@@ -407,7 +407,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.of("cache-only"),
+            content: new TextBlocks("cache-only"),
             provider: "openai",
             modelName: "gpt-5.2",
             raw: null,
@@ -435,7 +435,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.of("legacy"),
+            content: new TextBlocks("legacy"),
             provider: null,
             raw: null,
             createdAtMs: Date.now(),

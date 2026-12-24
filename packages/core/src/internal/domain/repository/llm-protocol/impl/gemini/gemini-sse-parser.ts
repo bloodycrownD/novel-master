@@ -8,7 +8,8 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
@@ -41,7 +42,7 @@ type GeminiSseParserState = SseParseDiagnostics & {
     thinkingParts: string[];
     signature?: string;
     functionCalls: Map<string, FunctionCallAccumulator>;
-    usage: LlmTokenUsage | undefined;
+    usage: MessageUsage | undefined;
     /** 最近一个数据块里的内容片段。 */
     lastParts: unknown[] | undefined;
     emittedFunctionCallKeys: Set<string>;

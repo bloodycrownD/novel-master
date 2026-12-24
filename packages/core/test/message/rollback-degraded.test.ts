@@ -20,14 +20,14 @@ async function setupR1Scenario() {
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-    const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("poem")));
+    const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("poem")));
     const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "here" }],
     }));
     await svfs.write(`${wp}/poem.md`, "roses");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-    unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+    unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
     const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "later" }],
     }));
@@ -200,7 +200,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/keep.md`, "stable");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("anchor")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("anchor")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "reply" }],
         }));

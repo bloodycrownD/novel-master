@@ -60,7 +60,7 @@ async function seedSession(
         const m = unwrap(await ctx.messages.append(
             sessionId,
             i % 2 === 0 ? "user" : "assistant",
-            TextBlocks.of(`消息 ${i}`)
+            new TextBlocks(`消息 ${i}`)
         ));
         ids.push(m.id);
         seqs.push(m.seq);

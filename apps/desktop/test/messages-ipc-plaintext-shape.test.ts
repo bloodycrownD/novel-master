@@ -102,8 +102,8 @@ describe("messages 列表 DTO 恒为明文（T-MP-P0b）", () => {
         const secondBody = `第二条正文 · ${"逐字节等值校验。".repeat(40)}`;
 
         // 两条明文行：走生产写路径（append）。
-        await rt.messages.append(sessionId, "user", TextBlocks.of(firstBody));
-        await rt.messages.append(sessionId, "assistant", TextBlocks.of(secondBody));
+        await rt.messages.append(sessionId, "user", new TextBlocks(firstBody));
+        await rt.messages.append(sessionId, "assistant", new TextBlocks(secondBody));
 
         const res = await Messages.list({ sessionId });
         assert.equal(

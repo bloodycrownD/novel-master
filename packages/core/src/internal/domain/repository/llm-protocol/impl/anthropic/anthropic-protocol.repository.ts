@@ -95,7 +95,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         if (req.history != null && req.history.length > 0) {
             messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
         } else {
-            messages = [{ role: "user", content: AnthropicMapper.blocksToContent(TextBlocks.of(req.userContent).blocks, toolNames) }];
+            messages = [{ role: "user", content: AnthropicMapper.blocksToContent(new TextBlocks(req.userContent).blocks, toolNames) }];
         }
         const body: Record<string, unknown> = { model: req.vendorModelId, max_tokens: ANTHROPIC_SAMPLING_DEFAULTS.max_tokens, messages, stream };
         if (req.system != null && req.system !== "") {
@@ -137,7 +137,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         }
         const request = this.http.postJson({ url, headers, body: bodyText });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const blocks = AnthropicMapper.responseToBlocks(raw, toolNames);
+            const blocks = Guards.isRecord(raw) && Array.isArray(raw.content) ? AnthropicMapper.contentToBlocks(raw.content, toolNames) : [];
             const extra = AnthropicExtraMapper.fromResponse(raw);
             return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("anthropic", raw), extra }));
         });

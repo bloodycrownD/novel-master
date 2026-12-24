@@ -157,7 +157,7 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        await rt.messages.append(sessionId, "user", TextBlocks.of("你好，请记住附加信息"));
+        await rt.messages.append(sessionId, "user", new TextBlocks("你好，请记住附加信息"));
     });
 
     after(async () => {
@@ -260,7 +260,7 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
         HUGE_PATH = `/projects/${projectId}/sessions/${sessionId}/workplace/huge.md`;
         await rt.vfs().write(HUGE_PATH, OVER_BUDGET_BODY);
         // content: null ⇒ prepare 不走「已是 action XML」旁路，预算判据真的生效。
-        await rt.messages.append(sessionId, "user", TextBlocks.of("帮我看看这个附件"), {
+        await rt.messages.append(sessionId, "user", new TextBlocks("帮我看看这个附件"), {
             attachments: [
                 {
                     name: HUGE_PATH,
@@ -345,7 +345,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        await rt.messages.append(sessionId, "user", TextBlocks.of("他把伞收了"));
+        await rt.messages.append(sessionId, "user", new TextBlocks("他把伞收了"));
     });
 
     after(async () => {

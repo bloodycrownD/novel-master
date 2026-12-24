@@ -164,7 +164,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", TextBlocks.of("go"));
+            await session.append("user", new TextBlocks("go"));
 
             const model: Pick<DefaultModelRequestService, "request"> = {
                 request: (params) => {
@@ -214,7 +214,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", TextBlocks.of("go"));
+            await session.append("user", new TextBlocks("go"));
 
             const model: Pick<DefaultModelRequestService, "request"> = {
                 request: () => {
@@ -254,7 +254,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", TextBlocks.of("go"));
+            await session.append("user", new TextBlocks("go"));
 
             const controller = new AbortController();
             const model: Pick<DefaultModelRequestService, "request"> = {

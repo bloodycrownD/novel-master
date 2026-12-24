@@ -50,7 +50,7 @@ function userMsg(
         sessionId: options?.sessionId ?? "s1",
         seq: 1,
         role: "user",
-        content: TextBlocks.of(text),
+        content: new TextBlocks(text),
         provider: null,
         raw: null,
         createdAtMs: 0,

@@ -7,7 +7,8 @@
 import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiMapper } from "./openai-content-mapper.js";
@@ -28,7 +29,7 @@ type OpenAiSseParserState = SseParseDiagnostics & {
     thinkingParts: string[];
     toolCalls: Map<number, ToolCallAccumulator>;
     emittedToolIndices: Set<number>;
-    usage: LlmTokenUsage | undefined;
+    usage: MessageUsage | undefined;
     usageRaw: Record<string, unknown> | undefined;
     finishReason: string | undefined;
     refusalParts: string[];

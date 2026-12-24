@@ -29,7 +29,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u')));
         const assistant = unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a' }],
         }));
@@ -46,7 +46,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a' }],
         }));
@@ -66,13 +66,13 @@ describe('MessageTranscriptEffectsService', () => {
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         await svfs.write('/keep.md', 'stable');
-        const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
+        const m1 = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('1')));
         const m2 = unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: '2' }],
         }));
         await svfs.write('/tail.md', 'tail');
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('3')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('3')));
 
         await effects.truncateMessagesAfter(session.id, m1.seq);
 
@@ -101,7 +101,7 @@ describe('MessageTranscriptEffectsService', () => {
             USER_VFS_PENDING_QUEUE_KEY,
             JSON.stringify([{ op: 'mkdir', path: '/keep-dir' }]),
         );
-        const anchor = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
+        const anchor = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u')));
         unwrap(await effects.setMessageFloorAtMessage(project.id, session.id, anchor.id));
         assert.equal(
             unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, 'full:/a.md')),
@@ -123,11 +123,11 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a1' }],
         }));
-        const m3 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u2')));
+        const m3 = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u2')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a2' }],
         }));
@@ -158,7 +158,7 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        const anchor = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
+        const anchor = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a' }],
         }));
@@ -174,12 +174,12 @@ describe('MessageTranscriptEffectsService', () => {
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         await svfs.write('/keep.md', 'stable');
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('1')));
         const m2 = unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: '2' }],
         }));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
-        const m3 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('3')));
+        const m3 = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('3')));
 
         const before = outcomeValue(await ctx.messages.listBySession(session.id));
         unwrap(await effects.setMessageFloorAtMessage(project.id, session.id, m3.id));
@@ -195,11 +195,11 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a1' }],
         }));
-        const m3 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u2')));
+        const m3 = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u2')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a2' }],
         }));
@@ -224,11 +224,11 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a1' }],
         }));
-        const m3 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u2')));
+        const m3 = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u2')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a2' }],
         }));
@@ -283,7 +283,7 @@ describe('MessageTranscriptEffectsService', () => {
         const system = unwrap(await ctx.messages.append(
             session.id,
             'system',
-            TextBlocks.of('sys'),
+            new TextBlocks('sys'),
         ));
 
         await rejectsErr(
@@ -302,7 +302,7 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
+        unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('u')));
         const assistant = unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a' }],
         }));
@@ -342,7 +342,7 @@ describe('MessageTranscriptEffectsService', () => {
         const sk = testSessionKkv(ctx.conn);
 
         // 会话 A：user + assistant 两条（若副作用发生，前缀会被错误 hide）。
-        unwrap(await ctx.messages.append(sessionA.id, 'user', TextBlocks.of('a1')));
+        unwrap(await ctx.messages.append(sessionA.id, 'user', new TextBlocks('a1')));
         unwrap(await ctx.messages.append(sessionA.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a2' }],
         }));
@@ -350,7 +350,7 @@ describe('MessageTranscriptEffectsService', () => {
         const anchorB = unwrap(await ctx.messages.append(
             sessionB.id,
             'user',
-            TextBlocks.of('b1'),
+            new TextBlocks('b1'),
         ));
 
         // 预置 A 的 file_cache，验证拒绝时不会被清。

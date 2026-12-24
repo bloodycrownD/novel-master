@@ -38,16 +38,8 @@ type OpenAiStreamAccumulatorState = {
 type OpenAiStreamBlocks = { blocks: ContentBlock[] };
 
 export const OpenaiMapper = {
-    /** 非流式响应体 → 内容块；没有 choices 或第一条不是对象，按空回复处理。 */
-    responseToBlocks(raw: unknown): ContentBlock[] {
-        if (Guards.isRecord(raw) && Array.isArray(raw.choices) && Guards.isRecord(raw.choices[0])) {
-            return OpenaiMapper.choiceToBlocks(raw.choices[0].message);
-        }
-        return [];
-    },
-
     /**
-   * 由累加的正文 / 结构化 thinking 字符串组装 NM 块。
+     * 由累加的正文 / 结构化 thinking 字符串组装 NM 块。
    * thinkingRaw → thinking 块，textRaw → text 块，互不改写（不做内嵌标签清洗）。
    * 与 {@link StreamPartialBlocksBuilder.build} 对齐：thinking 独立；省略空 text（content_json 拒绝 `text: ""`）。
    */
@@ -160,64 +152,6 @@ export const OpenaiMapper = {
         }
 
         return Result.ok(out);
-    },
-
-    /**
-   * OpenAI `choices[0].message` (or equivalent) → NM {@link ContentBlock} array.
-   */
-    choiceToBlocks(message: unknown): ContentBlock[] {
-        if (Guards.isRecord(message)) {
-            const textParts: string[] = [];
-            const thinkingParts: string[] = [];
-            const blocks: ContentBlock[] = [];
-
-            const reasoning = message.reasoning_content;
-            if (typeof reasoning === "string" && reasoning !== "") {
-                thinkingParts.push(reasoning);
-            }
-
-            const content = message.content;
-            if (typeof content === "string" && content !== "") {
-                // 字符串 content 直接进 text，不做内嵌 thinking 清洗
-                textParts.push(content);
-            } else if (Array.isArray(content)) {
-                for (const part of content) {
-                    if (!Guards.isRecord(part)) {
-                        continue;
-                    }
-                    if (part.type === "text" && typeof part.text === "string" && part.text !== "") {
-                        textParts.push(part.text);
-                    }
-                }
-            }
-
-            blocks.unshift(...OpenaiMapper.blocksFromReplyStrings(textParts.join(""), thinkingParts.join("")));
-
-            const toolCalls = message.tool_calls;
-            if (Array.isArray(toolCalls)) {
-                for (const tc of toolCalls) {
-                    if (!Guards.isRecord(tc) || tc.type !== "function") {
-                        continue;
-                    }
-                    const fn = tc.function;
-                    if (!Guards.isRecord(fn) || typeof fn.name !== "string") {
-                        continue;
-                    }
-                    const id = typeof tc.id === "string" ? tc.id : "";
-                    const args = ToolArguments.tryParseJson(typeof fn.arguments === "string" ? fn.arguments : "");
-                    blocks.push({
-                        type: "tool_use",
-                        id,
-                        name: fn.name,
-                        input: args.ok ? args.value : {},
-                        ...(args.ok ? {} : { invalidArguments: args.raw }),
-                    });
-                }
-            }
-
-            return blocks;
-        }
-        return [];
     },
 
     /**

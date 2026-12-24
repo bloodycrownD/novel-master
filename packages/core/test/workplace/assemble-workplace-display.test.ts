@@ -406,7 +406,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
           sessionId: session.id,
           seq: 1,
           role: "user",
-          content: TextBlocks.of("看设定"),
+          content: new TextBlocks("看设定"),
           provider: null,
           raw: null,
           createdAtMs: 0,

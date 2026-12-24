@@ -344,7 +344,7 @@ describe("schema 列对齐（T-B3）", () => {
             sessionId,
             seq: 2,
             role: "assistant" as const,
-            content: TextBlocks.of("timed"),
+            content: new TextBlocks("timed"),
             provider: "openai",
             modelName: null,
             raw: null,

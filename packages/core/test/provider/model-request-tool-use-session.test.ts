@@ -43,7 +43,7 @@ describe("ModelRequestService tool_use session round-trip", () => {
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("find foo")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("find foo")));
 
         const history = (unwrap(await ctx.messages.listBySession(session.id))).filter(
             (m) => !m.hidden,

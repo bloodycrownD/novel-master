@@ -193,7 +193,7 @@ describe("AgentRunner", () => {
     // 在发给 LLM 的 history 中附 SKILL.md 全文（skillAttach 附件不吞不漏）。
     it("skillAttach hydrate：$技能 首次引用在 LLM history 附 SKILL.md 全文", async () => {
         const session = new InMemoryAgentSession();
-        const userMsg = unwrap(await session.append("user", TextBlocks.of("用 $demo 改一下")));
+        const userMsg = unwrap(await session.append("user", new TextBlocks("用 $demo 改一下")));
         // InMemoryAgentSession.append 不收 attachments；返回对象与内部存储同
         // 引用，直接补字段（skillAttach 附件：无 path、skillName 为准）。
         Object.assign(userMsg, {
@@ -248,7 +248,7 @@ describe("AgentRunner", () => {
 
     it("returns stopReason=cancelled when aborted before run", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const model = createMockModel([
             {
@@ -284,7 +284,7 @@ describe("AgentRunner", () => {
     // 改落占位 assistant——core/B-2：尾部停在 user 会锁死双端 composer。
     it("T-SR5: 空文本 blocks 不落原始 assistant，改落占位消息", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const model = createMockModel([
             {
@@ -326,7 +326,7 @@ describe("AgentRunner", () => {
 
     it("T-ARP-C1: abort + text/thinking blocks 落库 partial assistant，无 tool_results", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
@@ -380,7 +380,7 @@ describe("AgentRunner", () => {
 
     it("T-ARP-C2: abort + tool_use blocks 落库 assistant，不跑 runParallel，无 tool_results", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
         let runParallelInvoked = false;
@@ -444,7 +444,7 @@ describe("AgentRunner", () => {
 
     it("T-ARP-C3: abort 后无第二次 model request，stepsExecuted===0", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
         let calls = 0;
@@ -484,7 +484,7 @@ describe("AgentRunner", () => {
 
     it("T-ARP-C4: abort 在 tool 执行完成后 append 前仍无 tool_results", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
         const model = createMockModel([
@@ -542,7 +542,7 @@ describe("AgentRunner", () => {
 
     it("生命周期与 stream 事件携带一致 runId", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("hi")));
+        unwrap(await session.append("user", new TextBlocks("hi")));
         const bus = new SimpleEventBus();
         let started: AgentRunStartedPayload | undefined;
         const runIds: string[] = [];
@@ -601,7 +601,7 @@ describe("AgentRunner", () => {
 
     it("maxSteps=1: runs tool once, no second model call", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
 
         const model = createMockModel([
             {
@@ -648,7 +648,7 @@ describe("AgentRunner", () => {
 
     it("maxSteps=3: two tool rounds then text completion", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("multi")));
+        unwrap(await session.append("user", new TextBlocks("multi")));
 
         const model = createMockModel([
             {
@@ -701,7 +701,7 @@ describe("AgentRunner", () => {
 
     it("T-AR2: does not emit session.message.received after successful assistant append", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("hi")));
+        unwrap(await session.append("user", new TextBlocks("hi")));
         const bus = new SimpleEventBus();
         const model = createMockModel([
             {
@@ -729,7 +729,7 @@ describe("AgentRunner", () => {
 
     it("emits agent.step.committed after each assistant and tool_results append", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
         const bus = new SimpleEventBus();
         const phases: AgentStepCommittedPayload["phase"][] = [];
         bus.subscribe(EVENT_AGENT_STEP_COMMITTED, (p: AgentStepCommittedPayload) => {
@@ -772,7 +772,7 @@ describe("AgentRunner", () => {
 
     it("tool_results 与 run_finished 携带 vfsMutated", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
         const bus = new SimpleEventBus();
         const toolResultSteps: AgentStepCommittedPayload[] = [];
         let runFinished: AgentRunFinishedPayload | undefined;
@@ -837,7 +837,7 @@ describe("AgentRunner", () => {
 
     it("propagates doom_loop from identical tool_use blocks", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("loop")));
+        unwrap(await session.append("user", new TextBlocks("loop")));
 
         const sameInput = { path: "/x" };
         const model = createMockModel([
@@ -877,7 +877,7 @@ describe("AgentRunner", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = getInternalRow("vfsManager");
         const chatSession = new ChatAgentSession(session.id);
-        unwrap(await chatSession.append("user", TextBlocks.of("go")));
+        unwrap(await chatSession.append("user", new TextBlocks("go")));
         // 统一路径模型（Step 3/5）：capture 只扫会话 workplace 子树——写入必须落在
         // workplace 内才会进检查点记录（树根杂散文件不在任何 capture 覆盖范围）。
         const workplaceRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
@@ -962,7 +962,7 @@ describe("AgentRunner", () => {
         const vfs = getInternalRow("vfsManager");
         unwrap(await vfs.write("/seed.md", "seed"));
         const chatSession = new ChatAgentSession(session.id);
-        unwrap(await chatSession.append("user", TextBlocks.of("list")));
+        unwrap(await chatSession.append("user", new TextBlocks("list")));
 
         const model = createMockModel([
             {
@@ -1021,7 +1021,7 @@ describe("AgentRunner", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const chatSession = new ChatAgentSession(session.id);
-        unwrap(await chatSession.append("user", TextBlocks.of("read")));
+        unwrap(await chatSession.append("user", new TextBlocks("read")));
 
         const model = createMockModel([
             {
@@ -1107,7 +1107,7 @@ describe("AgentRunner", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const chatSession = new ChatAgentSession(session.id);
-        unwrap(await chatSession.append("user", TextBlocks.of("edit fail")));
+        unwrap(await chatSession.append("user", new TextBlocks("edit fail")));
 
         const vfs = getInternalRow("vfsManager");
         unwrap(await vfs.write("/edit-lcs.txt", "function hello() { return 1; }"));
@@ -1170,7 +1170,7 @@ describe("AgentRunner", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const chatSession = new ChatAgentSession(session.id);
-        unwrap(await chatSession.append("user", TextBlocks.of("write conflict")));
+        unwrap(await chatSession.append("user", new TextBlocks("write conflict")));
 
         const vfs = getInternalRow("vfsManager");
         unwrap(await vfs.write("/conflict.txt", "v1"));
@@ -1235,7 +1235,7 @@ describe("AgentRunner", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const chatSession = new ChatAgentSession(session.id);
-        unwrap(await chatSession.append("user", TextBlocks.of("edit lcs")));
+        unwrap(await chatSession.append("user", new TextBlocks("edit lcs")));
 
         const vfs = getInternalRow("vfsManager");
         unwrap(await vfs.write("/edit-lcs.txt", "function hello() { return 1; }"));
@@ -1296,7 +1296,7 @@ describe("AgentRunner", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const chatSession = new ChatAgentSession(session.id);
-        unwrap(await chatSession.append("user", TextBlocks.of("edit bare")));
+        unwrap(await chatSession.append("user", new TextBlocks("edit bare")));
 
         const vfs = getInternalRow("vfsManager");
         unwrap(await vfs.write("/edit-lcs.txt", "function hello() { return 1; }"));
@@ -1352,7 +1352,7 @@ describe("AgentRunner", () => {
 
     it("propagates doom_loop from cross-round A-B-A-B pattern", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("loop")));
+        unwrap(await session.append("user", new TextBlocks("loop")));
         const model = createMockModel([
             {
                 blocks: [{ type: "tool_use", id: "a1", name: "read", input: { path: "/x" } }],
@@ -1392,7 +1392,7 @@ describe("AgentRunner", () => {
 
     it("T-ITA-03: degraded tool args → no RUN_FAILED, tool_result ok:false, run continues", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
         const bus = new SimpleEventBus();
         let runFailed = false;
         bus.subscribe(EVENT_AGENT_RUN_FAILED, () => {
@@ -1442,7 +1442,7 @@ describe("AgentRunner", () => {
 
     it("T-ITA-04: degraded + valid tool mixed, id-aligned, only valid runs", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("go")));
+        unwrap(await session.append("user", new TextBlocks("go")));
         const vfs = mockVfs();
 
         const model = createMockModel([
@@ -1499,7 +1499,7 @@ describe("AgentRunner", () => {
     // T-CA4：runner 注入 extraInfo（prompts.customAttach）零覆盖补齐。
     it("T-CA4a: definition prompts.customAttach 非空 → 只有最新一条 user 消息含 extra-info", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("第一问")));
+        unwrap(await session.append("user", new TextBlocks("第一问")));
 
         const model = createMockModel([
             { blocks: [{ type: "text", text: "ok-1" }], raw: {} },
@@ -1527,7 +1527,7 @@ describe("AgentRunner", () => {
         }));
 
         // 第二轮：再追一条 user 消息，此时 history 含两条 user（中间隔 assistant），不会被合并。
-        unwrap(await session.append("user", TextBlocks.of("第二问")));
+        unwrap(await session.append("user", new TextBlocks("第二问")));
         unwrap(await runner.run({
             maxSteps: 1,
             definition,
@@ -1553,7 +1553,7 @@ describe("AgentRunner", () => {
 
     it("T-CA4b: definition 无 customAttach → user 消息 body 不出现 extra-info 段", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", TextBlocks.of("第一问")));
+        unwrap(await session.append("user", new TextBlocks("第一问")));
 
         const model = createMockModel([
             { blocks: [{ type: "text", text: "ok" }], raw: {} },
@@ -1587,7 +1587,7 @@ describe("AgentRunner", () => {
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
             const session = new InMemoryAgentSession();
-            unwrap(await session.append("user", TextBlocks.of("go")));
+            unwrap(await session.append("user", new TextBlocks("go")));
             // 历史含一条无 tool_use 的 assistant thinking：回退关态时被剥离。
             unwrap(await session.append("assistant", {
                 blocks: [

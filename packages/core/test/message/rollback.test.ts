@@ -19,14 +19,14 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("poem")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "here" }],
         }));
         await svfs.write(`${wp}/poem.md`, "roses");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -54,7 +54,7 @@ describe("MessageRollbackService (revision model)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/anchor.md`, "at-send");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("anchor")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("anchor")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
 
         await svfs.write(`${wp}/anchor.md`, "after-send");
@@ -80,13 +80,13 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("write poem")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("write poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
         }));
         await svfs.write(`${wp}/poem.md`, "draft");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("nice")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("nice")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "thanks" }],
         }));
@@ -109,11 +109,11 @@ describe("MessageRollbackService (revision model)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await svfs.write(`${wp}/keep.md`, "stable");
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "hello" }],
         }));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("bye")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("bye")));
 
         // S-13 护栏：没有任何 baseline checkpoint，targetTree 为空，拒绝 reconcile。
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
@@ -136,13 +136,13 @@ describe("MessageRollbackService (revision model)", () => {
         }));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, priorAsst.id));
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("prompt")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("prompt")));
         const asst1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "reply" }],
         }));
         await svfs.write(`${wp}/state.md`, "after-user1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, asst1.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("follow-up")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("follow-up")));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
 
@@ -160,7 +160,7 @@ describe("MessageRollbackService (revision model)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/solo.md`, "only");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("first")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("first")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "hi" }],
         }));
@@ -186,7 +186,7 @@ describe("MessageRollbackService (revision model)", () => {
         await svfs.write(`${wp}/file.md`, "prior-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, priorAsst.id));
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("send")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("send")));
         await svfs.write(`${wp}/file.md`, "at-user-checkpoint");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -212,7 +212,7 @@ describe("MessageRollbackService (revision model)", () => {
         const vfsUser = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("<user_vfs_action>write /a.md</user_vfs_action>"),
+            new TextBlocks("<user_vfs_action>write /a.md</user_vfs_action>"),
             {
                 raw: {
                     metadata: { kind: "user_vfs_action", source: "user", synthetic: true },
@@ -224,7 +224,7 @@ describe("MessageRollbackService (revision model)", () => {
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "done" }],
         }));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("tail")));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, vfsUser.id);
 
@@ -260,7 +260,7 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "nested" }],
         }));
@@ -283,14 +283,14 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "nested" }],
         }));
         await svfs.write(`${wp}/dir/file.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "update" }],
         }));
@@ -339,7 +339,7 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "legacy" }],
         }));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("tail")));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant.id);
 
@@ -361,7 +361,7 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "hello" }],
         }));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
 
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
@@ -402,7 +402,7 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("read file")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("read file")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [
                 { type: "text", text: "reading" },
@@ -415,7 +415,7 @@ describe("MessageRollbackService (revision model)", () => {
             blocks: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") }],
         }));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));

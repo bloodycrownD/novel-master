@@ -6,7 +6,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -22,7 +22,7 @@ export interface SseParseDiagnostics {
 /** 各 SSE parser finish 函数共享的收尾结果形状。 */
 export type SseFinishResult = {
     blocks: ContentBlock[];
-    usage: LlmTokenUsage | undefined;
+    usage: MessageUsage | undefined;
     extra?: MessageExtra;
 };
 

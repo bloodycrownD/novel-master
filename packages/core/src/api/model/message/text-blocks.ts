@@ -1,14 +1,15 @@
 /**
- * Convenience constructors for message content in tests and CLI.
+ * 只含一个文本块的消息正文。
  *
- * @module domain/component/chat/content/text-blocks
+ * @module api/model/message/text-blocks
  */
 
-import type { MessageContent } from "./content-block.js";
+import type { ContentBlock, MessageContent } from "./content-block.js";
 
-export const TextBlocks = {
-    /** Single text block; shorthand for tests and `nm message append --content`. */
-    of(text: string): MessageContent {
-        return { blocks: [{ type: "text", text }] };
-    },
-} as const;
+export class TextBlocks implements MessageContent {
+    readonly blocks: readonly ContentBlock[];
+
+    constructor(text: string) {
+        this.blocks = [{ type: "text", text }];
+    }
+}

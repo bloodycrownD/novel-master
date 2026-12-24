@@ -64,14 +64,14 @@ describe("rollback version restore（(path, version) 寻址形态）", () => {
         const stablePath = `/projects/${project.id}/sessions/${session.id}/workplace/stable.md`;
 
         await svfs.write(stablePath, "keep-me");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u1")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "a1" }],
         }));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         const headVersion = unwrap(await svfs.read(stablePath)).version;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u2")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u2")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "a2" }],
         }));

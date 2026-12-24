@@ -71,7 +71,7 @@ export class LlmExport {
                     if (rightText !== "") {
                         combined = combined === "" ? rightText : `${combined}\n\n${rightText}`;
                     }
-                    buffer = { ...buffer, content: TextBlocks.of(combined) };
+                    buffer = { ...buffer, content: new TextBlocks(combined) };
                     continue;
                 }
                 merged.push(buffer);

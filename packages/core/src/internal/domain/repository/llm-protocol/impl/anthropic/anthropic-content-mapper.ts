@@ -17,11 +17,6 @@ export interface AnthropicToolNameWire {
 }
 
 export const AnthropicMapper = {
-    /** 非流式响应体 → 内容块；没有 content 数组按空回复处理。 */
-    responseToBlocks(raw: unknown, toolNames?: AnthropicToolNameWire): ContentBlock[] {
-        return Guards.isRecord(raw) && Array.isArray(raw.content) ? AnthropicMapper.contentToBlocks(raw.content, toolNames) : [];
-    },
-
     /** NM blocks ??Anthropic message `content` array. */
     blocksToContent(blocks: readonly ContentBlock[], toolNames?: AnthropicToolNameWire): AnthropicContentItem[] {
         return blocks.map((block) => {

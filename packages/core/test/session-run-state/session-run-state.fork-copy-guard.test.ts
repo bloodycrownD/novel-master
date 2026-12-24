@@ -52,11 +52,11 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const svc = freshCore(ctx.conn).get("sessionRunStateService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const m2 = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("2")
+            new TextBlocks("2")
         ));
 
         const row = makeRunningRow(session.id, project.id);
@@ -79,7 +79,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const svc = freshCore(ctx.conn).get("sessionRunStateService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u")));
 
         const row = makeRunningRow(session.id, project.id);
         unwrap(await svc.upsert(row));
@@ -100,9 +100,9 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const anchor = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("锚点")
+            new TextBlocks("锚点")
         ));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("a")));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("a")));
 
         const row = makeRunningRow(session.id, project.id);
         unwrap(await svc.upsert(row));
@@ -118,9 +118,9 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
 
         const row = makeRunningRow(session.id, project.id);
         unwrap(await svc.upsert(row));

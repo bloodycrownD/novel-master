@@ -81,7 +81,7 @@ export interface AgentStreamToolUsePayload {
 }
 
 /**
- * 流中 token usage 事件载荷（字段名对齐 `LlmTokenUsage` 输出侧实名）。
+ * 流中 token usage 事件载荷（字段名对齐 `MessageUsage` 输出侧实名）。
  *
  * `completionTokens` 恒为 **run 级累计值**（消费端零算术直接显示）：流中
  * 透传由 runner 把 step 口径累计换算（前序 step 终值基线 + 本 step 累计），

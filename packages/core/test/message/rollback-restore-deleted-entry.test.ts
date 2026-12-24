@@ -40,7 +40,7 @@ describe("rollback-restore-deleted-entry", () => {
         const entries = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
@@ -52,7 +52,7 @@ describe("rollback-restore-deleted-entry", () => {
         assert.ok(entryA != null);
 
         // tail：删除 → 同路径重建（entryB 新内容）
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -111,7 +111,7 @@ describe("rollback-restore-deleted-entry", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
@@ -120,7 +120,7 @@ describe("rollback-restore-deleted-entry", () => {
         await svfs.write(`${wp}/docs/sub/c.md`, "gamma");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -161,7 +161,7 @@ describe("rollback-restore-deleted-entry", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // tail 期 rename（旧路径历史保留在旧 path 下、新路径发 rename 版本行）。
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         unwrap(await svfs.mv(`${wp}/origin.md`, `${wp}/renamed.md`));
 
         await ctx.sessionFs.rollbackFilesToMessage(
@@ -197,7 +197,7 @@ describe("rollback-restore-deleted-entry", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // tail：删除 → 同路径重建一次（checkpoint 仍指 anchor 那一版）。
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -235,7 +235,7 @@ describe("rollback-restore-deleted-entry", () => {
         const anchorVersion = unwrap(await svfs.read(`${wp}/dup2.md`)).version;
 
         // tail：删除 → 同路径重建也写两次（live head 越过 anchor）。
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -270,7 +270,7 @@ describe("rollback-restore-deleted-entry", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         const anchorVersion = unwrap(await svfs.read(`${wp}/gone3.md`)).version;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));

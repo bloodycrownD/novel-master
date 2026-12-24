@@ -10,6 +10,7 @@ import { Failed } from "@/api/common/errors/outcome.js";
 import { LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
@@ -66,7 +67,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (isTextOnlyChat(req)) {
             // 纯文本捷径：没有思考、工具、系统提示，历史也全是文本块——整段对话压成一条 user 消息发出去。
             const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
-            let userText = this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
+            let userText = this.blocksToTextOnly(new TextBlocks(req.userContent).blocks);
             if (req.history != null && req.history.length > 0) {
                 const parts: string[] = [];
                 for (const msg of req.history) {
@@ -85,7 +86,6 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
             }
             if (userText.ok) {
                 const body: Record<string, unknown> = { model: req.vendorModelId, stream: false, messages: [{ role: "user", content: userText.value }], ...(req.sampling?.protocol === "openai" ? req.sampling.openai : {}) };
-                ThinkingBodyCodec.apply("openai", body, req.thinking);
                 Object.assign(body, req.extraBody);
                 const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
                 const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
@@ -102,7 +102,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
             }
             messages = this.withSystemMessage(req, mapped.value);
         } else {
-            const content = this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
+            const content = this.blocksToTextOnly(new TextBlocks(req.userContent).blocks);
             if (!content.ok) {
                 return { result: Promise.resolve(new Failed(content.error)), abort: () => {} };
             }
@@ -147,11 +147,57 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => this.chatResultFromRaw(raw));
     }
 
-    /** 响应体 → 结果；三家统一由 {@link LlmProtocolOutcomeMapper.fromClient} 的钩子返回 Result。 */
+    /** 响应体 → 结果：取 `choices[0].message` 转成内容块；没有 choices 或第一条不是对象，按空回复处理。 */
     private chatResultFromRaw(raw: unknown): Result<LlmChatResult, AppError> {
-        const blocks = OpenaiMapper.responseToBlocks(raw);
-        const extra = OpenaiExtraMapper.fromResponse(raw);
-        return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("openai", raw), extra }));
+        const blocks: ContentBlock[] = [];
+        const first = Guards.isRecord(raw) && Array.isArray(raw.choices) && Guards.isRecord(raw.choices[0]) ? raw.choices[0] : undefined;
+        if (first != null && Guards.isRecord(first.message)) {
+            const message = first.message;
+
+            const textParts: string[] = [];
+            const thinkingParts: string[] = [];
+
+            const reasoning = message.reasoning_content;
+            if (typeof reasoning === "string" && reasoning !== "") {
+                thinkingParts.push(reasoning);
+            }
+
+            const content = message.content;
+            if (typeof content === "string" && content !== "") {
+                // 字符串 content 直接进 text，不做内嵌 thinking 清洗
+                textParts.push(content);
+            } else if (Array.isArray(content)) {
+                for (const part of content) {
+                    if (Guards.isRecord(part) && part.type === "text" && typeof part.text === "string" && part.text !== "") {
+                        textParts.push(part.text);
+                    }
+                }
+            }
+
+            blocks.push(...OpenaiMapper.blocksFromReplyStrings(textParts.join(""), thinkingParts.join("")));
+
+            const toolCalls = message.tool_calls;
+            if (Array.isArray(toolCalls)) {
+                for (const tc of toolCalls) {
+                    if (!Guards.isRecord(tc) || tc.type !== "function") {
+                        continue;
+                    }
+                    const fn = tc.function;
+                    if (!Guards.isRecord(fn) || typeof fn.name !== "string") {
+                        continue;
+                    }
+                    const args = ToolArguments.tryParseJson(typeof fn.arguments === "string" ? fn.arguments : "");
+                    blocks.push({
+                        type: "tool_use",
+                        id: typeof tc.id === "string" ? tc.id : "",
+                        name: fn.name,
+                        input: args.ok ? args.value : {},
+                        ...(args.ok ? {} : { invalidArguments: args.raw }),
+                    });
+                }
+            }
+        }
+        return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("openai", raw), extra: OpenaiExtraMapper.fromResponse(raw) }));
     }
 
     private withSystemMessage(req: LlmChatRequest, messages: unknown[]): unknown[] {

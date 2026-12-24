@@ -4,14 +4,14 @@
  * @module domain/model/agent/agent-run-result
  */
 
-import type { LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
 /** Summary of one model round-trip within a run. */
 export interface ModelRoundSummary {
     readonly step: number;
     readonly hadToolUse: boolean;
     readonly finished: boolean;
-    readonly usage?: LlmTokenUsage;
+    readonly usage?: MessageUsage;
 }
 
 /** Outcome of {@link AgentRunner.run}. */

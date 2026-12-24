@@ -17,17 +17,6 @@ type GeminiPart = Record<string, unknown>;
 type GeminiContent = { role: string; parts: GeminiPart[] };
 
 export const GeminiMapper = {
-    /** 非流式响应体 → 内容块；第一个候选者没有 parts 数组按空回复处理。 */
-    responseToBlocks(raw: unknown): ContentBlock[] {
-        if (Guards.isRecord(raw) && Array.isArray(raw.candidates)) {
-            const content = raw.candidates[0]?.content;
-            if (Guards.isRecord(content) && Array.isArray(content.parts)) {
-                return GeminiMapper.partsToBlocks(content.parts);
-            }
-        }
-        return [];
-    },
-
     /** tool_result 块 → functionResponse part；工具名缺失的孤立块退化为与 token 计数 / 提示词预览一致的纯文本。 */
     toolResultToPart(block: ToolResultBlock): GeminiPart {
         if (block.tool !== "" && block.toolUseId.trim() !== "") {

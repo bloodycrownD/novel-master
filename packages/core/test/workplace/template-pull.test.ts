@@ -133,11 +133,11 @@ describe("template pull", () => {
         const sroot = sessionWorkplaceRoot(project.id, session.id);
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`${sroot}/only.md`, "local");
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         const assistant = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            TextBlocks.of("wrote"),
+            new TextBlocks("wrote"),
         ));
         await svfs.write(`${sroot}/x.md`, "snap");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));

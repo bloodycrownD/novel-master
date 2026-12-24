@@ -4,18 +4,18 @@
  * @module domain/repository/llm-protocol/impl/gemini/gemini-extra.mapper
  */
 
+import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
-import type { MessageExtra } from "@/api/model/message/message-extra.js";
-import { LlmExtraMapper } from "../../../../component/llm/llm-extra.mapper.js";
+import { MessageExtra } from "@/api/model/message/message-extra.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
 
 type SafetyRating = { category: string; probability: string };
 
 /** 流式累加或非流式响应体共用的原始字段。 */
 type GeminiExtraFields = {
-    readonly finishReason?: string;
-    readonly finishMessage?: string;
-    readonly blockReason?: string;
+    readonly finishReason?: string | null;
+    readonly finishMessage?: string | null;
+    readonly blockReason?: string | null;
     readonly candidateSafetyRatings?: unknown;
     readonly promptFeedbackSafetyRatings?: unknown;
     readonly thoughtsTokenCount?: number;
@@ -30,9 +30,9 @@ export const GeminiExtraMapper = {
             const promptFeedback = Guards.isRecord(raw.promptFeedback) ? raw.promptFeedback : undefined;
             const usageMetadata = Guards.isRecord(raw.usageMetadata) ? raw.usageMetadata : undefined;
             return GeminiExtraMapper.build({
-                finishReason: first != null && typeof first.finishReason === "string" ? first.finishReason : undefined,
-                finishMessage: first != null && typeof first.finishMessage === "string" ? first.finishMessage : undefined,
-                blockReason: promptFeedback != null && typeof promptFeedback.blockReason === "string" ? promptFeedback.blockReason : undefined,
+                finishReason: Coerce.strictText(first?.finishReason),
+                finishMessage: Coerce.strictText(first?.finishMessage),
+                blockReason: Coerce.strictText(promptFeedback?.blockReason),
                 candidateSafetyRatings: first?.safetyRatings,
                 promptFeedbackSafetyRatings: promptFeedback?.safetyRatings,
                 thoughtsTokenCount: usageMetadata == null ? undefined : UsageParser.nonNegativeNum(usageMetadata.thoughtsTokenCount),
@@ -69,12 +69,12 @@ export const GeminiExtraMapper = {
         } else if (details.length > 0) {
             stopRaw = details.join("; ");
         }
-        return LlmExtraMapper.fromFields({
-            stopSignal: fields.finishReason,
-            stopOverride: fields.blockReason != null ? "blocked" : undefined,
-            stopRaw,
-            safety,
-            reasoningTokens: fields.thoughtsTokenCount,
-        });
+        return MessageExtra.builder()
+            .stopSignal(fields.finishReason)
+            .stopReason(fields.blockReason == null ? null : "blocked")
+            .stopRaw(stopRaw)
+            .safety(safety.length > 0 ? safety : null)
+            .reasoningTokens(fields.thoughtsTokenCount)
+            .buildOptional();
     },
 } as const;

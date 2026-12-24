@@ -172,11 +172,11 @@ describe("cli-run-agent-turn parity", () => {
         // 会话通道已删：用户改文件直接调文件树服务（保存走 VfsService.save），用例内直接写一次。
         unwrap(await freshCore(ctx.conn).get("vfsService").save("/parity.md", "content"));
 
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("模型回复")));
+        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("模型回复")));
         const originalUser = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            TextBlocks.of("用户续跑"),
+            new TextBlocks("用户续跑"),
         ));
 
         await runUntilRunner(
@@ -210,7 +210,7 @@ describe("cli-run-agent-turn parity", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("已有 user")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("已有 user")));
         const before = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(before.length, 1);
 

@@ -677,7 +677,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
             sessionId: session.id,
             seq: 1,
             role: "user",
-            content: TextBlocks.of("正文"),
+            content: new TextBlocks("正文"),
             provider: null,
             raw: null,
             createdAtMs: 0,

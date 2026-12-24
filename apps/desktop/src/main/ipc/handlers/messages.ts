@@ -109,7 +109,7 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const msg = await rt.messages.append(req.sessionId, req.role, TextBlocks.of(req.text));
+            const msg = await rt.messages.append(req.sessionId, req.role, new TextBlocks(req.text));
             return msg.map(toDto);
         });
     },

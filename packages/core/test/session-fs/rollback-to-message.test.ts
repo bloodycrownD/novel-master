@@ -21,7 +21,7 @@ describe("rollbackToMessage", () => {
         // capture/回滚只覆盖会话 workplace 子树（变更点 20/23），文件写进子树坐标
         const file = `/projects/${project.id}/sessions/${session.id}/workplace/rb1.md`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("poem")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "here" }],
         }));
@@ -29,7 +29,7 @@ describe("rollbackToMessage", () => {
         const v1 = unwrap(await svfs.read(file)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -60,14 +60,14 @@ describe("rollbackToMessage", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const file = `/projects/${project.id}/sessions/${session.id}/workplace/poem.md`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("poem")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "here" }],
         }));
         unwrap(await svfs.write(file, "roses"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -94,13 +94,13 @@ describe("rollbackToMessage", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const file = `/projects/${project.id}/sessions/${session.id}/workplace/poem.md`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("write poem")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("write poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
         }));
         unwrap(await svfs.write(file, "draft"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("nice")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("nice")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "thanks" }],
         }));
@@ -125,11 +125,11 @@ describe("rollbackToMessage", () => {
         const file = `/projects/${project.id}/sessions/${session.id}/workplace/keep.md`;
         unwrap(await svfs.write(file, "stable"));
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "hello" }],
         }));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("bye")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("bye")));
 
         // S-13 护栏：没有任何 baseline checkpoint，targetTree 为空，拒绝删除。
         await rejectsErr(
@@ -146,9 +146,9 @@ describe("rollbackToMessage", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
 
         const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
         unwrap(await repo.deleteAfterSeq(session.id, m1.seq));
@@ -167,7 +167,7 @@ describe("rollbackToMessage", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const rollback = freshCore(ctx.conn).get("messageRollbackService");
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "bye" }],
         }));
@@ -184,8 +184,8 @@ describe("rollbackToMessage", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const rollback = freshCore(ctx.conn).get("messageRollbackService");
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("tail")));
 
         unwrap(await rollback.rollbackToMessage(session.id, project.id, user1.id, {
             skipVfsReconcile: true,
@@ -199,11 +199,11 @@ describe("rollbackToMessage", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "bye" }],
         }));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("tail")));
 
         unwrap(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
         const left = outcomeValue(await ctx.messages.listBySession(session.id));

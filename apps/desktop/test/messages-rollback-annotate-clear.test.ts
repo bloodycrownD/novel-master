@@ -72,7 +72,7 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         const appended = await rt.messages.append(
             sessionId,
             "user",
-            TextBlocks.of("请看看"),
+            new TextBlocks("请看看"),
             {
                 attachments: [
                     {
@@ -145,12 +145,12 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         const userMsg = await rt.messages.append(
             sessionId,
             "user",
-            TextBlocks.of("问一下")
+            new TextBlocks("问一下")
         );
         const assistantAppend = await rt.messages.append(
             sessionId,
             "assistant",
-            TextBlocks.of("答一下")
+            new TextBlocks("答一下")
         );
         if (!assistantAppend.ok) throw assistantAppend.error;
         const assistant = assistantAppend.value;

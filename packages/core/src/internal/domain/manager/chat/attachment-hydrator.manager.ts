@@ -196,7 +196,7 @@ export class AttachmentHydrator {
         const plainText = MessageBodyText.fromBlocks(message.content.blocks);
         return {
             ...message,
-            content: TextBlocks.of(UserMessageFormatter.wrapForLlm(plainText, hydrated, effectiveExtraInfo)),
+            content: new TextBlocks(UserMessageFormatter.wrapForLlm(plainText, hydrated, effectiveExtraInfo)),
             attachments: hydrated,
         };
     }

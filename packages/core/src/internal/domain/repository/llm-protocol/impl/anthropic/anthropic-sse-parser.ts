@@ -8,7 +8,8 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { LlmStreamEvent, LlmTokenUsage } from "@/api/model/llm/index.js";
+import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
@@ -153,7 +154,7 @@ export class AnthropicSseParser {
     }
 
     /** 这次流的最终用量：开始块的输入侧（输入与缓存）加结束块的累计输出侧。 */
-    mergeUsage(): LlmTokenUsage | undefined {
+    mergeUsage(): MessageUsage | undefined {
         const state = this.state;
         const usage: Record<string, unknown> = {};
         if (state.startUsage != null) {

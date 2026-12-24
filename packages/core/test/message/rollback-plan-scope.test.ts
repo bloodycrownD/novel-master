@@ -28,7 +28,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
 
         // 锚点之前的历史（不参与 plan，但必须原样保留）。
-        const user0 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("旧对话")));
+        const user0 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("旧对话")));
         const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "旧回复" }],
         }));
@@ -70,11 +70,11 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr1b-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const user0 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("保留")));
+        const user0 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("保留")));
         const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
         }));
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("锚点")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("锚点")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "被截" }],
         }));
@@ -95,11 +95,11 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr1c-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("a")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("a")));
         const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "b" }],
         }));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("c")));
+        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("c")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "d" }],
         }));

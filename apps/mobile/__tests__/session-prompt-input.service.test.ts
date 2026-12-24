@@ -143,7 +143,7 @@ function makeStubDeps(options?: {
             id: 'm1',
             sessionId: 's1',
             role: 'user',
-            content: TextBlocks.of('你好，请记住附加信息'),
+            content: new TextBlocks('你好，请记住附加信息'),
             attachments: [],
             hidden: false,
         },
@@ -424,7 +424,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
                     id: 'm1',
                     sessionId: 's1',
                     role: 'user',
-                    content: TextBlocks.of('帮我看看这个附件'),
+                    content: new TextBlocks('帮我看看这个附件'),
                     hidden: false,
                     // content: null ⇒ prepare 走 file_cache miss → 读 vfs 的首次全文路径。
                     attachments: [
@@ -478,7 +478,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
                     id: 'wp1',
                     sessionId: 's1',
                     role: 'user',
-                    content: TextBlocks.of('历史 workplace 附件'),
+                    content: new TextBlocks('历史 workplace 附件'),
                     hidden: false,
                     attachments: [
                         {
@@ -494,7 +494,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
                     id: 'at1',
                     sessionId: 's1',
                     role: 'user',
-                    content: TextBlocks.of('再引一次'),
+                    content: new TextBlocks('再引一次'),
                     hidden: false,
                     attachments: [
                         {
