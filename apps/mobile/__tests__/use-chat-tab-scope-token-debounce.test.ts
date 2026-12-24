@@ -140,6 +140,13 @@ async function mountScopeHarness(options?: {
         stop: jest.fn(() => ({ok: true as const, value: undefined})),
         delete: jest.fn(async () => ({ok: true as const, value: undefined})),
     });
+    // eventService 槽：useChatTabScope 挂载链经它订阅项目变化（subscribeProjectChanges），
+    // 给最小假件（订阅返回退订函数）。
+    fakeServices('eventService', {
+        subscribeProjectChanges: jest.fn(() => () => undefined),
+        subscribeSessionChanges: jest.fn(() => () => undefined),
+        subscribeTransfers: jest.fn(() => () => undefined),
+    });
     fakeServices('vfsService', {ls: jest.fn(async () => ({ok: true as const, value: []})), tree: jest.fn(async () => ({ok: true as const, value: []}))});
     // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），
     // 给空壳工厂桩即可。

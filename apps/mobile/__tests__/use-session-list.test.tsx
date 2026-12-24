@@ -7,8 +7,16 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type { Session } from '@novel-master/core/model/session';
+import {SimpleEventBus} from '@novel-master/core/common';
+import {EVENT_SESSION_CREATE} from '@novel-master/core/model/events';
+import {Container} from '@/lib/container';
 import {useSessionList, type SessionListState} from '@/lib/hooks/chat/useSessionList';
 import type {SessionService} from '@/api/session/session.service';
+
+// useSessionList 第 87 行经 eventService 订阅会话清单变化；eventService 行惰性
+// new EventService()，构造即取 eventBus。EventService 行被 LazyRegistry 缓存，
+// 故用同一个模块级 bus 登记，跨测试不串。
+const sharedEventBus = new SimpleEventBus();
 
 const mockFocusCallbacks: Array<() => void> = [];
 
@@ -37,6 +45,7 @@ afterEach(async () => {
 
 beforeEach(() => {
     mockFocusCallbacks.length = 0;
+    Container.register('eventBus', sharedEventBus as never);
 });
 
 const sessions: Session[] = [
@@ -51,7 +60,7 @@ function makeFakeService() {
     let interrupted = new Set<string>();
     const list = jest.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ok: true as const, value: sessions}));
     const service = {
-        listByProject: list,
+        queryByParams: list,
         create: async () => ({ok: true as const, value: sessions[0]!}),
         rename: async () => ({ok: true as const, value: sessions[0]!}),
         delete: async () => ({ok: true as const, value: undefined}),
@@ -183,8 +192,10 @@ describe('useSessionList 刷新时机（T-M7）', () => {
         await act(async () => {});
         const before = fake.list.mock.calls.length;
 
+        // 清单变化经核心事件 → eventService.subscribeSessionChanges 转成重拉：
+        // 直接在事件总线上发 SESSION:CREATE，走的就是生产那条链。
         await act(async () => {
-            fake.notifyChanges();
+            sharedEventBus.publish(EVENT_SESSION_CREATE, {sessionId: 's1', projectId: 'p1'});
         });
         expect(fake.list.mock.calls.length).toBe(before + 1);
     });
