@@ -4,7 +4,7 @@
  * @module domain/component/llm/llm-extra.mapper
  */
 
-import type { MessageExtra } from "@/api/model/message/message-extra.js";
+import { MessageExtra } from "@/api/model/message/message-extra.js";
 
 type StopReason = NonNullable<MessageExtra["stopReason"]>;
 
@@ -43,7 +43,7 @@ export const LlmExtraMapper = {
         if (stopReason == null && fields.stopSignal != null) {
             stopReason = STOP_REASONS.get(fields.stopSignal);
         }
-        const extra: MessageExtra = {
+        const extra = new MessageExtra({
             ...(stopReason != null ? { stopReason } : {}),
             ...(fields.stopRaw != null ? { stopRaw: fields.stopRaw } : {}),
             ...(fields.refusal != null ? { refusal: fields.refusal } : {}),
@@ -51,7 +51,7 @@ export const LlmExtraMapper = {
             ...(fields.reasoningTokens != null ? { reasoningTokens: fields.reasoningTokens } : {}),
             ...(fields.cacheHitTokens != null ? { cacheHitTokens: fields.cacheHitTokens } : {}),
             ...(fields.cacheMissTokens != null ? { cacheMissTokens: fields.cacheMissTokens } : {}),
-        };
+        });
         return Object.keys(extra).length > 0 ? extra : undefined;
     },
 } as const;

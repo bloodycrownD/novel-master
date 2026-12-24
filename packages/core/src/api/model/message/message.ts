@@ -19,7 +19,7 @@ import { MessageExtra } from "./message-extra.js";
 import { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
 /** A single message in a session, ordered by `seq` (持久化/IPC 的纯数据形状). */
-export interface ChatMessageData {
+export class ChatMessageData {
     readonly id: string;
     readonly sessionId: string;
     readonly seq: number;
@@ -27,55 +27,59 @@ export interface ChatMessageData {
     readonly content: MessageContent;
     readonly provider: string | null;
     /**
-   * 产生本条 assistant 消息的厂商模型 id（`llm_saved_model.vendor_model_id`，
-   * 映射 `chat_message.model_name` 列）。老消息缺列/NULL → `null`。
-   */
-    readonly modelName?: string | null;
+     * 产生本条 assistant 消息的厂商模型 id（`llm_saved_model.vendor_model_id`，
+     * 映射 `chat_message.model_name` 列）。老消息缺列/NULL → `null`。
+     */
+    declare readonly modelName?: string | null;
     readonly createdAtMs: number;
     /** Whether this message is hidden from LLM prompt rendering. */
     readonly hidden: boolean;
     /**
-   * 结构化附件（与 `attachments_json` 双向映射）。
-   * 缺列/NULL → `undefined`；`content_json` 永不写 wrap XML。
-   */
-    readonly attachments?: readonly MessageAttachment[];
+     * 结构化附件（与 `attachments_json` 双向映射）。
+     * 缺列/NULL → `undefined`；`content_json` 永不写 wrap XML。
+     */
+    declare readonly attachments?: readonly MessageAttachment[];
     /**
-   * LLM token usage（assistant message 持久化的 prompt/completion/total tokens）。
-   * 老消息缺列/NULL → `undefined`。
-   */
-    readonly usage?: MessageUsage;
+     * LLM token usage（assistant message 持久化的 prompt/completion/total tokens）。
+     * 老消息缺列/NULL → `undefined`。
+     */
+    declare readonly usage?: MessageUsage;
     /**
-   * 厂商响应里跟着消息走的非内容字段（与 `extra_json` 双向映射）。
-   * 老消息缺列/NULL → `undefined`。
-   */
-    readonly extra?: MessageExtra;
-}
+     * 厂商响应里跟着消息走的非内容字段（与 `extra_json` 双向映射）。
+     * 老消息缺列/NULL → `undefined`。
+     */
+    declare readonly extra?: MessageExtra;
 
-export const ChatMessageData = {
-    /** 存储行 → 消息；正文解析失败归 `CHAT_MESSAGE_CORRUPT`。 */
-    fromRow(row: Row): Result<ChatMessageData, AppError> {
-        const parsed = Json.parseText(String(row.content_json));
-        const blocks = parsed.ok && Guards.isRecord(parsed.value) && Array.isArray(parsed.value.blocks) ? (parsed.value.blocks as unknown as MessageContent["blocks"]) : undefined;
-        if (blocks == null) {
-            const cause = parsed.ok ? "content_json 缺少 blocks 数组" : parsed.error.message;
-            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} content_json 损坏：${cause}`, messageId: String(row.id), field: "content_json" }));
+    /** 字段对象（值为 `undefined` 的字段不带进实例）。 */
+    constructor(fields: Omit<ChatMessageData, "attachments" | "usage" | "extra"> & { attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }) {
+        this.id = fields.id;
+        this.sessionId = fields.sessionId;
+        this.seq = fields.seq;
+        this.role = fields.role;
+        this.content = fields.content;
+        this.provider = fields.provider;
+        this.createdAtMs = fields.createdAtMs;
+        this.hidden = fields.hidden;
+        if (fields.modelName != null) {
+            this.modelName = fields.modelName;
         }
-        const attachments = MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json));
-        const usage = MessageUsage.fromRow(row);
-        const extra = MessageExtra.fromJson(row.extra_json);
-        return Result.ok({
-            id: String(row.id),
-            sessionId: String(row.session_id),
-            seq: Number(row.seq),
-            role: String(row.role),
-            content: { blocks },
-            provider: Coerce.nullableText(row.provider),
-            modelName: Coerce.nullableText(row.model_name),
-            createdAtMs: Number(row.created_at_ms),
-            hidden: Number(row.hidden) === 1,
-            ...(attachments != null ? { attachments } : {}),
-            ...(usage != null ? { usage } : {}),
-            ...(extra != null ? { extra } : {}),
-        });
-    },
-} as const;
+        if (fields.attachments != null) {
+            this.attachments = fields.attachments;
+        }
+        if (fields.usage != null) {
+            this.usage = fields.usage;
+        }
+        if (fields.extra != null) {
+            this.extra = fields.extra;
+        }
+    }
+
+    /** 存储行 → 消息；正文不是带 `blocks` 数组的 JSON 对象归 `CHAT_MESSAGE_CORRUPT`。 */
+    static fromRow(row: Row): Result<ChatMessageData, AppError> {
+        const content = Json.parseAs(String(row.content_json), (value): value is MessageContent => Guards.isRecord(value) && Array.isArray(value.blocks));
+        if (!content.ok) {
+            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} content_json 不是带 blocks 数组的 JSON 对象`, messageId: String(row.id), field: "content_json" }));
+        }
+        return Result.ok(new ChatMessageData({ id: String(row.id), sessionId: String(row.session_id), seq: Number(row.seq), role: String(row.role), content: content.value, provider: Coerce.nullableText(row.provider), modelName: Coerce.nullableText(row.model_name), createdAtMs: Number(row.created_at_ms), hidden: Number(row.hidden) === 1, attachments: MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json)) ?? undefined, usage: MessageUsage.fromRow(row), extra: MessageExtra.fromJson(row.extra_json) }));
+    }
+}

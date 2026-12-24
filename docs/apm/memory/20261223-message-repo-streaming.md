@@ -329,3 +329,11 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 ## assistant
 - 已删。读行处直接 `Json.parseText` 加 `Guards.isRecord` 判对象、判 `blocks` 是数组；用量统计处用 `Json.parseObject`。
 - 坑：`Json.parseObject("{")` 报「形状不匹配」而不是解析失败，原因说不清，所以读行用 `parseText`。
+
+## user
+`ChatMessageData` 改成 class，`fromRow` 做静态方法，同时提供构造方法；`MessageUsage`、`MessageExtra` 同理。正文解析想一步取到 `blocks`；附件的 JSON 解析包太多层。
+
+## assistant
+- 三个模型改成只有公开字段的类；构造函数收字段对象，`MessageUsage` 用重载区分新建和读回。
+- 坑：ES2022 类字段语义会让未赋值的可选字段带上 `undefined` 键，要用 `declare readonly`。
+- 坑：测试里 `deepEqual` 比原型，类实例要先展开再比。

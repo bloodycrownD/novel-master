@@ -431,3 +431,11 @@ packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：S
 - 删除 `MessageContentCodec`、`MessageRowCodec` 两个编解码器：`stringify` 是 `JSON.stringify` 的单行转手，`parse` 二次封装了现成的 `Json` 工具。
 - 解析与读行挂到类型自身（同名常量声明合并）：`MessageContent.parse(json): Result<MessageContent, AppError>`、`MessageUsage.fromRow(row): MessageUsage | undefined`、`MessageExtra.fromJson(raw): MessageExtra | undefined`、`ChatMessageData.fromRow(row): Result<ChatMessageData, AppError>`。写入留在仓储内直接 `JSON.stringify`。用量统计复用 `MessageContent.parse`。
 - 消息查询 `queryByParams(params): InFlightRequest<ChatMessageData[]>`，去掉 `LongTaskHooks`：输入只剩查询参数，中止由调用方调句柄上的 `abort()`，片间检查点、让步、不返回半份结果的语义不变。分叉链各级 `fork` 去掉 `hooks`；运行循环前奏读末条消息处改为 `rootScope.onCancel(() => request.abort())`。`insertBatch` 的 `LongTaskHooks` 不在本次范围。
+
+### CR 后续二：消息模型改成类（2026-12-24）
+
+- `ChatMessageData`、`MessageUsage`、`MessageExtra` 由「接口 + 同名常量」改成只有公开字段的类：构造函数收字段对象，`fromRow` / `fromJson` 是静态方法。`MessageUsage` 的构造函数重载：新建收字段对象，读回收存储行。
+- 可选字段用 `declare readonly x?: T` 声明：ES2022 的类字段定义语义会给未赋值的字段建出值为 `undefined` 的键，`declare` 只声明类型、不建键，保住「没有用量就不带 `usage` 键」。
+- 只有公开字段的类在类型上仍接受对象字面量，三端其余直接写字面量的调用点未改。
+- 正文解析改用 `Json.parseAs` 加一个内联守卫（根是对象且 `blocks` 是数组），一次调用同时完成解析和形状判定；`CHAT_MESSAGE_CORRUPT` 的文案不再区分「不是 JSON」和「缺 blocks」。附件解析改用 `Json.parseArray`，去掉手写的 `try/catch`。
+- 测试里对类实例做 `deepEqual` 要先展开成普通对象（`deepStrictEqual` 比较原型）。

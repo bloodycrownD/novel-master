@@ -179,7 +179,7 @@ export class MessageManager extends BaseManager {
         const seq = maxSeq.value + 1;
         const createdAtMs = Date.now();
         // New messages are visible by default
-        const message: ChatMessageData = {
+        const message = new ChatMessageData({
             id: Random.uuid(),
             sessionId,
             seq,
@@ -192,7 +192,7 @@ export class MessageManager extends BaseManager {
             ...(attachments != null ? { attachments } : {}),
             ...(options?.usage != null ? { usage: options.usage } : {}),
             ...(options?.extra != null ? { extra: options.extra } : {}),
-        };
+        });
         // 记账点（唯一）：带 token 真值的 assistant 消息与账本行同事务落库——
         // chat_message 九列照写不停写（上下文占用 chip 与 session_run_state 依赖
         // 它，那是「会话内容属性」，随会话删），usage_record 另起一行作「账本」
@@ -258,7 +258,7 @@ export class MessageManager extends BaseManager {
             return Result.err(maxSeq.error);
         }
         const createdAtMs = Date.now();
-        const message: ChatMessageData = {
+        const message = new ChatMessageData({
             id: Random.uuid(),
             sessionId,
             seq: maxSeq.value + 1,
@@ -271,7 +271,7 @@ export class MessageManager extends BaseManager {
             ...(attachments != null ? { attachments } : {}),
             ...(options?.usage != null ? { usage: options.usage } : {}),
             ...(options?.extra != null ? { extra: options.extra } : {}),
-        };
+        });
         const inserted = await this.transactional(async (self) => {
             const result = await self.messageRepository.insert(message);
             if (!result.ok) {
@@ -314,14 +314,14 @@ export class MessageManager extends BaseManager {
                 if (!updated.value) {
                     return Result.ok(false);
                 }
-                const merged: ChatMessageData = {
+                const merged = new ChatMessageData({
                     ...existing,
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
                     ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
                     ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
                     ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
-                };
+                });
                 const usageRecord = changes.usage !== undefined ? UsageRecord.buildFromMessage(merged, changes.providerId ?? null) : null;
                 if (usageRecord != null) {
                     const recorded = await self.usageRecordRepository.insert(usageRecord);

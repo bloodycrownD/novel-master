@@ -150,7 +150,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
                 },
             },
         });
-        assert.deepEqual(result.extra, {
+        assert.deepEqual({ ...result.extra }, {
             stopReason: "stop",
             stopRaw: "stop",
             reasoningTokens: 3,
@@ -171,7 +171,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
             "data: [DONE]\n\n",
         ];
         const result = await openaiChat(true, { chunks });
-        assert.deepEqual(result.extra, {
+        assert.deepEqual({ ...result.extra }, {
             stopReason: "stop",
             stopRaw: "stop",
             refusal: "不能回答",
@@ -191,7 +191,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
                 usage: { input_tokens: 10, output_tokens: 5 },
             },
         });
-        assert.deepEqual(result.extra, { stopReason: "stop", stopRaw: "end_turn" });
+        assert.deepEqual({ ...result.extra }, { stopReason: "stop", stopRaw: "end_turn" });
         for (const key of ["refusal", "safety", "reasoningTokens", "cacheHitTokens", "cacheMissTokens"]) {
             assert.equal(key in result.extra!, false, `不应出现 ${key}`);
         }
@@ -204,7 +204,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
             'data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":5}}\n\n',
         ];
         const result = await anthropicChat(true, { chunks });
-        assert.deepEqual(result.extra, { stopReason: "stop", stopRaw: "end_turn" });
+        assert.deepEqual({ ...result.extra }, { stopReason: "stop", stopRaw: "end_turn" });
     });
 
     it("T-EX1 Gemini 非流式：停止原因、候选与 promptFeedback 安全评分、推理 token", async () => {
@@ -221,7 +221,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
                 usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15, thoughtsTokenCount: 2 },
             },
         });
-        assert.deepEqual(result.extra, {
+        assert.deepEqual({ ...result.extra }, {
             stopReason: "stop",
             stopRaw: "STOP",
             safety: [
@@ -241,7 +241,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
             'data: {"candidates":[{"content":{"parts":[{"text":"!"}]},"finishReason":"STOP","finishMessage":"done","safetyRatings":[{"category":"HARM_CATEGORY_HARASSMENT","probability":"NEGLIGIBLE"}]}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15,"thoughtsTokenCount":2}}\n\n',
         ];
         const result = await geminiChat(true, { chunks });
-        assert.deepEqual(result.extra, {
+        assert.deepEqual({ ...result.extra }, {
             stopReason: "stop",
             stopRaw: "STOP (done)",
             safety: [
@@ -322,7 +322,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
         const parser = GeminiSseParser.create();
         parser.feed('data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":4,"totalTokenCount":12}}\n\n');
         const finished = unwrap(parser.finish());
-        assert.deepEqual(finished.usage, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });
+        assert.deepEqual({ ...finished.usage }, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });
     });
 });
 
@@ -346,7 +346,7 @@ describe("extra_json 持久化（T-EX3）", () => {
             unwrap(await repo.insert(withExtra));
             const read = unwrap(await repo.queryById(withExtra.id));
             assert.ok(read);
-            assert.deepEqual(read.extra, extra);
+            assert.deepEqual({ ...read.extra }, extra);
             assert.deepEqual(Object.keys(read.extra!).sort(), Object.keys(extra).sort());
 
             const plain = messageWithExtra(sessionId, 2);
@@ -358,12 +358,12 @@ describe("extra_json 持久化（T-EX3）", () => {
             const batched = messageWithExtra(sessionId, 3, { stopReason: "tool_use" });
             outcomeValue(await repo.insertBatch([batched]));
             const batchRead = unwrap(await repo.queryById(batched.id));
-            assert.deepEqual(batchRead?.extra, { stopReason: "tool_use" });
+            assert.deepEqual({ ...batchRead?.extra }, { stopReason: "tool_use" });
 
             const updatedExtra: MessageExtra = { stopReason: "blocked", stopRaw: "content_filter" };
             unwrap(await repo.updateByParams(plain.id, { extra: updatedExtra }));
             const updatedRead = unwrap(await repo.queryById(plain.id));
-            assert.deepEqual(updatedRead?.extra, updatedExtra);
+            assert.deepEqual({ ...updatedRead?.extra }, { ...updatedExtra });
 
             await conn.execute("UPDATE chat_message SET extra_json = ? WHERE id = ?", ["{broken", plain.id]);
             const brokenRead = unwrap(await repo.queryById(plain.id));
@@ -410,9 +410,9 @@ describe("extra_json 持久化（T-EX3）", () => {
             const chatSession = new ChatAgentSession(session.id);
             const extra: MessageExtra = { stopReason: "tool_use", stopRaw: "tool_calls", refusal: "拒绝", reasoningTokens: 4, cacheHitTokens: 2, cacheMissTokens: 1 };
             const appended = unwrap(await chatSession.append("assistant", TextBlocks.of("hi"), { provider: "openai", extra }));
-            assert.deepEqual(appended.extra, extra);
+            assert.deepEqual({ ...appended.extra }, { ...extra });
             const read = unwrap(await getInternalRow("messageManager").queryById(appended.id));
-            assert.deepEqual(read?.extra, extra);
+            assert.deepEqual({ ...read?.extra }, { ...extra });
             assert.deepEqual(Object.keys(read?.extra ?? {}).sort(), Object.keys(extra).sort());
         } finally {
             await conn.close();
@@ -429,8 +429,8 @@ describe("extra_json 持久化（T-EX3）", () => {
             const messageManager = getInternalRow("messageManager");
             const extra: MessageExtra = { stopReason: "stop", stopRaw: "end_turn" };
             const appended = unwrap(await messageManager.append(session.id, "assistant", TextBlocks.of("hi"), { provider: "anthropic", extra }));
-            assert.deepEqual(appended.extra, extra);
-            assert.deepEqual(unwrap(await messageManager.queryById(appended.id))?.extra, extra);
+            assert.deepEqual({ ...appended.extra }, { ...extra });
+            assert.deepEqual({ ...unwrap(await messageManager.queryById(appended.id))?.extra }, { ...extra });
 
             const begun = unwrap(await messageManager.begin(session.id, "assistant", TextBlocks.of("stream")));
             const begunRead = unwrap(await messageManager.queryById(begun.id));
@@ -438,7 +438,7 @@ describe("extra_json 持久化（T-EX3）", () => {
             assert.equal("extra" in begunRead, false);
             const completedExtra: MessageExtra = { stopReason: "max_tokens", stopRaw: "length" };
             unwrap(await messageManager.complete(begun.id, { content: TextBlocks.of("done"), extra: completedExtra }));
-            assert.deepEqual(unwrap(await messageManager.queryById(begun.id))?.extra, completedExtra);
+            assert.deepEqual({ ...unwrap(await messageManager.queryById(begun.id))?.extra }, { ...completedExtra });
         } finally {
             await conn.close();
         }

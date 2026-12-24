@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { Json } from "@/api/common/util/json.js";
 
 /** 空 path 时落库 `name` 占位（满足 `min(1)`）。 */
 const NO_PATH_ATTACHMENT_NAME = "__no_path__";
@@ -116,18 +117,12 @@ export const MessageAttachmentSchema = {
         if (raw == null || raw === "") {
             return null;
         }
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(raw);
-        } catch {
-            return null;
-        }
-        // 非数组（含标量、对象、JSON null）→ 无粒度可 salv，整体降级
-        if (!Array.isArray(parsed)) {
+        const parsed = Json.parseArray(raw);
+        if (!parsed.ok) {
             return null;
         }
         const kept: MessageAttachment[] = [];
-        for (const item of parsed) {
+        for (const item of parsed.value) {
             const result = messageAttachmentSchema.safeParse(item);
             if (result.success) {
                 kept.push(result.data);
