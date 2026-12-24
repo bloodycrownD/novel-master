@@ -18,6 +18,21 @@ import { MessageAttachmentSchema, type MessageAttachment } from "./message-attac
 import { MessageExtra } from "./message-extra.js";
 import { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
+type ChatMessageDataFields = {
+    id: string;
+    sessionId: string;
+    seq: number;
+    role: string;
+    content: MessageContent;
+    provider: string | null;
+    modelName?: string | null;
+    createdAtMs: number;
+    hidden: boolean;
+    attachments?: readonly MessageAttachment[];
+    usage?: MessageUsage;
+    extra?: MessageExtra;
+};
+
 /** A single message in a session, ordered by `seq` (持久化/IPC 的纯数据形状). */
 export class ChatMessageData {
     readonly id: string;
@@ -50,28 +65,31 @@ export class ChatMessageData {
      */
     declare readonly extra?: MessageExtra;
 
-    /** 字段对象（值为 `undefined` 的字段不带进实例）。 */
-    constructor(fields: Omit<ChatMessageData, "attachments" | "usage" | "extra"> & { attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }) {
-        this.id = fields.id;
-        this.sessionId = fields.sessionId;
-        this.seq = fields.seq;
-        this.role = fields.role;
-        this.content = fields.content;
-        this.provider = fields.provider;
-        this.createdAtMs = fields.createdAtMs;
-        this.hidden = fields.hidden;
-        if (fields.modelName != null) {
-            this.modelName = fields.modelName;
+    constructor(builder: ChatMessageDataBuilder) {
+        this.id = builder.fields.id;
+        this.sessionId = builder.fields.sessionId;
+        this.seq = builder.fields.seq;
+        this.role = builder.fields.role;
+        this.content = builder.fields.content;
+        this.provider = builder.fields.provider;
+        if (builder.fields.modelName != null) {
+            this.modelName = builder.fields.modelName;
         }
-        if (fields.attachments != null) {
-            this.attachments = fields.attachments;
+        this.createdAtMs = builder.fields.createdAtMs;
+        this.hidden = builder.fields.hidden;
+        if (builder.fields.attachments != null) {
+            this.attachments = builder.fields.attachments;
         }
-        if (fields.usage != null) {
-            this.usage = fields.usage;
+        if (builder.fields.usage != null) {
+            this.usage = builder.fields.usage;
         }
-        if (fields.extra != null) {
-            this.extra = fields.extra;
+        if (builder.fields.extra != null) {
+            this.extra = builder.fields.extra;
         }
+    }
+
+    static builder(): ChatMessageDataBuilder {
+        return new ChatMessageDataBuilder();
     }
 
     /** 存储行 → 消息；正文不是带 `blocks` 数组的 JSON 对象归 `CHAT_MESSAGE_CORRUPT`。 */
@@ -80,6 +98,109 @@ export class ChatMessageData {
         if (!content.ok) {
             return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} content_json 不是带 blocks 数组的 JSON 对象`, messageId: String(row.id), field: "content_json" }));
         }
-        return Result.ok(new ChatMessageData({ id: String(row.id), sessionId: String(row.session_id), seq: Number(row.seq), role: String(row.role), content: content.value, provider: Coerce.nullableText(row.provider), modelName: Coerce.nullableText(row.model_name), createdAtMs: Number(row.created_at_ms), hidden: Number(row.hidden) === 1, attachments: MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json)) ?? undefined, usage: MessageUsage.fromRow(row), extra: MessageExtra.fromJson(row.extra_json) }));
+        const attachments = MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json)) ?? undefined;
+        const message = ChatMessageData.builder().id(String(row.id)).sessionId(String(row.session_id)).seq(Number(row.seq)).role(String(row.role)).content(content.value).provider(Coerce.nullableText(row.provider)).modelName(Coerce.nullableText(row.model_name)).createdAtMs(Number(row.created_at_ms)).hidden(Number(row.hidden) === 1)
+            .attachments(attachments).usage(MessageUsage.fromRow(row)).extra(MessageExtra.fromJson(row.extra_json)).build();
+        return Result.ok(message);
+    }
+}
+
+/** 逐步给字段，`build()` 出消息；可选字段给了 `undefined` 等于没给。 */
+class ChatMessageDataBuilder {
+    readonly fields: ChatMessageDataFields = {
+        id: "",
+        sessionId: "",
+        seq: 0,
+        role: "",
+        content: { blocks: [] },
+        provider: null,
+        createdAtMs: 0,
+        hidden: false,
+    };
+
+    /** 以一条已有消息为底，再用链上的调用覆盖；值为 `undefined` 的不带进来。 */
+    merge(fields: Partial<ChatMessageData>) {
+        for (const [key, value] of Object.entries(fields)) {
+            if (value !== undefined) {
+                Object.assign(this.fields, { [key]: value });
+            }
+        }
+        return this;
+    }
+
+    id(id: string) {
+        this.fields.id = id;
+        return this;
+    }
+
+    sessionId(sessionId: string) {
+        this.fields.sessionId = sessionId;
+        return this;
+    }
+
+    seq(seq: number) {
+        this.fields.seq = seq;
+        return this;
+    }
+
+    role(role: string) {
+        this.fields.role = role;
+        return this;
+    }
+
+    content(content: MessageContent | undefined) {
+        if (content !== undefined) {
+            this.fields.content = content;
+        }
+        return this;
+    }
+
+    provider(provider: string | null | undefined) {
+        if (provider !== undefined) {
+            this.fields.provider = provider;
+        }
+        return this;
+    }
+
+    modelName(modelName: string | null | undefined) {
+        if (modelName !== undefined) {
+            this.fields.modelName = modelName;
+        }
+        return this;
+    }
+
+    createdAtMs(createdAtMs: number) {
+        this.fields.createdAtMs = createdAtMs;
+        return this;
+    }
+
+    hidden(hidden: boolean) {
+        this.fields.hidden = hidden;
+        return this;
+    }
+
+    attachments(attachments: readonly MessageAttachment[] | undefined) {
+        if (attachments !== undefined) {
+            this.fields.attachments = attachments;
+        }
+        return this;
+    }
+
+    usage(usage: MessageUsage | undefined) {
+        if (usage !== undefined) {
+            this.fields.usage = usage;
+        }
+        return this;
+    }
+
+    extra(extra: MessageExtra | undefined) {
+        if (extra !== undefined) {
+            this.fields.extra = extra;
+        }
+        return this;
+    }
+
+    build(): ChatMessageData {
+        return new ChatMessageData(this);
     }
 }

@@ -337,3 +337,10 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 三个模型改成只有公开字段的类；构造函数收字段对象，`MessageUsage` 用重载区分新建和读回。
 - 坑：ES2022 类字段语义会让未赋值的可选字段带上 `undefined` 键，要用 `declare readonly`。
 - 坑：测试里 `deepEqual` 比原型，类实例要先展开再比。
+
+## user
+收一大包字段的构造函数是假构造函数，改成 builder 模式（`ChatMessageData.builder().xxx().build()`），另外两个类也一样。
+
+## assistant
+- 三个模型都改成 `X.builder()` 链式设置器加 `build()`，构造函数只收 builder 实例。
+- 事故：转换脚本先以写模式打开文件、再跑替换函数，断言失败把 `message.manager.ts` 清空了两次；两次都从提交恢复。教训：先算好内容再打开文件写。

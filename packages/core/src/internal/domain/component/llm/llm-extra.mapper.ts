@@ -43,15 +43,7 @@ export const LlmExtraMapper = {
         if (stopReason == null && fields.stopSignal != null) {
             stopReason = STOP_REASONS.get(fields.stopSignal);
         }
-        const extra = new MessageExtra({
-            ...(stopReason != null ? { stopReason } : {}),
-            ...(fields.stopRaw != null ? { stopRaw: fields.stopRaw } : {}),
-            ...(fields.refusal != null ? { refusal: fields.refusal } : {}),
-            ...(fields.safety != null && fields.safety.length > 0 ? { safety: fields.safety } : {}),
-            ...(fields.reasoningTokens != null ? { reasoningTokens: fields.reasoningTokens } : {}),
-            ...(fields.cacheHitTokens != null ? { cacheHitTokens: fields.cacheHitTokens } : {}),
-            ...(fields.cacheMissTokens != null ? { cacheMissTokens: fields.cacheMissTokens } : {}),
-        });
+        const extra = MessageExtra.builder().merge({ stopReason, stopRaw: fields.stopRaw, refusal: fields.refusal, safety: fields.safety != null && fields.safety.length > 0 ? fields.safety : undefined, reasoningTokens: fields.reasoningTokens, cacheHitTokens: fields.cacheHitTokens, cacheMissTokens: fields.cacheMissTokens }).build();
         return Object.keys(extra).length > 0 ? extra : undefined;
     },
 } as const;

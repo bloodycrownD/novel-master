@@ -439,3 +439,9 @@ packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：S
 - 只有公开字段的类在类型上仍接受对象字面量，三端其余直接写字面量的调用点未改。
 - 正文解析改用 `Json.parseAs` 加一个内联守卫（根是对象且 `blocks` 是数组），一次调用同时完成解析和形状判定；`CHAT_MESSAGE_CORRUPT` 的文案不再区分「不是 JSON」和「缺 blocks」。附件解析改用 `Json.parseArray`，去掉手写的 `try/catch`。
 - 测试里对类实例做 `deepEqual` 要先展开成普通对象（`deepStrictEqual` 比较原型）。
+
+### CR 后续三：三个模型改成 builder（2026-12-24）
+
+- 构造函数收 builder 实例（builder 类不导出，外部只能经 `X.builder()` 得到），不再收一大包字段对象。`ChatMessageData.builder().id(..).sessionId(..)….build()`；`MessageUsage`、`MessageExtra` 同形态。
+- `fromRow` / `fromJson` 内部走 builder。`ChatMessageData.builder().merge(已有消息)` 以一条消息为底再用链上调用覆盖，消息管理器收口时的合并改用它。
+- 可选字段的设置器收到 `undefined` 等于没给；`content`、`provider` 的设置器同样接受 `undefined`（合并时「没改」就是不改）。

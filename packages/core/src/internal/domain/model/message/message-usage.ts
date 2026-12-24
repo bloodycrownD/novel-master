@@ -7,13 +7,13 @@
 import type { Row } from "@/api/driver/tdbc.js";
 
 type MessageUsageFields = {
-    readonly promptTokens?: number;
-    readonly completionTokens?: number;
-    readonly totalTokens?: number;
-    readonly cacheReadTokens?: number;
-    readonly cacheCreationTokens?: number;
-    readonly firstTokenMs?: number;
-    readonly durationMs?: number;
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+    cacheReadTokens?: number;
+    cacheCreationTokens?: number;
+    firstTokenMs?: number;
+    durationMs?: number;
 };
 
 /** Token usage reported by the LLM for one assistant response. */
@@ -26,61 +26,102 @@ export class MessageUsage {
     declare readonly firstTokenMs?: number;
     declare readonly durationMs?: number;
 
-    /** 新建收字段对象；读回已有的一行收存储行（列为空就不带对应字段）。 */
-    constructor(fields: MessageUsageFields);
-    constructor(row: Row);
-    constructor(source: Row) {
-        if (!("prompt_tokens" in source)) {
-            const fields: MessageUsageFields = source;
-            if (fields.promptTokens != null) {
-                this.promptTokens = fields.promptTokens;
-            }
-            if (fields.completionTokens != null) {
-                this.completionTokens = fields.completionTokens;
-            }
-            if (fields.totalTokens != null) {
-                this.totalTokens = fields.totalTokens;
-            }
-            if (fields.cacheReadTokens != null) {
-                this.cacheReadTokens = fields.cacheReadTokens;
-            }
-            if (fields.cacheCreationTokens != null) {
-                this.cacheCreationTokens = fields.cacheCreationTokens;
-            }
-            if (fields.firstTokenMs != null) {
-                this.firstTokenMs = fields.firstTokenMs;
-            }
-            if (fields.durationMs != null) {
-                this.durationMs = fields.durationMs;
-            }
-            return;
+    constructor(builder: MessageUsageBuilder) {
+        if (builder.fields.promptTokens != null) {
+            this.promptTokens = builder.fields.promptTokens;
         }
-        if (source.prompt_tokens != null) {
-            this.promptTokens = Number(source.prompt_tokens);
+        if (builder.fields.completionTokens != null) {
+            this.completionTokens = builder.fields.completionTokens;
         }
-        if (source.completion_tokens != null) {
-            this.completionTokens = Number(source.completion_tokens);
+        if (builder.fields.totalTokens != null) {
+            this.totalTokens = builder.fields.totalTokens;
         }
-        if (source.total_tokens != null) {
-            this.totalTokens = Number(source.total_tokens);
+        if (builder.fields.cacheReadTokens != null) {
+            this.cacheReadTokens = builder.fields.cacheReadTokens;
         }
-        if (source.cache_read_tokens != null) {
-            this.cacheReadTokens = Number(source.cache_read_tokens);
+        if (builder.fields.cacheCreationTokens != null) {
+            this.cacheCreationTokens = builder.fields.cacheCreationTokens;
         }
-        if (source.cache_creation_tokens != null) {
-            this.cacheCreationTokens = Number(source.cache_creation_tokens);
+        if (builder.fields.firstTokenMs != null) {
+            this.firstTokenMs = builder.fields.firstTokenMs;
         }
-        if (source.first_token_ms != null) {
-            this.firstTokenMs = Number(source.first_token_ms);
+        if (builder.fields.durationMs != null) {
+            this.durationMs = builder.fields.durationMs;
         }
-        if (source.duration_ms != null) {
-            this.durationMs = Number(source.duration_ms);
-        }
+    }
+
+    static builder(): MessageUsageBuilder {
+        return new MessageUsageBuilder();
     }
 
     /** 存储行 → 用量；七列全空时为 `undefined`。 */
     static fromRow(row: Row): MessageUsage | undefined {
-        const usage = new MessageUsage(row);
+        const builder = MessageUsage.builder();
+        if (row.prompt_tokens != null) {
+            builder.promptTokens(Number(row.prompt_tokens));
+        }
+        if (row.completion_tokens != null) {
+            builder.completionTokens(Number(row.completion_tokens));
+        }
+        if (row.total_tokens != null) {
+            builder.totalTokens(Number(row.total_tokens));
+        }
+        if (row.cache_read_tokens != null) {
+            builder.cacheReadTokens(Number(row.cache_read_tokens));
+        }
+        if (row.cache_creation_tokens != null) {
+            builder.cacheCreationTokens(Number(row.cache_creation_tokens));
+        }
+        if (row.first_token_ms != null) {
+            builder.firstTokenMs(Number(row.first_token_ms));
+        }
+        if (row.duration_ms != null) {
+            builder.durationMs(Number(row.duration_ms));
+        }
+        const usage = builder.build();
         return Object.keys(usage).length === 0 ? undefined : usage;
+    }
+}
+
+class MessageUsageBuilder {
+    readonly fields: MessageUsageFields = {};
+
+    promptTokens(promptTokens: number) {
+        this.fields.promptTokens = promptTokens;
+        return this;
+    }
+
+    completionTokens(completionTokens: number) {
+        this.fields.completionTokens = completionTokens;
+        return this;
+    }
+
+    totalTokens(totalTokens: number) {
+        this.fields.totalTokens = totalTokens;
+        return this;
+    }
+
+    cacheReadTokens(cacheReadTokens: number) {
+        this.fields.cacheReadTokens = cacheReadTokens;
+        return this;
+    }
+
+    cacheCreationTokens(cacheCreationTokens: number) {
+        this.fields.cacheCreationTokens = cacheCreationTokens;
+        return this;
+    }
+
+    firstTokenMs(firstTokenMs: number) {
+        this.fields.firstTokenMs = firstTokenMs;
+        return this;
+    }
+
+    durationMs(durationMs: number) {
+        this.fields.durationMs = durationMs;
+        return this;
+    }
+
+    build(): MessageUsage {
+        return new MessageUsage(this);
     }
 }
