@@ -69,19 +69,24 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
         hydrateRunStates: jest.fn(async () => ({ok: true as const, value: {interruptedRows: [], settledRows: []}})),
         writeSessionFinalRate: jest.fn(),
     };
-    // 消息读口（对象装配拍板②：manager 经登记行 messages 现取）：两读口回 completed 空集。
+    // 消息读口（对象装配拍板②：manager 经登记行 messages 现取）：queryByParams 回 Result 空集
+    // （消息管线回源已统一走 queryByParams，旧 listBySessionTail/Page 两读口随核心消息口收敛退役）。
     const messages = {
-        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     };
     // 错误通道迁移二期后 sessions/projects 走 Result（服务侧 `!ok` 即 throw）；
     // projects 读口随项目整改改名 getById。
+    // sessions 服务现走 queryById / updateByParams（旧 get / setComposerDraftJson 已收敛）：
+    // queryById 供保活/通知取会话名，updateByParams 供 ChatComposerDraft.clear 清草稿。
     const sessions = {
-        get: jest.fn(async (sessionId: string) => ({
+        queryById: jest.fn(async (sessionId: string) => ({
             ok: true as const,
             value: {id: sessionId, title: `会话-${sessionId}`},
         })),
-        setComposerDraftJson: jest.fn(async () => ({ok: true as const, value: true})),
+        updateByParams: jest.fn(async (changes: {id: string}) => ({
+            ok: true as const,
+            value: {id: changes.id},
+        })),
     };
     const projects = {
         getById: jest.fn(async (projectId: string) => ({
@@ -321,14 +326,17 @@ describe('SessionStreamUnitManager', () => {
         fakeServices('eventBus', eventBus);
         fakeServices('runRepository', runRepository);
         fakeServices('messages', {
-            listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-            listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+            queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
         });
         fakeServices('sessions', {
-            // 错误通道迁移二期后走 Result（服务侧 `!ok` 即 throw）。
-            get: jest.fn(async (id: string) => ({
+            // sessions 服务现走 queryById / updateByParams（旧 get 已收敛）；走 Result（服务侧 `!ok` 即 throw）。
+            queryById: jest.fn(async (id: string) => ({
                 ok: true as const,
                 value: {id, title: `会话-${id}`},
+            })),
+            updateByParams: jest.fn(async (changes: {id: string}) => ({
+                ok: true as const,
+                value: {id: changes.id},
             })),
         });
         fakeServices('projects', {
@@ -1005,7 +1013,7 @@ describe('SessionStreamUnitManager', () => {
                 ok: true;
                 value: {id: string; name: string};
             }) => void;
-            h.sessions.get.mockImplementation(
+            h.sessions.queryById.mockImplementation(
                 () =>
                     new Promise(resolve => {
                         resolveTitle = resolve;
@@ -1035,7 +1043,7 @@ describe('SessionStreamUnitManager', () => {
                 expect.objectContaining({status: 'starting', runId: null}),
             );
             expect(h.runAgentTurn).toHaveBeenCalledTimes(1);
-            expect(h.sessions.get).toHaveBeenCalledWith('a');
+            expect(h.sessions.queryById).toHaveBeenCalledWith('a');
             expect(h.projects.getById).toHaveBeenCalledWith('p');
             expect(notifee.displayNotification).not.toHaveBeenCalled();
 

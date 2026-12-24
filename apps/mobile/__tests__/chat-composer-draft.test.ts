@@ -136,8 +136,8 @@ describe('chat-composer-draft', () => {
             ],
         });
         const sessions = {
-            getComposerDraftJson: jest.fn(async () => Result.ok<string | null>(raw)),
-            setComposerDraftJson: jest.fn(async () => Result.ok(true)),
+            queryById: jest.fn(async () => Result.ok<{composerDraftJson: string} | null>({composerDraftJson: raw})),
+            updateByParams: jest.fn(async () => Result.ok({composerDraftJson: raw})),
         };
 
         const hydratedResult = await ChatComposerDraft.hydrateFromDb('s-cd5', sessions);
@@ -150,7 +150,7 @@ describe('chat-composer-draft', () => {
         expect(ChatComposerDraft.readState('s-cd5').text).toBe('我写了一半');
         // 非法附件被逐条丢弃；且草稿 attach chip 本就不映回（只保留状态条）。
         expect(hydrated.attachments).toEqual([]);
-        expect(sessions.getComposerDraftJson).toHaveBeenCalledWith('s-cd5');
+        expect(sessions.queryById).toHaveBeenCalledWith('s-cd5');
     });
 });
 
@@ -164,11 +164,11 @@ describe('chat-composer-draft · tokenRanges 持久化（D1）', () => {
     it('T-CA2: 带 ranges 写→读 roundtrip（缓存 / DB JSON / 水化逐字段相等）', async () => {
         let stored: string | null = null;
         const sessions = {
-            getComposerDraftJson: jest.fn(async () => Result.ok<string | null>(stored)),
-            setComposerDraftJson: jest.fn(
-                async (_id: string, json: string | null) => {
-                    stored = json;
-                    return Result.ok(true);
+            queryById: jest.fn(async () => Result.ok<{composerDraftJson: string} | null>(stored === null ? null : {composerDraftJson: stored})),
+            updateByParams: jest.fn(
+                async (changes: {id: string; composerDraftJson: string | null}) => {
+                    stored = changes.composerDraftJson;
+                    return Result.ok({composerDraftJson: changes.composerDraftJson});
                 },
             ),
         };
@@ -207,11 +207,11 @@ describe('chat-composer-draft · tokenRanges 持久化（D1）', () => {
     it('T-CA2: 无 ranges（undefined）→ JSON 与缓存对象都没有 tokenRanges 自有键', async () => {
         let stored: string | null = null;
         const sessions = {
-            getComposerDraftJson: jest.fn(async () => Result.ok<string | null>(stored)),
-            setComposerDraftJson: jest.fn(
-                async (_id: string, json: string | null) => {
-                    stored = json;
-                    return Result.ok(true);
+            queryById: jest.fn(async () => Result.ok<{composerDraftJson: string} | null>(stored === null ? null : {composerDraftJson: stored})),
+            updateByParams: jest.fn(
+                async (changes: {id: string; composerDraftJson: string | null}) => {
+                    stored = changes.composerDraftJson;
+                    return Result.ok({composerDraftJson: changes.composerDraftJson});
                 },
             ),
         };
@@ -249,11 +249,11 @@ describe('chat-composer-draft · tokenRanges 持久化（D1）', () => {
     it('T-CA2: 空数组 []（确认无胶囊）roundtrip 保留，不退化为 undefined', async () => {
         let stored: string | null = null;
         const sessions = {
-            getComposerDraftJson: jest.fn(async () => Result.ok<string | null>(stored)),
-            setComposerDraftJson: jest.fn(
-                async (_id: string, json: string | null) => {
-                    stored = json;
-                    return Result.ok(true);
+            queryById: jest.fn(async () => Result.ok<{composerDraftJson: string} | null>(stored === null ? null : {composerDraftJson: stored})),
+            updateByParams: jest.fn(
+                async (changes: {id: string; composerDraftJson: string | null}) => {
+                    stored = changes.composerDraftJson;
+                    return Result.ok({composerDraftJson: changes.composerDraftJson});
                 },
             ),
         };
@@ -338,7 +338,7 @@ describe('chat-composer-draft · tokenRanges 持久化（D1）', () => {
 });
 
 describe('chat-composer-draft 持久化失败（infra/B-2）', () => {
-    it('setComposerDraftJson reject：warn 有日志、无 unhandled rejection、内存缓存不受影响', async () => {
+    it('updateByParams reject：warn 有日志、无 unhandled rejection、内存缓存不受影响', async () => {
         // 落库失败告警已迁到 AppLog（core LogFactory）通道：scope 即旧 console 前缀方括号里的标识。
         const records: {level: string; scope: string; message: string; detail?: Record<string, unknown>}[] = [];
         const detach = LogFactory.addSink({write: record => records.push(record)});
@@ -348,8 +348,8 @@ describe('chat-composer-draft 持久化失败（infra/B-2）', () => {
         };
         process.on('unhandledRejection', onUnhandled);
         const sessions = {
-            getComposerDraftJson: jest.fn(async () => Result.ok<string | null>(null)),
-            setComposerDraftJson: jest.fn(async () => {
+            queryById: jest.fn(async () => Result.ok<{composerDraftJson: string} | null>(null)),
+            updateByParams: jest.fn(async () => {
                 throw new Error('db locked');
             }),
         };

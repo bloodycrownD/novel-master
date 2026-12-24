@@ -38,10 +38,10 @@ jest.mock('@/lib/container', () => ({
 }));
 
 // 草稿落库句柄（旧 runtime.sessions 同缝搬进槽 deps，Result 端口形状）：落库
-// payload 断言落 mockSessions.setComposerDraftJson。
+// payload 断言落 mockSessions.updateByParams。
 const mockSessions = {
-    getComposerDraftJson: jest.fn(async (_id: string) => Result.ok<string | null>(null)),
-    setComposerDraftJson: jest.fn(async (_id: string, _draftJson: string | null) => Result.ok(true)),
+    queryById: jest.fn(async (_id: string) => Result.ok<null>(null)),
+    updateByParams: jest.fn(async (changes: {id: string; composerDraftJson: string | null}) => Result.ok({id: changes.id, composerDraftJson: changes.composerDraftJson})),
 };
 
 // messageRollback 槽给字面量替身（R20 后 hook 只在回滚失败分流时触三查询；rollback
@@ -65,7 +65,7 @@ fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
 fakeServices('chatRepository', new ChatRepository());
 fakeServices('chat', new DefaultChatService());
 // 草稿落库句柄（writeComposerState 经 SessionsApi 的 sessions 取值属性现取）：落库
-// payload 断言落 mockSessions.setComposerDraftJson。
+// payload 断言落 mockSessions.updateByParams。
 fakeServices('sessions', mockSessions);
 fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
 fakeServices('chatSessionsApi', new SessionsApi());
@@ -240,8 +240,8 @@ describe('useChatTabMessageActions rollback', () => {
         );
 
         // 落库 payload 同样无字段（undefined 原样透传，不臆造 []）。
-        const written = mockSessions.setComposerDraftJson.mock.calls
-            .map(([, json]) => json)
+        const written = mockSessions.updateByParams.mock.calls
+            .map(([changes]) => changes.composerDraftJson)
             .filter((json): json is string => json != null)
             .map(json => JSON.parse(json) as Record<string, unknown>)
             .filter(payload => payload.text === '继续写 $技能');

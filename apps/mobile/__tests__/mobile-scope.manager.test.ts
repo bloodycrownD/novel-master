@@ -38,7 +38,7 @@ const projects = {
 };
 
 const sessions = {
-    listByProject: jest.fn(async () => ({ok: true as const, value: sessionRows})),
+    queryByParams: jest.fn(async () => ({ok: true as const, value: sessionRows})),
 };
 
 /** scope 行真化后经登记表装配（对象装配改道：类零参构造，state/projects/sessions 三个条目假件登记后取 scope 行）。 */

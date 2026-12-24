@@ -34,7 +34,7 @@ function makeCoreSessions() {
         get: jest.fn(async () => ({ok: true as const, value: makeSession()})),
         create: jest.fn(async (_projectId: string, _options?: {title?: string | null; autoTitlePrefix?: string}) => ({ok: true as const, value: makeSession()})),
         rename: jest.fn(async () => ({ok: true as const, value: makeSession()})),
-        delete: jest.fn(async (_ids: readonly string[]) => ({ok: true as const, value: undefined})) as jest.Mock,
+        deleteByParams: jest.fn(async (_params: {ids: readonly string[]}) => ({ok: true as const, value: undefined})) as jest.Mock,
         copy: jest.fn(async () => ({ok: true as const, value: makeSession({id: 'copy-1', copyStatus: 'copying' as const, copySourceSessionId: 's1'})})) as jest.Mock,
         resumeCopies: jest.fn(async () => ({ok: true as const, value: undefined})),
         pullSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
@@ -129,14 +129,14 @@ describe('session.service 装配', () => {
         expect(coreSessions.create).toHaveBeenCalledWith('p1', {autoTitlePrefix: 'label.chat.new_session'});
     });
 
-    it('delete 把整批 ids 原样交给 core；core 拒绝的 SESSION_BUSY 原样透传', async () => {
+    it('deleteByParams 把整批 ids 原样交给 core；core 拒绝的 SESSION_BUSY 原样透传', async () => {
         const {coreSessions, service} = makeHarness();
-        const removed = await service.delete(['s1', 's2']);
+        const removed = await service.deleteByParams({ids: ['s1', 's2']});
         expect(removed).toEqual({ok: true, value: undefined});
-        expect(coreSessions.delete).toHaveBeenCalledWith(['s1', 's2']);
+        expect(coreSessions.deleteByParams).toHaveBeenCalledWith({ids: ['s1', 's2']});
 
-        coreSessions.delete.mockImplementation(async () => ({ok: false as const, error: new AppError('SESSION_BUSY')}));
-        const result = await service.delete(['s1', 's2']);
+        coreSessions.deleteByParams.mockImplementation(async () => ({ok: false as const, error: new AppError('SESSION_BUSY')}));
+        const result = await service.deleteByParams({ids: ['s1', 's2']});
         expect(result.ok).toBe(false);
         if (!result.ok) {
             expect(result.error.key).toBe('SESSION_BUSY');

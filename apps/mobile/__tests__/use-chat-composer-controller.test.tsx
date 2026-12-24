@@ -66,12 +66,14 @@ const mockStartRun = jest.fn(
 const mockStopRun = jest.fn();
 
 /** 草稿 DB 侧窄口替身：ChatComposerDraft 的持久化数据原语（writeState/write 的第三参），打在 mockDraftDb 上。
+ *  ComposerDraftPersistence 现走 queryById / updateByParams（session 查询口），草稿 JSON 存取在 composerDraftJson 字段。
  *  返回值走 Result.ok 构造（Result 的 Ok 分支带方法，裸对象不满足 ComposerDraftPersistence）。 */
 const mockDraftPersistence = {
-    getComposerDraftJson: jest.fn(async (id: string) => Result.ok<string | null>(mockDraftDb.get(id) ?? null)),
-    setComposerDraftJson: jest.fn(async (id: string, json: string | null) => {
-        mockDraftDb.set(id, json);
-        return Result.ok(true);
+    queryById: jest.fn(async (id: string) => Result.ok({id, composerDraftJson: mockDraftDb.get(id) ?? null})),
+    updateByParams: jest.fn(async (changes: {id: string; composerDraftJson?: string | null}) => {
+        const json = changes.composerDraftJson ?? null;
+        mockDraftDb.set(changes.id, json);
+        return Result.ok({id: changes.id, composerDraftJson: json});
     }),
 };
 /** streamUnits 假件：hook 只调 startRun（同步受理结果）与 stop(agent key)。 */
@@ -198,10 +200,11 @@ beforeEach(() => {
     __setKeyboardHeightForTests(0);
     // 错误通道迁移二期后草稿读写走 Result wire（`!ok` 即 throw）；流偏好读默认 ok:true。
     mockGetLlmStreamEnabled.mockReset().mockResolvedValue({ok: true as const, value: true});
-    mockDraftPersistence.getComposerDraftJson.mockReset().mockImplementation(async (id: string) => Result.ok<string | null>(mockDraftDb.get(id) ?? null));
-    mockDraftPersistence.setComposerDraftJson.mockReset().mockImplementation(async (id: string, json: string | null) => {
-        mockDraftDb.set(id, json);
-        return Result.ok(true);
+    mockDraftPersistence.queryById.mockReset().mockImplementation(async (id: string) => Result.ok({id, composerDraftJson: mockDraftDb.get(id) ?? null}));
+    mockDraftPersistence.updateByParams.mockReset().mockImplementation(async (changes: {id: string; composerDraftJson?: string | null}) => {
+        const json = changes.composerDraftJson ?? null;
+        mockDraftDb.set(changes.id, json);
+        return Result.ok({id: changes.id, composerDraftJson: json});
     });
 });
 
@@ -600,7 +603,7 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
         await act(async () => {
             current().onChangeText('abc');
         });
-        const persisted = mockDraftPersistence.setComposerDraftJson;
+        const persisted = mockDraftPersistence.updateByParams;
         persisted.mockClear();
 
         // 宿主 M7 通道写完会回调 onComposerChangeText(text) —— 同值，必须早退。
@@ -1084,7 +1087,7 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
         await mount();
         await flush();
 
-        expect(mockDraftPersistence.setComposerDraftJson).not.toHaveBeenCalled();
+        expect(mockDraftPersistence.updateByParams).not.toHaveBeenCalled();
     });
 
     it('T-CA3: 同文本不同 ranges 切会话 → 各自归位（不按 textChanged 短路）', async () => {

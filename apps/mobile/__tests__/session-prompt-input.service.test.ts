@@ -9,7 +9,7 @@
  * r3-chip-1 / r3-test-1 ④：build 段分段弃权检查点（shouldBail 命中即抛
  * null 哨兵（error-matrix-final R3），后续段不得执行）。这两组用例都**不整体 mock**
  * buildSessionPromptInputAdapter——真跑本文件的分段逻辑，只 mock 最底层 IO
- * （messages.listBySession / sessionVkv / vfs），段与段的边界用各段内部依赖
+ * （messages.queryByParams / sessionVkv / vfs），段与段的边界用各段内部依赖
  * 的调用与否钉住。
  *
  * fixture 两种形态（r4-app-3：检查点计数不许依赖「组装恰好短路」这个隐形前提）：
@@ -87,7 +87,7 @@ type WorkplaceStatus = 'full' | 'header' | 'filename';
 
 /** 段界观察点汇总（条目表的 jest 桩引用 + prepare 段入口计数）。 */
 type StubDeps = {
-    readonly messages: {readonly listBySession: jest.Mock};
+    readonly messages: {readonly queryByParams: jest.Mock};
     readonly sessionKkv: {readonly getMany: jest.Mock};
     readonly prepareEntries: () => number;
 };
@@ -106,7 +106,7 @@ type StubDeps = {
  * @param options.workplaceStatuses 逐文件覆盖展示档位（缺省全 `full`）。
  *   与 `evaluateRuleView` 的 displayState、`file_cache` 预取键（`{status}:{path}`）
  *   三处同源——档位写错的话 assemble 的 `prefixPaths`/`visiblePaths` 分家就跟着错。
- * @param options.messages 覆盖 `listBySession` 的返回（缺省一条无附件消息）。
+ * @param options.messages 覆盖 `queryByParams` 的返回（缺省一条无附件消息）。
  * @param options.vfsBodies `vfs().read` 的正文表（缺省按 path 现编）。
  *   prepare 侧 attach 附件 hydrate 走「file_cache miss → 读 vfs」这条路。
  */
@@ -153,7 +153,7 @@ function makeStubDeps(options?: {
     rowGetCounts.clear();
     mockEvaluateRuleView.mockReset().mockResolvedValue({ok: true as const, value: ruleView});
     const messages = {
-        listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
+        queryByParams: jest.fn(async () => ({ok: true as const, value: options?.messages ?? defaultMessages})),
     };
     // 只搭 read：prepare 侧 attach hydrate 需要它。刻意**不**给
     // findContentSize —— 真实 VFS 缺该方法时读侧降级回 vfs.read，
@@ -201,10 +201,9 @@ function makeStubDeps(options?: {
     coreEntries.set('vfsVersionManager', {stat: jest.fn(async () => ({ok: false as const, error: new Error('no version in stub')}))});
     // customAttach 宏展开口（无依赖、无内存状态）：给真实例，extra-info 展开语义照真。
     coreEntries.set('dynamicMacrosExpansion', new DynamicMacrosExpansion());
-    coreEntries.set('skillsService', {
-        effectiveSkills: () => { throw new Error('测试假登记：skills.effectiveSkills 不应被调（无 skillAttach 附件）'); },
-        readSkillFile: () => { throw new Error('测试假登记：skills.readSkillFile 不应被调（无 skillAttach 附件）'); },
-        listSkills: () => { throw new Error('测试假登记：skills.listSkills 不应被调（无 skillAttach 附件）'); },
+    coreEntries.set('skillManager', {
+        queryValidSkillByProjectId: () => { throw new Error('测试假登记：skillManager.queryValidSkillByProjectId 不应被调（无 skillAttach 附件）'); },
+        queryByLocation: () => { throw new Error('测试假登记：skillManager.queryByLocation 不应被调（无 skillAttach 附件）'); },
     });
     return {
         messages,
@@ -277,7 +276,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const definition = makeBailDefinition();
         let calls = 0;
         const observed = {
-            listBySession: () => (deps.messages.listBySession as jest.Mock).mock.calls.length,
+            queryByParams: () => (deps.messages.queryByParams as jest.Mock).mock.calls.length,
             // 组装段对 workplaceManager 行的唯一消费：evaluateRuleView（快照 miss 必调）。
             workplace: () => mockEvaluateRuleView.mock.calls.length,
             // build 跑组装段时取过 vfsManager 行（旧口径是取过 vfs 造实例行一次）。
@@ -327,7 +326,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const {promise, observed} = await buildWithBailAt(1);
         const r = await promise;
         expect(r.ok && r.value === null).toBe(true);
-        expect(observed.listBySession()).toBe(0);
+        expect(observed.queryByParams()).toBe(0);
         expect(observed.prefetch()).toBe(0);
     });
 
@@ -335,7 +334,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const {promise, observed} = await buildWithBailAt(2);
         const r = await promise;
         expect(r.ok && r.value === null).toBe(true);
-        expect(observed.listBySession()).toBe(1);
+        expect(observed.queryByParams()).toBe(1);
         expect(observed.workplace()).toBe(0);
         expect(observed.prepare()).toBe(0);
         expect(observed.prefetch()).toBe(0);
@@ -393,7 +392,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
  *
  * 本用例不整体 mock buildSessionPromptInputAdapter：stub deps 的
  * `evaluateRuleView` 产出 full 档 + header 档各一，让组装真分家，再由
- * `listBySession` 返回带附件的历史消息，看 prepare 后的附件正文。
+ * `queryByParams` 返回带附件的历史消息，看 prepare 后的附件正文。
  * 删掉任一接线字段，断言①/② 之一必红。
  */
 /**
