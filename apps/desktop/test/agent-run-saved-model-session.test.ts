@@ -10,6 +10,7 @@ import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
+import { upsertAgentDefinition } from "./agent-blank-fixture.js";
 
 /**
  * T-M1 desktop runtime 侧：resolveDesktopModelIdOrThrow 透传 sessionId，
@@ -41,7 +42,7 @@ describe("resolveDesktopModelIdOrThrow session passthrough", () => {
         };
         // 新 core 下会话给终独立持有 agentId：create 需从 workspace 当前指针复制，
         // 这里先注册一个 agent 并设为 workspace 当前，保证 create 能落库。
-        await rt.agentRegistry.upsert("any-agent", definition);
+        await upsertAgentDefinition(rt, "any-agent", definition);
         await rt.state.setCurrentAgentId("any-agent");
         // 测试环境会种子化 workspace 当前模型；负例前提是「agent 无 pin 且 session
         // 无 modelId」，而 create 会把 workspace modelId 复制进会话——先清空再建。

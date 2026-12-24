@@ -1,12 +1,21 @@
 /**
- * 测试夹具：造一个空白全局 agent 并落盘。
+ * 测试夹具：agent 域的造数小件（空白 agent + 按定义 upsert）。
  *
  * 后端版 `AgentRegistry.createBlank` 已随「新建空白智能体改为前端草稿」移除
  * （提交 b0534c12b：起名去重 + 默认模板 + 落盘那套契约改由两端本地构造、保存才 insert）。
  * 测试里仍需要一个「已存在的 agent」做前置，本夹具在测试侧复刻同款行为：
  * 生成 id + 起名去重 + `AgentDefault` 模板 + 经 `AgentRegistry.insert` 落盘。
+ *
+ * 同理，旧的 `rt.agentRegistry.upsert(agentId, definition)`（create-or-update 一个
+ * 带指定定义的 agent）也随 `agentRegistry` 行退役消失——现 runtime 只有 `agentService`，
+ * 其上只有 `insert` / `updateByParams` 两个分立动作。`upsertAgentDefinition` 按 id 先查
+ * 后决定走哪条，复刻旧 upsert 的可观察行为。
  */
-import { AgentDefault } from "@novel-master/core/model/agent";
+import { Agent, AgentDefault } from "@novel-master/core/model/agent";
+import type { AgentDefinition } from "@novel-master/core/model/agent";
+import type { AgentService } from "@novel-master/core/service/agent";
+import { Result } from "@novel-master/core/common";
+import type { AppError } from "@novel-master/core/common";
 import type { IpcResult } from "../shared/ipc-types.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 
@@ -64,4 +73,25 @@ async function nextFreeName(): Promise<string> {
         n += 1;
     }
     return `agent${n}`;
+}
+
+/**
+ * 复刻旧 `rt.agentRegistry.upsert(agentId, definition)`：按 id 先查全局层，已存在走
+ * `updateByParams` 整篇替换、不存在走 `insert` 新建。返回与 agentService 同款的
+ * `Result<void, AppError>`（调用方照常 `if (!r.ok) throw r.error`）。
+ */
+export async function upsertAgentDefinition(
+    rt: { agentService: AgentService },
+    agentId: string,
+    definition: AgentDefinition,
+): Promise<Result<void, AppError>> {
+    const agent = new Agent(agentId, "global", null, 0, "", Result.ok(definition));
+    const existing = await rt.agentService.queryByParams({ layer: "global", id: agentId });
+    if (!existing.ok) {
+        return existing;
+    }
+    if (existing.value.length > 0) {
+        return rt.agentService.updateByParams({ layer: "global", id: agentId }, agent);
+    }
+    return rt.agentService.insert(agent);
 }

@@ -14,6 +14,7 @@ import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
+import { upsertAgentDefinition } from "./agent-blank-fixture.js";
 
 /**
  * T-D1：SESSIONS_SET_AGENT_BINDING handler 透传 rt.sessions.* 正确，
@@ -49,7 +50,7 @@ describe("sessions agent-binding IPC handlers + prompt meta", () => {
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
         const basePrompts = layoutFromFormInput(createDefaultAgentEditorPrompts());
-        await rt.agentRegistry.upsert("agent-x", {
+        await upsertAgentDefinition(rt, "agent-x", {
             name: "Agent X",
             runtime: { maxSteps: 20 },
             prompts: basePrompts,
@@ -68,7 +69,7 @@ describe("sessions agent-binding IPC handlers + prompt meta", () => {
         const sessionId = session.data.id;
 
         // 写入新 agent
-        await rt.agentRegistry.upsert("agent-y", {
+        await upsertAgentDefinition(rt, "agent-y", {
             name: "Agent Y",
             runtime: { maxSteps: 20 },
             prompts: basePrompts,
@@ -106,7 +107,7 @@ describe("sessions agent-binding IPC handlers + prompt meta", () => {
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
         const basePrompts = layoutFromFormInput(createDefaultAgentEditorPrompts());
-        await rt.agentRegistry.upsert("agent-y", {
+        await upsertAgentDefinition(rt, "agent-y", {
             name: "Agent Y",
             runtime: { maxSteps: 20 },
             prompts: basePrompts,
@@ -159,12 +160,12 @@ describe("sessions agent-binding IPC handlers + prompt meta", () => {
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
         const basePrompts = layoutFromFormInput(createDefaultAgentEditorPrompts());
-        await rt.agentRegistry.upsert("agent-plain", {
+        await upsertAgentDefinition(rt, "agent-plain", {
             name: "普通",
             runtime: { maxSteps: 20 },
             prompts: basePrompts,
         });
-        await rt.agentRegistry.upsert("agent-pinned", {
+        await upsertAgentDefinition(rt, "agent-pinned", {
             name: "带专属模型",
             runtime: { maxSteps: 20 },
             prompts: basePrompts,
@@ -241,7 +242,7 @@ describe("sessions agent-binding IPC handlers + prompt meta", () => {
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
         const basePrompts = layoutFromFormInput(createDefaultAgentEditorPrompts());
-        await rt.agentRegistry.upsert("agent-gone", {
+        await upsertAgentDefinition(rt, "agent-gone", {
             name: "将被删除",
             runtime: { maxSteps: 20 },
             prompts: basePrompts,
@@ -261,7 +262,7 @@ describe("sessions agent-binding IPC handlers + prompt meta", () => {
 
         // 删除绑定的 agent：registry 取不到 → resolveAgentForProject 抛
         // AGENT_REFERENCED_NOT_FOUND → handler 内层 catch 归一为 source='none'。
-        await rt.agentRegistry.delete("agent-gone");
+        await rt.agentService.deleteByParams({ layer: "global", id: "agent-gone" });
         const meta = await Prompt.agentMeta({
             projectId: project.data.id,
             sessionId,
@@ -322,8 +323,9 @@ async function verifyBindingCommitted(
     const rtR = await DesktopRuntimeSingleton.get();
     if (!rtR.ok) throw rtR.error;
     const rt = rtR.value;
-    // 错误通道迁移二期后 getSessionAgentConfig 走 Result，解包取配置。
-    const read = await rt.sessions.getSessionAgentConfig(sessionId);
+    // 旧的 sessions.getSessionAgentConfig 读口已撤：会话级绑定现在挂在 Session.agentConfig
+    // 上，经 queryById 取整行再读 agentConfig（同一数据源，断言口径不变）。
+    const read = await rt.sessions.queryById(sessionId);
     if (!read.ok) throw read.error;
-    assert.equal(read.value.agentId, expectedAgentId);
+    assert.equal(read.value?.agentConfig?.agentId, expectedAgentId);
 }

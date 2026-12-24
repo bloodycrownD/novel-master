@@ -17,7 +17,7 @@ import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import { DefaultAgentDefinition } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
-import { createBlankAgent } from "./agent-blank-fixture.js";
+import { createBlankAgent, upsertAgentDefinition } from "./agent-blank-fixture.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
@@ -178,7 +178,7 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
         // R7 后 definition 走核心解析链（resolver 会话绑定：session.agentId → 登记表
         // 两层解析）：定义写进登记表全局层、当前指针指向它，再把会话绑定同步到
         // 当前指针（setAgentBinding(null) = 同步 workspace 当前默认），断言期望值逐字不变。
-        const upserted = await rt.agentRegistry.upsert("extra-info-agent", definition);
+        const upserted = await upsertAgentDefinition(rt, "extra-info-agent", definition);
         if (!upserted.ok) throw upserted.error;
         const setAgent = await Agent.setCurrent({ agentId: "extra-info-agent" });
         assert.equal(setAgent.ok, true);
