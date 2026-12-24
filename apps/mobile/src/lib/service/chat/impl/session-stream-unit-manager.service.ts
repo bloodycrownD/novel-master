@@ -935,13 +935,13 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             }
         }
         const limit = SESSION_STREAM_MESSAGES_PAGE_SIZE + 1;
-        const fetchedRead = await this.messages.queryByParams({ sessionId, limit, descending: true });
+        const fetchedRead = await this.messages.queryByParams({ sessionId, limit, descending: true }).result;
         if (fetchedRead.kind === 'failed') {
             // 读口已换 Outcome：已知失败沿 Result 接力给 UI 回调（p26 门⑦），不再抛。
             return Result.err(fetchedRead.error);
         }
         if (fetchedRead.kind !== 'completed') {
-            // 未注入 hooks 时中断分支不可达；真出现时按「本次不采纳」保留现有 idle 面。
+            // 未发起 abort 时中断分支不可达；真出现时按「本次不采纳」保留现有 idle 面。
             return Result.ok([...(this.idleMessageViews.get(sessionId)?.messages ?? [])]);
         }
         const fetched = [...fetchedRead.value].reverse();
@@ -985,13 +985,13 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         this.idleLoadingMore.set(sessionId, {base: idle});
         this.notifyChanged();
         try {
-            const olderRead = await this.messages.queryByParams({ sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true });
+            const olderRead = await this.messages.queryByParams({ sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true }).result;
             if (olderRead.kind === 'failed') {
                 // 同 loadSessionTailMessages：已知失败沿 Result 接力（p26 门⑦），不再抛。
                 return Result.err(olderRead.error);
             }
             if (olderRead.kind !== 'completed') {
-                // 未注入 hooks 时中断分支不可达；中断按「本次翻页不落地」处理。
+                // 未发起 abort 时中断分支不可达；中断按「本次翻页不落地」处理。
                 return Result.ok(undefined);
             }
             const older = [...olderRead.value].reverse();

@@ -28,7 +28,7 @@ export class MessagesService implements MessagesServicePort {
 
     /** nm-style: keep-public — MessagesService 端口方法（手机端服务契约），实现无法脱离接口内联。 */
     queryByParams(params: Parameters<MessagesServicePort['queryByParams']>[0]): Promise<Outcome<ChatMessageData[]>> {
-        return this.messages.queryByParams(params);
+        return this.messages.queryByParams(params).result;
     }
     readonly fork: MessagesServicePort['fork'] = (sessionId, upToMessageId) => this.messages.fork(sessionId, upToMessageId);
     readonly updateContent: MessagesServicePort['updateContent'] = (messageId, content) => this.messages.updateContent(messageId, content);

@@ -46,7 +46,7 @@
  */
 import type { ChatMessageData } from '@novel-master/core/model/message';
 import type { MessageRuntimeService } from '@novel-master/core/service/message';
-import {Result, type AppError, type Outcome} from '@novel-master/core/common';
+import {Result, type AppError, type InFlightRequest} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/common';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
@@ -98,14 +98,14 @@ type StreamToolUseEvent = {
  * 消息仓库窄口（单元消息管线回源 DB 用）。
  *
  * 单元本体不持有 runtime——由 manager 构造时从 runtime.messages 透传
- * （结构上就是 core MessageRuntimeService 的子集）。大结果集读口返回 `Outcome`
- * （分片边界可被 hooks 中断）；单元不注入 hooks，中断分支实际不可达，
- * 但通道形状必须与 core 对齐。
+ * （结构上就是 core MessageRuntimeService 的子集）。大结果集读口返回
+ * `InFlightRequest`（解析分片可被 abort 中断）；单元不发起 abort，
+ * 中断分支实际不可达，但形状必须与 core 对齐。
  */
 interface SessionStreamMessageStore {
     queryByParams(
         params: Parameters<MessageRuntimeService['queryByParams']>[0],
-    ): Promise<Outcome<readonly ChatMessageData[]>>;
+    ): InFlightRequest<readonly ChatMessageData[]>;
 }
 
 /** 单元构造参数。 */
@@ -1062,14 +1062,14 @@ export class SessionStreamUnit {
             return Result.ok([...this.messagesValue]);
         }
         const limit = SESSION_STREAM_MESSAGES_PAGE_SIZE + 1;
-        const fetchedOutcome = await store.queryByParams({sessionId: this.sessionId, limit, descending: true});
+        const fetchedOutcome = await store.queryByParams({sessionId: this.sessionId, limit, descending: true}).result;
         if (fetchedOutcome.kind === 'failed') {
             // 读口已换 Outcome：已知失败沿 Result 接力（p26 门⑦），消费方
             // （kickTailReloadQuietly / manager / UI 回调）按 !ok 收口，不再抛。
             return Result.err(fetchedOutcome.error);
         }
         if (fetchedOutcome.kind !== 'completed') {
-            // 未注入 hooks 时中断分支不可达；真出现时按「本次不采纳」保留现状。
+            // 未发起 abort 时中断分支不可达；真出现时按「本次不采纳」保留现状。
             return Result.ok([...this.messagesValue]);
         }
         const fetched = [...fetchedOutcome.value].reverse();
@@ -1110,13 +1110,13 @@ export class SessionStreamUnit {
         this.loadingMoreMessagesValue = true;
         this.onProjectionChanged?.();
         try {
-            const olderOutcome = await store.queryByParams({sessionId: this.sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true});
+            const olderOutcome = await store.queryByParams({sessionId: this.sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true}).result;
             if (olderOutcome.kind === 'failed') {
                 // 同 loadTailMessages：已知失败沿 Result 接力（p26 门⑦），不再抛。
                 return Result.err(olderOutcome.error);
             }
             if (olderOutcome.kind !== 'completed') {
-                // 未注入 hooks 时中断分支不可达；中断按「本次翻页不落地」处理。
+                // 未发起 abort 时中断分支不可达；中断按「本次翻页不落地」处理。
                 return Result.ok(undefined);
             }
             const older = [...olderOutcome.value].reverse();
