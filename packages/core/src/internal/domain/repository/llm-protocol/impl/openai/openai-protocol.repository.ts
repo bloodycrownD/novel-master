@@ -11,7 +11,6 @@ import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { ChatMessageData } from "@/api/model/message/message.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
@@ -42,79 +41,69 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const textOnlyHistory = (req.history ?? []).every((msg) => msg.content.blocks.every((block) => block.type === "text"));
         if (req.thinking == null && !req.stream && (req.tools == null || req.tools.length === 0) && (req.system == null || req.system === "") && (req.history == null || textOnlyHistory)) {
-            return this.chatTextOnly(req);
-        } else if (req.stream) {
-            return this.chatStream(req);
-        } else {
-            return this.chatJson(req);
+            // 纯文本捷径：没有思考、工具、系统提示，历史也全是文本块——整段对话压成一条 user 消息发出去。
+            const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
+            let userText = this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
+            if (req.history != null && req.history.length > 0) {
+                const parts: string[] = [];
+                for (const msg of req.history) {
+                    const text = this.blocksToTextOnly(msg.content.blocks);
+                    if (!text.ok) {
+                        userText = text;
+                        break;
+                    }
+                    if (text.value !== "") {
+                        parts.push(`${msg.role}: ${text.value}`);
+                    }
+                }
+                if (userText.ok) {
+                    userText = Result.ok(parts.join("\n\n"));
+                }
+            }
+            if (!userText.ok) {
+                return LlmProtocolOutcomeMapper.failed(userText.error);
+            }
+            const body: Record<string, unknown> = { model: req.vendorModelId, stream: false, messages: [{ role: "user", content: userText.value }], ...(req.sampling?.protocol === "openai" ? req.sampling.openai : {}) };
+            ThinkingBodyCodec.apply("openai", body, req.thinking);
+            Object.assign(body, req.extraBody);
+            const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
+            const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
+            return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
         }
-    }
-
-    private chatTextOnly(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
-        const hasHistory = req.history != null && req.history.length > 0;
-        const userText = hasHistory ? this.chatHistoryToTextOnly(req.history) : this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
-        if (!userText.ok) {
-            const failure: InFlightRequest<LlmChatResult> = LlmProtocolOutcomeMapper.failed(userText.error);
-            return failure;
-        }
-        const body: Record<string, unknown> = {
-            model: req.vendorModelId,
-            stream: false,
-            messages: [{ role: "user", content: userText.value }],
-            ...(req.sampling?.protocol === "openai" ? req.sampling.openai : {}),
-        };
-        ThinkingBodyCodec.apply("openai", body, req.thinking);
-        Object.assign(body, req.extraBody);
-
-        const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
-        const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
-        return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
-    }
-
-    private chatJson(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const body = this.buildBody(req, false);
+        const stream = req.stream === true;
+        const body = this.buildBody(req, stream);
         if (!body.ok) {
-            const failure: InFlightRequest<LlmChatResult> = LlmProtocolOutcomeMapper.failed(body.error);
-            return failure;
+            return LlmProtocolOutcomeMapper.failed(body.error);
         }
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
+        if (stream) {
+            const parser = OpenaiSseParser.create({ onStream: req.onStream });
+            const request = this.http.postSse({ url, headers, body: JSON.stringify(body.value), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            return LlmProtocolOutcomeMapper.fromClientOutcome(
+                request,
+                (posted) => {
+                    if (!posted.ok) {
+                        return new Failed(posted.error);
+                    }
+                    parser.finishPartial();
+                    const finished = parser.finish();
+                    if (!finished.ok) {
+                        return new Failed(finished.error);
+                    }
+                    const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
+                    req.onStream?.({ type: "CHAT:END", result });
+                    return new Completed(result);
+                },
+                (reason) => {
+                    const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
+                    req.onStream?.({ type: "CHAT:END", result });
+                    return new Cancelled(reason);
+                },
+            );
+        }
         const request = this.http.postJson({ url, headers, body: JSON.stringify(body.value) });
         return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
-    }
-
-    private chatStream(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const body = this.buildBody(req, true);
-        if (!body.ok) {
-            const failure: InFlightRequest<LlmChatResult> = LlmProtocolOutcomeMapper.failed(body.error);
-            return failure;
-        }
-        const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
-        const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
-        const parser = OpenaiSseParser.create({ onStream: req.onStream });
-        const request = this.http.postSse({ url, headers, body: JSON.stringify(body.value), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
-        return LlmProtocolOutcomeMapper.fromClientOutcome(
-            request,
-            (posted) => {
-                if (!posted.ok) {
-                    return new Failed(posted.error);
-                }
-                parser.finishPartial();
-                const finished = parser.finish();
-                if (!finished.ok) {
-                    return new Failed(finished.error);
-                }
-                const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
-                req.onStream?.({ type: "CHAT:END", result });
-                return new Completed(result);
-            },
-            (reason) => {
-                const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
-                req.onStream?.({ type: "CHAT:END", result });
-                return new Cancelled(reason);
-            },
-        );
     }
 
     private chatResultFromRaw(raw: unknown): LlmChatResult {
@@ -163,19 +152,6 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         return Result.ok(body);
     }
     /** 把对话历史压成一段纯文本：每条消息一行「角色: 正文」，只接受文本块。 */
-    private chatHistoryToTextOnly(messages: readonly ChatMessageData[]): Result<string, AppError> {
-        const parts: string[] = [];
-        for (const msg of messages) {
-            const body = this.blocksToTextOnly(msg.content.blocks);
-            if (!body.ok) { return body; }
-            if (body.value !== "") {
-                parts.push(`${msg.role}: ${body.value}`);
-            }
-        }
-        return Result.ok(parts.join("\n\n"));
-    }
-
-    /** 拼接文本块；遇到图片、工具、思考块时返回「不支持」。 */
     private blocksToTextOnly(blocks: readonly ContentBlock[]): Result<string, AppError> {
         const parts: string[] = [];
         for (const block of blocks) {

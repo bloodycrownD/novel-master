@@ -83,40 +83,35 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const toolNames = resolveToolNameWire(req);
-        return req.stream ? this.chatStream(req, toolNames) : this.chatJson(req, toolNames);
-    }
-
-    private chatStream(req: LlmChatRequest, toolNames: AnthropicToolNameWire | undefined): InFlightRequest<LlmChatResult> {
+        const stream = req.stream === true;
         const url = HttpUtil.joinUrl(req.baseUrl, "/v1/messages");
         const headers = { "x-api-key": req.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json", ...req.extraHeaders };
-        const parser = AnthropicSseParser.create({ onStream: req.onStream, toolNames });
-        const request = this.http.postSse({ url, headers, body: JSON.stringify(this.buildBody(req, true, toolNames)), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
-        return LlmProtocolOutcomeMapper.fromClientOutcome(
-            request,
-            (posted) => {
-                if (!posted.ok) {
-                    return new Failed(posted.error);
-                }
-                const finished = parser.finish();
-                if (!finished.ok) {
-                    return new Failed(finished.error);
-                }
-                const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
-                req.onStream?.({ type: "CHAT:END", result });
-                return new Completed(result);
-            },
-            (reason) => {
-                const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
-                req.onStream?.({ type: "CHAT:END", result });
-                return new Cancelled(reason);
-            },
-        );
-    }
-
-    private chatJson(req: LlmChatRequest, toolNames: AnthropicToolNameWire | undefined): InFlightRequest<LlmChatResult> {
-        const url = HttpUtil.joinUrl(req.baseUrl, "/v1/messages");
-        const headers = { "x-api-key": req.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json", ...req.extraHeaders };
-        const request = this.http.postJson({ url, headers, body: JSON.stringify(this.buildBody(req, false, toolNames)) });
+        const body = JSON.stringify(this.buildBody(req, stream, toolNames));
+        if (stream) {
+            const parser = AnthropicSseParser.create({ onStream: req.onStream, toolNames });
+            const request = this.http.postSse({ url, headers, body, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            return LlmProtocolOutcomeMapper.fromClientOutcome(
+                request,
+                (posted) => {
+                    if (!posted.ok) {
+                        return new Failed(posted.error);
+                    }
+                    const finished = parser.finish();
+                    if (!finished.ok) {
+                        return new Failed(finished.error);
+                    }
+                    const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
+                    req.onStream?.({ type: "CHAT:END", result });
+                    return new Completed(result);
+                },
+                (reason) => {
+                    const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
+                    req.onStream?.({ type: "CHAT:END", result });
+                    return new Cancelled(reason);
+                },
+            );
+        }
+        const request = this.http.postJson({ url, headers, body });
         return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
             const record = raw as { content?: unknown[] };
             const blocks = AnthropicMapper.contentToBlocks(record.content ?? [], toolNames);

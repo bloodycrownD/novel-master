@@ -389,3 +389,10 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 架构守卫 `manager-transaction-form.test`（开事务只认这一个入口、回调不许 throw、不许另开 executeForResult）仍然成立，只更新了说明文字。
 - 测试 `db-maintenance.test` 的 T-DM2 直接调执行器、回调返回旧形状，改成 `Result.ok` 并断言 `.ok === false`。
 - 验证：核心包整包测试改动前后逐组通过/失败数相同、失败用例名单一条不差；三端类型检查 0 错误；nm-style 通过。
+
+## user（2026-12-24 协议查询改 if、三家协议仓储内联单点方法）
+
+- `LlmProtocolManager.fromModelId`：三元套三元改成两个 `if`，`saved` 改名 `model`。
+- 三家协议仓储里只用一次的私有方法内联进 `chat`：`chatTextOnly` / `chatJson` / `chatStream`（三家）与 OpenAI 的 `chatHistoryToTextOnly`。现在 `chat` 先走公共前置（拼请求体、取地址与请求头），再分流式 / 非流式；OpenAI 的纯文本捷径在最前面。保留的 `chatResultFromRaw`、`withSystemMessage`、`buildBody`、`blocksToTextOnly`、`modelUrl` 都有两处以上调用。
+- 验证：核心 typecheck 0 错误；适配器相关 44 个测试文件改动前后一致（269 通过 / 5 存量失败）；nm-style 通过。
+- 顺带核对的事实：`append` 的 `providerId` 仍在用（随用量记账本行）；流式时先 `begin` 插行、结束时 `complete` 回写同一行，`append` 只在没有流式行时兜底。

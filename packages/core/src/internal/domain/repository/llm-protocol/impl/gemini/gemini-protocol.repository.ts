@@ -47,49 +47,37 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        return req.stream ? this.chatStream(req) : this.chatJson(req);
-    }
-
-    private chatStream(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const body = this.buildRequestBody(req);
         if (!body.ok) {
-            const failure: InFlightRequest<LlmChatResult> = LlmProtocolOutcomeMapper.failed(body.error);
-            return failure;
+            return LlmProtocolOutcomeMapper.failed(body.error);
         }
-        const url = this.modelUrl(req, "streamGenerateContent");
+        const stream = req.stream === true;
+        const url = this.modelUrl(req, stream ? "streamGenerateContent" : "generateContent");
         const headers = { "Content-Type": "application/json", ...req.extraHeaders };
-        const parser = GeminiSseParser.create({ onStream: req.onStream });
-        const request = this.http.postSse({ url, headers, body: JSON.stringify(body.value), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
-        return LlmProtocolOutcomeMapper.fromClientOutcome(
-            request,
-            (posted) => {
-                if (!posted.ok) {
-                    return new Failed(posted.error);
-                }
-                const finished = parser.finish();
-                if (!finished.ok) {
-                    return new Failed(finished.error);
-                }
-                const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
-                req.onStream?.({ type: "CHAT:END", result });
-                return new Completed(result);
-            },
-            (reason) => {
-                const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
-                req.onStream?.({ type: "CHAT:END", result });
-                return new Cancelled(reason);
-            },
-        );
-    }
-
-    private chatJson(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const body = this.buildRequestBody(req);
-        if (!body.ok) {
-            const failure: InFlightRequest<LlmChatResult> = LlmProtocolOutcomeMapper.failed(body.error);
-            return failure;
+        if (stream) {
+            const parser = GeminiSseParser.create({ onStream: req.onStream });
+            const request = this.http.postSse({ url, headers, body: JSON.stringify(body.value), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            return LlmProtocolOutcomeMapper.fromClientOutcome(
+                request,
+                (posted) => {
+                    if (!posted.ok) {
+                        return new Failed(posted.error);
+                    }
+                    const finished = parser.finish();
+                    if (!finished.ok) {
+                        return new Failed(finished.error);
+                    }
+                    const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
+                    req.onStream?.({ type: "CHAT:END", result });
+                    return new Completed(result);
+                },
+                (reason) => {
+                    const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
+                    req.onStream?.({ type: "CHAT:END", result });
+                    return new Cancelled(reason);
+                },
+            );
         }
-        const url = this.modelUrl(req, "generateContent");
-        const headers = { "Content-Type": "application/json", ...req.extraHeaders };
         const request = this.http.postJson({ url, headers, body: JSON.stringify(body.value) });
         return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
             const record = raw as { candidates?: Array<{ content?: { parts?: unknown[] } }> };
