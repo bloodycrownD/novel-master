@@ -12,7 +12,8 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { DateTime } from "@/api/common/util/datetime.js";
-import { MessageContent } from "@/api/model/message/content-block.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
+import { Json } from "@/api/common/util/json.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -317,12 +318,12 @@ export class UsageStatsAggregator {
         let toolUseCount = 0;
         // 无 keyword 语义，无粗筛面：全量 parse 为固有成本
         for (const row of assistantRows.value) {
-            const parsed = MessageContent.parse(String(row.content_json));
-            if (!parsed.ok) {
-                log.warn(`工具调用现算遇坏行（按 0 计）：${parsed.error.message}`);
+            const parsed = Json.parseObject(String(row.content_json));
+            if (!parsed.ok || !Array.isArray(parsed.value.blocks)) {
+                log.warn(`工具调用现算遇坏行（按 0 计）：${parsed.ok ? "content_json 缺少 blocks 数组" : parsed.error.message}`);
                 continue;
             }
-            for (const block of parsed.value.blocks) {
+            for (const block of parsed.value.blocks as ContentBlock[]) {
                 if (block.type === "tool_use") {
                     toolUseCount += 1;
                 }

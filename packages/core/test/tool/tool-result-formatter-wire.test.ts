@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
-import { MessageContent, type ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import type { MessageContent, ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import { Json } from "../../src/api/common/util/json.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 
 describe("错误线上序列化保留普通 Error 的 message（R2-A）", () => {
@@ -19,9 +20,9 @@ describe("错误线上序列化保留普通 Error 的 message（R2-A）", () => 
             tool: "read",
             result: Result.err(new AppError("TOOL_FAILED", { toolName: "read", cause: new Error("磁盘炸了"), detail: "Tool failed: read" })),
         };
-        const parsed = MessageContent.parse(JSON.stringify({ blocks: [block] }));
+        const parsed = Json.parseObject(JSON.stringify({ blocks: [block] }));
         assert.ok(parsed.ok);
-        const loaded = parsed.value.blocks[0] as ToolResultBlock;
+        const loaded = (parsed.value.blocks as unknown as MessageContent["blocks"])[0] as ToolResultBlock;
         assert.equal(ToolResultFormatter.forLlm(loaded), "Error: 磁盘炸了");
         assert.equal(ToolResultFormatter.summarize(loaded), "磁盘炸了");
     });

@@ -11,7 +11,9 @@ import type { Row } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Coerce } from "@/api/common/util/coerce.js";
-import { MessageContent } from "./content-block.js";
+import { Json } from "@/api/common/util/json.js";
+import { Guards } from "@/api/common/util/guards.js";
+import type { MessageContent } from "./content-block.js";
 import { MessageAttachmentSchema, type MessageAttachment } from "./message-attachment.schema.js";
 import { MessageExtra } from "./message-extra.js";
 import { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
@@ -52,9 +54,10 @@ export interface ChatMessageData {
 export const ChatMessageData = {
     /** 存储行 → 消息；正文解析失败归 `CHAT_MESSAGE_CORRUPT`。 */
     fromRow(row: Row): Result<ChatMessageData, AppError> {
-        const content = MessageContent.parse(String(row.content_json));
-        if (!content.ok) {
-            const cause = content.error instanceof Error ? content.error.message : String(content.error);
+        const parsed = Json.parseText(String(row.content_json));
+        const blocks = parsed.ok && Guards.isRecord(parsed.value) && Array.isArray(parsed.value.blocks) ? (parsed.value.blocks as unknown as MessageContent["blocks"]) : undefined;
+        if (blocks == null) {
+            const cause = parsed.ok ? "content_json 缺少 blocks 数组" : parsed.error.message;
             return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} content_json 损坏：${cause}`, messageId: String(row.id), field: "content_json" }));
         }
         const attachments = MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json));
@@ -65,7 +68,7 @@ export const ChatMessageData = {
             sessionId: String(row.session_id),
             seq: Number(row.seq),
             role: String(row.role),
-            content: content.value,
+            content: { blocks },
             provider: Coerce.nullableText(row.provider),
             modelName: Coerce.nullableText(row.model_name),
             createdAtMs: Number(row.created_at_ms),

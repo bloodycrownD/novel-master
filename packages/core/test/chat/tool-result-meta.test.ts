@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
-import { MessageContent, type ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import type { MessageContent, ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import { Json } from "../../src/api/common/util/json.js";
 import { ToolResultViews } from "../../src/api/model/chat/presentation/tool-result-view.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 
@@ -22,9 +23,9 @@ interface ResultWireView {
 
 function roundTrip(block: ToolResultBlock): ToolResultBlock {
     const content: MessageContent = { blocks: [block] };
-    const parsed = MessageContent.parse(JSON.stringify(content));
+    const parsed = Json.parseObject(JSON.stringify(content));
     assert.ok(parsed.ok);
-    return parsed.value.blocks[0] as ToolResultBlock;
+    return (parsed.value.blocks as unknown as MessageContent["blocks"])[0] as ToolResultBlock;
 }
 
 describe("tool_result 跳转信息从 result.value 取（T-TR6）", () => {
