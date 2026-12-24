@@ -11,7 +11,6 @@ import { Result } from "../../src/api/common/errors/result.js";
 import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import type { ContentBlock, MessageContent } from "../../src/api/model/message/content-block.js";
 import { MessageManager } from "../../src/internal/domain/manager/message/message.manager.js";
-import { MessageContentCodec } from "../../src/internal/domain/component/message/message-content.codec.js";
 import { freshCore } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -70,7 +69,7 @@ function sampleContent(): { readonly content: MessageContent; readonly blocks: r
         { type: "tool_use", protocol: "gemini", id: "tu1", name: "read", input: { path: "/a.md" }, signature: "sig-2" },
         { type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok({ version: 1 }) },
     ];
-    return { content: { blocks }, blocks, before: MessageContentCodec.stringify({ blocks }) };
+    return { content: { blocks }, blocks, before: JSON.stringify({ blocks }) };
 }
 
 describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
@@ -83,7 +82,7 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
         assert.equal(appended.value.content.blocks, blocks);
         assert.equal(appended.value.content.blocks[0], blocks[0]);
         assert.equal(captured.inserted?.content, content);
-        assert.equal(MessageContentCodec.stringify(content), before);
+        assert.equal(JSON.stringify(content), before);
     });
 
     it("begin: 流式插行同样原样引用、块对象未被改动", async () => {
@@ -95,7 +94,7 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
         assert.equal(begun.value.content.blocks, blocks);
         assert.equal(begun.value.content.blocks[0], blocks[0]);
         assert.equal(captured.inserted?.content, content);
-        assert.equal(MessageContentCodec.stringify(content), before);
+        assert.equal(JSON.stringify(content), before);
     });
 
     it("updateContent: 传给仓储的正文就是传入对象、块对象未被改动", async () => {
@@ -106,6 +105,6 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
         assert.equal(captured.updatedContent, content);
         assert.equal(captured.updatedContent?.blocks, blocks);
         assert.equal(captured.updatedContent?.blocks[0], blocks[0]);
-        assert.equal(MessageContentCodec.stringify(content), before);
+        assert.equal(JSON.stringify(content), before);
     });
 });

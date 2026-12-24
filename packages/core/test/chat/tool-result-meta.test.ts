@@ -2,16 +2,15 @@
  * 工具结果块从 result.value 取跳转信息（T-TR6）。
  *
  * 子会话编号在 `task` 的原始输出 `subagentSessionId` 里；技能跳转域/名在 `skill`
- * 的原始输出 `domain` / `name` 里。经 codec 落库往返后仍在 `result.value` 上。
+ * 的原始输出 `domain` / `name` 里。经落库往返后仍在 `result.value` 上。
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
-import type { MessageContent, ToolResultBlock } from "../../src/api/model/message/content-block.js";
+import { MessageContent, type ToolResultBlock } from "../../src/api/model/message/content-block.js";
 import { ToolResultViews } from "../../src/api/model/chat/presentation/tool-result-view.js";
-import { MessageContentCodec } from "../../src/internal/domain/component/message/message-content.codec.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 
 /** 宽读线上 Result 形态：parse 回来后 result 是普通对象而不是带方法的 Result 实例。 */
@@ -23,7 +22,7 @@ interface ResultWireView {
 
 function roundTrip(block: ToolResultBlock): ToolResultBlock {
     const content: MessageContent = { blocks: [block] };
-    const parsed = MessageContentCodec.parse(MessageContentCodec.stringify(content));
+    const parsed = MessageContent.parse(JSON.stringify(content));
     assert.ok(parsed.ok);
     return parsed.value.blocks[0] as ToolResultBlock;
 }
