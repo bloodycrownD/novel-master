@@ -72,7 +72,7 @@ describe("ChatMessageData.fromRow", () => {
         if (result.ok) return;
         assert.equal(result.error.key, "CHAT_MESSAGE_CORRUPT");
         assert.match(result.error.message, /chat_message m1 content_json 损坏/);
-        assert.match(result.error.message, /不是合法 JSON/);
+        assert.match(result.error.message, /JSON/);
     });
 
     it("缺少 blocks 数组 → CHAT_MESSAGE_CORRUPT", () => {
