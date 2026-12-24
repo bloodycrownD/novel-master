@@ -74,6 +74,11 @@ export const ChatMessageSql = {
     ORDER BY session_id, seq, id
     LIMIT #{limit}
 `,
+    listAttachmentRows: `SELECT id, attachments_json
+    FROM chat_message
+    WHERE attachments_json IS NOT NULL AND attachments_json != ''
+    ORDER BY session_id, seq, id
+`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
@@ -97,4 +102,5 @@ export const ChatMessageSqlParams = {
     listLegacyColumns: [],
     countLegacyContentBlobRows: [],
     listContentBlocksRowsPage: ["afterSessionId", "afterSeq", "afterId", "limit"],
+    listAttachmentRows: [],
 } as const;

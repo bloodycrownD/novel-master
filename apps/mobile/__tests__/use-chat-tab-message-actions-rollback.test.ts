@@ -593,9 +593,9 @@ describe('useChatTabMessageActions rollback', () => {
                 legacyUnknownKey: 'x',
             },
         ]);
-        const parsedAttachments = MessageAttachmentSchema.parseJson(raw);
-        // 逐条降级：合法那条保序存活，非法那条被丢弃。
-        expect(parsedAttachments).toHaveLength(1);
+        const parsedAttachments = JSON.parse(raw);
+        // 读侧只做 JSON 解析、不逐条降级：存量非法附件由迁移 chat-message-attachments-prune-v1 清掉。
+        expect(parsedAttachments).toHaveLength(2);
         expect(parsedAttachments?.[0]).toMatchObject({
             action: 'annotate',
             path: '/chapter/a.md',

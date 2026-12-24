@@ -35,6 +35,23 @@ function baseRow(overrides: Row = {}): Row {
     };
 }
 
+describe("ChatMessageData.fromRow 的附件", () => {
+    it("attachments_json 不是合法 JSON 数组 → CHAT_MESSAGE_CORRUPT", () => {
+        const result = ChatMessageData.fromRow(baseRow({ attachments_json: "{bad" }));
+        assert.equal(result.ok, false);
+        if (!result.ok) {
+            assert.equal(result.error.key, "CHAT_MESSAGE_CORRUPT");
+            assert.match(result.error.message, /attachments_json 不是合法 JSON 数组/);
+        }
+    });
+
+    it("附件只做 JSON 解析、不逐条校验：形状不合规的照常读出", () => {
+        const result = ChatMessageData.fromRow(baseRow({ attachments_json: JSON.stringify([{ name: 1 }]) }));
+        assert.ok(result.ok);
+        assert.deepEqual(result.ok ? result.value.attachments : undefined, [{ name: 1 }]);
+    });
+});
+
 describe("MessageUsage.fromRow", () => {
     it("七列全空返回 undefined", () => {
         assert.equal(MessageUsage.fromRow(baseRow()), undefined);

@@ -14,7 +14,7 @@ import { Coerce } from "@/api/common/util/coerce.js";
 import { Json } from "@/api/common/util/json.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { MessageContent } from "./content-block.js";
-import { MessageAttachmentSchema, type MessageAttachment } from "./message-attachment.schema.js";
+import type { MessageAttachment } from "./message-attachment.schema.js";
 import { MessageExtra } from "./message-extra.js";
 import { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
@@ -103,7 +103,14 @@ export class ChatMessageData {
             return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${messageId} content_json 缺少 blocks 数组`, messageId, field: "content_json" }));
         }
         const blocks: MessageContent["blocks"] = parsed.value.blocks;
-        const attachments = MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json));
+        let attachments: MessageAttachment[] | undefined;
+        if (row.attachments_json != null && row.attachments_json !== "") {
+            const parsedAttachments = Json.parseArray(String(row.attachments_json));
+            if (!parsedAttachments.ok) {
+                return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${messageId} attachments_json 不是合法 JSON 数组：${parsedAttachments.error.message}`, messageId, field: "attachments_json" }));
+            }
+            attachments = parsedAttachments.value as MessageAttachment[];
+        }
         const message = ChatMessageData.builder()
             .id(messageId)
             .sessionId(String(row.session_id))

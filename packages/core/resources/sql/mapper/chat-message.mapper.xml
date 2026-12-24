@@ -117,4 +117,12 @@
     LIMIT #{limit}
   </select>
 
+  <!-- chat-message-attachments-prune-v1 迁移专用：列出带附件的行；迁移先于列对齐执行，只取稳定列。 -->
+  <select id="listAttachmentRows">
+    SELECT id, attachments_json
+    FROM chat_message
+    WHERE attachments_json IS NOT NULL AND attachments_json != ''
+    ORDER BY session_id, seq, id
+  </select>
+
 </mapper>

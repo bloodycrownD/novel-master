@@ -344,3 +344,10 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 ## assistant
 - 三个模型都改成 `X.builder()` 链式设置器加 `build()`，构造函数只收 builder 实例。
 - 事故：转换脚本先以写模式打开文件、再跑替换函数，断言失败把 `message.manager.ts` 清空了两次；两次都从提交恢复。教训：先算好内容再打开文件写。
+
+## user（2026-12-24 附件读侧不再校验）
+
+- 附件读侧和正文同样处理：`ChatMessageData.fromRow` 只做 `Json.parseArray`，坏的就报 `CHAT_MESSAGE_CORRUPT`，不再逐条降级。`MessageAttachmentSchema.parseJson` 删除；写侧追加时的 `messageAttachmentsSchema.parse` 不变。
+- 存量清理挪到迁移 `chat-message-attachments-prune-v1`：不合规的附件逐条丢弃，坏 JSON 或丢空写回 NULL，合规行字节不变（幂等）。语句 `listAttachmentRows` 进 `chat-message.mapper.xml`。
+- 前提核查：写侧一直在追加时校验；本机桌面库只有 18 条消息、没有带附件的行，验证不了老数据。
+- 测试：`test/bootstrap/chat-message-attachments-prune-migration.test.ts`（真实 SQLite + bootstrap）；读行测试补两条附件用例。手机端 `T-CA8` 是改动前就红的存量项。
