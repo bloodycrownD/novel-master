@@ -322,3 +322,10 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 最终做法：`MessageUsage.fromRow(行)`、`ChatMessageData.fromRow(行)`、`MessageContent.parse`、`MessageExtra.fromJson`，都挂在类型自身上；两个编解码器文件删除。
 - `queryByParams(params): InFlightRequest<ChatMessageData[]>`，基于 `AbortScopeFactory.create()`；分叉链去掉 `hooks`。
 - 纠正一处误判：传取消钩子的调用方不止分叉一处，运行循环前奏读末条消息也传过，已接到新句柄上。
+
+## user
+`MessageContent.parse` 为什么还在？不是直接用 Json 替代吗？
+
+## assistant
+- 已删。读行处直接 `Json.parseText` 加 `Guards.isRecord` 判对象、判 `blocks` 是数组；用量统计处用 `Json.parseObject`。
+- 坑：`Json.parseObject("{")` 报「形状不匹配」而不是解析失败，原因说不清，所以读行用 `parseText`。
