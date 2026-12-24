@@ -48,6 +48,18 @@ export const MessageRowCodec = {
         return extra == null ? null : JSON.stringify(extra);
     },
 
+    /** `extra_json` 列 → MessageExtra：空值、不是合法 JSON 或不是对象时按没有 extra。 */
+    fromExtraJson(raw: unknown): MessageExtra | undefined {
+        const text = Coerce.nullableText(raw);
+        if (text == null || text === "") return undefined;
+        try {
+            const parsed: unknown = JSON.parse(text);
+            return Guards.isRecord(parsed) ? (parsed as MessageExtra) : undefined;
+        } catch {
+            return undefined;
+        }
+    },
+
     /** 存储行 → 消息；正文解析失败归 `CHAT_MESSAGE_CORRUPT`。 */
     fromRow: (row: Row): Result<ChatMessageData, AppError> => {
         const content = MessageContentCodec.parse(String(row.content_json));
@@ -67,18 +79,7 @@ export const MessageRowCodec = {
             ...(row.duration_ms != null ? { durationMs: Number(row.duration_ms) } : {}),
         };
         const usage: MessageUsage | undefined = Object.keys(usageFields).length > 0 ? usageFields : undefined;
-        let extra: MessageExtra | undefined;
-        const extraText = Coerce.nullableText(row.extra_json);
-        if (extraText != null && extraText !== "") {
-            try {
-                const parsed: unknown = JSON.parse(extraText);
-                if (Guards.isRecord(parsed)) {
-                    extra = parsed as MessageExtra;
-                }
-            } catch {
-                // 解析失败按没有 extra 处理。
-            }
-        }
+        const extra = MessageRowCodec.fromExtraJson(row.extra_json);
         return Result.ok({
             id: String(row.id),
             sessionId: String(row.session_id),
