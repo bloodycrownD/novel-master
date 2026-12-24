@@ -639,7 +639,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(sources).toContain('src/lib/model/chat/ChatTranscriptWebViewHandle.ts');
         // 2026-12 ui/ 收口的新家。
         expect(sources).toContain('src/lib/hooks/preference/usePreferenceSource.ts');
-        expect(sources).toContain('src/lib/logic/search/search-engine-meta.ts');
+        // search-engine-meta 随搜索引擎功能整体移除（website 接管），lib/logic 扫描面由下方三件继续覆盖。
         expect(sources).toContain('src/lib/logic/webview-host/typed-message-bridge.ts');
         expect(sources).toContain('src/lib/logic/rich-content/prepare-transcript-rich-html.ts');
         expect(sources).toContain('src/lib/logic/webview-host/chat-transcript/anchored-menu-layout.ts');
@@ -649,7 +649,8 @@ describe('T-U0: 目录迁移静态守卫', () => {
     // 2026-12 段三收尾：老 screens/ 与 services/ 按功能并进 lib/ 后的新家清单锁定。
     // （2026-12 二次归位：screens/ 出 lib 进 src 顶层，路径同步。）
     it('段三落位：screens 功能目录与 lib/service 新增文件清单', () => {
-        expect(readdirSync(join(SRC, 'screens')).sort()).toEqual(['about', 'agents', 'appearance', 'chat', 'cloud-sync', 'files', 'mcp', 'models', 'profile', 'providers', 'search', 'skills', 'smart-sort', 'storage', 'usage-stats']);
+        // search 域随搜索引擎功能移除（website 接管），website 为新增功能目录。
+        expect(readdirSync(join(SRC, 'screens')).sort()).toEqual(['about', 'agents', 'appearance', 'chat', 'cloud-sync', 'files', 'mcp', 'models', 'profile', 'providers', 'skills', 'smart-sort', 'storage', 'usage-stats', 'website']);
         expect(readdirSync(join(SRC, 'screens/chat')).sort()).toEqual(['ChatConfigScreen.tsx', 'ChatTabScreen.tsx', 'PromptEditorScreen.tsx', 'PromptTurnDetailScreen.tsx', 'RealPromptScreen.tsx', 'SessionDetailScreen.tsx', 'SubagentSessionScreen.tsx']);
         expect(readdirSync(join(SRC, 'screens/providers')).sort()).toEqual(['ProviderBodyParamsScreen.tsx', 'ProviderCreateScreen.tsx', 'ProviderDetailScreen.tsx', 'ProviderFetchModelsScreen.tsx', 'ProviderHeadersScreen.tsx', 'ProvidersScreen.tsx']);
         expect(readdirSync(join(SRC, 'screens/usage-stats')).sort()).toEqual(['DetailTab.tsx', 'RequestsTab.tsx', 'StatsFilterBar.tsx', 'SummaryTab.tsx', 'TokenUsageStatsScreen.tsx']);
@@ -694,7 +695,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
     // 2026-12 ui/ 收口：非组件 .ts 归位后的新家清单锁定（多件少件都红）。
     it('ui/ 收口落位：lib/hooks/preference 与 lib/logic 新功能目录清单', () => {
         expect(readdirSync(join(SRC, 'lib/hooks/preference')).sort()).toEqual(['usePreferenceSource.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/search')).sort()).toEqual(['search-engine-meta.ts']);
+        // lib/logic/search 随搜索引擎功能整体移除（website 接管），目录清单断言随之退役。
         expect(readdirSync(join(SRC, 'lib/logic/preference')).sort()).toEqual(['preference-value.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/icon-tile')).sort()).toEqual(['name-tint.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/main-tab-bar')).sort()).toEqual(['main-tab-bar-metrics.ts']);
@@ -737,16 +738,20 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // agents 的 allocate-agent-display-name（B5 上移核心）、chat 的 composer-at-path / composer-send-scan /
         // message-edit / session-default-title（§3.3 B12/B18/R8/R17 下沉）与 vfs 的 vfs-inclusion-cycle
         // （B-VFS 循环顺序进核心 WorkplaceOpsService）六件随下沉删除，清单同步收缩。
-        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'cloud-sync', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'providers', 'rich-content', 'search', 'skills', 'smart-sort', 'storage', 'updates', 'usage-stats', 'vfs', 'webview-host']);
+        // 2026-12 收尾：search 随搜索引擎功能整体移除（website 接管），mcp 切片随网络层
+        // 并入核心 McpProtocolRepository 删除（7bcf7c3b4），两目录退役、清单同步收缩。
+        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'cloud-sync', 'icon-tile', 'main-tab-bar', 'preference', 'providers', 'rich-content', 'skills', 'smart-sort', 'storage', 'updates', 'usage-stats', 'vfs', 'webview-host']);
         expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'prompt-macro-input.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-agent-meta.ts', 'chat-conversation-update-plan.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-selection-menu.ts', 'chat-transcript-telemetry.ts', 'composer-draft.ts', 'composer-highlight.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-paging.ts', 'prepare-stream-tail-html.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'send-button.ts', 'session-stream-webview-adapter.ts', 'snapshot-chunk-bounds.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-unit-status.ts', 'stream-wire-queue.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
         // service-rules §1.1 边界①：纯展示件两端各持本地拷贝（金样测试防漂移见 §八 T9）。
         expect(readdirSync(join(SRC, 'lib/logic/smart-sort')).sort()).toEqual(['parse-pattern-input.ts', 'split-smart-sort-highlight-segments.ts']);
-        // 2026-12 类型归家：chat 域桥层与数据契约类型住 lib/model/chat（20 件，多件少件都红）；
+        // 2026-12 类型归家：chat 域桥层与数据契约类型住 lib/model/chat（19 件，多件少件都红）；
         // stream-run-settled-status 是 run 终态纯数据联合，因构造参数整改守卫按 import 来源目录判
         // options 成员而随类型归家进驻（端口文件与两端实现均改引此处）。
-        expect(readdirSync(join(SRC, 'lib/model/chat')).sort()).toEqual(['ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts', 'chat-agent-meta.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-telemetry.ts', 'composer-highlight.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'session-row.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-run-settled-status.ts', 'stream-token-estimator.ts', 'stream-wire-queue.ts', 'token-ranges.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-request-adapter.ts', 'mcp-status-label.ts']);
+        // token-ranges 是纯函数住 lib/logic/chat（见上方 logic/chat 清单），不属类型契约层。
+        expect(readdirSync(join(SRC, 'lib/model/chat')).sort()).toEqual(['ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts', 'chat-agent-meta.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-telemetry.ts', 'composer-highlight.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'session-row.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-run-settled-status.ts', 'stream-token-estimator.ts', 'stream-wire-queue.ts']);
+        // lib/logic/mcp 随 MCP 网络层并入核心 McpProtocolRepository 删除（7bcf7c3b4），
+        // mcp-request-adapter / mcp-status-label 两件退役，目录清单断言随之移除。
         // 2026-12 类型归家：ui-labels 出 logic/provider 进 lib/model/providers（provider 目录退役）。
         expect(readdirSync(join(SRC, 'lib/model/providers')).sort()).toEqual(['model-display-label.ts', 'ui-labels.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/skills')).sort()).toEqual(['skill-name-suggest.ts', 'skill-ui.ts']);
@@ -779,10 +784,12 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // mobile-boundary 片6：manager 的会话删除 / composer 草稿 / VFS 列表与条目 /
         // 用户 VFS 回合编排整文件搬 service（纯搬迁不改逻辑），另新建 vfs-repository
         // 服务口（hooks 不再直捅仓储盲口），service/vfs 清单更新为新真值。
-        // 2026-12 服务组装收口：17 个域出口（index.ts）全部落地，域根整目录锁统一成
+        // 2026-12 服务组装收口：域出口（index.ts）全部落地，域根整目录锁统一成
         // ['impl','index.ts','port']（§9.2 T-U0：域根锁逐域随出口批次改，W6 摸底全部同形后
         // 一次落全；registry.ts / service-set.port.ts 住 lib/service 根，不属域根）。
-        const SERVICE_DOMAINS = ['agents', 'appearance', 'chat', 'chat-config', 'cloud-sync', 'files', 'projects', 'scope', 'search', 'skills', 'smart-sort-rule', 'storage', 'updates', 'usage-stats', 'vfs'];
+        // 收尾收缩：search 域随搜索引擎功能整体移除；skills / smart-sort-rule 收口为
+        // src/api/ 核心端口转发行，不再住 lib/service 域——三域退役，余 12 域钉形。
+        const SERVICE_DOMAINS = ['agents', 'appearance', 'chat', 'chat-config', 'cloud-sync', 'files', 'projects', 'scope', 'storage', 'updates', 'usage-stats', 'vfs'];
         for (const domain of SERVICE_DOMAINS) {
             expect(readdirSync(join(SRC, 'lib/service', domain)).sort()).toEqual(['impl', 'index.ts', 'port']);
         }
@@ -1262,7 +1269,8 @@ function mobileApiPortRowNames(): Set<string> {
  *  ServiceRows 类型解析，不写字面名单）（原「行名拍板不改」的 uiPref/appearancePref/logExport
  *  已随同层整改收口改名 uiPrefRepository/appearancePrefRepository/logExportManager，
  *  notifications 进条目名单，legacy 放行集随之清空删除）；取另一个域服务行（chat / storage /
- *  skills 等，如手机端 smartSortRule 域行）即红——同层依赖整改的禁令原样保留。
+ *  cloudSync 等域服务行）即红——同层依赖整改的禁令原样保留。（skills / smartSortRule 已收口为
+ *  @/api/ 端口转发行，按判据归入放行面，不再作域服务行反例。）
  *  registry import 不再单独红。 */
 function registryAccessViolations(files: UiSourceFile[]): string[] {
     const entries = mobileEntryRowNames();
@@ -1407,9 +1415,10 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         // 放行面三档各钉一例：条目行（conn，MobileEntryRows 真源解析）、Repo/Manager 后缀行
         // （vfsRepository；原「拍板不改」的 uiPref 已改名 uiPrefRepository，按后缀档放行）、
         // 核心端口转发行（vfsService，ServiceRows 类型来自 @/api/ 解析）；手机端其它域服务行
-        // smartSortRule 不在其中，仍红。
+        // cloudSync 不在其中，仍红。（原红样例 smartSortRule 已收口为 @/api/ 端口转发行，
+        // 按判据归入合法放行面，不能再作越纪律反例——换 cloudSync 域服务行继续钉红。）
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get vfs() { return Container.get('vfsService'); }\n"}])).toEqual([]);
-        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get rules() { return Container.get('smartSortRule'); }\n"}]).length).toBe(1);
+        expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get rules() { return Container.get('cloudSync'); }\n"}]).length).toBe(1);
         // 换一种越纪律写法仍然红：换名服务行 chat 同样红。
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get conn() { return Container.get('conn'); }\n"}])).toEqual([]);
         expect(registryAccessViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "private get repo() { return Container.get('vfsRepository'); }\n"}])).toEqual([]);
