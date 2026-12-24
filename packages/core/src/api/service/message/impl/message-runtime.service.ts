@@ -37,10 +37,6 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.complete(messageId, changes);
     }
 
-    recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>> {
-        return this.manager.recordUsage(messageId, providerId);
-    }
-
     updateByParams(id: string, changes: Parameters<MessageRuntimeService["updateByParams"]>[1]): Promise<Result<boolean, AppError>> {
         return this.manager.updateByParams(id, changes);
     }

@@ -69,11 +69,6 @@ export class EphemeralOverlayAgentSession {
         return Result.ok(message);
     }
 
-    /** overlay 不落库，没有账本可记；恒成功。 */
-    async recordUsage(_messageId: string, _providerId: string | null): Promise<Result<void, AppError>> {
-        return Result.ok(undefined);
-    }
-
     async complete(messageId: string, changes: EphemeralCompleteChanges): Promise<Result<boolean, AppError>> {
         const idx = this.overlay.findIndex((m) => m.id === messageId);
         if (idx >= 0) {

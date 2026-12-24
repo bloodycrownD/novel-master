@@ -53,7 +53,6 @@ export interface ChatAgentSessionMessages {
         }
     ): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
-    recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
@@ -112,10 +111,6 @@ export class ChatAgentSession {
 
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
         return this.messages.complete(messageId, changes);
-    }
-
-    async recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>> {
-        return this.messages.recordUsage(messageId, providerId);
     }
 
     async updateByParams(messageId: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {

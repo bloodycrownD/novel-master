@@ -4,7 +4,7 @@
  * @module domain/repository/website/impl/website-site.repository
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Json } from "@/api/common/util/json.js";
 import { WebsiteSite } from "@/api/model/website/website-site.js";
@@ -73,7 +73,7 @@ export class WebsiteSiteRepository extends BaseRepository implements WebsiteSite
             });
         } catch (error) {
             if (!(error instanceof Error && /UNIQUE constraint failed/i.test(error.message))) {
-                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+                return Result.err(AppErrorOps.fromUnknown(error));
             }            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点 ID 已存在: ${site.id}` }));
         }
         return Result.ok(undefined);
@@ -93,7 +93,7 @@ export class WebsiteSiteRepository extends BaseRepository implements WebsiteSite
             });
             return Result.ok(result.changes);
         } catch (error) {
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         }
     }
 

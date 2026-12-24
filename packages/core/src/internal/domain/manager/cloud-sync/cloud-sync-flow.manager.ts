@@ -148,7 +148,7 @@ export class CloudSyncFlowManager {
             }
             const detail = error instanceof Error ? error.message : String(error);
             await this.recordPatch(deps, { lastPullAt: now, lastPullResult: CloudSyncRecordedResult.encode("error", detail) }).catch(() => undefined);
-            return Result.err(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         } finally {
             this.syncBusy.release();
             this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), abortScope);
@@ -200,7 +200,7 @@ export class CloudSyncFlowManager {
             }
             const detail = error instanceof Error ? error.message : String(error);
             await this.recordPatch(deps, { lastPushAt: now, lastPushResult: CloudSyncRecordedResult.encode("error", detail) }).catch(() => undefined);
-            return Result.err(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         } finally {
             this.syncBusy.release();
             this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), abortScope);

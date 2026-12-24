@@ -103,6 +103,7 @@ import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
 import { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
+import { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
@@ -233,6 +234,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "workplaceManager",
     "sessionManager",
     "messageManager",
+    "usageRecordManager",
     "forkCopySeeder",
     "messageForkOps",
     "messageTranscriptEffectsManager",
@@ -399,6 +401,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 登记，行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState
     // 先例去除）。行体只剩 new；原来在取值属性里 / 服务实现字段里 new 出来的依赖改经行取。
     messageManager: () => new MessageManager(),
+    usageRecordManager: () => new UsageRecordManager(),
     sessionManager: () => new SessionManager(),
     messageTranscriptEffectsManager: () => new MessageTranscriptEffectsManager(),
     usageStatsAggregator: () => new UsageStatsAggregator(),

@@ -23,7 +23,7 @@
  * @module domain/manager/compaction-conditions/manual-compaction
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import { assert } from "@/api/common/util/assert.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
@@ -140,7 +140,7 @@ export class ManualCompactionManager {
             // mobile onFailed(undefined) 的既有语义）。
             return new Completed({ok: result.ok});
         } catch (error) {
-            return new Failed(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", {detail: error instanceof Error ? error.message : String(error)}, {cause: error}));
+            return new Failed(AppErrorOps.fromUnknown(error));
         } finally {
             this.registry.unregister(key, abortScope);
             abortScope.dispose();

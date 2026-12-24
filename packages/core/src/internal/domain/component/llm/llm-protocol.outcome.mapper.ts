@@ -4,21 +4,12 @@
  * @module domain/component/llm/llm-protocol.outcome.mapper
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Cancelled, Completed, Failed, Replaced, type AbortReason, type Outcome } from "@/api/common/errors/outcome.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { LlmChatResult } from "@/api/model/llm/index.js";
 import type { SseFinishResult } from "./sse-malformed-line.tracker.js";
-
-function toAppError(error: unknown): AppError {
-    if (error instanceof AppError) {
-        return error;
-    } else {
-        const detail = error instanceof Error ? error.message : String(error);
-        return new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: error });
-    }
-}
 
 export const LlmProtocolOutcomeMapper = {
     failed<T>(error: AppError): InFlightRequest<T> {
@@ -33,7 +24,7 @@ export const LlmProtocolOutcomeMapper = {
                         try {
                             return outcome.value.ok ? new Completed(onValue(outcome.value.value)) : new Failed(outcome.value.error);
                         } catch (error) {
-                            return new Failed(toAppError(error));
+                            return new Failed(AppErrorOps.fromUnknown(error));
                         }
                     case "cancelled":
                         return new Cancelled(outcome.reason);
@@ -54,13 +45,13 @@ export const LlmProtocolOutcomeMapper = {
                         try {
                             return onResult(outcome.value);
                         } catch (error) {
-                            return new Failed(toAppError(error));
+                            return new Failed(AppErrorOps.fromUnknown(error));
                         }
                     case "cancelled":
                         try {
                             return onCancelled(outcome.reason);
                         } catch (error) {
-                            return new Failed(toAppError(error));
+                            return new Failed(AppErrorOps.fromUnknown(error));
                         }
                     case "failed":
                         return new Failed(outcome.error);

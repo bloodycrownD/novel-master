@@ -4,7 +4,7 @@
  * @module domain/repository/smart-sort-rule/impl/smart-sort-rule.repository
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { SmartSortRule, type SmartSortCaptureKind, type SmartSortRuleDeleteParams, type SmartSortRuleQueryParams, type SmartSortRuleUpdateParams } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import { BaseRepository } from "../../common/base.repository.js";
@@ -51,7 +51,7 @@ export class SmartSortRuleRepository extends BaseRepository implements SmartSort
             if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
                 return Result.err(new AppError("SMART_SORT_RULE_CONFLICT", { detail: `规则编号已存在：${rule.id}`, ruleId: rule.id }));
             }
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         }
     }
 
@@ -64,7 +64,7 @@ export class SmartSortRuleRepository extends BaseRepository implements SmartSort
                 if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
                     return Result.err(new AppError("SMART_SORT_RULE_CONFLICT", { detail: "规则编号冲突" }));
                 }
-                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+                return Result.err(AppErrorOps.fromUnknown(error));
             }
         }
         return Result.ok(undefined);
@@ -98,7 +98,7 @@ export class SmartSortRuleRepository extends BaseRepository implements SmartSort
             if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
                 return Result.err(new AppError("SMART_SORT_RULE_CONFLICT", { detail: "规则编号冲突" }));
             }
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         }
     }
 
@@ -115,7 +115,7 @@ export class SmartSortRuleRepository extends BaseRepository implements SmartSort
             const result = await this.tdbcTemplate.execute(SmartSortRuleSql.deleteAll, {});
             return Result.ok(result.changes);
         } catch (error) {
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         }
     }
 

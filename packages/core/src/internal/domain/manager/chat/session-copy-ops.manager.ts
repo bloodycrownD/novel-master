@@ -14,7 +14,7 @@
 import { Random } from "@/api/common/util/random.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ErrorGuards } from "@/api/common/errors/error-guards.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -115,7 +115,7 @@ export class SessionCopyOps extends BaseManager {
         try {
             return await this.runPlaceholder(sessionId);
         } catch (error) {
-            const failure = ErrorGuards.unwrapTxDomainError(error) ?? new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error });
+            const failure = ErrorGuards.unwrapTxDomainError(error) ?? AppErrorOps.fromUnknown(error);
             await this.markFailed(sessionId, failure);
             return Result.err(failure);
         }

@@ -224,6 +224,16 @@ export class AppError<K extends ErrorKey = ErrorKey> extends Error {
  */
 export const AppErrorOps = {
     /**
+     * 任意抛出值转 AppError：已经是 AppError 的原样返回；其余包成 INFRA_UNEXPECTED_ERROR，
+     * detail 取 Error 的 message（非 Error 取 String），原值挂在 cause 上。
+     */
+    fromUnknown(error: unknown): AppError {
+        if (error instanceof AppError) {
+            return error;
+        }
+        return new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error });
+    },
+    /**
    * 取 params 里的 descriptor（spec §2.3 契约）：先读 `params.descriptor`（key 命中
    * keyRule；params 里的 `key` 字符串字段不会误判）；无则返回第一个 descriptor
    * 形状的顶层成员值；再无则 undefined。

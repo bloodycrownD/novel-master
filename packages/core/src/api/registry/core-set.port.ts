@@ -56,6 +56,7 @@ import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/pro
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
 import type { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
+import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
@@ -298,6 +299,8 @@ export interface CoreContainerRows {
     // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
     /** 消息管理器（messageRuntime 服务门面与 MessageFloorOps 共用）。 */
     readonly messageManager: MessageManager;
+    /** 用量账本写口（运行循环在模型消息落库后记一行账本）。 */
+    readonly usageRecordManager: UsageRecordManager;
     /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentManager 共用）。 */
     readonly sessionManager: SessionManager;
     /** 消息 tail 截断 / 置位的统一副作用管理器（messageTranscriptEffects 行薄转调的本体）。 */

@@ -42,6 +42,7 @@ import type { CompactionEvaluationContext } from "@/internal/domain/model/compac
 import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
+import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { AgentStreamRowCoalescer } from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
@@ -124,7 +125,6 @@ export interface AgentRunnerMessages {
     append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
-    recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
@@ -192,6 +192,9 @@ export class DefaultAgentRunner {
 
     /** mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run（messageCheckpoint 行切片；两轨装配恒传，与原行为一致）。 */
     private get messageCheckpoint(): Pick<MessageCheckpointManager, "capture" | "release"> { return CoreContainer.get("messageCheckpointManager"); }
+
+    /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
+    private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }
 
     async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
         const { sessionId, projectId } = options;
@@ -787,9 +790,11 @@ export class DefaultAgentRunner {
                         assistantMessageId = appended.value.id;
                     }
                     // 用量账本与写消息分开：消息落库后再记。服务商配置 id 只在这里用
-                    // （写入时快照，服务商后续改名/删除不回写历史行）。
-                    const usageRecorded = await session.recordUsage(assistantMessageId, savedModel.providerId);
-                    if (!usageRecorded.ok) { return finishRunFailure(usageRecorded.error); }
+                    // （写入时快照，服务商后续改名/删除不回写历史行）。不落库的会话查不到这条消息，不记。
+                    if (persistMessages) {
+                        const usageRecorded = await this.usageRecords.record(assistantMessageId, savedModel.providerId);
+                        if (!usageRecorded.ok) { return finishRunFailure(usageRecorded.error); }
+                    }
                     assistantAppendedInRun = true;
                     if (publishRunLifecycle) {
                         bus.publish(EVENT_AGENT_STEP_COMMITTED, {

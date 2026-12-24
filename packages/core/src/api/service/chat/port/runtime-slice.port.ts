@@ -47,9 +47,6 @@ export interface MessageRuntimeService {
     /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行。 */
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
 
-    /** 给一条已落库的模型消息记用量账本；消息上没有 token 真值时不记。 */
-    recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>>;
-
     /** 流式过程中的内容更新（直接转仓储，不失效缓存）。 */
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
 

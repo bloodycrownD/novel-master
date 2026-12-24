@@ -6,7 +6,7 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageChanges, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageQuery } from "../port/message.port.js";
@@ -183,7 +183,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
             }
             return Result.ok(undefined);
         } catch (error) {
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         }
     }
 }

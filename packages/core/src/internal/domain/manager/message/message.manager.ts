@@ -23,7 +23,6 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import { UsageRecord } from "@/internal/domain/component/usage/usage-record-builder.js";
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 
 const log = LogFactory.create("chat.message");
@@ -58,7 +57,6 @@ export class MessageManager extends BaseManager {
 
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
-    private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
     private get messageDeletionChain() { return this.container.get("messageDeletionChain"); }
     private get messageForkOps() { return this.container.get("messageForkOps"); }
@@ -174,23 +172,6 @@ export class MessageManager extends BaseManager {
     }
 
     /**
-    /**
-     * 给一条已落库的模型消息记用量账本；消息上没有 token 真值时不记。
-     * 与写消息分开，由调用方在消息落库后自己调。
-     */
-    async recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>> {
-        const found = await this.messageRepository.queryById(messageId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const record = found.value == null ? null : UsageRecord.buildFromMessage(found.value, providerId);
-        if (record != null) {
-            const recorded = await this.usageRecordRepository.insert(record);
-            return recorded.ok ? Result.ok(undefined) : Result.err(recorded.error);
-        }
-        return Result.ok(undefined);
-    }
-
     /**
      * 流式 assistant 插行：和 {@link append} 同款前置校验、解析、发号与 id，
      * 事务内只 insert + touch 会话 updated_at_ms。

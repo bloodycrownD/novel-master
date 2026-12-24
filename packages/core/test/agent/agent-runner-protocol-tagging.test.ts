@@ -89,6 +89,7 @@ describe("T-CB5 块打 protocol", () => {
             invalidate: async () => {},
         } as unknown as CoreSet["promptUsageManager"]);
         registerInternalRow("skillManager", {} as unknown as CoreSet["skillManager"]);
+        registerInternalRow("usageRecordManager", { record: async () => Result.ok(undefined) } as unknown as CoreSet["usageRecordManager"]);
         registerInternalRow("workplaceManager", {} as unknown as CoreSet["workplaceManager"]);
 
         const session = new InMemoryAgentSession("s1");

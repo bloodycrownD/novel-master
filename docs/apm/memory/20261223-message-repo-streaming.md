@@ -413,3 +413,16 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 教训：用正则批量改测试时，脚本吃掉了无关代码（`assert.equal(blocks.length, 1)` 变成 `assert.equal(1)`）。处理办法是 `git checkout HEAD -- test` 整目录恢复后重做。新脚本只处理含目标字段的行，先干跑、把每处改动前后打出来核对，再写入；报出的「处理数量」和事先数出来的行数对不上时必须停下来查。
 - `nm-style branch` 的 `guard` 指「不带 else 的 if 体里只有 return / throw、其后同层代码更长」，改法是条件翻肯定、主体进 if、短返回放最后，和是否写成一行无关。`fromModelId` 按负责人要求不用三元。
 - 验证：核心包整包测试改动前后五组逐组相同、失败名单零差异；三端类型检查 0 错误；`check:branch / tmp-rule / throw-audit / public-ownership / encoding` 全过。桌面端分叉处理器没有测试覆盖，只过了类型检查。
+
+## user（2026-12-24 通用错误转换、账本独立管理器）：
+
+- `toAppError` 这种「任意抛出值转 AppError」感觉通用的 error 包里应该有。
+- 账本有自己的底表和仓储，理论上应该是独立 manager，不该混进消息管理器。
+
+## assistant
+
+- 通用入口原本没有：`AppError` 不带静态转换方法，同一段逻辑被原地抄在 9 个文件里。新增 `AppErrorOps.fromUnknown(error)` 并全部替换（17 处），`toAppError` 删除。
+- 新增 `UsageRecordManager`（内部行 `usageRecordManager`），`record(messageId, providerId)`。上一轮放在 `MessageManager.recordUsage` 的做法撤回；消息管理器不再引用 `usageRecordRepository`。
+- 运行循环经 `CoreContainer.get("usageRecordManager")` 取它（与 `DefaultAgentRunner` 其它单例依赖同一写法），只在 `persistMessages` 时记账。
+- 测试夹具 `fresh-core` 把容器的行全部置空，所以运行循环测试走到新依赖时要 `registerInternalRow("usageRecordManager", ...)`。判断测试红是不是自己造成的，一律用「整包改动前后失败名单 diff」，架构守卫等存量红不要误判。
+- 验证：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。

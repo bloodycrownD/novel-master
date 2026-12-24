@@ -443,7 +443,7 @@ export class CloudSyncCoordinator {
                 return Result.err(new AppError("CLOUD_SYNC_PUSH_MUTEX_TIMEOUT", { descriptor: { key: timeoutKey } }, { cause: error }));
             }
             // 非 AGENT_BUSY 的 mutex 异常是意外故障，收进 Result（本函数承诺 Result，不再 reject）。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            return Result.err(AppErrorOps.fromUnknown(error));
         }
     }
 

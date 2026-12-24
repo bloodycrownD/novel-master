@@ -454,3 +454,10 @@ packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：S
 - **三家协议仓储**：`buildBody` / `buildRequestBody` / `modelUrl` 内联进 `chat`（上一轮内联后各只剩一处调用），拼装失败直接早返回。Gemini 地址的查询参数顺序保持原样（`?key=` 在前、`&alt=sse` 在后）。
 - 读取 `append` 的定位澄清：流式是 `begin` 插行、过程中更新、`complete` 收口；`append` 只在没有流式行时收尾，主场是非流式消息（用户输入、工具结果）。
 - 验证：核心包整包测试改动前后五组逐组相同、失败名单零差异；三端类型检查 0 错误；仓库各道门禁全过。桌面端分叉处理器改了分支形状但没有测试覆盖。
+
+### CR 后续四：账本独立管理器、通用错误转换（2026-12-24）
+
+- **账本有自己的管理器**：新增 `UsageRecordManager`（`internal/domain/manager/usage/usage-record.manager.ts`），登记为内部行 `usageRecordManager`，只有一个方法 `record(messageId, providerId)`：读这条消息、有 token 真值就往 `usage_record` 记一行。消息管理器、消息服务门面、三种会话上的 `recordUsage` 全部撤掉，消息侧不再引用账本仓储。运行循环在 `persistMessages` 时直接取账本管理器记账；不落库的会话查不到消息，不记。
+- **通用错误转换**：`AppErrorOps.fromUnknown(抛出值)`——已是 `AppError` 原样返回，否则包成 `INFRA_UNEXPECTED_ERROR` 并挂 `cause`。原地抄这段逻辑的 9 个文件 17 处换成它，`llm-protocol.outcome.mapper.ts` 里的本地函数 `toAppError` 删除。其中 5 处原来只判 `Error` 不判 `AppError`，遇到 `AppError` 会被二次包一层，现在不会了。
+- 测试：运行循环的测试夹具把容器每一行置空，走到记账那步的测试要自己登记 `usageRecordManager`（目前只有 `agent-runner-protocol-tagging` 需要）。
+- 验证同上一轮：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。
