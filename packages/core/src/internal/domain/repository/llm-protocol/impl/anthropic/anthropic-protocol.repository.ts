@@ -137,8 +137,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         }
         const request = this.http.postJson({ url, headers, body: bodyText });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const record = raw as { content?: unknown[] };
-            const blocks = AnthropicMapper.contentToBlocks(record.content ?? [], toolNames);
+            const blocks = AnthropicMapper.responseToBlocks(raw, toolNames);
             const extra = AnthropicExtraMapper.fromResponse(raw);
             return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("anthropic", raw), extra }));
         });

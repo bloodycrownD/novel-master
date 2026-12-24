@@ -38,6 +38,14 @@ type OpenAiStreamAccumulatorState = {
 type OpenAiStreamBlocks = { blocks: ContentBlock[] };
 
 export const OpenaiMapper = {
+    /** 非流式响应体 → 内容块；没有 choices 或第一条不是对象，按空回复处理。 */
+    responseToBlocks(raw: unknown): ContentBlock[] {
+        if (Guards.isRecord(raw) && Array.isArray(raw.choices) && Guards.isRecord(raw.choices[0])) {
+            return OpenaiMapper.choiceToBlocks(raw.choices[0].message);
+        }
+        return [];
+    },
+
     /**
    * 由累加的正文 / 结构化 thinking 字符串组装 NM 块。
    * thinkingRaw → thinking 块，textRaw → text 块，互不改写（不做内嵌标签清洗）。

@@ -24,6 +24,23 @@ import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiMapper } from "./openai-content-mapper.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
+/** 纯文本捷径是否适用：没有思考、工具、系统提示，历史也全是文本块。 */
+function isTextOnlyChat(req: LlmChatRequest): boolean {
+    if (req.thinking != null || req.stream) {
+        return false;
+    }
+    if (req.tools != null && req.tools.length > 0) {
+        return false;
+    }
+    if (req.system != null && req.system !== "") {
+        return false;
+    }
+    if (req.history != null && !req.history.every((msg) => msg.content.blocks.every((block) => block.type === "text"))) {
+        return false;
+    }
+    return true;
+}
+
 export class OpenaiProtocolRepository implements LlmProtocolPort {
     readonly kind = "openai" as const;
 
@@ -46,8 +63,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const textOnlyHistory = (req.history ?? []).every((msg) => msg.content.blocks.every((block) => block.type === "text"));
-        if (req.thinking == null && !req.stream && (req.tools == null || req.tools.length === 0) && (req.system == null || req.system === "") && (req.history == null || textOnlyHistory)) {
+        if (isTextOnlyChat(req)) {
             // 纯文本捷径：没有思考、工具、系统提示，历史也全是文本块——整段对话压成一条 user 消息发出去。
             const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
             let userText = this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
@@ -133,8 +149,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
 
     /** 响应体 → 结果；三家统一由 {@link LlmProtocolOutcomeMapper.fromClient} 的钩子返回 Result。 */
     private chatResultFromRaw(raw: unknown): Result<LlmChatResult, AppError> {
-        const record = raw as { choices?: Array<{ message?: unknown }> };
-        const blocks = OpenaiMapper.choiceToBlocks(record.choices?.[0]?.message ?? {});
+        const blocks = OpenaiMapper.responseToBlocks(raw);
         const extra = OpenaiExtraMapper.fromResponse(raw);
         return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("openai", raw), extra }));
     }

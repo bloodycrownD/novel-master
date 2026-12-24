@@ -472,3 +472,14 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 三家 `listModels` 改成「先判断是不是对象、列表是不是数组，再逐个取」，不再强转、不再 `!`。`displayName` 只有 Anthropic（`display_name`）和 Gemini（`displayName`）会赋；OpenAI 的 `/models` 只返回 id，所以那边看不到。
 - 命名：`getJson` 这类方法一调用就把请求发出去了，返回的是「在途请求」的句柄，不是 builder（没有构建步骤）。负责人觉得名字误导，待定改名方案。
 - 验证：核心包整包测试与基线逐组相同（多出的 1 条通过是上一轮新增的 O4c）；类型检查与门禁通过。
+
+## user（2026-12-25 OpenAI 纯文本捷径的多条件 if、非流式解析的强转）：
+
+- 多条件 `if` 应该拆成多个 `if` 提前返回，没必要都塞进一个条件；非流式解析的强转也用 if 改写。
+
+## assistant
+
+- 捷径条件是「满足才走捷径、不满足往下走正常路」，不能在它里面提前返回，所以提成文件内判定函数 `isTextOnlyChat(req)`：逐条「不满足就返回 false」。多条件判定想拆成多个 if，用「返回布尔值的判定函数 + 逐条早返回」这个形状。
+- 三家非流式解析的 `raw as {...}` 删除：各内容映射器新增 `responseToBlocks(raw, ...)`，先判断是不是对象、目标字段是不是数组，再交给原有的转换；形状不对按空回复。仓储里不再出现强转。
+- `nm-style branch` 的 `ternary`：`if` 体和其后各只有一条 return 时要写成三元（二选一取值），Anthropic 的 `responseToBlocks` 照此写成三元。
+- 验证：核心包整包测试与基线逐组相同、失败名单零差异；类型检查与各道门禁通过。

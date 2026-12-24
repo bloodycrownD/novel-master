@@ -103,9 +103,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         }
         const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const record = raw as { candidates?: Array<{ content?: { parts?: unknown[] } }> };
-            const parts = record.candidates?.[0]?.content?.parts ?? [];
-            const blocks = GeminiMapper.partsToBlocks(parts);
+            const blocks = GeminiMapper.responseToBlocks(raw);
             const extra = GeminiExtraMapper.fromResponse(raw);
             return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("gemini", raw), extra }));
         });
