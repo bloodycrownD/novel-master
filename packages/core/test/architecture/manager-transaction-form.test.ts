@@ -7,7 +7,7 @@
  * 方法名），账外新增即红、账内条目失效（方法已迁走或改名）也红——迁完一个删一个键，只降不升；
  * ② 开事务只认 Transactional.execute：别的接收者上的 execute（旧写法 this.repos.execute、
  *    本地转手 repos.execute、get("repositoryManager").execute）即红；@Transactional 装饰器再出现即红；
- * ③ 不许出现 executeForResult——成败中断都写成 execute 回调返回 Outcome（四分支平级）；
+ * ③ 不许出现 executeForResult——成败都写成 execute 回调返回 Result；
  * ④ 事务回调里不许 throw——Transactional.execute 的最后一个函数实参里，任何 throw 语句
  *    （含回调内嵌套闭包里的）即红：回调冒出的异常会被入口 catch 收成 INFRA_UNEXPECTED_ERROR，
  *    业务分支就丢了。嵌套 execute 的回调归内层这条规则管，不重复记到外层。
@@ -208,7 +208,7 @@ describe("事务写法守卫（事务入口与回调形态）", () => {
         assert.equal(unledgered.length, 0, `账外的 TxRepositories 参数方法：\n${render(unledgered)}\n——新方法不要按参数收事务取件口：让它所在的管理器进范围名单（CORE_SCOPE_KEYS、继承 ManagerBase），事务里按行名取事务内实例`);
         assert.deepEqual(stale, [], "TX_PARAM_DEBT 里有失效条目（方法已迁走或改名）：迁完就删键");
         assert.equal(wrongEntry.length, 0, `开事务的旧入口：\n${render(wrongEntry)}\n——开事务只认 Transactional.execute（infra/tdbc/transactional）；空装饰器 @Transactional 已删`);
-        assert.equal(execForResult.length, 0, `executeForResult：\n${render(execForResult)}\n——成败中断写成 execute 回调返回 Outcome（四分支平级）`);
+        assert.equal(execForResult.length, 0, `executeForResult：\n${render(execForResult)}\n——成败写成 execute 回调返回 Result`);
         assert.equal(callbackThrows.length, 0, `事务回调 throw：\n${render(callbackThrows)}\n——回调冒出的异常会被入口收成 INFRA_UNEXPECTED_ERROR，业务分支就丢了`);
     });
 

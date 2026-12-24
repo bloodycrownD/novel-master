@@ -12,7 +12,6 @@
 import { assert } from "@/api/common/util/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Completed, Failed, Outcome } from "@/api/common/errors/outcome.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup, ScopeAware } from "@/api/registry/core-container.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
@@ -41,13 +40,11 @@ export abstract class BaseManager implements ScopeAware {
         const rowName = this.row as ManagerRowName;
         if (this.container === CoreContainer) {
             assert(rowName != null, `BaseManager.transactional: ${this.row} 未登记进行表`);
-            const executed = await Transactional.execute(async (scope) => {
+            return Transactional.execute(async (scope) => {
                 const row: unknown = scope.get(rowName);
                 const self = (typeof row === "function" ? (row as () => unknown)() : row) as this;
-                const result = await run(self);
-                return result.ok ? new Completed(result.value) : new Failed(result.error);
+                return run(self);
             });
-            return Outcome.toResult(executed);
         }
         return run(this);
     }

@@ -1,3 +1,4 @@
+import { Result } from "@/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  rmSync, statSync, mkdtempSync  } from "node:fs";
 import {  tmpdir  } from "node:os";
@@ -210,13 +211,13 @@ describe("数据库维护（infra/db-maintenance）", () => {
         // di 测试改道（对象装配方案「测试」节）：维护服务不再接连接（红线
         // 「管理器不碰连接」），「把事务连接喂给维护链路」的旧误用面随构造参数
         // 一起消失；新形态下维护链的 VACUUM 语句经事务视图（repos.execute 回调
-        // 发的 tx 取件口）进事务即撞 SQLite 原生拒绝，事务入口把错误收口成
-        // failed——断言「事务中调维护的 VACUUM 得到错误而非静默 completed」。
+        // 发的 tx 取件口）进事务即撞 SQLite 原生拒绝，事务入口把错误原样交还——
+        // 断言「事务中调维护的 VACUUM 得到错误而非静默成功」。
         const outcome = await Transactional.execute(async (tx) => {
             await tx.get(SqliteDbMaintenanceRepository).vacuum();
-            return { kind: "completed", value: null };
+            return Result.ok(null);
         });
-        assert.equal(outcome.kind, "failed", "事务内 VACUUM 必须 failed（SQLite 原生拒绝），不得静默成功");
+        assert.equal(outcome.ok, false, "事务内 VACUUM 必须失败（SQLite 原生拒绝），不得静默成功");
     });
 
     it("T-DM3 启动维护链路去重：同进程第二次 runStartupOnce 返回 null", async () => {

@@ -12,16 +12,15 @@
  */
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
-import { Failed } from "@/api/common/errors/outcome.js";
 
-/** 入口自用的回滚信号（不许漏到调用方）：驱动事务只认抛错回滚——事务回调的返回值会被事务包装层无视，非 completed 分支包在信号里抛出驱动 ROLLBACK；execute 的 catch 沿驱动包出来的 cause 链把信号解出，分支原样交还。 */
-class TxRollbackSignal<T> extends Error {
-    constructor(readonly outcome: Exclude<Outcome<T>, { readonly kind: "completed" }>) {
+/** 入口自用的回滚信号（不许漏到调用方）：驱动事务只认抛错回滚——事务回调的返回值会被事务包装层无视，所以回调返回失败时把错误包在信号里抛出驱动 ROLLBACK；execute 的 catch 沿驱动包出来的 cause 链把信号解出，错误原样交还。 */
+class TxRollbackSignal extends Error {
+    constructor(readonly error: AppError) {
         super("tx-rollback");
     }
 }
@@ -72,28 +71,28 @@ function connectionScope(conn: TdbcConnection): Pickup {
 }
 
 export const Transactional = {
-    /** 唯一的事务入口：回调不许 throw，成败中断都写成返回 Outcome（四分支平级）；回调返回 completed 才提交；failed / cancelled / replaced 整体回滚且分支原样交还；回调里冒出的异常由本入口的 catch 收口。 */
-    execute<T>(fn: (scope: Pickup) => Promise<Outcome<T>>): Promise<Outcome<T>> {
+    /** 唯一的事务入口：回调用返回值报告成败，不许 throw——返回成功才提交，返回失败整体回滚并把错误原样交还；回调里冒出的异常由本入口的 catch 收口。 */
+    execute<T>(fn: (scope: Pickup) => Promise<Result<T, AppError>>): Promise<Result<T, AppError>> {
         return CoreContainer.get("conn").transaction(async tx => {
-            const outcome = await fn(new TxScopeImpl(tx));
-            if (outcome.kind !== "completed") {
+            const result = await fn(new TxScopeImpl(tx));
+            if (!result.ok) {
                 // nm-throw: keep — 驱动事务只认抛错回滚（事务回调的返回值会被包装层无视），信号由入口的 catch 沿驱动包出的 cause 链解出，不漏给调用方
-                throw new TxRollbackSignal(outcome);
+                throw new TxRollbackSignal(result.error);
             }
-            return outcome;
-        }).catch((cause: unknown): Outcome<T> => {
-            // 驱动事务边界把回调异常包成 TdbcError（原错误挂 cause，better-sqlite3 connection.ts 的 wrapSqlite），沿链解包：先解回滚信号（非 completed 分支原样交还），再解 AppError 本体（ErrorGuards.unwrapTxDomainError 同款遍历：visited 防环），链上都没有才是基础设施失败，包 INFRA_UNEXPECTED_ERROR。
+            return result;
+        }).catch((cause: unknown): Result<T, AppError> => {
+            // 驱动事务边界把回调异常包成 TdbcError（原错误挂 cause，better-sqlite3 connection.ts 的 wrapSqlite），沿链解包：先解回滚信号（回调返回的失败，错误原样交还），再解 AppError 本体（ErrorGuards.unwrapTxDomainError 同款遍历：visited 防环），链上都没有才是基础设施失败，包 INFRA_UNEXPECTED_ERROR。
             const visited = new Set<unknown>();
             let cur: unknown = cause;
             let domain: AppError | undefined;
             while (typeof cur === "object" && cur !== null && !visited.has(cur)) {
                 visited.add(cur);
-                if (cur instanceof TxRollbackSignal) return (cur as TxRollbackSignal<T>).outcome;
+                if (cur instanceof TxRollbackSignal) return Result.err(cur.error);
                 if (domain === undefined && AppErrorOps.is(cur)) domain = cur;
                 cur = (cur as { cause?: unknown }).cause;
             }
-            if (domain != null) return new Failed(domain);
-            return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+            if (domain != null) return Result.err(domain);
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
         });
     },
 

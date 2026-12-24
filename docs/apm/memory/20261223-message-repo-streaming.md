@@ -381,3 +381,11 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 调用点：桌面 `Messages.fork` 处理器、手机 `MessagesServicePort` 与 `useChatTabMessageActions` 的分叉，去掉中断分支。
 - 测试：`llm-result-extra`、`rollback-unified` 两处直接调批量插入/播种的断言改成 `.ok`。三端类型检查 0 错误，核心相关测试改动前后一致，WebView 门禁与 nm-style 通过。
 - 教训：不要把遗留当成设计替它找理由；判断该用 Result 还是 Outcome 只看「有没有中止来源」。
+
+## user（2026-12-24 事务执行器也回到 Result）
+
+- 负责人看 `Transactional.execute` 的注释后指出：它当年选 Outcome 只是为了用返回值触发回滚，而 `Result` 一样能做到；使用方确实只有基类 `transactional` 一个（另有测试与备份管理器，后者只用 `.scoped`）。判断属实。
+- `Transactional.execute` 改成收 `Result` 回调、返回 `Result`：回调返回成功才提交，返回失败时把错误包进回滚信号抛给驱动（驱动只认抛错回滚），catch 里沿 cause 链解出原样交还；回调里冒出的异常照旧收口成失败。基类 `transactional` 不再在两种结果类型之间来回翻译，回到几行。
+- 架构守卫 `manager-transaction-form.test`（开事务只认这一个入口、回调不许 throw、不许另开 executeForResult）仍然成立，只更新了说明文字。
+- 测试 `db-maintenance.test` 的 T-DM2 直接调执行器、回调返回旧形状，改成 `Result.ok` 并断言 `.ok === false`。
+- 验证：核心包整包测试改动前后逐组通过/失败数相同、失败用例名单一条不差；三端类型检查 0 错误；nm-style 通过。
