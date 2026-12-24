@@ -459,3 +459,16 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 顺带修的存量问题：非流式 OpenAI 遇到坏参数原来 `catch` 后悄悄当空参数，会真的拿着 `{}` 把工具执行一遍；现在同样在块上打标记。补了测试 `protocol-openai` O4c。
 - `LlmChatResult`：接口 → class，构造函数直接收流式收尾结果（或同形状对象），`usage` / `extra` 没有就不建键；builder 写了又删（构造函数能直接收，builder 没有存在的地方）。`LlmProtocolOutcomeMapper.chatResult` 删除，映射器只剩 `fromClient`。测试里写对象字面量的地方不用改（只有公开字段的类在类型上接受字面量）。
 - 验证：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。
+
+## user（2026-12-25 LlmHttpClient 的命名、又一个 toXxxError、listModels 的强转）：
+
+- `LlmHttpClient` 该不会该叫 clientBuilder？`const request = this.http.getJson(...)` 看着像直接拿到了结果。
+- `toClientError` 和 `toAppError` 一样，能收敛，没必要单独搞。
+- `listModels` 里 `raw as {...}` + `filter` + `map` + `m.id!` 太乱；`displayName` 在哪赋值的？用 if 改写。
+
+## assistant
+
+- `toClientError` 删除，4 处换成 `AppErrorOps.fromUnknown`。同一类转换今天第二次发现被原地抄——新写 catch 时直接用 `AppErrorOps.fromUnknown`。
+- 三家 `listModels` 改成「先判断是不是对象、列表是不是数组，再逐个取」，不再强转、不再 `!`。`displayName` 只有 Anthropic（`display_name`）和 Gemini（`displayName`）会赋；OpenAI 的 `/models` 只返回 id，所以那边看不到。
+- 命名：`getJson` 这类方法一调用就把请求发出去了，返回的是「在途请求」的句柄，不是 builder（没有构建步骤）。负责人觉得名字误导，待定改名方案。
+- 验证：核心包整包测试与基线逐组相同（多出的 1 条通过是上一轮新增的 O4c）；类型检查与门禁通过。

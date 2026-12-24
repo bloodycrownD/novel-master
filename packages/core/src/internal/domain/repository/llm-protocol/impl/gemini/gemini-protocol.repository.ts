@@ -9,6 +9,7 @@ import { Failed } from "@/api/common/errors/outcome.js";
 import { LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
@@ -30,17 +31,22 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         const url = `${HttpUtil.joinUrl(endpoint.baseUrl, "/models")}?key=${encodeURIComponent(endpoint.apiKey)}`;
         const request = this.http.getJson({ url, headers: { ...endpoint.extraHeaders } });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const data = raw as { models?: Array<{ name?: string; displayName?: string }> };
-            const models = (data.models ?? [])
-                .filter((m) => typeof m.name === "string")
-                .map((m) => {
-                    const name = m.name!;
-                    const vendorModelId = name.includes("/") ? name.split("/").pop()! : name;
-                    return {
-                        vendorModelId,
-                        displayName: typeof m.displayName === "string" ? m.displayName : undefined,
-                    };
-                });
+            const models: { vendorModelId: string; displayName?: string }[] = [];
+            if (Guards.isRecord(raw) && Array.isArray(raw.models)) {
+                for (const item of raw.models) {
+                    if (!Guards.isRecord(item) || typeof item.name !== "string") {
+                        continue;
+                    }
+                    // 名字形如 "models/gemini-x"，只取最后一段
+                    const slash = item.name.lastIndexOf("/");
+                    const vendorModelId = slash < 0 ? item.name : item.name.slice(slash + 1);
+                    if (typeof item.displayName === "string") {
+                        models.push({ vendorModelId, displayName: item.displayName });
+                    } else {
+                        models.push({ vendorModelId });
+                    }
+                }
+            }
             return Result.ok({ models });
         });
     }

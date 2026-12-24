@@ -10,6 +10,7 @@ import { Failed } from "@/api/common/errors/outcome.js";
 import { LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
@@ -32,8 +33,14 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         const url = HttpUtil.joinUrl(endpoint.baseUrl, "/models");
         const request = this.http.getJson({ url, headers: { Authorization: `Bearer ${endpoint.apiKey}`, ...endpoint.extraHeaders } });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const data = raw as { data?: Array<{ id?: string }> };
-            const models = (data.data ?? []).filter((m) => typeof m.id === "string").map((m) => ({ vendorModelId: m.id! }));
+            const models: { vendorModelId: string; displayName?: string }[] = [];
+            if (Guards.isRecord(raw) && Array.isArray(raw.data)) {
+                for (const item of raw.data) {
+                    if (Guards.isRecord(item) && typeof item.id === "string") {
+                        models.push({ vendorModelId: item.id });
+                    }
+                }
+            }
             return Result.ok({ models });
         });
     }

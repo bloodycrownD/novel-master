@@ -7,7 +7,7 @@
  * @module infra/http/llm-http-client
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
@@ -25,17 +25,8 @@ export interface LlmHttpClient {
     getJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>>;
     postJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>>;
     postSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>>;
-    /** 发 POST 并返回原始响应（状态码、响应头、响应体原文，不判 2xx）。可选超时；可选超时。 */
+    /** 发 POST 并返回原始响应（状态码、响应头、响应体原文，不判 2xx）。可选超时。 */
     fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>>;
-}
-
-function toClientError(error: unknown): AppError {
-    if (error instanceof AppError) {
-        return error;
-    } else {
-        const detail = error instanceof Error ? error.message : String(error);
-        return new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: error });
-    }
 }
 
 function cancelledReason(error: unknown, reason: AbortReason | null): AbortReason | null {
@@ -56,7 +47,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
             } catch (error) {
                 const reason = cancelledReason(error, scope.reason);
-                return reason != null ? new Cancelled(reason) : new Completed(Result.err(toClientError(error)));
+                return reason != null ? new Cancelled(reason) : new Completed(Result.err(AppErrorOps.fromUnknown(error)));
             } finally {
                 scope.dispose();
             }
@@ -73,7 +64,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
             } catch (error) {
                 const reason = cancelledReason(error, scope.reason);
-                return reason != null ? new Cancelled(reason) : new Completed(Result.err(toClientError(error)));
+                return reason != null ? new Cancelled(reason) : new Completed(Result.err(AppErrorOps.fromUnknown(error)));
             } finally {
                 scope.dispose();
             }
@@ -101,7 +92,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(Result.ok(undefined));
             } catch (error) {
                 const reason = cancelledReason(error, scope.reason);
-                return reason != null ? new Cancelled(reason) : new Completed(Result.err(toClientError(error)));
+                return reason != null ? new Cancelled(reason) : new Completed(Result.err(AppErrorOps.fromUnknown(error)));
             } finally {
                 scope.dispose();
             }
@@ -127,7 +118,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
             } catch (error) {
                 const cause = timedOut ? new Error(`请求超时（${p.timeoutMs}ms）`) : error;
                 const reason = timedOut ? null : cancelledReason(cause, scope.reason);
-                return reason != null ? new Cancelled(reason) : new Completed(Result.err(toClientError(cause)));
+                return reason != null ? new Cancelled(reason) : new Completed(Result.err(AppErrorOps.fromUnknown(cause)));
             } finally {
                 clearTimeout(timer);
                 scope.dispose();

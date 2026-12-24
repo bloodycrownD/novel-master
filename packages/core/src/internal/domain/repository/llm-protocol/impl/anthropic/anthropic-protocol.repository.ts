@@ -6,6 +6,7 @@
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
@@ -70,13 +71,19 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         const headers = { "x-api-key": endpoint.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, ...endpoint.extraHeaders };
         const request = this.http.getJson({ url: HttpUtil.joinUrl(endpoint.baseUrl, "/v1/models"), headers });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const data = raw as { data?: Array<{ id?: string; display_name?: string }> };
-            const models = (data.data ?? [])
-                .filter((m) => typeof m.id === "string")
-                .map((m) => ({
-                    vendorModelId: m.id!,
-                    displayName: typeof m.display_name === "string" ? m.display_name : undefined,
-                }));
+            const models: { vendorModelId: string; displayName?: string }[] = [];
+            if (Guards.isRecord(raw) && Array.isArray(raw.data)) {
+                for (const item of raw.data) {
+                    if (!Guards.isRecord(item) || typeof item.id !== "string") {
+                        continue;
+                    }
+                    if (typeof item.display_name === "string") {
+                        models.push({ vendorModelId: item.id, displayName: item.display_name });
+                    } else {
+                        models.push({ vendorModelId: item.id });
+                    }
+                }
+            }
             return Result.ok({ models });
         });
     }
