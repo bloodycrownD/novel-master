@@ -232,7 +232,6 @@ describe("AgentRunner compaction (T-AR1)", () => {
 
         const model = createMockModel([
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -336,14 +335,12 @@ async function seedVisibleFloorPolicy(visibleFloor: number): Promise<void> {
 function threeStepResponses() {
     return [
         {
-            assistantText: "",
             blocks: [
                 { type: "tool_use" as const, id: "tu1", name: "ls", input: { path: "/" } },
             ],
             raw: {},
         },
         {
-            assistantText: "",
             blocks: [
                 {
                     type: "tool_use" as const,
@@ -355,7 +352,6 @@ function threeStepResponses() {
             raw: {},
         },
         {
-            assistantText: "done",
             blocks: [{ type: "text" as const, text: "done" }],
             raw: {},
         },
@@ -469,7 +465,6 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
         // 单步 run：一条纯文本响应，可见条数在整轮里恒定，条数口径可被精确钉住。
         const singleStepResponses = [
             {
-                assistantText: "done",
                 blocks: [{ type: "text" as const, text: "done" }],
                 raw: {},
             },

@@ -161,7 +161,6 @@ describe("AgentRunner template blocks", () => {
             request: mock.fn((params: ModelRequestParams) => {
                 captured.options = params;
                 return modelRequest(() => Result.ok({
-                    assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
                 } satisfies LlmChatResult));
@@ -218,7 +217,6 @@ describe("AgentRunner template blocks", () => {
                 return modelRequest(() => {
                     if (histories.length < 2) {
                         return Result.ok({
-                            assistantText: "",
                             blocks: [
                                 {
                                     type: "tool_use",
@@ -231,7 +229,6 @@ describe("AgentRunner template blocks", () => {
                         } satisfies LlmChatResult);
                     }
                     return Result.ok({
-                        assistantText: "ok",
                         blocks: [{ type: "text", text: "ok" }],
                         raw: {},
                     } satisfies LlmChatResult);

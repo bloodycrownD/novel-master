@@ -18,7 +18,6 @@ import { Result } from "@/api/common/errors/result.js";
 interface EphemeralAppendOptions {
     provider?: string | null;
     modelName?: string | null;
-    providerId?: string | null;
     usage?: MessageUsage;
     /**
    * 结构化附件：overlay 虽然不落 SQLite，但附件必须带上——
@@ -32,7 +31,6 @@ interface EphemeralCompleteChanges {
     content?: MessageContent;
     usage?: MessageUsage;
     provider?: string | null;
-    providerId?: string | null;
     modelName?: string | null;
 }
 
@@ -69,6 +67,11 @@ export class EphemeralOverlayAgentSession {
         const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
         this.overlay.push(message);
         return Result.ok(message);
+    }
+
+    /** overlay 不落库，没有账本可记；恒成功。 */
+    async recordUsage(_messageId: string, _providerId: string | null): Promise<Result<void, AppError>> {
+        return Result.ok(undefined);
     }
 
     async complete(messageId: string, changes: EphemeralCompleteChanges): Promise<Result<boolean, AppError>> {

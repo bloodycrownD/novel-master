@@ -214,7 +214,6 @@ describe("AgentRunner", () => {
             request: (params: ModelRequestParams) => {
                 histories.push(params.messages);
                 return modelRequest(() => Result.ok({
-                    assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
                 }));
@@ -253,7 +252,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "should-not-run",
                 blocks: [{ type: "text", text: "should-not-run" }],
                 raw: {},
             },
@@ -290,7 +288,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     { type: "text", text: "" },
                     { type: "text", text: "   " },
@@ -337,7 +334,6 @@ describe("AgentRunner", () => {
             request: () => {
                 controller.abort();
                 return modelRequest(() => Result.ok({
-                    assistantText: "partial",
                     blocks: [
                         { type: "thinking", text: "hmm" },
                         { type: "text", text: "partial" },
@@ -393,7 +389,6 @@ describe("AgentRunner", () => {
             request: () => {
                 controller.abort();
                 return modelRequest(() => Result.ok({
-                    assistantText: "",
                     blocks: [
                         {
                             type: "tool_use",
@@ -459,7 +454,6 @@ describe("AgentRunner", () => {
                 calls += 1;
                 controller.abort();
                 return modelRequest(() => Result.ok({
-                    assistantText: "once",
                     blocks: [{ type: "text", text: "once" }],
                     raw: {},
                 }));
@@ -495,7 +489,6 @@ describe("AgentRunner", () => {
         const controller = new AbortController();
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -576,7 +569,6 @@ describe("AgentRunner", () => {
             request: (params: ModelRequestParams) => {
                 params.onStream?.({ type: "CHAT:TEXT_DELTA", text: "stream" });
                 return modelRequest(() => Result.ok({
-                    assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
                 }));
@@ -613,7 +605,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -661,7 +652,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -673,7 +663,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -685,7 +674,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "finished",
                 blocks: [{ type: "text", text: "finished" }],
                 raw: {},
             },
@@ -717,7 +705,6 @@ describe("AgentRunner", () => {
         const bus = new SimpleEventBus();
         const model = createMockModel([
             {
-                assistantText: "ok",
                 blocks: [{ type: "text", text: "ok" }],
                 raw: {},
             },
@@ -750,7 +737,6 @@ describe("AgentRunner", () => {
         });
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     { type: "thinking", text: "plan" },
                     {
@@ -763,7 +749,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -803,7 +788,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -815,7 +799,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -827,7 +810,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -860,7 +842,6 @@ describe("AgentRunner", () => {
         const sameInput = { path: "/x" };
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     { type: "tool_use", id: "a", name: "read", input: sameInput },
                     { type: "tool_use", id: "b", name: "read", input: sameInput },
@@ -903,7 +884,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -927,7 +907,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -987,7 +966,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -999,7 +977,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "ok",
                 blocks: [{ type: "text", text: "ok" }],
                 raw: {},
             },
@@ -1048,7 +1025,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -1060,7 +1036,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -1139,7 +1114,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -1155,7 +1129,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -1205,7 +1178,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -1221,7 +1193,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -1271,7 +1242,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -1287,7 +1257,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -1334,7 +1303,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -1350,7 +1318,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -1388,22 +1355,18 @@ describe("AgentRunner", () => {
         unwrap(await session.append("user", TextBlocks.of("loop")));
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [{ type: "tool_use", id: "a1", name: "read", input: { path: "/x" } }],
                 raw: {},
             },
             {
-                assistantText: "",
                 blocks: [{ type: "tool_use", id: "b1", name: "fs", input: { action: "ls", path: "/" } }],
                 raw: {},
             },
             {
-                assistantText: "",
                 blocks: [{ type: "tool_use", id: "a2", name: "read", input: { path: "/x" } }],
                 raw: {},
             },
             {
-                assistantText: "",
                 blocks: [{ type: "tool_use", id: "b2", name: "fs", input: { action: "ls", path: "/" } }],
                 raw: {},
             },
@@ -1438,7 +1401,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     { type: "tool_use", id: "bad1", name: "read", input: {} },
                 ],
@@ -1453,7 +1415,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -1494,7 +1455,6 @@ describe("AgentRunner", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     { type: "tool_use", id: "bad1", name: "read", input: {} },
                     {
@@ -1515,7 +1475,6 @@ describe("AgentRunner", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },
@@ -1559,8 +1518,8 @@ describe("AgentRunner", () => {
         unwrap(await session.append("user", TextBlocks.of("第一问")));
 
         const model = createMockModel([
-            { assistantText: "ok", blocks: [{ type: "text", text: "ok-1" }], raw: {} },
-            { assistantText: "ok", blocks: [{ type: "text", text: "ok-2" }], raw: {} },
+            { blocks: [{ type: "text", text: "ok-1" }], raw: {} },
+            { blocks: [{ type: "text", text: "ok-2" }], raw: {} },
         ]);
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -1613,7 +1572,7 @@ describe("AgentRunner", () => {
         unwrap(await session.append("user", TextBlocks.of("第一问")));
 
         const model = createMockModel([
-            { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} },
+            { blocks: [{ type: "text", text: "ok" }], raw: {} },
         ]);
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -1658,7 +1617,6 @@ describe("AgentRunner", () => {
                 request: (params: ModelRequestParams) => {
                     histories.push(params.messages);
                     return modelRequest(() => Result.ok({
-                        assistantText: "ok",
                         blocks: [{ type: "text", text: "ok" }],
                         raw: {},
                     }));

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {  after, describe, it, mock  } from "node:test";
+import { MessageBodyText } from "../../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  OpenaiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
 import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
@@ -73,7 +74,7 @@ describe("OpenAiProtocolService chatStream", () => {
         assert.equal(body.stream_options?.include_usage, true);
 
         assert.deepEqual(textDeltas, ["Hel", "lo"]);
-        assert.equal(result.assistantText, "Hello");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hello");
         assert.equal(result.blocks.length, 1);
         assert.equal(result.blocks[0]!.type, "text");
         if (result.blocks[0]!.type === "text") {
@@ -87,7 +88,7 @@ describe("OpenAiProtocolService chatStream", () => {
 
         assert.ok(doneEvent);
         assert.equal(doneEvent!.type, "CHAT:END");
-        assert.equal(doneEvent!.result.assistantText, "Hello");
+        assert.equal(MessageBodyText.fromBlocks(doneEvent!.result.blocks), "Hello");
         assert.deepEqual(doneEvent!.result, result);
     });
 });

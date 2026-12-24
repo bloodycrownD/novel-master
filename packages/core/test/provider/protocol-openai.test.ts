@@ -1,4 +1,5 @@
 import {  after, describe, it, mock  } from "node:test";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -147,7 +148,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         }).result);
 
         assert.deepEqual(deltas, ["Hel", "lo"]);
-        assert.equal(result.assistantText, "Hello");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hello");
         assert.ok(done);
     });
 
@@ -186,7 +187,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         };
         assert.equal(parsed.stream, true);
         assert.equal(parsed.stream_options?.include_usage, true);
-        assert.equal(result.assistantText, "Hi");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hi");
         assert.deepEqual(result.usage, {
             promptTokens: 11,
             completionTokens: 3,
@@ -289,7 +290,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         assert.equal(parsed.messages?.length, 1);
         assert.equal(parsed.messages?.[0]?.role, "user");
         assert.equal(parsed.messages?.[0]?.content, "ping");
-        assert.equal(result.assistantText, "pong");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "pong");
     });
 
     it("O5c: stream maps reasoning-only deltas to thinking block (GLM)", async () => {
@@ -317,7 +318,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             stream: true,
         }).result);
 
-        assert.equal(result.assistantText, "");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "");
         assert.equal(result.blocks.length, 1);
         assert.equal(result.blocks[0]!.type, "thinking");
         assert.equal(result.blocks[0]!.text, "你好");

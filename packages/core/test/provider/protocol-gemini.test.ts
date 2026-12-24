@@ -1,4 +1,5 @@
 import {  after, describe, it, mock  } from "node:test";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -62,7 +63,7 @@ describe("GeminiProtocolRepository HTTP", () => {
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=gem-key",
         );
         assert.equal(calls[0]!.init.method, "POST");
-        assert.equal(result.assistantText, "ok");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "ok");
     });
 
     it("EX-GEM: extraBody 原样合并进 body 顶层并覆盖 generationConfig", async () => {
@@ -170,6 +171,6 @@ describe("GeminiProtocolRepository HTTP", () => {
 
         assert.match(calls[0]!.url, /streamGenerateContent/);
         assert.match(calls[0]!.url, /alt=sse/);
-        assert.equal(result.assistantText, "Hi");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hi");
     });
 });

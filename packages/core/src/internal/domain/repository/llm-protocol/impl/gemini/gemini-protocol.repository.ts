@@ -5,13 +5,10 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { AppError } from "@/api/common/errors/app-error.js";
 import { Cancelled, Completed, Failed } from "@/api/common/errors/outcome.js";
-import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
-import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -47,16 +44,39 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const body = this.buildRequestBody(req);
-        if (!body.ok) {
-            return LlmProtocolOutcomeMapper.failed(body.error);
+        let contents: unknown[];
+        if (req.history != null && req.history.length > 0) {
+            const mapped = GeminiMapper.chatMessagesToContents(req.history);
+            if (!mapped.ok) {
+                return LlmProtocolOutcomeMapper.failed(mapped.error);
+            }
+            contents = mapped.value;
+        } else {
+            const parts = GeminiMapper.blocksToParts(TextBlocks.of(req.userContent).blocks);
+            if (!parts.ok) {
+                return LlmProtocolOutcomeMapper.failed(parts.error);
+            }
+            contents = [{ role: "user", parts: parts.value }];
         }
+        const body: Record<string, unknown> = { contents };
+        if (req.system != null && req.system !== "") {
+            body.systemInstruction = { parts: [{ text: req.system }] };
+        }
+        if (req.tools != null && req.tools.length > 0) {
+            body.tools = GeminiMapper.toolsToFunctionDeclarations(req.tools);
+        }
+        if (req.sampling?.protocol === "gemini") {
+            body.generationConfig = { ...req.sampling.gemini };
+        }
+        ThinkingBodyCodec.apply("gemini", body, req.thinking);
+        Object.assign(body, req.extraBody);
         const stream = req.stream === true;
-        const url = this.modelUrl(req, stream ? "streamGenerateContent" : "generateContent");
+        const action = stream ? "streamGenerateContent" : "generateContent";
+        const url = `${HttpUtil.joinUrl(req.baseUrl, `/models/${encodeURIComponent(req.vendorModelId)}:${action}`)}?key=${encodeURIComponent(req.apiKey)}${stream ? "&alt=sse" : ""}`;
         const headers = { "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
             const parser = GeminiSseParser.create({ onStream: req.onStream });
-            const request = this.http.postSse({ url, headers, body: JSON.stringify(body.value), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            const request = this.http.postSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClientOutcome(
                 request,
                 (posted) => {
@@ -78,49 +98,13 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                 },
             );
         }
-        const request = this.http.postJson({ url, headers, body: JSON.stringify(body.value) });
+        const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
         return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
             const record = raw as { candidates?: Array<{ content?: { parts?: unknown[] } }> };
             const parts = record.candidates?.[0]?.content?.parts ?? [];
             const blocks = GeminiMapper.partsToBlocks(parts);
             const extra = GeminiExtraMapper.fromResponse(raw);
-            return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("gemini", raw), ...(extra != null ? { extra } : {}) };
+            return { blocks, usage: UsageParser.parse("gemini", raw), ...(extra != null ? { extra } : {}) };
         });
-    }
-
-    private buildRequestBody(req: LlmChatRequest): Result<Record<string, unknown>, AppError> {
-        let contents: unknown[];
-        if (req.history != null && req.history.length > 0) {
-            const mapped = GeminiMapper.chatMessagesToContents(req.history);
-            if (!mapped.ok) {
-                return Result.err(mapped.error);
-            }
-            contents = mapped.value;
-        } else {
-            const parts = GeminiMapper.blocksToParts(TextBlocks.of(req.userContent).blocks);
-            if (!parts.ok) {
-                return Result.err(parts.error);
-            }
-            contents = [{ role: "user", parts: parts.value }];
-        }
-        const body: Record<string, unknown> = { contents };
-        if (req.system != null && req.system !== "") {
-            body.systemInstruction = { parts: [{ text: req.system }] };
-        }
-        if (req.tools != null && req.tools.length > 0) {
-            body.tools = GeminiMapper.toolsToFunctionDeclarations(req.tools);
-        }
-        if (req.sampling?.protocol === "gemini") {
-            body.generationConfig = { ...req.sampling.gemini };
-        }
-        ThinkingBodyCodec.apply("gemini", body, req.thinking);
-        Object.assign(body, req.extraBody);
-        return Result.ok(body);
-    }
-
-    private modelUrl(req: LlmChatRequest, action: "generateContent" | "streamGenerateContent"): string {
-        const path = `/models/${encodeURIComponent(req.vendorModelId)}:${action}`;
-        const base = `${HttpUtil.joinUrl(req.baseUrl, path)}?key=${encodeURIComponent(req.apiKey)}`;
-        return action === "streamGenerateContent" ? `${base}&alt=sse` : base;
     }
 }

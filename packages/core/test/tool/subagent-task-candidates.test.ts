@@ -100,7 +100,7 @@ function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capt
 }
 
 /** 一轮纯文本完成响应。 */
-const textDone = (text: string): LlmChatResult => ({ assistantText: text, blocks: [{ type: "text", text }], raw: {} });
+const textDone = (text: string): LlmChatResult => ({ blocks: [{ type: "text", text }], raw: {} });
 
 /** 假的模型请求服务：按调用序回放并记录每次 request 的 tools。 */
 type ScriptedModelRequestService = ModelRequestService & { readonly toolsByCall: (readonly LlmToolDefinition[] | undefined)[] };
@@ -267,7 +267,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
         // 回放序：主 run 发 task(child-worker) → 子 run 纯文本收尾 → 主 run 收尾。
         const modelRequests = scriptedToolsModel([
-            { assistantText: "", blocks: [{ type: "tool_use" as const, id: "tu-cand", name: "task", input: { description: "子任务", prompt: "请完成子任务", subagentName: "child-worker" } }], raw: {} },
+            { blocks: [{ type: "tool_use" as const, id: "tu-cand", name: "task", input: { description: "子任务", prompt: "请完成子任务", subagentName: "child-worker" } }], raw: {} },
             textDone("子代理已完成"),
             textDone("主代理收到结果"),
         ]);

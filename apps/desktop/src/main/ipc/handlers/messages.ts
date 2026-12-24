@@ -233,21 +233,23 @@ export const Messages = {
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
             const forked = await rt.messages.fork(req.sessionId, req.messageId);
+            if (forked.ok) {
+                const session = forked.value;
+                return Result.ok({
+                    id: session.id,
+                    projectId: session.projectId,
+                    title: session.title,
+                    parentSessionId: session.parentSessionId,
+                    createdAtMs: session.createdAtMs,
+                    updatedAtMs: session.updatedAtMs,
+                    deletedAtMs: session.deletedAtMs,
+                    copyStatus: session.copyStatus,
+                    copySourceSessionId: session.copySourceSessionId,
+                    copySourceSeq: session.copySourceSeq,
+                });
+            }
             // nm-throw: keep — 本项目边界转码约定——core Result 失败解包上抛，依赖方 IpcResults.from 的 catch 统一收编转 IpcResult（五期 handler 既有形态）。
-            if (!forked.ok) throw forked.error;
-            const session = forked.value;
-            return Result.ok({
-                id: session.id,
-                projectId: session.projectId,
-                title: session.title,
-                parentSessionId: session.parentSessionId,
-                createdAtMs: session.createdAtMs,
-                updatedAtMs: session.updatedAtMs,
-                deletedAtMs: session.deletedAtMs,
-                copyStatus: session.copyStatus,
-                copySourceSessionId: session.copySourceSessionId,
-                copySourceSeq: session.copySourceSeq,
-            });
+            throw forked.error;
         });
     },
 

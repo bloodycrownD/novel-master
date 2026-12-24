@@ -75,7 +75,6 @@ export interface DegradedToolCall {
 }
 
 export interface LlmChatResult {
-    readonly assistantText: string;
     readonly blocks: readonly ContentBlock[];
     readonly usage?: LlmTokenUsage;
     /** 厂商响应里跟着消息走的非内容字段（停止原因、拒绝说明、安全评分、用量细分）。 */

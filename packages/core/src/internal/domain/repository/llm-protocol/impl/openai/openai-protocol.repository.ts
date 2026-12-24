@@ -12,7 +12,6 @@ import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
-import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -60,26 +59,49 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                     userText = Result.ok(parts.join("\n\n"));
                 }
             }
-            if (!userText.ok) {
-                return LlmProtocolOutcomeMapper.failed(userText.error);
+            if (userText.ok) {
+                const body: Record<string, unknown> = { model: req.vendorModelId, stream: false, messages: [{ role: "user", content: userText.value }], ...(req.sampling?.protocol === "openai" ? req.sampling.openai : {}) };
+                ThinkingBodyCodec.apply("openai", body, req.thinking);
+                Object.assign(body, req.extraBody);
+                const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
+                const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
+                return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
             }
-            const body: Record<string, unknown> = { model: req.vendorModelId, stream: false, messages: [{ role: "user", content: userText.value }], ...(req.sampling?.protocol === "openai" ? req.sampling.openai : {}) };
-            ThinkingBodyCodec.apply("openai", body, req.thinking);
-            Object.assign(body, req.extraBody);
-            const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
-            const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
-            return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
+            return LlmProtocolOutcomeMapper.failed(userText.error);
         }
         const stream = req.stream === true;
-        const body = this.buildBody(req, stream);
-        if (!body.ok) {
-            return LlmProtocolOutcomeMapper.failed(body.error);
+        let messages: unknown[];
+        if (req.history != null && req.history.length > 0) {
+            const mapped = OpenaiMapper.chatMessagesTo(req.history);
+            if (!mapped.ok) {
+                return LlmProtocolOutcomeMapper.failed(mapped.error);
+            }
+            messages = this.withSystemMessage(req, mapped.value);
+        } else {
+            const content = this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
+            if (!content.ok) {
+                return LlmProtocolOutcomeMapper.failed(content.error);
+            }
+            messages = this.withSystemMessage(req, [{ role: "user", content: content.value }]);
         }
+        const body: Record<string, unknown> = { model: req.vendorModelId, messages, stream };
+        if (stream) {
+            body.stream_options = { include_usage: true };
+        }
+        if (req.tools != null && req.tools.length > 0) {
+            body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+            body.tool_choice = process.env.OPENAI_TOOL_CHOICE_REQUIRED === "1" ? "required" : "auto";
+        }
+        if (req.sampling?.protocol === "openai") {
+            Object.assign(body, req.sampling.openai);
+        }
+        ThinkingBodyCodec.apply("openai", body, req.thinking);
+        Object.assign(body, req.extraBody);
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
             const parser = OpenaiSseParser.create({ onStream: req.onStream });
-            const request = this.http.postSse({ url, headers, body: JSON.stringify(body.value), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            const request = this.http.postSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClientOutcome(
                 request,
                 (posted) => {
@@ -102,7 +124,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                 },
             );
         }
-        const request = this.http.postJson({ url, headers, body: JSON.stringify(body.value) });
+        const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
         return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
     }
 
@@ -110,47 +132,13 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         const record = raw as { choices?: Array<{ message?: unknown }> };
         const blocks = OpenaiMapper.choiceToBlocks(record.choices?.[0]?.message ?? {});
         const extra = OpenaiExtraMapper.fromResponse(raw);
-        return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("openai", raw), ...(extra != null ? { extra } : {}) };
+        return { blocks, usage: UsageParser.parse("openai", raw), ...(extra != null ? { extra } : {}) };
     }
 
     private withSystemMessage(req: LlmChatRequest, messages: unknown[]): unknown[] {
         return req.system != null && req.system !== "" ? [{ role: "system", content: req.system }, ...messages] : messages;
     }
 
-    private buildBody(req: LlmChatRequest, stream: boolean): Result<Record<string, unknown>, AppError> {
-        let messages: unknown[];
-        if (req.history != null && req.history.length > 0) {
-            const mapped = OpenaiMapper.chatMessagesTo(req.history);
-            if (!mapped.ok) {
-                return Result.err(mapped.error);
-            }
-            messages = this.withSystemMessage(req, mapped.value);
-        } else {
-            const content = this.blocksToTextOnly(TextBlocks.of(req.userContent).blocks);
-            if (!content.ok) {
-                return Result.err(content.error);
-            }
-            messages = this.withSystemMessage(req, [{ role: "user", content: content.value }]);
-        }
-        const body: Record<string, unknown> = {
-            model: req.vendorModelId,
-            messages,
-            stream,
-        };
-        if (stream) {
-            body.stream_options = { include_usage: true };
-        }
-        if (req.tools != null && req.tools.length > 0) {
-            body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
-            body.tool_choice = process.env.OPENAI_TOOL_CHOICE_REQUIRED === "1" ? "required" : "auto";
-        }
-        if (req.sampling?.protocol === "openai") {
-            Object.assign(body, req.sampling.openai);
-        }
-        ThinkingBodyCodec.apply("openai", body, req.thinking);
-        Object.assign(body, req.extraBody);
-        return Result.ok(body);
-    }
     /** 把对话历史压成一段纯文本：每条消息一行「角色: 正文」，只接受文本块。 */
     private blocksToTextOnly(blocks: readonly ContentBlock[]): Result<string, AppError> {
         const parts: string[] = [];

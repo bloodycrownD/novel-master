@@ -139,7 +139,6 @@ describe("AgentRunner dynamic 区 once 语义", () => {
                 return modelRequest(() => {
                     if (step === 0) {
                         return Result.ok({
-                            assistantText: "",
                             blocks: [
                                 {
                                     type: "tool_use",
@@ -152,7 +151,6 @@ describe("AgentRunner dynamic 区 once 语义", () => {
                         } satisfies LlmChatResult);
                     }
                     return Result.ok({
-                        assistantText: "done",
                         blocks: [{ type: "text", text: "done" }],
                         raw: {},
                     } satisfies LlmChatResult);
@@ -205,7 +203,6 @@ describe("AgentRunner dynamic 区 once 语义", () => {
                 return modelRequest(() => {
                     if (step % 2 === 1) {
                         return Result.ok({
-                            assistantText: "",
                             blocks: [
                                 {
                                     type: "tool_use",
@@ -218,7 +215,6 @@ describe("AgentRunner dynamic 区 once 语义", () => {
                         } satisfies LlmChatResult);
                     }
                     return Result.ok({
-                        assistantText: "ok",
                         blocks: [{ type: "text", text: "ok" }],
                         raw: {},
                     } satisfies LlmChatResult);
@@ -291,7 +287,6 @@ describe("AgentRunner dynamic 区 once 语义", () => {
             request(params: ModelRequestParams) {
                 systemArg = params.system;
                 return modelRequest(() => Result.ok({
-                    assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
                 } satisfies LlmChatResult));

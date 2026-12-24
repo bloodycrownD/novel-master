@@ -40,6 +40,10 @@ export class InMemoryAgentSession {
         return Result.ok(message);
     }
 
+    async recordUsage(_messageId: string, _providerId: string | null): Promise<Result<void, AppError>> {
+        return Result.ok(undefined);
+    }
+
     async complete(messageId: string, changes: {content?: MessageContent; usage?: MessageUsage; provider?: string | null; modelName?: string | null}): Promise<Result<boolean, AppError>> {
         const idx = this.messages.findIndex((m) => m.id === messageId);
         if (idx < 0) {

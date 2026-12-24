@@ -28,8 +28,6 @@ export interface ChatAgentSessionMessages {
             provider?: string | null;
             /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
             modelName?: string | null;
-            /** 服务商配置 id：只随用量记进账本，不写消息表。 */
-            providerId?: string | null;
             /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
             attachments?: readonly MessageAttachment[];
             /** LLM token usage（assistant message 持久化）。 */
@@ -46,8 +44,6 @@ export interface ChatAgentSessionMessages {
             provider?: string | null;
             /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
             modelName?: string | null;
-            /** 服务商配置 id：只随用量记进账本，不写消息表。 */
-            providerId?: string | null;
             /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
             attachments?: readonly MessageAttachment[];
             /** LLM token usage（assistant message 持久化）。 */
@@ -57,6 +53,7 @@ export interface ChatAgentSessionMessages {
         }
     ): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
+    recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
@@ -66,7 +63,6 @@ export interface ChatAgentSessionMessages {
 interface ChatAgentSessionAppendOptions {
     provider?: string | null;
     modelName?: string | null;
-    providerId?: string | null;
     usage?: MessageUsage;
     /** 结构化附件：透传给 `MessageRuntimeService.append`（写 `attachments_json`）。 */
     attachments?: readonly MessageAttachment[];
@@ -116,6 +112,10 @@ export class ChatAgentSession {
 
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
         return this.messages.complete(messageId, changes);
+    }
+
+    async recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>> {
+        return this.messages.recordUsage(messageId, providerId);
     }
 
     async updateByParams(messageId: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {

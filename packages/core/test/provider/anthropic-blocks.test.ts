@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  AnthropicMapper  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
@@ -96,6 +97,6 @@ describe("AnthropicProtocolRepository blocks", () => {
 
         assert.equal(result.blocks.length, 2);
         assert.equal(result.blocks[0]!.type, "tool_use");
-        assert.ok(result.assistantText.includes("summary"));
+        assert.ok(MessageBodyText.fromBlocks(result.blocks).includes("summary"));
     });
 });

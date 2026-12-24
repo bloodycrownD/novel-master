@@ -127,7 +127,6 @@ function mutatingToolRoundModel(): Pick<DefaultModelRequestService, "request"> {
     return {
         request: mock.fn(() =>
             modelRequest(() => Result.ok({
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",

@@ -80,7 +80,6 @@ const workplaceChildAgentDef: AgentDefinition = {
 
 function writeToolUseResponse(toolUseId: string, filePath: string, content: string): LlmChatResult {
     return {
-        assistantText: "",
         blocks: [
             {
                 type: "tool_use",
@@ -95,7 +94,6 @@ function writeToolUseResponse(toolUseId: string, filePath: string, content: stri
 
 function readToolUseResponse(toolUseId: string, filePath: string): LlmChatResult {
     return {
-        assistantText: "",
         blocks: [
             {
                 type: "tool_use",
@@ -110,7 +108,6 @@ function readToolUseResponse(toolUseId: string, filePath: string): LlmChatResult
 
 function taskToolUseResponse(toolUseId: string, prompt: string, subagentName = "child-worker"): LlmChatResult {
     return {
-        assistantText: "",
         blocks: [
             {
                 type: "tool_use",
@@ -129,7 +126,6 @@ function taskToolUseResponse(toolUseId: string, prompt: string, subagentName = "
 
 function textDoneResponse(text: string): LlmChatResult {
     return {
-        assistantText: text,
         blocks: [{ type: "text", text }],
         raw: {},
     };

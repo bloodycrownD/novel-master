@@ -165,7 +165,6 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -177,7 +176,6 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
                 raw: {},
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },

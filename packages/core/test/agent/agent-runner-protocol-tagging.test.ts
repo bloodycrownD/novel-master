@@ -60,7 +60,6 @@ describe("T-CB5 块打 protocol", () => {
         const model = new Model("model-1", "provider-1", "vendor-model", "测试模型", modelSettings, true, 0, 0);
         const provider = new LlmProvider("anthropic", "https://api.anthropic.com", "测试服务商", {}, {});
         const llmResult: LlmChatResult = {
-            assistantText: "答",
             blocks: [
                 { type: "thinking", text: "想" },
                 { type: "redacted_thinking", data: "opaque" },

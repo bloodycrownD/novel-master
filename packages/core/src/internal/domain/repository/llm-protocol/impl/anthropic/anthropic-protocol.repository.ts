@@ -10,7 +10,6 @@ import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
-import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -84,12 +83,34 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const toolNames = resolveToolNameWire(req);
         const stream = req.stream === true;
+        let messages: unknown[];
+        if (req.history != null && req.history.length > 0) {
+            messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
+        } else {
+            messages = [{ role: "user", content: AnthropicMapper.blocksToContent(TextBlocks.of(req.userContent).blocks, toolNames) }];
+        }
+        const body: Record<string, unknown> = { model: req.vendorModelId, max_tokens: ANTHROPIC_SAMPLING_DEFAULTS.max_tokens, messages, stream };
+        if (req.system != null && req.system !== "") {
+            body.system = req.system;
+        }
+        if (req.tools != null && req.tools.length > 0) {
+            body.tools = req.tools.map((t: LlmToolDefinition) => ({ name: toolNames?.toWire(t.name) ?? t.name, description: t.description, input_schema: t.inputSchema }));
+        }
+        if (req.sampling?.protocol === "anthropic") {
+            const s = req.sampling.anthropic;
+            if (s.temperature != null) body.temperature = s.temperature;
+            if (s.top_p != null) body.top_p = s.top_p;
+            if (s.top_k != null) body.top_k = s.top_k;
+            if (s.max_tokens != null) body.max_tokens = s.max_tokens;
+        }
+        ThinkingBodyCodec.apply("anthropic", body, req.thinking);
+        Object.assign(body, req.extraBody);
         const url = HttpUtil.joinUrl(req.baseUrl, "/v1/messages");
         const headers = { "x-api-key": req.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json", ...req.extraHeaders };
-        const body = JSON.stringify(this.buildBody(req, stream, toolNames));
+        const bodyText = JSON.stringify(body);
         if (stream) {
             const parser = AnthropicSseParser.create({ onStream: req.onStream, toolNames });
-            const request = this.http.postSse({ url, headers, body, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            const request = this.http.postSse({ url, headers, body: bodyText, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClientOutcome(
                 request,
                 (posted) => {
@@ -111,43 +132,12 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                 },
             );
         }
-        const request = this.http.postJson({ url, headers, body });
+        const request = this.http.postJson({ url, headers, body: bodyText });
         return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
             const record = raw as { content?: unknown[] };
             const blocks = AnthropicMapper.contentToBlocks(record.content ?? [], toolNames);
             const extra = AnthropicExtraMapper.fromResponse(raw);
-            return { assistantText: MessageBodyText.fromBlocks(blocks), blocks, usage: UsageParser.parse("anthropic", raw), ...(extra != null ? { extra } : {}) };
+            return { blocks, usage: UsageParser.parse("anthropic", raw), ...(extra != null ? { extra } : {}) };
         });
-    }
-
-    private buildBody(req: LlmChatRequest, stream: boolean, toolNames?: AnthropicToolNameWire): Record<string, unknown> {
-        let messages: unknown[];
-        if (req.history != null && req.history.length > 0) {
-            messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
-        } else {
-            messages = [{ role: "user", content: AnthropicMapper.blocksToContent(TextBlocks.of(req.userContent).blocks, toolNames) }];
-        }
-        const body: Record<string, unknown> = {
-            model: req.vendorModelId,
-            max_tokens: ANTHROPIC_SAMPLING_DEFAULTS.max_tokens,
-            messages,
-            stream,
-        };
-        if (req.system != null && req.system !== "") {
-            body.system = req.system;
-        }
-        if (req.tools != null && req.tools.length > 0) {
-            body.tools = req.tools.map((t: LlmToolDefinition) => ({ name: toolNames?.toWire(t.name) ?? t.name, description: t.description, input_schema: t.inputSchema }));
-        }
-        if (req.sampling?.protocol === "anthropic") {
-            const s = req.sampling.anthropic;
-            if (s.temperature != null) body.temperature = s.temperature;
-            if (s.top_p != null) body.top_p = s.top_p;
-            if (s.top_k != null) body.top_k = s.top_k;
-            if (s.max_tokens != null) body.max_tokens = s.max_tokens;
-        }
-        ThinkingBodyCodec.apply("anthropic", body, req.thinking);
-        Object.assign(body, req.extraBody);
-        return body;
     }
 }

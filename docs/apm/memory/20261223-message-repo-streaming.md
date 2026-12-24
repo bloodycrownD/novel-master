@@ -396,3 +396,20 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 三家协议仓储里只用一次的私有方法内联进 `chat`：`chatTextOnly` / `chatJson` / `chatStream`（三家）与 OpenAI 的 `chatHistoryToTextOnly`。现在 `chat` 先走公共前置（拼请求体、取地址与请求头），再分流式 / 非流式；OpenAI 的纯文本捷径在最前面。保留的 `chatResultFromRaw`、`withSystemMessage`、`buildBody`、`blocksToTextOnly`、`modelUrl` 都有两处以上调用。
 - 验证：核心 typecheck 0 错误；适配器相关 44 个测试文件改动前后一致（269 通过 / 5 存量失败）；nm-style 通过。
 - 顺带核对的事实：`append` 的 `providerId` 仍在用（随用量记账本行）；流式时先 `begin` 插行、结束时 `complete` 回写同一行，`append` 只在没有流式行时兜底。
+
+## user（2026-12-24 记账与写消息拆开、删 assistantText、buildBody 继续内联）：
+
+- `buildBody` 内联后只剩一处调用，应该接着内联；三家 `buildBody` / `buildRequestBody` / `modelUrl` 都内联进 `chat`。
+- `append` 不该嵌「记用量账本」：两个功能应该拆开、解耦，让上层选择；`providerId` 是记账用的，应该跟着记账方法走。
+- `assistantText` 没人读就删。
+
+## assistant
+
+- 新增 `MessageManager.recordUsage(messageId, providerId)`：给一条已落库的模型消息记账，消息上没有 token 真值时不记。`append` / `complete` 只写消息，不再碰账本；`MessageAppendOptions` / `MessageCompleteChanges` 去掉 `providerId`。
+- 运行循环在消息落库（`complete` 或 `append`）之后自己调 `session.recordUsage(...)`。`AgentSession` 是三种会话的联合（落库、临时覆盖、纯内存），后两种补了同样签名、什么都不做的 `recordUsage`——联合类型的成员签名不一致时调用点会报「属性不存在」。
+- 行为变化：账本行不再和消息同一个事务落库。进程若在两步之间退出，会留下一条有用量却没有账本行的消息。
+- `LlmChatResult.assistantText` 删除（4 处写入、0 处读取）；测试里 13 条断言改成 `MessageBodyText.fromBlocks(result.blocks)`，夹具去掉该字段。
+- 三家协议仓储：`buildBody`、`buildRequestBody`、`modelUrl` 内联进 `chat`，失败直接早返回；Gemini 地址的查询参数顺序保持原样。
+- 教训：用正则批量改测试时，脚本吃掉了无关代码（`assert.equal(blocks.length, 1)` 变成 `assert.equal(1)`）。处理办法是 `git checkout HEAD -- test` 整目录恢复后重做。新脚本只处理含目标字段的行，先干跑、把每处改动前后打出来核对，再写入；报出的「处理数量」和事先数出来的行数对不上时必须停下来查。
+- `nm-style branch` 的 `guard` 指「不带 else 的 if 体里只有 return / throw、其后同层代码更长」，改法是条件翻肯定、主体进 if、短返回放最后，和是否写成一行无关。`fromModelId` 按负责人要求不用三元。
+- 验证：核心包整包测试改动前后五组逐组相同、失败名单零差异；三端类型检查 0 错误；`check:branch / tmp-rule / throw-audit / public-ownership / encoding` 全过。桌面端分叉处理器没有测试覆盖，只过了类型检查。

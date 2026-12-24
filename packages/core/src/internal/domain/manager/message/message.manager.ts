@@ -33,8 +33,6 @@ export type MessageAppendOptions = {
     provider?: string | null;
     /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
     modelName?: string | null;
-    /** 服务商配置 id：只随用量记进账本（usage_record），不写消息表。 */
-    providerId?: string | null;
     /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
     attachments?: readonly MessageAttachment[];
     /** LLM token usage（assistant message 持久化）。 */
@@ -49,8 +47,6 @@ export type MessageCompleteChanges = {
     usage?: MessageUsage;
     extra?: MessageExtra;
     provider?: string | null;
-    /** 服务商配置 id：只随用量记进账本（usage_record），不写消息表。 */
-    providerId?: string | null;
     modelName?: string | null;
 };
 
@@ -148,26 +144,12 @@ export class MessageManager extends BaseManager {
         // New messages are visible by default
         const message = ChatMessageData.builder().id(Random.uuid()).sessionId(sessionId).seq(seq).role(role).content(content).provider(options?.provider ?? null).modelName(options?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
             .attachments(attachments).usage(options?.usage).extra(options?.extra).build();
-        // 记账点（唯一）：带 token 真值的 assistant 消息与账本行同事务落库——
-        // chat_message 九列照写不停写（上下文占用 chip 与 session_run_state 依赖
-        // 它，那是「会话内容属性」，随会话删），usage_record 另起一行作「账本」
-        // （永续，删除链不碰），统计读口改打账本后数字不再随删除归零。
-        // 无 token 真值（prompt/completion 皆空）与无 usage 的消息不写账本。
-        // 两条分支都在事务内触碰会话 updated_at_ms（会话活动时间 = 列表相对时间
-        // 与回退规则的依据；只更新消息所属行，子会话的消息不冒泡到父会话）。
         // 事务内必须经回调给的实例取仓储（绑事务连接）：在事务持有连接互斥锁期间
         // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
-        const usageRecord = UsageRecord.buildFromMessage(message, options?.providerId ?? null);
         const appended = await this.transactional(async (self) => {
             const inserted = await self.messageRepository.insert(message);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
-            }
-            if (usageRecord != null) {
-                const recorded = await self.usageRecordRepository.insert(usageRecord);
-                if (!recorded.ok) {
-                    return Result.err(recorded.error);
-                }
             }
             const touched = await self.sessionRepository.updateById(message.sessionId, { updatedAtMs: message.createdAtMs });
             if (!touched.ok) {
@@ -192,8 +174,26 @@ export class MessageManager extends BaseManager {
     }
 
     /**
+    /**
+     * 给一条已落库的模型消息记用量账本；消息上没有 token 真值时不记。
+     * 与写消息分开，由调用方在消息落库后自己调。
+     */
+    async recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>> {
+        const found = await this.messageRepository.queryById(messageId);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        const record = found.value == null ? null : UsageRecord.buildFromMessage(found.value, providerId);
+        if (record != null) {
+            const recorded = await this.usageRecordRepository.insert(record);
+            return recorded.ok ? Result.ok(undefined) : Result.err(recorded.error);
+        }
+        return Result.ok(undefined);
+    }
+
+    /**
      * 流式 assistant 插行：和 {@link append} 同款前置校验、解析、发号与 id，
-     * 事务内只 insert + touch 会话 updated_at_ms（usage 账本等 complete 收口时写）。
+     * 事务内只 insert + touch 会话 updated_at_ms。
      */
     async begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
@@ -232,7 +232,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(message);
     }
 
-    /** 一步步收口：写最终内容 / 用量 / 来源，按 usage 真值补账本，返回是否改到行。 */
+    /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行。 */
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
         let invalidatedSessionId: string | null = null;
         let shouldInvalidateToolUseCount = false;
@@ -258,13 +258,6 @@ export class MessageManager extends BaseManager {
                     return Result.ok(false);
                 }
                 const merged = ChatMessageData.builder().merge(existing).content(changes.content).provider(changes.provider).modelName(changes.modelName).usage(changes.usage).extra(changes.extra).build();
-                const usageRecord = changes.usage !== undefined ? UsageRecord.buildFromMessage(merged, changes.providerId ?? null) : null;
-                if (usageRecord != null) {
-                    const recorded = await self.usageRecordRepository.insert(usageRecord);
-                    if (!recorded.ok) {
-                        return Result.err(recorded.error);
-                    }
-                }
                 const touched = await self.sessionRepository.updateById(existing.sessionId, { updatedAtMs: Date.now() });
                 if (!touched.ok) {
                     return Result.err(touched.error);

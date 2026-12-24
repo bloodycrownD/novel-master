@@ -177,7 +177,6 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
                         params.onStream?.({ type: "CHAT:TEXT_DELTA", text: "he" });
                         clock.now = started + 2300;
                         const result: LlmChatResult = {
-                            assistantText: "hi",
                             blocks: [{ type: "text", text: "hi" }],
                             raw: {},
                             usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
@@ -222,7 +221,6 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
                     const started = Date.now();
                     clock.now = started + 1800;
                     return modelRequest(() => Result.ok({
-                        assistantText: "hi",
                         blocks: [{ type: "text", text: "hi" }],
                         raw: {},
                         usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
@@ -266,7 +264,6 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
                     controller.abort();
                     clock.now = started + 900;
                     return modelRequest(() => Result.ok({
-                        assistantText: "partial",
                         blocks: [{ type: "text", text: "partial" }],
                         raw: {},
                         // 无 usage：断言 usage 仅含两个耗时字段

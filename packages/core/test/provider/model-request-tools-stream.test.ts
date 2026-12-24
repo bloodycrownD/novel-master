@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import {  after, describe, it, mock  } from "node:test";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  GeminiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
@@ -88,7 +89,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         }).result);
 
         assert.deepEqual(deltas, ["Hi"]);
-        assert.equal(result.assistantText, "Hi");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hi");
     });
 
     it("OpenAI chat sends tools in request body", async () => {
@@ -175,7 +176,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         }).result);
 
         assert.deepEqual(deltas, ["Hi"]);
-        assert.equal(result.assistantText, "Hi");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hi");
     });
 
     it("Gemini stream emits text-delta and done", async () => {
@@ -208,7 +209,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
         }).result);
 
         assert.deepEqual(deltas, ["Hi"]);
-        assert.equal(result.assistantText, "Hi");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hi");
     });
 
     it("Gemini chat sends tools in request body", async () => {

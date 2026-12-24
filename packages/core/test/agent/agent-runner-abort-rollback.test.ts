@@ -138,7 +138,6 @@ function singleTextModel(text: string): Pick<DefaultModelRequestService, "reques
         request: () => {
             calls += 1;
             return modelRequest(() => Result.ok({
-                assistantText: text,
                 blocks: [{ type: "text", text }],
                 raw: {},
             } satisfies LlmChatResult));
@@ -154,7 +153,6 @@ function singleToolUseModel(): Pick<DefaultModelRequestService, "request"> & { c
         request: () => {
             calls += 1;
             return modelRequest(() => Result.ok({
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -309,7 +307,6 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             request: () => {
                 controller.abort();
                 return modelRequest(() => Result.ok({
-                    assistantText: "partial",
                     blocks: [{ type: "text", text: "partial" }],
                     raw: { partial: true },
                 }));
@@ -429,7 +426,6 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: () => modelRequest(() => (Result.ok({
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -489,7 +485,6 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: () => modelRequest(() => (Result.ok({
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -551,7 +546,6 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: () => modelRequest(() => (Result.ok({
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",

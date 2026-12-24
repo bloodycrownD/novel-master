@@ -1,4 +1,5 @@
 import {  after, describe, it, mock  } from "node:test";
+import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -58,7 +59,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
 
         assert.equal(calls[0]!.url, "https://api.anthropic.com/v1/messages");
         assert.equal(calls[0]!.init.method, "POST");
-        assert.equal(result.assistantText, "hi");
+        assert.equal(MessageBodyText.fromBlocks(result.blocks), "hi");
         assert.equal(result.blocks.length, 1);
         assert.equal(result.blocks[0]!.type, "text");
     });

@@ -121,9 +121,10 @@ export interface AgentRunnerSkills {
 export interface AgentRunnerMessages {
     queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>>;
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
-    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
-    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
+    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
+    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
+    recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
@@ -759,10 +760,6 @@ export class DefaultAgentRunner {
                     const assistantAppendOptions = {
                         provider: protocol,
                         modelName: savedModel.vendorModelId,
-                        // provider×model 维度统计：服务商配置 id 写入时快照，
-                        // 服务商后续改名/删除不回写历史行（删除后统计解析不到
-                        // 归「其他」，用户已确认可接受）。
-                        providerId: savedModel.providerId,
                         // 耗时随 usage 一并落库；result.usage 缺失时仅含两个耗时字段，
                         // token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
                         usage: { ...result.usage, firstTokenMs, durationMs },
@@ -774,7 +771,6 @@ export class DefaultAgentRunner {
                         finalAppendOptions = {
                             provider: protocol,
                             modelName: savedModel.vendorModelId,
-                            providerId: savedModel.providerId,
                             extra: result.extra,
                         };
                     }
@@ -790,6 +786,10 @@ export class DefaultAgentRunner {
                         if (!appended.ok) { return finishRunFailure(appended.error); }
                         assistantMessageId = appended.value.id;
                     }
+                    // 用量账本与写消息分开：消息落库后再记。服务商配置 id 只在这里用
+                    // （写入时快照，服务商后续改名/删除不回写历史行）。
+                    const usageRecorded = await session.recordUsage(assistantMessageId, savedModel.providerId);
+                    if (!usageRecorded.ok) { return finishRunFailure(usageRecorded.error); }
                     assistantAppendedInRun = true;
                     if (publishRunLifecycle) {
                         bus.publish(EVENT_AGENT_STEP_COMMITTED, {

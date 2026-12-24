@@ -445,3 +445,12 @@ packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：S
 - 构造函数收 builder 实例（builder 类不导出，外部只能经 `X.builder()` 得到），不再收一大包字段对象。`ChatMessageData.builder().id(..).sessionId(..)….build()`；`MessageUsage`、`MessageExtra` 同形态。
 - `fromRow` / `fromJson` 内部走 builder。`ChatMessageData.builder().merge(已有消息)` 以一条消息为底再用链上调用覆盖，消息管理器收口时的合并改用它。
 - 可选字段的设置器收到 `undefined` 等于没给；`content`、`provider` 的设置器同样接受 `undefined`（合并时「没改」就是不改）。
+
+### CR 后续三：记账拆开、删 `assistantText`、请求体拼装内联（2026-12-24）
+
+- **记账与写消息拆开**：`append` / `complete` 只写消息，不再写 `usage_record`；新增 `MessageManager.recordUsage(messageId, providerId)`，运行循环在消息落库后自己调。`MessageAppendOptions` / `MessageCompleteChanges` 去掉 `providerId`（它只服务于记账）。`AgentSession` 的三种实现（落库、临时覆盖、纯内存）都有 `recordUsage`，后两种不落库、恒成功。
+  - 行为变化：账本行不再和消息同事务。进程若在两步之间退出，会留下一条有用量、没有账本行的消息（统计页少计一次请求），消息本身不受影响。
+- **删 `LlmChatResult.assistantText`**：只有写入、没有读取。要取正文文字用 `MessageBodyText.fromBlocks(result.blocks)`。
+- **三家协议仓储**：`buildBody` / `buildRequestBody` / `modelUrl` 内联进 `chat`（上一轮内联后各只剩一处调用），拼装失败直接早返回。Gemini 地址的查询参数顺序保持原样（`?key=` 在前、`&alt=sse` 在后）。
+- 读取 `append` 的定位澄清：流式是 `begin` 插行、过程中更新、`complete` 收口；`append` 只在没有流式行时收尾，主场是非流式消息（用户输入、工具结果）。
+- 验证：核心包整包测试改动前后五组逐组相同、失败名单零差异；三端类型检查 0 错误；仓库各道门禁全过。桌面端分叉处理器改了分支形状但没有测试覆盖。

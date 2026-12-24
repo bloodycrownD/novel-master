@@ -38,14 +38,17 @@ export interface MessageRuntimeService {
     /** 按 id 取消息；不存在返回 null。 */
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
 
-    /** 追加一条消息（含发号、usage 账本与 touch 会话）。 */
+    /** 追加一条消息（含发号与 touch 会话）。 */
     append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>>;
 
-    /** 流式 assistant 插行（同款校验、发号与 id；只 insert + touch 会话，不写 usage 账本）。 */
+    /** 流式 assistant 插行（同款校验、发号与 id；只 insert + touch 会话）。 */
     begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>>;
 
-    /** 一步步收口：写最终内容 / 用量 / 来源，按 usage 真值补账本，返回是否改到行。 */
+    /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行。 */
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
+
+    /** 给一条已落库的模型消息记用量账本；消息上没有 token 真值时不记。 */
+    recordUsage(messageId: string, providerId: string | null): Promise<Result<void, AppError>>;
 
     /** 流式过程中的内容更新（直接转仓储，不失效缓存）。 */
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
@@ -56,7 +59,7 @@ export interface MessageRuntimeService {
     /** 删除单条消息（连带检查点链）。 */
     delete(id: string): Promise<Result<void, AppError>>;
 
-    /** 从指定消息分叉出新会话（Outcome 通道，取消/替换沿返回值上行）。 */
+    /** 从指定消息分叉出新会话。 */
     fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>>;
 
     /** 按 seq 区间切换隐藏状态（CAS）；返回受影响行数。 */

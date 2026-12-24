@@ -175,7 +175,6 @@ describe("AgentRunner macro turn snapshot", () => {
                 return modelRequest(() => {
                     if (histories.length < 2) {
                         return Result.ok({
-                            assistantText: "",
                             blocks: [
                                 {
                                     type: "tool_use",
@@ -188,7 +187,6 @@ describe("AgentRunner macro turn snapshot", () => {
                         } satisfies LlmChatResult);
                     }
                     return Result.ok({
-                        assistantText: "ok",
                         blocks: [{ type: "text", text: "ok" }],
                         raw: {},
                     } satisfies LlmChatResult);
@@ -274,7 +272,6 @@ describe("AgentRunner macro turn snapshot", () => {
             request: mock.fn((params: ModelRequestParams) => {
                 captured.options = params;
                 return modelRequest(() => Result.ok({
-                    assistantText: "ok",
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
                 } satisfies LlmChatResult));

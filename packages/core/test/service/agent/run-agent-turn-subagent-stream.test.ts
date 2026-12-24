@@ -73,7 +73,6 @@ const childAgentDef: AgentDefinition = {
 /** 构造一轮 task tool_use 的 model 响应。 */
 function taskToolUseResponse(toolUseId: string): LlmChatResult {
     return {
-        assistantText: "",
         blocks: [
             {
                 type: "tool_use",
@@ -93,7 +92,6 @@ function taskToolUseResponse(toolUseId: string): LlmChatResult {
 /** 构造一轮纯文本完成响应（裸 LlmChatResult；Result 包装由 scriptedModel 统一做）。 */
 function textDoneResponse(text: string): LlmChatResult {
     return {
-        assistantText: text,
         blocks: [{ type: "text", text }],
         raw: {},
     };

@@ -259,7 +259,6 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const model = createMockModel([
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
                 usage: { promptTokens: 4242 },
@@ -341,7 +340,6 @@ describe("AgentRunner session API prompt token cache", () => {
         // invalidate 还没跑，热层若有 overlay 回锚值必被抓到。
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -354,7 +352,6 @@ describe("AgentRunner session API prompt token cache", () => {
                 usage: { promptTokens: 4_000 },
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
                 usage: { promptTokens: 5_000 },
@@ -419,7 +416,6 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const model = createMockModel([
             {
-                assistantText: "should-not-run",
                 blocks: [{ type: "text", text: "should-not-run" }],
                 raw: {},
                 usage: { promptTokens: 9999 },
@@ -467,7 +463,6 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -599,7 +594,6 @@ describe("AgentRunner 每 step usage 回锚", () => {
         // step1：tool_use（usage 4000）→ step2：收尾文本（usage 5000）
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     {
                         type: "tool_use",
@@ -612,7 +606,6 @@ describe("AgentRunner 每 step usage 回锚", () => {
                 usage: { promptTokens: 4_000 },
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
                 usage: { promptTokens: 5_000 },
@@ -755,7 +748,6 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         unwrap(await firstSession.append("user", TextBlocks.of("go")));
         const firstModel = createMockModel([
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
                 usage: { promptTokens: 4242 },
@@ -791,7 +783,6 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         unwrap(await secondSession.append("user", TextBlocks.of("go again")));
         const secondModel = createMockModel([
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
                 usage: { promptTokens: 5000 },
@@ -881,7 +872,6 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             unwrap(await session.append("user", TextBlocks.of("go")));
             const model = createMockModel([
                 {
-                    assistantText: "done",
                     blocks: [{ type: "text", text: "done" }],
                     raw: {},
                 },
@@ -993,7 +983,6 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
 
         const model = createMockModel([
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
             },

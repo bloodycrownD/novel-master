@@ -38,13 +38,12 @@ export class LlmProtocolManager extends BaseManager {
     /** 返回已保存模型所属服务商的协议；模型或服务商查不到时用默认协议。 */
     async fromModelId(savedModelId: string): Promise<LlmProtocolKind> {
         const model = await this.modelRepository.queryById({ id: savedModelId.trim() });
-        if (!model.ok || model.value == null || model.value.providerId == null) {
-            return DEFAULT_LLM_PROTOCOL;
+        if (model.ok && model.value?.providerId != null) {
+            const provider = await this.providerRepository.queryById(model.value.providerId);
+            if (provider.ok && provider.value != null) {
+                return provider.value.protocol;
+            }
         }
-        const provider = await this.providerRepository.queryById(model.value.providerId);
-        if (!provider.ok || provider.value == null) {
-            return DEFAULT_LLM_PROTOCOL;
-        }
-        return provider.value.protocol;
+        return DEFAULT_LLM_PROTOCOL;
     }
 }

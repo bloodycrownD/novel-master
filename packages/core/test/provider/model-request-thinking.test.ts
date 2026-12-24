@@ -29,7 +29,7 @@ function msg(text = "hello"): ChatMessageData {
 }
 
 const completedResult: InFlightRequest<LlmChatResult> = {
-    result: Promise.resolve(new Completed({ assistantText: "ok", blocks: [{ type: "text", text: "ok" }] })),
+    result: Promise.resolve(new Completed({ blocks: [{ type: "text", text: "ok" }] })),
     abort: () => {},
 };
 

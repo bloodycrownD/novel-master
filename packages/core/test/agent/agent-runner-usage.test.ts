@@ -180,7 +180,6 @@ describe("agent-runner usage passthrough (T-S2)", () => {
         const usage = { promptTokens: 10, completionTokens: 20, totalTokens: 30 };
         const model = createMockModel([
             {
-                assistantText: "hi",
                 blocks: [{ type: "text", text: "hi" }],
                 raw: {},
                 usage,
@@ -220,7 +219,6 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
         const model = createMockModel([
             {
-                assistantText: "hi",
                 blocks: [{ type: "text", text: "hi" }],
                 raw: {},
                 // 不带 usage
@@ -259,7 +257,6 @@ describe("agent-runner usage passthrough (T-S2)", () => {
         const secondUsage = { promptTokens: 44, completionTokens: 55, totalTokens: 99 };
         const model = createMockModel([
             {
-                assistantText: "",
                 blocks: [
                     { type: "tool_use", id: "t1", name: "ls", input: { path: "/" } },
                 ],
@@ -267,7 +264,6 @@ describe("agent-runner usage passthrough (T-S2)", () => {
                 usage: firstUsage,
             },
             {
-                assistantText: "done",
                 blocks: [{ type: "text", text: "done" }],
                 raw: {},
                 usage: secondUsage,
@@ -349,7 +345,6 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             {
                 streamUsage: [5, 10],
                 result: {
-                    assistantText: "",
                     blocks: [{ type: "tool_use", id: "t1", name: "ls", input: { path: "/" } }],
                     raw: {},
                     usage: { promptTokens: 1, completionTokens: 12, totalTokens: 13 },
@@ -358,7 +353,6 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             {
                 streamUsage: [3],
                 result: {
-                    assistantText: "done",
                     blocks: [{ type: "text", text: "done" }],
                     raw: {},
                     usage: { promptTokens: 2, completionTokens: 7, totalTokens: 9 },
@@ -408,7 +402,6 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             {
                 // 流中零 usage 事件段（openai 网关不给 usage 的典型形态）
                 result: {
-                    assistantText: "hi",
                     blocks: [{ type: "text", text: "hi" }],
                     raw: {},
                 },
@@ -444,7 +437,6 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
 
         const model = createMockModel([
             {
-                assistantText: "hi",
                 blocks: [{ type: "text", text: "hi" }],
                 raw: {},
             },
@@ -483,7 +475,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         await session.append("user", TextBlocks.of("go"));
 
         const requestCalls = mock.fn(() =>
-            modelRequest(() => Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),
+            modelRequest(() => Result.ok({ blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),
         );
         const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 
@@ -512,7 +504,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         await session.append("user", TextBlocks.of("go"));
 
         const requestCalls = mock.fn(() =>
-            modelRequest(() => Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),
+            modelRequest(() => Result.ok({ blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),
         );
         const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 

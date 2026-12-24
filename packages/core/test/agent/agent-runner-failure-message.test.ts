@@ -353,7 +353,6 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         // step1 成功返回 tool_use（assistant 落库 + tool_results 回传），step2 抛错
         const responses: LlmChatResult[] = [
             {
-                assistantText: "",
                 blocks: [
                     { type: "tool_use", id: "t1", name: "read", input: { path: "/x" } },
                 ],
@@ -407,7 +406,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: () => modelRequest(() => Result.ok({ assistantText: "", blocks: [], raw: {} })),
+            request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -456,7 +455,6 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
         const model: Pick<DefaultModelRequestService, "request"> = {
             request: () => modelRequest(() => Result.ok({
-                assistantText: "  \n\t",
                 blocks: [{ type: "text", text: "  \n\t" }],
                 raw: {},
             })),
@@ -490,18 +488,17 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         // step1 返回 tool_use（assistant 落库 + tool_results 回传），step2 空回复
         const responses: LlmChatResult[] = [
             {
-                assistantText: "",
                 blocks: [{ type: "tool_use", id: "t1", name: "read", input: { path: "/x" } }],
                 raw: {},
             },
-            { assistantText: "", blocks: [], raw: {} },
+            { blocks: [], raw: {} },
         ];
         let calls = 0;
         const model: Pick<DefaultModelRequestService, "request"> = {
             request: () => modelRequest(() => {
                 const r = responses[calls];
                 calls += 1;
-                return Result.ok(r ?? { assistantText: "", blocks: [], raw: {} });
+                return Result.ok(r ?? { blocks: [], raw: {} });
             }),
         };
         const registry = mountToolRegistry();
@@ -534,7 +531,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", TextBlocks.of("go"));
 
         const model: Pick<DefaultModelRequestService, "request"> = {
-            request: () => modelRequest(() => Result.ok({ assistantText: "", blocks: [], raw: {} })),
+            request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
         };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
@@ -565,7 +562,6 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
         const model: Pick<DefaultModelRequestService, "request"> = {
             request: () => modelRequest(() => Result.ok({
-                assistantText: "hello",
                 blocks: [{ type: "text", text: "hello" }],
                 raw: {},
             })),
@@ -604,7 +600,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
             request: () => {
                 // 请求正常返回空 blocks，但 signal 已置 abort（provider 未透传中断）
                 controller.abort();
-                return modelRequest(() => Result.ok({ assistantText: "", blocks: [], raw: {} }));
+                return modelRequest(() => Result.ok({ blocks: [], raw: {} }));
             },
         };
         const registry = mountToolRegistry();
