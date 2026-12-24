@@ -13,7 +13,6 @@ import { Random } from "@/api/common/util/random.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import {Outcome, Completed, Failed} from "@/api/common/errors/outcome.js";
@@ -30,11 +29,11 @@ export class MessageForkOps extends BaseManager {
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
      *
-     * `hooks` 透传给上界读口与 `insertBatch`：中断写 cancelled / replaced 分支，
-     * execute 整体回滚并原样交还（不留半写 fork）。
+     * 上界读口在事务外完成；读取失败或被中止时原样返回，不再继续复制
+     * （事务不开启，不留半写 fork）。
      */
-    async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<Session>> {
-        const { sessionId, upToMessageId, hooks } = params;
+    async fork(params: { readonly sessionId: string; readonly upToMessageId: string }): Promise<Outcome<Session>> {
+        const { sessionId, upToMessageId } = params;
         const sessions = this.sessionRepository;
         const sourceResult = await sessions.queryById(sessionId);
         if (!sourceResult.ok) {
@@ -58,10 +57,9 @@ export class MessageForkOps extends BaseManager {
         }
         // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向，锚点之后的
         // 整条尾巴是纯浪费。旧形态是全量读 + 事务内 filter 丢弃。
-        const allRead = await this.messageManager.queryByParams({ sessionId, toSeq: upTo.seq }, hooks);
+        const allRead = await this.messageManager.queryByParams({ sessionId, toSeq: upTo.seq }).result;
         if (allRead.kind === "failed") { return new Failed(allRead.error); }
-        // 中断沿返回值上行（Outcome 通道）：cancelled/replaced 原样透传，事务回调内的
-        // 中断写对应分支，execute 整体回滚并原样交还。
+        // 被中止时不再继续复制，沿 Outcome 通道原样交还中断结果（事务未开启，无半写）。
         if (allRead.kind !== "completed") { return allRead; }
         const all = allRead.value;
         if (all.length === 0) {
@@ -102,8 +100,8 @@ export class MessageForkOps extends BaseManager {
             // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
             if (!vfsCopied.ok) { return new Failed(vfsCopied.error); }
 
-            // seed 的 Err 分支写成 failed Outcome 整体回滚；seedMessages 的 failed 与
-            // 中断分支原样透传（execute 对非 completed 分支整体回滚并原样交还）。
+            // seed 的 Err 分支写成 failed Outcome 整体回滚；seedMessages 的 failed 分支
+            // 原样透传（execute 对非 completed 分支整体回滚并原样交还）。
             const prepared = await self.container.get("forkCopySeeder").prepareTarget({ projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id });
             // nm-style: keep-branch — 纯传错判断（上一步错误原样交还），按 3.6 例外保留提前返回。
             if (!prepared.ok) { return new Failed(prepared.error); }
@@ -112,7 +110,7 @@ export class MessageForkOps extends BaseManager {
             // 逐条 INSERT 改成先构造数组再一次 insertBatch，把 M 次 round-trip 收敛成 1 次。
             // Preserve hidden state when forking。
             const forkedMessages: ChatMessageData[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
-            const seeded = await self.container.get("forkCopySeeder").seedMessages({ projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks });
+            const seeded = await self.container.get("forkCopySeeder").seedMessages({ projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages });
             if (seeded.kind === "failed") { return new Failed(seeded.error); }
             if (seeded.kind !== "completed") { return seeded; }
             return new Completed(forked);

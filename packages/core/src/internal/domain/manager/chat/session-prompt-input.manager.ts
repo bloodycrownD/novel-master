@@ -41,7 +41,7 @@ export type SessionPromptInputResult = Promise<Result<SessionPromptInputBundle |
 
 /** 会话提示词输入组装管理器（编排体；分段弃权判据 shouldBail 逐段挂拦）。 */
 export class SessionPromptInputManager {
-    /** 可见消息读口（SQL 层滤 hidden；分片判停经 hooks）。 */
+    /** 可见消息读口（SQL 层滤 hidden）。 */
     private get messages() { return CoreContainer.get("messageRuntimeService"); }
 
     /** 会话级 KKV（workplace 组装与 prepare 消费）。 */
@@ -81,10 +81,7 @@ export class SessionPromptInputManager {
         // 只拉可见消息（SQL 层滤 hidden）：chip 的 prompt 组装只消费可见历史，
         // 大会话里 hidden（压缩/置位产物）往往占多数，全量拉回并逐条解压正文
         // 在大会话上是秒级卡顿（与 mobile 同款修法）。
-        // 分片判停复用 build 的弃权判据（shouldBail）：run 起步后读口在第一个分片
-        // 边界就死，不必等整份可见历史 parse 完；中断返回 null 哨兵。
-        const readOptions = shouldBail == null ? undefined : { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
-        const visibleRead = await this.messages.queryByParams({ sessionId: scope.sessionId, hidden: false }, readOptions);
+        const visibleRead = await this.messages.queryByParams({ sessionId: scope.sessionId, hidden: false }).result;
         if (visibleRead.kind === "failed") { return Result.err(visibleRead.error); }
         if (visibleRead.kind !== "completed") { return Result.ok(null); }
         const visibleMessages = visibleRead.value;

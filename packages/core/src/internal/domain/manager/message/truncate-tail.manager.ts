@@ -35,12 +35,12 @@ export class TruncateTailManager extends BaseManager {
      */
     async truncate(params: TruncateTailParams): Promise<Result<void, AppError>> {
         const { sessionId, afterSeq } = params;
-        const tailRead = await this.messageManager.queryByParams({ sessionId, fromSeq: afterSeq + 1 });
+        const tailRead = await this.messageManager.queryByParams({ sessionId, fromSeq: afterSeq + 1 }).result;
         if (tailRead.kind !== "completed") {
             if (tailRead.kind === "failed") {
                 return Result.err(tailRead.error);
             }
-            // nm-throw: keep — 取消哨兵：本方法只经 Result 通道返回，事务回调无法承载 Outcome 中断分支；hooks 未注入时此分支不可达，命中即调用链被改动，按事务边界语义转抛。
+            // nm-throw: keep — 取消哨兵：本方法只经 Result 通道返回，事务回调无法承载 Outcome 中断分支；未发起 abort 时此分支不可达，命中即调用链被改动，按事务边界语义转抛。
             throw AbortError.create();
         }
         const tailIds = tailRead.value.map((message) => message.id);

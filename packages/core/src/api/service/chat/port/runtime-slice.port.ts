@@ -11,7 +11,7 @@
  * @module api/service/chat/port/runtime-slice.port
  */
 
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
@@ -34,8 +34,8 @@ export type SessionRuntimeService = SessionService & {
 
 /** run 时段消息读口：条件查询 / 点查 / 追加 / 流式插行与收口 / 改写 / 删除 / 分叉 / 区间隐藏 / 截断。 */
 export interface MessageRuntimeService {
-    /** 按条件查询会话消息（投影全列；降序取尾后由调用方自行 reverse）。 */
-    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    /** 按条件查询会话消息（投影全列；降序取尾后由调用方自行 reverse）。立即返回在途请求，结果从 result 取，abort() 在最近检查点中断。 */
+    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
 
     /** 按 id 取消息；不存在返回 null。 */
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
@@ -59,7 +59,7 @@ export interface MessageRuntimeService {
     delete(id: string): Promise<Result<void, AppError>>;
 
     /** 从指定消息分叉出新会话（Outcome 通道，取消/替换沿返回值上行）。 */
-    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>>;
+    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
 
     /** 按 seq 区间切换隐藏状态（CAS）；返回受影响行数。 */
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;

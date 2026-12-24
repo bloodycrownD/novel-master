@@ -876,14 +876,21 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // 只判末条角色：tail(1) 降序单行读（含 hidden，与全量末条同义）。不用全量
                 // 全表读——含 hidden 整表解压，压缩会话上秒级，且这段前奏无停止
                 // 观察点，用户连点停止无响应。
-                const tailRead = await this.messages.queryByParams({sessionId: scope.sessionId, limit: 1, descending: true}, {checkpoint: () => rootScope.checkpoint()});
+                const tailRequest = this.messages.queryByParams({ sessionId: scope.sessionId, limit: 1, descending: true });
+                const detachTailCancel = rootScope.onCancel(() => tailRequest.abort());
+                let tailRead;
+                try {
+                    tailRead = await tailRequest.result;
+                } finally {
+                    detachTailCancel();
+                }
                 // p26 门⑦边界登记（总纲 §五例外 7a）：throw 喂本函数 catch 的统一收口漏斗
                 // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
                 // FAILED('') 补发，双端 composer 解锁链断；走漏斗才保终态事件语义。
                 // nm-throw: keep — 同上漏斗（p26 门⑦边界登记）。
                 if (tailRead.kind === "failed") throw tailRead.error;
                 if (tailRead.kind !== "completed") {
-                    // 读分片间命中取消：与前奏其它检查点同款合成 cancelled 收尾（先发
+                    // 读取被根 scope 中止：与前奏其它检查点同款合成 cancelled 收尾（先发
                     // FINISHED('')，双端 composer 解锁链路不变）。
                     this.publishPreludeRunFinished(scope);
                     return Result.ok(syntheticCancelledResult());

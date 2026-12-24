@@ -8,7 +8,7 @@
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -19,8 +19,8 @@ import type { MessageRuntimeService } from "../../chat/port/runtime-slice.port.j
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
     private get manager() { return CoreContainer.get("messageManager"); }
 
-    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0], hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        return this.manager.queryByParams(params, hooks);
+    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): InFlightRequest<ChatMessageData[]> {
+        return this.manager.queryByParams(params);
     }
 
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {
@@ -51,8 +51,8 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.updateContent(messageId, content);
     }
 
-    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>> {
-        return this.manager.fork(sessionId, upToMessageId, hooks);
+    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>> {
+        return this.manager.fork(sessionId, upToMessageId);
     }
 
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {

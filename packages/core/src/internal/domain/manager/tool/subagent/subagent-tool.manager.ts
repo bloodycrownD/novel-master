@@ -155,11 +155,11 @@ ${callableList}
             if (subagent.isSessionRunActive(requestedSessionId)) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 正在运行中，不能同时续用。${RESUME_GUIDE}` }));
             }
-            const existingRead = await subagent.messages.queryByParams({ sessionId: requestedSessionId });
+            const existingRead = await subagent.messages.queryByParams({ sessionId: requestedSessionId }).result;
             if (existingRead.kind === "failed") {
                 return Result.err(existingRead.error);
             }
-            assert(existingRead.kind === "completed", "task 续用历史读取未注入 hooks，不应产生中断");
+            assert(existingRead.kind === "completed", "task 续用历史读取未发起 abort，不应产生中断");
             const existing = existingRead.value;
             if (existing.length > TASK_SESSION_RESUME_MAX_MESSAGES) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 已有 ${existing.length} 条消息（上限 ${TASK_SESSION_RESUME_MAX_MESSAGES}），续用会持续拉长历史。${RESUME_GUIDE}` }));
@@ -193,11 +193,11 @@ ${callableList}
         const result = runOutcome.value;
 
         // 子会话不压缩，按尾读 assistant 取末条文本（limit 8 给连续无正文 step 留余量）。
-        const childMessagesRead = await subagent.messages.queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
+        const childMessagesRead = await subagent.messages.queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true }).result;
         if (childMessagesRead.kind === "failed") {
             return Result.err(childMessagesRead.error);
         }
-        assert(childMessagesRead.kind === "completed", "task 尾读未注入 hooks，不应产生中断");
+        assert(childMessagesRead.kind === "completed", "task 尾读未发起 abort，不应产生中断");
         const childMessages = [...childMessagesRead.value].reverse();
         let lastText: string | undefined;
         for (let i = childMessages.length - 1; i >= 0; i--) {

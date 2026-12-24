@@ -14,11 +14,9 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 
@@ -29,7 +27,7 @@ interface SubagentAgentSlice {
 
 /** task 工具消费的消息读窄切片（queryByParams 两个条件读法）。 */
 interface SubagentMessagesSlice {
-    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
 }
 
 /** task 工具消费的会话读窄切片（SessionService.queryById）。 */

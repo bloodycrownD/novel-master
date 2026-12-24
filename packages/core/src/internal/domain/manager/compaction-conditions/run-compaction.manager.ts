@@ -35,12 +35,12 @@ import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-m
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -55,7 +55,7 @@ export type CompactionTrigger = "manual" | "auto";
  * manager/message/message.manager）。
  */
 export interface RunCompactionMessages {
-    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
 }
 
@@ -78,8 +78,7 @@ export interface RunCompactionParams {
    */
     readonly trigger?: CompactionTrigger;
     /**
-   * 长任务注入钩子（可选）：入口与 hide 前各一个同步检查点，并穿透到压缩
-   * 路径最大的一次读（`queryByParams` 的分片边界）。
+   * 长任务注入钩子（可选）：入口与 hide 前各一个同步检查点。
    *
    * `hide → token cache 失效 → KKV 清理` 是不可中断尾段：中途取消会留下
    * 「消息已隐藏、缓存未清」的半应用态，因此 hide 开始后不再看 checkpoint。
@@ -134,7 +133,7 @@ export class CompactionOps {
         const slice: DepthSlice = { startDepth };
 
         try {
-            const listed = await this.messages.queryByParams({ sessionId: params.sessionId });
+            const listed = await this.messages.queryByParams({ sessionId: params.sessionId }).result;
             if (listed.kind === "failed") {
                 return { ok: false };
             }
@@ -152,8 +151,7 @@ export class CompactionOps {
             if (ids.value.length > 0) {
                 const idSet = new Set(ids.value);
                 const minSeq = Math.min(...visible.filter((m) => idSet.has(m.id)).map((m) => m.seq));
-                // hooks 必须穿透到这次读：它是压缩路径最大的一次读，不传则整段对取消盲。
-                const fullRowsOutcome = await this.messages.queryByParams({ sessionId: params.sessionId, fromSeq: minSeq }, params.hooks);
+                const fullRowsOutcome = await this.messages.queryByParams({ sessionId: params.sessionId, fromSeq: minSeq }).result;
                 if (fullRowsOutcome.kind === "failed") {
                     return { ok: false };
                 }

@@ -4,7 +4,7 @@
  * @module domain/manager/agent/chat-agent-session
  */
 
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { MessageContent } from "@/api/model/message/message.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
@@ -13,7 +13,6 @@ import type { MessageAttachment } from "@/api/model/message/message-attachment.s
 import { assert } from "@/api/common/util/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -22,7 +21,7 @@ import type { InMemoryAgentSession } from "@/internal/domain/component/agent/age
 
 /** 本类消费的消息服务窄切片（签名照抄 MessageRuntimeService；manager 层不引 service）。 */
 export interface ChatAgentSessionMessages {
-    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
     append(
         sessionId: string,
         role: string,
@@ -101,12 +100,12 @@ export class ChatAgentSession {
         // 与「全量 + JS filter(!hidden)」逐条等价（含顺序）。本方法被 agent-runner
         // 每 step 调一次，而压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条
         // 解压是大会话上的秒级卡顿源（与 UI 读口同款修法）。
-        // 读口改 Outcome 后此处转回数组：已知失败抛出交 runner 收口；未注入 hooks，
+        // 读口改 Outcome 后此处转回数组：已知失败抛出交 runner 收口；未发起 abort，
         // 中断分支不可达，命中即不变量破坏（断言而非取消语义）。
-        const read = await this.messages.queryByParams({ sessionId: this.sessionId, hidden: false });
+        const read = await this.messages.queryByParams({ sessionId: this.sessionId, hidden: false }).result;
         // nm-throw: keep — Outcome→throw 转码：已知失败抛出交 runner catch 统一收口（见上注释）。
         if (read.kind === "failed") { throw read.error; }
-        assert(read.kind === "completed", "ChatAgentSession.list 未注入 hooks，queryByParams 不应产生中断");
+        assert(read.kind === "completed", "ChatAgentSession.list 未发起 abort，queryByParams 不应产生中断");
         return read.value;
     }
 

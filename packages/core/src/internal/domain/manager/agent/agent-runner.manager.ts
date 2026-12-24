@@ -32,7 +32,8 @@ import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
-import type { AbortScope, LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
@@ -119,7 +120,7 @@ export interface AgentRunnerSkills {
 
 /** 压缩执行所需的消息服务切片（MessageRuntimeService 全部成员，签名照抄）。 */
 export interface AgentRunnerMessages {
-    queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
     append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
@@ -127,7 +128,7 @@ export interface AgentRunnerMessages {
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
-    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>>;
+    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
 }

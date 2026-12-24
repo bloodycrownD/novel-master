@@ -184,7 +184,7 @@ export class SessionCopyOps extends BaseManager {
             return Result.err(vfsPrepared.error);
         }
         // 步骤 4：边界内消息全量读在事务外，分批小事务写入。
-        const sourceRead = await this.messageManager.queryByParams({ sessionId: sourceId, toSeq: placeholder.copySourceSeq ?? 0 });
+        const sourceRead = await this.messageManager.queryByParams({ sessionId: sourceId, toSeq: placeholder.copySourceSeq ?? 0 }).result;
         if (sourceRead.kind !== "completed") {
             if (sourceRead.kind === "failed") {
                 await this.markFailed(placeholder.id, sourceRead.error);

@@ -15,7 +15,8 @@ import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
+import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Completed, Failed } from "@/api/common/errors/outcome.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -111,38 +112,46 @@ export class MessageManager extends BaseManager {
     }
 
     /**
-     * 列表读：仓储出存储行，这里逐片解析。片间先同步判停再让步——判停命中返回中断、
-     * 不返回半份结果。
+     * 列表读：仓储出存储行，这里逐片解析。立即返回在途请求，结果从 result 取；
+     * 片间先同步判停（abort 命中）再让步——中止返回中断、不返回半份结果。
      */
-    async queryByParams(params: MessageQuery, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
-        const read = await this.messageRepository.queryByParams(params);
-        if (!read.ok) {
-            return new Failed(read.error);
-        }
-        const entryHit = hooks?.checkpoint?.();
-        if (entryHit == null) {
-            const rows = read.value;
-            const messages: ChatMessageData[] = [];
-            for (let start = 0; start < rows.length; start += MESSAGE_ROW_PARSE_CHUNK) {
-                const end = Math.min(start + MESSAGE_ROW_PARSE_CHUNK, rows.length);
-                for (let i = start; i < end; i++) {
-                    const message = ChatMessageData.fromRow(rows[i]!);
-                    if (!message.ok) {
-                        return new Failed(message.error);
-                    }
-                    messages.push(message.value);
+    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]> {
+        const scope = AbortScopeFactory.create();
+        const result = (async (): Promise<Outcome<ChatMessageData[]>> => {
+            try {
+                const read = await this.messageRepository.queryByParams(params);
+                if (!read.ok) {
+                    return new Failed(read.error);
                 }
-                if (end < rows.length) {
-                    const hit = hooks?.checkpoint?.();
-                    if (hit != null) {
-                        return hit;
+                const entryHit = scope.checkpoint();
+                if (entryHit == null) {
+                    const rows = read.value;
+                    const messages: ChatMessageData[] = [];
+                    for (let start = 0; start < rows.length; start += MESSAGE_ROW_PARSE_CHUNK) {
+                        const end = Math.min(start + MESSAGE_ROW_PARSE_CHUNK, rows.length);
+                        for (let i = start; i < end; i++) {
+                            const message = ChatMessageData.fromRow(rows[i]!);
+                            if (!message.ok) {
+                                return new Failed(message.error);
+                            }
+                            messages.push(message.value);
+                        }
+                        if (end < rows.length) {
+                            const hit = scope.checkpoint();
+                            if (hit != null) {
+                                return hit;
+                            }
+                            await this.yieldFn?.();
+                        }
                     }
-                    await this.yieldFn?.();
+                    return new Completed(messages);
                 }
+                return entryHit;
+            } finally {
+                scope.dispose();
             }
-            return new Completed(messages);
-        }
-        return entryHit;
+        })();
+        return { result, abort: () => scope.abort() };
     }
 
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {
@@ -391,8 +400,8 @@ export class MessageManager extends BaseManager {
     }
 
 
-    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<Session>> {
-        return this.messageForkOps.fork({ sessionId, upToMessageId, hooks });
+    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>> {
+        return this.messageForkOps.fork({ sessionId, upToMessageId });
     }
 
     async updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {
