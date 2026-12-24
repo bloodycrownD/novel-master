@@ -461,3 +461,4 @@ packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：S
 - **通用错误转换**：`AppErrorOps.fromUnknown(抛出值)`——已是 `AppError` 原样返回，否则包成 `INFRA_UNEXPECTED_ERROR` 并挂 `cause`。原地抄这段逻辑的 9 个文件 17 处换成它，`llm-protocol.outcome.mapper.ts` 里的本地函数 `toAppError` 删除。其中 5 处原来只判 `Error` 不判 `AppError`，遇到 `AppError` 会被二次包一层，现在不会了。
 - 测试：运行循环的测试夹具把容器每一行置空，走到记账那步的测试要自己登记 `usageRecordManager`（目前只有 `agent-runner-protocol-tagging` 需要）。
 - 验证同上一轮：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。
+- **协议结果映射收敛**：`fromClientResult` + `fromClientOutcome` 收成 `LlmProtocolOutcomeMapper.fromClient(request, onValue, onCancelled?)`。`onValue` 返回 `Result`；`onCancelled` 只交出半截结果，「已取消」分支由映射器返回。三家流式分支不再各写「请求没发成就失败」。

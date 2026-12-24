@@ -5,11 +5,11 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { Cancelled, Completed, Failed } from "@/api/common/errors/outcome.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -68,7 +68,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const headers = { "x-api-key": endpoint.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, ...endpoint.extraHeaders };
         const request = this.http.getJson({ url: HttpUtil.joinUrl(endpoint.baseUrl, "/v1/models"), headers });
-        return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
+        return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const data = raw as { data?: Array<{ id?: string; display_name?: string }> };
             const models = (data.data ?? [])
                 .filter((m) => typeof m.id === "string")
@@ -76,7 +76,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                     vendorModelId: m.id!,
                     displayName: typeof m.display_name === "string" ? m.display_name : undefined,
                 }));
-            return { models };
+            return Result.ok({ models });
         });
     }
 
@@ -111,33 +111,28 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         if (stream) {
             const parser = AnthropicSseParser.create({ onStream: req.onStream, toolNames });
             const request = this.http.postSse({ url, headers, body: bodyText, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
-            return LlmProtocolOutcomeMapper.fromClientOutcome(
+            return LlmProtocolOutcomeMapper.fromClient(
                 request,
-                (posted) => {
-                    if (!posted.ok) {
-                        return new Failed(posted.error);
-                    }
+                () => {
                     const finished = parser.finish();
                     if (!finished.ok) {
-                        return new Failed(finished.error);
+                        return Result.err(finished.error);
                     }
                     const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
                     req.onStream?.({ type: "CHAT:END", result });
-                    return new Completed(result);
+                    return Result.ok(result);
                 },
-                (reason) => {
-                    const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
-                    req.onStream?.({ type: "CHAT:END", result });
-                    return new Cancelled(reason);
+                () => {
+                    req.onStream?.({ type: "CHAT:END", result: LlmProtocolOutcomeMapper.chatResult(parser.finishPartial()) });
                 },
             );
         }
         const request = this.http.postJson({ url, headers, body: bodyText });
-        return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
+        return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const record = raw as { content?: unknown[] };
             const blocks = AnthropicMapper.contentToBlocks(record.content ?? [], toolNames);
             const extra = AnthropicExtraMapper.fromResponse(raw);
-            return { blocks, usage: UsageParser.parse("anthropic", raw), ...(extra != null ? { extra } : {}) };
+            return Result.ok({ blocks, usage: UsageParser.parse("anthropic", raw), ...(extra != null ? { extra } : {}) });
         });
     }
 }

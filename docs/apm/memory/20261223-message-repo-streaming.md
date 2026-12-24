@@ -426,3 +426,13 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 运行循环经 `CoreContainer.get("usageRecordManager")` 取它（与 `DefaultAgentRunner` 其它单例依赖同一写法），只在 `persistMessages` 时记账。
 - 测试夹具 `fresh-core` 把容器的行全部置空，所以运行循环测试走到新依赖时要 `registerInternalRow("usageRecordManager", ...)`。判断测试红是不是自己造成的，一律用「整包改动前后失败名单 diff」，架构守卫等存量红不要误判。
 - 验证：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。
+
+## user（2026-12-24 协议结果映射的两个方法长得差不多）：
+
+- `LlmProtocolOutcomeMapper.fromClientResult` 和 `fromClientOutcome` 骨架一样，区别只有流式需要「被取消时交出半截结果」；确认可以收敛。
+
+## assistant
+
+- 两个方法收成 `fromClient<T, V>(request, onValue, onCancelled?)`。`onValue` 统一返回 `Result<T, AppError>`（非流式拿响应体、流式从解析器取结果），请求本身失败、转换失败都由映射器包成 Failed；`onCancelled` 只负责把半截结果交给调用方（发结束事件），「已取消」这个分支由映射器自己返回。
+- 三家流式分支里各写一遍的「请求没发成就返回失败」随之删除；非流式 6 处的转换补 `Result.ok`。
+- 验证：核心包整包测试与基线逐组相同、失败名单零差异；三端类型检查 0 错误；各道门禁全过。

@@ -6,7 +6,6 @@
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { Cancelled, Completed, Failed } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
@@ -30,10 +29,10 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = HttpUtil.joinUrl(endpoint.baseUrl, "/models");
         const request = this.http.getJson({ url, headers: { Authorization: `Bearer ${endpoint.apiKey}`, ...endpoint.extraHeaders } });
-        return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
+        return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const data = raw as { data?: Array<{ id?: string }> };
             const models = (data.data ?? []).filter((m) => typeof m.id === "string").map((m) => ({ vendorModelId: m.id! }));
-            return { models };
+            return Result.ok({ models });
         });
     }
 
@@ -65,7 +64,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                 Object.assign(body, req.extraBody);
                 const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
                 const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
-                return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
+                return LlmProtocolOutcomeMapper.fromClient(request, (raw) => this.chatResultFromRaw(raw));
             }
             return LlmProtocolOutcomeMapper.failed(userText.error);
         }
@@ -102,37 +101,33 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (stream) {
             const parser = OpenaiSseParser.create({ onStream: req.onStream });
             const request = this.http.postSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
-            return LlmProtocolOutcomeMapper.fromClientOutcome(
+            return LlmProtocolOutcomeMapper.fromClient(
                 request,
-                (posted) => {
-                    if (!posted.ok) {
-                        return new Failed(posted.error);
-                    }
+                () => {
                     parser.finishPartial();
                     const finished = parser.finish();
                     if (!finished.ok) {
-                        return new Failed(finished.error);
+                        return Result.err(finished.error);
                     }
                     const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
                     req.onStream?.({ type: "CHAT:END", result });
-                    return new Completed(result);
+                    return Result.ok(result);
                 },
-                (reason) => {
-                    const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
-                    req.onStream?.({ type: "CHAT:END", result });
-                    return new Cancelled(reason);
+                () => {
+                    req.onStream?.({ type: "CHAT:END", result: LlmProtocolOutcomeMapper.chatResult(parser.finishPartial()) });
                 },
             );
         }
         const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
-        return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => this.chatResultFromRaw(raw));
+        return LlmProtocolOutcomeMapper.fromClient(request, (raw) => this.chatResultFromRaw(raw));
     }
 
-    private chatResultFromRaw(raw: unknown): LlmChatResult {
+    /** 响应体 → 结果；三家统一由 {@link LlmProtocolOutcomeMapper.fromClient} 的钩子返回 Result。 */
+    private chatResultFromRaw(raw: unknown): Result<LlmChatResult, AppError> {
         const record = raw as { choices?: Array<{ message?: unknown }> };
         const blocks = OpenaiMapper.choiceToBlocks(record.choices?.[0]?.message ?? {});
         const extra = OpenaiExtraMapper.fromResponse(raw);
-        return { blocks, usage: UsageParser.parse("openai", raw), ...(extra != null ? { extra } : {}) };
+        return Result.ok({ blocks, usage: UsageParser.parse("openai", raw), ...(extra != null ? { extra } : {}) });
     }
 
     private withSystemMessage(req: LlmChatRequest, messages: unknown[]): unknown[] {

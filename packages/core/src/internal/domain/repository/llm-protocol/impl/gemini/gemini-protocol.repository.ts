@@ -5,7 +5,7 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { Cancelled, Completed, Failed } from "@/api/common/errors/outcome.js";
+import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
@@ -27,7 +27,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = `${HttpUtil.joinUrl(endpoint.baseUrl, "/models")}?key=${encodeURIComponent(endpoint.apiKey)}`;
         const request = this.http.getJson({ url, headers: { ...endpoint.extraHeaders } });
-        return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
+        return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const data = raw as { models?: Array<{ name?: string; displayName?: string }> };
             const models = (data.models ?? [])
                 .filter((m) => typeof m.name === "string")
@@ -39,7 +39,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                         displayName: typeof m.displayName === "string" ? m.displayName : undefined,
                     };
                 });
-            return { models };
+            return Result.ok({ models });
         });
     }
 
@@ -77,34 +77,29 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         if (stream) {
             const parser = GeminiSseParser.create({ onStream: req.onStream });
             const request = this.http.postSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
-            return LlmProtocolOutcomeMapper.fromClientOutcome(
+            return LlmProtocolOutcomeMapper.fromClient(
                 request,
-                (posted) => {
-                    if (!posted.ok) {
-                        return new Failed(posted.error);
-                    }
+                () => {
                     const finished = parser.finish();
                     if (!finished.ok) {
-                        return new Failed(finished.error);
+                        return Result.err(finished.error);
                     }
                     const result = LlmProtocolOutcomeMapper.chatResult(finished.value);
                     req.onStream?.({ type: "CHAT:END", result });
-                    return new Completed(result);
+                    return Result.ok(result);
                 },
-                (reason) => {
-                    const result = LlmProtocolOutcomeMapper.chatResult(parser.finishPartial());
-                    req.onStream?.({ type: "CHAT:END", result });
-                    return new Cancelled(reason);
+                () => {
+                    req.onStream?.({ type: "CHAT:END", result: LlmProtocolOutcomeMapper.chatResult(parser.finishPartial()) });
                 },
             );
         }
         const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
-        return LlmProtocolOutcomeMapper.fromClientResult(request, (raw) => {
+        return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const record = raw as { candidates?: Array<{ content?: { parts?: unknown[] } }> };
             const parts = record.candidates?.[0]?.content?.parts ?? [];
             const blocks = GeminiMapper.partsToBlocks(parts);
             const extra = GeminiExtraMapper.fromResponse(raw);
-            return { blocks, usage: UsageParser.parse("gemini", raw), ...(extra != null ? { extra } : {}) };
+            return Result.ok({ blocks, usage: UsageParser.parse("gemini", raw), ...(extra != null ? { extra } : {}) });
         });
     }
 }

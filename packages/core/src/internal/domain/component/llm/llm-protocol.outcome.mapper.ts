@@ -16,43 +16,33 @@ export const LlmProtocolOutcomeMapper = {
         const result: Promise<Outcome<T>> = Promise.resolve(new Failed(error));
         return { result, abort: () => {} };
     },
-    fromClientResult<T>(request: InFlightRequest<Result<unknown, AppError>>, onValue: (value: unknown) => T): InFlightRequest<T> {
+    /**
+     * 客户端请求 → 协议层结果。`onValue` 把请求带回的值转成结果：非流式拿的是响应体，流式只拿到
+     * 「请求发出去了」、结果要从解析器里取。`onCancelled` 只有流式需要——被取消时把半截结果交给
+     * 调用方；不传就按「已取消」处理。
+     */
+    fromClient<T, V>(request: InFlightRequest<Result<V, AppError>>, onValue: (value: V) => Result<T, AppError>, onCancelled?: (reason: AbortReason) => void): InFlightRequest<T> {
         return {
             result: request.result.then((outcome): Outcome<T> => {
                 switch (outcome.kind) {
                     case "completed":
                         try {
-                            return outcome.value.ok ? new Completed(onValue(outcome.value.value)) : new Failed(outcome.value.error);
+                            const value = outcome.value;
+                            if (!value.ok) {
+                                return new Failed(value.error);
+                            }
+                            const mapped = onValue(value.value);
+                            return mapped.ok ? new Completed(mapped.value) : new Failed(mapped.error);
                         } catch (error) {
                             return new Failed(AppErrorOps.fromUnknown(error));
                         }
                     case "cancelled":
+                        try {
+                            onCancelled?.(outcome.reason);
+                        } catch (error) {
+                            return new Failed(AppErrorOps.fromUnknown(error));
+                        }
                         return new Cancelled(outcome.reason);
-                    case "failed":
-                        return new Failed(outcome.error);
-                    case "replaced":
-                        return new Replaced();
-                }
-            }),
-            abort: () => request.abort(),
-        };
-    },
-    fromClientOutcome<T>(request: InFlightRequest<Result<void, AppError>>, onResult: (result: Result<void, AppError>) => Outcome<T>, onCancelled: (reason: AbortReason) => Outcome<T>): InFlightRequest<T> {
-        return {
-            result: request.result.then((outcome): Outcome<T> => {
-                switch (outcome.kind) {
-                    case "completed":
-                        try {
-                            return onResult(outcome.value);
-                        } catch (error) {
-                            return new Failed(AppErrorOps.fromUnknown(error));
-                        }
-                    case "cancelled":
-                        try {
-                            return onCancelled(outcome.reason);
-                        } catch (error) {
-                            return new Failed(AppErrorOps.fromUnknown(error));
-                        }
                     case "failed":
                         return new Failed(outcome.error);
                     case "replaced":
