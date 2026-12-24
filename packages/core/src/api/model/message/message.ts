@@ -94,13 +94,30 @@ export class ChatMessageData {
 
     /** 存储行 → 消息；正文不是带 `blocks` 数组的 JSON 对象归 `CHAT_MESSAGE_CORRUPT`。 */
     static fromRow(row: Row): Result<ChatMessageData, AppError> {
-        const content = Json.parseAs(String(row.content_json), (value): value is MessageContent => Guards.isRecord(value) && Array.isArray(value.blocks));
-        if (!content.ok) {
-            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} content_json 不是带 blocks 数组的 JSON 对象`, messageId: String(row.id), field: "content_json" }));
+        const messageId = String(row.id);
+        const parsed = Json.parseText(String(row.content_json));
+        if (!parsed.ok) {
+            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${messageId} content_json 不是合法 JSON：${parsed.error.message}`, messageId, field: "content_json" }));
         }
-        const attachments = MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json)) ?? undefined;
-        const message = ChatMessageData.builder().id(String(row.id)).sessionId(String(row.session_id)).seq(Number(row.seq)).role(String(row.role)).content(content.value).provider(Coerce.nullableText(row.provider)).modelName(Coerce.nullableText(row.model_name)).createdAtMs(Number(row.created_at_ms)).hidden(Number(row.hidden) === 1)
-            .attachments(attachments).usage(MessageUsage.fromRow(row)).extra(MessageExtra.fromJson(row.extra_json)).build();
+        if (!Guards.isRecord(parsed.value) || !Array.isArray(parsed.value.blocks)) {
+            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${messageId} content_json 缺少 blocks 数组`, messageId, field: "content_json" }));
+        }
+        const blocks: MessageContent["blocks"] = parsed.value.blocks;
+        const attachments = MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json));
+        const message = ChatMessageData.builder()
+            .id(messageId)
+            .sessionId(String(row.session_id))
+            .seq(Number(row.seq))
+            .role(String(row.role))
+            .content({ blocks })
+            .provider(Coerce.nullableText(row.provider))
+            .modelName(Coerce.nullableText(row.model_name))
+            .createdAtMs(Number(row.created_at_ms))
+            .hidden(Number(row.hidden) === 1)
+            .attachments(attachments)
+            .usage(MessageUsage.fromRow(row))
+            .extra(MessageExtra.fromJson(row.extra_json))
+            .build();
         return Result.ok(message);
     }
 }
@@ -179,8 +196,8 @@ class ChatMessageDataBuilder {
         return this;
     }
 
-    attachments(attachments: readonly MessageAttachment[] | undefined) {
-        if (attachments !== undefined) {
+    attachments(attachments: readonly MessageAttachment[] | null | undefined) {
+        if (attachments != null) {
             this.fields.attachments = attachments;
         }
         return this;
