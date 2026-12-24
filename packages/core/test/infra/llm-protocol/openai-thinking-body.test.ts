@@ -143,7 +143,7 @@ describe("OpenAI thinking body", () => {
         assert.equal("enable_thinking" in captured, false);
     });
 
-    it("GLM 型号走 text-only 路径未传 thinking 时不写入任何思考字段", async () => {
+    it("GLM 型号未传 thinking 时不写入任何思考字段", async () => {
         let captured: Record<string, unknown> = {};
         const fetchFn = mock.fn(async (_url, init) => {
             captured = JSON.parse(String(init?.body)) as Record<string, unknown>;

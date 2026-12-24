@@ -16,7 +16,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import type { MessageContent } from "./content-block.js";
 import type { MessageAttachment } from "./message-attachment.schema.js";
 import { MessageExtra } from "./message-extra.js";
-import { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import { MessageUsage } from "@/api/model/message/message-usage.js";
 
 type ChatMessageDataFields = {
     id: string;

@@ -80,7 +80,7 @@ describe("OpenAiProtocolService chatStream", () => {
         if (result.blocks[0]!.type === "text") {
             assert.equal(result.blocks[0].text, "Hello");
         }
-        assert.deepEqual(result.usage, {
+        assert.deepEqual({ ...result.usage }, {
             promptTokens: 10,
             completionTokens: 2,
             totalTokens: 12,

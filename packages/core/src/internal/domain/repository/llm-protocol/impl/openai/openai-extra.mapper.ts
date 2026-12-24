@@ -7,7 +7,6 @@
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
-import { UsageParser } from "../../../../component/llm/usage.parser.js";
 
 export const OpenaiExtraMapper = {
     /** 非流式响应体：`choices[0].finish_reason`、`message.refusal` 与 `usage`。 */
@@ -29,9 +28,9 @@ export const OpenaiExtraMapper = {
             .stopSignal(finishReason)
             .stopRaw(finishReason)
             .refusal(refusal)
-            .reasoningTokens(UsageParser.nonNegativeNum(details?.reasoning_tokens))
-            .cacheHitTokens(UsageParser.nonNegativeNum(record?.prompt_cache_hit_tokens))
-            .cacheMissTokens(UsageParser.nonNegativeNum(record?.prompt_cache_miss_tokens))
+            .reasoningTokens(Coerce.strictNonNegativeNumber(details?.reasoning_tokens))
+            .cacheHitTokens(Coerce.strictNonNegativeNumber(record?.prompt_cache_hit_tokens))
+            .cacheMissTokens(Coerce.strictNonNegativeNumber(record?.prompt_cache_miss_tokens))
             .buildOptional();
     },
 } as const;

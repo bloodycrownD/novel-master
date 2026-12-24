@@ -20,7 +20,7 @@ import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";

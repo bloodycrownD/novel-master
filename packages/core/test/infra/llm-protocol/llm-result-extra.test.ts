@@ -131,7 +131,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
             'data: {"candidates":[{"content":{"parts":[{"text":"!"}]}}]}\n\n',
         ];
         const result = await geminiChat(true, { chunks });
-        assert.deepEqual(result.usage, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });
+        assert.deepEqual({ ...result.usage }, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });
         assert.equal("extra" in result, false);
     });
 

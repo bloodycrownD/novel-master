@@ -7,7 +7,7 @@ describe("usage-parser", () => {
         const usage = UsageParser.parse("openai", {
             usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
         });
-        assert.deepEqual(usage, {
+        assert.deepEqual({ ...usage }, {
             promptTokens: 10,
             completionTokens: 5,
             totalTokens: 15,
@@ -31,7 +31,7 @@ describe("usage-parser", () => {
                 totalTokenCount: 12,
             },
         });
-        assert.deepEqual(usage, {
+        assert.deepEqual({ ...usage }, {
             promptTokens: 8,
             completionTokens: 4,
             totalTokens: 12,
@@ -47,7 +47,7 @@ describe("usage-parser", () => {
                 prompt_tokens_details: { cached_tokens: 7 },
             },
         });
-        assert.deepEqual(usage, {
+        assert.deepEqual({ ...usage }, {
             promptTokens: 10,
             completionTokens: 5,
             totalTokens: 15,
@@ -73,7 +73,7 @@ describe("usage-parser", () => {
                 prompt_tokens_details: { cached_tokens: 0 },
             },
         });
-        assert.deepEqual(usage, {
+        assert.deepEqual({ ...usage }, {
             promptTokens: 10,
             completionTokens: 5,
             totalTokens: 15,
@@ -159,7 +159,7 @@ describe("usage-parser", () => {
                 cachedContentTokenCount: 6,
             },
         });
-        assert.deepEqual(usage, {
+        assert.deepEqual({ ...usage }, {
             promptTokens: 8,
             completionTokens: 4,
             totalTokens: 12,
@@ -189,7 +189,7 @@ describe("usage-parser", () => {
                 cachedContentTokenCount: 0,
             },
         });
-        assert.deepEqual(usage, {
+        assert.deepEqual({ ...usage }, {
             promptTokens: 8,
             completionTokens: 4,
             totalTokens: 12,

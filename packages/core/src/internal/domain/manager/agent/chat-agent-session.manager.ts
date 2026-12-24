@@ -7,7 +7,7 @@
 import type { MessageContent } from "@/api/model/message/message.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";

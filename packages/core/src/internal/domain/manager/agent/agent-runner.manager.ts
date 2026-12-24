@@ -39,7 +39,7 @@ import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";

@@ -505,3 +505,23 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 纯文本捷径（2026-05-29 随第一个 OpenAI 适配器引入）把整段历史压成一条 user 消息、每条前面加 `role: `，是 nm 自己发明的，不是 OpenAI 协议；正常路径本来就能把纯文本历史按角色正确发出去。另外读到：捷径里带历史时，当前这轮的用户输入会被历史拼出的文本覆盖掉。删不删待负责人定。
 - 验证：核心包整包测试与基线逐组相同、失败名单零差异（抓到 5 条是直接调被内联方法的测试，已改成走仓储的 `chat` 入口）；桌面端 747 条、52 条失败与之前一致，其中动过的一个文件用提交版本对比确认是存量；手机端 3391 条里 373 条失败，报错带本次改动特征的 0 条，两个动过的测试文件对比提交版本没有新增失败；三端类型检查 0 错误，WebView 构建与各道门禁通过。
 - 教训：改测试桩时协议层的 `fromClient` 等的是「在途结果（Outcome）包着一层 Result」，桩要给 `new Completed(Result.ok(...))`。
+
+## user（2026-12-25 纯改名别名能否检测清理；删纯文本捷径；UsageParser 的三个方法没有业务；挪 MessageUsage）：
+
+- `LlmTokenUsage` 这种「换名」能检测出来吗？是否都可以替换清理？
+- 纯文本捷径删。
+- `UsageParser.num / nonNegativeNum / readPath` 没有业务，就是纯数字转换和路径提取；parse 有业务，这仨没有。
+- `MessageUsage` 类的文件要挪。
+
+## assistant
+
+- 纯改名别名可以检测：`export type X = Y;`（右边只是一个标识符）。扫描结果三端共 39 个：核心包 10 个（其中 `ChatLinkTarget = string` 是给基础类型起语义名，不算）、两端 29 个。没有动手清理，因为分三类，后两类要负责人定规则：
+  1. 没有外部引用：`SessionRunStateTokenSource`、`VfsToolContext`、`WorkplaceEntryRuleTypes`（都只在自己的文件里用）。
+  2. 单纯的旧名字或带后缀的名字：`EventBus = SimpleEventBus`、`LlmProtocol = LlmProtocolKind`、`PersistPromptBlock`、`WorkplaceListRow`、`TokenCounterKind = TokenizerFamily`；手机端 7 个 `X = XContract`，另有 `ContextMenuLayout`、`TranscriptRow` 等。
+  3. 同一个形状在两层各起一个名：手机端端口文件里的 `XxxRepositoryPort = XxxService`（6 个）、桌面端 IPC 的 `XxxRequest / XxxResponse = 某个 Dto`（7 个）、`SessionKkvService = SessionKkvPort`、两端的 `AgentRunScope = AgentTurnScope`。清这类要先定保留哪一侧的名字。
+- 纯文本捷径删除：`isTextOnlyChat`、`blocksToTextOnly` 和 `chat` 开头那段整体拿掉；不带历史时直接 `[{ role: "user", content: req.userContent }]`。带历史的纯文本请求从此按角色逐条发出。三条用例标题改准，补一条「纯文本历史按角色逐条发出」的用例。
+- `UsageParser`：负责人说得对，`num` / `nonNegativeNum` 是通用数字转换的重复，`readPath` 是按路径取值，都没有业务；业务只在那张表里。处理：`Coerce` 新增 `strictNonNegativeNumber`（语义与原 `nonNegativeNum` 完全一致：只认非负有限数、不解析数字字符串、显式 0 保留），`num` / `nonNegativeNum` 删除，5 处调用改用 `Coerce`；`readPath` 留在表旁边（只被表用到）。`parse` 的返回值改成走 `MessageUsage` 的 builder；`MessageUsageBuilder` 的设置器改成收 `null` / `undefined` 都当没给。
+- `MessageUsage` 搬家：`internal/domain/model/message/message-usage.ts` → `api/model/message/message-usage.ts`，16 处导入改路径，模型出口文件补 `export type { MessageUsage }`。api 层不再从 internal 导入它。
+- 验证：核心包整包测试与基线逐组相同、失败名单零差异（抓到 9 条是严格比较用量对象的原型，改成先展开再比）；桌面端 747 / 52 与上一轮逐条一致；手机端 3391 / 373 与上一轮逐条一致（新增 0、消失 0）；三端类型检查 0 错误，WebView 构建与各道门禁通过。
+- 仍然开放：`UsageParser.parse` 要不要按协议拆成三个函数（现在是「一张表 + 分发」）。
+- 教训：让 Node 脚本读临时文件时用 `process.env.TEMP` 拼路径，不要写 `/tmp/...`（Node 会把它解析到当前盘的根目录）。

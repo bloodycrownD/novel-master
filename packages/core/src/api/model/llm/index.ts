@@ -9,7 +9,7 @@
 
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageUsage } from "@/api/model/message/message-usage.js";
 
 export type LlmProtocolKind = "openai" | "anthropic" | "gemini";
 /** 查不到服务商时使用的协议。 */

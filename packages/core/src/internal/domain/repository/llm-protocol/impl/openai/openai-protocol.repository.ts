@@ -14,7 +14,6 @@ import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -24,23 +23,6 @@ import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiMapper } from "./openai-content-mapper.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
-
-/** 纯文本捷径是否适用：没有思考、工具、系统提示，历史也全是文本块。 */
-function isTextOnlyChat(req: LlmChatRequest): boolean {
-    if (req.thinking != null || req.stream) {
-        return false;
-    }
-    if (req.tools != null && req.tools.length > 0) {
-        return false;
-    }
-    if (req.system != null && req.system !== "") {
-        return false;
-    }
-    if (req.history != null && !req.history.every((msg) => msg.content.blocks.every((block) => block.type === "text"))) {
-        return false;
-    }
-    return true;
-}
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
     readonly kind = "openai" as const;
@@ -64,35 +46,6 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        if (isTextOnlyChat(req)) {
-            // 纯文本捷径：没有思考、工具、系统提示，历史也全是文本块——整段对话压成一条 user 消息发出去。
-            const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
-            let userText = this.blocksToTextOnly(new TextBlocks(req.userContent).blocks);
-            if (req.history != null && req.history.length > 0) {
-                const parts: string[] = [];
-                for (const msg of req.history) {
-                    const text = this.blocksToTextOnly(msg.content.blocks);
-                    if (!text.ok) {
-                        userText = text;
-                        break;
-                    }
-                    if (text.value !== "") {
-                        parts.push(`${msg.role}: ${text.value}`);
-                    }
-                }
-                if (userText.ok) {
-                    userText = Result.ok(parts.join("\n\n"));
-                }
-            }
-            if (userText.ok) {
-                const body: Record<string, unknown> = { model: req.vendorModelId, stream: false, messages: [{ role: "user", content: userText.value }], ...(req.sampling?.protocol === "openai" ? req.sampling.openai : {}) };
-                Object.assign(body, req.extraBody);
-                const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
-                const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
-                return LlmProtocolOutcomeMapper.fromClient(request, (raw) => this.chatResultFromRaw(raw));
-            }
-            return { result: Promise.resolve(new Failed(userText.error)), abort: () => {} };
-        }
         const stream = req.stream === true;
         let messages: unknown[];
         if (req.history != null && req.history.length > 0) {
@@ -102,11 +55,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
             }
             messages = this.withSystemMessage(req, mapped.value);
         } else {
-            const content = this.blocksToTextOnly(new TextBlocks(req.userContent).blocks);
-            if (!content.ok) {
-                return { result: Promise.resolve(new Failed(content.error)), abort: () => {} };
-            }
-            messages = this.withSystemMessage(req, [{ role: "user", content: content.value }]);
+            messages = this.withSystemMessage(req, [{ role: "user", content: req.userContent }]);
         }
         const body: Record<string, unknown> = { model: req.vendorModelId, messages, stream };
         if (stream) {
@@ -202,17 +151,5 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
 
     private withSystemMessage(req: LlmChatRequest, messages: unknown[]): unknown[] {
         return req.system != null && req.system !== "" ? [{ role: "system", content: req.system }, ...messages] : messages;
-    }
-
-    /** 把对话历史压成一段纯文本：每条消息一行「角色: 正文」，只接受文本块。 */
-    private blocksToTextOnly(blocks: readonly ContentBlock[]): Result<string, AppError> {
-        const parts: string[] = [];
-        for (const block of blocks) {
-            if (block.type !== "text") {
-                return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: `Provider does not support ${block.type} content blocks; use Anthropic or send text only` }));
-            }
-            parts.push(block.text);
-        }
-        return Result.ok(parts.join("\n\n"));
     }
 }

@@ -4,7 +4,7 @@
  * @module domain/model/agent/agent-run-result
  */
 
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageUsage } from "@/api/model/message/message-usage.js";
 
 /** Summary of one model round-trip within a run. */
 export interface ModelRoundSummary {

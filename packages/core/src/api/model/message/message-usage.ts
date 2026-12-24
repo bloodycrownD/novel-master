@@ -1,7 +1,7 @@
 /**
- * LLM token usage for a single assistant message.
+ * 一条模型消息的 token 用量与耗时。
  *
- * @module domain/model/message/message-usage
+ * @module api/model/message/message-usage
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
@@ -86,42 +86,43 @@ export class MessageUsage {
 class MessageUsageBuilder {
     readonly fields: MessageUsageFields = {};
 
-    promptTokens(promptTokens: number) {
-        this.fields.promptTokens = promptTokens;
-        return this;
+    promptTokens(promptTokens: number | null | undefined) {
+        return this.set("promptTokens", promptTokens);
     }
 
-    completionTokens(completionTokens: number) {
-        this.fields.completionTokens = completionTokens;
-        return this;
+    completionTokens(completionTokens: number | null | undefined) {
+        return this.set("completionTokens", completionTokens);
     }
 
-    totalTokens(totalTokens: number) {
-        this.fields.totalTokens = totalTokens;
-        return this;
+    totalTokens(totalTokens: number | null | undefined) {
+        return this.set("totalTokens", totalTokens);
     }
 
-    cacheReadTokens(cacheReadTokens: number) {
-        this.fields.cacheReadTokens = cacheReadTokens;
-        return this;
+    cacheReadTokens(cacheReadTokens: number | null | undefined) {
+        return this.set("cacheReadTokens", cacheReadTokens);
     }
 
-    cacheCreationTokens(cacheCreationTokens: number) {
-        this.fields.cacheCreationTokens = cacheCreationTokens;
-        return this;
+    cacheCreationTokens(cacheCreationTokens: number | null | undefined) {
+        return this.set("cacheCreationTokens", cacheCreationTokens);
     }
 
-    firstTokenMs(firstTokenMs: number) {
-        this.fields.firstTokenMs = firstTokenMs;
-        return this;
+    firstTokenMs(firstTokenMs: number | null | undefined) {
+        return this.set("firstTokenMs", firstTokenMs);
     }
 
-    durationMs(durationMs: number) {
-        this.fields.durationMs = durationMs;
-        return this;
+    durationMs(durationMs: number | null | undefined) {
+        return this.set("durationMs", durationMs);
     }
 
     build(): MessageUsage {
         return new MessageUsage(this);
+    }
+
+    /** 值为 `null` / `undefined` 表示厂商没给这个字段，实例上就不带这个键。 */
+    private set<K extends keyof MessageUsageFields>(key: K, value: MessageUsageFields[K] | null | undefined) {
+        if (value != null) {
+            this.fields[key] = value;
+        }
+        return this;
     }
 }

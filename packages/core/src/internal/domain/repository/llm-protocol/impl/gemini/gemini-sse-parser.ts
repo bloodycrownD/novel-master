@@ -9,7 +9,7 @@ import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
@@ -17,6 +17,7 @@ import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
 import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
+import { Coerce } from "@/api/common/util/coerce.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
 
@@ -145,7 +146,7 @@ export class GeminiSseParser {
                 }
             }
             if (Guards.isRecord(event.usageMetadata)) {
-                const thoughtsTokenCount = UsageParser.nonNegativeNum(event.usageMetadata.thoughtsTokenCount);
+                const thoughtsTokenCount = Coerce.strictNonNegativeNumber(event.usageMetadata.thoughtsTokenCount);
                 if (thoughtsTokenCount != null) {
                     state.thoughtsTokenCount = thoughtsTokenCount;
                 }

@@ -7,7 +7,6 @@
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
-import { UsageParser } from "../../../../component/llm/usage.parser.js";
 
 type SafetyRating = { category: string; probability: string };
 
@@ -18,7 +17,7 @@ type GeminiExtraFields = {
     readonly blockReason?: string | null;
     readonly candidateSafetyRatings?: unknown;
     readonly promptFeedbackSafetyRatings?: unknown;
-    readonly thoughtsTokenCount?: number;
+    readonly thoughtsTokenCount?: number | null;
 };
 
 export const GeminiExtraMapper = {
@@ -35,7 +34,7 @@ export const GeminiExtraMapper = {
                 blockReason: Coerce.strictText(promptFeedback?.blockReason),
                 candidateSafetyRatings: first?.safetyRatings,
                 promptFeedbackSafetyRatings: promptFeedback?.safetyRatings,
-                thoughtsTokenCount: usageMetadata == null ? undefined : UsageParser.nonNegativeNum(usageMetadata.thoughtsTokenCount),
+                thoughtsTokenCount: usageMetadata == null ? null : Coerce.strictNonNegativeNumber(usageMetadata.thoughtsTokenCount),
             });
         }
         return undefined;

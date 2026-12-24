@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 import type { Row } from "../../src/api/driver/tdbc.js";
 import { MessageExtra } from "../../src/api/model/message/message-extra.js";
 import { ChatMessageData } from "../../src/api/model/message/message.js";
-import { MessageUsage } from "../../src/internal/domain/model/message/message-usage.js";
+import { MessageUsage } from "../../src/api/model/message/message-usage.js";
 
 function baseRow(overrides: Row = {}): Row {
     return {

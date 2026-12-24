@@ -52,6 +52,15 @@ export const Coerce = {
      */
     strictNumber: (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null),
 
+    /**
+     * 只有非负的有限 number 通过；数字字符串、负数 → null（**不解析**）。
+     * 缓存计数用它：厂商显式上报的 0 表示「未命中」，要保留；字段缺失才是缺席。
+     */
+    strictNonNegativeNumber: (value: unknown): number | null => {
+        const n = Coerce.strictNumber(value);
+        return n != null && n >= 0 ? n : null;
+    },
+
     /** 非负数字（含数字字符串）→ number；负数 / 非数字 / NaN / Infinity → undefined。 */
     nonNegativeNumber: (value: unknown): number | undefined => {
         const parsed = Coerce.number(value);

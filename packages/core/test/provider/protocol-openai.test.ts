@@ -227,7 +227,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         assert.equal(parsed.stream, true);
         assert.equal(parsed.stream_options?.include_usage, true);
         assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hi");
-        assert.deepEqual(result.usage, {
+        assert.deepEqual({ ...result.usage }, {
             promptTokens: 11,
             completionTokens: 3,
             totalTokens: 14,
@@ -306,7 +306,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         assert.ok(done);
     });
 
-    it("text-only shortcut still uses single user message", async () => {
+    it("不带历史的纯文本请求发一条 user 消息", async () => {
         const calls: Array<{ body: string }> = [];
         const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
             calls.push({ body: String(init?.body ?? "") });
