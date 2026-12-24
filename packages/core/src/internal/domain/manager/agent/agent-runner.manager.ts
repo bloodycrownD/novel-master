@@ -33,7 +33,6 @@ import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prom
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
@@ -120,7 +119,7 @@ export interface AgentRunnerSkills {
 
 /** 压缩执行所需的消息服务切片（MessageRuntimeService 全部成员，签名照抄）。 */
 export interface AgentRunnerMessages {
-    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
+    queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>>;
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
     append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;

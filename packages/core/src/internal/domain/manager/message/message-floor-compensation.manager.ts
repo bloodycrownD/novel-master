@@ -57,7 +57,7 @@ export class MessageFloorOps {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `set-floor anchor role must be user, got: ${anchor.role}` }));
         }
 
-        const tailRead = await messages.queryByParams({ sessionId, limit: 1, descending: true }).result;
+        const tailRead = await messages.queryByParams({ sessionId, limit: 1, descending: true });
         if (tailRead.kind === "failed") { return Result.err(tailRead.error); }
         // 未发起 abort：中断分支不可达，命中即不变量破坏（断言而非取消语义）。
         assert(tailRead.kind === "completed", "setMessageFloorAtMessage 未发起 abort，tail 读取不应产生中断");

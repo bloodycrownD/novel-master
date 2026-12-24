@@ -874,16 +874,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             if (!hasInput && allowResumeWithoutInput) {
                 stage = "resume-check-last-message";
                 // 只判末条角色：tail(1) 降序单行读（含 hidden，与全量末条同义）。不用全量
-                // 全表读——含 hidden 整表解压，压缩会话上秒级，且这段前奏无停止
-                // 观察点，用户连点停止无响应。
-                const tailRequest = this.messages.queryByParams({ sessionId: scope.sessionId, limit: 1, descending: true });
-                const detachTailCancel = rootScope.onCancel(() => tailRequest.abort());
-                let tailRead;
-                try {
-                    tailRead = await tailRequest.result;
-                } finally {
-                    detachTailCancel();
-                }
+                // 全表读——含 hidden 整表解压，压缩会话上秒级。
+                const tailRead = await this.messages.queryByParams({ sessionId: scope.sessionId, limit: 1, descending: true });
                 // p26 门⑦边界登记（总纲 §五例外 7a）：throw 喂本函数 catch 的统一收口漏斗
                 // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
                 // FAILED('') 补发，双端 composer 解锁链断；走漏斗才保终态事件语义。

@@ -4,7 +4,7 @@
  * @module domain/manager/agent/chat-agent-session
  */
 
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { MessageContent } from "@/api/model/message/message.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
@@ -21,7 +21,7 @@ import type { InMemoryAgentSession } from "@/internal/domain/component/agent/age
 
 /** 本类消费的消息服务窄切片（签名照抄 MessageRuntimeService；manager 层不引 service）。 */
 export interface ChatAgentSessionMessages {
-    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
+    queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>>;
     append(
         sessionId: string,
         role: string,
@@ -102,7 +102,7 @@ export class ChatAgentSession {
         // 解压是大会话上的秒级卡顿源（与 UI 读口同款修法）。
         // 读口改 Outcome 后此处转回数组：已知失败抛出交 runner 收口；未发起 abort，
         // 中断分支不可达，命中即不变量破坏（断言而非取消语义）。
-        const read = await this.messages.queryByParams({ sessionId: this.sessionId, hidden: false }).result;
+        const read = await this.messages.queryByParams({ sessionId: this.sessionId, hidden: false });
         // nm-throw: keep — Outcome→throw 转码：已知失败抛出交 runner catch 统一收口（见上注释）。
         if (read.kind === "failed") { throw read.error; }
         assert(read.kind === "completed", "ChatAgentSession.list 未发起 abort，queryByParams 不应产生中断");

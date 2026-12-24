@@ -16,8 +16,7 @@ import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { Cancelled, Completed, Failed } from "@/api/common/errors/outcome.js";
+import { Completed, Failed } from "@/api/common/errors/outcome.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -30,9 +29,6 @@ import { UsageRecord } from "@/internal/domain/component/usage/usage-record-buil
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 
 const log = LogFactory.create("chat.message");
-
-/** 列表行解析分片大小：每片至多 50 行（两条消息 ≈ 一屏页），让步次数 O(行数/50)，一次让步间不累积过长。 */
-const MESSAGE_ROW_PARSE_CHUNK = 50;
 
 /** {@link MessageManager.append} 的可选列。 */
 export type MessageAppendOptions = {
@@ -67,7 +63,6 @@ export class MessageManager extends BaseManager {
     protected readonly row = "messageManager";
 
     private get messageRepository() { return this.container.get("messageRepository"); }
-    private get yieldFn() { return this.container.get("yieldFn"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
@@ -111,41 +106,21 @@ export class MessageManager extends BaseManager {
         }
     }
 
-    /**
-     * 列表读：仓储出存储行，这里逐片解析。立即返回在途请求，结果从 result 取；
-     * 片间先判停再让步——中止返回中断、不返回半份结果。
-     */
-    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]> {
-        let aborted = false;
-        const result = (async (): Promise<Outcome<ChatMessageData[]>> => {
-            const read = await this.messageRepository.queryByParams(params);
-            if (!read.ok) {
-                return new Failed(read.error);
+    /** 列表读：仓储出存储行，这里逐行解析。 */
+    async queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>> {
+        const read = await this.messageRepository.queryByParams(params);
+        if (!read.ok) {
+            return new Failed(read.error);
+        }
+        const messages: ChatMessageData[] = [];
+        for (const row of read.value) {
+            const message = ChatMessageData.fromRow(row);
+            if (!message.ok) {
+                return new Failed(message.error);
             }
-            if (aborted) {
-                return new Cancelled("user-stop");
-            }
-            const rows = read.value;
-            const messages: ChatMessageData[] = [];
-            for (let start = 0; start < rows.length; start += MESSAGE_ROW_PARSE_CHUNK) {
-                const end = Math.min(start + MESSAGE_ROW_PARSE_CHUNK, rows.length);
-                for (let i = start; i < end; i++) {
-                    const message = ChatMessageData.fromRow(rows[i]!);
-                    if (!message.ok) {
-                        return new Failed(message.error);
-                    }
-                    messages.push(message.value);
-                }
-                if (end < rows.length) {
-                    if (aborted) {
-                        return new Cancelled("user-stop");
-                    }
-                    await this.yieldFn?.();
-                }
-            }
-            return new Completed(messages);
-        })();
-        return { result, abort: () => { aborted = true; } };
+            messages.push(message.value);
+        }
+        return new Completed(messages);
     }
 
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {

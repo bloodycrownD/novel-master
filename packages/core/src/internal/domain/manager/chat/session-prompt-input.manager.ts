@@ -81,7 +81,7 @@ export class SessionPromptInputManager {
         // 只拉可见消息（SQL 层滤 hidden）：chip 的 prompt 组装只消费可见历史，
         // 大会话里 hidden（压缩/置位产物）往往占多数，全量拉回并逐条解压正文
         // 在大会话上是秒级卡顿（与 mobile 同款修法）。
-        const visibleRead = await this.messages.queryByParams({ sessionId: scope.sessionId, hidden: false }).result;
+        const visibleRead = await this.messages.queryByParams({ sessionId: scope.sessionId, hidden: false });
         if (visibleRead.kind === "failed") { return Result.err(visibleRead.error); }
         if (visibleRead.kind !== "completed") { return Result.ok(null); }
         const visibleMessages = visibleRead.value;

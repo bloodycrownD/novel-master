@@ -935,7 +935,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             }
         }
         const limit = SESSION_STREAM_MESSAGES_PAGE_SIZE + 1;
-        const fetchedRead = await this.messages.queryByParams({ sessionId, limit, descending: true }).result;
+        const fetchedRead = await this.messages.queryByParams({ sessionId, limit, descending: true });
         if (fetchedRead.kind === 'failed') {
             // 读口已换 Outcome：已知失败沿 Result 接力给 UI 回调（p26 门⑦），不再抛。
             return Result.err(fetchedRead.error);
@@ -985,7 +985,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         this.idleLoadingMore.set(sessionId, {base: idle});
         this.notifyChanged();
         try {
-            const olderRead = await this.messages.queryByParams({ sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true }).result;
+            const olderRead = await this.messages.queryByParams({ sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true });
             if (olderRead.kind === 'failed') {
                 // 同 loadSessionTailMessages：已知失败沿 Result 接力（p26 门⑦），不再抛。
                 return Result.err(olderRead.error);

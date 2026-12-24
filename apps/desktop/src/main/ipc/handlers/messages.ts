@@ -99,7 +99,7 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const messagesRead = await rt.messages.queryByParams({ sessionId: req.sessionId }).result;
+            const messagesRead = await rt.messages.queryByParams({ sessionId: req.sessionId });
             if (messagesRead.kind === "failed") return Result.err(messagesRead.error);
             // IPC handler 未发起 abort（中断分支不可达）；命中即不变量破坏，断言收口。
             assert(messagesRead.kind === "completed", "Messages.list 未发起 abort，queryByParams 不应产生中断");

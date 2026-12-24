@@ -31,11 +31,11 @@
  */
 
 import { DepthSliceParser, type DepthSlice } from "@/internal/domain/component/depth/depth-slice.parser.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
@@ -55,7 +55,7 @@ export type CompactionTrigger = "manual" | "auto";
  * manager/message/message.manager）。
  */
 export interface RunCompactionMessages {
-    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
+    queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
 }
 
@@ -133,7 +133,7 @@ export class CompactionOps {
         const slice: DepthSlice = { startDepth };
 
         try {
-            const listed = await this.messages.queryByParams({ sessionId: params.sessionId }).result;
+            const listed = await this.messages.queryByParams({ sessionId: params.sessionId });
             if (listed.kind === "failed") {
                 return { ok: false };
             }
@@ -151,7 +151,7 @@ export class CompactionOps {
             if (ids.value.length > 0) {
                 const idSet = new Set(ids.value);
                 const minSeq = Math.min(...visible.filter((m) => idSet.has(m.id)).map((m) => m.seq));
-                const fullRowsOutcome = await this.messages.queryByParams({ sessionId: params.sessionId, fromSeq: minSeq }).result;
+                const fullRowsOutcome = await this.messages.queryByParams({ sessionId: params.sessionId, fromSeq: minSeq });
                 if (fullRowsOutcome.kind === "failed") {
                     return { ok: false };
                 }

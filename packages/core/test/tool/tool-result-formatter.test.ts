@@ -281,7 +281,7 @@ describe("T-TR1: 真实 run() 输出原样进入 result.value", () => {
         const child: Agent = { id: "a1", valid: true, definition: { name: "child", prompts: { persist: [], dynamic: [] } } } as unknown as Agent;
         const subagent: BuiltinToolSubagentContext = {
             agentManager: { queryMergedByProjectId: async () => Result.ok([child]) },
-            messages: { queryByParams: () => ({ result: Promise.resolve(new Completed(childMessages)), abort: () => {} }) },
+            messages: { queryByParams: async () => new Completed(childMessages) },
             sessions: { queryById: async () => Result.ok(null) },
             createChildSession: async () => Result.ok("child-1"),
             parentSessionId: "parent-1",

@@ -35,7 +35,7 @@ export class TruncateTailManager extends BaseManager {
      */
     async truncate(params: TruncateTailParams): Promise<Result<void, AppError>> {
         const { sessionId, afterSeq } = params;
-        const tailRead = await this.messageManager.queryByParams({ sessionId, fromSeq: afterSeq + 1 }).result;
+        const tailRead = await this.messageManager.queryByParams({ sessionId, fromSeq: afterSeq + 1 });
         if (tailRead.kind !== "completed") {
             if (tailRead.kind === "failed") {
                 return Result.err(tailRead.error);

@@ -11,7 +11,6 @@
  * @module api/service/chat/port/runtime-slice.port
  */
 
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
@@ -35,7 +34,7 @@ export type SessionRuntimeService = SessionService & {
 /** run 时段消息读口：条件查询 / 点查 / 追加 / 流式插行与收口 / 改写 / 删除 / 分叉 / 区间隐藏 / 截断。 */
 export interface MessageRuntimeService {
     /** 按条件查询会话消息（投影全列；降序取尾后由调用方自行 reverse）。立即返回在途请求，结果从 result 取，abort() 在最近检查点中断。 */
-    queryByParams(params: MessageQuery): InFlightRequest<ChatMessageData[]>;
+    queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>>;
 
     /** 按 id 取消息；不存在返回 null。 */
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;

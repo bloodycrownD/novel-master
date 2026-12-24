@@ -8,7 +8,6 @@
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -19,7 +18,7 @@ import type { MessageRuntimeService } from "../../chat/port/runtime-slice.port.j
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
     private get manager() { return CoreContainer.get("messageManager"); }
 
-    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): InFlightRequest<ChatMessageData[]> {
+    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Outcome<ChatMessageData[]>> {
         return this.manager.queryByParams(params);
     }
 

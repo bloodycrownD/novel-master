@@ -357,3 +357,11 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 负责人问 `AbortScopeFactory.create()` / `checkpoint` 为什么出现在查询里。`InFlightRequest` 只是接口（`result` + `abort()`），不记状态；「有没有被中止」得由查询内部自己记，原来用的是四百多行的 `AbortScope`。
 - 改成方法内的一个布尔值：`abort()` 置真，仓储返回后和每片（50 行）之间各看一眼，命中返回 `new Cancelled("user-stop")`。参照 `model-fetch.manager.ts`（它把 abort 转手给下层请求）。
 - 中断返回值从普通对象 `{ kind, reason }` 变成 `Cancelled` 类实例；测试断言改成先展开再比。
+
+## user（2026-12-24 消息查询拿掉中止）
+
+- 负责人判断：读路径优化后 5000 条只要几十毫秒，不需要终止；而且中止标记只在解析段看，最花时间的数据库读取本来也拦不住。决定整个拿掉。
+- `MessageManager.queryByParams` 改回 `async ... Promise<Outcome<ChatMessageData[]>>`：读行、逐行 `fromRow`、返回。删掉 50 行分片、片间让步、`yieldFn` 取值、布尔中止标记；端口与六个结构等价切片同步改签名；核心约 18 处、手机 5 处、桌面 1 处调用点去掉 `.result`。
+- 分叉、运行循环前奏、手机流式单元里「不是完成就返回」的分支保留：Outcome 还有 cancelled/replaced 两个分支，这些 `if` 兼着类型收窄，不能删。
+- 测试：`message-query-in-flight.test.ts` 换成 `message-query.test.ts`（正常、仓储失败、坏行三条）；两处打桩改成直接返回 Outcome。
+- 验证：三端类型检查 0 错误（手机剩的是测试与 web 图层的存量报错）；核心、手机、桌面各跑了一批相关测试，改动前后失败名单一致，均为存量。
