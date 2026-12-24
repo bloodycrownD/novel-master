@@ -10,7 +10,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { SESSION_KKV_COMPOSER_STATUS_DOMAINS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 
 /** tail 截断事务参数。 */
 export type TruncateTailParams = {
@@ -36,12 +35,8 @@ export class TruncateTailManager extends BaseManager {
     async truncate(params: TruncateTailParams): Promise<Result<void, AppError>> {
         const { sessionId, afterSeq } = params;
         const tailRead = await this.messageManager.queryByParams({ sessionId, fromSeq: afterSeq + 1 });
-        if (tailRead.kind !== "completed") {
-            if (tailRead.kind === "failed") {
-                return Result.err(tailRead.error);
-            }
-            // nm-throw: keep — 取消哨兵：本方法只经 Result 通道返回，事务回调无法承载 Outcome 中断分支；未发起 abort 时此分支不可达，命中即调用链被改动，按事务边界语义转抛。
-            throw AbortError.create();
+        if (!tailRead.ok) {
+            return Result.err(tailRead.error);
         }
         const tailIds = tailRead.value.map((message) => message.id);
 

@@ -58,8 +58,7 @@ export class MessageForkOps extends BaseManager {
         // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向，锚点之后的
         // 整条尾巴是纯浪费。旧形态是全量读 + 事务内 filter 丢弃。
         const allRead = await this.messageManager.queryByParams({ sessionId, toSeq: upTo.seq });
-        if (allRead.kind === "failed") { return new Failed(allRead.error); }
-        if (allRead.kind !== "completed") { return allRead; }
+        if (!allRead.ok) { return new Failed(allRead.error); }
         const all = allRead.value;
         if (all.length === 0) {
             // 空集合守卫**必须在开事务之前**：上界读口在事务外，锚点之前的消息一条都

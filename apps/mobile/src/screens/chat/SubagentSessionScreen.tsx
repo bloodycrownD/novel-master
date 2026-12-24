@@ -75,9 +75,7 @@ async function loadSubagentMessages(sessionId: string | undefined, manager: Sess
     try {
         const read = await Container.get('chatMessages').queryByParams({ sessionId });
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast 空面收口（React 回调，调用方改不动）
-        if (read.kind === 'failed') throw read.error;
-        // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
-        if (read.kind !== 'completed') return [];
+        if (!read.ok) throw read.error;
         return read.value;
     } catch (error) {
         showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});

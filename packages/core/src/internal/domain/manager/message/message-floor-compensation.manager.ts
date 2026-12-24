@@ -11,7 +11,6 @@
  * @module domain/manager/message/message-floor-compensation
  */
 
-import { assert } from "@/api/common/util/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -58,9 +57,7 @@ export class MessageFloorOps {
         }
 
         const tailRead = await messages.queryByParams({ sessionId, limit: 1, descending: true });
-        if (tailRead.kind === "failed") { return Result.err(tailRead.error); }
-        // 未发起 abort：中断分支不可达，命中即不变量破坏（断言而非取消语义）。
-        assert(tailRead.kind === "completed", "setMessageFloorAtMessage 未发起 abort，tail 读取不应产生中断");
+        if (!tailRead.ok) { return Result.err(tailRead.error); }
         const tail = tailRead.value;
         const sessionMaxSeq = tail.length > 0 ? tail[0]!.seq : 0;
         const hidePrefix = anchor.seq > 1 ? { fromSeq: 1 as const, toSeq: anchor.seq - 1 } : null;

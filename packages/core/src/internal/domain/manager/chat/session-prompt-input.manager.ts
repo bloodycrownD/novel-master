@@ -82,8 +82,7 @@ export class SessionPromptInputManager {
         // 大会话里 hidden（压缩/置位产物）往往占多数，全量拉回并逐条解压正文
         // 在大会话上是秒级卡顿（与 mobile 同款修法）。
         const visibleRead = await this.messages.queryByParams({ sessionId: scope.sessionId, hidden: false });
-        if (visibleRead.kind === "failed") { return Result.err(visibleRead.error); }
-        if (visibleRead.kind !== "completed") { return Result.ok(null); }
+        if (!visibleRead.ok) { return Result.err(visibleRead.error); }
         const visibleMessages = visibleRead.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
         const wtRootPath = VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId);

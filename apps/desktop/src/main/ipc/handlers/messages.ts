@@ -6,7 +6,6 @@
  */
 import { AppError, Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
-import { assert } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
 import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/message';
@@ -100,9 +99,7 @@ export const Messages = {
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
             const messagesRead = await rt.messages.queryByParams({ sessionId: req.sessionId });
-            if (messagesRead.kind === "failed") return Result.err(messagesRead.error);
-            // IPC handler 未发起 abort（中断分支不可达）；命中即不变量破坏，断言收口。
-            assert(messagesRead.kind === "completed", "Messages.list 未发起 abort，queryByParams 不应产生中断");
+            if (!messagesRead.ok) return Result.err(messagesRead.error);
             return Result.ok(messagesRead.value.map(toDto));
         });
     },

@@ -31,7 +31,6 @@
  */
 
 import { DepthSliceParser, type DepthSlice } from "@/internal/domain/component/depth/depth-slice.parser.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -55,7 +54,7 @@ export type CompactionTrigger = "manual" | "auto";
  * manager/message/message.manager）。
  */
 export interface RunCompactionMessages {
-    queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
 }
 
@@ -134,11 +133,8 @@ export class CompactionOps {
 
         try {
             const listed = await this.messages.queryByParams({ sessionId: params.sessionId });
-            if (listed.kind === "failed") {
+            if (!listed.ok) {
                 return { ok: false };
-            }
-            if (listed.kind !== "completed") {
-                return { ok: false, cancelled: true };
             }
             const stubAll = listed.value.map((message) => ({ id: message.id, sessionId: message.sessionId, seq: message.seq, role: message.role, content: { blocks: [] }, provider: null, createdAtMs: message.createdAtMs, hidden: message.hidden }));
             const visible = stubAll.filter((m) => !m.hidden);
@@ -152,11 +148,8 @@ export class CompactionOps {
                 const idSet = new Set(ids.value);
                 const minSeq = Math.min(...visible.filter((m) => idSet.has(m.id)).map((m) => m.seq));
                 const fullRowsOutcome = await this.messages.queryByParams({ sessionId: params.sessionId, fromSeq: minSeq });
-                if (fullRowsOutcome.kind === "failed") {
+                if (!fullRowsOutcome.ok) {
                     return { ok: false };
-                }
-                if (fullRowsOutcome.kind !== "completed") {
-                    return { ok: false, cancelled: true };
                 }
                 const fullRows = fullRowsOutcome.value;
                 const fullById = new Map(fullRows.map((m) => [m.id, m]));

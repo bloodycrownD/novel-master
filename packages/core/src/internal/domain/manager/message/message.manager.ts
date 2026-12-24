@@ -16,7 +16,6 @@ import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-
 import type { Session } from "@/api/model/session/session.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 
-import { Completed, Failed } from "@/api/common/errors/outcome.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -107,20 +106,20 @@ export class MessageManager extends BaseManager {
     }
 
     /** 列表读：仓储出存储行，这里逐行解析。 */
-    async queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>> {
+    async queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>> {
         const read = await this.messageRepository.queryByParams(params);
         if (!read.ok) {
-            return new Failed(read.error);
+            return Result.err(read.error);
         }
         const messages: ChatMessageData[] = [];
         for (const row of read.value) {
             const message = ChatMessageData.fromRow(row);
             if (!message.ok) {
-                return new Failed(message.error);
+                return Result.err(message.error);
             }
             messages.push(message.value);
         }
-        return new Completed(messages);
+        return Result.ok(messages);
     }
 
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {

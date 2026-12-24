@@ -56,8 +56,8 @@ describe("MessageManager.queryByParams", () => {
     it("T-Q1: 120 行正常完成，结果按序完整", async () => {
         const manager = makeManager({ queryByParams: async () => Result.ok(makeRows(120)) });
         const outcome = await manager.queryByParams({ sessionId: "s1" });
-        assert.equal(outcome.kind, "completed");
-        if (outcome.kind !== "completed") return;
+        assert.ok(outcome.ok);
+        if (!outcome.ok) return;
         assert.equal(outcome.value.length, 120);
         assert.equal(outcome.value[0]?.seq, 1);
         assert.equal(outcome.value[119]?.seq, 120);
@@ -68,7 +68,7 @@ describe("MessageManager.queryByParams", () => {
             queryByParams: async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "读失败" })),
         });
         const outcome = await manager.queryByParams({ sessionId: "s1" });
-        assert.equal(outcome.kind, "failed");
+        assert.equal(outcome.ok, false);
     });
 
     it("T-Q6: 读到坏行整次失败、不返回半份结果", async () => {
@@ -76,8 +76,8 @@ describe("MessageManager.queryByParams", () => {
         rows[60] = makeRow(60, { content_json: "{" });
         const manager = makeManager({ queryByParams: async () => Result.ok(rows) });
         const outcome = await manager.queryByParams({ sessionId: "s1" });
-        assert.equal(outcome.kind, "failed");
-        if (outcome.kind === "failed") {
+        assert.equal(outcome.ok, false);
+        if (!outcome.ok) {
             assert.equal(outcome.error.key, "CHAT_MESSAGE_CORRUPT");
         }
     });

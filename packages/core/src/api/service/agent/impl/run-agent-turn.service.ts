@@ -880,13 +880,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
                 // FAILED('') 补发，双端 composer 解锁链断；走漏斗才保终态事件语义。
                 // nm-throw: keep — 同上漏斗（p26 门⑦边界登记）。
-                if (tailRead.kind === "failed") throw tailRead.error;
-                if (tailRead.kind !== "completed") {
-                    // 读取被根 scope 中止：与前奏其它检查点同款合成 cancelled 收尾（先发
-                    // FINISHED('')，双端 composer 解锁链路不变）。
-                    this.publishPreludeRunFinished(scope);
-                    return Result.ok(syntheticCancelledResult());
-                }
+                if (!tailRead.ok) throw tailRead.error;
                 const tail = tailRead.value;
                 // WHY: only resume on trailing user turn to avoid consecutive assistant runs.
                 if (tail[0]?.role !== "user") {

@@ -102,7 +102,7 @@ type StreamToolUseEvent = {
 interface SessionStreamMessageStore {
     queryByParams(
         params: Parameters<MessageRuntimeService['queryByParams']>[0],
-    ): Promise<Outcome<readonly ChatMessageData[]>>;
+    ): Promise<Result<readonly ChatMessageData[], AppError>>;
 }
 
 /** 单元构造参数。 */
@@ -1060,14 +1060,9 @@ export class SessionStreamUnit {
         }
         const limit = SESSION_STREAM_MESSAGES_PAGE_SIZE + 1;
         const fetchedOutcome = await store.queryByParams({sessionId: this.sessionId, limit, descending: true});
-        if (fetchedOutcome.kind === 'failed') {
-            // 读口已换 Outcome：已知失败沿 Result 接力（p26 门⑦），消费方
-            // （kickTailReloadQuietly / manager / UI 回调）按 !ok 收口，不再抛。
+        if (!fetchedOutcome.ok) {
+            // 已知失败沿 Result 接力，消费方按 !ok 收口，不再抛。
             return Result.err(fetchedOutcome.error);
-        }
-        if (fetchedOutcome.kind !== 'completed') {
-            // 未发起 abort 时中断分支不可达；真出现时按「本次不采纳」保留现状。
-            return Result.ok([...this.messagesValue]);
         }
         const fetched = [...fetchedOutcome.value].reverse();
         const hasMore = fetched.length > SESSION_STREAM_MESSAGES_PAGE_SIZE;
@@ -1108,13 +1103,9 @@ export class SessionStreamUnit {
         this.onProjectionChanged?.();
         try {
             const olderOutcome = await store.queryByParams({sessionId: this.sessionId, limit: SESSION_STREAM_MESSAGES_PAGE_SIZE, beforeSeq, descending: true});
-            if (olderOutcome.kind === 'failed') {
+            if (!olderOutcome.ok) {
                 // 同 loadTailMessages：已知失败沿 Result 接力（p26 门⑦），不再抛。
                 return Result.err(olderOutcome.error);
-            }
-            if (olderOutcome.kind !== 'completed') {
-                // 未发起 abort 时中断分支不可达；中断按「本次翻页不落地」处理。
-                return Result.ok(undefined);
             }
             const older = [...olderOutcome.value].reverse();
             if (this.destroyed) {

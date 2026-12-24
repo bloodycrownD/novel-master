@@ -15,7 +15,7 @@ import type {ManualCompactionHooks, ManualCompactionService} from './manual-comp
 
 export interface MessagesService {
     /** 会话消息条件查询（大结果集 Outcome 读口）：子会话屏无单元时的本地回源。 */
-    queryByParams(params: Parameters<MessageRuntimeService['queryByParams']>[0]): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: Parameters<MessageRuntimeService['queryByParams']>[0]): Promise<Result<ChatMessageData[], AppError>>;
     /** 从指定消息分叉出新会话（Outcome 通道，取消/替换沿返回值上行）。 */
     fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
     /** 替换消息正文（用户编辑）。 */

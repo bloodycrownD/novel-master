@@ -146,7 +146,7 @@ export interface PromptTokenUsageSessionDeps {
     /** 服务商模型读口窄切片：token counter override 解析与上下文窗口查询。 */
     readonly models: ModelReader;
     /** 会话消息读口窄切片（R15 兜底读口的序列化段：可见过滤与 `${role}: ${body}` 拼串在 PromptUsageApprox）。 */
-    readonly messages: { queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>> };
+    readonly messages: { queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>> };
     /** 工作区当前模型读口窄切片（R15 兜底读口的模型探测兜底段：build 失败容忍回 workspace 当前模型）。 */
     readonly workspaceModel: { getCurrentModelId(): Promise<Result<string | undefined, AppError>> };
 }
@@ -673,11 +673,8 @@ export class PromptUsageManager {
             throw new AssertionError("PromptTokenUsage.estimateSessionFallback：会话读口依赖未挂载（装配缺失）");
         }
         const all = await deps.messages.queryByParams({ sessionId: params.sessionId });
-        if (all.kind === "failed") {
+        if (!all.ok) {
             return Result.err(all.error);
-        }
-        if (all.kind !== "completed") {
-            return Result.ok(null);
         }
         // 消息级近似序列化（mobile loadFallback 同款口径）：可见消息逐条
         // `${role}: ${body}` 拼串、`\n\n` 连接——build 全链失败时的「仍可一用」

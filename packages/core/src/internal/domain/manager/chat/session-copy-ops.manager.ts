@@ -185,12 +185,9 @@ export class SessionCopyOps extends BaseManager {
         }
         // 步骤 4：边界内消息全量读在事务外，分批小事务写入。
         const sourceRead = await this.messageManager.queryByParams({ sessionId: sourceId, toSeq: placeholder.copySourceSeq ?? 0 });
-        if (sourceRead.kind !== "completed") {
-            if (sourceRead.kind === "failed") {
-                await this.markFailed(placeholder.id, sourceRead.error);
-                return Result.err(sourceRead.error);
-            }
-            return Result.ok(false);
+        if (!sourceRead.ok) {
+            await this.markFailed(placeholder.id, sourceRead.error);
+            return Result.err(sourceRead.error);
         }
         return this.seedPlaceholder(placeholder, sourceId, sourceRead.value);
     }

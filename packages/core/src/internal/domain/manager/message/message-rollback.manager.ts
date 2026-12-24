@@ -204,11 +204,9 @@ export class MessageRollbackManager extends BaseManager {
                 }
 
                 const actualTailRead = await self.messageManager.queryByParams({ sessionId, fromSeq: plan.truncateAfterSeq + 1 });
-                // nm-style: keep-branch — 纯传错判断（Outcome 失败分支原样交还），按 3.6 例外保留提前返回。
-                if (actualTailRead.kind === "failed") {
+                if (!actualTailRead.ok) {
                     return Result.err(actualTailRead.error);
                 }
-                assert(actualTailRead.kind === "completed", "回滚未发起 abort，消息 tail 读取不应产生中断");
                 const actualTailIds = actualTailRead.value.map((message) => message.id);
                 let sameTail = actualTailIds.length === plan.tailMessageIds.length;
                 for (let i = 0; sameTail && i < actualTailIds.length; i++) {
@@ -259,10 +257,9 @@ export class MessageRollbackManager extends BaseManager {
 
         const messagesRead = await this.messageManager.queryByParams({ sessionId, fromSeq: clicked.seq });
         // nm-style: keep-branch — 失败分支原样交还，后一分支是未发起 abort 时不可达的中断断言。
-        if (messagesRead.kind === "failed") {
+        if (!messagesRead.ok) {
             return Result.err(messagesRead.error);
         }
-        assert(messagesRead.kind === "completed", "resolveRollbackPlan 未发起 abort，queryByParams 不应产生中断");
         const messagesFromClicked = messagesRead.value;
         if (probe != null) {
             let contentBytes = 0;

@@ -18,7 +18,7 @@ import type { MessageRuntimeService } from "../../chat/port/runtime-slice.port.j
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
     private get manager() { return CoreContainer.get("messageManager"); }
 
-    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Outcome<ChatMessageData[]>> {
+    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Result<ChatMessageData[], AppError>> {
         return this.manager.queryByParams(params);
     }
 

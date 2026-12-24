@@ -119,7 +119,7 @@ export interface AgentRunnerSkills {
 
 /** 压缩执行所需的消息服务切片（MessageRuntimeService 全部成员，签名照抄）。 */
 export interface AgentRunnerMessages {
-    queryByParams(params: MessageQuery): Promise<Outcome<ChatMessageData[]>>;
+    queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>>;
     queryById(id: string): Promise<Result<ChatMessageData | null, AppError>>;
     append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;
     begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessageData, AppError>>;

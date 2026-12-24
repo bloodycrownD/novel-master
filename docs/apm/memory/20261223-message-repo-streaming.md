@@ -365,3 +365,10 @@ CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JS
 - 分叉、运行循环前奏、手机流式单元里「不是完成就返回」的分支保留：Outcome 还有 cancelled/replaced 两个分支，这些 `if` 兼着类型收窄，不能删。
 - 测试：`message-query-in-flight.test.ts` 换成 `message-query.test.ts`（正常、仓储失败、坏行三条）；两处打桩改成直接返回 Outcome。
 - 验证：三端类型检查 0 错误（手机剩的是测试与 web 图层的存量报错）；核心、手机、桌面各跑了一批相关测试，改动前后失败名单一致，均为存量。
+
+## user（2026-12-24 查询返回 Result 而不是 Outcome）
+
+- 负责人指出查询应该返回 Either。项目规矩（`outcome.ts` 文件头）：`Result` 给不会被打断的操作，`Outcome` 给既可能失败又可能被打断的操作。中止拿掉后 `Outcome` 多出的两个分支产生不了，属于遗留。
+- `MessageManager.queryByParams` 与端口、六个结构等价切片、手机端 `SessionStreamMessageStore` / `MessagesServicePort` 统一改成 `Promise<Result<ChatMessageData[], AppError>>`。
+- 调用点（核心 11 个文件约 15 处、手机 4 处、桌面 1 处）：`.kind === "failed"` 改 `!x.ok`，「不是完成」分支、为它服务的完成断言与注释一并删除；嵌套写法（会话复制、截断尾部）收成一个失败判断。`fork` 对外仍返回 `Outcome<Session>`（整条流程的结果），只把内部读消息那一步换成 `Result`。
+- 验证：三端类型检查 0 错误（手机剩测试与 web 图层存量）；核心、手机、桌面相关测试改动前后失败名单一致；WebView 构建门禁、nm-style 通过。
