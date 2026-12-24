@@ -46,20 +46,20 @@ describe("AgentsSettingsView 双 tab（agent-config-tabs T-D3）", () => {
         assert.match(source, /SegmentedControl/);
         assert.match(source, /label: coreT\(\{key: "ui\.agent\.primary_tab"\}\)/);
         assert.match(source, /label: coreT\(\{key: "ui\.agent\.subagent_tab"\}\)/);
-        // 过滤口径收口 core：agentModeMatchesTab(row.mode, tab)
-        assert.match(source, /agentModeMatchesTab\(row\.mode, tab\)/);
-        // 新建默认作用域随 tab 落库（mode 先按 tab 计算，再传 IPC）
+        // 过滤口径收口 core：mode 已并入 definition（agentModeMatchesTab(row.definition?.mode, tab)）
+        assert.match(source, /agentModeMatchesTab\(row\.definition\?\.mode, tab\)/);
+        // 新建只开前端草稿（保存时才 insert 落盘）；初始作用域随当前 tab
         assert.match(
             source,
             /const mode = tab === "primary" \? "primary" : "subagent";/,
         );
-        assert.match(source, /ipcAgentRegistryCreateBlank\(\{ mode \}\)/);
+        assert.match(source, /openAgentEditor\(undefined, name, \{ name, mode \}\)/);
     });
 
     it("general 真实 id 行：shared 常量 + 「内置」徽标 + 走普通 CRUD 菜单（变更点 37 哨兵改造）", () => {
         const source = readFileSync(settingsViewsPath, "utf8");
         // general id 常量经 @shared/logic/agent 从 core 单源 re-export（不再本地硬编码字面量）
-        assert.match(source, /import \{ GENERAL_AGENT_ID \} from "@shared\/logic\/agent"/);
+        assert.match(source, /import \{[^}]*\bGENERAL_AGENT_ID\b[^}]*\} from "@shared\/logic\/agent"/);
         // 「内置」徽标挂在 general 真实行上（settings-tag--primary；i18n 后锁 coreT 形态+键名）
         assert.match(
             source,

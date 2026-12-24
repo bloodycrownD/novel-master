@@ -45,19 +45,20 @@ describe("SmartSortRulesView 评审修复（desktop/B-1、B-2、C-1）", () => {
         // 提示文案已迁 coreT（ui.smart_sort.rule_missing，3c-c 前置补键立齐），锁 coreT 形态+键名。
         assert.match(source, /toastSettingsError\(coreT\(\{key: "ui\.smart_sort\.rule_missing"\}\)\);/);
         assert.match(source, /setRuleId\(undefined\);/);
-        // navState 同步清空（overlay 标题基线）
+        // navState 同步清空（overlay 标题基线）；规则 id 已是 number
         assert.match(
             source,
-            /\(\s*nav\.navState as \{ editingSmartSortRuleId\?: string \}\s*\)\.editingSmartSortRuleId = undefined;/,
+            /\(\s*nav\.navState as \{ editingSmartSortRuleId\?: number \}\s*\)\.editingSmartSortRuleId = undefined;/,
         );
     });
 
     it("C-1：drop 源 id 优先 dataTransfer.getData、state 闭包兜底", () => {
+        // 规则 id 已是 number：dataTransfer 读出的是字符串，非空才转数，空串回落闭包
         assert.match(
             source,
-            /const sourceId = e\.dataTransfer\.getData\("text\/plain"\) \|\| dragRuleId;/,
+            /const rawSourceId = e\.dataTransfer\.getData\("text\/plain"\);\s*\n\s*const sourceId = rawSourceId !== "" \? Number\(rawSourceId\) : dragRuleId;/,
         );
-        assert.match(source, /void handleDrop\(e, rule\.ruleId\);/);
+        assert.match(source, /void handleDrop\(e, rule\.id\);/);
     });
 });
 
@@ -72,15 +73,14 @@ describe("SmartSortRuleEditorView 高亮切分单源（dtcli/G-1）", () => {
             source,
             /import \{ PatternInput, SmartSortHighlight \} from "@shared\/logic\/smart-sort";/,
         );
-        // shared 薄层经登记表常驻行转出零件服务（对象装配改道：核心包单例出口已撤，
-        // SmartSortParts 仍在：compile/validateDraft，成员同名同签名；行名写全 =
-        // 类名 SmartSortPartsService 首字母小写）；
+        // shared 薄层经登记表常驻行转出零件服务（行名 = smartSortRuleService，
+        // 原 smartSortPartsService 行已并入智能排序规则服务）；
         // 展示件已撤出核心包（service-rules §一表 24-25/边界①），转出本端本地拷贝
         // （语义漂移由 smart-sort-pattern-input-golden / smart-sort-highlight-golden 金样锁定）。
         const shared = readFileSync(sharedLogicSmartSortPath, "utf8");
         assert.match(
             shared,
-            /export const SmartSortParts = CoreServices\.get\("smartSortPartsService"\);/,
+            /export const SmartSortParts = CoreServices\.get\("smartSortRuleService"\);/,
         );
         assert.match(
             shared,
