@@ -40,6 +40,14 @@ const mockStateGetCurrentModelId = jest.fn(async () => ({
 }));
 const mockStateSetCurrentModelId = jest.fn(async (_id: string) => undefined);
 const mockStateSetCurrentAgentId = jest.fn(async () => undefined);
+// agents 服务的 T-M5 分流落核心行（sessionRuntimeService / persistentStateService）：
+// selectSessionAgent 经 queryById 读会话现绑、updateByParams 写回全量 agentConfig；
+// selectWorkspaceAgent 只动常驻 state 指针。
+const mockSessionRuntimeQueryById = jest.fn(async (id: string) => ({
+    ok: true as const,
+    value: {id, agentConfig: {agentId: 'workspace-agent', modelId: 'model-session'}},
+}));
+const mockSessionRuntimeUpdateByParams = jest.fn(async () => ({ok: true as const, value: undefined}));
 // 技能汇总：两条有效（一条禁用）+ 一条无效，验证 n/m 剔除无效口径
 const mockEffectiveSkills = jest.fn(async () => [
     {name: 'a', domain: 'global', valid: true, disabled: false},
@@ -129,10 +137,13 @@ const mockChatSessionsApi = {
 
 import {fakeServices} from '../test-utils/fake-services';
 fakeServices('chatSessionsApi', mockChatSessionsApi);
-// agents 服务（AgentsServiceImpl 零参直构，对象装配拍板②）的类内取值属性读 sessions /
-// state 两个条目槽（T-M5 的 selectSession / selectWorkspace 断言就落在这两个替身上）。
+// 屏幕组件读 sessions / state 两个条目槽（mobile Container 侧）。
 fakeServices('sessions', mockRuntime.sessions as never);
 fakeServices('state', mockRuntime.state as never);
+// agents 服务（AgentsService 零参直构）的类内取值属性读核心 registry 的两行，
+// T-M5 的 selectSessionAgent / selectWorkspaceAgent 断言落在这两个替身上。
+CoreServices.register('sessionRuntimeService', {queryById: mockSessionRuntimeQueryById, updateByParams: mockSessionRuntimeUpdateByParams} as never);
+CoreServices.register('persistentStateService', {getCurrentAgentId: mockStateGetCurrentAgentId, setCurrentAgentId: mockStateSetCurrentAgentId} as never);
 // isAgentLocked / isModelLocked / isAgentDeleted 的 mock 跟真实逻辑保持一致：
 // agent 卡仅 meta 未加载时锁（none 态放开为待重选）；model 卡 none 态仍锁。
 jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
@@ -260,7 +271,8 @@ jest.mock('react-native', () => {
 });
 
 import {SessionDetailScreen} from '@/screens/chat/SessionDetailScreen';
-import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service'
+import {AgentsService} from '@/api/agents/agents.service';
+import {CoreServices} from '@novel-master/core/registry';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 
 function flushPromises(): Promise<void> {
@@ -532,12 +544,12 @@ describe('T-SD1 SessionDetailScreen 改名不广播 session-renamed', () => {
 // effect 接线契约，行为化需要拉起整个 chat tab（runtime+navigation 全链），
 // 代价过高；本文件其余部分已是 TestRenderer 行为断言，仅此 describe 保留源码断言。
 describe('T-SD2 useSessionList 会话清单事件订阅契约', () => {
-    it('源码含 subscribeChanges(reload) 订阅，且不再监听 session-renamed 广播', () => {
+    it('源码含 eventService.subscribeSessionChanges(reload) 订阅，且不再监听 session-renamed 广播', () => {
         const source = fs.readFileSync(
             path.join(__dirname, '../src/lib/hooks/chat/useSessionList.ts'),
             'utf8',
         );
-        expect(source).toMatch(/useEffect\(\(\) => service\.subscribeChanges\(reload\), \[service, reload\]\)/);
+        expect(source).toMatch(/useEffect\(\(\) => Container\.get\('eventService'\)\.subscribeSessionChanges\(reload\), \[reload\]\)/);
         expect(source).not.toMatch(/DeviceEventEmitter/);
         expect(source).not.toMatch(/session-renamed/);
     });
@@ -567,19 +579,22 @@ describe('T-M5 picker select 分流', () => {
     });
 
     it('会话内 agent 选择：selectSessionAgent 写 session agentId，不碰 workspace 全局', async () => {
-        // 对象装配改道（原字面量 runtime 直构）：类内取值属性经 fake-services 槽现取，零参直构。
-        await new AgentsServiceImpl().picker.selectSession('s1', 'agent-a');
-        expect(mockSessionsSetSessionAgentConfig).toHaveBeenCalledWith('s1', {
-            agentId: 'agent-a',
-            modelId: 'model-session',
+        // 对象装配改道（原字面量 runtime 直构）：类内取值属性经核心 registry 行现取，零参直构。
+        await new AgentsService().selectSessionAgent('s1', 'agent-a');
+        expect(mockSessionRuntimeUpdateByParams).toHaveBeenCalledWith({
+            id: 's1',
+            agentConfig: {
+                agentId: 'agent-a',
+                modelId: 'model-session',
+            },
         });
         expect(mockStateGetCurrentAgentId).not.toHaveBeenCalled();
     });
 
     it('全局 agent 选择：selectWorkspaceAgent 调 setCurrentAgentId，不写 session 绑定', async () => {
-        await new AgentsServiceImpl().picker.selectWorkspace('agent-a');
+        await new AgentsService().selectWorkspaceAgent('agent-a');
         expect(mockStateSetCurrentAgentId).toHaveBeenCalledWith('agent-a');
-        expect(mockSessionsSetSessionAgentConfig).not.toHaveBeenCalled();
+        expect(mockSessionRuntimeUpdateByParams).not.toHaveBeenCalled();
     });
 
     it('会话内 model 选择：写全量 session 配置（保留 agentId 换 modelId）', async () => {

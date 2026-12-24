@@ -9,12 +9,13 @@
  *   `enable({apis:["setTimeout"]})` 口径）；
  * ② post→postSse 更名、返回按 HttpTransport 端口收成 Promise<void>——原
  *   `result.status === 200` 断言的意图（成功收尾）由 await 兑现承载；
- * ③ adapter 层用例：AnthropicProtocolAdapter → AnthropicProtocolService 实现类
- *   （构造去参、流式走 TransportRegistry；该行是内部行，不入 CoreServices 公开取件口，
+ * ③ adapter 层用例：AnthropicProtocolAdapter → AnthropicProtocolService →
+ *   AnthropicProtocolRepository 实现类（构造收 LlmHttpClient、流式走
+ *   TransportRegistry；该行是内部行，不入 CoreServices 公开取件口，
  *   测试直接构造实现类），假 native transport 经
  *   MobileTransport.register 进三分支择优的 native 格，被测链路
  *   TransportRegistry.get()（MobileTransport）→ native 格 → 公共层超时分级不变；
- *   LlmChatRequest.scope 必填 → AbortScopeFactory.create 补装；
+ *   取消改经 InFlightRequest 句柄（LlmChatRequest 不再收 scope）；
  * ④ afterEach 补 TransportRegistry.clear()（adapter 用例登记的驱动清理）。
  *
  * 原文件锁的行为（继续生效）：
@@ -32,10 +33,11 @@
  */
 
 import assert from "node:assert/strict";
-import { AppErrorOps, STREAM_IDLE_TIMEOUT_MS, LogFactory, type LogRecord, AbortScopeFactory } from "@novel-master/core/common";
+import { AppErrorOps, STREAM_IDLE_TIMEOUT_MS, LogFactory, type LogRecord } from "@novel-master/core/common";
 import { TransportRegistry, type SseByteHandler } from "@novel-master/core/driver/transport";
 import { MobileTransport, type SseTransport } from "@/lib/driver/transport/mobile-transport";
-import { AnthropicProtocolService } from "../../../packages/core/dist/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js";
+import { AnthropicProtocolRepository } from "../../../packages/core/dist/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import { DefaultLlmHttpClient } from "../../../packages/core/dist/internal/infra/http/llm-http-client.js";
 
 const SSE_URL = "https://api.example.com/v1/chat/completions";
 
@@ -524,10 +526,10 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
         await assert.rejects(promise, (err: unknown) => err instanceof Error && err.name === "AbortError");
     });
 
-    it("service 层: transport 超时错误经 anthropic service rethrow，不吞成 partial 正常完成", async () => {
+    it("service 层: transport 超时错误经 anthropic repository rethrow，不吞成 partial 正常完成", async () => {
         // 触发方式：native 格注册抛超时错误的假 transport（旧版安装包 Kotlin 默认
         // 600s 的契约形态）。fetch 分支已无任何超时触发源（整调用预算退役），
-        // 而 native 格优先于 fetch，service 的流式路径经 TransportRegistry.get()
+        // 而 native 格优先于 fetch，repository 的流式路径经 TransportRegistry.get()
         // （MobileTransport）恰好穿过 postSse 的公共层超时映射——「service 不吞
         // 超时」的意图不丢。
         MobileTransport.setShouldUseXhrOverrideForTests(false);
@@ -539,14 +541,13 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
         });
         TransportRegistry.register(new MobileTransport(fetchFn as unknown as typeof fetch));
 
-        const service = new AnthropicProtocolService();
-        const chatPromise = service.chat({
+        const service = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const request = service.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
             userContent: "hi",
             stream: true,
-            scope: AbortScopeFactory.create({ controller: new AbortController() }),
         });
         await settleAsync();
 
@@ -555,20 +556,18 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
         await settleAsync();
         fake.reject(nameTimeoutError());
 
-        // isRequestAborted 对超时错误三条件全不命中 → service catch 走 rethrow，
+        // isRequestAborted 对超时错误三条件全不命中 → repository catch 走 rethrow，
         // 不会返回 partial blocks 正常完成
-        await assert.rejects(
-            chatPromise,
-            (err: unknown) => {
-                assert.ok(
-                    AppErrorOps.is(err, "PROVIDER_STREAM_TIMEOUT"),
-                    `应 rethrow 超时错误，实际：${String(err)}`,
-                );
-                assert.equal(err.details?.phase, "idle");
-                assert.equal(err.details?.timeoutMs, undefined);
-                return true;
-            },
-        );
+        const outcome = await request.result;
+        assert.equal(outcome.kind, "failed");
+        if (outcome.kind === "failed") {
+            assert.ok(
+                AppErrorOps.is(outcome.error, "PROVIDER_STREAM_TIMEOUT"),
+                `应 rethrow 超时错误，实际：${String(outcome.error)}`,
+            );
+            assert.equal(outcome.error.details?.phase, "idle");
+            assert.equal(outcome.error.details?.timeoutMs, undefined);
+        }
     });
 });
 

@@ -123,7 +123,8 @@ describe('服务层只取下层静态守卫（对象装配方案 spec 同层依�
         const rels = implSources().map(({rel}) => rel);
         expect(rels.length).toBeGreaterThan(0);
         expect(rels).toContain('src/lib/service/files/impl/files.service.ts');
-        expect(rels).toContain('src/lib/service/agents/impl/agents.service.ts');
+        // 代表文件取 agents 域留守 impl 的 agent-run（agents.service 已随核心端口整改迁 api/agents）。
+        expect(rels).toContain('src/lib/service/agents/impl/agent-run.service.ts');
         expect(rels).not.toContain('src/lib/container/index.ts'); // 行表不在 impl，不进扫描面
     });
 

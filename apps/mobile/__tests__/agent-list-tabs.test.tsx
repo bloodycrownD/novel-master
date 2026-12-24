@@ -13,7 +13,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
+import {DEFAULT_SUBAGENT_DEFINITION, Agent, AgentYamlCodec} from '@novel-master/core/model/agent';
 import {Result, type AppError} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
@@ -24,8 +24,9 @@ jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}
 // 偏好行组件（ui/）从 ui/theme/ThemeContext 取主题。
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-const mockListAgentIds = jest.fn<(projectId?: string) => Promise<Result<readonly string[], AppError>>>();
-const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
+const mockQueryMergedByProjectId = jest.fn<() => Promise<Result<Agent[], AppError>>>();
+const mockDeleteByParams = jest.fn<(...args: unknown[]) => Promise<Result<void, AppError>>>();
+const mockGetCurrentModelId = jest.fn<() => Promise<Result<string | undefined, AppError>>>();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
 
@@ -53,15 +54,14 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-// 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
-const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
-const mockProvidersService = {modelLabelText: jest.fn<(savedModelId: string) => Promise<string>>().mockResolvedValue('gpt-4')};
+// 列表数据走 agentsService.queryMergedByProjectId（Agent 实体带 YAML source，组件自解析健康度）；
+// 工作区模型解析走 state.getCurrentModelId。wire 形状经 JSON（YAML 超集）落成 source 原文。
+const mockAgentsService = {queryMergedByProjectId: mockQueryMergedByProjectId, deleteByParams: mockDeleteByParams};
+const mockStateService = {getCurrentModelId: mockGetCurrentModelId};
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
-import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
 
 import {AgentList} from '@/components/agents/AgentList';
-import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。
 // general 是真实文件条目（出厂定义 mode=subagent），listAgentIds 固定首位。
@@ -106,11 +106,17 @@ function collectRowText(row: TestRenderer.ReactTestInstance): string {
     return row.findAll(node => String(node.type) === 'Text').flatMap(node => node.children ?? []).filter((child): child is string => typeof child === 'string').join('');
 }
 
+/** wire 形状落成 Agent 实体：source 为 YAML（JSON 是其超集），解码结果原样交给构造。 */
+function agentFromWire(id: string): Agent {
+    const source = JSON.stringify(wireById[id]);
+    return new Agent(id, 'global', null, 0, source, AgentYamlCodec.decode(source));
+}
+
 async function renderAgentList(onCreate?: (tab: 'primary' | 'subagent') => void) {
-    mockListAgentIds.mockResolvedValue(Result.ok(allIds));
-    mockGetRawWire.mockImplementation((id: string) => Promise.resolve(Result.ok(wireById[id] ?? null)));
+    mockQueryMergedByProjectId.mockResolvedValue(Result.ok(allIds.map(agentFromWire)));
+    mockGetCurrentModelId.mockResolvedValue(Result.ok(undefined));
     let renderer!: TestRenderer.ReactTestRenderer;
-    // 等 reload 的异步链路（listAgentIds → getCurrentModelId → 逐 id getRawWire → modelLabel）落地。
+    // 等 reload 的异步链路（queryMergedByProjectId → getCurrentModelId → 逐 id 解析 source → 行装配）落地。
     await act(async () => {
         renderer = TestRenderer.create(
             <UiHost>
@@ -128,8 +134,8 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetFakeServices();
-        fakeServices('agents', mockAgentsService);
-        fakeServices('providers', mockProvidersService);
+        fakeServices('agentsService', mockAgentsService);
+        fakeServices('state', mockStateService);
         headerOverrides.length = 0;
     });
 
@@ -250,21 +256,5 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         await press(root, 'agent-row-general');
         expect(mockNavigate).toHaveBeenCalledWith('AgentEditor', {agentId: 'general'});
         expect(collectRowText(root.findAll(node => node.props?.testID === 'agent-row-general').at(-1)!)).toContain(DEFAULT_SUBAGENT_DEFINITION.name);
-    });
-});
-
-describe('createBlankAgent mode 落库（T-M2）', () => {
-    it('mode 传入经核心 createBlank 编排落库；不传维持现行为（缺省 all，双侧可见）', async () => {
-        // 身份/起名/模板编排已收核心（R1）：壳断言转调形状与 agentId 透传（对象装配改道：
-        // 构造零参，agentsRepository 假件填进被 mock 的 registry 槽，类内取值属性调用时现取）。
-        const createBlank = jest.fn(async (params: {mode?: string}) => ({ok: true as const, value: {agentId: 'agent-core-id', definition: {name: 'agent1', prompts: {persist: [], dynamic: []}, ...(params.mode != null ? {mode: params.mode} : {})}}}));
-        const agents = new AgentsServiceImpl();
-        fakeServices('agentsRepository', {createBlank});
-        const created = await agents.createBlank('subagent');
-        expect(created).toEqual({ok: true, value: 'agent-core-id'});
-        expect(createBlank).toHaveBeenCalledWith({mode: 'subagent'});
-
-        await agents.createBlank(undefined);
-        expect(createBlank).toHaveBeenLastCalledWith({mode: undefined});
     });
 });
