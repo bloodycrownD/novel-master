@@ -16,7 +16,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
-import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
+import { createBlankAgent } from "./agent-blank-fixture.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
@@ -156,7 +156,7 @@ describe("T-SF3：项目/会话改名后路径不变、内容不丢（prd.md:207
         if (!project.ok) return;
         projectId = project.data.id;
 
-        const blank = await AgentRegistry.createBlank();
+        const blank = await createBlankAgent();
         assert.equal(blank.ok, true);
         if (blank.ok) {
             await Agent.setCurrent({ agentId: blank.data.agentId });
