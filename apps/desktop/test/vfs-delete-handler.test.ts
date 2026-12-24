@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
-import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
+import { createBlankAgent } from "./agent-blank-fixture.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
@@ -35,7 +35,7 @@ describe("handleVfsDelete", () => {
         projectId = project.data.id;
 
         // 新 core 下 session 创建要求 workspace 已配置 agent。
-        const blank = await AgentRegistry.createBlank();
+        const blank = await createBlankAgent();
         assert.equal(blank.ok, true);
         if (blank.ok) {
             await Agent.setCurrent({ agentId: blank.data.agentId });

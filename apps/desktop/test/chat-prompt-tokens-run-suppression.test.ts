@@ -24,7 +24,7 @@ import {
 } from "../shared/ipc-types.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Prompt } from "../src/main/ipc/handlers/prompt.js";
-import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
+import { createBlankAgent } from "./agent-blank-fixture.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { Providers } from "../src/main/ipc/handlers/providers.js";
@@ -136,7 +136,7 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
         if (!project.ok) return;
         projectId = project.data.id;
 
-        const agent = await AgentRegistry.createBlank();
+        const agent = await createBlankAgent();
         assert.equal(agent.ok, true);
         if (!agent.ok) return;
         const setAgent = await Agent.setCurrent({ agentId: agent.data.agentId });

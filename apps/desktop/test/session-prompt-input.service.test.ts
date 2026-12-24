@@ -17,7 +17,7 @@ import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import { DefaultAgentDefinition } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
-import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
+import { createBlankAgent } from "./agent-blank-fixture.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
@@ -140,7 +140,7 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
         projectId = project.data.id;
 
         // 注册空白 agent 并设为 workspace 当前，保证 session create 能复制到 agentId。
-        const agent = await AgentRegistry.createBlank();
+        const agent = await createBlankAgent();
         assert.equal(agent.ok, true);
         if (!agent.ok) return;
         const setAgent = await Agent.setCurrent({ agentId: agent.data.agentId });
@@ -242,7 +242,7 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
         assert.equal(project.ok, true);
         if (!project.ok) return;
         projectId = project.data.id;
-        const agent = await AgentRegistry.createBlank();
+        const agent = await createBlankAgent();
         assert.equal(agent.ok, true);
         if (!agent.ok) return;
         const setAgent = await Agent.setCurrent({ agentId: agent.data.agentId });
@@ -333,7 +333,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         assert.equal(project.ok, true);
         if (!project.ok) return;
         projectId = project.data.id;
-        const agent = await AgentRegistry.createBlank();
+        const agent = await createBlankAgent();
         assert.equal(agent.ok, true);
         if (!agent.ok) return;
         const setAgent = await Agent.setCurrent({ agentId: agent.data.agentId });

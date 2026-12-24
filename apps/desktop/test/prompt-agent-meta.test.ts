@@ -6,7 +6,7 @@ import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Prompt } from "../src/main/ipc/handlers/prompt.js";
 import { Providers } from "../src/main/ipc/handlers/providers.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
-import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
+import { createBlankAgent } from "./agent-blank-fixture.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import {
     setupDesktopDbTestEnv,
@@ -48,7 +48,7 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         projectId = project.data.id;
 
         // 会话创建从 workspace 当前指针复制 agent/model：先注册空白 agent 设为当前。
-        const agent = await AgentRegistry.createBlank();
+        const agent = await createBlankAgent();
         assert.equal(agent.ok, true);
         if (!agent.ok) return;
         const setAgent = await Agent.setCurrent({ agentId: agent.data.agentId });

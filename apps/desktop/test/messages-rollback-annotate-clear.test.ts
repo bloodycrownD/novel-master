@@ -14,7 +14,7 @@ import { IPC_CHANNELS } from "../shared/ipc-types.js";
 import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-composer-attachments-suggest.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
-import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
+import { createBlankAgent } from "./agent-blank-fixture.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
@@ -41,7 +41,7 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         projectId = project.data.id;
 
         // 新 core 下 session 创建要求 workspace 已配置 agent。
-        const blank = await AgentRegistry.createBlank();
+        const blank = await createBlankAgent();
         assert.equal(blank.ok, true);
         if (blank.ok) {
             await Agent.setCurrent({ agentId: blank.data.agentId });
