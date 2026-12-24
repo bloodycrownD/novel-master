@@ -89,6 +89,9 @@ fakeServices('projectService', {
 });
 fakeServices('sessionService', {
     listByProject: (...args: Parameters<typeof mockRuntime.sessions.listByProject>) => mockRuntime.sessions.listByProject(...args),
+    // 生产清单加载已切 queryByParams（顶层会话 = parentSessionId:null），转发到同一批 listByProject 桩。
+    queryByParams: async (params: {projectId: string}): Promise<Result<Session[], AppError>> =>
+        mockRuntime.sessions.listByProject(params.projectId),
     activity: () => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined}),
     subscribeChanges: () => () => undefined,
     create: async () => Result.ok({id: 's-new', title: 'T'}),
@@ -96,6 +99,19 @@ fakeServices('sessionService', {
     copy: async () => Result.ok({id: 's-copy', title: 'T'}),
     stop: () => Result.ok(undefined),
     delete: async () => Result.ok(undefined),
+});
+// eventService 槽：useChatTabScope 挂载链经它订阅项目变化（subscribeProjectChanges）。
+// 接进 projectChangeListeners：copy/create/delete 成功后的 notifyProjectChanges 才能
+// 触发这条订阅驱动清单重拉（生产就是事件总线 → EventService → subscribeProjectChanges）。
+fakeServices('eventService', {
+    subscribeProjectChanges: (listener: () => void) => {
+        projectChangeListeners.add(listener);
+        return () => {
+            projectChangeListeners.delete(listener);
+        };
+    },
+    subscribeSessionChanges: jest.fn(() => () => undefined),
+    subscribeTransfers: jest.fn(() => () => undefined),
 });
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});

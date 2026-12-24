@@ -68,10 +68,13 @@ fakeServices('projectService', {
 const sessionChangeListeners = new Set<() => void>();
 fakeServices('sessionService', {
     listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
+    // 生产清单加载已切 queryByParams（顶层会话 = parentSessionId:null），转发到同一 listByProject 桩。
+    queryByParams: (params: {projectId: string}) => mockRuntime.sessions.listByProject(params.projectId),
     create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
     rename: jest.fn(async () => ({ok: true as const, value: {id: 's1', title: 'S1'}})),
     copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
-    delete: async (ids: readonly string[]) => {
+    // 生产删除已切 deleteByParams（收 SessionDeleteParams {ids}），转发到同一 delete 桩。
+    deleteByParams: async ({ids}: {ids: readonly string[]}) => {
         const removed = await mockRuntime.sessions.delete(ids);
         if (removed.ok) {
             for (const listener of sessionChangeListeners) {
@@ -89,6 +92,19 @@ fakeServices('sessionService', {
             sessionChangeListeners.delete(listener);
         };
     },
+});
+// eventService 槽：useChatTabScope 经 useSessionList 用 subscribeSessionChanges 订阅会话
+// 变化、经 subscribeProjectChanges 订阅项目变化。把会话订阅接进 sessionChangeListeners，
+// deleteByParams 成功后的通知才能驱动 useSessionList 重拉（生产即事件总线 → EventService）。
+fakeServices('eventService', {
+    subscribeProjectChanges: jest.fn(() => () => undefined),
+    subscribeSessionChanges: (listener: () => void) => {
+        sessionChangeListeners.add(listener);
+        return () => {
+            sessionChangeListeners.delete(listener);
+        };
+    },
+    subscribeTransfers: jest.fn(() => () => undefined),
 });
 // vfsService 槽（useChatTabScope 渲染期取件）：本套件不点聊天链接，给空结果桩。
 fakeServices('vfsService', {ls: jest.fn(async () => ({ok: true as const, value: []})), tree: jest.fn(async () => ({ok: true as const, value: []}))});

@@ -156,6 +156,8 @@ async function mountScopeHarness(
     });
     fakeServices('sessionService', {
         listByProject: (projectId: string) => runtime.sessions.listByProject(projectId),
+        // 生产清单加载已切 queryByParams（顶层会话 = parentSessionId:null），转发到同一 listByProject 桩。
+        queryByParams: (params: {projectId: string}) => runtime.sessions.listByProject(params.projectId),
         create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
         rename: async () => ({ok: true as const, value: {id: 's1', title: 'S1'}}),
         copy: async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}}),
@@ -164,6 +166,12 @@ async function mountScopeHarness(
         hasActiveRun: () => false,
         activity: () => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined}),
         subscribeChanges: () => () => undefined,
+    });
+    // eventService 槽：useChatTabScope 挂载链经它订阅项目变化（subscribeProjectChanges）。
+    fakeServices('eventService', {
+        subscribeProjectChanges: jest.fn(() => () => undefined),
+        subscribeSessionChanges: jest.fn(() => () => undefined),
+        subscribeTransfers: jest.fn(() => () => undefined),
     });
     // chatSessionsApi：真服务类 + 字面量假 deps 桥接本轮 runtime。loadAgentMeta 经真
     // 实现转 ChatAgentMeta.load（已 mock 成受控 deferred，calls[2] 的 sessionId 断言
