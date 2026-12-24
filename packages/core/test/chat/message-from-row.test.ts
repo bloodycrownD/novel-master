@@ -78,8 +78,8 @@ describe("ChatMessageData.fromRow", () => {
         for (const contentJson of ["{}", JSON.stringify({ blocks: "x" })]) {
             const result = ChatMessageData.fromRow(baseRow({ content_json: contentJson }));
             assert.equal(result.ok, false, contentJson);
+            assert.equal(result.ok ? undefined : result.error.key, "CHAT_MESSAGE_CORRUPT", contentJson);
             if (!result.ok) assert.match(result.error.message, /content_json 缺少 blocks 数组/);
-            if (!result.ok) assert.match(result.error.message, /不是带 blocks 数组的 JSON 对象/);
         }
     });
 
