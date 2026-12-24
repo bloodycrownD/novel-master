@@ -31,8 +31,11 @@ export abstract class BaseManager implements ScopeAware {
     }
 
     /**
-     * 事务内实例直接执行核心逻辑；事务外实例开事务后取事务内实例执行（行名取子类声明的 row，行值可能是工厂函数）。
-     * 事务执行器按 Outcome 收口（回调不抛、非完成整体回滚），这里把 Result 回调接上去、结果再转回 Result。
+     * 在事务里跑一段逻辑：run 返回成功就提交，返回失败就整体回滚。
+     *
+     * 事务外调用会先开事务，再把事务内的「同类实例」交给 run——同一张表在事务里要用事务内的连接，
+     * 所以 run 里取依赖一律走传进来的 self，不要用 this。
+     * 已经在事务里（self 是事务内实例）就直接执行，不重复开事务。
      */
     protected async transactional<T>(run: (self: this) => Promise<Result<T, AppError>>): Promise<Result<T, AppError>> {
         const rowName = this.row as ManagerRowName;
