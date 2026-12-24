@@ -10,7 +10,7 @@
 
 import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
-import type { ChatMessageData, MessageAttachment } from "@/api/model/message/message.js";
+import { ChatMessageData, type MessageAttachment } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
@@ -26,7 +26,6 @@ import type { MessageUsage } from "@/internal/domain/model/message/message-usage
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { UsageRecord } from "@/internal/domain/component/usage/usage-record-builder.js";
-import { MessageRowCodec } from "@/internal/domain/component/message/message-row.codec.js";
 import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 
 const log = LogFactory.create("chat.message");
@@ -127,7 +126,7 @@ export class MessageManager extends BaseManager {
             for (let start = 0; start < rows.length; start += MESSAGE_ROW_PARSE_CHUNK) {
                 const end = Math.min(start + MESSAGE_ROW_PARSE_CHUNK, rows.length);
                 for (let i = start; i < end; i++) {
-                    const message = MessageRowCodec.fromRow(rows[i]!);
+                    const message = ChatMessageData.fromRow(rows[i]!);
                     if (!message.ok) {
                         return new Failed(message.error);
                     }

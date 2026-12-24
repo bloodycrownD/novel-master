@@ -7,10 +7,14 @@
 export type { MessageContent } from "./content-block.js";
 export type { MessageAttachment } from "./message-attachment.schema.js";
 
-import type { MessageContent } from "./content-block.js";
-import type { MessageAttachment } from "./message-attachment.schema.js";
-import type { MessageExtra } from "./message-extra.js";
-import type { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
+import type { Row } from "@/api/driver/tdbc.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Coerce } from "@/api/common/util/coerce.js";
+import { MessageContent } from "./content-block.js";
+import { MessageAttachmentSchema, type MessageAttachment } from "./message-attachment.schema.js";
+import { MessageExtra } from "./message-extra.js";
+import { MessageUsage } from "@/internal/domain/model/message/message-usage.js";
 
 /** A single message in a session, ordered by `seq` (持久化/IPC 的纯数据形状). */
 export interface ChatMessageData {
@@ -44,3 +48,31 @@ export interface ChatMessageData {
    */
     readonly extra?: MessageExtra;
 }
+
+export const ChatMessageData = {
+    /** 存储行 → 消息；正文解析失败归 `CHAT_MESSAGE_CORRUPT`。 */
+    fromRow(row: Row): Result<ChatMessageData, AppError> {
+        const content = MessageContent.parse(String(row.content_json));
+        if (!content.ok) {
+            const cause = content.error instanceof Error ? content.error.message : String(content.error);
+            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${String(row.id)} content_json 损坏：${cause}`, messageId: String(row.id), field: "content_json" }));
+        }
+        const attachments = MessageAttachmentSchema.parseJson(Coerce.nullableText(row.attachments_json));
+        const usage = MessageUsage.fromRow(row);
+        const extra = MessageExtra.fromJson(row.extra_json);
+        return Result.ok({
+            id: String(row.id),
+            sessionId: String(row.session_id),
+            seq: Number(row.seq),
+            role: String(row.role),
+            content: content.value,
+            provider: Coerce.nullableText(row.provider),
+            modelName: Coerce.nullableText(row.model_name),
+            createdAtMs: Number(row.created_at_ms),
+            hidden: Number(row.hidden) === 1,
+            ...(attachments != null ? { attachments } : {}),
+            ...(usage != null ? { usage } : {}),
+            ...(extra != null ? { extra } : {}),
+        });
+    },
+} as const;

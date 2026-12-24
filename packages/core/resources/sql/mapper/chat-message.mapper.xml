@@ -16,7 +16,7 @@
 
   <sql id="selectColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
 
-  <!-- 写侧 18 列，与读投影同列。列顺序与 MessageRowCodec.toParams 的对象键顺序一一对应，改一处必须同步另一处。 -->
+  <!-- 写侧 18 列，与读投影同列。列顺序与 message.repository.ts 的 toParams 对象键顺序一一对应，改一处必须同步另一处。 -->
   <sql id="insertColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
 
   <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->

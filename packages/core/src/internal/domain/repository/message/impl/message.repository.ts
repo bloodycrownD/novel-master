@@ -11,13 +11,38 @@ import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
-import type { ChatMessageData } from "@/api/model/message/message.js";
-import { MessageContentCodec } from "@/internal/domain/component/message/message-content.codec.js";
-import { MessageRowCodec } from "@/internal/domain/component/message/message-row.codec.js";
+import { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageChanges, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageQuery } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 import { Completed, Failed } from "@/api/common/errors/outcome.js";
+
+/**
+ * 消息 → 与 INSERT 列顺序对齐的参数对象。
+ * 对象键顺序即列顺序：insert 走命名参数，insertBatch 的 Object.values 依赖此顺序。
+ */
+function toParams(message: ChatMessageData): Record<string, unknown> {
+    return {
+        id: message.id,
+        sessionId: message.sessionId,
+        seq: message.seq,
+        role: message.role,
+        contentJson: JSON.stringify(message.content),
+        provider: message.provider,
+        createdAtMs: message.createdAtMs,
+        hidden: message.hidden ? 1 : 0,
+        attachmentsJson: message.attachments == null || message.attachments.length === 0 ? null : JSON.stringify(message.attachments),
+        promptTokens: message.usage?.promptTokens ?? null,
+        completionTokens: message.usage?.completionTokens ?? null,
+        totalTokens: message.usage?.totalTokens ?? null,
+        cacheReadTokens: message.usage?.cacheReadTokens ?? null,
+        cacheCreationTokens: message.usage?.cacheCreationTokens ?? null,
+        modelName: message.modelName ?? null,
+        firstTokenMs: message.usage?.firstTokenMs ?? null,
+        durationMs: message.usage?.durationMs ?? null,
+        extraJson: message.extra == null ? null : JSON.stringify(message.extra),
+    };
+}
 
 /** TDBC-backed `chat_message` repository. */
 export class MessageRepository extends BaseRepository implements MessagePort {
@@ -66,7 +91,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
 
     async queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {
         const rows = await this.tdbcTemplate.query(ChatMessageSql.queryById, { id });
-        return rows.length === 0 ? Result.ok(null) : MessageRowCodec.fromRow(rows[0]!);
+        return rows.length === 0 ? Result.ok(null) : ChatMessageData.fromRow(rows[0]!);
     }
 
     async maxSeqBySession(sessionId: string): Promise<Result<number, AppError>> {
@@ -76,7 +101,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     }
 
     async insert(message: ChatMessageData): Promise<Result<void, AppError>> {
-        await this.tdbcTemplate.execute(ChatMessageSql.insert, MessageRowCodec.toParams(message));
+        await this.tdbcTemplate.execute(ChatMessageSql.insert, toParams(message));
         return Result.ok(undefined);
     }
 
@@ -84,7 +109,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         if (Object.values(changes).some((value) => value !== undefined)) {
             let contentJson: string | undefined;
             if (changes.content !== undefined) {
-                contentJson = MessageContentCodec.stringify(changes.content);
+                contentJson = JSON.stringify(changes.content);
             }
             let hidden: number | undefined;
             if (changes.hidden !== undefined) {
@@ -96,7 +121,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
             }
             let extraJson: string | null | undefined;
             if (changes.extra !== undefined) {
-                extraJson = MessageRowCodec.toExtraJson(changes.extra);
+                extraJson = changes.extra == null ? null : JSON.stringify(changes.extra);
             }
             const result = await this.tdbcTemplate.execute(ChatMessageSql.updateByParams, {
                 id,
@@ -168,7 +193,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         try {
             for (let start = 0; start < messages.length; start += chunkSize) {
                 const end = Math.min(start + chunkSize, messages.length);
-                const parameters = messages.slice(start, end).map((message) => Object.values(MessageRowCodec.toParams(message)));
+                const parameters = messages.slice(start, end).map((message) => Object.values(toParams(message)));
                 await this.tdbcTemplate.batch(ChatMessageSql.insertBatch, {}, parameters);
                 // 分片边界（紧挨既有 yieldFn 之前）：先同步判停，命中即抛出触发回滚。
                 const hit = hooks?.checkpoint?.();

@@ -4,8 +4,10 @@
  * @module domain/model/message/content-block
  */
 
-import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result, ResultWire } from "@/api/common/errors/result.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result, type ResultWire } from "@/api/common/errors/result.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { Json } from "@/api/common/util/json.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 /** 产生该块的 LLM 协议。 */
@@ -57,3 +59,17 @@ export interface ToolResultBlock {
 export interface MessageContent {
     readonly blocks: readonly ContentBlock[];
 }
+
+export const MessageContent = {
+    /** JSON 文本 → 正文；非合法 JSON 或缺少 blocks 数组归 `CHAT_MESSAGE_CORRUPT`。 */
+    parse(json: string): Result<MessageContent, AppError> {
+        const parsed = Json.parseText(json);
+        if (!parsed.ok) {
+            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: "content_json 不是合法 JSON", field: "content_json" }));
+        }
+        if (!Guards.isRecord(parsed.value) || !Array.isArray(parsed.value.blocks)) {
+            return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: "content_json 缺少 blocks 数组", field: "content_json" }));
+        }
+        return Result.ok(parsed.value as unknown as MessageContent);
+    },
+} as const;
