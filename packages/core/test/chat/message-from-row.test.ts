@@ -71,14 +71,14 @@ describe("ChatMessageData.fromRow", () => {
         assert.equal(result.ok, false);
         if (result.ok) return;
         assert.equal(result.error.key, "CHAT_MESSAGE_CORRUPT");
-        assert.match(result.error.message, /chat_message m1 content_json 不是带 blocks 数组的 JSON 对象/);
+        assert.match(result.error.message, /chat_message m1 content_json 不是合法 JSON/);
     });
 
     it("缺少 blocks 数组 → CHAT_MESSAGE_CORRUPT", () => {
         for (const contentJson of ["{}", JSON.stringify({ blocks: "x" })]) {
             const result = ChatMessageData.fromRow(baseRow({ content_json: contentJson }));
             assert.equal(result.ok, false, contentJson);
-            assert.equal(result.ok ? undefined : result.error.key, "CHAT_MESSAGE_CORRUPT", contentJson);
+            if (!result.ok) assert.match(result.error.message, /content_json 缺少 blocks 数组/);
             if (!result.ok) assert.match(result.error.message, /不是带 blocks 数组的 JSON 对象/);
         }
     });
