@@ -8,7 +8,7 @@
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {PromptUsageService} from '@novel-master/core/service/tokenizer';
-import type {PromptUsageRepositoryPort} from '../port/prompt-usage.port';
+
 
 /** promptUsageRepository 行的仓储类：依赖经取值属性现取（核心行 promptUsage）。 */
 export class PromptUsageRepository implements PromptUsageRepository {

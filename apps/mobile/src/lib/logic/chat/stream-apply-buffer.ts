@@ -5,8 +5,6 @@ import type {StreamWireChunk} from './stream-wire-queue';
 import {StreamWireQueue} from './stream-wire-queue';
 import type {StreamApplyBuffer as StreamApplyBufferContract} from '@/lib/model/chat/stream-apply-buffer';
 
-/** apply 缓冲契约真源在 @/lib/model/chat/stream-apply-buffer（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
-export type StreamApplyBuffer = StreamApplyBufferContract;
 
 type StreamApplyBufferOptions = {
     readonly flushIntervalMs?: number;
@@ -98,7 +96,7 @@ function pushAll(p: StreamApplyBufferPushAllParams): void {
 }
 
 export const StreamApplyBuffer = {
-    create: (onFlush: StreamApplyFlushFn, options?: StreamApplyBufferOptions): StreamApplyBuffer => {
+    create: (onFlush: StreamApplyFlushFn, options?: StreamApplyBufferOptions): StreamApplyBufferContract => {
         const flushIntervalMs = options?.flushIntervalMs ?? 64;
         const maxCharsPerBuffer = options?.maxCharsPerBuffer ?? 4_096;
         const slot: StreamApplyBufferSlot = {queue: [], timer: null};

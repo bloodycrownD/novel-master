@@ -6,10 +6,10 @@ import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {Project} from '@novel-master/core/model/project';
-import type {TranscriptSkillRef} from '@/lib/model/chat/ChatTranscriptBridge';
+import type { SkillToolRef } from "@novel-master/core/model/chat";
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
+import type { ChatAgentMeta } from '@/lib/model/chat/chat-agent-meta';
 import {Container} from '@/lib/container';
 import type {TokenLabelOptions} from '@/lib/service/chat';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
@@ -645,7 +645,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     // skill 卡片跳技能详情。write/edit 缺省域解析出的 project 三元组不带
     // projectId（webview / 卡片无会话上下文），这里按当前会话项目补齐。
     const openSkillDetail = useCallback(
-        (ref: TranscriptSkillRef) => {
+        (ref: SkillToolRef) => {
             const isProject = ref.domain === 'project';
             const pid = isProject ? ref.projectId ?? projectId : undefined;
             if (isProject && pid == null) {

@@ -20,11 +20,9 @@ export type TranscriptToolView = {
     /** task 工具的子会话跳转 id（对称 vfs 工具卡片的可点路径）。 */
     readonly subagentSessionId?: string;
     /** skill 工具成功时的跳转三元组（结果侧取，见 core ToolResultViews.from）。 */
-    readonly skillRef?: TranscriptSkillRef;
+    readonly skillRef?: SkillToolRef;
 };
 
-/** skill 卡片跳详情三元组（复用 core 公开模型类型 SkillToolRef）。 */
-export type TranscriptSkillRef = SkillToolRef;
 
 /** Rows sent to Web (seq ascending; Web renders forward DOM order). */
 type TranscriptAttachmentView = {

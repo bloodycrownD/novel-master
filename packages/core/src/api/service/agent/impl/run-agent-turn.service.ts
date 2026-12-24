@@ -45,7 +45,7 @@ import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED
 } from "@/api/model/events/event-types.js";
-import type {SendAnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
+import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
@@ -985,7 +985,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 }
                 const start = offsetToSourceLineCol(haystack, at);
                 const end = offsetToSourceLineCol(haystack, at + matchLen - 1);
-                const enriched: SendAnnotateDraft = {
+                const enriched: AnnotateDraft = {
                     ...draft,
                     startLine: start.line,
                     endLine: end.line,

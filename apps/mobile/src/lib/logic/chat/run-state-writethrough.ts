@@ -21,8 +21,6 @@ import type {SessionRunState} from '@novel-master/core/model/session-run-state';
 import {AppLog} from '@/lib/utils/app-log';
 import type {RunStateWritethrough as RunStateWritethroughContract} from '@/lib/model/chat/run-state-writethrough';
 
-/** 写通 coalescer 契约真源在 @/lib/model/chat/run-state-writethrough（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
-export type RunStateWritethrough = RunStateWritethroughContract;
 
 /** 正常合并窗口（毫秒）：窗口内多次 append 只产生一次写。 */
 export const RUN_STATE_WRITETHROUGH_INTERVAL_MS = 250;
@@ -84,7 +82,7 @@ function writeNow(slot: RunStateWritethroughSlot, write: RunStateWritethroughWri
 }
 
 export const RunStateWritethrough = {
-    create: (write: RunStateWritethroughWriteFn, options?: RunStateWritethroughOptions): RunStateWritethrough => {
+    create: (write: RunStateWritethroughWriteFn, options?: RunStateWritethroughOptions): RunStateWritethroughContract => {
         const intervalMs = options?.intervalMs ?? RUN_STATE_WRITETHROUGH_INTERVAL_MS;
         const slowIntervalMs = options?.slowIntervalMs ?? RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS;
         const largePayloadChars = options?.largePayloadChars ?? RUN_STATE_WRITETHROUGH_LARGE_PAYLOAD_CHARS;

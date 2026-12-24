@@ -131,11 +131,11 @@ export interface SettingsNavState {
     /** smartSortRuleEditor 页定位的规则（undefined = 新建）；列表页写入定位，同款非 readonly。 */
     editingSmartSortRuleId?: number;
     /** skillDetail 页定位的技能（域 + 项目 + 名称）。 */
-    viewingSkillRef?: import("@shared/ipc-types").SkillRefDto;
+    viewingSkillRef?: import("@shared/ipc-types").SkillToolRef;
 }
 
 /** skillRef 三元组（domain/projectId/name）等价判定；双方均缺省视为等价。 */
-export function isSameSkillRef( a: import("@shared/ipc-types").SkillRefDto | undefined, b: import("@shared/ipc-types").SkillRefDto | undefined ): boolean {
+export function isSameSkillRef( a: import("@shared/ipc-types").SkillToolRef | undefined, b: import("@shared/ipc-types").SkillToolRef | undefined ): boolean {
     if (a == null && b == null) {
         return true;
     }
@@ -155,9 +155,9 @@ interface SettingsNavGuardInput {
     /** 动作完成后的 viewId（关闭固定回 workspace；返回为退栈目标；编程式技能跳转固定 skillDetail） */
     readonly nextViewId: SettingsViewId;
     /** 动作将覆写 viewingSkillRef 时的新值（编程式技能跳转；不覆写则缺省） */
-    readonly incomingSkillRef?: import("@shared/ipc-types").SkillRefDto;
+    readonly incomingSkillRef?: import("@shared/ipc-types").SkillToolRef;
     /** 当前 viewingSkillRef（同三元组重入放行判定用） */
-    readonly viewingSkillRef?: import("@shared/ipc-types").SkillRefDto;
+    readonly viewingSkillRef?: import("@shared/ipc-types").SkillToolRef;
 }
 
 /**

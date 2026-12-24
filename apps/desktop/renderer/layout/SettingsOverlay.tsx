@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { coreT } from "@shared/logic/core-i18n";
-import type { SkillRefDto } from "@shared/ipc-types";
+import type { SkillToolRef } from "@shared/ipc-types";
 import {
     getSettingsNavHighlightId,
     isSettingsTopLevelView,
@@ -116,7 +116,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
    * 连弹两次。守卫只覆盖 Overlay 层的 UI 分发点（侧导航 / 返回 / 关闭 / 事件）。
    */
     const guardedNav = useCallback(
-        (guard: { nextViewId: SettingsViewId; incomingSkillRef?: SkillRefDto }, action: () => void) => {
+        (guard: { nextViewId: SettingsViewId; incomingSkillRef?: SkillToolRef }, action: () => void) => {
             if (
                 shouldGuardSettingsNav({
                     currentViewId: viewId,

@@ -951,10 +951,12 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
     // 只许 import type（依赖声明落在 port 上）。无状态函数包（VfsRepository）直接引值是迁移债。
     // （:913-921 C5：平铺 lib/repository/port 已随分包退役，纯度断言改遍历八个功能目录的
     // <功能>/port——§6/§9.2 T-U1 port 纯度行随搬家更新。）
-    it('lib/repository/<功能>/port 十目录只有类型导出，且不产生任何值 import', () => {
+    it('lib/repository/<功能>/port 八目录只有类型导出，且不产生任何值 import', () => {
         // service-rules（本次）：§3.2 新增 chat（chat 行/仓储行配套）与 maintenance（R10/R11 维护通道）
         // 两个功能目录，按 T-U0 清单纪律增入扫描面。
-        const REPO_PORTS = ['agents', 'annotate-draft', 'appearance-pref', 'chat', 'cloud-sync', 'compaction', 'compaction-conditions', 'document-io', 'file-io', 'maintenance', 'prompt', 'prompt-usage', 'run', 'ui-pref'];
+        // annotate-draft / compaction / compaction-conditions / prompt / prompt-usage / run 六个 port 目录
+        // 只剩「核心包服务类型的纯改名别名」，别名清理后整目录删除——这些仓储的依赖声明直接落核心包 port。
+        const REPO_PORTS = ['agents', 'appearance-pref', 'chat', 'cloud-sync', 'document-io', 'file-io', 'maintenance', 'ui-pref'];
         for (const feature of REPO_PORTS) {
             const portFiles = collectFiles(join(SRC, 'lib/repository', feature, 'port'));
             // 守卫有牙：每个功能目录的 port 扫描面非空（目录被改名/清空时这里报警，不静默缩水）。
@@ -1452,12 +1454,12 @@ const GB_COMMON_BARREL_FROM = /from\s*['"]@novel-master\/core\/common['"]/;
 // 2026-12-18 common 归位（common 归位线）：api/common 散文件并入子目录、errors/either→errors/result、
 // Outcome 数据类导出落地，桶面按现状重钉（排序后逐行一致）。
 const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
-    "export type { EventSubscription } from \"../model/events/event-bus.js\";",
+    "export type { EventSubscription } from \"../model/events/event-subscription.js\";",
     "export type { InFlightRequest } from \"./cancel/in-flight-request.js\";",
     "export type { KkvService } from \"../model/kkv/kkv.js\";",
     "export type { Logger, LogFileEntry, LogLevel, LogRecord } from \"./log/index.js\";",
     "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
-    "export type { SessionKkvService } from \"../model/session-kkv/session-kkv.js\";",
+    "export type { SessionKkvPort } from \"../model/session-kkv/session-kkv.js\";",
     "export { AbortError } from \"./errors/abort-error.js\";",
     "export { AbortScopeFactory } from \"./cancel/abort-scope-factory.js\";",
     "export { AppError, AppErrorOps } from \"./errors/app-error.js\";",

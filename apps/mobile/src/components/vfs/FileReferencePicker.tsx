@@ -7,7 +7,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {WorkplaceEval} from '@novel-master/core/common';
-import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
+import type { WorkplaceRuleRow } from "@novel-master/core/model/workplace";
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useUnistyles} from 'react-native-unistyles';
 import {AppModal} from '@/ui/dialog/AppModal';
@@ -31,7 +31,7 @@ type Props = {
 // 按内容主体（picker 子行过滤）起名 PickerRows；成员名不含完整主体词干，保留全名。
 export const PickerRows = {
     /** 当前目录下的直子行（不含 cwd 自身；目录与文件均显示，含隐藏文件）。 */
-    listPickerChildRows(rows: readonly WorkplaceListRow[], currentPath: string): WorkplaceListRow[] {
+    listPickerChildRows(rows: readonly WorkplaceRuleRow[], currentPath: string): WorkplaceRuleRow[] {
         return rows.filter(r => VfsRowMapper.isDirectChild(currentPath, r.path));
     },
 
@@ -50,7 +50,7 @@ export function FileReferencePicker(props: Props) {
     const {visible, onClose} = props;
     // ActivityIndicator 的 color 是 prop 不是 style，unistyles 管不到；主题经 useUnistyles 取。
     const {theme: tokens} = useUnistyles();
-    const [rows, setRows] = useState<WorkplaceListRow[]>([]);
+    const [rows, setRows] = useState<WorkplaceRuleRow[]>([]);
     const [currentPath, setCurrentPath] = useState('/');
     const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
     const [selectedDirs, setSelectedDirs] = useState<Set<string>>(new Set());

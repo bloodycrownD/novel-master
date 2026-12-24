@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { SkillDtoCodec, validateSkillDisplayName, validateSkillName, type Skill } from "@shared/logic/skills";
-import type { SkillRefDto } from "@shared/ipc-types";
+import type { SkillToolRef } from "@shared/ipc-types";
 import { ipcSkillsUpdate } from "@/ipc/client";
 import { toSkillRef } from "./skill-ui";
 import { coreT } from "@shared/logic/core-i18n";
@@ -22,7 +22,7 @@ type SkillInfoEditModalProps = {
     skill: Skill | null;
     onClose: () => void;
     /** 保存成功；参数为最新定位（可能已改名）。 */
-    onSaved: (ref: SkillRefDto) => void;
+    onSaved: (ref: SkillToolRef) => void;
 };
 
 export function SkillInfoEditModal({

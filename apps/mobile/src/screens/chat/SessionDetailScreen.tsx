@@ -1,3 +1,4 @@
+import type { ChatAgentMeta as ChatAgentMetaContract } from '@/lib/model/chat/chat-agent-meta';
 /**
  * 会话详情页（mobile）：参考 iOS 设置页 / QQ 详情页的卡片式交互。
  *
@@ -45,7 +46,7 @@ export function SessionDetailScreen() {
     const {projectId, sessionId} = route.params;
 
     const [sessionTitle, setSessionTitle] = useState<string>('');
-    const [meta, setMeta] = useState<ChatAgentMeta | undefined>();
+    const [meta, setMeta] = useState<ChatAgentMetaContract | undefined>();
     const [loading, setLoading] = useState(true);
     // 聊天名 inline 编辑态：editingTitle 打开时渲染 TextInput，titleDraft 暂存输入。
     const [editingTitle, setEditingTitle] = useState(false);

@@ -10,39 +10,8 @@ import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool
 import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/message';
 import type { RollbackConfirmDescriptor } from '@novel-master/core/model/message'
 import type { ChatLinkRoute } from '@novel-master/core/model/chat';
-import type {
-    ChatMessageDto,
-    ContentBlockDto,
-    IpcResult,
-    MessagesAppendRequest,
-    MessagesBodyTextRequest,
-    MessagesComposerQueryRequest,
-    MessagesComposerReplaceRequest,
-    MessagesDeleteRequest,
-    MessagesEditRequest,
-    MessagesFormatTokenRequest,
-    MessagesForkRequest,
-    MessagesHideRequest,
-    MessagesHideRangeRequest,
-    MessagesLinkRouteRequest,
-    MessagesListRequest,
-    MessagesPartitionChipsRequest,
-    MessagesRollbackConfirmRequest,
-    MessagesScanForSendRequest,
-    MessagesScanForSendResult,
-    MessagesSendIntentRequest,
-    MessagesSetFloorPayload,
-    MessagesSetFloorResult,
-    MessagesShowRequest,
-    MessagesShowRangeRequest,
-    MessagesSkillToolRefsRequest,
-    MessagesTokensFromPickerRequest,
-    MessagesToolCardPathRequest,
-    MessagesTruncateAfterRequest,
-    SessionDto,
-    SessionFsRollbackRequest,
-    SkillRefDto,
-} from '../../../../shared/ipc-types.js';
+import type { ChatMessageDto, ContentBlockDto, IpcResult, MessagesAppendRequest, MessagesBodyTextRequest, MessagesComposerQueryRequest, MessagesComposerReplaceRequest, MessagesDeleteRequest, MessagesEditRequest, MessagesFormatTokenRequest, MessagesForkRequest, MessagesHideRequest, MessagesHideRangeRequest, MessagesLinkRouteRequest, MessagesListRequest, MessagesPartitionChipsRequest, MessagesRollbackConfirmRequest, MessagesScanForSendRequest, MessagesScanForSendResult, MessagesSendIntentRequest, MessagesSetFloorPayload, MessagesSetFloorResult, MessagesShowRequest, MessagesShowRangeRequest, MessagesSkillToolRefsRequest, MessagesTokensFromPickerRequest, MessagesToolCardPathRequest, MessagesTruncateAfterRequest, SessionDto, SessionFsRollbackRequest } from "../../../../shared/ipc-types.js";
+import type { SkillToolRef } from "@novel-master/core/model/chat";
 import { IpcResults } from "../ipc-result.js";
 import { DesktopRuntimeSingleton } from '../../runtime/desktop-runtime-singleton.js';
 import { ComposerStatusRefresh } from '../../services/notify-composer-status-after-kkv-clear.js';
@@ -339,7 +308,7 @@ export const Messages = {
     },
 
     /** skill 工具跳转三元组批量解析（与入参 tools 对位，无 ref 槽位为 null）。 */
-    skillToolRefs(req: MessagesSkillToolRefsRequest): Promise<IpcResult<readonly (SkillRefDto | null)[]>> {
+    skillToolRefs(req: MessagesSkillToolRefsRequest): Promise<IpcResult<readonly (SkillToolRef | null)[]>> {
         return IpcResults.from(async () => {
             const { projectId } = req;
             return Result.ok(req.tools.map((tool) => (projectId == null ? ChatParts.fromInput(tool.name, tool.input) : ChatParts.fromInput(tool.name, tool.input, projectId)) ?? null));

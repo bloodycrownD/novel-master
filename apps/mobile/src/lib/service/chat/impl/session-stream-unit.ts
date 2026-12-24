@@ -1,3 +1,5 @@
+import type { StreamApplyBuffer as StreamApplyBufferContract } from '@/lib/model/chat/stream-apply-buffer';
+import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/chat/chat-session-view-cache';
 /**
  * 会话流式单元：per-session run 的独立载体（React 树外）。
  *
@@ -59,7 +61,8 @@ import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
 import type {SessionStreamRunSettledStatus} from '../../../model/chat/stream-run-settled-status';
-import type {SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitTokenSource, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
+import type { SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitView, SessionStreamWebviewHandle } from "../port/session-stream-unit-manager.port";
+import type { StreamTokenSource } from "@novel-master/core/model/session-run-state";
 
 /** 单元侧日志 scope（detail 只放 id/status/err，正文永不进日志）。 */
 const log = LogFactory.create('chat.stream-unit');
@@ -167,7 +170,7 @@ export class SessionStreamUnit {
         textChars: number;
         thinkingChars: number;
         completionTokens: number;
-        tokenSource: SessionStreamUnitTokenSource;
+        tokenSource: StreamTokenSource;
     } = {
         textChars: 0,
         thinkingChars: 0,
@@ -256,7 +259,7 @@ export class SessionStreamUnit {
     private ingressQueue: StreamWireChunk[] = [];
     private ingressTimer: ReturnType<typeof setTimeout> | null = null;
     /** 64ms apply 缓冲（蓝本 useSessionBatch 的纯数据部分，单元自持）。 */
-    private readonly applyBuffer: StreamApplyBuffer;
+    private readonly applyBuffer: StreamApplyBufferContract;
 
     /** 消息面状态（Step 4：tail/分页/step 级 reload 的落点）。 */
     private messagesValue: readonly ChatMessageData[] = [];
@@ -1156,7 +1159,7 @@ export class SessionStreamUnit {
    * 错认成本 step 的落库行（P1-2）。adoption 写入即使消息面引用未变也必须
    * 通知（否则宿主收不到终态 messageId）。
    */
-    private applyMessages(view: SessionViewCache, adopt: boolean): void {
+    private applyMessages(view: SessionViewCacheContract, adopt: boolean): void {
         if (this.destroyed) {
             return;
         }

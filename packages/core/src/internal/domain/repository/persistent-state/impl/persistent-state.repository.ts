@@ -11,7 +11,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { PersistentState } from "../port/persistent-state.port.js";
 import { KEY_CURRENT_AGENT_ID, KEY_CURRENT_MODEL_ID, KEY_CURRENT_PROJECT_ID, KEY_CURRENT_PROVIDER_ID, KEY_CURRENT_SESSION_ID, WORKSPACE_STATE_MODULE } from "@/internal/domain/model/kkv/workspace-state-keys.js";
 
@@ -35,7 +35,7 @@ export class PersistentStateRepository implements PersistentState {
     // sessionKkv 行未装配的测试代按引擎容缺读作 undefined，失效退化只清进程内热层——与原
     // 可选形参缺省口径一致。
     private get kkv() { return CoreContainer.get("kkvService"); }
-    private get sessionKkv(): SessionKkvService | undefined { return CoreContainer.get("sessionKkv"); }
+    private get sessionKkv(): SessionKkvPort | undefined { return CoreContainer.get("sessionKkv"); }
 
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>> {
         return this.getPointer("currentProjectId");

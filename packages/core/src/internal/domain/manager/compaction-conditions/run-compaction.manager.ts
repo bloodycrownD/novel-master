@@ -38,7 +38,7 @@ import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
@@ -60,7 +60,7 @@ export interface RunCompactionMessages {
 
 /** runCompaction 的运行时依赖（两参兼容面的形参类型；CompactionOps 类内已改行间取，本类型随兼容面保留）。 */
 export interface RunCompactionDeps {
-    readonly sessionKkv: SessionKkvService;
+    readonly sessionKkv: SessionKkvPort;
     readonly messages: RunCompactionMessages;
 }
 

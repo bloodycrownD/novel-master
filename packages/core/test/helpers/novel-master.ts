@@ -13,7 +13,7 @@ import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  type MessageCheckpointService  } from "@novel-master/core/service/message";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
-import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "./result-unwrap.js";
@@ -28,7 +28,7 @@ export interface NovelMasterTestContext {
     readonly sessions: SessionService;
     readonly messages: MessageService;
     readonly sessionFs: SessionFsService;
-    readonly sessionKkv: SessionKkvService;
+    readonly sessionKkv: SessionKkvPort;
     readonly messageCheckpoint: MessageCheckpointService;
     globalVfs(): VfsService;
     projectVfs(projectId: string): VfsService;

@@ -24,8 +24,9 @@ export type { VfsEntryRule };
 import type { MessageAttachment, RollbackConfirmDescriptor } from "@novel-master/core/model/message";
 import type { ChatLinkRoute, ComposerDraftTokenRange, SkillToolRef } from "@novel-master/core/model/chat";
 // composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
-export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor };
+export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor, SkillToolRef };
 
+// nm-style: keep-tmp-rule — 文件名里的「types」是类别后缀词，不是导出名该带的词；此前由纯改名别名碰巧满足，别名清理后按后缀词豁免。
 /** core 文案 descriptor 的 wire 形（`MessageDescriptor` 去 string 分支；值经 coreT 翻译）。 */
 type CoreDescriptorDto = Exclude<MessageLike, string>;
 
@@ -292,7 +293,6 @@ type BootstrapStatusFailed = {
 
 export type BootstrapStatusResponse = BootstrapStatusReady | BootstrapStatusFailed;
 
-export type BootstrapRebootstrapResponse = BootstrapStatusResponse;
 
 /** Serializable project row for renderer lists. */
 export type ProjectDto = {
@@ -766,12 +766,11 @@ export type WorkplaceBuildListRowsRequest = {
     readonly rootPath: string;
 };
 
-export type WorkplaceEntryRuleTypes = VfsEntryRule;
 
 export type WorkplaceUpdateRuleRequest = {
     readonly rootPath: string;
     readonly path: string;
-    readonly rule: WorkplaceEntryRuleTypes;
+    readonly rule: VfsEntryRule;
 };
 
 export type WorkplaceGetRuleRequest = {
@@ -779,7 +778,7 @@ export type WorkplaceGetRuleRequest = {
 };
 
 export type WorkplaceGetRuleResponse = {
-    readonly rule: WorkplaceEntryRuleTypes;
+    readonly rule: VfsEntryRule;
 };
 
 export type WorkplaceCycleInclusionRequest = {
@@ -862,7 +861,7 @@ export type ContentBlockDto =
             /** task 工具结果 `result.value.subagentSessionId`（主进程取好；供卡片跳转子会话）。 */
             readonly subagentSessionId?: string;
             /** skill 工具成功时从结果取出的跳转引用（核心 `ToolResultViews.from` 的 `skillRef`，主进程取好）。 */
-            readonly skillRef?: SkillRefDto;
+            readonly skillRef?: SkillToolRef;
         };
 
 export type ChatMessageDto = {
@@ -1428,7 +1427,6 @@ export type UsageStatsQueryRequest = {
     readonly runId?: string;
 };
 
-export type CompactionManualRequest = PromptScopeRequest;
 
 export type AgentStreamEventPayload = {
     readonly type: string;
@@ -1629,7 +1627,6 @@ export type ModelsSetEnabledRequest = {
     readonly enabled: boolean;
 };
 
-export type ModelsFetchRequest = ProviderIdRequest;
 
 export type ModelsSaveRequest = ProviderIdRequest & {
     readonly vendorModelId: string;
@@ -1679,8 +1676,6 @@ export type AgentRegistryGetRequest = {
     readonly agentId: string;
 };
 
-/** get 返回 Agent 实体快照（invalid 时同样返回实体，由调用方按 valid / invalidReason 展示）。 */
-export type AgentRegistryGetResponse = AgentDto;
 
 /** 新建 Agent 定义：提交整份实体快照。 */
 export type AgentRegistryInsertRequest = {
@@ -1693,8 +1688,6 @@ export type AgentRegistryUpdateRequest = {
     readonly agent: AgentDto;
 };
 
-/** 删除 Agent 定义：按位置定位文件（global / project 层）。 */
-export type AgentRegistryDeleteRequest = AgentLocationDto;
 
 export type AgentYamlExportRequest = {
     readonly agentId: string;
@@ -1826,8 +1819,6 @@ export type SmartSortRuleMatchResultDto = { readonly ok: true; readonly matches:
 /** 技能归属域（与 core `SkillDomain` 对齐；renderer 不直接依赖 core）。 */
 export type SkillDomainDto = "global" | "project";
 
-/** 技能定位引用（跳详情 / 卡片透传 / 更新删除入参）：复用 core 的 `SkillToolRef`，不另抄一份。 */
-export type SkillRefDto = SkillToolRef;
 
 /** 查询条件（对应 core SkillLocationFilter）。 */
 export type SkillsQueryRequest = {
@@ -1872,11 +1863,10 @@ export type SkillsInsertRequest = {
 
 /** 改技能：location 是技能现在的位置，skill 是改后的实体。 */
 export type SkillsUpdateRequest = {
-    readonly location: SkillRefDto;
+    readonly location: SkillToolRef;
     readonly skill: SkillDto;
 };
 
-export type SkillsDeleteRequest = SkillRefDto;
 
 export type CompactionConditionsDto = {
     readonly schemaVersion: number;

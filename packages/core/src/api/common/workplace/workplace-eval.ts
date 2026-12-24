@@ -16,21 +16,7 @@ import { WorkplaceTree } from "@/api/common/workplace/workplace-tree.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
 import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { VfsEntryMeta, VfsEntryRule } from "@/api/model/vfs/vfs-entry-meta.js";
-import type {
-    CompiledSmartSortRule,
-    DisplayState,
-    FillPolicy,
-    InclusionMode,
-    RuleState,
-    SortDirPathsOptions,
-    SortField,
-    SortFilesForDirOptions,
-    SortOrder,
-    WorkplaceDirEntry,
-    WorkplaceFileSortMeta,
-    WorkplaceListRow,
-    WorkplaceRuleRow,
-} from "@/api/model/workplace/workplace.js";
+import type { CompiledSmartSortRule, DisplayState, FillPolicy, InclusionMode, RuleState, SortDirPathsOptions, SortField, SortFilesForDirOptions, SortOrder, WorkplaceDirEntry, WorkplaceFileSortMeta, WorkplaceRuleRow } from "@/api/model/workplace/workplace.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 
 /** 每个目录一次性的排序产物：auto 排名 + 完整子文件序列。 */
@@ -398,7 +384,7 @@ export const WorkplaceEval = {
     },
 
     /** 从评估结果推导平铺列表行。 */
-    buildListRows(view: WorkplaceRuleView): WorkplaceListRow[] {
+    buildListRows(view: WorkplaceRuleView): WorkplaceRuleRow[] {
         return [...view.rows];
     },
 

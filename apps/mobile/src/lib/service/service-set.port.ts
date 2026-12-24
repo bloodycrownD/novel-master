@@ -20,19 +20,19 @@ import type {SessionStreamTokenEstimatorFactory, SessionStreamUnitTuning} from '
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
 import type {AgentActivityRepositoryPort} from '@/lib/repository/agents/port/agent-activity.port';
-import type {AnnotateDraftRepositoryPort} from '@/lib/repository/annotate-draft/port/annotate-draft.port';
 import type {AppearancePrefPort} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
 import type {ChatRepositoryPort} from '@/lib/repository/chat/port/chat.port';
 import type {CloudSyncRepositoryPort} from '@/lib/repository/cloud-sync/port/cloud-sync.port';
 import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {MaintenanceRepositoryPort} from '@/lib/repository/maintenance/port/maintenance.port';
-import type {PromptRepositoryPort} from '@/lib/repository/prompt/port/prompt.port';
+import type { PromptService } from "@novel-master/core/service/prompt";
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import type {AgentRunService} from './agents/port/agent-run.port';
 import type {AgentsService} from '@/api/agents/agents.service';
 import type {AppearanceService} from './appearance/port/appearance.port';
 import type {AnnotateDraftService} from './chat/port/annotate-draft.port';
+import type {AnnotateDraftService as CoreAnnotateDraftService} from '@novel-master/core/service/chat';
 import type {ChatService} from './chat/port/chat.port';
 import type {ChatPromptTokenLabel, PreciseUpgrade} from './chat/port/chat-prompt-tokens.port';
 import type {ChatTranscriptEngine} from './chat/port/chat-transcript-engine.port';
@@ -244,9 +244,9 @@ export interface ServiceRows {
     readonly appearancePrefRepository: AppearancePrefPort;
     // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepository 等合计 11 行，行名与 spec §3.2 逐一对照）——
     /** annotateDraft 仓储（core 常驻行逐成员转调，红线 R7 单例语义住核心行缓存；annotateDraft/projectComposerStatus 两行的核心触点通道）。 */
-    readonly annotateDraftRepository: AnnotateDraftRepositoryPort;
+    readonly annotateDraftRepository: CoreAnnotateDraftService;
     /** prompt 仓储（core prompt 常驻行逐成员转调；promptPreview/sessionPromptInput 的 R6/R7 核心读口通道）。 */
-    readonly promptRepository: PromptRepositoryPort;
+    readonly promptRepository: PromptService;
     /** token 用量计数实例（createPromptUsage() 每代一份；chatPromptTokens/promptUpgrade 的计数读口）。 */
     readonly promptUsageRepository: PromptUsageService;
     /** Agent 运行计数仓储（core agentActivity 常驻行逐成员转调；云同步流程的 Agent 空闲判定通道，同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）。 */

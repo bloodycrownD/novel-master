@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
 import type { Skill } from "@shared/logic/skills";
-import type { ProjectDto, SkillRefDto } from "@shared/ipc-types";
+import type { ProjectDto, SkillToolRef } from "@shared/ipc-types";
 import {
     ipcProjectsList,
     ipcSkillsDelete,
@@ -53,7 +53,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
     const batch = useBatchSelection();
 
     const [menu, setMenu] = useState<{
-        ref: SkillRefDto;
+        ref: SkillToolRef;
         skill: Skill;
         label: string;
         x: number;
@@ -61,7 +61,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
     } | null>(null);
     const [infoEdit, setInfoEdit] = useState<Skill | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<{
-        refs: SkillRefDto[];
+        refs: SkillToolRef[];
         label: string;
         scopeLabel: string;
     } | null>(null);
@@ -118,13 +118,13 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         batch.exit();
     };
 
-    const openDetail = (ref: SkillRefDto) => {
+    const openDetail = (ref: SkillToolRef) => {
         nav.navState.viewingSkillRef = ref;
         nav.push("skillDetail");
     };
 
     /** 逐个删除技能引用；失败即停并提示，收口后退出批量态并刷新列表。 */
-    const deleteSkillRefs = useCallback(async (refs: SkillRefDto[]): Promise<void> => {
+    const deleteSkillRefs = useCallback(async (refs: SkillToolRef[]): Promise<void> => {
         for (const ref of refs) {
             const res = await ipcSkillsDelete(ref);
             if (!res.ok) {
@@ -210,7 +210,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
     const handleBatchDelete = () => {
         // 批量 key → SkillRef（原 parseSkillKey 内联）：`global/{name}` 或 `project/{projectId}/{name}`
         const refs = [...batch.selectedIds]
-            .map((key): SkillRefDto | undefined => {
+            .map((key): SkillToolRef | undefined => {
                 const parts = key.split("/");
                 if (parts[0] === "global" && parts.length === 2 && parts[1]) {
                     return { domain: "global", name: parts[1]! };
@@ -220,7 +220,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
                 }
                 return undefined;
             })
-            .filter((ref): ref is SkillRefDto => ref != null);
+            .filter((ref): ref is SkillToolRef => ref != null);
         if (refs.length === 0) {
             return;
         }
@@ -234,7 +234,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         });
     };
 
-    const renderRow = (row: Skill, ref: SkillRefDto) => {
+    const renderRow = (row: Skill, ref: SkillToolRef) => {
         // 列表 key（原 skillKey 内联）：`global/{name}` 或 `project/{projectId}/{name}`
         const key = ref.domain === "global" ? `global/${ref.name}` : `project/${ref.projectId ?? ""}/${ref.name}`;
         // 展示名贯通（M1-38/39）：标题一律显示 displayName，缺省回落 name。

@@ -29,7 +29,7 @@ const sessionApiPromptTokenCache = () => getInternalRow("sessionApiPromptTokenCa
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
-import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -68,7 +68,7 @@ async function appendMany(
 /** 读 prompt_tokens 域的落库原始值（null = 行不存在 / 已清）。 */
 async function promptTokenRow(
     sessionId: string,
-    sessionKkv: SessionKkvService = getNovelMasterTestContext().sessionKkv,
+    sessionKkv: SessionKkvPort = getNovelMasterTestContext().sessionKkv,
 ): Promise<string | null> {
     return unwrap(await sessionKkv.get(
         sessionId,
@@ -298,7 +298,7 @@ describe("runCompaction", () => {
                     ? value.bind(target)
                     : value;
             },
-        }) as SessionKkvService;
+        }) as SessionKkvPort;
 
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });

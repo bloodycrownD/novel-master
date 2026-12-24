@@ -4,23 +4,15 @@
  * 已知失败沿 `Result` 到达、未知异常就地转码，统一经 `toIpcResult`
  * 的 thunk 形态收口（错误通道迁移四期）。
  */
-import type {
-    IpcResult,
-    SkillDto,
-    SkillRefDto,
-    SkillsDeleteRequest,
-    SkillsEffectiveRequest,
-    SkillsInsertRequest,
-    SkillsQueryRequest,
-    SkillsUpdateRequest,
-} from "../../../../shared/ipc-types.js";
+import type { IpcResult, SkillDto, SkillsEffectiveRequest, SkillsInsertRequest, SkillsQueryRequest, SkillsUpdateRequest } from "../../../../shared/ipc-types.js";
+import type { SkillToolRef } from "@novel-master/core/model/chat";
 import { Result } from "@novel-master/core/common";
 import type { SkillLocation, SkillLocationFilter } from "@novel-master/core/service/skills";
 import { SkillDtoCodec } from "../../../../shared/logic/skills.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
 
-function toSkillLocation(ref: SkillRefDto): SkillLocation {
+function toSkillLocation(ref: SkillToolRef): SkillLocation {
     return {
         domain: ref.domain,
         ...(ref.projectId != null ? { projectId: ref.projectId } : {}),
@@ -70,7 +62,7 @@ export const Skills = {
         });
     },
 
-    async remove(req: SkillsDeleteRequest): Promise<IpcResult<void>> {
+    async remove(req: SkillToolRef): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);

@@ -8,7 +8,7 @@
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {CompactionConditionsService} from '@novel-master/core/service/compaction-conditions';
-import type {CompactionConditionsRepositoryPort} from '../port/compaction-conditions.port';
+
 
 /** compactionConditionsRepository 行的仓储类：依赖经取值属性现取（核心行 compactionConditions）。 */
 export class CompactionConditionsRepository implements CompactionConditionsRepository {

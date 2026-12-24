@@ -24,10 +24,7 @@
  * 主体起名 `CompactionIpc`（§9.7 冲突逃生口；handler-registry 以此名绑定）。
  */
 import { AppError } from "@novel-master/core/common";
-import type {
-    CompactionManualRequest,
-    IpcResult,
-} from "../../../../shared/ipc-types.js";
+import type { IpcResult, PromptScopeRequest } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { ComposerStatusRefresh } from "../../services/notify-composer-status-after-kkv-clear.js";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -43,7 +40,7 @@ export const CompactionIpc = {
    * 批量 `hideRange`/`showRange` 是**不可中断尾段**——中途抛错会留下「消息已隐藏、
    * 缓存未清」的半应用态，所以取消只承诺「真正开始前可取消」。
    */
-    async handleManual(req: CompactionManualRequest): Promise<IpcResult<{ ok: boolean }>> {
+    async handleManual(req: PromptScopeRequest): Promise<IpcResult<{ ok: boolean }>> {
         const built = await DesktopRuntimeSingleton.get();
         // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));

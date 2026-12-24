@@ -10,10 +10,10 @@ import {
     isSameSkillRef,
     shouldGuardSettingsNav,
 } from "@/features/settings/settings-nav";
-import type { SkillRefDto } from "@shared/ipc-types";
+import type { SkillToolRef } from "@shared/ipc-types";
 
-const globalRef = (name: string): SkillRefDto => ({ domain: "global", name });
-const projectRef = (projectId: string, name: string): SkillRefDto => ({
+const globalRef = (name: string): SkillToolRef => ({ domain: "global", name });
+const projectRef = (projectId: string, name: string): SkillToolRef => ({
     domain: "project",
     projectId,
     name,
@@ -54,7 +54,7 @@ test("isSameSkillRef: 三元组完全一致才等价，任一字段不同即不�
         false,
     );
     // project 域两侧都缺 projectId 时仅比 domain + name
-    const noProjectId = { domain: "project", name: "deploy" } as SkillRefDto;
+    const noProjectId = { domain: "project", name: "deploy" } as SkillToolRef;
     assert.equal(isSameSkillRef(noProjectId, { ...noProjectId }), true);
 });
 

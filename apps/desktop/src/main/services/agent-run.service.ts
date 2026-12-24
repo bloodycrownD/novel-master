@@ -18,7 +18,6 @@ import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singl
 
 const log = LogFactory.create("desktop.agent-run");
 
-export type AgentRunScope = AgentTurnScope;
 
 export const AgentRunService = {
     /**
@@ -50,7 +49,7 @@ export const AgentRunService = {
         return mapResolveError(() => runtime.agentRules.resolveApplicationModelIdForRun(definition, sessionId));
     },
 
-    async run(runtime: DesktopNovelMasterRuntime, scope: AgentRunScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
+    async run(runtime: DesktopNovelMasterRuntime, scope: AgentTurnScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
         return runtime.agentTurn.run(scope, userContent, {
             ...options,
             onAfterResolveModel: async (ctx) => {

@@ -5,7 +5,7 @@
  */
 
 import type { EventPayloadMap } from "@/api/model/events/event-payload-map.js";
-import type { EventSubscription } from "@/api/model/events/event-bus.js";
+import type { EventSubscription } from "@/api/model/events/event-subscription.js";
 
 type EventHandler<T = unknown> = (payload: T) => void;
 

@@ -14,7 +14,7 @@ import { Result } from "@shared/logic/errors";
 import {
     DEFAULT_SKILLS_INDEX_PREFIX,
     type DynamicPromptBlock,
-    type PersistPromptBlock,
+    type EditorPersistPromptBlock,
     type PersistTextPromptBlock,
 } from "@shared/logic/prompt";
 import {
@@ -140,7 +140,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     const [skillsPrefix, setSkillsPrefix] = useState(DEFAULT_SKILLS_INDEX_PREFIX);
     // 人类可读的 agent 描述（对应域 description，多行文本）。
     const [description, setDescription] = useState("");
-    const [persist, setPersist] = useState<PersistPromptBlock[]>([]);
+    const [persist, setPersist] = useState<EditorPersistPromptBlock[]>([]);
     const [dynamic, setDynamic] = useState<DynamicPromptBlock[]>([]);
     const [toolsMode, setToolsMode] = useState<ToolsMode>("default");
     const [mode, setMode] = useState<AgentMode>("all");

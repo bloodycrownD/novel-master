@@ -1,3 +1,4 @@
+import type { ChatAgentMeta as ChatAgentMetaContract } from '@/lib/model/chat/chat-agent-meta';
 /**
  * Agent name + model label under conversation header (prototype chat-meta).
  *
@@ -14,7 +15,7 @@ import {chatMetaBarStyles} from '@/styles/components/chat/chat-meta-bar.styles';
 
 type Props = {
     /** 未加载（undefined）按锁定/占位渲染，不出「已删待重选」语义。 */
-    meta: ChatAgentMeta | undefined;
+    meta: ChatAgentMetaContract | undefined;
     onPressAgent?: () => void;
     onPressModel?: () => void;
 };

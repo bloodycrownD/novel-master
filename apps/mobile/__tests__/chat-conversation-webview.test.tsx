@@ -23,7 +23,7 @@ import {CONVERSATION_BRIDGE_V} from '@/lib/hooks/chat/ChatConversationBridge';
 import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
 import {
     ChatConversationWebView,
-    type ChatConversationWebViewHandle,
+    type ChatTranscriptWebViewHandle,
 } from '@/components/chat/ChatConversationWebView';
 import {
     clearMockWebViewPostMessages,
@@ -730,7 +730,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
     });
 
     it('T-SP18: 栈内被盖（hidden 时 app 仍前台）→ 恢复可见不重挂，补一次普通 preserve 快照', async () => {
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         const streamingRow: TranscriptStreamingMessage = {
             streamId: 'st-vis',
             status: 'streaming',
@@ -827,7 +827,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
     it('T-SP18: 栈内被盖期间 run 收尾（uiRunning true→false）→ 恢复可见补发 preserve 快照，不带 generating', async () => {
         // 依赖新鲜度牙口：handleVisibility 若把 sendSessionSnapshotNow / uiRunning 冻在
         // 首帧，这段「被盖期间 run 收尾」后的补发快照会仍带 generating（或重建旧转录）。
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         const messages = [sampleMessage('m1', 1)];
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -882,7 +882,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
     });
 
     it('T-SP18: 前台 hidden 但 hidden 期间零推送 → 恢复可见无任何动作（可见期推送已被 hidden 清零）', async () => {
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
@@ -947,7 +947,7 @@ describe('ChatConversationWebView · 前后台感知自愈（webview-background-
     });
 
     it('T-SP18: 后台 hidden（非 active）且有推送 → 恢复可见仍脏重挂，重新握手后照常下行', async () => {
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
@@ -1379,7 +1379,7 @@ describe('ChatConversationWebView · 流式 wire（T-SP4 / T-SP5 / T-SP6 / T-SP2
 
     /** richText + ready 就绪；返回 ref 与可更新的 tree。 */
     async function mountStreaming(overrides: Record<string, unknown> = {}) {
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
@@ -2559,7 +2559,7 @@ describe('ChatConversationWebView · 中断 partial 流式行（T-SP19）', () =
     }
 
     async function mountReadyWithRef(
-        ref: React.RefObject<ChatConversationWebViewHandle | null>,
+        ref: React.RefObject<ChatTranscriptWebViewHandle | null>,
         overrides: Record<string, unknown> = {},
     ): Promise<TestRenderer.ReactTestRenderer> {
         let tree!: TestRenderer.ReactTestRenderer;
@@ -2595,7 +2595,7 @@ describe('ChatConversationWebView · 中断 partial 流式行（T-SP19）', () =
     }
 
     it('T-SP19: interrupted partial → 快照含 finished 流式行；句柄无合成提交通道', async () => {
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         await mountReadyWithRef(ref, {
             messages: [sampleMessage('m1', 1)],
             streamingRows: [interruptedRow()],
@@ -2643,7 +2643,7 @@ describe('ChatConversationWebView · 中断 partial 流式行（T-SP19）', () =
             messages: [sampleMessage('m1', 1)],
             streamingRows: [interruptedRow()],
         };
-        const firstRef = React.createRef<ChatConversationWebViewHandle>();
+        const firstRef = React.createRef<ChatTranscriptWebViewHandle>();
         let first!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             first = TestRenderer.create(
@@ -2660,7 +2660,7 @@ describe('ChatConversationWebView · 中断 partial 流式行（T-SP19）', () =
 
         // 新基线（同 props 的全新实例）：不需要任何命令式补交，快照本身就带行。
         clearMockWebViewPostMessages();
-        const secondRef = React.createRef<ChatConversationWebViewHandle>();
+        const secondRef = React.createRef<ChatTranscriptWebViewHandle>();
         await mountReadyWithRef(secondRef, props);
         expect(lastGenerationRowIds()).toContain(INTERRUPTED_STREAM_ID);
     });
@@ -2669,7 +2669,7 @@ describe('ChatConversationWebView · 中断 partial 流式行（T-SP19）', () =
         const messages = Array.from({length: 120}, (_, index) =>
             sampleMessage(`m${index}`, index + 1),
         );
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
@@ -2803,7 +2803,7 @@ describe('ChatConversationWebView · CR1 host-webview 组', () => {
     }
 
     async function mountWithRef(overrides: Record<string, unknown> = {}) {
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
@@ -2821,7 +2821,7 @@ describe('ChatConversationWebView · CR1 host-webview 组', () => {
 
     it('P1-1: 快照在途完成接管 → 捕获行以 finished+messageId 收尾，不再以 streaming 复活', async () => {
         const messages = bigMessages();
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(
@@ -2905,7 +2905,7 @@ describe('ChatConversationWebView · CR1 host-webview 组', () => {
 
     it('P2-1: 片间起新流 → 已发片不带「本片没有该行」的 stream 检查点', async () => {
         const messages = bigMessages();
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = track(

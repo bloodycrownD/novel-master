@@ -5,7 +5,7 @@
  * @module api/common/util/change-notifier
  */
 
-import type {EventSubscription} from "@/api/model/events/event-bus.js";
+import type {EventSubscription} from "@/api/model/events/event-subscription.js";
 import {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 
 export class ChangeNotifier {

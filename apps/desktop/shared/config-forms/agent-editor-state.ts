@@ -1,5 +1,5 @@
 import type { AgentDefinition } from "@novel-master/core/model/agent";
-import type { DynamicPromptBlock, PersistPromptBlock as EditorPersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
+import type { DynamicPromptBlock, PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt";
 import { ModelIdFormat } from "@novel-master/core/model/provider";
 import { coreT } from "../logic/core-i18n.js";

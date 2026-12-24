@@ -10,7 +10,7 @@ import {  TokenRatioConditionTrigger  } from "../../src/api/service/compaction-c
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import {  PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
@@ -61,7 +61,7 @@ async function triggerOutcome(
 
 /** 直接落一条 API 占用到 KKV（模拟上一轮 completed run 的落库值）。 */
 async function seedKkvEntry(
-    sessionKkv: SessionKkvService,
+    sessionKkv: SessionKkvPort,
     sessionId: string,
     promptTokens: number
 ): Promise<void> {
@@ -104,7 +104,7 @@ function makeModel(contextWindow: number, tokenCounterMode: "auto" | "heuristic"
     };
 }
 
-function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken"; sessionKkv?: SessionKkvService }): TokenRatioConditionTrigger {
+function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken"; sessionKkv?: SessionKkvPort }): TokenRatioConditionTrigger {
     freshCore({} as TdbcConnection);
     registerInternalRow("modelService", {
         queryById: async () => Result.ok(options?.contextWindow === null ? null : makeModel(options?.contextWindow ?? 100_000, options?.tokenCounterMode ?? "auto")),

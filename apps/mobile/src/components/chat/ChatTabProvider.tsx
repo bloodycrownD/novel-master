@@ -41,12 +41,12 @@ import type {VfsService} from '@/api/vfs/vfs.service';
  * 通道」（要 `setComposerText`）。扩展类型是七方法的子类型，attach 那侧零改动。
  * `import type` 会被擦除，不会把宿主组件拖进 Provider 的运行时依赖。
  */
-import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
+import type { ChatTranscriptWebViewHandle } from "@/components/chat/ChatConversationWebView";
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {ChatTranscriptScrollSnapshot} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
-import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
+import type { ChatAgentMeta } from '@/lib/model/chat/chat-agent-meta';
 import type {SessionStreamUnitManager, SessionStreamUnitView} from '@/lib/service/chat';
 import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state';
@@ -155,7 +155,7 @@ type ChatTabContextValue = {
     ) => void;
     readonly onNeedModel: () => void;
     readonly onRefreshChatMeta: () => void;
-    readonly transcriptWebRef: React.RefObject<ChatConversationWebViewHandle | null>;
+    readonly transcriptWebRef: React.RefObject<ChatTranscriptWebViewHandle | null>;
     readonly workspaceVfsRef: React.RefObject<VfsFileManagerHandle | null>;
     readonly scope: ReturnType<typeof useChatTabScope>;
     readonly messages: ReturnType<typeof useChatTabMessages>;
@@ -229,7 +229,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
 
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [agentPickerOpen, setAgentPickerOpen] = useState(false);
-    const transcriptWebRef = useRef<ChatConversationWebViewHandle>(null);
+    const transcriptWebRef = useRef<ChatTranscriptWebViewHandle>(null);
     const workspaceVfsRef = useRef<VfsFileManagerHandle>(null);
     const [chatRichTextEnabled, setChatRichTextEnabled] = useState(false);
     const [webMenuOpen, setWebMenuOpen] = useState(false);

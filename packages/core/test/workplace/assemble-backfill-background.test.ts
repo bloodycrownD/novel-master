@@ -20,7 +20,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCache, type VfsReadSlice  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
@@ -63,7 +63,7 @@ function fakeVfs(content: string): VfsReadSlice {
  * 在真实 kkv 外面套一层「file_cache 域 set 闸门」：该域的 set 先挂住不 resolve，
  * 用于表达「写侧还在跑，读侧已经能返回」。
  */
-function gatedKkv(inner: SessionKkvService): { kkv: SessionKkvService; releaseSets: () => void; setCalls: () => number } {
+function gatedKkv(inner: SessionKkvPort): { kkv: SessionKkvPort; releaseSets: () => void; setCalls: () => number } {
     const gates: (() => void)[] = [];
     let setCount = 0;
     const kkv = new Proxy(inner, {
@@ -78,7 +78,7 @@ function gatedKkv(inner: SessionKkvService): { kkv: SessionKkvService; releaseSe
                     return target.set(s, d, k, v);
                 };
             }
-            const value = target[prop as keyof SessionKkvService];
+            const value = target[prop as keyof SessionKkvPort];
             return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
         },
     });
@@ -217,12 +217,12 @@ describe("workplace 冷 miss 回填后台化", () => {
         const inner = createMemoryLikeKkv();
         const boom = new Error("模拟后台写失败");
         const vfs = fakeVfs("失败静默正文");
-        const failingKkv: SessionKkvService = new Proxy(inner, {
+        const failingKkv: SessionKkvPort = new Proxy(inner, {
             get(target, prop) {
                 if (prop === "set") {
                     return () => Promise.reject(boom);
                 }
-                const value = target[prop as keyof SessionKkvService];
+                const value = target[prop as keyof SessionKkvPort];
                 return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
             },
         });
@@ -264,7 +264,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         // 微任务里，write 一次都没被调用过。
         const inner = createMemoryLikeKkv();
         let setCalls = 0;
-        const kkv: SessionKkvService = new Proxy(inner, {
+        const kkv: SessionKkvPort = new Proxy(inner, {
             get(target, prop) {
                 if (prop === "set") {
                     return async (s: string, d: string, k: string, v: string) => {
@@ -272,7 +272,7 @@ describe("workplace 冷 miss 回填后台化", () => {
                         return target.set(s, d, k, v);
                     };
                 }
-                const value = target[prop as keyof SessionKkvService];
+                const value = target[prop as keyof SessionKkvPort];
                 return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
             },
         });
@@ -318,7 +318,7 @@ describe("workplace 冷 miss 回填后台化", () => {
 });
 
 /** 内存 kkv（自带计数不必要，与门控 kkv 配套使用）。 */
-function createMemoryLikeKkv(): SessionKkvService {
+function createMemoryLikeKkv(): SessionKkvPort {
     const map = new Map<string, string>();
     const slot = (s: string, d: string, k: string) => `${s}\0${d}\0${k}`;
     return {

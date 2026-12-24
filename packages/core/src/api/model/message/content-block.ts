@@ -8,21 +8,19 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result, ResultWire } from "@/api/common/errors/result.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
-/** 产生该块的 LLM 协议。 */
-export type LlmProtocol = LlmProtocolKind;
 
 /** 联合全部支持的块类型。 */
 export type ContentBlock = TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ToolResultBlock;
 
 export interface TextBlock {
     readonly type: "text";
-    readonly protocol?: LlmProtocol;
+    readonly protocol?: LlmProtocolKind;
     readonly text: string;
 }
 
 export interface ThinkingBlock {
     readonly type: "thinking";
-    readonly protocol?: LlmProtocol;
+    readonly protocol?: LlmProtocolKind;
     readonly text: string;
     /** 原样带回给厂商的签名。 */
     readonly signature?: string;
@@ -30,14 +28,14 @@ export interface ThinkingBlock {
 
 export interface RedactedThinkingBlock {
     readonly type: "redacted_thinking";
-    readonly protocol?: LlmProtocol;
+    readonly protocol?: LlmProtocolKind;
     /** Anthropic redacted_thinking.data：不解读的密文，原样带回。 */
     readonly data: string;
 }
 
 export interface ToolUseBlock {
     readonly type: "tool_use";
-    readonly protocol?: LlmProtocol;
+    readonly protocol?: LlmProtocolKind;
     readonly id: string;
     readonly name: string;
     readonly input: Record<string, unknown>;

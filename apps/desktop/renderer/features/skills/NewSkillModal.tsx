@@ -18,7 +18,7 @@ import {
     type SkillFile,
     type SkillZipInfo,
 } from "@shared/logic/skills";
-import type { ProjectDto, SkillDomainDto, SkillRefDto } from "@shared/ipc-types";
+import type { ProjectDto, SkillDomainDto, SkillToolRef } from "@shared/ipc-types";
 import { ipcSkillsInsert, ipcSkillsQuery, ipcVfsZipPick } from "@/ipc/client";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { coreT } from "@shared/logic/core-i18n";
@@ -34,7 +34,7 @@ type NewSkillModalProps = {
     defaultProjectId?: string;
     projects: readonly ProjectDto[];
     onClose: () => void;
-    onCreated: (ref: SkillRefDto) => void;
+    onCreated: (ref: SkillToolRef) => void;
 };
 
 export function NewSkillModal({

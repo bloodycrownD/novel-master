@@ -1,10 +1,7 @@
 /**
  * Bootstrap IPC handlers — renderer probes main-process runtime readiness.
  */
-import type {
-    BootstrapRebootstrapResponse,
-    BootstrapStatusResponse,
-} from "../../../../shared/ipc-types.js";
+import type { BootstrapStatusResponse } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 
@@ -20,7 +17,7 @@ export const Bootstrap = {
         }
     },
 
-    async rebootstrap(): Promise<BootstrapRebootstrapResponse> {
+    async rebootstrap(): Promise<BootstrapStatusResponse> {
         try {
             const rebuilt = await DesktopRuntimeSingleton.rebootstrap();
             if (!rebuilt.ok) return { ok: false, error: FormatIpcError.format(rebuilt.error) };

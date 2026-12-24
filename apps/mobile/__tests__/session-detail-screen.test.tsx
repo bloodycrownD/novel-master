@@ -267,7 +267,7 @@ function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
 }
 
-function meta(overrides: Partial<ChatAgentMeta> = {}): ChatAgentMeta {
+function meta(overrides: Partial<ChatAgentMetaContract> = {}): ChatAgentMetaContract {
     return {
         source: 'session',
         agentId: 'agent-a',

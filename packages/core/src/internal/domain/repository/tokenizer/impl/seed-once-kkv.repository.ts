@@ -9,7 +9,7 @@
 
 import { SESSION_KKV_DOMAIN_TOKEN_CHUNKS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { Logger } from "@/api/common/log/log-factory.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 
 export const SeedOnceKkv = {
     /**
@@ -31,7 +31,7 @@ export const SeedOnceKkv = {
    * warn 的 tag 与文案都由调用方传入（`log` + `warnText`），与抽取前
    * 逐字一致。
    */
-    async read<T>(options: {readonly sessionKkv: SessionKkvService | null | undefined; readonly sessionId: string; readonly seededSessions: Set<string>; readonly cacheKey: string; readonly log: Logger; readonly warnText: string; readonly parse: (raw: string | null | undefined) => T[] | null; readonly onParseFailure?: () => void}): Promise<T[] | null> {
+    async read<T>(options: {readonly sessionKkv: SessionKkvPort | null | undefined; readonly sessionId: string; readonly seededSessions: Set<string>; readonly cacheKey: string; readonly log: Logger; readonly warnText: string; readonly parse: (raw: string | null | undefined) => T[] | null; readonly onParseFailure?: () => void}): Promise<T[] | null> {
         const {sessionKkv, sessionId, seededSessions, cacheKey, log, warnText, parse} = options;
         if (sessionKkv == null) {
             return null;

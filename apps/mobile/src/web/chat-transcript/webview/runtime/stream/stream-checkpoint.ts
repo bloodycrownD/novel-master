@@ -6,7 +6,6 @@
  */
 import type {StreamCheckpoint as StreamCheckpointT} from '../state/state';
 
-export type StreamCheckpoint = StreamCheckpointT;
 
 type Cp = StreamCheckpointT | null;
 

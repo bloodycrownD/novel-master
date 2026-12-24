@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ChatMessageDto, SkillRefDto } from "@shared/ipc-types";
+import type { ChatMessageDto, SkillToolRef } from "@shared/ipc-types";
 import { USER_VFS_TURN_ACK_TEXT } from "../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js";
 
 /** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
@@ -24,7 +24,7 @@ function vfsToolFilePath(tool: ToolCallView): string | undefined {
     return ChatParts.toolCardPath(tool.name, tool.input);
 }
 
-function skillToolRef(tool: ToolCallView, projectId?: string): SkillRefDto | undefined {
+function skillToolRef(tool: ToolCallView, projectId?: string): SkillToolRef | undefined {
     return ChatParts.fromInput(tool.name, tool.input, projectId);
 }
 

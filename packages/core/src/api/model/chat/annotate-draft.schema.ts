@@ -90,11 +90,6 @@ export const annotateDraftSchema = z.object({
 
 export type AnnotateDraft = z.infer<typeof annotateDraftSchema>;
 
-/**
- * 发送管线批注草稿（仅文件形）。
- * 历史消息批注伪 path 仍由 `isMessagePath` 识别并跳过 Undo。
- */
-export type SendAnnotateDraft = AnnotateDraft;
 
 export const AnnotateDraftSchema = {
     /** `path.includes('__message__:')` → 历史消息批注伪 path（Undo 恢复须跳过）。 */

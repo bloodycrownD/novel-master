@@ -1,3 +1,5 @@
+import type { RunFinishCalibrationProbe as RunFinishCalibrationProbeContract } from '@/lib/model/chat/run-finish-calibration-probe';
+import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/chat/chat-session-view-cache';
 /**
  * 会话流式单元编排器（SessionStreamUnitManager，React 树外）。
  *
@@ -283,7 +285,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /** onForegroundEvent 点按监听的退订函数（dispose 时退订，防 retry 重建累积）。 */
     private offNotificationTap: (() => void) | undefined;
     /** 收尾校准探针（Step 7：事件丢失兜底；dispose 时销毁）。 */
-    private calibrationProbe: RunFinishCalibrationProbe | undefined;
+    private calibrationProbe: RunFinishCalibrationProbeContract | undefined;
     /** 前台回焦触发校准的 AppState 订阅（dispose 时退订）。 */
     private calibrationAppStateSub: {remove(): void} | undefined;
     private disposed = false;
@@ -1095,7 +1097,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 
     /** 采纳 idle 消息面并通知（通知驱动 Provider 的消息快照刷新）。 */
-    private applyIdleMessages(sessionId: string, view: SessionViewCache): void {
+    private applyIdleMessages(sessionId: string, view: SessionViewCacheContract): void {
         this.idleMessageViews.set(sessionId, {
             messages: [...view.messages],
             hasMoreMessages: view.hasMoreMessages,

@@ -3,13 +3,13 @@
  */
 import { Result } from "../../src/api/common/errors/result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceRuleView } from "../../src/api/model/workplace/workplace-rule-view.js";
 
-type MemorySessionKkv = SessionKkvService & { listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>> };
+type MemorySessionKkv = SessionKkvPort & { listKeys(sessionId: string, domain: string): Promise<Result<string[], AppError>> };
 
-/** 进程内内存 {@link SessionKkvService}（单测用；listKeys 仅测试断言辅助）。 */
+/** 进程内内存 {@link SessionKkvPort}（单测用；listKeys 仅测试断言辅助）。 */
 export function createMemorySessionKkv(): MemorySessionKkv {
     const map = new Map<string, string>();
     const slot = (sessionId: string, domain: string, key: string) =>

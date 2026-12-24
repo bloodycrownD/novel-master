@@ -6,12 +6,7 @@ import {
 } from '../../../../../lib/logic/webview-host/chat-transcript/anchored-menu-layout';
 import {state} from '../state/state';
 import {Labels} from '../../ui/labels';
-import type {
-    MenuAnchor,
-    MenuItem,
-    MessageRow,
-    TranscriptRow,
-} from '../state/state';
+import type { MenuAnchor, MenuItem, MessageRow } from "../state/state";
 import {post} from '../bridge';
 
 /**
@@ -39,7 +34,6 @@ type MenuProps = MenuOverlayViewProps | null;
  */
 export const contextMenuViewSlot = ViewSlot.create<MenuProps>();
 
-export type ContextMenuLayout = AnchoredMenuLayout;
 
 /**
  * 消息菜单：布局、打开/关闭与 overlay 手势。
@@ -59,7 +53,7 @@ export const Menu = {
 
     // nm style 要求签名单行；三参签名超过 prettier 默认宽度，用忽略标记保留单行。
     // prettier-ignore
-    layout: (anchor: MenuAnchor, contentHeight: number, menuWidth: number): ContextMenuLayout => {
+    layout: (anchor: MenuAnchor, contentHeight: number, menuWidth: number): AnchoredMenuLayout => {
         const vw = window.innerWidth;
         const vh = Menu.viewportHeight();
         return AnchoredMenuPlacement.layoutAnchoredMenuForHeight(anchor, contentHeight, menuWidth, vw, vh);
@@ -78,7 +72,7 @@ export const Menu = {
         return null;
     },
 
-    buildItems: (row: TranscriptRow, hit: HitEl): MenuItem[] => {
+    buildItems: (row: MessageRow, hit: HitEl): MenuItem[] => {
         const items: MenuItem[] = [];
         if ('text' in row && row.text) items.push({label: Labels.uiText(state.labels, 'ui.transcript.menu.edit'), action: 'edit'});
         items.push({label: Labels.uiText(state.labels, 'ui.transcript.menu.copy'), action: 'copy'});

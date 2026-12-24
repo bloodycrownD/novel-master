@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
-import type { SessionKkvService } from "../../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../../src/api/model/session-kkv/session-kkv.js";
 import {  PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  PromptWholeCache  } from "../../../src/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
 
@@ -39,7 +39,7 @@ function hex16(n: number): string {
 }
 
 /** 内存假 KKV：记录 set 调用次数以断言「无变化不写库」。 */
-function createFakeKkv(): SessionKkvService & { setCalls: number } {
+function createFakeKkv(): SessionKkvPort & { setCalls: number } {
     const store = new Map<string, string>();
     let setCalls = 0;
     return {
@@ -274,7 +274,7 @@ describe("prompt-whole-cache L1 种子节流（r3-cache-2）", () => {
 
     /** 只数 L1 整串行（`token_chunks/promptWholeCache`）的 get / set 次数。 */
     function instrumentWholeRowKkv(options?: { failFirstGet?: boolean; badFirstGet?: boolean }): {
-        kkv: SessionKkvService;
+        kkv: SessionKkvPort;
         gets: () => number;
         sets: () => number;
     } {
@@ -317,7 +317,7 @@ describe("prompt-whole-cache L1 种子节流（r3-cache-2）", () => {
 
     /** 预置一条 L1 可解析的种子行（不经 record，直接写库模拟上次落盘）。 */
     async function seedWholeRow(
-        kkv: SessionKkvService,
+        kkv: SessionKkvPort,
         sessionId: string,
         items: [string, string, number, string, boolean][]
     ): Promise<void> {
@@ -486,7 +486,7 @@ describe("prompt-whole-cache 落盘兼容（T-T11：旧家族名作废重算）"
 
     /** 预置一行 L1 种子（不经 record，直接写库模拟历史落盘）。 */
     async function seedWholeRow(
-        kkv: SessionKkvService,
+        kkv: SessionKkvPort,
         sessionId: string,
         items: [string, string, number, string, boolean][]
     ): Promise<void> {
@@ -498,7 +498,7 @@ describe("prompt-whole-cache 落盘兼容（T-T11：旧家族名作废重算）"
         );
     }
 
-    function createFakeKkv(): SessionKkvService {
+    function createFakeKkv(): SessionKkvPort {
         const store = new Map<string, string>();
         return {
             async get(sessionId, domain, key) {

@@ -4,7 +4,7 @@
  * 另提供整文件 write 成功后 upsert `file_cache` `full:{path}` 的共用动作。
  */
 
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
@@ -28,7 +28,7 @@ export interface OverflowSinkContext {
     readonly sessionId: string;
     readonly vfs: OverflowSinkVfs;
     /** 可选：落盘 / write 成功后 upsert `file_cache` `full:{path}`。 */
-    readonly sessionKkv?: Pick<SessionKkvService, "set">;
+    readonly sessionKkv?: Pick<SessionKkvPort, "set">;
 }
 
 /** 落盘子目录段（会话 workplace 根下的相对段；绝对落点由 sink 内拼装）。 */

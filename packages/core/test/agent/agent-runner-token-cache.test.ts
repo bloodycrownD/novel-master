@@ -46,7 +46,7 @@ import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_K
 import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/api/model/events/event-types.js";
 import {  TokenRatioConditionTrigger  } from "../../src/api/service/compaction-conditions/impl/token-ratio-trigger.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
@@ -63,7 +63,7 @@ novelMasterTestFixture();
  * 每个用例一个 session KKV：runner 的写/删断言直接落在它上面
  * （写侧是 fire-and-forget，但内存实现同步落 Map，run 返回即可读）。
  */
-let sessionKkv: SessionKkvService;
+let sessionKkv: SessionKkvPort;
 
 /**
  * 原对象字面量随对象装配补成类（登记内部行 chatTokenEstimateMemo，成员改实例方法）：

@@ -20,13 +20,6 @@ export type SessionRunStatus = "starting" | "running" | "settled";
  */
 export type StreamTokenSource = "usage" | "heuristic";
 
-/**
- * 行模型字段名（历史命名，与 {@link StreamTokenSource} 是同一份声明）。
- *
- * 展示层（双端 hook 的 `AgentStreamTokenSource`、mobile 单元的
- * `SessionStreamUnitTokenSource`）一律 alias 到本类型，新增来源只改一处。
- */
-export type SessionRunStateTokenSource = StreamTokenSource;
 
 /**
  * `session_run_state` 行模型（每 sessionId 至多一行）。
@@ -46,7 +39,7 @@ export interface SessionRunState {
     readonly thinkingChars: number;
     /** run 级累计输出 token（usage=基线来自事件真值，读值=基线+增量；heuristic=基线为 0 的纯估算）。 */
     readonly completionTokens: number;
-    readonly tokenSource: SessionRunStateTokenSource;
+    readonly tokenSource: StreamTokenSource;
     readonly partialText: string | null;
     readonly partialThinking: string | null;
     readonly pendingChildrenJson: string | null;
@@ -69,6 +62,6 @@ export interface SessionRunStateSettleInput {
     readonly textChars: number;
     readonly thinkingChars: number;
     readonly completionTokens: number;
-    readonly tokenSource: SessionRunStateTokenSource;
+    readonly tokenSource: StreamTokenSource;
     readonly updatedAtMs: number;
 }

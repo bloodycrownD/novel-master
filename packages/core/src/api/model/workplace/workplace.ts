@@ -57,8 +57,6 @@ type WorkplaceFileRuleRow = {
 /** RuleEngine DFS 单行；dir / file 分支字段互斥。 */
 export type WorkplaceRuleRow = WorkplaceDirRuleRow | WorkplaceFileRuleRow;
 
-/** 消费方 ① 列表行；与 {@link WorkplaceRuleRow} 结构一致。 */
-export type WorkplaceListRow = WorkplaceRuleRow;
 
 /**
  * 某目录直接子项的列表行。

@@ -31,7 +31,7 @@
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
 import type { Session } from "@/api/model/session/session.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
@@ -201,7 +201,7 @@ export class PromptUsageManager {
     private get promptBuilder(): PromptBuilder { return CoreContainer.get("promptBuilder"); }
 
     /** 会话 KKV（内部行 sessionKkv）：API 占用跨重启恢复的读写口。 */
-    private get sessionKkv(): SessionKkvService { return CoreContainer.get("sessionKkv"); }
+    private get sessionKkv(): SessionKkvPort { return CoreContainer.get("sessionKkv"); }
 
     /** L1 整串 prompt 计数缓存（常驻内部行 promptWholeCache）。 */
     private get promptWholeCache(): PromptWholeCache { return CoreContainer.get("promptWholeCache"); }

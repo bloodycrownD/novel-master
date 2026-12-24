@@ -8,7 +8,6 @@
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type { MessageAttachment } from '@novel-master/core/model/message'
 import type { AnnotateDraft } from '@novel-master/core/model/chat';
-import type {AnnotateDraftRepositoryPort} from '../port/annotate-draft.port';
 
 /** annotateDraftRepository 行的仓储类：依赖经取值属性现取（核心常驻行 annotateDraft）。 */
 export class AnnotateDraftRepository implements AnnotateDraftRepository {

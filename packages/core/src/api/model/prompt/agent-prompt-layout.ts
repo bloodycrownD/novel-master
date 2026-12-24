@@ -32,10 +32,8 @@ type PersistWorktreePromptBlock = {
 };
 
 /** 编辑器 persist 块（含过渡态 worktree）；域 {@link AgentPromptLayout.persist} 仅 text。 */
-type EditorPersistPromptBlock = PersistTextPromptBlock | PersistWorktreePromptBlock;
+export type EditorPersistPromptBlock = PersistTextPromptBlock | PersistWorktreePromptBlock;
 
-/** @deprecated 域 persist 仅 text；请用 {@link PersistTextPromptBlock}。 */
-export type PersistPromptBlock = EditorPersistPromptBlock;
 
 /**
  * wire `workplace: true` 读入后的兼容助手确认语

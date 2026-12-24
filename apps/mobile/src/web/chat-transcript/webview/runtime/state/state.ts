@@ -61,7 +61,6 @@ export type MessageRow = {
     hidden?: boolean;
 };
 
-export type TranscriptRow = MessageRow;
 
 export type TranscriptFlags = {
     richText: boolean;
@@ -99,7 +98,7 @@ type ContextMenuState = {
 type TranscriptState = {
     nearBottom: boolean;
     sessionKey: string;
-    rows: TranscriptRow[];
+    rows: MessageRow[];
     hasMore: boolean;
     /** 当前/最近一条流式行的检查点；null = 没有流式行。 */
     streamCheckpoint: StreamCheckpoint | null;

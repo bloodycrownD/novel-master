@@ -5,22 +5,7 @@
  * @module api/model/workplace
  */
 
-export type {
-    CompiledSmartSortRule,
-    DisplayState,
-    FillPolicy,
-    InclusionMode,
-    RuleState,
-    SortDirPathsOptions,
-    SortFilesForDirOptions,
-    SortField,
-    SortOrder,
-    WorkplaceDirEntry,
-    WorkplaceDisplayStatus,
-    WorkplaceFileSortMeta,
-    WorkplaceListRow,
-    WorkplaceRuleRow,
-} from "./workplace.js";
+export type { CompiledSmartSortRule, DisplayState, FillPolicy, InclusionMode, RuleState, SortDirPathsOptions, SortFilesForDirOptions, SortField, SortOrder, WorkplaceDirEntry, WorkplaceDisplayStatus, WorkplaceFileSortMeta, WorkplaceRuleRow } from "./workplace.js";
 export type { WorkplaceRuleView } from "./workplace-rule-view.js";
 export type { WorkplaceLiveView, WorkplacePersistBlock } from "./workplace-views.js";
 export { DEFAULT_WORKPLACE_DIR_RULE } from "./default-dir-rule.js";

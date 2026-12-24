@@ -63,17 +63,8 @@ import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes
 import { type ChatMessageData } from '@novel-master/core/model/message';
 import {bootTimingLog, rollbackTimingLog, timingLog} from '@/lib/utils/run-timing';
 import Clipboard from '@react-native-clipboard/clipboard';
-import type {
-    ChatTranscriptScrollSnapshot,
-    TranscriptFlags,
-    TranscriptRestoreScroll,
-    TranscriptRow,
-    TranscriptRowStatus,
-    TranscriptScrollIntent,
-    TranscriptSkillRef,
-    TranscriptStreamingMessage,
-    TranscriptToolView,
-} from '@/lib/model/chat/ChatTranscriptBridge';
+import type { ChatTranscriptScrollSnapshot, TranscriptFlags, TranscriptRestoreScroll, TranscriptRow, TranscriptRowStatus, TranscriptScrollIntent, TranscriptStreamingMessage, TranscriptToolView } from "@/lib/model/chat/ChatTranscriptBridge";
+import type { SkillToolRef } from "@novel-master/core/model/chat";
 import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from '@/lib/hooks/chat/ChatConversationBridge';
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
@@ -107,21 +98,6 @@ export type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptW
 
 const log = AppLog.create('chat.transcript-host');
 
-/**
- * 宿主句柄 = 转录三命令（`ChatTranscriptWebViewHandle` 逐字复用，方法面不变）。
- *
- * composer 命令式写入（`setComposerText`）随 D4b 剥离删除：composer 域下行
- * `setText` 桥消息退役后该方法失去落点，M7 命令式通道语义由 Step 3 起的
- * `NativeChatComposer` ref 通道承接。`session-stream-webview-adapter` /
- * `ChatTabProvider` / `SubagentSessionScreen` 的转录三命令消费零改动；
- * 中断 partial 由单元 `streamRows` 投影随普通快照下发（不再有独立合成提交通道）。
- *
- * `transcriptOnly` 变体（子会话屏）的行为面断言在
- * `__tests__/chat-conversation-webview.test.tsx` 的 transcriptOnly describe
- * （RN 侧 init 载荷 + memo 比较器）；web 侧旧产物面断言随 chat-conversation
- * 包退役已删（chat-transcript web 侧亦无 dock/transcriptOnly 消费）。
- */
-export type ChatConversationWebViewHandle = ChatTranscriptWebViewHandle;
 
 /**
  * 会改变**转录**画面的宿主消息类型；用于「隐藏期间脏推送」计数。
@@ -189,7 +165,7 @@ type ChatConversationWebViewProps = {
     readonly onOpenToolFile?: (path: string) => void;
     readonly onLinkClick?: (href: string) => void;
     readonly onOpenSubagentSession?: (sessionId: string) => void;
-    readonly onOpenSkillDetail?: (ref: TranscriptSkillRef) => void;
+    readonly onOpenSkillDetail?: (ref: SkillToolRef) => void;
     /** 工具结果阅读（website/curl/grep/glob 卡片点击 → 全屏阅读页）。 */
     readonly onOpenToolResult?: (payload: {
         title: string;
@@ -219,7 +195,7 @@ type ChatConversationWebViewProps = {
 
 /** 短别名：完整类型名会让签名/泛型在 80 列下拆行。 */
 type Props = ChatConversationWebViewProps;
-type Handle = ChatConversationWebViewHandle;
+type Handle = ChatTranscriptWebViewHandle;
 type TimeoutId = ReturnType<typeof setTimeout>;
 
 /**
@@ -1224,7 +1200,7 @@ const ConversationHost = forwardRef<Handle, Props>(
             ],
         );
 
-        const transcriptHandle: ChatConversationWebViewHandle = {
+        const transcriptHandle: ChatTranscriptWebViewHandle = {
             pushStream,
             resetStream,
             forceSnapshot: () =>
@@ -1407,7 +1383,7 @@ const ConversationHost = forwardRef<Handle, Props>(
                     return;
                 case 'openSkillDetail':
                     onOpenSkillDetail?.({
-                        domain: payload.domain as TranscriptSkillRef['domain'],
+                        domain: payload.domain as SkillToolRef['domain'],
                         name: String(payload.name ?? ''),
                         ...(payload.projectId != null
                             ? {projectId: String(payload.projectId)}

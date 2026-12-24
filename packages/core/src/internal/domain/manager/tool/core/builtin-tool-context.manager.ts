@@ -8,7 +8,7 @@ import type { MessageAttachment } from "@/api/model/message/message-attachment.s
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { Agent } from "@/api/model/agent/agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
@@ -116,7 +116,7 @@ export type BuiltinToolContext = {
     readonly projectId: string;
     readonly sessionId: string;
     /** 可选：`write` 成功后 upsert `file_cache` `full:{path}`；`edit` / delete / rename / move 不读写此字段。 */
-    readonly sessionKkv?: SessionKkvService;
+    readonly sessionKkv?: SessionKkvPort;
     /**
      * 可选：VFS 内允许访问的路径前缀白名单（全树绝对路径前缀，如 `/projects/{pid}/meta`）。
      * `ToolPathPolicy` 在 schema 校验之后从 input 抽取路径做第二道闸，越界报 `TOOL_FORBIDDEN`；
@@ -137,6 +137,3 @@ export type BuiltinToolContext = {
     readonly signal?: AbortSignal;
 };
 
-/** @deprecated Use {@link BuiltinToolContext}. */
-// nm-style: keep-public — `index.ts` 与 `vfs-tools.ts` 的公开别名（三端 barrel 已转出）；撤导出需同步改本片之外的 barrel，本轮只登记不删。
-export type VfsToolContext = BuiltinToolContext;

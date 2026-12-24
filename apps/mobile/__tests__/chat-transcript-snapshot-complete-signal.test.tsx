@@ -17,7 +17,7 @@ import { type ChatMessageData } from '@novel-master/core/model/message';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge'
 import {
     ChatConversationWebView,
-    type ChatConversationWebViewHandle,
+    type ChatTranscriptWebViewHandle,
 } from '@/components/chat/ChatConversationWebView';
 import {
     clearMockWebViewPostMessages,
@@ -183,7 +183,7 @@ describe('onSnapshotComplete 回调（T-R5 组件半）', () => {
             notifyAtSnapshotCount.push(sessionSnapshotCount());
         });
         let tree!: TestRenderer.ReactTestRenderer;
-        const ref = React.createRef<ChatConversationWebViewHandle>();
+        const ref = React.createRef<ChatTranscriptWebViewHandle>();
 
         await act(async () => {
             tree = TestRenderer.create(

@@ -36,7 +36,7 @@ export type {KkvService} from '../../../packages/core/dist/api/service/kkv/port/
 export {DepthSliceParser, type DepthSlice} from '../../../packages/core/dist/internal/domain/component/depth/depth-slice.parser.js';
 export {WorkplaceEval} from '../../../packages/core/dist/internal/domain/component/workplace/workplace-eval.js';
 export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/api/model/workplace/default-dir-rule.js';
-export type {WorkplaceDirRule, WorkplaceListRow} from '../../../packages/core/dist/api/model/workplace/workplace-types.js';
+export type {WorkplaceDirRule, WorkplaceRuleRow} from '../../../packages/core/dist/api/model/workplace/workplace-types.js';
 export {TextBlocks} from '../../../packages/core/dist/api/model/message/text-blocks.js';
 // 维护任务调度口（后台维护收敛 Step 7）：useChatTabScope 的删除流经它安排
 // purge-deleted 任务。shim 给 no-op stub——dist 窗口（workplace/agent 域暂红挡

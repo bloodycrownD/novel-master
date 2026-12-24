@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import {Text, View} from 'react-native';
-import type {PersistPromptBlock, PersistTextPromptBlock} from '@novel-master/core/model/prompt';
+import type { PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
 import {Result} from '@novel-master/core/common';
 import {AgentEditorState, PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -23,7 +23,7 @@ import {PromptSectionHead} from './PromptSectionHead';
 
 type Props = {
     label: string;
-    persist: PersistPromptBlock[];
+    persist: EditorPersistPromptBlock[];
     /** 块内行的提交接线（父级按下标改块后整份提交）。 */
     commitRow: (index: number, field: 'name' | 'role' | 'content', value: string) => Promise<Result<void, Error>>;
     onAdd: () => void;

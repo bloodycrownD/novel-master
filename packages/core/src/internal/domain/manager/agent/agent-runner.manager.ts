@@ -35,7 +35,7 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
@@ -179,7 +179,7 @@ export class DefaultAgentRunner {
     private get eventBus() { return CoreContainer.get("eventBus"); }
 
     /** 会话 KKV（内部行 sessionKkv）。 */
-    private get sessionKkv(): SessionKkvService { return CoreContainer.get("sessionKkv"); }
+    private get sessionKkv(): SessionKkvPort { return CoreContainer.get("sessionKkv"); }
 
     /** prompt token 用量写口（内部行 promptTokenUsage，常驻行）。 */
     private get promptTokenUsage(): AgentRunnerPromptTokenUsage { return CoreContainer.get("promptUsageManager"); }

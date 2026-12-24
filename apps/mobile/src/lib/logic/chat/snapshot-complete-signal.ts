@@ -20,11 +20,9 @@
 /** 快照完成信号盒：webview 侧 notify，回滚链侧 consumeNext。 */
 import type {SnapshotCompleteSignal as SnapshotCompleteSignalContract} from '@/lib/model/chat/snapshot-complete-signal';
 
-/** 信号盒契约真源在 @/lib/model/chat/snapshot-complete-signal（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
-export type SnapshotCompleteSignal = SnapshotCompleteSignalContract;
 
 export const SnapshotCompleteSignal = {
-    create: (): SnapshotCompleteSignal => {
+    create: (): SnapshotCompleteSignalContract => {
         let waiting: (() => void) | null = null;
         let pending = false;
         return {

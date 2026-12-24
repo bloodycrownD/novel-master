@@ -8,7 +8,8 @@ import {useLayoutEffect, useRef, useState} from 'preact/hooks';
 import type {JSX} from 'preact';
 import {ANCHORED_MENU_ITEM_LAYOUT_HEIGHT, MESSAGE_ACTION_MENU_ITEM_COUNT} from '@web/shared/constants';
 import type {MenuAnchor, MenuItem} from '../../runtime/state/state';
-import {Menu, type ContextMenuLayout} from '../../runtime/menu/menu';
+import { Menu } from "../../runtime/menu/menu";
+import type { AnchoredMenuLayout } from "@/lib/logic/webview-host/chat-transcript/anchored-menu-layout";
 import {ContextMenu} from './ContextMenu';
 
 type MenuOverlayProps = {
@@ -21,7 +22,7 @@ export function MenuOverlay({messageId, items, anchor}: MenuOverlayProps) {
     const menuRef = useRef<HTMLDivElement>(null);
     const menuWidth = Menu.computeWidth(items);
     /** null = 仍隐藏待测；非 null = 已定位，由 state 驱动最终 style/className */
-    const [layout, setLayout] = useState<ContextMenuLayout | null>(null);
+    const [layout, setLayout] = useState<AnchoredMenuLayout | null>(null);
 
     // 输入变更：先回到隐藏，同帧后续 effect 再 measure（避免带着旧坐标测）
     useLayoutEffect(() => {

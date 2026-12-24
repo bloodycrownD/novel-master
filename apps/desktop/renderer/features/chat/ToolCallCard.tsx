@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChatPresentationService } from "@shared/logic/chat";
 import { coreT } from "@shared/logic/core-i18n";
-import type { SkillRefDto } from "@shared/ipc-types";
+import type { SkillToolRef } from "@shared/ipc-types";
 import type { ToolCallView } from "./message-blocks";
 import { dispatchOpenSettingsView } from "@/features/skills/skill-ui";
 import { ipcMessagesSkillToolRefs, ipcMessagesToolCardPath } from "@/ipc/client";
@@ -52,7 +52,7 @@ export function ToolCallCard({
     // 依赖只钉 toolUseId + projectId：消息不可变，同一 tool_use 块的 name/input
     // 恒定，列表重渲染不重复请求。
     const [filePath, setFilePath] = useState<string | null>(null);
-    const [fallbackSkillRef, setFallbackSkillRef] = useState<SkillRefDto | undefined>(undefined);
+    const [fallbackSkillRef, setFallbackSkillRef] = useState<SkillToolRef | undefined>(undefined);
     useEffect(() => {
         let cancelled = false;
         void ipcMessagesToolCardPath({ toolName: tool.name, input: tool.input }).then((r) => {

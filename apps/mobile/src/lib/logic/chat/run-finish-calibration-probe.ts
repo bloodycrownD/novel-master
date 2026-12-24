@@ -33,8 +33,6 @@ export const RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS = 800;
 
 import type {RunFinishCalibrationProbe as RunFinishCalibrationProbeContract} from '@/lib/model/chat/run-finish-calibration-probe';
 
-/** 探针契约真源在 @/lib/model/chat/run-finish-calibration-probe（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
-export type RunFinishCalibrationProbe = RunFinishCalibrationProbeContract;
 
 interface RunFinishCalibrationProbeParams {
     /** 待校准的活跃会话列举（调用方过滤——manager 只给 runId 已回填的 running 单元）。 */
@@ -81,7 +79,7 @@ export const RunFinishCalibrationProbe = {
    * 无待校准会话时不占任何常驻定时器；per-session 复询定时器去重排程，
    * 同一会话在复询未决期间不重复排入。
    */
-    create: (params: RunFinishCalibrationProbeParams): RunFinishCalibrationProbe => {
+    create: (params: RunFinishCalibrationProbeParams): RunFinishCalibrationProbeContract => {
         const intervalMs = params.intervalMs ?? RUN_FINISH_CALIBRATION_INTERVAL_MS;
         const reconfirmDelayMs = params.reconfirmDelayMs ?? RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS;
         /** per-session 复询定时器（未决期间防重复排程）。 */

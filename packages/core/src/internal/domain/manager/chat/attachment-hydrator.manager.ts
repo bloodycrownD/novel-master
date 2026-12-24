@@ -14,7 +14,7 @@ import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/comp
 
 /** hydrate 链的 VFS 读窄切片。 */
 type HydratorVfs = Pick<VfsManager, "ls" | "read">;
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
@@ -43,7 +43,7 @@ import { UserMessageFormatter } from "../../component/chat/prompt/user-message-f
 /** hydrate 所需的最小运行时依赖。 */
 export interface AttachmentHydratorRuntime {
     readonly sessionId: string;
-    readonly sessionKkv: SessionKkvService;
+    readonly sessionKkv: SessionKkvPort;
     readonly vfs: HydratorVfs;
     /** 智能体链传会话可见前缀：越界的附件按读失败 / 空清单处理；不传不限制。 */
     readonly allowedPaths?: VfsPathPrefixes;

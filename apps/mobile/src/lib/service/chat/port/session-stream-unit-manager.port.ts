@@ -14,7 +14,7 @@
  */
 import type { ChatMessageData } from '@novel-master/core/model/message';
 import type { MessageAttachment } from '@novel-master/core/model/message'
-import type { ComposerDraftTokenRange, SendAnnotateDraft } from '@novel-master/core/model/chat';
+import type { ComposerDraftTokenRange, AnnotateDraft } from "@novel-master/core/model/chat";
 import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
@@ -134,14 +134,9 @@ export interface SessionStreamUnitMetrics {
     readonly textChars: number;
     readonly thinkingChars: number;
     readonly completionTokens: number;
-    readonly tokenSource: SessionStreamUnitTokenSource;
+    readonly tokenSource: StreamTokenSource;
 }
 
-/** token 计数来源：usage=基线来自事件真值（run 级累计），读值=基线+增量；
- * heuristic=基线为 0 的纯估算。
- * 复用 core 的中立类型（别名）——联合字面量单一声明在 core 的
- * `StreamTokenSource`，消费端不再各写一份。 */
-export type SessionStreamUnitTokenSource = StreamTokenSource;
 
 /** 单元只读投影：snapshot(sessionId) 的返回形状，屏幕订阅的唯一消费面。 */
 export interface SessionStreamUnitView {
@@ -212,7 +207,7 @@ export type RunAgentTurnFn = (
 export interface SessionStreamStartOptions {
     /** 原样透传给 runAgentTurn。 */
     readonly stream?: boolean;
-    readonly annotateDrafts?: readonly SendAnnotateDraft[];
+    readonly annotateDrafts?: readonly AnnotateDraft[];
     readonly allowResumeWithoutInput?: boolean;
     /**
    * D9：Composer 确认胶囊区间（**已换算到 trim 后正文坐标**；空/缺失 →

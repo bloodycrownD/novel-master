@@ -1,5 +1,5 @@
 import {AgentPromptLayoutValidator, type AgentDefinition} from "@novel-master/core/model/agent";
-import type { DynamicPromptBlock, PersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
+import type { DynamicPromptBlock, PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
 import {AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt";
 import { ErrorMessage } from "@novel-master/core/common";
 import { ModelIdFormat } from "@novel-master/core/model/provider";
@@ -73,12 +73,12 @@ export const PROMPT_REGION_LABELS = {
 } as const;
 
 export const AgentEditorState = {
-    persistTextBlocksFromEditor: (persist: readonly PersistPromptBlock[]): PersistTextPromptBlock[] => {
+    persistTextBlocksFromEditor: (persist: readonly EditorPersistPromptBlock[]): PersistTextPromptBlock[] => {
         return persist.filter((block): block is PersistTextPromptBlock => block.type === "text");
     },
 
     /** 将 persist 拆为有序文本块列表（读入时丢弃旧 worktree 块）。 */
-    splitPersistBlocksForEditor: (persist: readonly PersistPromptBlock[]): {
+    splitPersistBlocksForEditor: (persist: readonly EditorPersistPromptBlock[]): {
         readonly blocks: readonly PersistTextPromptBlock[];
         readonly textBlocks: readonly PersistTextPromptBlock[];
     } => {
@@ -86,13 +86,13 @@ export const AgentEditorState = {
         return { blocks: textBlocks, textBlocks };
     },
 
-    mapPersistTextBlocks: (persist: readonly PersistPromptBlock[], mapper: (block: PersistTextPromptBlock, index: number) => PersistTextPromptBlock): PersistTextPromptBlock[] => {
+    mapPersistTextBlocks: (persist: readonly EditorPersistPromptBlock[], mapper: (block: PersistTextPromptBlock, index: number) => PersistTextPromptBlock): PersistTextPromptBlock[] => {
         const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(persist);
         return textBlocks.map(mapper);
     },
 
     // nm-style: keep-public — 持久块「有序文本视图」不变量的两个操作（移动/删除）共用同一过滤与越界守卫，内联会把不变量拆到调用点。
-    movePersistTextBlock: (persist: readonly PersistPromptBlock[], textIndex: number, direction: -1 | 1): PersistTextPromptBlock[] => {
+    movePersistTextBlock: (persist: readonly EditorPersistPromptBlock[], textIndex: number, direction: -1 | 1): PersistTextPromptBlock[] => {
         const blocks = [...AgentEditorState.splitPersistBlocksForEditor(persist).blocks];
         const target = textIndex + direction;
         if (target < 0 || target >= blocks.length) {
@@ -105,7 +105,7 @@ export const AgentEditorState = {
     },
 
     // nm-style: keep-public — 同 movePersistTextBlock：删除也作用在「只含 text 块」的过滤视图上。
-    deletePersistTextBlock: (persist: readonly PersistPromptBlock[], textIndex: number): PersistTextPromptBlock[] => {
+    deletePersistTextBlock: (persist: readonly EditorPersistPromptBlock[], textIndex: number): PersistTextPromptBlock[] => {
         const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(persist);
         return textBlocks.filter((_, index) => index !== textIndex);
     },

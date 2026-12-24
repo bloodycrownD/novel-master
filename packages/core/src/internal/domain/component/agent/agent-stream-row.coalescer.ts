@@ -1,6 +1,7 @@
+import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ContentBlock, LlmProtocol, MessageContent } from "@/api/model/message/content-block.js";
+import type { ContentBlock, MessageContent } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
@@ -33,7 +34,7 @@ export class AgentStreamRowCoalescer {
     private closing = false;
     private lastFlushAtMs = 0;
 
-    constructor(private readonly session: AgentStreamRowSession, private readonly logContext: { sessionId: string; projectId: string }, private readonly onRowBegun: () => void, private readonly protocol: LlmProtocol) {}
+    constructor(private readonly session: AgentStreamRowSession, private readonly logContext: { sessionId: string; projectId: string }, private readonly onRowBegun: () => void, private readonly protocol: LlmProtocolKind) {}
 
     /** 已经插进去的那一行；还没插或插失败时是 null。 */
     get id(): string | null {

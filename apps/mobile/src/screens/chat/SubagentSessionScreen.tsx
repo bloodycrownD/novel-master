@@ -27,13 +27,13 @@ import {
     type RouteProp,
 } from '@react-navigation/native';
 import type { ChatMessageData } from '@novel-master/core/model/message';
-import type {TranscriptSkillRef} from '@/lib/model/chat/ChatTranscriptBridge';
+import type { SkillToolRef } from "@novel-master/core/model/chat";
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
+import type { ChatTranscriptWebViewHandle } from "@/components/chat/ChatConversationWebView";
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -93,7 +93,7 @@ export function SubagentSessionScreen() {
     const [messages, setMessages] = useState<readonly ChatMessageData[]>([]);
     const [initialLoading, setInitialLoading] = useState(true);
     const [richTextEnabled, setRichTextEnabled] = useState(false);
-    const transcriptWebRef = useRef<ChatConversationWebViewHandle>(null);
+    const transcriptWebRef = useRef<ChatTranscriptWebViewHandle>(null);
 
     // ===== 单元投影订阅（与 ChatTabProvider 同构：subscribe + sync） =====
     const [unitView, setUnitView] = useState<SessionStreamUnitView | null>(() =>
@@ -224,7 +224,7 @@ export function SubagentSessionScreen() {
     // write/edit 缺省域解析出的三元组不带 projectId（webview 侧无会话上下文），
     // 这里按当前子会话所属项目补齐——补不出来（无项目）则不跳，避免进错项目。
     const openSkillDetail = useCallback(
-        (ref: TranscriptSkillRef) => {
+        (ref: SkillToolRef) => {
             const isProject = ref.domain === 'project';
             const target = isProject ? ref.projectId ?? projectId : undefined;
             if (isProject && target == null) {

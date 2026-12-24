@@ -11,7 +11,7 @@ import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/r
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
-import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceListRow } from "../../src/api/model/workplace/workplace.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceRuleRow } from "../../src/api/model/workplace/workplace.js";
 import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
@@ -48,7 +48,7 @@ async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): P
 }
 
 /** 平铺列表行：评估结果的 DFS 行。 */
-async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
+async function listRows(rootPath: string): Promise<WorkplaceRuleRow[]> {
     return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 

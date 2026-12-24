@@ -6,7 +6,7 @@
  * @module api/model/chat
  */
 
-export type { AnnotateDraft, SendAnnotateDraft } from "./annotate-draft.schema.js";
+export type { AnnotateDraft } from "./annotate-draft.schema.js";
 export type { SessionAgentConfig } from "./session-agent-config.js";
 export { ComposerDraftSchema } from "./composer-draft.schema.js";
 export type {

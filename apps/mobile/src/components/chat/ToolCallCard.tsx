@@ -7,7 +7,7 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {MessageBlocks, type ToolCallView} from '../../lib/logic/chat/message-blocks';
 import {Container} from '@/lib/container';
 import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
-import type {TranscriptSkillRef} from '@/lib/model/chat/ChatTranscriptBridge';
+import type { SkillToolRef } from "@novel-master/core/model/chat";
 import {toolCallCardStyles} from '@/styles/components/chat/tool-call-card.styles';
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
     /** 当 tool 带 subagentSessionId 时，点击跳转子会话只读浏览。 */
     onOpenSubagentSession?: (sessionId: string) => void;
     /** skill 卡片点击跳技能详情（project 域缺 projectId 时由调用方补会话项目）。 */
-    onOpenSkillDetail?: (ref: TranscriptSkillRef) => void;
+    onOpenSkillDetail?: (ref: SkillToolRef) => void;
 };
 
 /** 状态 → 文案与主题色键（单表驱动，卡片头部与配色同源）。 */

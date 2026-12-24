@@ -40,14 +40,15 @@ import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/lib/utils/i18n/core';
 import { type MessageAttachment } from '@novel-master/core/model/message';
 import {assert} from '@novel-master/core/common';
-import type {AgentRunScope} from '@/lib/service/agents';
+import type { AgentTurnScope } from "@/lib/service/agents";
 
 import {Container} from '@/lib/container';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
 import {ComposerHighlight} from '../../logic/chat/composer-highlight';
-import {TokenRanges, type TokenRange} from '../../logic/chat/token-ranges';
+import { TokenRanges } from "../../logic/chat/token-ranges";
+import type { ComposerDraftTokenRange } from "@novel-master/core/model/chat";
 import type {ComposerInputSelection} from './ComposerInputBridge';
 import type {ConversationDockAction} from './ChatConversationBridge';
 import {AppLog} from '@/lib/utils/app-log';
@@ -58,7 +59,7 @@ const composerLog = AppLog.create('chat.composer');
  * 持久化区间逐条过形态校验，丢弃不合法的（旧格式 `$name`、越界、半截）。
  * 全合法时原引用返回（保持 marker 稳定），有丢弃才换新数组。
  */
-function filterValidTokenRanges(plain: string, ranges: readonly TokenRange[]): readonly TokenRange[] {
+function filterValidTokenRanges(plain: string, ranges: readonly ComposerDraftTokenRange[]): readonly ComposerDraftTokenRange[] {
     const kept = ranges.filter(range => ComposerHighlight.isValidTokenRangeText(plain, range));
     return kept.length === ranges.length ? ranges : kept;
 }
@@ -121,7 +122,7 @@ export type ComposerFullscreenPayload = {text: string};
 
 type UseChatComposerControllerOptions = {
     /** 会话 scope（`AgentRunScope` = `{projectId, sessionId}`，两者皆必填）。 */
-    readonly scope: AgentRunScope;
+    readonly scope: AgentTurnScope;
     /** 工作区有模型（hintRow 显隐的真源，**不能**用 `inputDisabled` 代替）。 */
     readonly hasModel: boolean;
     /** 当前会话 run 活跃（消费方从单元投影派生：status 为 starting|running）。 */
@@ -153,7 +154,7 @@ type UseChatComposerControllerOptions = {
    * 漏改中间跳时 TypeScript 少参兼容会静默丢第三参，面板回调
    * （`ChatConversationPanel.setComposerText`）与组件接口必须同步三参。
    */
-    readonly setComposerText?: (text: string, cursor?: number, ranges?: readonly TokenRange[]) => void;
+    readonly setComposerText?: (text: string, cursor?: number, ranges?: readonly ComposerDraftTokenRange[]) => void;
 };
 
 type ChatComposerController = {
@@ -170,7 +171,7 @@ type ChatComposerController = {
    * 其后一切文本编辑经差分重映射维护——传给 `NativeChatComposer` 的
    * `tokenRanges` prop，下发 `setTokenRanges` 渲染胶囊。
    */
-    readonly tokenRanges: readonly TokenRange[];
+    readonly tokenRanges: readonly ComposerDraftTokenRange[];
     /** 外部受控光标（插入 token / 水化 / 清空后）：随外部 value 变化对齐一次。 */
     readonly cursor: number;
     /** 打字 / 命令式写入补发的唯一消费口（纪律 A：不区分来源）。 */
@@ -235,7 +236,7 @@ export function useChatComposerController({
    * 兜底结果由 `syncFromDraft` 写回固化。历史上的「水化全扫」在此退役——
    * 那会把尾追内容重新吞进胶囊、把半截手输升格。
    */
-    const [tokenRanges, setTokenRanges] = useState<readonly TokenRange[]>(() =>
+    const [tokenRanges, setTokenRanges] = useState<readonly ComposerDraftTokenRange[]>(() =>
         initial.tokenRanges != null ? filterValidTokenRanges(initial.text, initial.tokenRanges) : TokenRanges.scanTokensToRanges(initial.text),
     );
     const [cursor, setCursor] = useState(0);
@@ -273,7 +274,7 @@ export function useChatComposerController({
    * 插入不并入），可选拼接新登记区间（引用落文）。所有文本变更咽喉点都走
    * 这里，保证 state 与 ref 同拍一致。
    */
-    const advanceTokenRanges = useCallback((prev: string, next: string, inserted?: readonly TokenRange[], nextCursor?: number, prevCursor?: number) => {
+    const advanceTokenRanges = useCallback((prev: string, next: string, inserted?: readonly ComposerDraftTokenRange[], nextCursor?: number, prevCursor?: number) => {
         // D11 删除锚：编辑前光标（打字路径由选区镜像带入；Picker 落文不带，
         // 走既有纯插入/差分口径）。
         const remapped = TokenRanges.remapTokenRanges({prev, next, ranges: tokenRangesRef.current, nextCursor, prevCursor});
@@ -402,7 +403,7 @@ export function useChatComposerController({
    * （挂载后的 value effect 会兜底补写，见组件侧注释）。
    */
     const commitComposerText = useCallback(
-        (next: string, nextCursor?: number, insertedRanges?: readonly TokenRange[]) => {
+        (next: string, nextCursor?: number, insertedRanges?: readonly ComposerDraftTokenRange[]) => {
             advanceTokenRanges(textRef.current, next, insertedRanges, nextCursor);
             setText(next);
             textRef.current = next;

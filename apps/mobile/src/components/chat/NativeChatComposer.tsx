@@ -64,7 +64,8 @@ import type {ConversationDockAction, ConversationTheme} from '@/lib/hooks/chat/C
 import {attachmentDraftChipsStyles, composerDockStyles, composerInputMetrics, composerTokenCapsule, composerToolBtnStyle, DockStyle} from '@/styles/components/chat/native-composer/dock.styles';
 import {nativeChatComposerStyles} from '@/styles/components/chat/native-chat-composer.styles';
 import {SendButton} from '../../lib/logic/chat/send-button';
-import {TokenRanges, type TokenRange} from '../../lib/logic/chat/token-ranges';
+import { TokenRanges } from "../../lib/logic/chat/token-ranges";
+import type { ComposerDraftTokenRange } from "@novel-master/core/model/chat";
 
 /**
  * 高度上报死区：变化不超过该值不上抛（防亚像素抖动刷消息）。
@@ -105,7 +106,7 @@ export type NativeChatComposerProps = {
    * （不等 controller 提交回传，避免逐键滞后），prop 变化后再以 controller
    * 版本为准收敛（幂等）。缺省时回落正则全扫（旧行为，兼容独立用例）。
    */
-    readonly tokenRanges?: readonly TokenRange[];
+    readonly tokenRanges?: readonly ComposerDraftTokenRange[];
     /** 工区有模型：placeholder 与 hintRow 显隐的真源（**不能**用 disabled 代替）。 */
     readonly hasModel: boolean;
     /** 输入禁用。走 readOnly（editable）而非 disabled 语义、不淡出——对齐 web dock。 */
@@ -172,7 +173,7 @@ export type NativeChatComposerInstance = {
    * 第三参 `ranges` 为水化直写区间（D4）：传入时跳过差分重映射、直接以它为
    * 确认制真源合成 markdown 并下发 `setTokenRanges`；缺省保持现行 remap 路径。
    */
-    setText: (text: string, cursor?: number, ranges?: readonly TokenRange[]) => void;
+    setText: (text: string, cursor?: number, ranges?: readonly ComposerDraftTokenRange[]) => void;
     focus: () => void;
     blur: () => void;
 };
@@ -215,7 +216,7 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
    * 视觉滞后；prop 变化由同步 effect 覆盖为准）；null = 正则全扫旧行为
    * （每次明文变化重扫，独立用例兼容面）。
    */
-    const confirmedRangesRef = useRef<readonly TokenRange[] | null>(tokenRanges ?? null);
+    const confirmedRangesRef = useRef<readonly ComposerDraftTokenRange[] | null>(tokenRanges ?? null);
 
     /**
    * 内容高度是否顶到 maxHeight 封顶（D7 · Step 7 真机轮补齐）：未封顶时
@@ -271,7 +272,7 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
    * 组合中胶囊闪动/错位；「组合中挂起、提交后重扫」的收紧策略见 spec D5
    * （P2，Step 6/7 按触发条件延后），真机 QA 观察后再做。
    */
-    const dispatchTokenRanges = useCallback((plain: string, ranges?: readonly TokenRange[] | null) => {
+    const dispatchTokenRanges = useCallback((plain: string, ranges?: readonly ComposerDraftTokenRange[] | null) => {
         const payload = ranges ?? TokenRanges.scanTokensToRanges(plain);
         const rangesPayload = payload.map(range => ({start: range.start, end: range.end}));
         inputRef.current?.setTokenRanges(rangesPayload);
@@ -293,7 +294,7 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
    * 的永久丢失。
    */
     const commitExternalText = useCallback(
-        (plain: string, cursor?: number, ranges?: readonly TokenRange[]) => {
+        (plain: string, cursor?: number, ranges?: readonly ComposerDraftTokenRange[]) => {
             const instance = inputRef.current;
             if (instance == null) {
                 return;
@@ -399,7 +400,7 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
     }, [tokenRanges, dispatchTokenRanges]);
 
     const createComposerHandle = () => ({
-        setText: (text: string, cursor?: number, ranges?: readonly TokenRange[]) => commitExternalText(text, cursor, ranges),
+        setText: (text: string, cursor?: number, ranges?: readonly ComposerDraftTokenRange[]) => commitExternalText(text, cursor, ranges),
         focus: () => inputRef.current?.focus(),
         blur: () => inputRef.current?.blur(),
     });

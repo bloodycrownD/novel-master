@@ -24,7 +24,7 @@ const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
-import type { SessionKkvService } from "../../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../../src/api/model/session-kkv/session-kkv.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -33,7 +33,7 @@ const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000aa";
 
 /** 预置一条 KKV 行（模拟上一轮 completed run 的落库值）。 */
 async function seedRow(
-    sessionKkv: SessionKkvService,
+    sessionKkv: SessionKkvPort,
     sessionId: string
 ): Promise<void> {
     await sessionKkv.set(
@@ -59,7 +59,7 @@ async function seedRow(
  * 直接断言，不再轮询等待。
  */
 async function assertRowGone(
-    sessionKkv: SessionKkvService,
+    sessionKkv: SessionKkvPort,
     sessionId: string
 ): Promise<void> {
     const raw = unwrap(await sessionKkv.get(

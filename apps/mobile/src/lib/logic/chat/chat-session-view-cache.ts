@@ -4,8 +4,6 @@
 import {ScopeKeyCache} from './scope-key-cache';
 import type {SessionViewCache as SessionViewCacheContract} from '@/lib/model/chat/chat-session-view-cache';
 
-/** view-cache 契约真源在 @/lib/model/chat/chat-session-view-cache（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
-export type SessionViewCache = SessionViewCacheContract;
 
 /**
  * view-cache 命中采纳进消息面时的窗口大小（条数）：对齐消息管线的分页
@@ -13,7 +11,7 @@ export type SessionViewCache = SessionViewCacheContract;
  */
 export const SESSION_VIEW_HYDRATE_WINDOW = 40;
 
-const cache = ScopeKeyCache.create<SessionViewCache>({maxEntries: 500});
+const cache = ScopeKeyCache.create<SessionViewCacheContract>({maxEntries: 500});
 
 /**
  * 会话视图缓存：key 收口、读写清理与水合窗口裁剪（隐藏 cache 对象）。
@@ -28,7 +26,7 @@ export const SessionViewCache = {
    * 重进越卡」的根因）。裁掉后 hasMore 相应置真（窗口外还有更早的，向上翻
    * 页按 DB 分页照常补齐——loadOlder 以消息面首行 seq 为锚，不依赖缓存）。
    */
-    hydrateWindowFromCache: (entry: SessionViewCache): SessionViewCache => {
+    hydrateWindowFromCache: (entry: SessionViewCacheContract): SessionViewCacheContract => {
         if (entry.messages.length <= SESSION_VIEW_HYDRATE_WINDOW) {
             return entry;
         }
@@ -42,9 +40,9 @@ export const SessionViewCache = {
     key: (projectId: string, sessionId: string): string => cache.key(projectId, sessionId),
 
     // nm-style: keep-public — scoped cache 的读取收口（隐藏 cache 对象）
-    get: (key: string): SessionViewCache | undefined => cache.get(key),
+    get: (key: string): SessionViewCacheContract | undefined => cache.get(key),
 
-    set: (key: string, entry: SessionViewCache): void => {
+    set: (key: string, entry: SessionViewCacheContract): void => {
         cache.set(key, entry);
     },
 

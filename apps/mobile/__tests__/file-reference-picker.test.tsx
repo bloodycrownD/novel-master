@@ -3,7 +3,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {VfsEntryMeta, VfsEntryRule} from '@novel-master/core/model/vfs';
 import {WorkplaceEval} from '@novel-master/core/common';
-import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
+import type {WorkplaceRuleRow} from '@novel-master/core/model/workplace';
 import {FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
 // composerAtPath 已随 service-rules §一表 6 收进 internal，tokensFromPickerSelection
 // 成员由 ChatParts 吸收（逐字转调）：改经核心 chat 服务单例直测（chat-link-nav.test 同款）。
@@ -99,7 +99,7 @@ const fixtureEntries: VfsEntryMeta[] = [
 ];
 
 // 平铺行与组件同一条路：条目经 WorkplaceEval 评估后 buildListRows 推导。
-function fixtureListRows(): WorkplaceListRow[] {
+function fixtureListRows(): WorkplaceRuleRow[] {
     const evaluated = WorkplaceEval.evaluate(ROOT, fixtureEntries, []);
     if (!evaluated.ok) {
         throw evaluated.error;

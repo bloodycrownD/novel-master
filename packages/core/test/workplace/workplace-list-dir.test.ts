@@ -5,7 +5,7 @@ import {  Path  } from "../../src/api/common/util/path.js";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
-import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceListRow } from "../../src/api/model/workplace/workplace.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceRuleRow } from "../../src/api/model/workplace/workplace.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
 import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import type { WorkplaceRuleView } from "../../src/api/model/workplace/workplace-rule-view.js";
@@ -28,7 +28,7 @@ async function ruleView(rootPath: string): Promise<WorkplaceRuleView> {
 }
 
 /** 平铺列表行：评估结果的 DFS 行。 */
-async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
+async function listRows(rootPath: string): Promise<WorkplaceRuleRow[]> {
     return WorkplaceEval.buildListRows(await ruleView(rootPath));
 }
 

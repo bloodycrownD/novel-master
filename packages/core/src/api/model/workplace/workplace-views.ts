@@ -6,11 +6,11 @@
  * @module api/model/workplace/workplace-views
  */
 
-import type { WorkplaceListRow } from "@/api/model/workplace/workplace.js";
+import type { WorkplaceRuleRow } from "@/api/model/workplace/workplace.js";
 
 /** 消费方 ①：工作区列表 + `{{$filetree}}` 宏，单次元数据遍历产出。 */
 export interface WorkplaceLiveView {
-    readonly listRows: readonly WorkplaceListRow[];
+    readonly listRows: readonly WorkplaceRuleRow[];
     readonly filetreeDisplay: string;
 }
 

@@ -19,9 +19,7 @@ import type {
     AgentDto,
     AgentRegistryAssessStoredConfigRequest,
     AgentRegistryDefaultDefinitionRequest,
-    AgentRegistryDeleteRequest,
     AgentRegistryGetRequest,
-    AgentRegistryGetResponse,
     AgentRegistryInsertRequest,
     AgentRegistryUpdateRequest,
     AgentRegistryValidatePromptLayoutRequest,
@@ -30,6 +28,7 @@ import type {
     IpcResult,
     StoredConfigHealthDto,
     StoredConfigLabelsDto,
+    AgentLocationDto,
 } from "../../../../shared/ipc-types.js";
 import { AgentDtoCodec } from "../../../../shared/logic/agent.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
@@ -58,7 +57,7 @@ export const AgentRegistry = {
         });
     },
 
-    async get(req: AgentRegistryGetRequest): Promise<IpcResult<AgentRegistryGetResponse>> {
+    async get(req: AgentRegistryGetRequest): Promise<IpcResult<AgentDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -98,7 +97,7 @@ export const AgentRegistry = {
         });
     },
 
-    async remove(req: AgentRegistryDeleteRequest): Promise<IpcResult<void>> {
+    async remove(req: AgentLocationDto): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。

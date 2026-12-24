@@ -32,13 +32,13 @@ export { Encoding } from "./util/encoding.js";
 export { Errors } from "./errors/index.js";
 export { Kkv } from "../model/kkv/kkv.js";
 export type { KkvService } from "../model/kkv/kkv.js";
-export type { SessionKkvService } from "../model/session-kkv/session-kkv.js";
+export type { SessionKkvPort } from "../model/session-kkv/session-kkv.js";
 export { TokenFormat } from "./tokenizer/token-format.js";
 export { FrontMatter } from "./util/front-matter.js";
 export { assert, AssertionError } from "./util/assert.js";
 export { SimpleEventBus } from "./events/simple-event-bus.js";
 export { ChangeNotifier } from "./util/change-notifier.js";
-export type { EventSubscription } from "../model/events/event-bus.js";
+export type { EventSubscription } from "../model/events/event-subscription.js";
 export { SerializationParseText } from "./serialization/serialization-parse-text.js";
 export { SerializationStringifyText } from "./serialization/serialization-stringify-text.js";
 

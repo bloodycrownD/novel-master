@@ -29,7 +29,7 @@ import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
-import type { SessionKkvService } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p1";
@@ -57,7 +57,7 @@ function registerRunnerDeps(options: {
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
-    sessionKkv?: SessionKkvService;
+    sessionKkv?: SessionKkvPort;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
@@ -125,7 +125,7 @@ import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
 const SNAP_PATH = `${VfsRoots.sessionWorkplace(PROJECT_ID, SESSION_ID)}/snap.md`;
 
 async function seedWorkplaceKkv(
-    sessionKkv: SessionKkvService,
+    sessionKkv: SessionKkvPort,
     body: string,
 ): Promise<void> {
     // 规则只存在条目上：评估读真文件树，条目要先落库；file_cache 键按绝对路径建。

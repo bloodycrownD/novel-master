@@ -192,7 +192,7 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "STREAM_IDLE_TIMEOUT_MS",
         "SerializationParseText",
         "SerializationStringifyText",
-        "SessionKkvService",
+        "SessionKkvPort",
         "SimpleEventBus",
         "SlidingTokenRate",
         "SseChunkEmitter",

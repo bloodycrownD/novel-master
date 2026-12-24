@@ -17,7 +17,7 @@ import type { FillPolicy, SortField, SortOrder } from "../../src/api/model/workp
 import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
 import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
-import { WorkplaceListRow } from "../../src/api/model/workplace/workplace.js";
+import { WorkplaceRuleRow } from "../../src/api/model/workplace/workplace.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 
@@ -28,7 +28,7 @@ async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField
 }
 
 /** 经工作区服务评估一次（读库 + 缓存），给纯计算函数用。 */
-async function ruleView(rootPath: string): Promise<WorkplaceListRow[]> {
+async function ruleView(rootPath: string): Promise<WorkplaceRuleRow[]> {
     return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 

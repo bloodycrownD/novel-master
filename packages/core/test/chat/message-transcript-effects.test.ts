@@ -11,7 +11,7 @@ import { TextBlocks } from '@novel-master/core/model/message';
 import {  DefaultMessageTranscriptEffectsService  } from '../../src/api/service/message/impl/message-transcript-effects.service.js';
 import { freshCore, getInternalRow, registerInternalRow } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { SessionKkvService } from '../../src/api/model/session-kkv/session-kkv.js';
+import type { SessionKkvPort } from '../../src/api/model/session-kkv/session-kkv.js';
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from '../../src/api/model/session-kkv/session-kkv-domains.js';
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from '../helpers/novel-master-fixture.js';
 
@@ -240,7 +240,7 @@ describe('MessageTranscriptEffectsService', () => {
 
         // 包一层 sessionKkv：clearDomain(FILE_CACHE) 抛错，模拟最后一步（清文件缓存）失败
         const inner = testSessionKkv(ctx.conn);
-        const failingKkv: SessionKkvService = {
+        const failingKkv: SessionKkvPort = {
             get: (s, d, k) => inner.get(s, d, k),
             getMany: (s, d, keys) => inner.getMany(s, d, keys),
             set: (s, d, k, v) => inner.set(s, d, k, v),

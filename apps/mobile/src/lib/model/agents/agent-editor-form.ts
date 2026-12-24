@@ -3,7 +3,7 @@
  * 纯类型：无函数。编辑器行为逻辑见 `@/lib/logic/agents/agent-editor-state`。
  */
 import type { AgentDefinition } from "@novel-master/core/model/agent";
-import type { DynamicPromptBlock, PersistPromptBlock } from "@novel-master/core/model/prompt";
+import type { DynamicPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
 
 export type ToolsMode = "default" | "allow" | "deny";
 
@@ -39,6 +39,6 @@ export type AgentEditorFormInput = {
     skillsPrefixText?: string;
     /** 人类可读的 agent 描述（与域 `description` 对应；多行文本，空则 omit）。 */
     description?: string;
-    persist: readonly PersistPromptBlock[];
+    persist: readonly EditorPersistPromptBlock[];
     dynamic: readonly DynamicPromptBlock[];
 };

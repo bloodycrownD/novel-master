@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
-import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceListRow } from "../../src/api/model/workplace/workplace.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceRuleRow } from "../../src/api/model/workplace/workplace.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
 import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -27,7 +27,7 @@ async function setFileRule(p: { path: string; inclusionMode: InclusionMode }): P
 }
 
 /** 平铺列表行：经工作区服务评估（读库 + 缓存）后取 DFS 行。 */
-async function listRows(rootPath: string): Promise<WorkplaceListRow[]> {
+async function listRows(rootPath: string): Promise<WorkplaceRuleRow[]> {
     return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 

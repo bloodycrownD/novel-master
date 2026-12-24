@@ -125,7 +125,7 @@ describe('loadChatAgentMeta 错误归一口径（au/C-orch-2）', () => {
 // none 态（绑定的智能体已被删除）下智能体卡放开为「待重选」，模型卡维持锁定，
 // 避免删除智能体后引用它的会话被锁死无法切换。
 describe('isAgentLocked / isModelLocked 拆分（none 态智能体卡放开待重选）', () => {
-    const sessionMeta: ChatAgentMeta = {
+    const sessionMeta: ChatAgentMetaContract = {
         source: 'session',
         agentId: 'agent-a',
         agentName: 'Alpha',
@@ -135,7 +135,7 @@ describe('isAgentLocked / isModelLocked 拆分（none 态智能体卡放开待�
         modelSource: 'session',
     };
     // loadChatAgentMeta 在 agent 解析失败时归一回填的 none meta
-    const noneMeta: ChatAgentMeta = {
+    const noneMeta: ChatAgentMetaContract = {
         source: 'none',
         agentId: undefined,
         agentName: '未配置 Agent',
@@ -144,7 +144,7 @@ describe('isAgentLocked / isModelLocked 拆分（none 态智能体卡放开待�
         hasDedicatedModel: false,
         modelSource: 'session',
     };
-    const pinnedMeta: ChatAgentMeta = {
+    const pinnedMeta: ChatAgentMetaContract = {
         ...sessionMeta,
         hasDedicatedModel: true,
         modelSource: 'agent-pin',

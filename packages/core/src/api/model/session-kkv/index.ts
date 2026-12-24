@@ -7,4 +7,4 @@
  */
 
 export { SESSION_KKV_DOMAIN_STREAM_METRICS, STREAM_METRICS_FINAL_RATE_KEY } from "./session-kkv-domains.js";
-export type { SessionKkvService } from "./session-kkv.js";
+export type { SessionKkvPort } from "./session-kkv.js";

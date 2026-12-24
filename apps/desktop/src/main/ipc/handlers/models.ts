@@ -4,21 +4,7 @@
 import { ModelDisplayName } from "@novel-master/core/model/provider";
 import type { Model } from "@novel-master/core/model/provider";
 import { AbortError, type AppError, Result, type InFlightRequest } from "@novel-master/core/common";
-import type {
-    IpcResult,
-    ModelDetailDto,
-    ModelDto,
-    ModelFetchedDto,
-    ModelsDeleteSavedRequest,
-    ModelsEditSavedRequest,
-    ModelsFetchRequest,
-    ModelsGetRequest,
-    ModelsResetContextWindowRequest,
-    ModelsSaveRequest,
-    ModelsListRequest,
-    ModelsSetEnabledRequest,
-    ModelsUpdateSettingsRequest,
-} from "../../../../shared/ipc-types.js";
+import type { IpcResult, ModelDetailDto, ModelDto, ModelFetchedDto, ModelsDeleteSavedRequest, ModelsEditSavedRequest, ModelsGetRequest, ModelsResetContextWindowRequest, ModelsSaveRequest, ModelsListRequest, ModelsSetEnabledRequest, ModelsUpdateSettingsRequest, ProviderIdRequest } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
@@ -91,7 +77,7 @@ export const Models = {
     },
 
     /** 拉取模型列表：名单直接返回给界面，不落库。 */
-    async fetch(req: ModelsFetchRequest): Promise<IpcResult<ModelFetchedDto[]>> {
+    async fetch(req: ProviderIdRequest): Promise<IpcResult<ModelFetchedDto[]>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
         const request = await built.value.models.fetchByProviderId(req.providerId);

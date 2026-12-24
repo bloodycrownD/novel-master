@@ -25,7 +25,7 @@ import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/session-run-state/session-run-state.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
-import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
+import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
@@ -96,7 +96,7 @@ export interface RunAgentTurnOptions {
      * 非空时计入 hasInput / shouldAppendNewUser，且禁止空续跑 re-append。
      * Desktop 可继续只传文件形 `AnnotateDraft[]`（联合向后兼容）。
      */
-    readonly annotateDrafts?: readonly SendAnnotateDraft[];
+    readonly annotateDrafts?: readonly AnnotateDraft[];
     readonly onUserMessageAppended?: () => void | Promise<void>;
     readonly onAfterResolveModel?: (ctx: RunAgentTurnAfterResolveContext) => void | Promise<void>;
     readonly onRunFailed?: (ctx: {

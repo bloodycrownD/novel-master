@@ -51,7 +51,7 @@
 import { Hash } from "@/api/common/util/hash.js";
 import { SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { TokenizerFamily } from "@/api/driver/nmtp.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { SeedOnceKkv } from "@/internal/domain/repository/tokenizer/impl/seed-once-kkv.repository.js";
@@ -90,7 +90,7 @@ interface AdvanceGenerationOptions {
    * 不落库，行为与无持久化前完全一致。
    */
     readonly persist?: {
-        readonly sessionKkv: SessionKkvService | null | undefined;
+        readonly sessionKkv: SessionKkvPort | null | undefined;
     };
     /**
    * 本轮计数是否源于**真实刷新**（非预热）。只有真实刷新才写 KKV——预热
@@ -348,7 +348,7 @@ export class TokenChunkCache {
    * 坏行时每轮都会重试一次整表读（与 12.5s 止血目标相反），但「加速」让位于
    * 「正确性」，且坏行属于应当被上游写侧修掉的异常形态，不是常态。
    */
-    async seedFromKkv(sessionKkv: SessionKkvService | null | undefined, sessionId: string): Promise<number> {
+    async seedFromKkv(sessionKkv: SessionKkvPort | null | undefined, sessionId: string): Promise<number> {
         const items = await SeedOnceKkv.read({
             sessionKkv,
             sessionId,

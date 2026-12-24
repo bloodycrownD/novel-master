@@ -27,9 +27,9 @@
  */
 import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import {ComposerHighlight} from './composer-highlight';
-import type {TokenRange} from '@/lib/model/chat/token-ranges';
 
-export type {TokenRange} from '@/lib/model/chat/token-ranges';
+
+
 
 /** `nmtoken://` scheme：`@` 文件引用 token 的链接 destination 前缀（D3）。 */
 const NM_TOKEN_SCHEME = 'nmtoken://';
@@ -44,7 +44,7 @@ type RemapTokenRangesParams = {
     /** 编辑后明文。 */
     readonly next: string;
     /** 编辑前的现存胶囊区间。 */
-    readonly ranges: readonly TokenRange[];
+    readonly ranges: readonly ComposerDraftTokenRange[];
     /** 编辑后光标（纯插入锚：引用落文 / 命令式提交恒有；打字路径不传）。 */
     readonly nextCursor?: number;
     /** 编辑前光标（删除锚 D11：净删除时用光标差反推真实删除段）。 */
@@ -63,7 +63,7 @@ export const TokenRanges = {
    * spec 已认的取舍，见 chat-ux-fixes-2026-10 A 特性风险 11）。
    */
     // nm-style: keep-public — 区间扫描公开入口（controller / composer 多模块消费）
-    scanTokensToRanges: (text: string): readonly TokenRange[] => ComposerHighlight.tokenRanges(text),
+    scanTokensToRanges: (text: string): readonly ComposerDraftTokenRange[] => ComposerHighlight.tokenRanges(text),
 
     /**
    * 单编辑区差分重映射（胶囊确认制的编辑侧核心，2026-10-07 真机轮拍板）。
@@ -98,7 +98,7 @@ export const TokenRanges = {
    * 或未传编辑前光标则**回退原差分口径**（只增强不回退）。删除锚与插入锚按
    * `delta` 符号分流，互不干扰。
    */
-    remapTokenRanges: (p: RemapTokenRangesParams): TokenRange[] => {
+    remapTokenRanges: (p: RemapTokenRangesParams): ComposerDraftTokenRange[] => {
         const {prev, next, ranges, nextCursor, prevCursor} = p;
         if (prev === next) {
             return [...ranges];
@@ -149,7 +149,7 @@ export const TokenRanges = {
             if (deletion != null) {
                 // 删除锚的区间分流：与删除段**有公共字符**（端点相触不算）的区间摘除，
                 // 其余幸存——删除段左侧原位、右侧按 `delta`（负）平移。
-                const remappedByDeletion: TokenRange[] = [];
+                const remappedByDeletion: ComposerDraftTokenRange[] = [];
                 for (const range of ranges) {
                     if (range.start < deletion.end && deletion.start < range.end) {
                         continue;
@@ -172,7 +172,7 @@ export const TokenRanges = {
                 anchor = inferred;
             }
         }
-        const remapped: TokenRange[] = [];
+        const remapped: ComposerDraftTokenRange[] = [];
         // 纯插入（编辑区在 prev 侧为空）时左右边界同为一个插入点（可能已被光标锚
         // 修正）；替换场景维持原双边界：跨编辑区的区间一律摘除。
         const pureInsert = editStart === editEndPrev;
@@ -211,7 +211,7 @@ export const TokenRanges = {
    * 越界/翻转/负下标的非法区间一律跳过（跳到下一区间，其余段照常拼接）——纯
    * 防御，见循环内守卫注释。
    */
-    synthesizeTokenMarkdownFromRanges: (text: string, ranges: readonly TokenRange[]): string => {
+    synthesizeTokenMarkdownFromRanges: (text: string, ranges: readonly ComposerDraftTokenRange[]): string => {
         if (ranges.length === 0) {
             return text;
         }

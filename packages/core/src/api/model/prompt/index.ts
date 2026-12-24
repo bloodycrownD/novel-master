@@ -8,7 +8,7 @@
  */
 
 export { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "./agent-prompt-layout.js";
-export type { PersistPromptBlock, DynamicPromptBlock, PersistTextPromptBlock } from "./agent-prompt-layout.js";
+export type { EditorPersistPromptBlock, DynamicPromptBlock, PersistTextPromptBlock } from "./agent-prompt-layout.js";
 export { ALLOWED_DYNAMIC_ROOT_MACROS } from "./allowed-dynamic-root-macros.js";
 export type { PromptPreviewTurn, PromptTextCardData, PromptToolGroupCardData, PromptWorkplaceCardData, PromptWorkplaceFileCardData } from "./prompt-preview.js";
 export type { PromptRenderContext, PromptSkillIndexEntry, PromptLlmInput } from "./prompt-render-context.js";

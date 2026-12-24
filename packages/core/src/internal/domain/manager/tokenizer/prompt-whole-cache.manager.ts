@@ -41,7 +41,7 @@
 
 import { PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { TokenCounterKind } from "@/api/driver/nmtp.js";
 import { SeedOnceKkv } from "@/internal/domain/repository/tokenizer/impl/seed-once-kkv.repository.js";
 
@@ -235,7 +235,7 @@ export class PromptWholeCache {
    * 「这次读确实成功，或库里确实没这一行」时才有资格留下，一次瞬时读错不该
    * 锁死整个进程内该会话的 L1 续命。
    */
-    async seedFromKkv(sessionKkv: SessionKkvService | null | undefined, sessionId: string): Promise<number> {
+    async seedFromKkv(sessionKkv: SessionKkvPort | null | undefined, sessionId: string): Promise<number> {
         const items = await SeedOnceKkv.read({
             sessionKkv,
             sessionId,
@@ -269,7 +269,7 @@ export class PromptWholeCache {
    *
    * nm-style: keep-public — 模块级 pendingWrites 队列与 persistedItems 持久化表的写侧收口（取走-合并-覆盖写三段时序 + fire-and-forget 失败只 warn 的容错口径）由本方法承载；唯一生产调用方 prompt-usage.manager 的回合末尾单点消费，5 处测试经它钉合并/去重/上限。
    */
-    persistPendingWrites(sessionKkv: SessionKkvService | null | undefined, sessionId: string): void {
+    persistPendingWrites(sessionKkv: SessionKkvPort | null | undefined, sessionId: string): void {
         const batch = this.pendingWrites.splice(0, this.pendingWrites.length);
         if (sessionKkv == null || batch.length === 0) {
             return;

@@ -3,6 +3,6 @@
  * 禁止 `export *`。
  */
 
-export type { DynamicPromptBlock, PersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
+export type { DynamicPromptBlock, PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
 
 export { ALLOWED_DYNAMIC_ROOT_MACROS, DEFAULT_SKILLS_INDEX_PREFIX } from "@novel-master/core/model/prompt";

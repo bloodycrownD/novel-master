@@ -2,9 +2,8 @@
  * Session KKV 服务端口：会话生命周期内的键值存储（sessionId × domain × key 隔离）。
  *
  * 实现由 `manager/session-kkv` 的 SqliteSessionKkv 提供（登记表内部行 `sessionKkv`，
- * 应用取不到——服务端口不设公开子路径）。接口名用 Port 后缀（存储暴露守卫 denylist
- * 禁止服务声明面出现 `SessionKkvService` 名）；公开类型名 `SessionKkvService` 在
- * `api/model/session-kkv/session-kkv.ts` 以类型别名转出。
+ * 应用取不到——服务端口不设公开子路径）。接口名用 Port 后缀；公开类型 `SessionKkvPort`
+ * 经 `api/model/session-kkv/session-kkv.ts` 转出。
  *
  * @module api/service/session-kkv/port/session-kkv.port
  */

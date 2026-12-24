@@ -1,7 +1,7 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import type { ChatMessageDto, ContentBlockDto, SkillRefDto } from "@shared/ipc-types";
+import type { ChatMessageDto, ContentBlockDto, SkillToolRef } from "@shared/ipc-types";
 
 type ToolCallStatus = "success" | "error" | "pending" | "interrupted";
 
@@ -15,7 +15,7 @@ export interface ToolCallView {
     /** task 工具产生的子会话 id；存在则卡片可点跳转子会话。 */
     readonly subagentSessionId?: string;
     /** skill 工具成功时的跳转引用（核心 `ToolResultViews.from` 经 DTO skillRef 下发）；存在则卡片可点跳技能详情。 */
-    readonly skillRef?: SkillRefDto;
+    readonly skillRef?: SkillToolRef;
 }
 
 interface ChatListItem {

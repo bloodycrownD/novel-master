@@ -7,7 +7,7 @@
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {PromptService} from '@novel-master/core/service/prompt';
-import type {PromptRepositoryPort} from '../port/prompt.port';
+
 
 /** promptRepository 行的仓储类：依赖经取值属性现取（核心常驻行 prompt）。 */
 export class PromptRepository implements PromptRepository {

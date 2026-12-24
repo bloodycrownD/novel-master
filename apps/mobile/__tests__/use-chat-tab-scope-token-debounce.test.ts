@@ -85,7 +85,7 @@ function createDeferred<T>() {
 type Deferred<T> = ReturnType<typeof createDeferred<T>>;
 
 /** meta 形状与真实 loadChatAgentMeta 的 session 档对齐（只断言 agentName/modelLabel）。 */
-function buildMeta(agentName: string, modelLabel: string): ChatAgentMeta {
+function buildMeta(agentName: string, modelLabel: string): ChatAgentMetaContract {
     return {
         source: 'session',
         agentId: 'a1',

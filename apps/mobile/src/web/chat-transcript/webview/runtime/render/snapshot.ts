@@ -1,5 +1,5 @@
 import {state} from '../state/state';
-import type {TranscriptRow} from '../state/state';
+import type { MessageRow } from "../state/state";
 import {Scroll} from '../scroll/scroll';
 import {Menu} from '../menu/menu';
 import {scrollTopForOffsetFromBottom} from '../../../../../lib/logic/webview-host/chat-transcript/scroll';
@@ -8,6 +8,7 @@ import {RowWindow, type RowWindowPositioning} from './row-windowing';
 import {Stream} from '../stream/stream';
 import {StreamRichUpgrade} from '../stream/stream-markdown';
 import {StreamCheckpoint} from '../stream/stream-checkpoint';
+import type { StreamCheckpoint as StreamCheckpointT } from '../state/state';
 import {FinishedStreamRowDom} from './finished-stream-row-dom';
 import {Mermaid} from '../mermaid';
 
@@ -19,11 +20,11 @@ type RestoreScroll = {
 type SnapshotPayload = {
     scrollIntent?: string;
     sessionKey?: string;
-    rows?: TranscriptRow[];
+    rows?: MessageRow[];
     hasMore?: boolean;
     restoreScroll?: RestoreScroll;
     /** 流式检查点：任一 occurrence 均可携带，最后到达者为准；末片必须与流式行同片。 */
-    stream?: StreamCheckpoint;
+    stream?: StreamCheckpointT;
     /** 分片协议（init-busy-yield Step 6）：单片/旧载荷缺省视为 chunkTotal=1。 */
     generation?: number;
     chunkIndex?: number;
@@ -31,7 +32,7 @@ type SnapshotPayload = {
 };
 
 type RowsPayload = {
-    rows?: TranscriptRow[];
+    rows?: MessageRow[];
     scrollIntent?: string;
 };
 
@@ -44,10 +45,10 @@ type SnapshotChunkAccumulator = {
     generation: number;
     /** 期望的下一个 chunkIndex（同时是已收片数）。 */
     received: number;
-    rows: TranscriptRow[];
+    rows: MessageRow[];
     sessionKey?: string;
     hasMore?: boolean;
-    stream?: StreamCheckpoint;
+    stream?: StreamCheckpointT;
 };
 
 /**
@@ -57,8 +58,8 @@ type SnapshotChunkAccumulator = {
  * 重放恢复之。收集器被顶替/作废时挂起队列一并丢弃（新代次基线为准）。
  */
 type PendingChunkAction =
-    | {kind: 'appendTail'; rows: TranscriptRow[]}
-    | {kind: 'prependPage'; rows: TranscriptRow[]};
+    | {kind: 'appendTail'; rows: MessageRow[]}
+    | {kind: 'prependPage'; rows: MessageRow[]};
 
 /** 快照分片管线状态（模块内 holder，对象管理）。 */
 const snapshotPipeline = {
@@ -75,20 +76,20 @@ const SNAPSHOT_RESYNC_ANOMALY_LIMIT = 3;
 const BACKOFF_MS = 1000;
 const BACKOFF_LONG_MS = 5000;
 
-type Rows = readonly TranscriptRow[];
+type Rows = readonly MessageRow[];
 
 type MergeInput = {
     rows0: Rows;
-    cp0: StreamCheckpoint | null;
+    cp0: StreamCheckpointT | null;
     rows1: Rows;
-    cp1: StreamCheckpoint | null;
+    cp1: StreamCheckpointT | null;
     /** 会话切换：旧行不属于同一会话，终态保护不适用（新基线全量采用）。 */
     sessionChanged: boolean;
 };
 
 type MergeResult = {
-    rows: TranscriptRow[];
-    checkpoint: StreamCheckpoint | null;
+    rows: MessageRow[];
+    checkpoint: StreamCheckpointT | null;
 };
 
 export const Snapshot = {
@@ -207,7 +208,7 @@ export const Snapshot = {
             // 一次滚动副作用）。checkpoint 只认组装基线里确实存在的行（P2-1）：分片
             // 期间新流起步会把 cp 挂到不含该行的 DB 片，按无流快照收敛，避免
             // 「cp 指向不存在的行」触发异常重传（1s/5s 退避，连续 3 次停摆）。
-            let stream: StreamCheckpoint | undefined;
+            let stream: StreamCheckpointT | undefined;
             if (acc.stream != null && Snapshot.findRowByIdIn(acc.rows, acc.stream.id) != null) {
                 stream = acc.stream;
             }
@@ -237,7 +238,7 @@ export const Snapshot = {
         }
     },
 
-    findRowByIdIn: (rows: Rows, id: string): TranscriptRow | null => {
+    findRowByIdIn: (rows: Rows, id: string): MessageRow | null => {
         for (let i = 0; i < rows.length; i++) {
             if (rows[i].id === id) {
                 return rows[i];
@@ -278,7 +279,7 @@ export const Snapshot = {
                 if (!keepTerminal) {
                     continue;
                 }
-                const merged: TranscriptRow = {...incoming};
+                const merged: MessageRow = {...incoming};
                 if (local.status != null) merged.status = local.status;
                 if (local.messageId != null) merged.messageId = local.messageId;
                 if (local.text != null) merged.text = local.text;
@@ -369,7 +370,7 @@ export const Snapshot = {
         //    进入 fullReplaceOnly（后续 delta 用全量 textHtml，忽略 tailHtml/块提交）
         const idChanged = prevCheckpointId !== nextCheckpoint?.id;
         const cpId = nextCheckpoint?.id;
-        let streamingRow: TranscriptRow | null = null;
+        let streamingRow: MessageRow | null = null;
         if (cpId != null) streamingRow = Snapshot.findRowByIdIn(merged.rows, cpId);
         const streamingNow = nextCheckpoint?.status === 'streaming';
         const richOn = state.flags.richText;
@@ -545,7 +546,7 @@ export const Snapshot = {
         Snapshot.applyAppendTailRowsNow(newRows);
     },
 
-    applyAppendTailRowsNow: (newRows: TranscriptRow[]): void => {
+    applyAppendTailRowsNow: (newRows: MessageRow[]): void => {
         const scroller = document.getElementById('scroller');
         const wasNearBottom = state.nearBottom;
         const prevOffsetFromBottom = scroller ? Scroll.offsetFromBottom(scroller) : 0;
@@ -591,7 +592,7 @@ export const Snapshot = {
         Snapshot.applyPrependPageNow(newRows);
     },
 
-    applyPrependPageNow: (newRows: TranscriptRow[]): void => {
+    applyPrependPageNow: (newRows: MessageRow[]): void => {
         const scroller = document.getElementById('scroller');
         const prependedScrollHeight = scroller ? scroller.scrollHeight : 0;
         const prependedScrollTop = scroller ? scroller.scrollTop : 0;

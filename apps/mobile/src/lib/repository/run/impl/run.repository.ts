@@ -7,7 +7,7 @@
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {AgentTurnService} from '@novel-master/core/service/agent';
-import type {RunRepositoryPort} from '../port/run.port';
+
 
 /** runRepository 行的仓储类：依赖经取值属性现取（核心行 agentTurn）。 */
 export class RunRepository implements RunRepository {

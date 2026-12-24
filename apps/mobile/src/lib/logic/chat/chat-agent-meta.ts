@@ -14,8 +14,6 @@ import type {ProviderService} from '@novel-master/core/service/provider';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat-agent-meta';
 
-/** meta 契约真源在 @/lib/model/chat/chat-agent-meta（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
-export type ChatAgentMeta = ChatAgentMetaContract;
 
 /** ChatAgentMeta.load 的声明式依赖：会话、智能体、模型、服务商四个服务行。 */
 export interface ChatAgentMetaDeps {
@@ -49,7 +47,7 @@ export const ChatAgentMeta = {
      * 会话独立持有 agentId；引用的智能体两层都查不到时返回 agentId=null 的待重选 meta。
      * 已知失败沿 `Result.err` 原样接力；await 链路的未知异常转 INFRA_UNEXPECTED_ERROR。
      */
-    load: async (deps: ChatAgentMetaDeps, projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> => {
+    load: async (deps: ChatAgentMetaDeps, projectId: string, sessionId: string): Promise<Result<ChatAgentMetaContract, AppError>> => {
         try {
             const session = await deps.sessionService.queryById(sessionId);
             if (!session.ok) {
@@ -100,7 +98,7 @@ export const ChatAgentMeta = {
    * agentId == null（绑定的智能体已被删除）时不再锁定——智能体卡放开为
    * 「待重选」，可点击弹 picker 重选，写入新 agentId 后悬空即解除。
    */
-    isLocked: (meta: ChatAgentMeta | undefined): boolean => meta == null,
+    isLocked: (meta: ChatAgentMetaContract | undefined): boolean => meta == null,
 
     /**
    * 智能体是否处于「已删待重选」态（meta 已加载且 agentId 为 null）。
@@ -108,7 +106,7 @@ export const ChatAgentMeta = {
    * 该态下智能体卡不锁定：可点击弹 picker，选中存在的智能体后悬空解除。
    */
     // nm-style: keep-public — chat-agent-meta.test.ts 直接 import 断言；session-detail-screen 两测试经它渲染分支
-    isDeleted: (meta: ChatAgentMeta | undefined): boolean => meta != null && meta.agentId == null,
+    isDeleted: (meta: ChatAgentMetaContract | undefined): boolean => meta != null && meta.agentId == null,
 
     /**
    * Model 是否被锁定（不可在会话内覆盖）。
@@ -116,5 +114,5 @@ export const ChatAgentMeta = {
    * meta 为空（加载中）或 agentId == null（智能体没了，pin 的模型无从解析，
    * 重选智能体后自然解锁）时锁定；其余情况允许在会话内切换模型。
    */
-    isModelLocked: (meta: ChatAgentMeta | undefined): boolean => meta == null || meta.agentId == null,
+    isModelLocked: (meta: ChatAgentMetaContract | undefined): boolean => meta == null || meta.agentId == null,
 } as const;

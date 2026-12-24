@@ -33,7 +33,7 @@
 import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { SessionKkvService } from "@/api/model/session-kkv/session-kkv.js";
+import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 
 const log = LogFactory.create("tokenizer.session-api-store");
 
@@ -150,7 +150,7 @@ export const SessionApiPromptTokenEntry = {
    *
    * nm-style: keep-local — 与 write/invalidate 成对的 store 读口，KKV 读失败按 miss 的降级口径单点
    */
-    read: async (sessionKkv: SessionKkvService | null | undefined, sessionId: string): Promise<SessionApiPromptTokenEntry | null> => {
+    read: async (sessionKkv: SessionKkvPort | null | undefined, sessionId: string): Promise<SessionApiPromptTokenEntry | null> => {
         const hot = cache().get(sessionId);
         if (hot != null) {
             return {
@@ -198,7 +198,7 @@ export const SessionApiPromptTokenEntry = {
    * KKV 写失败只记 warn——展示派生值，失败只丢「跨重启保持同一口径」这一
    * 好处（下一次 completed run 会重写），不该让 run 收尾链冒泡错误。
    */
-    write: (sessionKkv: SessionKkvService | null | undefined, sessionId: string, entry: SessionApiPromptTokenEntry): void => {
+    write: (sessionKkv: SessionKkvPort | null | undefined, sessionId: string, entry: SessionApiPromptTokenEntry): void => {
         cache().set(sessionId, {
             promptTokens: entry.promptTokens,
             updatedAt: entry.atMs,
@@ -234,7 +234,7 @@ export const SessionApiPromptTokenEntry = {
    * 唯一该保持 fire-and-forget 的是 `agent-runner` 的 run 收尾两处（run 收尾
    * 不等 IO），那里显式写 `void` + 注释标明意图。
    */
-    invalidate: async (sessionKkv: SessionKkvService | null | undefined, sessionId: string): Promise<void> => {
+    invalidate: async (sessionKkv: SessionKkvPort | null | undefined, sessionId: string): Promise<void> => {
         cache().invalidate(sessionId);
         if (sessionKkv == null) {
             return;

@@ -6,7 +6,7 @@ import {Text} from 'react-native';
 import {CollapsibleCard} from '@/ui/card/CollapsibleCard';
 import {coreT} from '@/lib/utils/i18n/core';
 import {toolCallGroupCardStyles} from '@/styles/components/chat/tool-call-group-card.styles';
-import type {TranscriptSkillRef} from '@/lib/model/chat/ChatTranscriptBridge';
+import type { SkillToolRef } from "@novel-master/core/model/chat";
 import type {ToolCallView} from '../../lib/logic/chat/message-blocks';
 import {ToolCallCard} from './ToolCallCard';
 
@@ -19,7 +19,7 @@ type Props = {
     /** 点击 task 工具卡片时，跳转到对应子会话只读浏览页。 */
     onOpenSubagentSession?: (sessionId: string) => void;
     /** skill 卡片点击跳技能详情。 */
-    onOpenSkillDetail?: (ref: TranscriptSkillRef) => void;
+    onOpenSkillDetail?: (ref: SkillToolRef) => void;
     showDividerBelow?: boolean;
 };
 

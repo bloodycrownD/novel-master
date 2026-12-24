@@ -193,7 +193,7 @@ jest.mock('react-native', () => {
 import {SessionDetailScreen} from '@/screens/chat/SessionDetailScreen';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 
-function meta(): ChatAgentMeta {
+function meta(): ChatAgentMetaContract {
     return {
         source: 'session',
         agentId: 'agent-a',

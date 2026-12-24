@@ -40,7 +40,7 @@ import {
     NativeChatComposer,
     type NativeChatComposerInstance,
 } from '@/components/chat/NativeChatComposer';
-import type {TokenRange} from '@/lib/logic/chat/token-ranges';
+import type { ComposerDraftTokenRange } from "@novel-master/core/model/chat";
 import {FileReferencePicker} from '@/components/vfs/FileReferencePicker';
 import {SkillPicker} from '@/components/skills/SkillPicker';
 import {
@@ -194,7 +194,7 @@ function ChatConversationWebSurface(props: {
    * 面板集成测试（T-CA6）锁的就是这条真实下发路径。
    */
     const setComposerText = useCallback(
-        (text: string, cursor?: number, ranges?: readonly TokenRange[]) => {
+        (text: string, cursor?: number, ranges?: readonly ComposerDraftTokenRange[]) => {
             composerRef.current?.setText(text, cursor, ranges);
         },
         [],

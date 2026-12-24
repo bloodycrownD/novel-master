@@ -3,7 +3,7 @@
  *
  * 会话技能面板（SessionDetailDrawer 内）与设置·技能管理页共用。
  */
-import type { SkillDomainDto, SkillRefDto } from "@shared/ipc-types";
+import type { SkillDomainDto, SkillToolRef } from "@shared/ipc-types";
 import { coreT } from "@shared/logic/core-i18n";
 
 /** 域徽标文案：项目副本覆盖同名全局技能时标「项目 · 覆盖全局」。 */
@@ -20,7 +20,7 @@ export function skillDomainLabel( domain: SkillDomainDto, overridden: boolean ):
 // 新建模板与 front matter 重写已收进 core 管理器（SkillManager.insert / updateByParams 内部使用），界面经 skills 域 IPC 端点消费，本文件不再持有私有实现。
 
 /** 技能定位（跳详情用）：project 域带 projectId，global 域缺省。 */
-export function toSkillRef( domain: SkillDomainDto, name: string, projectId?: string ): SkillRefDto {
+export function toSkillRef( domain: SkillDomainDto, name: string, projectId?: string ): SkillToolRef {
     return {
         domain,
         ...(domain === "project" && projectId != null ? { projectId } : {}),
@@ -37,7 +37,7 @@ export const OPEN_SETTINGS_VIEW_EVENT = "open-settings-view";
 
 export type OpenSettingsViewDetail =
     | { readonly view: "skillsManage" }
-    | { readonly view: "skillDetail"; readonly skillRef: SkillRefDto };
+    | { readonly view: "skillDetail"; readonly skillRef: SkillToolRef };
 
 export function dispatchOpenSettingsView(detail: OpenSettingsViewDetail): void {
     window.dispatchEvent( new CustomEvent<OpenSettingsViewDetail>(OPEN_SETTINGS_VIEW_EVENT, { detail }) );
