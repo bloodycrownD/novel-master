@@ -55,32 +55,20 @@ const USAGE_SHAPES: Record<LlmProtocolKind, UsageShape> = {
 };
 
 export const UsageParser = {
-    /** 按路径逐层取值；中途遇到不是对象的层就当没有。 */
-    readPath(root: Record<string, unknown>, path: readonly string[]): unknown {
-        let current: unknown = root;
-        for (const key of path) {
-            if (!Guards.isRecord(current)) {
-                return undefined;
-            }
-            current = current[key];
-        }
-        return current;
-    },
-
     /** Parses provider response usage by protocol. */
     parse(protocol: LlmProtocolKind, raw: unknown): MessageUsage | undefined {
         if (Guards.isRecord(raw)) {
             const shape = USAGE_SHAPES[protocol];
-            const usage = shape.roots.map((path) => UsageParser.readPath(raw, path)).find((value) => Guards.isRecord(value));
+            const usage = shape.roots.map((path) => Guards.readPath(raw, path)).find((value) => Guards.isRecord(value));
             if (usage != null) {
-                const promptTokens = Coerce.strictNumber(UsageParser.readPath(usage, shape.prompt));
-                const completionTokens = Coerce.strictNumber(UsageParser.readPath(usage, shape.completion));
+                const promptTokens = Coerce.strictNumber(Guards.readPath(usage, shape.prompt));
+                const completionTokens = Coerce.strictNumber(Guards.readPath(usage, shape.completion));
                 // Claude 不给 total：输入、输出都在场时相加得出
                 let totalTokens: number | null = null;
                 if (shape.total === "sum") {
                     totalTokens = promptTokens != null && completionTokens != null ? promptTokens + completionTokens : null;
                 } else {
-                    totalTokens = Coerce.strictNumber(UsageParser.readPath(usage, shape.total));
+                    totalTokens = Coerce.strictNumber(Guards.readPath(usage, shape.total));
                 }
                 const present: Record<UsageTokenField, boolean> = { prompt: promptTokens != null, completion: completionTokens != null, total: totalTokens != null };
                 if (shape.requireAny.some((field) => present[field])) {
@@ -88,13 +76,13 @@ export const UsageParser = {
                     const cacheCreation = shape.cacheCreation;
                     if (cacheCreation != null) {
                         const nestedParent = cacheCreation.nested[0];
-                        cacheCreationTokens = Coerce.strictNonNegativeNumber(UsageParser.readPath(usage, nestedParent != null && Guards.isRecord(usage[nestedParent]) ? cacheCreation.nested : cacheCreation.flat));
+                        cacheCreationTokens = Coerce.strictNonNegativeNumber(Guards.readPath(usage, nestedParent != null && Guards.isRecord(usage[nestedParent]) ? cacheCreation.nested : cacheCreation.flat));
                     }
                     return MessageUsage.builder()
                         .promptTokens(promptTokens)
                         .completionTokens(completionTokens)
                         .totalTokens(totalTokens)
-                        .cacheReadTokens(shape.cacheRead == null ? null : Coerce.strictNonNegativeNumber(UsageParser.readPath(usage, shape.cacheRead)))
+                        .cacheReadTokens(shape.cacheRead == null ? null : Coerce.strictNonNegativeNumber(Guards.readPath(usage, shape.cacheRead)))
                         .cacheCreationTokens(cacheCreationTokens)
                         .build();
                 }

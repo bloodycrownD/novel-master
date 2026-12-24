@@ -117,7 +117,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         const headers = { "x-api-key": req.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json", ...req.extraHeaders };
         const bodyText = JSON.stringify(body);
         if (stream) {
-            const parser = AnthropicSseParser.create({ onStream: req.onStream, toolNames });
+            const parser = new AnthropicSseParser({ onStream: req.onStream, toolNames });
             const request = this.http.postSse({ url, headers, body: bodyText, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
@@ -126,12 +126,12 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                     if (!finished.ok) {
                         return Result.err(finished.error);
                     }
-                    const result = new LlmChatResult(finished.value);
+                    const result = finished.value;
                     req.onStream?.({ type: "CHAT:END", result });
                     return Result.ok(result);
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: new LlmChatResult(parser.finishPartial()) });
+                    req.onStream?.({ type: "CHAT:END", result: parser.finishPartial() });
                 },
             );
         }

@@ -66,6 +66,18 @@ export const Guards = {
     isRecord: (value: unknown): value is Record<string, unknown> =>
         typeof value === "object" && value !== null && !Array.isArray(value),
 
+    /** 按路径从嵌套对象里逐层取值；中途某一层不是对象就返回 `undefined`。 */
+    readPath: (root: Record<string, unknown>, path: readonly string[]): unknown => {
+        let current: unknown = root;
+        for (const key of path) {
+            if (!Guards.isRecord(current)) {
+                return undefined;
+            }
+            current = current[key];
+        }
+        return current;
+    },
+
     /**
      * 非空字符串判定：只判 UTF-16 长度 > 0（空白串算非空）。
      * 「trim 后非空」的取值口径走 `Coerce.nonEmptyText`。

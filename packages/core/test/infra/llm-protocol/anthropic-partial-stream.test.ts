@@ -10,7 +10,7 @@ import { TransportRegistry } from "../../../src/api/driver/transport.js";
 
 describe("anthropic partial stream", () => {
     it("finishAnthropicSsePartial: only thinking → thinking only", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed('data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"partial"}}\n');
         const { blocks } = parser.finishPartial();
         assert.equal(blocks.length, 1);

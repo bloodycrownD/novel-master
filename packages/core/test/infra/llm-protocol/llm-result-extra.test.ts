@@ -318,7 +318,7 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
     });
 
     it("T-AD2：Gemini 流式 finish() 返回的 usage 有值", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed('data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":4,"totalTokenCount":12}}\n\n');
         const finished = unwrap(parser.finish());
         assert.deepEqual({ ...finished.usage }, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });

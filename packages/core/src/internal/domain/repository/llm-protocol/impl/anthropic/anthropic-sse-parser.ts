@@ -8,13 +8,13 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import { LlmChatResult, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
+import { SseMalformedLineTracker, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "../../../../component/llm/usage.parser.js";
 import { AnthropicExtraMapper } from "./anthropic-extra.mapper.js";
@@ -57,7 +57,7 @@ export class AnthropicSseParser {
     private readonly onStream: ((event: LlmStreamEvent) => void) | undefined;
     private readonly toolNames: AnthropicToolNameWire | undefined;
 
-    private constructor(options: AnthropicSseParserOptions) {
+    constructor(options: AnthropicSseParserOptions = {}) {
         this.onStream = options.onStream;
         this.toolNames = options.toolNames;
         this.state = {
@@ -74,10 +74,6 @@ export class AnthropicSseParser {
         };
     }
 
-    /** 创建一个单流 Anthropic SSE parser；`state` 持有本次流的全部累加器。 */
-    static create(options: AnthropicSseParserOptions = {}): AnthropicSseParser {
-        return new AnthropicSseParser(options);
-    }
 
     flushActiveBlock(): void {
         const state = this.state;
@@ -113,7 +109,7 @@ export class AnthropicSseParser {
             case "tool_use": {
                 const tu = state.toolUses[active.index];
                 if (tu != null) {
-                    const parsed = ToolArguments.tryParseJson(tu.inputJson);
+                    const parsed = ToolArguments.parse(tu.inputJson);
                     const name = this.toolNames?.fromWire(tu.name) ?? tu.name;
                     const input = parsed.ok ? parsed.value : {};
                     state.blocks.push({
@@ -121,7 +117,7 @@ export class AnthropicSseParser {
                         id: tu.id,
                         name,
                         input,
-                        ...(parsed.ok ? {} : { invalidArguments: parsed.raw }),
+                        ...(parsed.ok ? {} : { invalidArguments: tu.inputJson }),
                     });
                     this.onStream?.({
                         type: "CHAT:TOOL_USE",
@@ -249,7 +245,7 @@ export class AnthropicSseParser {
         });
     }
 
-    finish(): Result<SseFinishResult, AppError> {
+    finish(): Result<LlmChatResult, AppError> {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
         this.flushActiveBlock();
         const asserted = SseMalformedLineTracker.checkResult(this.state, this.state.blocks, "anthropic");
@@ -257,14 +253,16 @@ export class AnthropicSseParser {
             return Result.err(asserted.error);
         }
         const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
-        return Result.ok({
-            blocks: this.state.blocks,
-            usage: this.mergeUsage(),
-            ...(extra != null ? { extra } : {}),
-        });
+        return Result.ok(
+            new LlmChatResult({
+                blocks: this.state.blocks,
+                usage: this.mergeUsage(),
+                extra,
+            }),
+        );
     }
 
-    finishPartial(): SseFinishResult {
+    finishPartial(): LlmChatResult {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
         this.flushActiveBlock();
 
@@ -287,6 +285,6 @@ export class AnthropicSseParser {
         blocks.push(...otherBlocks);
 
         const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
-        return { blocks, usage: this.mergeUsage(), ...(extra != null ? { extra } : {}) };
+        return new LlmChatResult({ blocks, usage: this.mergeUsage(), extra });
     }
 }

@@ -14,7 +14,7 @@ describe("openai-sse-parser", () => {
                 deltas.push(ev.text);
             }
         };
-        const parser = OpenaiSseParser.create({ onStream });
+        const parser = new OpenaiSseParser({ onStream });
 
         parser.feed('data:{"choices":[{"delta":{"content":"Hi"}}]}\n\n');
         const { blocks } = unwrap(parser.finish());
@@ -26,7 +26,7 @@ describe("openai-sse-parser", () => {
 
     it("SSE-DATA-NS-02: 有空格形态不回归", () => {
         // 防「改成只认无空格」这种反向错修。
-        const parser = OpenaiSseParser.create();
+        const parser = new OpenaiSseParser();
         parser.feed('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n');
         const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
@@ -35,7 +35,7 @@ describe("openai-sse-parser", () => {
 
     it("SSE-01: incremental text deltas", () => {
         const deltas: string[] = [];
-        const parser = OpenaiSseParser.create({
+        const parser = new OpenaiSseParser({
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
                     deltas.push(ev.text);
@@ -62,7 +62,7 @@ describe("openai-sse-parser", () => {
                 deltas.push(ev.text);
             }
         };
-        const parser = OpenaiSseParser.create({ onStream });
+        const parser = new OpenaiSseParser({ onStream });
 
         parser.feed('data: {"choices":[{"delta":{"content":"A');
         parser.feed('B"}}]}\n\n');
@@ -73,7 +73,7 @@ describe("openai-sse-parser", () => {
     });
 
     it("SSE-03: [DONE] and usage from final chunk", () => {
-        const parser = OpenaiSseParser.create();
+        const parser = new OpenaiSseParser();
 
         parser.feed(
             [
@@ -125,7 +125,7 @@ describe("openai-sse-parser", () => {
                 toolUses.push({ name: ev.name!, input: ev.input! });
             }
         };
-        const parser = OpenaiSseParser.create({ onStream });
+        const parser = new OpenaiSseParser({ onStream });
 
         parser.feed(`data: ${JSON.stringify(chunk1)}\n\n`);
         parser.feed(`data: ${JSON.stringify(chunk2)}\n\n`);
@@ -141,7 +141,7 @@ describe("openai-sse-parser", () => {
     });
 
     it("SSE-MAL-01: only malformed lines throw on finish", () => {
-        const parser = OpenaiSseParser.create();
+        const parser = new OpenaiSseParser();
         parser.feed("data: {not-json\n\n");
         const finished = parser.finish();
         assert.ok(!finished.ok);
@@ -149,7 +149,7 @@ describe("openai-sse-parser", () => {
     });
 
     it("SSE-MAL-02: malformed plus valid text still yields blocks", () => {
-        const parser = OpenaiSseParser.create();
+        const parser = new OpenaiSseParser();
         parser.feed("data: bad\n\n");
         parser.feed("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n");
         const { blocks } = unwrap(parser.finish());
@@ -186,7 +186,7 @@ describe("openai-sse-parser", () => {
                 },
             ],
         });
-        const parser = OpenaiSseParser.create({ onStream });
+        const parser = new OpenaiSseParser({ onStream });
         parser.feed("data: " + chunk1 + "\n\n");
         assert.equal(toolUses.length, 0);
         parser.feed("data: " + chunk2 + "\n\n");
@@ -196,7 +196,7 @@ describe("openai-sse-parser", () => {
     });
 
     it("T-ITA-01 / TU-04: invalid tool JSON at finish degrades, no throw", () => {
-        const parser = OpenaiSseParser.create();
+        const parser = new OpenaiSseParser();
         const bad = JSON.stringify({
             choices: [
                 {
@@ -227,7 +227,7 @@ describe("openai-sse-parser", () => {
         const onStream = (ev: { type: string }) => {
             eventTypes.push(ev.type);
         };
-        const parser = OpenaiSseParser.create({ onStream });
+        const parser = new OpenaiSseParser({ onStream });
 
         parser.feed(
             [

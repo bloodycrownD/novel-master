@@ -83,7 +83,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         const url = `${HttpUtil.joinUrl(req.baseUrl, `/models/${encodeURIComponent(req.vendorModelId)}:${action}`)}?key=${encodeURIComponent(req.apiKey)}${stream ? "&alt=sse" : ""}`;
         const headers = { "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
-            const parser = GeminiSseParser.create({ onStream: req.onStream });
+            const parser = new GeminiSseParser({ onStream: req.onStream });
             const request = this.http.postSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
@@ -92,12 +92,12 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                     if (!finished.ok) {
                         return Result.err(finished.error);
                     }
-                    const result = new LlmChatResult(finished.value);
+                    const result = finished.value;
                     req.onStream?.({ type: "CHAT:END", result });
                     return Result.ok(result);
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: new LlmChatResult(parser.finishPartial()) });
+                    req.onStream?.({ type: "CHAT:END", result: parser.finishPartial() });
                 },
             );
         }

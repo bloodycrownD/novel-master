@@ -14,7 +14,7 @@ describe("anthropic-sse-parser", () => {
                 deltas.push(ev.text);
             }
         };
-        const parser = AnthropicSseParser.create({ onStream });
+        const parser = new AnthropicSseParser({ onStream });
 
         parser.feed('data:{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n');
         const { blocks } = unwrap(parser.finish());
@@ -25,7 +25,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("SSE-DATA-NS-02: 有空格形态不回归", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n');
         const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
@@ -48,7 +48,7 @@ describe("anthropic-sse-parser", () => {
                 toolUses.push(ev);
             }
         };
-        const parser = AnthropicSseParser.create({ onStream });
+        const parser = new AnthropicSseParser({ onStream });
 
         parser.feed(
             [
@@ -76,7 +76,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("accumulates signature_delta fragments into signature", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed(
             [
                 'data: {"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}',
@@ -101,7 +101,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("preserves block order: thinking before tool_use", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed(
             [
                 'data: {"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}',
@@ -125,7 +125,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("parses redacted_thinking content block", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed(
             [
                 'data: {"type":"content_block_start","content_block":{"type":"redacted_thinking","data":"blob"}}',
@@ -142,7 +142,7 @@ describe("anthropic-sse-parser", () => {
         }
     });
     it("SSE-MAL-01: only malformed lines throw on finish", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed("data: {bad\n\n");
         const finished = parser.finish();
         assert.ok(!finished.ok);
@@ -150,7 +150,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("SSE-MAL-02: malformed line with valid text", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed("data: oops\n\n");
         parser.feed("data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n");
         const { blocks } = unwrap(parser.finish());
@@ -159,7 +159,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-ITA-02 / TU-04: invalid partial_json on block stop degrades, no throw", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed(
             [
                 "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"read\"}}",
@@ -179,7 +179,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-S2: message_start 输入侧 + message_delta 累计 output 合并后都在", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed(
             [
                 'data: {"type":"message_start","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":60,"cache_creation_input_tokens":30,"output_tokens":1}}}',
@@ -203,7 +203,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-S2: 只有 message_start 没有 message_delta（中途断流）时输入侧仍在", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         parser.feed('data: {"type":"message_start","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":60}}}\n\n');
         const { usage } = parser.finishPartial();
         assert.equal(usage?.promptTokens, 100);
@@ -211,7 +211,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-S2: 双槽皆空时降级 {streamed:true,aborted:true} 且不抛错", () => {
-        const parser = AnthropicSseParser.create();
+        const parser = new AnthropicSseParser();
         const { usage } = parser.finishPartial();
         assert.equal(usage, undefined);
     });
@@ -223,7 +223,7 @@ describe("anthropic-sse-parser", () => {
                 usageEvents.push(ev.usage ?? {});
             }
         };
-        const parser = AnthropicSseParser.create({ onStream });
+        const parser = new AnthropicSseParser({ onStream });
 
         parser.feed(
             [
@@ -259,7 +259,7 @@ describe("anthropic-sse-parser", () => {
                 usageCount += 1;
             }
         };
-        const parser = AnthropicSseParser.create({ onStream });
+        const parser = new AnthropicSseParser({ onStream });
         parser.feed(
             [
                 'data: {"type":"message_delta","delta":{"stop_reason":null}}',

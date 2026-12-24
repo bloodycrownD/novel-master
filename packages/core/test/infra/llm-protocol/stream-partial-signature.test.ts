@@ -39,9 +39,9 @@ describe("中断 partial 与正常收尾的 signature 对称性", () => {
                 ]),
             );
         };
-        const normal1 = GeminiSseParser.create();
+        const normal1 = new GeminiSseParser();
         feedWithText(normal1);
-        const abort1 = GeminiSseParser.create();
+        const abort1 = new GeminiSseParser();
         feedWithText(abort1);
         assert.deepEqual(
             signatureShape(abort1.finishPartial().blocks),
@@ -62,9 +62,9 @@ describe("中断 partial 与正常收尾的 signature 对称性", () => {
                 ]),
             );
         };
-        const normal2 = GeminiSseParser.create();
+        const normal2 = new GeminiSseParser();
         feedSignatureOnly(normal2);
-        const abort2 = GeminiSseParser.create();
+        const abort2 = new GeminiSseParser();
         feedSignatureOnly(abort2);
         // 这条在「只补字段、不放宽 thinking 守卫」的实现下必红——它就是放宽守卫的牙齿。
         assert.deepEqual(
@@ -98,9 +98,9 @@ describe("中断 partial 与正常收尾的 signature 对称性", () => {
                 .join("\n");
 
         for (const withText of [true, false]) {
-            const normal = AnthropicSseParser.create();
+            const normal = new AnthropicSseParser();
             normal.feed(lines(withText));
-            const abort = AnthropicSseParser.create();
+            const abort = new AnthropicSseParser();
             abort.feed(lines(withText));
             assert.deepEqual(
                 signatureShape(abort.finishPartial().blocks),
@@ -111,7 +111,7 @@ describe("中断 partial 与正常收尾的 signature 对称性", () => {
     });
 
     it("T-SPS3 无签名输入不产生 signature 键（严格 deepEqual）", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed(geminiChunk([{ text: "plain" }]));
         const blocks = parser.finishPartial().blocks as unknown[] as Block[];
         for (const b of blocks) {
@@ -126,7 +126,7 @@ describe("中断 partial 与正常收尾的 signature 对称性", () => {
     it("T-SPS4 流事件 tool-use 不带签名字段", () => {
         const events: Array<Record<string, unknown>> = [];
         const onStream = (ev: unknown) => events.push(ev as Record<string, unknown>);
-        const parser = GeminiSseParser.create({ onStream });
+        const parser = new GeminiSseParser({ onStream });
         parser.feed(
             geminiChunk([
                 {

@@ -5,19 +5,19 @@ import { Result } from "../../../src/api/common/errors/result.js";
 import { Completed } from "../../../src/api/common/errors/outcome.js";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
-import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
+import {  OpenaiContentMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError，assert.throws 用例语义不变），调用点与断言语义零改动。
-const blocksToOpenAiMessageContent = (blocks: Parameters<typeof OpenaiMapper.blocksToMessageContent>[0]) => {
-    const result = OpenaiMapper.blocksToMessageContent(blocks);
+const blocksToOpenAiMessageContent = (blocks: Parameters<typeof OpenaiContentMapper.blocksToMessageContent>[0]) => {
+    const result = OpenaiContentMapper.blocksToMessageContent(blocks);
     if (!result.ok) throw result.error;
     return result.value;
 };
-const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiMapper.chatMessagesTo>[0]) => {
-    const result = OpenaiMapper.chatMessagesTo(messages);
+const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiContentMapper.chatMessagesTo>[0]) => {
+    const result = OpenaiContentMapper.chatMessagesTo(messages);
     if (!result.ok) throw result.error;
     return result.value;
 };

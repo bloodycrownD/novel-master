@@ -8,14 +8,14 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import { LlmChatResult, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import { SseMalformedLineTracker, type SseFinishResult, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
+import { SseMalformedLineTracker, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
@@ -65,7 +65,7 @@ export class GeminiSseParser {
     readonly state: GeminiSseParserState;
     private readonly onStream: ((event: LlmStreamEvent) => void) | undefined;
 
-    private constructor(options: GeminiSseParserOptions) {
+    constructor(options: GeminiSseParserOptions = {}) {
         this.onStream = options.onStream;
         this.state = {
             buffer: "",
@@ -86,10 +86,6 @@ export class GeminiSseParser {
         };
     }
 
-    /** 创建一个单流 Gemini SSE parser；`state` 持有本次流的全部累加器。 */
-    static create(options: GeminiSseParserOptions = {}): GeminiSseParser {
-        return new GeminiSseParser(options);
-    }
 
     functionCallsToToolUses(strict = false): GeminiToolUse[] {
         const toolUses: GeminiToolUse[] = [];
@@ -98,11 +94,11 @@ export class GeminiSseParser {
             let invalidArguments: string | undefined;
             if (acc.argsJson !== "") {
                 if (strict) {
-                    const parsed = ToolArguments.tryParseJson(acc.argsJson);
+                    const parsed = ToolArguments.parse(acc.argsJson);
                     if (parsed.ok) {
                         input = parsed.value;
                     } else {
-                        invalidArguments = parsed.raw;
+                        invalidArguments = acc.argsJson;
                     }
                 } else {
                     try {
@@ -242,7 +238,7 @@ export class GeminiSseParser {
         });
     }
 
-    finish(): Result<SseFinishResult, AppError> {
+    finish(): Result<LlmChatResult, AppError> {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
         const state = this.state;
 
@@ -300,13 +296,13 @@ export class GeminiSseParser {
             thoughtsTokenCount: state.thoughtsTokenCount,
         });
         if (blocks.length === 0 && state.lastParts != null) {
-            return Result.ok({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, ...(extra != null ? { extra } : {}) });
+            return Result.ok(new LlmChatResult({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, extra }));
         }
 
-        return Result.ok({ blocks, usage: state.usage, ...(extra != null ? { extra } : {}) });
+        return Result.ok(new LlmChatResult({ blocks, usage: state.usage, extra }));
     }
 
-    finishPartial(): SseFinishResult {
+    finishPartial(): LlmChatResult {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
 
         const state = this.state;
@@ -327,6 +323,6 @@ export class GeminiSseParser {
             thoughtsTokenCount: state.thoughtsTokenCount,
         });
 
-        return { blocks, usage: state.usage, ...(extra != null ? { extra } : {}) };
+        return new LlmChatResult({ blocks, usage: state.usage, extra });
     }
 }

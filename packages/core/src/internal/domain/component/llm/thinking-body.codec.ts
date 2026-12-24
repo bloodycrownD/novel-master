@@ -9,45 +9,41 @@ import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 type ThinkingOf<P extends LlmProtocolKind> = Extract<ModelThinkingParams, { protocol: P }>;
 
-/** 各协议 thinking 的 wire 落点：父字段（可选，已存在则浅合并）+ 写入键 + 值投影。 */
-type ThinkingBodyField<P extends LlmProtocolKind> = {
-    readonly parent?: string;
-    readonly key: string;
-    readonly project: (thinking: ThinkingOf<P>) => unknown;
+/** 各协议把本协议的思考参数写进请求体的位置。 */
+const THINKING_WRITERS: { [P in LlmProtocolKind]: (body: Record<string, unknown>, thinking: ThinkingOf<P>) => void } = {
+    openai: (body, t) => {
+        body.reasoning_effort = t.openai.reasoning_effort;
+    },
+    anthropic: (body, t) => {
+        body.thinking = { type: t.anthropic.type, budget_tokens: t.anthropic.budget_tokens };
+    },
+    gemini: (body, t) => {
+        // 父字段与采样参数共用（generationConfig）：浅合并，保留已有键。
+        const existing = (body.generationConfig ?? {}) as Record<string, unknown>;
+        body.generationConfig = { ...existing, thinkingConfig: { ...t.gemini.thinkingConfig } };
+    },
 };
 
-const ANTHROPIC_THINKING_FIELD: ThinkingBodyField<"anthropic"> = { key: "thinking", project: (t) => ({ type: t.anthropic.type, budget_tokens: t.anthropic.budget_tokens }) };
-const OPENAI_THINKING_FIELD: ThinkingBodyField<"openai"> = { key: "reasoning_effort", project: (t) => t.openai.reasoning_effort };
-const GEMINI_THINKING_FIELD: ThinkingBodyField<"gemini"> = { parent: "generationConfig", key: "thinkingConfig", project: (t) => ({ ...t.gemini.thinkingConfig }) };
-
 export const ThinkingBodyCodec = {
-    writeField<P extends LlmProtocolKind>(body: Record<string, unknown>, field: ThinkingBodyField<P>, thinking: ThinkingOf<P>): void {
-        const value = field.project(thinking);
-        if (field.parent == null) {
-            body[field.key] = value;
+    /**
+     * 按 adapter 期望协议写入 thinking 字段；thinking 缺失或协议不一致时不写。
+     *
+     * 判别用 adapter 侧协议而非 `thinking.protocol`：两者不一致时宁可不写，
+     * 也不把别的协议字段塞进当前 body。
+     */
+    apply(protocol: LlmProtocolKind, body: Record<string, unknown>, thinking: ModelThinkingParams | undefined): void {
+        if (thinking == null || thinking.protocol !== protocol) {
             return;
         }
-        // 父字段与采样参数共用（gemini 的 generationConfig）：浅合并，保留已有键。
-        const existing = (body[field.parent] ?? {}) as Record<string, unknown>;
-        body[field.parent] = { ...existing, [field.key]: value };
+        ThinkingBodyCodec.write(thinking.protocol, body, thinking);
     },
 
     /**
-   * 按 adapter 期望协议写入 thinking 字段；thinking 缺失或协议不一致时不写。
-   *
-   * 判别用 adapter 侧协议而非 `thinking.protocol`：两者不一致时宁可不写，
-   * 也不把别的协议字段塞进当前 body。
-   */
-    apply(protocol: LlmProtocolKind, body: Record<string, unknown>, thinking: ModelThinkingParams | undefined): void {
-        if (thinking?.protocol !== protocol) {
-            return;
-        }
-        if (thinking.protocol === "anthropic") {
-            ThinkingBodyCodec.writeField(body, ANTHROPIC_THINKING_FIELD, thinking);
-        } else if (thinking.protocol === "openai") {
-            ThinkingBodyCodec.writeField(body, OPENAI_THINKING_FIELD, thinking);
-        } else {
-            ThinkingBodyCodec.writeField(body, GEMINI_THINKING_FIELD, thinking);
-        }
+     * 按参数自带的协议取对应的写入函数。参数化是为了让调用方只能传「协议和参数一致」的入参；
+     * 表是按协议索引的，编译器认不出索引结果与 `P` 的对应关系，所以在这一处断言。
+     */
+    write<P extends LlmProtocolKind>(protocol: P, body: Record<string, unknown>, thinking: ThinkingOf<P>): void {
+        const writer = THINKING_WRITERS[protocol] as (body: Record<string, unknown>, thinking: ThinkingOf<P>) => void;
+        writer(body, thinking);
     },
 } as const;

@@ -16,28 +16,25 @@ import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
+import type { OpenaiChatMessage, OpenaiTextPart, OpenaiToolCall } from "./openai-chat-message.js";
 
-type OpenAiChatMessage = Record<string, unknown>;
-
-type OpenAiContentPart = Record<string, unknown>;
-
-type ToolCallAccumulator = {
+export type ToolCallAccumulator = {
     id: string;
     name: string;
     argumentsJson: string;
 };
 
 /** OpenAI 流式累加器状态（parser state 的形状子集，映射函数共用）。 */
-type OpenAiStreamAccumulatorState = {
+export type OpenaiStreamAccumulatorState = {
     textParts: string[];
     thinkingParts: string[];
     toolCalls: Map<number, ToolCallAccumulator>;
     emittedToolIndices: Set<number>;
 };
 
-type OpenAiStreamBlocks = { blocks: ContentBlock[] };
+type OpenaiStreamBlocks = { blocks: ContentBlock[] };
 
-export const OpenaiMapper = {
+export const OpenaiContentMapper = {
     /**
      * 由累加的正文 / 结构化 thinking 字符串组装 NM 块。
    * thinkingRaw → thinking 块，textRaw → text 块，互不改写（不做内嵌标签清洗）。
@@ -56,36 +53,27 @@ export const OpenaiMapper = {
 
     /**
    * NM blocks → OpenAI message `content` (string or multimodal parts array).
-   * `tool_use` / `tool_result` are handled at the message level by {@link OpenaiMapper.chatMessagesTo}.
+   * `tool_use` / `tool_result` are handled at the message level by {@link OpenaiContentMapper.chatMessagesTo}.
    *
    */
-    blocksToMessageContent(blocks: readonly ContentBlock[]): Result<string | OpenAiContentPart[], AppError> {
-        const contentBlocks = blocks.filter((b) => b.type !== "tool_use" && b.type !== "tool_result");
-        if (contentBlocks.length !== 0) {
-            const parts: OpenAiContentPart[] = [];
-            for (const block of contentBlocks) {
-                switch (block.type) {
-                    case "text":
-                        if (block.text !== "") {
-                            parts.push({ type: "text", text: block.text });
-                        }
-                        break;
-                    case "thinking":
-                        return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: "OpenAI outbound messages must not include thinking blocks; strip them before mapping" }));
-                    default:
-                        break;
+    blocksToMessageContent(blocks: readonly ContentBlock[]): Result<string | readonly OpenaiTextPart[], AppError> {
+        const parts: OpenaiTextPart[] = [];
+        for (const block of blocks) {
+            if (block.type === "text") {
+                if (block.text !== "") {
+                    parts.push({ type: "text", text: block.text });
                 }
+            } else if (block.type === "thinking") {
+                return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: "OpenAI outbound messages must not include thinking blocks; strip them before mapping" }));
             }
-
-            if (parts.length === 0) {
-                return Result.ok("");
-            }
-            if (parts.length === 1 && parts[0]!.type === "text") {
-                return Result.ok((parts[0] as { text: string }).text);
-            }
-            return Result.ok(parts);
         }
-        return Result.ok("");
+        if (parts.length === 0) {
+            return Result.ok("");
+        }
+        if (parts.length === 1) {
+            return Result.ok(parts[0].text);
+        }
+        return Result.ok(parts);
     },
 
     /**
@@ -96,58 +84,53 @@ export const OpenaiMapper = {
    * `applyThinkingContextForLlm` 已按容量 1 / 档位门完成取舍，此处原样透传）。
    * redacted_thinking 是 anthropic 加密负载，openai 无对应字段，丢弃。
    */
-    chatMessagesTo(messages: readonly ChatMessageData[]): Result<OpenAiChatMessage[], AppError> {
-        const out: OpenAiChatMessage[] = [];
-
+    chatMessagesTo(messages: readonly ChatMessageData[]): Result<OpenaiChatMessage[], AppError> {
+        const out: OpenaiChatMessage[] = [];
         for (const msg of messages) {
-            const toolResults = msg.content.blocks.filter((b) => b.type === "tool_result");
-            const toolUses = msg.content.blocks.filter((b) => b.type === "tool_use");
-            const thinkingTexts = msg.content.blocks.filter((b) => b.type === "thinking").map((b) => b.text);
-            const other = msg.content.blocks.filter((b) => b.type !== "tool_result" && b.type !== "tool_use" && b.type !== "thinking" && b.type !== "redacted_thinking");
-
-            for (const tr of toolResults) {
-                out.push({
-                    role: "tool",
-                    tool_call_id: tr.toolUseId,
-                    content: ToolResultFormatter.forLlm(tr),
-                });
+            const isAssistant = msg.role === "assistant";
+            const toolMessages: OpenaiChatMessage[] = [];
+            const toolUses: Extract<ContentBlock, { type: "tool_use" }>[] = [];
+            const thinkingParts: string[] = [];
+            const others: ContentBlock[] = [];
+            for (const block of msg.content.blocks) {
+                if (block.type === "tool_result") {
+                    toolMessages.push({ role: "tool", tool_call_id: block.toolUseId, content: ToolResultFormatter.forLlm(block) });
+                } else if (block.type === "tool_use") {
+                    toolUses.push(block);
+                } else if (block.type === "thinking") {
+                    if (isAssistant) {
+                        thinkingParts.push(block.text);
+                    }
+                } else if (block.type !== "redacted_thinking") {
+                    others.push(block);
+                }
             }
+            // 工具结果各自成一条消息，排在同一条消息的其余内容之前
+            out.push(...toolMessages);
 
-            const hasReasoning = msg.role === "assistant" && thinkingTexts.length > 0;
-            if (other.length > 0 || toolUses.length > 0 || hasReasoning) {
-                const role = msg.role === "assistant" ? "assistant" : "user";
-                const message: OpenAiChatMessage = { role };
-
-                if (other.length > 0) {
-                    const content = OpenaiMapper.blocksToMessageContent(other);
-                    if (!content.ok) return Result.err(content.error);
-                    if (content.value !== "") {
-                        message.content = content.value;
-                    }
+            let content: string | readonly OpenaiTextPart[] = "";
+            if (others.length > 0) {
+                const mapped = OpenaiContentMapper.blocksToMessageContent(others);
+                if (!mapped.ok) {
+                    return Result.err(mapped.error);
                 }
-
-                if (toolUses.length > 0) {
-                    message.tool_calls = toolUses.map((block) => ({ id: block.id, type: "function", function: { name: block.name, arguments: JSON.stringify(block.input) } }));
-                }
-
-                if (hasReasoning) {
-                    message.reasoning_content = thinkingTexts.join("");
-                }
-
-                if (message.tool_calls != null || message.reasoning_content != null) {
-                    // 有 tool_calls / reasoning_content 但无正文：content 显式 null
-                    //（与纯工具轮既有行为一致，部分网关不接受 content 字段缺省）。
-                    if (message.content == null) {
-                        message.content = null;
-                    }
-                }
-
-                // 无 content 且无 tool_calls 且无 reasoning_content → OpenAI 兼容网关会 400 invalid_request_error
-                if (message.content == null && message.tool_calls == null && message.reasoning_content == null) {
-                    continue;
-                }
-
-                out.push(message);
+                content = mapped.value;
+            }
+            const toolCalls: OpenaiToolCall[] = toolUses.map((block) => ({ id: block.id, type: "function", function: { name: block.name, arguments: JSON.stringify(block.input) } }));
+            const reasoning = thinkingParts.length > 0 ? thinkingParts.join("") : undefined;
+            // 无正文、无 tool_calls、无 reasoning_content 的消息不发：OpenAI 兼容网关会回 400
+            if (content === "" && toolCalls.length === 0 && reasoning === undefined) {
+                continue;
+            }
+            if (isAssistant) {
+                const rest = {
+                    ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+                    ...(reasoning !== undefined ? { reasoning_content: reasoning } : {}),
+                };
+                // 键的顺序是既有的出站形状（有逐字节对比测试守着）；无正文时 `content: null` 排在最后
+                out.push(content === "" ? { role: "assistant", ...rest, content: null } : { role: "assistant", content, ...rest });
+            } else {
+                out.push({ role: "user", content: content === "" ? null : content });
             }
         }
 
@@ -159,7 +142,7 @@ export const OpenaiMapper = {
    * @internal
    *
    */
-    streamDeltaToEvents(delta: unknown, state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): void {
+    streamDeltaToEvents(delta: unknown, state: OpenaiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): void {
         if (!Guards.isRecord(delta)) {
             return;
         }
@@ -228,20 +211,20 @@ export const OpenaiMapper = {
     /**
      * Build final blocks from stream accumulators and emit `CHAT:TOOL_USE` events.
      */
-    streamAccumulatorsToBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): OpenAiStreamBlocks {
-        const blocks = OpenaiMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
+    streamAccumulatorsToBlocks(state: OpenaiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): OpenaiStreamBlocks {
+        const blocks = OpenaiContentMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
 
         const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
         for (const index of indices) {
             const acc = state.toolCalls.get(index)!;
-            const parsed = ToolArguments.tryParseJson(acc.argumentsJson);
+            const parsed = ToolArguments.parse(acc.argumentsJson);
             const input = parsed.ok ? parsed.value : {};
             blocks.push({
                 type: "tool_use",
                 id: acc.id,
                 name: acc.name,
                 input,
-                ...(parsed.ok ? {} : { invalidArguments: parsed.raw }),
+                ...(parsed.ok ? {} : { invalidArguments: acc.argumentsJson }),
             });
             if (!state.emittedToolIndices.has(index)) {
                 state.emittedToolIndices.add(index);
@@ -260,7 +243,7 @@ export const OpenaiMapper = {
     /**
      * Partial stream snapshot on user cancel (see {@link StreamPartialBlocksBuilder.build}).
      */
-    streamAccumulatorsToPartialBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): ContentBlock[] {
+    streamAccumulatorsToPartialBlocks(state: OpenaiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): ContentBlock[] {
         const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, onStream);
 
         const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);

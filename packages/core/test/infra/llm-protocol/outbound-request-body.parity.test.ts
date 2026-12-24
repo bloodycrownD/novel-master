@@ -6,7 +6,7 @@ import type { ContentBlock } from "../../../src/api/model/message/content-block.
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
 import { AnthropicMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import { GeminiMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
-import { OpenaiMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
+import { OpenaiContentMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 
 /**
@@ -456,7 +456,7 @@ describe("outbound request body parity (T-AD1)", () => {
         });
         it(`${name}：openai 出站与旧逻辑逐字节一致`, () => {
             const expected = EXPECTED_OUTBOUND[name]!.openai;
-            assert.equal(JSON.stringify(unwrap(OpenaiMapper.chatMessagesTo(messages))), JSON.stringify(expected));
+            assert.equal(JSON.stringify(unwrap(OpenaiContentMapper.chatMessagesTo(messages))), JSON.stringify(expected));
         });
         it(`${name}：gemini 出站与旧逻辑逐字节一致`, () => {
             const expected = EXPECTED_OUTBOUND[name]!.gemini;

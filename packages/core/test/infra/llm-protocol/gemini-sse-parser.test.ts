@@ -14,7 +14,7 @@ describe("gemini-sse-parser", () => {
                 deltas.push(ev.text);
             }
         };
-        const parser = GeminiSseParser.create({ onStream });
+        const parser = new GeminiSseParser({ onStream });
 
         parser.feed('data:{"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\n');
         const { blocks } = unwrap(parser.finish());
@@ -25,7 +25,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("SSE-DATA-NS-02: 有空格形态不回归", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed('data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\n');
         const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
@@ -34,7 +34,7 @@ describe("gemini-sse-parser", () => {
 
     it("T6: parses incremental text SSE and done", () => {
         const deltas: string[] = [];
-        const parser = GeminiSseParser.create({
+        const parser = new GeminiSseParser({
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
                     deltas.push(ev.text);
@@ -64,7 +64,7 @@ describe("gemini-sse-parser", () => {
         const onStream = (ev: { type: string; text?: string }) => {
             streamEvents.push(ev);
         };
-        const parser = GeminiSseParser.create({ onStream });
+        const parser = new GeminiSseParser({ onStream });
 
         parser.feed(
             [
@@ -99,7 +99,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("extracts signature from streamed thinking parts", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed('data: {"candidates":[{"content":{"parts":[{"text":"plan","thought":true,"thought_signature":"sig-stream"}]}}]}\n');
         const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
@@ -110,7 +110,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("functionCall thought_signature stays on tool_use, not empty thinking block", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed('data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","args":{"path":"/a"},"id":"call_1"},"thought_signature":"sig-fc-only"}]}}]}\n');
         const { blocks } = unwrap(parser.finish());
         assert.equal(blocks.length, 1);
@@ -128,7 +128,7 @@ describe("gemini-sse-parser", () => {
                 toolUses.push(ev);
             }
         };
-        const parser = GeminiSseParser.create({ onStream });
+        const parser = new GeminiSseParser({ onStream });
 
         parser.feed('data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"write","args":{"path":"/a"},"id":"c1"}}]}}]}\n');
         parser.feed('data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"write","args":{"path":"/a","content":"hello"},"id":"c1"}}]}}]}\n');
@@ -138,14 +138,14 @@ describe("gemini-sse-parser", () => {
     });
 
     it("T7: abort partial keeps thinking without empty text", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed('data: {"candidates":[{"content":{"parts":[{"text":"thought","thought":true}]}}]}\n');
         const { blocks } = parser.finishPartial();
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0]?.type, "thinking");
     });
     it("SSE-MAL-01: only malformed lines throw on finish", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed("data: {not-json\n\n");
         const finished = parser.finish();
         assert.ok(!finished.ok);
@@ -153,7 +153,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("SSE-MAL-02: malformed line with valid text", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.feed("data: oops\n\n");
         parser.feed("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"x\"}]}}]}\n\n");
         const { blocks } = unwrap(parser.finish());
@@ -166,7 +166,7 @@ describe("gemini-sse-parser", () => {
         const onStream = (ev: { type: string }) => {
             if (ev.type === "CHAT:TOOL_USE") toolUses.push(ev);
         };
-        const parser = GeminiSseParser.create({ onStream });
+        const parser = new GeminiSseParser({ onStream });
         parser.feed("data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"write\",\"args\":{\"path\":\"/a\"},\"id\":\"c1\"}}]}}]}\n");
         assert.equal(toolUses.length, 1);
         parser.feed("data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"write\",\"args\":{\"path\":\"/a\",\"content\":\"hi\"},\"id\":\"c1\"}}]}}]}\n");
@@ -176,7 +176,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("T-ITA-02 / TU-04: invalid args JSON at finish degrades, no throw", () => {
-        const parser = GeminiSseParser.create();
+        const parser = new GeminiSseParser();
         parser.state.functionCalls.set("c1", {
             name: "read",
             argsJson: "{bad",
@@ -197,7 +197,7 @@ describe("gemini-sse-parser", () => {
                 usageEvents.push(ev.usage ?? {});
             }
         };
-        const parser = GeminiSseParser.create({ onStream });
+        const parser = new GeminiSseParser({ onStream });
 
         parser.feed(
             [
@@ -219,7 +219,7 @@ describe("gemini-sse-parser", () => {
 
     it("T-M2: 无候选内容的 usage-only 收尾块也 emit（streamRaw 存储点先于 candidates 早退）", () => {
         const usageEvents: Array<{ completionTokens?: number }> = [];
-        const parser = GeminiSseParser.create({
+        const parser = new GeminiSseParser({
             onStream: (ev) => {
                 if (ev.type === "CHAT:USAGE") {
                     usageEvents.push(ev.usage ?? {});
@@ -242,7 +242,7 @@ describe("gemini-sse-parser", () => {
 
     it("T-M2: 块缺 usageMetadata 时不 emit 不报错", () => {
         let usageCount = 0;
-        const parser = GeminiSseParser.create({
+        const parser = new GeminiSseParser({
             onStream: (ev) => {
                 if (ev.type === "CHAT:USAGE") {
                     usageCount += 1;

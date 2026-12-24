@@ -5,13 +5,13 @@ import type { ChatMessageData } from "../../../src/api/model/message/message.js"
 import { Result } from "../../../src/api/common/errors/result.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
-import {  OpenaiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
+import {  OpenaiContentMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
 import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError），调用点与断言语义零改动。
-const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiMapper.chatMessagesTo>[0]) => {
-    const result = OpenaiMapper.chatMessagesTo(messages);
+const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiContentMapper.chatMessagesTo>[0]) => {
+    const result = OpenaiContentMapper.chatMessagesTo(messages);
     if (!result.ok) throw result.error;
     return result.value;
 };

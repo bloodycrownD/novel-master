@@ -111,20 +111,18 @@ describe("OpenaiProtocolRepository HTTP", () => {
         assert.deepEqual(good.type === "tool_use" ? good.input : null, { path: "/ok" });
     });
 
-    it("O4b: OPENAI_TOOL_CHOICE_REQUIRED=1 sends tool_choice required", async () => {
-        const prev = process.env.OPENAI_TOOL_CHOICE_REQUIRED;
-        process.env.OPENAI_TOOL_CHOICE_REQUIRED = "1";
-        try {
-            const calls: Array<{ body: string }> = [];
-            const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
-                calls.push({ body: String(init?.body ?? "") });
-                const reply = { choices: [{ message: { role: "assistant", content: "ok" } }] };
-                return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
-            });
+    it("O4b: 带工具时 tool_choice 为 auto", async () => {
+        const calls: Array<{ body: string }> = [];
+        const fetchFn = mock.fn(async (_url: string, init?: RequestInit) => {
+            calls.push({ body: String(init?.body ?? "") });
+            const reply = { choices: [{ message: { role: "assistant", content: "ok" } }] };
+            return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
+        });
 
-            TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
+        TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
-            unwrap(await adapter.chat({
+        unwrap(
+            await adapter.chat({
                 baseUrl: "https://api.openai.com/v1",
                 apiKey: "sk-test",
                 vendorModelId: "gpt-4o",
@@ -136,17 +134,11 @@ describe("OpenaiProtocolRepository HTTP", () => {
                         inputSchema: { type: "object", properties: { path: { type: "string" } } },
                     },
                 ],
-            }).result);
+            }).result,
+        );
 
-            const parsed = JSON.parse(calls[0]!.body) as { tool_choice?: string };
-            assert.equal(parsed.tool_choice, "required");
-        } finally {
-            if (prev === undefined) {
-                delete process.env.OPENAI_TOOL_CHOICE_REQUIRED;
-            } else {
-                process.env.OPENAI_TOOL_CHOICE_REQUIRED = prev;
-            }
-        }
+        const parsed = JSON.parse(calls[0]!.body) as { tool_choice?: string };
+        assert.equal(parsed.tool_choice, "auto");
     });
 
     it("O5: stream emits text-delta and done", async () => {

@@ -1,22 +1,23 @@
 /**
- * 来源：自 internal/infra/llm-protocol/logic/tool-arguments-parse.ts 逐字搬入（driver-system spec A.3，w1-transport）。
- * tool call 参数字符串的 JSON 解析（finish 路径严格校验）。
+ * 工具调用参数：厂商给的是一段 JSON 文本，这里解析成对象。
  *
  * @module api/common/net/tool-arguments
  */
 
-type TryParseToolArgumentsResult = { readonly ok: true; readonly value: Record<string, unknown> } | { readonly ok: false; readonly raw: string };
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Json } from "@/api/common/util/json.js";
 
 export const ToolArguments = {
-    /** finish 路径：非法 JSON 返回 `{ ok: false, raw }`，不抛错。 */
-    tryParseJson(raw: string): TryParseToolArgumentsResult {
-        if (raw === "") {
-            return { ok: true, value: {} };
+    /** 空串当作没给参数（空对象）；不是合法的 JSON 对象时返回失败，不抛错。 */
+    parse(raw: string): Result<Record<string, unknown>, AppError> {
+        if (raw !== "") {
+            const parsed = Json.parseObject(raw);
+            if (!parsed.ok) {
+                return Result.err(new AppError("PROVIDER_INVALID_TOOL_ARGUMENTS", { detail: `工具调用参数不是合法的 JSON 对象：${parsed.error.message}` }));
+            }
+            return Result.ok(parsed.value);
         }
-        try {
-            return { ok: true, value: JSON.parse(raw) as Record<string, unknown> };
-        } catch {
-            return { ok: false, raw };
-        }
+        return Result.ok({});
     },
 } as const;
