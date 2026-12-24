@@ -314,3 +314,11 @@ tags: [message, chat_message, repository, 流式落库, 重写]
 - 读取性能实测：5000 行 24.8MB，`MessageContentCodec.parse` 33.9ms，纯 `JSON.parse` 34.1ms。
 - spec 已按实施中的偏差回写，末尾加了「实施记录」；RULE.md 加了「消息内容块模型 v2」一条。
 - 留给负责人的判断：`normalizeWire` 没有循环引用保护、会丢掉 `Error` 子类的自有字段（如 `TdbcError` 的 `code`）；`Result.err` 里直接塞普通对象再夹 `Error` 的情况没有归一；`bodyText` 端点去留；RULE.md 里「消息正文存储」那一条出现了两次（第 34 行和第 131 行，这次两条后面都加了新条目）。
+
+## user
+CR 点评：`extra` 读取摊在 `fromRow` 里；`MessageContentCodec` 是对 JSON 工具的二次封装；用量用七行展开拼，应该用构造函数 / `fromRow`；`queryByParams` 的 `LongTaskHooks` 应换成 `InFlightRequest`。
+
+## assistant
+- 最终做法：`MessageUsage.fromRow(行)`、`ChatMessageData.fromRow(行)`、`MessageContent.parse`、`MessageExtra.fromJson`，都挂在类型自身上；两个编解码器文件删除。
+- `queryByParams(params): InFlightRequest<ChatMessageData[]>`，基于 `AbortScopeFactory.create()`；分叉链去掉 `hooks`。
+- 纠正一处误判：传取消钩子的调用方不止分叉一处，运行循环前奏读末条消息也传过，已接到新句柄上。

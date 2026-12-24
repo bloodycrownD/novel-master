@@ -425,3 +425,9 @@ packages/core/src/api/model/chat/skill-tool-ref.ts                  # 新增：S
 - 提示词预览里技能、子会话的跳转与结果阅读的兜底，仍只有输入侧的解析。
 - 桌面端 `messages/bodyText` 端点改了转换逻辑，但没有测试也没有渲染层调用方。
 - 手机端有 11 个测试文件还在用已经不存在的消息读口 `listBySessionTail` 做桩。
+
+## CR 后续（负责人点评后，2026-12-24）
+
+- 删除 `MessageContentCodec`、`MessageRowCodec` 两个编解码器：`stringify` 是 `JSON.stringify` 的单行转手，`parse` 二次封装了现成的 `Json` 工具。
+- 解析与读行挂到类型自身（同名常量声明合并）：`MessageContent.parse(json): Result<MessageContent, AppError>`、`MessageUsage.fromRow(row): MessageUsage | undefined`、`MessageExtra.fromJson(raw): MessageExtra | undefined`、`ChatMessageData.fromRow(row): Result<ChatMessageData, AppError>`。写入留在仓储内直接 `JSON.stringify`。用量统计复用 `MessageContent.parse`。
+- 消息查询 `queryByParams(params): InFlightRequest<ChatMessageData[]>`，去掉 `LongTaskHooks`：输入只剩查询参数，中止由调用方调句柄上的 `abort()`，片间检查点、让步、不返回半份结果的语义不变。分叉链各级 `fork` 去掉 `hooks`；运行循环前奏读末条消息处改为 `rootScope.onCancel(() => request.abort())`。`insertBatch` 的 `LongTaskHooks` 不在本次范围。
