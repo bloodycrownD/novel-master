@@ -11,9 +11,11 @@ import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
+import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
+import { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -23,7 +25,6 @@ import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { OpenaiSystemMessage } from "./openai-chat-message.js";
 import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
-import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiReplyAccumulator } from "./openai-reply-accumulator.js";
 import { OpenaiReplyState } from "./openai-reply-state.js";
 
@@ -103,9 +104,8 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const blocks: ContentBlock[] = [];
             const first = Guards.isRecord(raw) && Array.isArray(raw.choices) && Guards.isRecord(raw.choices[0]) ? raw.choices[0] : undefined;
-            if (first != null && Guards.isRecord(first.message)) {
-                const message = first.message;
-
+            const message = first != null && Guards.isRecord(first.message) ? first.message : undefined;
+            if (message != null) {
                 const textParts: string[] = [];
                 const thinkingParts: string[] = [];
 
@@ -151,7 +151,20 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                     }
                 }
             }
-            return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("openai", raw), extra: OpenaiExtraMapper.fromResponse(raw) }));
+            const finishReason = Coerce.strictText(first?.finish_reason);
+            const refusal = Coerce.strictText(message?.refusal);
+            const usage = Guards.isRecord(raw) && Guards.isRecord(raw.usage) ? raw.usage : undefined;
+            const details = Guards.isRecord(usage?.completion_tokens_details) ? usage.completion_tokens_details : undefined;
+            const extra = MessageExtra.builder()
+                .stopSignal(finishReason)
+                .stopRaw(finishReason)
+                .reasoningTokens(Coerce.strictNonNegativeNumber(details?.reasoning_tokens))
+                .cacheHitTokens(Coerce.strictNonNegativeNumber(usage?.prompt_cache_hit_tokens))
+                .cacheMissTokens(Coerce.strictNonNegativeNumber(usage?.prompt_cache_miss_tokens));
+            if (refusal != null && refusal !== "") {
+                extra.refusal(refusal);
+            }
+            return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("openai", raw), extra: extra.buildOptional() }));
         });
     }
 }

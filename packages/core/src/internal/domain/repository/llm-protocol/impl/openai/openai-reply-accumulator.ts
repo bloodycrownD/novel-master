@@ -4,11 +4,13 @@
  * @module domain/repository/llm-protocol/impl/openai/openai-reply-accumulator
  */
 
+import { Coerce } from "@/api/common/util/coerce.js";
+import { Guards } from "@/api/common/util/guards.js";
 import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import { ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
+import { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiReplyState } from "./openai-reply-state.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
@@ -62,7 +64,17 @@ export const OpenaiReplyAccumulator = {
             }
         }
         const refusal = state.refusalParts.join("");
-        const extra = OpenaiExtraMapper.build(state.finishReason, refusal !== "" ? refusal : undefined, state.usageRaw);
-        return new LlmChatResult({ blocks, usage: state.usage, extra });
+        const usageRaw = state.usageRaw;
+        const details = Guards.isRecord(usageRaw?.completion_tokens_details) ? usageRaw.completion_tokens_details : undefined;
+        const extra = MessageExtra.builder()
+            .stopSignal(state.finishReason)
+            .stopRaw(state.finishReason)
+            .reasoningTokens(Coerce.strictNonNegativeNumber(details?.reasoning_tokens))
+            .cacheHitTokens(Coerce.strictNonNegativeNumber(usageRaw?.prompt_cache_hit_tokens))
+            .cacheMissTokens(Coerce.strictNonNegativeNumber(usageRaw?.prompt_cache_miss_tokens));
+        if (refusal !== "") {
+            extra.refusal(refusal);
+        }
+        return new LlmChatResult({ blocks, usage: state.usage, extra: extra.buildOptional() });
     },
 } as const;
