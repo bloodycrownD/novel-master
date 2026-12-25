@@ -107,7 +107,7 @@ describe('对象构造静态守卫（对象装配方案 spec 守卫节）', () =
         expect(rels).toContain('src/lib/container/index.ts');
         expect(rels).toContain('src/api/project/project.service.ts');
         expect(rels).toContain('src/lib/manager/agent-run.manager.ts');
-        expect(rels).toContain('src/lib/repository/agents/impl/agents.repository.ts');
+        expect(rels).toContain('src/lib/repository/agents/impl/agent-activity.repository.ts');
     });
 
     it('真实树：三层生产代码零模块级实例导出、零换名转发、零工厂函数（违规清单见 console.error）', () => {

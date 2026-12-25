@@ -108,6 +108,9 @@ const STUB_ENTRY_NAMES = [
 ] as const;
 
 const stubEntries = Object.fromEntries(STUB_ENTRY_NAMES.map(name => [name, lazySentinel]));
+// event.service.ts 构造期直接 Container.get('eventBus').subscribe 订阅 VFS 传输事件；惰性哨兵没有
+// subscribe 会误伤构造链——与 CORE_SENTINEL_ENTRIES 同口径，手机容器里的 eventBus 也给真总线。
+(stubEntries as Record<string, unknown>).eventBus = new SimpleEventBus();
 
 // —— 核心行表的一代哨兵条目（di 方案 Step 4 的 freshCore 口径，skspDb 按申报给假件；(a)(b) 两档都需要）——
 // 行表五行直取核心行表（agentTurn、uiPrefRepository←kkv、promptUsageRepository←promptUsage、
