@@ -259,3 +259,11 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 请求体改用 Builder（照 `NovelMasterChatMessage.builder()` 的先例，可选项收在 Builder 的 `fields` 对象里）。选 Builder 不选重载：必填 3 项、可选 4 项且彼此独立，重载要列十几种组合。
 - 踩的坑：Builder 里「字段名 = 方法名」（`private tools` 与 `tools()`）会被类字段定义盖掉原型方法，运行时报「不是函数」，tsc 不报——是真实字节比对抓到的。
 - 测试：盯着这个 codec 的三个测试文件在动手前就加载不起来（`llm-http-client.ts` 的 `@/` 导入在 vitest 下解析不到），改动前后一致。等它们能跑时，`openai-thinking-body.test.ts` 里断言 `apply('openai')` 写入 `reasoning_effort` 的那条必然红，应随测试清理一起删。
+
+## user
+
+否掉了上一轮的 Builder：`builder()` 不该带入参；工具那一项应直接收 `req.tools`；入参基本都是 `req` 的字段，用重载构造函数更简单。
+
+## assistant
+
+改回构造函数，七个参数原样收 `req` 的同名字段：`new OpenaiChatRequestBody(req.vendorModelId, messages, stream, req.tools, req.thinking, req.sampling, req.extraBody)`。工具定义的映射、思考与采样参数的协议判断收进构造函数（与 `ThinkingBodyCodec.apply` 一样：协议不匹配就不发）。后四个是可选尾参，单独再列一条「只带前三样」的重载会被它完全覆盖，所以没有列重载签名。
