@@ -95,7 +95,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // 事务开始前持续注入子树写入——多于重试上限，最后一次重试仍冲突并向上抛。
-        const messagesBefore = (outcomeValue(await ctx.messages.listBySession(session.id))).length;
+        const messagesBefore = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length;
         let raceRound = 0;
         const wrappedConn = wrapConnWithRaceWrite(
             ctx.conn,
@@ -123,7 +123,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         assert.equal(typeof rejected.messageParams?.actual_message_count, "number");
 
         // 冲突 → 未进行任何截断，锡点消息与其后的 assistant 都还在。
-        const messagesAfter = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messagesAfter = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messagesAfter.length, messagesBefore, "冲突放弃重试不得截断消息");
         // /a.md 未被恢复到锡点版本——根本没有进入 reconcile。
         assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "at-anchor");
@@ -162,7 +162,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
 
         // 重试后锡点消息被截断（undo_send 语义含锡点），竞态写入的文件不在
         // 目标树内、随 reconcile 删除。
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 0);
         assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "v1");
         const raceLeft = await svfs.read(`${wp}/race-1.md`);
@@ -189,7 +189,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);
 
         // rewind 锡点 assistant1 保留，其后无 tail。
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[1]!.id, assistant1.id);
         assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "v2");

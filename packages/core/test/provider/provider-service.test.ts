@@ -92,20 +92,9 @@ describe("ProviderService", () => {
         );
     });
 
-    it("model request fails when not saved", async () => {
-        const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        const modelRequests = core.get("modelRequestService");
-        const outcome = await modelRequests.request({
-            savedModelId: "00000000-0000-4000-8000-000000000000",
-            messages: [],
-        }).result;
-        assert.equal(outcome.kind, "failed");
-        if (outcome.kind === "failed") {
-            assert.ok(AppErrorOps.is(outcome.error, "PROVIDER_MODEL_NOT_SAVED"));
-        }
-    });
+    // 旧「model request fails when not saved」用例已删：ModelRequestService 退役，
 
+    // 悬空 savedModelId 的 fail-fast 由 agent-runner-usage.test.ts 覆盖（统一 PROVIDER_MODEL_UNAVAILABLE）。
     it("delete custom provider removes stored secret", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
@@ -136,9 +125,13 @@ describe("ProviderService", () => {
         const saved = unwrap(await models.insert({ providerId: created.id, vendorModelId: "guard-model" }));
         const project = unwrap(await ctx.projects.create(`proj-guard-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: `agent-guard-${randomUUID()}`,
-            modelId: saved.id,
+        // 旧 setSessionAgentConfig 已退役：agent 绑定现走 updateByParams 的 agentConfig 字段（整体覆盖）。
+        unwrap(await ctx.sessions.updateByParams({
+            id: session.id,
+            agentConfig: {
+                agentId: `agent-guard-${randomUUID()}`,
+                modelId: saved.id,
+            },
         }));
 
         unwrap(await providers.deleteById(created.id));

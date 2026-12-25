@@ -15,6 +15,9 @@
  */
 
 import {  unwrap  } from "../../helpers/result-unwrap.js";
+import { hasCheckpoint } from "../../helpers/checkpoint-db.js";
+import { Skill } from "../../../src/api/model/skills/skill.js";
+import { SkillFrontMatterParser } from "../../../src/api/model/skills/skill-front-matter.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
@@ -134,21 +137,21 @@ describe("session create / workspace initialize (core 层)", () => {
         unwrap(await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(unwrap(await checkpoints.hasCheckpoint(session.id, assistant.id)), true);
+        assert.equal(await hasCheckpoint(checkpoints, session.id, assistant.id), true);
 
         // 分支1：create 语义（clearCheckpoints=false）不清 checkpoint。
-        // initialize 自己开事务、返回 Result（方法签名不带事务参数）。
-        unwrap(await getInternalRow("sessionWorkspaceInit").initialize(project.id, session.id, { clearCheckpoints: false }));
+        // pull 自己开事务、返回 Result（方法签名不带事务参数）。
+        unwrap(await getInternalRow("templateManager").pull(project.id, session.id, { clearCheckpoints: false }));
         assert.equal(
-            unwrap(await checkpoints.hasCheckpoint(session.id, assistant.id)),
+            await hasCheckpoint(checkpoints, session.id, assistant.id),
             true,
             "clearCheckpoints=false 不得清 checkpoint",
         );
 
         // 分支2：pull 语义（clearCheckpoints=true）清 checkpoint
-        unwrap(await getInternalRow("sessionWorkspaceInit").initialize(project.id, session.id, { clearCheckpoints: true }));
+        unwrap(await getInternalRow("templateManager").pull(project.id, session.id, { clearCheckpoints: true }));
         assert.equal(
-            unwrap(await checkpoints.hasCheckpoint(session.id, assistant.id)),
+            await hasCheckpoint(checkpoints, session.id, assistant.id),
             false,
             "clearCheckpoints=true 应清 checkpoint",
         );
@@ -163,13 +166,13 @@ describe("session create / workspace initialize (core 层)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
 
         // 外层事务里取事务内实例做一次 replace + copy（真在写库），然后人为抛错回滚。
-        // 回调抛错被收口成 failed Outcome（错误 detail 带原消息），事务已整体回滚。
+        // 回调抛错被收口成 Result.err（AppError message 取 detail 原消息），事务已整体回滚。
         const rolled = await Transactional.execute(async (scope) => {
-            unwrap(await scope.get("sessionWorkspaceInit").initialize(project.id, session.id, { clearCheckpoints: false }));
+            unwrap(await scope.get("templateManager").pull(project.id, session.id, { clearCheckpoints: false }));
             throw new Error("boom");
         });
-        assert.equal(rolled.kind, "failed", "人为抛错必须走整体回滚收口");
-        if (rolled.kind === "failed") {
+        assert.equal(rolled.ok, false, "人为抛错必须走整体回滚收口");
+        if (!rolled.ok) {
             assert.match(rolled.error.message, /boom/, "收口错误必须保留原抛错消息");
         }
 
@@ -189,7 +192,8 @@ describe("session create / workspace initialize (core 层)", () => {
 
         // 技能经 SkillService 落项目 meta 域，project workplace 域不再有 /meta/skills 内容
         const skills = freshCore(ctx.conn).get("skillsService");
-        unwrap(await skills.writeSkillFile({ domain: "project", name: "my-skill", content: `---\nname: my-skill\ndescription: 演示\n---\n\nskill-${suffix}`, projectId: project.id }));
+        const skillSource = `---\nname: my-skill\ndescription: 演示\n---\n\nskill-${suffix}`;
+        unwrap(await skills.insert({ skill: new Skill("my-skill", "project", project.id, 1, skillSource, SkillFrontMatterParser.parse(skillSource)) }));
         const entryRepo = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
         const workplaceRows = unwrap(await entryRepo.queryByPrefix(fromRoot));
         assert.equal(

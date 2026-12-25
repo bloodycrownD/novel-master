@@ -24,7 +24,7 @@ function testSessionKkv(conn: TdbcConnection) {
 }
 
 describe('MessageTranscriptEffectsService', () => {
-    it('T-WEC1：hideRange 更新 hidden（transcript 纯委托包装已删，直连 MessageService）', async () => {
+    it('T-WEC1：updateHiddenRange(true) 更新 hidden（transcript 纯委托包装已删，直连 MessageService）', async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -34,14 +34,14 @@ describe('MessageTranscriptEffectsService', () => {
             blocks: [{ type: 'text', text: 'a' }],
         }));
 
-        const count = unwrap(await ctx.messages.hideRange(session.id, 1, 2));
+        const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, true));
         assert.equal(count, 2);
 
-        const updated = unwrap(await ctx.messages.get(assistant.id));
+        const updated = unwrap(await ctx.messages.queryById(assistant.id));
         assert.equal(updated.hidden, true);
     });
 
-    it('T-WEC2：showRange 更新 hidden（transcript 纯委托包装已删，直连 MessageService）', async () => {
+    it('T-WEC2：updateHiddenRange(false) 更新 hidden（transcript 纯委托包装已删，直连 MessageService）', async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -50,11 +50,11 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a' }],
         }));
-        unwrap(await ctx.messages.hideRange(session.id, 1, 2));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, true));
 
-        unwrap(await ctx.messages.showRange(session.id, 1, 2));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, false));
 
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.ok(messages.every(m => !m.hidden));
     });
 
@@ -76,7 +76,7 @@ describe('MessageTranscriptEffectsService', () => {
 
         await effects.truncateMessagesAfter(session.id, m1.seq);
 
-        const left = outcomeValue(await ctx.messages.listBySession(session.id));
+        const left = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(left.length, 1);
         assert.equal(left[0]!.id, m1.id);
         assert.equal(unwrap(await svfs.read('/keep.md')).content, 'stable');
@@ -131,7 +131,7 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a2' }],
         }));
-        unwrap(await ctx.messages.hideRange(session.id, 3, 4));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 4, true));
 
         const result = unwrap(await effects.setMessageFloorAtMessage(
             project.id,
@@ -141,7 +141,7 @@ describe('MessageTranscriptEffectsService', () => {
         assert.equal(result.hiddenCount, 2);
         assert.equal(result.shownCount, 2);
 
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 4);
         for (const m of messages) {
             if (m.seq < m3.seq) {
@@ -181,9 +181,9 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
         const m3 = unwrap(await ctx.messages.append(session.id, 'user', new TextBlocks('3')));
 
-        const before = outcomeValue(await ctx.messages.listBySession(session.id));
+        const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         unwrap(await effects.setMessageFloorAtMessage(project.id, session.id, m3.id));
-        const after = outcomeValue(await ctx.messages.listBySession(session.id));
+        const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
 
         assert.equal(after.length, before.length);
         assert.equal(unwrap(await svfs.read('/keep.md')).content, 'stable');
@@ -203,7 +203,7 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: 'a2' }],
         }));
-        unwrap(await ctx.messages.hideRange(session.id, 3, 3));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 3, true));
 
         const result = unwrap(await effects.setMessageFloorAtMessage(
             project.id,
@@ -212,7 +212,7 @@ describe('MessageTranscriptEffectsService', () => {
         ));
         assert.ok(result.shownCount >= 1);
 
-        const updated = unwrap(await ctx.messages.get(m3.id));
+        const updated = unwrap(await ctx.messages.queryById(m3.id));
         assert.equal(updated.hidden, false);
     });
 
@@ -233,9 +233,9 @@ describe('MessageTranscriptEffectsService', () => {
             blocks: [{ type: 'text', text: 'a2' }],
         }));
         // 先把后两条隐藏，模拟“旧 floor 在 m3 之前”的历史状态
-        unwrap(await ctx.messages.hideRange(session.id, 3, 4));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 4, true));
 
-        const before = outcomeValue(await ctx.messages.listBySession(session.id));
+        const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const beforeVisibility = before.map(m => ({ id: m.id, hidden: m.hidden }));
 
         // 包一层 sessionKkv：clearDomain(FILE_CACHE) 抛错，模拟最后一步（清文件缓存）失败
@@ -266,7 +266,7 @@ describe('MessageTranscriptEffectsService', () => {
         assert.match((sc3.cause as Error).message, /clear-file-cache boom/);
 
         // 可见性回滚：与调用前完全一致（hide-prefix 的 showRange 补偿 + show-suffix 的 hideRange 补偿）
-        const after = outcomeValue(await ctx.messages.listBySession(session.id));
+        const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.deepEqual(
             after.map(m => ({ id: m.id, hidden: m.hidden })),
             beforeVisibility,
@@ -307,7 +307,7 @@ describe('MessageTranscriptEffectsService', () => {
             blocks: [{ type: 'text', text: 'a' }],
         }));
 
-        const before = outcomeValue(await ctx.messages.listBySession(session.id));
+        const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
 
         await rejectsErr(
             () =>
@@ -323,7 +323,7 @@ describe('MessageTranscriptEffectsService', () => {
             },
         );
 
-        const after = outcomeValue(await ctx.messages.listBySession(session.id));
+        const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.deepEqual(
             after.map(m => ({ id: m.id, hidden: m.hidden })),
             before.map(m => ({ id: m.id, hidden: m.hidden })),
@@ -361,8 +361,8 @@ describe('MessageTranscriptEffectsService', () => {
             JSON.stringify({ body: 'x', mtimeMs: 1 }),
         );
 
-        const beforeA = outcomeValue(await ctx.messages.listBySession(sessionA.id));
-        const beforeB = outcomeValue(await ctx.messages.listBySession(sessionB.id));
+        const beforeA = unwrap(await ctx.messages.queryByParams({ sessionId: sessionA.id }));
+        const beforeB = unwrap(await ctx.messages.queryByParams({ sessionId: sessionB.id }));
 
         await rejectsErr(
             () =>
@@ -376,8 +376,8 @@ describe('MessageTranscriptEffectsService', () => {
         );
 
         // 两会话消息 hidden 状态零变化。
-        const afterA = outcomeValue(await ctx.messages.listBySession(sessionA.id));
-        const afterB = outcomeValue(await ctx.messages.listBySession(sessionB.id));
+        const afterA = unwrap(await ctx.messages.queryByParams({ sessionId: sessionA.id }));
+        const afterB = unwrap(await ctx.messages.queryByParams({ sessionId: sessionB.id }));
         assert.deepEqual(
             afterA.map(m => ({ id: m.id, hidden: m.hidden })),
             beforeA.map(m => ({ id: m.id, hidden: m.hidden })),

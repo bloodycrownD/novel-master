@@ -309,7 +309,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.match(body, /<user-input>\n继续\n<\/user-input>/);
         assert.ok((prepared[0]!.attachments?.length ?? 0) > 0);
 
-        const reloaded = unwrap(await ctx.messages.get(stored.id));
+        const reloaded = unwrap(await ctx.messages.queryById(stored.id));
         assert.equal(MessageBodyText.fromBlocks(reloaded.content.blocks), "继续");
     });
 
@@ -608,7 +608,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const agentUserWrap = MessageBodyText.fromBlocks(agentPrepared[0]!.content.blocks);
 
         // RealPrompt / buildSessionPromptInput 同源：重新 list → prepare → layout
-        const listed = (outcomeValue(await ctx.messages.listBySession(session.id))).filter(
+        const listed = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => !m.hidden,
         );
         const realPromptPrepared = unwrap(await promptAssembler.prepare(

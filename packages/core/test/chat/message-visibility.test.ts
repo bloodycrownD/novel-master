@@ -4,73 +4,38 @@
  * @module test/chat/message-visibility
  */
 
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message"
-import type { SessionService } from "@novel-master/core/service/session";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import {  type PersistentStateService  } from "../../src/api/service/persistent-state/port/persistent-state.port.js";
-import {  type AgentRegistryService  } from "../../src/api/service/agent/port/agent-registry.port.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "../../src/api/common/errors/result.js";
-import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
-import type { MessageManager } from "../../src/internal/domain/manager/message/message.manager.js";
-import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-
 
 novelMasterTestFixture();
 
-/** listMessageHeadersBySession 是管理器独有读口（门面已收缩）：经登记表取 messageManager 行。 */
-function messageManagerFor(_ctx: NovelMasterTestContext): MessageManager {
-    return getInternalRow("messageManager");
-}
+type TestCtx = ReturnType<typeof getNovelMasterTestContext>;
 
 /**
- * resumeCopies 用工厂装配（同产物链）：事务边界与批量插入的降级判定对跨产物
- * instanceof 敏感，src 直构的 service 只在测试里踩（chat.services.test.ts 同款 helper）。
+ * 等 copy 触发的后台搬运跑完：`SessionService.copy` 落占位后即返回，搬运由服务层
+ * fire-and-forget 地调 `sessionCopyOps.run`（批量续做口 resumeCopies 已随 326f5edf3
+ * 退役）。轮询 `copy_status` 直到不再是 `copying`——null 为转正、failed 为搬运失败。
  */
-function distSessions(conn: TdbcConnection): SessionService {
-    const core = freshCore(conn);
-    // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
-    core.register("persistentStateService", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
-    core.register("agentRegistryManager", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
-    return core.get("sessionRuntimeService");
+async function waitCopySettled(ctx: TestCtx, sessionId: string): Promise<string | null> {
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+        const rows = await ctx.conn.query<{ copy_status: string | null }>(
+            "SELECT copy_status FROM chat_session WHERE id = ?",
+            [sessionId],
+        );
+        const status = rows[0]?.copy_status ?? null;
+        if (status !== "copying") return status;
+        if (Date.now() >= deadline) return status;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
 }
 
-/**
- * 包一层记录 SQL 的连接。
- *
- * RULE（N-4 第 5 条）：给读路径换实现必须换观测面——「返回对象的列集」与
- * 「实际发出的 SELECT 文本」是结构上稳定的观测面，不会因为读口内部换了实现
- * 就静默失效。
- */
-function recordingConnection(inner: TdbcConnection): {
-    conn: TdbcConnection;
-    sqls: string[];
-} {
-    const sqls: string[] = [];
-    const conn: TdbcConnection = {
-        execute: (sql, parameters) => {
-            sqls.push(sql.trim());
-            return inner.execute(sql, parameters);
-        },
-        query: (sql, parameters) => {
-            sqls.push(sql.trim());
-            return inner.query(sql, parameters);
-        },
-        batch: (sql, parametersList) => {
-            sqls.push(sql.trim());
-            return inner.batch(sql, parametersList);
-        },
-        transaction: (fn) => inner.transaction(fn),
-        close: () => inner.close(),
-    };
-    return { conn, sqls };
-}
+// 删除说明（c902836ec「消息仓储收成条件增删改查」，20 个方法收成 8 个）：
+// listMessageHeadersBySession / listBySessionOffset / listBySessionTailOfRole 三个头投影读口
+// 随仓储收成整体移除（src 已无同名符号与等价投影参数），对应三条 SQL 形状守卫用例一并删除。
 
 describe("Message visibility", () => {
     it("hides a range of messages by seq", async () => {
@@ -82,28 +47,26 @@ describe("Message visibility", () => {
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
         unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("4")));
 
-        const count = unwrap(await ctx.messages.hideRange(session.id, 2, 3));
+        const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 2, 3, true));
         assert.equal(count, 2);
 
-        const list = outcomeValue(await ctx.messages.listBySession(session.id));
+        const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(list[0]!.hidden, false); // seq 1
         assert.equal(list[1]!.hidden, true); // seq 2
         assert.equal(list[2]!.hidden, true); // seq 3
         assert.equal(list[3]!.hidden, false); // seq 4
     });
 
-    it("listBySession includeHidden:false 在 SQL 层只回可见消息（chip 读口口径）", async () => {
+    it("queryByParams hidden:false 在 SQL 层只回可见消息（chip 读口口径；旧 listBySession includeHidden:false 同义迁移）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("visible-1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("hidden-1")));
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("visible-2")));
-        unwrap(await ctx.messages.hideRange(session.id, m2.seq, m2.seq));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, m2.seq, m2.seq, true));
 
-        const visibleOnly = outcomeValue(await ctx.messages.listBySession(session.id, {
-            includeHidden: false,
-        }));
+        const visibleOnly = unwrap(await ctx.messages.queryByParams({ sessionId: session.id, hidden: false }));
         assert.deepEqual(
             visibleOnly.map((m) => m.hidden),
             [false, false],
@@ -112,149 +75,9 @@ describe("Message visibility", () => {
         assert.equal(visibleOnly.length, 2);
 
         // 默认口径不变：含 hidden 全量（回滚锚定等既有消费方）。
-        const all = outcomeValue(await ctx.messages.listBySession(session.id));
+        const all = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(all.length, 3);
         assert.equal(all[1]!.hidden, true);
-    });
-
-    it("listMessageHeadersBySession：头投影含 hidden、按 seq 升序、字段齐（不解压正文）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("h1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("h2")));
-        const m3 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("h3")));
-        unwrap(await ctx.messages.hideRange(session.id, m3.seq, m3.seq));
-
-        const headers = unwrap(await messageManagerFor(ctx).listMessageHeadersBySession(session.id));
-        assert.equal(headers.length, 3);
-        assert.deepEqual(
-            headers.map((h) => [h.seq, h.role, h.hidden]),
-            [
-                [1, "user", false],
-                [2, "assistant", false],
-                [3, "user", true],
-            ]
-        );
-        assert.equal(headers[0]!.id, m1.id);
-        assert.equal(headers[0]!.sessionId, session.id);
-        assert.ok(headers[0]!.createdAtMs > 0);
-    });
-
-    it("listBySessionOffset：头投影列集恰为 6 列、正文零解析、offset 语义不变", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("o1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("o2")));
-        const m3 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("o3")));
-        unwrap(await ctx.messages.hideRange(session.id, m3.seq, m3.seq));
-
-        const { conn, sqls } = recordingConnection(ctx.conn);
-        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
-
-        // G1 列集（有牙）：旧实现返回 21 键的整条 ChatMessageData。
-        const rows = unwrap(await repo.listBySessionOffset(session.id, 1));
-        assert.equal(rows.length, 2);
-        assert.deepEqual(Object.keys(rows[0]!).sort(), [
-            "createdAtMs",
-            "hidden",
-            "id",
-            "role",
-            "seq",
-            "sessionId",
-        ]);
-        assert.equal(rows[0]!.seq, 2);
-        assert.equal(rows[1]!.seq, 3);
-        assert.equal(rows[1]!.hidden, true);
-
-        // G3 正文零解析：实际发出的 SELECT 不含任何正文字节列。
-        const selects = sqls.filter((s) => s.startsWith("SELECT"));
-        assert.equal(selects.length, 1, "应当只发一条查询");
-        assert.ok(!selects[0]!.includes("content_json"), "不得选 content_json");
-        assert.ok(!selects[0]!.includes("content_blob"), "不得选 content_blob");
-        assert.ok(!selects[0]!.includes("raw_json"), "不得选 raw_json");
-        assert.ok(!selects[0]!.includes("attachments_json"), "不得选 attachments_json");
-
-        // G2 offset 语义：0/1/99/负数 ⇒ 3/2/0/3，按 seq 升序。
-        assert.equal(unwrap(await repo.listBySessionOffset(session.id, 0)).length, 3);
-        assert.equal(unwrap(await repo.listBySessionOffset(session.id, 1)).length, 2);
-        assert.equal(unwrap(await repo.listBySessionOffset(session.id, 99)).length, 0);
-        const negative = unwrap(await repo.listBySessionOffset(session.id, -5));
-        assert.equal(negative.length, 3);
-        assert.deepEqual(
-            negative.map((r) => r.seq),
-            [1, 2, 3]
-        );
-    });
-
-    it("listBySessionTailOfRole：role 过滤在子查询内、limit 只数该 role、外层升序", async () => {
-        // cr1-c1 P2-3：这条读口的真实 SQL 此前从未被任何用例打到（测试里全是桩）。
-        // 观测面照本文件既有的 recordingConnection 形态——按「实际发出的 SELECT
-        // 文本 + 真库返回行」两向钉，避免改 SQL 时悄悄改坏结构。
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        // seq1 user / seq2 assistant / seq3-5 user / seq6-8 assistant
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("a1")));
-        for (let i = 0; i < 3; i++) {
-            unwrap(await ctx.messages.append(session.id, "user", new TextBlocks(`u${i + 2}`)));
-        }
-        for (let i = 0; i < 3; i++) {
-            unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks(`a${i + 2}`)));
-        }
-
-        const { conn, sqls } = recordingConnection(ctx.conn);
-        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
-
-        // ① limit 只数该 role：assistant 共 4 条，limit 2 只取最近 2 条（seq 7、8）。
-        const assistantTail = outcomeValue(await repo.listBySessionTailOfRole(session.id, "assistant", 2));
-        assert.deepEqual(
-            assistantTail.map((m) => m.seq),
-            [7, 8],
-            "limit 只数 assistant：夹在中间的 user 不占配额"
-        );
-
-        // ② 外层升序：返回顺序是 seq ASC，不是子查询里的 seq DESC。
-        const sql = sqls[0]!;
-        assert.ok(/ORDER BY seq ASC/i.test(sql), "外层必须 ORDER BY seq ASC");
-        assert.ok(/ORDER BY seq DESC/i.test(sql), "内层必须 ORDER BY seq DESC 取尾");
-        // role 过滤在**子查询内**：谓词与 LIMIT 同处内层，外层只有 ORDER BY。
-        const innerRole = sql.indexOf("role =");
-        const innerLimit = sql.indexOf("LIMIT");
-        const outerOrder = sql.lastIndexOf("ORDER BY seq ASC");
-        assert.ok(innerRole > 0, "SQL 里必须有 role 谓词");
-        assert.ok(innerLimit > innerRole, "role 谓词必须排在 LIMIT 之前（即在内层）");
-        assert.ok(
-            sql.slice(0, innerLimit).includes("session_id ="),
-            "session_id 谓词同样在子查询内"
-        );
-        assert.ok(outerOrder > innerLimit, "外层升序排在子查询之后");
-        assert.equal(
-            sql.slice(outerOrder).replace(/ORDER BY seq ASC/i, "").trim(),
-            "",
-            "外层除 ORDER BY 外不得再有别的条件"
-        );
-
-        // ③ user 侧同样只数 user；另一会话一条都不混进来（session_id 谓词在内层）。
-        const userTail = outcomeValue(await repo.listBySessionTailOfRole(session.id, "user", 3));
-        assert.deepEqual(
-            userTail.map((m) => m.seq),
-            [3, 4, 5],
-            "user tail 取最近 3 条"
-        );
-        const other = unwrap(await ctx.sessions.create(project.id, { title: "S2" }));
-        unwrap(await ctx.messages.append(other.id, "assistant", new TextBlocks("other")));
-        const leaked = outcomeValue(await repo.listBySessionTailOfRole(session.id, "assistant", 10));
-        assert.equal(
-            leaked.some((m) => m.sessionId === other.id),
-            false,
-            "session_id 谓词在子查询内 ⇒ 不得混入别的会话"
-        );
-
-        // ④ 仍是全列读口（下游 extractLastAssistantText 要正文）。
-        assert.ok(Object.keys(assistantTail[0]!).includes("content"), "返回整条消息");
     });
 
     it("shows a range of messages by seq", async () => {
@@ -264,13 +87,13 @@ describe("Message visibility", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
 
-        unwrap(await ctx.messages.hideRange(session.id, m1.seq, m1.seq));
-        unwrap(await ctx.messages.hideRange(session.id, m2.seq, m2.seq));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, m2.seq, m2.seq, true));
 
-        const count = unwrap(await ctx.messages.showRange(session.id, 1, 2));
+        const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, false));
         assert.equal(count, 2);
 
-        const list = outcomeValue(await ctx.messages.listBySession(session.id));
+        const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(list[0]!.hidden, false);
         assert.equal(list[1]!.hidden, false);
     });
@@ -282,10 +105,10 @@ describe("Message visibility", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
 
-        unwrap(await ctx.messages.hideRange(session.id, m1.seq, m1.seq));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
-        const forkedMsgs = outcomeValue(await ctx.messages.listBySession(forked.id));
+        const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
 
         assert.equal(forkedMsgs.length, 2);
         assert.equal(forkedMsgs[0]!.hidden, true); // m1 was hidden
@@ -299,54 +122,51 @@ describe("Message visibility", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
 
-        unwrap(await ctx.messages.hideRange(session.id, m1.seq, m1.seq));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
 
-        // copy 只落占位（不复制数据），hidden 状态随后台链 resumeCopies 带过去。
+        // copy 落占位即返回，hidden 状态由服务层后台自动触发的 sessionCopyOps.run
+        // 搬运带过去（批量续做口 resumeCopies 已随 326f5edf3 退役）；等它跑完再断言。
         const copy = unwrap(await ctx.sessions.copy(session.id));
-        unwrap(await distSessions(ctx.conn).resumeCopies());
-        // di 改道后 distSessions 的窄桩经 register 进了登记条目（条目优先于行工厂），
-        // 不清桩会让后续用例的 sessions.create 拿到 state/agentRegistry 桩（agentId
-        // 缺失 → CHAT_INVALID_ARGUMENT）；freshCore 换代 install 清条目，真行恢复。
-        freshCore(ctx.conn);
-        const copyMsgs = outcomeValue(await ctx.messages.listBySession(copy.id));
+        assert.equal(await waitCopySettled(ctx, copy.id), null, "后台搬运应成功转正");
+        const copyMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: copy.id }));
 
         assert.equal(copyMsgs.length, 2);
         assert.equal(copyMsgs[0]!.hidden, true); // m1 was hidden
         assert.equal(copyMsgs[1]!.hidden, false); // m2 was visible
     });
 
-    it("hideRange returns 0 when fromSeq > toSeq", async () => {
+    it("updateHiddenRange returns 0 when fromSeq > toSeq", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
 
-        const count = unwrap(await ctx.messages.hideRange(session.id, 5, 3));
+        const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 5, 3, true));
         assert.equal(count, 0);
     });
 
-    it("hideRange only affects existing messages", async () => {
+    it("updateHiddenRange only affects existing messages", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
 
-        const count = unwrap(await ctx.messages.hideRange(session.id, 1, 10));
+        const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 10, true));
         assert.equal(count, 2); // Only 2 messages exist
     });
 
-    it("hideRange returns 0 when hiding already hidden messages", async () => {
+    it("updateHiddenRange returns 0 when hiding already hidden messages", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
 
-        const first = unwrap(await ctx.messages.hideRange(session.id, 1, 2));
+        const first = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, true));
         assert.equal(first, 2);
 
-        const second = unwrap(await ctx.messages.hideRange(session.id, 1, 2));
+        const second = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, true));
         assert.equal(second, 0);
     });
 

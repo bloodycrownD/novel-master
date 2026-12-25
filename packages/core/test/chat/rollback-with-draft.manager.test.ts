@@ -15,11 +15,11 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  RollbackWithDraftManager  } from "../../src/internal/domain/manager/message/rollback-with-draft.manager.js";
 // di 测试改道（对象装配拍板②）：chatAnnotateDraftStore 模块级单例退役为登记表常驻
-// 内部行，manager 的 messageRollbackService / repositoryManager 依赖改行间取——桩经
-// registerInternalRow 盖行。
+// 内部行，manager 的 messageRollbackManager / messageRepository 依赖改行间取——桩经
+// registerInternalRow 盖行（repositoryManager 行已退役，仓储各为独立行）。
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
-import type { MessageRollbackService } from "../../src/api/service/session-fs/port/session-fs.port.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
+import type { MessageRollbackManager } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
@@ -58,15 +58,18 @@ interface Harness {
 /** 装配桩依赖（回滚事务通道 + 锚点消息读口），rollbackCalls 记录调用契约。 */
 function makeHarness(anchor: ChatMessageData | null): Harness {
     const state: {ok: boolean; calls: Array<{sessionId: string; projectId: string; messageId: string}>} = {ok: true, calls: []};
-    registerInternalRow("messageRollbackService", {
+    // 现行行名：messageRollbackService → messageRollbackManager（rollbackToMessage 现带
+    // 第 4 个可选参数 options，桩只记三个契约参数）；repositoryManager 行已退役，
+    // messageRepository 为独立行——锚点读口按行直登（queryById 为现行读口名，签名直传 id）。
+    registerInternalRow("messageRollbackManager", {
         rollbackToMessage: async (sessionId, projectId, messageId) => {
             state.calls.push({sessionId, projectId, messageId});
             return state.ok ? Result.ok(undefined) : Result.err(new AppError("SESSION_BUSY", {detail: "会话忙", id: SESSION}));
         },
-    } as MessageRollbackService);
-    const realRepos = getInternalRow("repositoryManager");
-    const fakeGet = (ctor: unknown) => (ctor === SqliteMessageRepository ? ({findById: async (id: string) => Result.ok(id === ANCHOR_ID ? anchor : null)} as unknown as SqliteMessageRepository) : realRepos.get(ctor as never));
-    registerInternalRow("repositoryManager", { ...realRepos, get: fakeGet as unknown as typeof realRepos.get });
+    } as unknown as MessageRollbackManager);
+    registerInternalRow("messageRepository", {
+        queryById: async () => Result.ok(anchor),
+    } as unknown as MessageRepository);
     return {manager: new RollbackWithDraftManager(), rollback: (ok) => { state.ok = ok; }, rollbackCalls: state.calls};
 }
 

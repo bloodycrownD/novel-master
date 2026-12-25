@@ -58,7 +58,7 @@ describe("rollback chain probe (T-R0)", () => {
         const collector = collectProbe();
         const core = freshCore(ctx.conn);
         core.register("sessionFsOptions", collector.options);
-        const rollback = core.get("messageRollbackService");
+        const rollback = core.get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id);
 
         const labels = collector.labels();
@@ -94,7 +94,7 @@ describe("rollback chain probe (T-R0)", () => {
         assert.ok((planDetail?.contentBytes as number) > 0);
 
         // 回滚语义不受探针影响（rewind 保留锚点，tail 截断）。
-        const left = outcomeValue(await ctx.messages.listBySession(session.id));
+        const left = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(left.length, 2);
     });
 
@@ -112,11 +112,11 @@ describe("rollback chain probe (T-R0)", () => {
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("c")));
 
         // 不传 options（desktop/cli 形态）——不应抛错、行为与既有一致。
-        const rollback = freshCore(ctx.conn).get("messageRollbackService");
+        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });
-        const left = outcomeValue(await ctx.messages.listBySession(session.id));
+        const left = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(left.length, 2);
     });
 });

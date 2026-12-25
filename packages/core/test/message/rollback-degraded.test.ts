@@ -73,7 +73,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         assert.equal((rejected as {messageKey?: string}).messageKey, "error.session_fs.vfs_restore_failed");
 
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "violets");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 4);
     });
 
@@ -94,7 +94,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         );
 
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "violets");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);
         assert.equal(messages[1]!.id, assistant1.id);
@@ -111,7 +111,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         );
 
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "roses");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);
         assert.equal(messages[1]!.id, assistant1.id);
@@ -138,7 +138,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, textOnly.id);
 
         assert.equal(unwrap(await svfs.read(`${wp}/state.md`)).content, "v1");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[1]!.id, textOnly.id);
     });
@@ -211,7 +211,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         });
 
         assert.equal(unwrap(await svfs.read(`${wp}/keep.md`)).content, "mutated");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 0);
     });
 
@@ -232,7 +232,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         );
 
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "violets");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);
         assert.equal(messages[1]!.id, assistant1.id);

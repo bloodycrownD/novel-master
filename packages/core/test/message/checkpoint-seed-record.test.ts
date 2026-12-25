@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
+import {  openCheckpointDb, checkpointTestId, loadRecordTree, hasCheckpoint  } from "../helpers/checkpoint-db.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
@@ -55,11 +55,11 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
 
             // 全部锚点存在且共享一条 record
             for (const m of messages) {
-                assert.ok(unwrap(await db.checkpointRepo.hasCheckpoint(tgtSid, m.id)), `消息 ${m.id} 应有播种锚点`);
+                assert.ok(await hasCheckpoint(db.checkpointRepo, tgtSid, m.id), `消息 ${m.id} 应有播种锚点`);
             }
             assert.equal(unwrap(await db.checkpointRepo.listAliveRecordHashes()).size, 1, "全部锚点应指向同一条 record");
 
-            const tree = unwrap(await db.checkpointRepo.loadRecordTree(tgtSid, messages[0]!.id));
+            const tree = await loadRecordTree(db.checkpointRepo, tgtSid, messages[0]!.id);
             assert.ok(tree != null);
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md", "story/b.md"], "record 应为 workplace 相对路径且不含 meta");
             // payload 引用的版本号是目标树当前 head（真实链中为 prepareTarget 播种的新全局号）
@@ -96,7 +96,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             }];
 
             unwrap(await seeder.seedMessages({ projectId: pid, targetSessionId: tgtSid, messages }));
-            assert.equal(unwrap(await db.checkpointRepo.hasAnyCheckpointForSession(tgtSid)), false);
+            assert.equal((unwrap(await db.checkpointRepo.queryByParams({ sessionId: tgtSid }))).length, 0);
         } finally {
             await db.conn.close();
         }
@@ -153,7 +153,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
                 hidden: false,
             }];
             unwrap(await seeder.seedMessages({ projectId: pid, targetSessionId: tgtSid, messages }));
-            const tree = unwrap(await db.checkpointRepo.loadRecordTree(tgtSid, messages[0]!.id));
+            const tree = await loadRecordTree(db.checkpointRepo, tgtSid, messages[0]!.id);
             assert.ok(tree != null);
             assert.deepEqual([...tree.keys()], ["story/a.md"], "record 只含 workplace 相对路径，不含 meta");
         } finally {

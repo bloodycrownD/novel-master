@@ -296,7 +296,7 @@ function captureChildSessions(runtime: SubsessionRuntime, sink: string[]): void 
 
 /** 从 session 消息里提取全部 tool_result 文本，供共享工作区读回断言。 */
 async function collectToolResultTexts(ctx: ReturnType<typeof getNovelMasterTestContext>, sessionId: string): Promise<string[]> {
-    const messages = outcomeValue(await ctx.messages.listBySession(sessionId));
+    const messages = unwrap(await ctx.messages.queryByParams({ sessionId: sessionId }));
     const texts: string[] = [];
     for (const m of messages) {
         for (const block of m.content.blocks) {

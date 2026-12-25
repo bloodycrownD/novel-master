@@ -8,7 +8,6 @@
  * - fork/copy 锚点全部指向同一条 record（变更点 25），payload 为 workplace 相对路径
  */
 
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
@@ -16,6 +15,29 @@ import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../help
 import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
+
+/**
+ * 记录树读取：旧 checkpoints.loadRecordTree 读口已收进条件查询（锚点 queryByParams +
+ * 记录行 queryRecordsByParams），组装逻辑与 message-rollback.manager 的私有实现同形态。
+ */
+async function loadRecordTree(
+    repo: SqliteMessageCheckpointRepository,
+    sessionId: string,
+    messageId: string,
+): Promise<Map<string, number> | null> {
+    const anchors = unwrap(await repo.queryByParams({ sessionId, messageIds: [messageId] }));
+    if (anchors.length === 0) return null;
+    const recordHash = anchors[0]!.recordHash;
+    const records = unwrap(await repo.queryRecordsByParams({ recordHashes: [recordHash] }));
+    assert.equal(records.length, 1, `checkpoint_record 缺失锚点引用的行: ${recordHash}`);
+    const tree = new Map<string, number>();
+    for (const entry of CheckpointPayload.decode(records[0]!.payload)) {
+        tree.set(entry.path, entry.version);
+    }
+    return tree;
+}
 
 let db: CheckpointDb;
 
@@ -45,7 +67,7 @@ describe("fork/copy parity (F1)", () => {
         assert.ok(sourceHash, "源 entry 须有 content_hash");
 
         const forked = unwrap(await db.messages.fork(sid, m2.id));
-        const forkedMsgs = outcomeValue(await db.messages.listBySession(forked.id));
+        const forkedMsgs = unwrap(await db.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMsgs.length, 2);
 
         const forkPath = SessionFilesManager.workplacePath(pid, forked.id, "note.md");
@@ -80,7 +102,7 @@ describe("fork/copy parity (F1)", () => {
         // fork/copy 锚点：全部消息共享一条 record，payload 引用目标树 head（全局新号）
         const checkpoints = db.checkpointRepo;
         for (const msg of forkedMsgs) {
-            const tree = unwrap(await checkpoints.loadRecordTree(forked.id, msg.id));
+            const tree = await loadRecordTree(checkpoints, forked.id, msg.id);
             assert.ok(tree, `消息 ${msg.id} 须有 checkpoint`);
             assert.equal(tree.get("note.md"), live.version);
         }
@@ -102,8 +124,8 @@ describe("fork/copy parity (F1)", () => {
         const metaWrite = await db.vfs.write(srcMetaPath, "meta-body");
         if (!metaWrite.ok) throw metaWrite.error;
 
-        const forked = unwrap(await db.messages.fork(sid, outcomeValue(await db.messages.listBySession(sid)).at(-1)!.id));
-        const forkedMsgs = outcomeValue(await db.messages.listBySession(forked.id));
+        const forked = unwrap(await db.messages.fork(sid, unwrap(await db.messages.queryByParams({ sessionId: sid })).at(-1)!.id));
+        const forkedMsgs = unwrap(await db.messages.queryByParams({ sessionId: forked.id }));
         assert.ok(forkedMsgs.length >= 1);
         const forkMetaPath = `/projects/${pid}/sessions/${forked.id}/meta/secret.md`;
 
@@ -121,7 +143,7 @@ describe("fork/copy parity (F1)", () => {
         // record 不含 meta：锚点 payload 仍只锁 workplace 相对路径
         const checkpoints = db.checkpointRepo;
         for (const msg of forkedMsgs) {
-            const tree = unwrap(await checkpoints.loadRecordTree(forked.id, msg.id));
+            const tree = await loadRecordTree(checkpoints, forked.id, msg.id);
             assert.ok(tree, `消息 ${msg.id} 须有 checkpoint`);
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md"], "record 只含 workplace 相对路径，不含 meta");
         }

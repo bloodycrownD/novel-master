@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  performance  } from "node:perf_hooks";
-import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
+import {  openCheckpointDb, checkpointTestId, loadRecordTree, hasCheckpoint  } from "../helpers/checkpoint-db.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import {  CheckpointPayload  } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 
@@ -43,15 +43,15 @@ describe("checkpoint seed 批量化性能（500 消息 × 同一 record）", () 
 
             const messages = Array.from({ length: MESSAGE_COUNT }, (_, i) => ({ id: `seed-msg-${i}` }));
             const start = performance.now();
-            unwrap(await db.checkpointRepo.seedCheckpoints(sid, messages, record, Date.now()));
+            unwrap(await db.checkpointRepo.insertBatch(messages.map((m) => ({ sessionId: sid, messageId: m.id, createdAtMs: Date.now(), record }))));
             const elapsed = performance.now() - start;
 
             assert.ok(elapsed < SEED_BUDGET_MS, `seed 500 消息耗时 ${elapsed.toFixed(0)}ms 超过预算 ${SEED_BUDGET_MS}ms`);
-            assert.equal(unwrap(await db.checkpointRepo.countCheckpointsForMessages(sid, messages.map((m) => m.id))), MESSAGE_COUNT);
+            assert.equal((unwrap(await db.checkpointRepo.queryByParams({ sessionId: sid, messageIds: messages.map((m) => m.id) }))).length, MESSAGE_COUNT);
             // 全部锚点指向同一条 record
             assert.equal(unwrap(await db.checkpointRepo.listAliveRecordHashes()).size, 1);
             // record 树完整可解
-            const tree = unwrap(await db.checkpointRepo.loadRecordTree(sid, messages[0]!.id));
+            const tree = await loadRecordTree(db.checkpointRepo, sid, messages[0]!.id);
             assert.ok(tree != null);
             assert.equal(tree.size, FILE_COUNT);
             assert.equal(tree.get(entries[0]!.path), 1);

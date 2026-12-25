@@ -225,17 +225,11 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
     it("savedModels 解析：savedModelId → vendorModelId 决定家族路由", async () => {
         const glmFake = fakeCounterFactory("glm", { tokenCount: 444, estimated: false });
         mountTokenizerRegistryForTests({ families: { glm: glmFake.factory } });
-        // di 测试改道（账本归位波次）：savedModels 仓储改经取值属性现取——假 queryById 经 repositoryManager 行按类拦
-        // （agent-runner 测试同款；其余仓储转投真 repositoryManager 行），断言零改动。
-        const realRepos = getInternalRow("repositoryManager");
-        registerInternalRow("repositoryManager", {
-            get: (ctor, ...rest) =>
-                ctor === SqliteModelRepository
-                    ? ({
-                        queryById: async (params: { id?: string }): Promise<Result<Model | null, AppError>> => params.id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as Model["settings"], enabled: true, createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
-                    } as unknown as SqliteModelRepository)
-                    : realRepos.get(ctor, ...rest),
-        } as typeof realRepos);
+        // di 测试改道：repositoryManager 行已退役，modelRepository 为独立行——假 queryById
+        // 按行直登（签名与 impl 类一致：params 对象），断言零改动。
+        registerInternalRow("modelRepository", {
+            queryById: async (params: { id?: string }): Promise<Result<Model | null, AppError>> => params.id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as Model["settings"], enabled: true, createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
+        } as unknown as SqliteModelRepository);
         const result = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-glm", resolveVendorModelId: true }));
         assert.ok(result.ok);
         assert.equal(result.value.vendorModelId, "zai/glm-4.6");

@@ -13,7 +13,6 @@ import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/defaul
 import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 
 /** 改目录规则：整份覆盖写到目录条目上（目录条目必须已存在）；没给的字段取默认目录规则，没给 ruleEnabled 视为启用。 */
 async function setDirRule(p: { dirPath: string; ruleEnabled?: boolean; sortField?: SortField; sortOrder?: SortOrder; headCount?: number; tailCount?: number; fillPolicy?: FillPolicy }): Promise<void> {
@@ -69,19 +68,9 @@ function createSpyingWorkplaceService(rootPath: string) {
         return { wt: boundWorkplace(getInternalRow("workplaceManager"), rootPath), calls };
     }
     spyingInstalled = true;
-    const entrySpy = spyRow("vfsEntryRepository");
+    // 物化引擎现直取 vfsEntryRepository / vfsContentRepository 行——计数代理按行直挂。
+    spyRow("vfsEntryRepository");
     spyRow("vfsContentRepository");
-    // 物化引擎经 repositoryManager 现取条目仓储：按构造器拦一道，条目仓储给计数代理，其余照旧。
-    const realManager = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", new Proxy(realManager, {
-        get(target, prop) {
-            if (prop === "get") {
-                return (ctor: abstract new (...args: never[]) => unknown) => (ctor === SqliteVfsEntryRepository ? entrySpy : target.get(ctor as never));
-            }
-            const value = target[prop as keyof typeof target];
-            return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-        },
-    }) as never);
 
     const wt = boundWorkplace(getInternalRow("workplaceManager"), rootPath);
 

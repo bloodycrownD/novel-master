@@ -1,50 +1,48 @@
 /**
  * C1-1：fork 全量读收窄（CD-13）。
  *
- * 观测面纪律：断言打在 **repository prototype** 上（spy `listBySession` /
- * `listBySessionUpToSeq` 的调用数），不是「服务内部调了哪个方法」——后者在换实现后
+ * 观测面纪律：断言打在 **repository prototype** 上（spy `queryByParams` 的调用数，
+ * 按参数有无 `toSeq` 区分上界读与全量读），不是「服务内部调了哪个方法」——后者在换实现后
  * 立刻失真（RULE「给读路径换实现后观测面必须同步换」）。
+ *
+ * 接口变更注记：旧 `listBySession` / `listBySessionUpToSeq` 读口已并入 `queryByParams`
+ * 条件查询（返回原始 Row[]，不再做模型解析）；旧 UB5「读路径分片让步」用例随
+ * mapRows 解析读口的退役删除——读口现无解析、无片间让步，insertBatch 的片间让步
+ * 由 message-repository-yield.test.ts 专测。
  */
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
-/** 装一个计数 spy，返回还原函数与两个读口的调用次数。 */
+/** 装一个计数 spy：挂现行读口 queryByParams，按参数有无 toSeq 区分上界读与全量读。 */
 function spyReadMouths(): {
     restore: () => void;
-    listBySession: () => number;
-    listBySessionUpToSeq: () => number;
+    fullReads: () => number;
+    upToSeqReads: () => number;
 } {
-    const proto = SqliteMessageRepository.prototype;
-    const origList = proto.listBySession;
-    const origUpTo = proto.listBySessionUpToSeq;
-    let listCalls = 0;
+    const proto = MessageRepository.prototype;
+    const origQuery = proto.queryByParams;
+    let fullCalls = 0;
     let upToCalls = 0;
-    proto.listBySession = function patched(this: SqliteMessageRepository, ...args: never[]) {
-        listCalls += 1;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return (origList as any).apply(this, args);
-    } as typeof origList;
-    proto.listBySessionUpToSeq = function patched(this: SqliteMessageRepository, ...args: never[]) {
-        upToCalls += 1;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return (origUpTo as any).apply(this, args);
-    } as typeof origUpTo;
+    proto.queryByParams = function patched(this: MessageRepository, params: { toSeq?: number }) {
+        if (params.toSeq == null) fullCalls += 1;
+        else upToCalls += 1;
+        return origQuery.call(this, params);
+    };
     return {
         restore: () => {
-            proto.listBySession = origList;
-            proto.listBySessionUpToSeq = origUpTo;
+            proto.queryByParams = origQuery;
         },
-        listBySession: () => listCalls,
-        listBySessionUpToSeq: () => upToCalls,
+        fullReads: () => fullCalls,
+        upToSeqReads: () => upToCalls,
     };
 }
 
@@ -65,14 +63,14 @@ async function seedSession(
         ids.push(m.id);
         seqs.push(m.seq);
         if (i % 7 === 3) {
-            unwrap(await ctx.messages.hideRange(sessionId, m.seq, m.seq));
+            unwrap(await ctx.messages.updateHiddenRange(sessionId, m.seq, m.seq, true));
         }
     }
     return { ids, seqs };
 }
 
 describe("fork 上界读口（CD-13）", () => {
-    it("T-FORK-UB1 锚点前 3 条：零次 listBySession、一次 listBySessionUpToSeq", async () => {
+    it("T-FORK-UB1 锚点前 3 条：零次全量读、恰好一次上界读（toSeq）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-fork-ub1-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -87,47 +85,48 @@ describe("fork 上界读口（CD-13）", () => {
             spy.restore();
         }
 
-        assert.equal(spy.listBySession(), 0, "fork 不得触发全量读口");
-        assert.equal(spy.listBySessionUpToSeq(), 1, "fork 必须恰好一次上界读口");
-        const forkedMsgs = outcomeValue(await ctx.messages.listBySession(forkedId));
+        assert.equal(spy.fullReads(), 0, "fork 不得触发全量读");
+        assert.equal(spy.upToSeqReads(), 1, "fork 必须恰好一次上界读（toSeq）");
+        const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forkedId }));
         assert.equal(forkedMsgs.length, 3);
     });
 
-    it("T-FORK-UB2 上界读口与 listBySession().filter(seq<=N) 逐条等价（hidden 两侧分布）", async () => {
+    it("T-FORK-UB2 上界读与全量读 filter(seq<=N) 逐行等价（hidden 两侧分布）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-fork-ub2-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const { ids } = await seedSession(session.id, 40);
 
         const anchorId = ids[20]!;
-        const anchor = unwrap(await ctx.messages.get(anchorId));
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
-        const all = outcomeValue(await repo.listBySession(session.id));
-        const expected = all.filter((m) => m.seq <= anchor.seq);
+        const anchor = unwrap(await ctx.messages.queryById(anchorId));
+        const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
+        // 现行 queryByParams 返回原始 Row[]（seq/hidden 是行列），两侧都用它做等价基准。
+        const allRows = unwrap(await repo.queryByParams({ sessionId: session.id }));
+        const expectedRows = allRows.filter((r) => Number(r.seq) <= anchor.seq);
         assert.ok(
-            expected.filter((m) => m.hidden).length >= 2,
+            expectedRows.filter((r) => Number(r.hidden) === 1).length >= 2,
             "夹具须含锚点两侧的 hidden 行",
         );
         assert.ok(
-            expected.filter((m) => !m.hidden).length >= 2,
+            expectedRows.filter((r) => Number(r.hidden) !== 1).length >= 2,
             "夹具须含锚点两侧的可见行",
         );
 
-        const actual = outcomeValue(await repo.listBySessionUpToSeq(session.id, anchor.seq));
-        assert.deepEqual(actual, expected, "上界读口必须逐条等价");
+        const actualRows = unwrap(await repo.queryByParams({ sessionId: session.id, toSeq: anchor.seq }));
+        assert.deepEqual(actualRows, expectedRows, "上界读必须逐行等价");
         // hidden 行逐条保留（若实现误加 `AND hidden = 0`，此处必红）。
         assert.equal(
-            actual.filter((m) => m.hidden).length,
-            expected.filter((m) => m.hidden).length
+            actualRows.filter((r) => Number(r.hidden) === 1).length,
+            expectedRows.filter((r) => Number(r.hidden) === 1).length
         );
 
         const forked = unwrap(await ctx.messages.fork(session.id, anchorId));
-        const forkedMsgs = outcomeValue(await ctx.messages.listBySession(forked.id));
-        assert.equal(forkedMsgs.length, expected.length);
+        const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
+        assert.equal(forkedMsgs.length, expectedRows.length);
         for (const m of forkedMsgs) {
-            const src = expected.find((e) => e.seq === m.seq);
+            const src = expectedRows.find((r) => Number(r.seq) === m.seq);
             assert.ok(src != null);
-            assert.equal(m.hidden, src.hidden, "fork 须逐条保留 hidden 状态");
+            assert.equal(m.hidden, Number(src.hidden) === 1, "fork 须逐条保留 hidden 状态");
         }
     });
 
@@ -138,13 +137,12 @@ describe("fork 上界读口（CD-13）", () => {
         const { ids } = await seedSession(session.id, 5);
 
         // 锚点 seq 比库里最小 seq 还小 ⇒ 上界读口返回空集合。
-        // 用 prototype 桩制造该形态（真实数据里锚点由 findById 定位，构造不出空集合）。
-        const proto = SqliteMessageRepository.prototype;
-        const orig = proto.listBySessionUpToSeq;
+        // 用 prototype 桩制造该形态（真实数据里锚点由 queryById 定位，构造不出空集合）。
+        const proto = MessageRepository.prototype;
+        const orig = proto.queryByParams;
         const origTx = ctx.conn.transaction;
         let txCalls = 0;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (proto as any).listBySessionUpToSeq = async () => ({ kind: "completed", value: [] });
+        proto.queryByParams = async () => Result.ok([]);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (ctx.conn as any).transaction = (...args: never[]) => {
             txCalls += 1;
@@ -152,16 +150,16 @@ describe("fork 上界读口（CD-13）", () => {
             return (origTx as any).apply(ctx.conn, args);
         };
         try {
-            // 空集合守卫在事务外拒绝：Outcome failed 分支带错误码与原文案。
+            // 空集合守卫在事务外拒绝：err 分支带错误码与原文案（fork 已随 58dccbe9e 回到 Result）。
             const emptyFork = await ctx.messages.fork(session.id, ids[0]!);
-            assert.equal(emptyFork.kind, "failed", "空集合守卫返回 failed");
-            if (emptyFork.kind === "failed") {
+            assert.equal(emptyFork.ok, false, "空集合守卫返回 err");
+            if (!emptyFork.ok) {
                 assert.ok(AppErrorOps.is(emptyFork.error, "CHAT_INVALID_ARGUMENT"));
                 assert.ok(emptyFork.error.message.includes("No messages to fork up to the given id"));
             }
             assert.equal(txCalls, 0, "空集合守卫必须发生在开事务之前");
         } finally {
-            proto.listBySessionUpToSeq = orig;
+            proto.queryByParams = orig;
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (ctx.conn as any).transaction = origTx;
         }
@@ -173,23 +171,11 @@ describe("fork 上界读口（CD-13）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const { ids } = await seedSession(session.id, 12);
         const forked = unwrap(await ctx.messages.fork(session.id, ids[11]!));
-        const forkedMsgs = outcomeValue(await ctx.messages.listBySession(forked.id));
+        const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMsgs.length, 12);
     });
 
-    it("T-FORK-UB5 100 条夹具下让步点 ≥1（证明走 mapRows 分片而非 rows.map 直通）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-fork-ub5-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        await seedSession(session.id, 120);
-
-        let yieldCount = 0;
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn), async () => {
-            yieldCount += 1;
-        });
-        const rows = outcomeValue(await repo.listBySessionUpToSeq(session.id, 1000));
-        assert.equal(rows.length, 120);
-        // 120 行 = 3 片（每片 ≤50）⇒ 2 个片间让步点。
-        assert.equal(yieldCount, 2, "必须走 mapRows 的分片让步分支");
-    });
+    // T-FORK-UB5（读路径分片让步）已删：旧 listBySessionUpToSeq 读口退役后，现行
+    // queryByParams 返回原始 Row[]、无模型解析也就无片间让步；insertBatch 的片间
+    // 让步由 message-repository-yield.test.ts 专测（依据：58dccbe9e 读口并入条件查询）。
 });

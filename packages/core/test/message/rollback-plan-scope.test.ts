@@ -46,7 +46,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             blocks: [{ type: "text", text: "总结" }],
         }));
 
-        const rollback = freshCore(ctx.conn).get("messageRollbackService");
+        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });
@@ -57,7 +57,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         // 之后、本应仍在拉取窗口内），锚点会退回 assistant1 自身 → 截掉
         // toolResult 与总结、只剩 3 条——长度断言即失败，以此证明配对不受
         // 收窄影响。
-        const left = outcomeValue(await ctx.messages.listBySession(session.id));
+        const left = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(left.length, 4);
         assert.equal(left[0]!.id, user0.id);
         assert.equal(left[1]!.id, assistant0.id);
@@ -79,18 +79,18 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             blocks: [{ type: "text", text: "被截" }],
         }));
 
-        const rollback = freshCore(ctx.conn).get("messageRollbackService");
+        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, user1.id, {
             skipVfsReconcile: true,
         });
 
-        const left = outcomeValue(await ctx.messages.listBySession(session.id));
+        const left = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(left.length, 2);
         assert.equal(left[0]!.id, user0.id);
         assert.equal(left[1]!.id, assistant0.id);
     });
 
-    it("T-R1c: SQL 口径——plan 阶段 seq >= 收窄拉取 + afterSeq 后消息 id 序列快照，无全量 listBySession", async () => {
+    it("T-R1c: SQL 口径——plan 阶段 seq >= 收窄拉取，尾部 id 比对走收窄整行拉取，无全量 listBySession", async () => {
         const ctx = await openSqlCountingNovelMasterTestConnection();
         const project = unwrap(await ctx.projects.create(`P-tr1c-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -105,7 +105,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         }));
 
         ctx.counter.clear();
-        const rollback = freshCore(ctx.conn).get("messageRollbackService");
+        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant0.id, {
             skipVfsReconcile: true,
         });
@@ -116,11 +116,12 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             sqlTexts.some((sql) => sql.includes("AND seq >= ?")),
             `应出现 seq >= 收窄拉取，实际 SQL：${sqlTexts.join(" | ")}`,
         );
-        // 消息面乐观锁快照：afterSeq 后消息 id 序列单列拉取（逐 id 比对的数据面，
-        // M1-30——只比行数挡不住「行数不变、id 漂移」，COUNT(*) 计数快照已退役）。
+        // 尾部漂移比对数据面：现行经 queryByParams({sessionId, fromSeq}) 收窄整行拉取、
+        // 内存逐 id 比对（M1-30 语义保留——只比行数挡不住「行数不变、id 漂移」）；
+        // 旧的单列 id 序列快照拉取（SELECT id ... seq > ?）已退役，不应再出现。
         assert.ok(
-            sqlTexts.some((sql) => sql.includes("SELECT id FROM chat_message WHERE session_id = ? AND seq > ?")),
-            "应出现 listIdsAfterSeq 的 id 序列快照拉取",
+            !sqlTexts.some((sql) => sql.includes("SELECT id FROM chat_message")),
+            "单列 id 快照拉取已退役：尾部比对走收窄整行拉取 + 内存 id 比对",
         );
         // 全量 listBySession（无 seq 限定的 ORDER BY seq ASC 单表拉取）不得出现。
         assert.ok(
@@ -130,7 +131,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             "plan 阶段不应再发出无 seq 限定的全量 listBySession",
         );
         // 回滚语义不受收窄影响：rewind 保留锚点，其后两条截断。
-        const left = outcomeValue(await ctx.messages.listBySession(session.id));
+        const left = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(left.length, 2);
         assert.equal(left[1]!.id, assistant0.id);
     });

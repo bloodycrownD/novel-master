@@ -12,7 +12,7 @@
 
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
+import {  openCheckpointDb, checkpointTestId, type CheckpointDb, loadRecordTree, hasCheckpoint  } from "../helpers/checkpoint-db.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
@@ -99,13 +99,13 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
         const msg = await db.appendMessage(sid, "assistant", "capture-test");
         unwrap(await freshCore(db.conn).get("messageCheckpointManager").capture(sid, pid, msg.id));
 
-        const tree = unwrap(await db.checkpointRepo.loadRecordTree(sid, msg.id));
+        const tree = await loadRecordTree(db.checkpointRepo, sid, msg.id);
         assert.ok(tree != null);
         assert.deepEqual([...tree.keys()].sort(), ["x.md", "y.md"]);
 
         // capture 后再写 z.md：已有 checkpoint 不受影响
         await db.writeWorkplaceFile(pid, sid, "z.md", "zulu");
-        const treeAfter = unwrap(await db.checkpointRepo.loadRecordTree(sid, msg.id));
+        const treeAfter = await loadRecordTree(db.checkpointRepo, sid, msg.id);
         assert.ok(treeAfter != null);
         assert.equal(treeAfter.size, 2);
     });
@@ -127,8 +127,8 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
             unwrap(result);
         }
 
-        const treeA = unwrap(await db.checkpointRepo.loadRecordTree(sid, msgA.id));
-        const treeB = unwrap(await db.checkpointRepo.loadRecordTree(sid, msgB.id));
+        const treeA = await loadRecordTree(db.checkpointRepo, sid, msgA.id);
+        const treeB = await loadRecordTree(db.checkpointRepo, sid, msgB.id);
         assert.ok(treeA != null && treeB != null);
         assert.equal(treeA.size, 5);
         assert.equal(treeB.size, 5);
@@ -152,7 +152,7 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
             const captureOnProbe = freshCore(probe.conn).get("messageCheckpointManager");
             unwrap(await captureOnProbe.capture(sid, pid, msg.id));
             counts.push({ files: fileCount, selects: vfsEntrySelectCount(probe.sqls) });
-            const tree = unwrap(await db.checkpointRepo.loadRecordTree(sid, msg.id));
+            const tree = await loadRecordTree(db.checkpointRepo, sid, msg.id);
             assert.ok(tree != null);
             assert.equal(tree.size, fileCount);
         }

@@ -141,7 +141,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         unwrap(await ctx.messages.append(grandchild.id, "assistant", new TextBlocks("孙消息")));
 
         // 软删：delete 整树标记（行保留、数据不动），purge 才真删。
-        unwrap(await ctx.sessions.delete([parent.id]));
+        unwrap(await ctx.sessions.deleteByParams({ ids: [parent.id] }));
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         for (const session of [parent, child, grandchild]) {
             const rows = await ctx.conn.query<{ deleted_at_ms: number | null }>(
@@ -160,8 +160,8 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         assert.equal(unwrap(await repo.queryById(grandchild.id)), null);
 
         // 消息也被级联清。
-        assert.deepEqual(outcomeValue(await ctx.messages.listBySession(child.id)), []);
-        assert.deepEqual(outcomeValue(await ctx.messages.listBySession(grandchild.id)), []);
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: child.id })), []);
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: grandchild.id })), []);
     });
 
     it("delete 单独子 session 不影响父与兄弟", async () => {
@@ -172,7 +172,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         const c2 = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id, "c2"));
 
         // 软删：只标记 c1 自身，父与兄弟未标记。
-        unwrap(await ctx.sessions.delete([c1.id]));
+        unwrap(await ctx.sessions.deleteByParams({ ids: [c1.id] }));
 
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         assert.notEqual((unwrap(await repo.queryById(c1.id)))?.deletedAtMs ?? null, null, "c1 被标记");
@@ -206,7 +206,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         assert.equal(unwrap(await repo.queryById(parent.id)), null);
         assert.equal(unwrap(await repo.queryById(child.id)), null);
         // 子 session 的消息也应被清掉（项目删除路径走 BFS 展开了子 session）。
-        assert.deepEqual(outcomeValue(await ctx.messages.listBySession(child.id)), []);
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: child.id })), []);
     });
 });
 

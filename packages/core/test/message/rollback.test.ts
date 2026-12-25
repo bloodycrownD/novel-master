@@ -40,7 +40,7 @@ describe("MessageRollbackService (revision model)", () => {
         );
 
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "roses");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);
         assert.equal(messages[1]!.id, assistant1.id);
@@ -69,7 +69,7 @@ describe("MessageRollbackService (revision model)", () => {
         // /later.md 不在 checkpoint 里 → 删除。
         assert.equal(unwrap(await svfs.read(`${wp}/anchor.md`)).content, "at-send");
         assert.ok(!(await svfs.read(`${wp}/later.md`)).ok, "later.md 应已被回滚删除");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 0);
     });
 
@@ -97,7 +97,7 @@ describe("MessageRollbackService (revision model)", () => {
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
         assert.equal(AppErrorOps.is(rejected, "SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET"), true);
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "draft");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 4);
     });
 
@@ -119,7 +119,7 @@ describe("MessageRollbackService (revision model)", () => {
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
         assert.equal(AppErrorOps.is(rejected, "SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET"), true);
         assert.equal(unwrap(await svfs.read(`${wp}/keep.md`)).content, "stable");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 3);
     });
 
@@ -147,7 +147,7 @@ describe("MessageRollbackService (revision model)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
 
         assert.equal(unwrap(await svfs.read(`${wp}/state.md`)).content, "baseline");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, priorAsst.id);
     });
@@ -169,7 +169,7 @@ describe("MessageRollbackService (revision model)", () => {
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
         assert.equal(AppErrorOps.is(rejected, "SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET"), true);
         assert.equal(unwrap(await svfs.read(`${wp}/solo.md`)).content, "only");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
     });
 
@@ -197,12 +197,16 @@ describe("MessageRollbackService (revision model)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
 
         assert.equal(unwrap(await svfs.read(`${wp}/file.md`)).content, "prior-content");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, priorAsst.id);
     });
 
-    it("N1: rewind user_vfs_action 锚点保留", async () => {
+    // 行为变更（65271d314 删 raw_json 列与 MessageMetadata 读取链，提交说明「撤销发送
+    // 资格改为只按内容判定」）：user_vfs_action 文本消息不再因 raw 元数据豁免 undo-send
+    // 资格——它是 plain user 文本，回滚到它走 undo_send：锚点随 tail 一起截断，文件按
+    // 锚点自身检查点树恢复（prior 无检查点时回落锚点记录）。原断言「锚点保留」已不成立。
+    it("N1: user_vfs_action 文本锚点按内容判定为 undo_send——锚点截断、文件按锚点检查点恢复", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -213,11 +217,6 @@ describe("MessageRollbackService (revision model)", () => {
             session.id,
             "user",
             new TextBlocks("<user_vfs_action>write /a.md</user_vfs_action>"),
-            {
-                raw: {
-                    metadata: { kind: "user_vfs_action", source: "user", synthetic: true },
-                },
-            },
         ));
         await svfs.write(`${wp}/a.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, vfsUser.id));
@@ -229,9 +228,8 @@ describe("MessageRollbackService (revision model)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, vfsUser.id);
 
         assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "v1");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
-        assert.equal(messages.length, 1);
-        assert.equal(messages[0]!.id, vfsUser.id);
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
+        assert.equal(messages.length, 0);
     });
 
     it("N2: rewind 纯 tool_result user 锚点保留", async () => {
@@ -248,7 +246,7 @@ describe("MessageRollbackService (revision model)", () => {
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, toolUser.id);
 
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, toolUser.id);
     });
@@ -300,7 +298,7 @@ describe("MessageRollbackService (revision model)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);
 
         assert.equal(unwrap(await svfs.read(`${wp}/dir/file.md`)).content, "v1");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[1]!.id, assistant1.id);
     });
@@ -326,7 +324,7 @@ describe("MessageRollbackService (revision model)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, textOnly.id);
 
         assert.equal(unwrap(await svfs.read(`${wp}/state.md`)).content, "v1");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[1]!.id, textOnly.id);
     });
@@ -343,7 +341,7 @@ describe("MessageRollbackService (revision model)", () => {
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant.id);
 
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, assistant.id);
     });
@@ -371,7 +369,7 @@ describe("MessageRollbackService (revision model)", () => {
 
         const filesBefore = unwrap(await svfs.tree(wp)).length;
         const messageCountBefore = (
-            outcomeValue(await ctx.messages.listBySession(session.id))
+            unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))
         ).length;
 
         // 空 targetTree + live 树非空必须被拦下（rewind 同样适用）。
@@ -389,7 +387,7 @@ describe("MessageRollbackService (revision model)", () => {
             "被拦下的回滚不得动 live 树"
         );
         assert.equal(
-            (outcomeValue(await ctx.messages.listBySession(session.id))).length,
+            (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length,
             messageCountBefore,
             "被拦下的回滚不得截断消息"
         );
@@ -425,7 +423,7 @@ describe("MessageRollbackService (revision model)", () => {
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);
 
         assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "v1");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 3);
         assert.equal(messages[0]!.role, "user");
         assert.equal(messages[1]!.id, assistant1.id);

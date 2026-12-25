@@ -23,7 +23,7 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type {
@@ -55,12 +55,12 @@ function messageFixture(
 /** 新建一个会话并返回 repo。 */
 async function newSession(): Promise<{
     sessionId: string;
-    repo: SqliteMessageRepository;
+    repo: MessageRepository;
 }> {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id, { title: `S-${testIsolationSuffix()}` }));
-    return { sessionId: session.id, repo: new SqliteMessageRepository(new TdbcTemplate(ctx.conn)) };
+    return { sessionId: session.id, repo: new MessageRepository(new TdbcTemplate(ctx.conn)) };
 }
 
 /** 直查某行的三列原始形态。 */
@@ -115,7 +115,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         }
 
         // 读回等价。
-        const list = outcomeValue(await repo.listBySession(sessionId));
+        const list = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.equal(list.length, 3);
         assert.deepEqual(list[0]!.content, content);
     });
@@ -158,7 +158,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
             "编辑后必须读到新正文（读到旧正文 = 三列未齐置）"
         );
         // listBySession 同款（读路径不止 findById 一处）。
-        const list = outcomeValue(await repo.listBySession(sessionId));
+        const list = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.equal(list.length, 1);
         assert.deepEqual(list[0]!.content, newContent);
     });
@@ -179,10 +179,10 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         // 判定并回落 fn(tx) 直通，否则 fork/copy 当场炸。
         // 没有这条，嵌套判定若被移除，事务外直调用例依然全绿。
         await ctx.conn.transaction(async (tx) => {
-            await new SqliteMessageRepository(new TdbcTemplate(tx)).batchInsert(rows);
+            await new MessageRepository(new TdbcTemplate(tx)).batchInsert(rows);
         });
 
-        const list = outcomeValue(await ctx.messages.listBySession(sessionId));
+        const list = unwrap(await ctx.messages.queryByParams({ sessionId: sessionId }));
         assert.equal(list.length, 3, "事务内 batchInsert 的三行都应落库且已提交");
         assert.deepEqual(
             list.map((m) => m.content),
@@ -207,7 +207,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
                 `第 ${i + 1} 次读结果不一致（无池环境下重复读必须稳定）`
             );
         }
-        const list = outcomeValue(await repo.listBySession(sessionId));
+        const list = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.deepEqual(list[0]!.content, content);
     });
 });

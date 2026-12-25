@@ -128,7 +128,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         await effects.truncateMessagesAfter(session.id, m1.seq);
 
         // 消息 tail 已删，但 run 态不是消息面数据——行原样。
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 1);
         assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), row);
     });

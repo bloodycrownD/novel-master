@@ -52,9 +52,9 @@ async function listRows(rootPath: string): Promise<WorkplaceRuleRow[]> {
     return WorkplaceEval.buildListRows(unwrap(await getInternalRow("workplaceManager").evaluateRuleView(rootPath)));
 }
 
-/** 模板拉取服务行（templatePullManager）。 */
+/** 模板拉取服务行（templateService）。 */
 async function pullSessionTemplate(sessionId: string): Promise<void> {
-    unwrap(await getInternalRow("templatePullManager").pullSessionTemplate(sessionId));
+    unwrap(await getInternalRow("templateService").pullSessionTemplate(sessionId));
 }
 
 function projectWorkplaceRoot(projectId: string): string {
@@ -143,7 +143,7 @@ describe("template pull", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)),
+            (unwrap(await checkpointRepo.queryByParams({ sessionId: session.id, messageIds: [assistant.id] }))).length > 0,
             true,
         );
 
@@ -155,10 +155,10 @@ describe("template pull", () => {
             .map((e) => e.path);
         assert.deepEqual(paths, [`${sroot}/x.md`]);
         assert.equal(unwrap(await svfs.read(`${sroot}/x.md`)).content, "NEW");
-        assert.equal((outcomeValue(await ctx.messages.listBySession(session.id))).length, 2);
+        assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length, 2);
         assert.equal(
-            unwrap(await checkpointRepo.hasCheckpoint(session.id, assistant.id)),
-            false,
+            (unwrap(await checkpointRepo.queryByParams({ sessionId: session.id, messageIds: [assistant.id] }))).length,
+            0,
             "拉取后检查点锚点应被清掉（紧凑记录形态下锚点即检查点全部状态）",
         );
     });

@@ -6,7 +6,7 @@ import {  after, before, describe, it  } from "node:test";
 import { TdbcOpen } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc"
 import { type ProviderTableSnapshot } from "@novel-master/core/model/backup"
-import { ProviderTableBackupManager } from "../../src/internal/domain/manager/db-backup/provider-table-backup.manager.js";
+import { BackupTableManager } from "../../src/internal/domain/manager/db-backup/backup-table.manager.js";
 import { ImportDatabaseBackup } from "../../src/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import {  NOVEL_MASTER_SCHEMA_STATEMENTS, NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { AppErrorOps } from "@novel-master/core/common";
@@ -18,7 +18,7 @@ import { unwrap } from "../helpers/result-unwrap.js";
 
 const NOW_MS = 1_700_000_000_000;
 
-/** 装一代登记表（providerTableBackupManager / repos 行经 CoreContainer 取件的基础），连接只是条目占位。 */
+/** 装一代登记表（backupTableManager 行经 CoreContainer 取件的基础），连接只是条目占位。 */
 let genConn: TdbcConnection;
 
 before(async () => {
@@ -53,8 +53,8 @@ async function openMemoryDb(): Promise<TdbcConnection> {
     return conn;
 }
 
-/** 服务商三表备份编排管理器（生产经 providerTableBackupManager 行取）：同一实例操作多个库，连接各方法首参收。 */
-const tableBackup = (): ProviderTableBackupManager => getInternalRow("providerTableBackupManager");
+/** 服务商三表备份编排管理器（生产经 backupTableManager 行取）：同一实例操作多个库，连接各方法首参收。 */
+const tableBackup = (): BackupTableManager => getInternalRow("backupTableManager");
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000001";
 

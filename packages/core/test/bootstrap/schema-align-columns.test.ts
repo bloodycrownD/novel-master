@@ -9,7 +9,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  BASELINE_MIGRATION_IDS, NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { TextBlocks } from "@novel-master/core/model/message";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  execLegacyChatMessageWithoutHidden, execLegacyV107ChatDdl, execLegacyV7ChatMessageDdl  } from "./helpers/legacy-db-fixtures.js";
@@ -118,8 +118,8 @@ describe("schema 列对齐（T-B3）", () => {
 
         assert.ok((await tableColumnNames(conn, "chat_message")).has("hidden"));
 
-        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
-        const messages = outcomeValue(await repo.listBySession(sessionId));
+        const repo = new MessageRepository(new TdbcTemplate(conn));
+        const messages = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, messageId);
         assert.equal(messages[0]!.hidden, false);
@@ -338,7 +338,7 @@ describe("schema 列对齐（T-B3）", () => {
         assert.equal(legacyRow[0]?.duration_ms, null);
 
         // 补列后可正常 INSERT/SELECT 新字段
-        const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
+        const repo = new MessageRepository(new TdbcTemplate(conn));
         const message = {
             id: randomUUID(),
             sessionId,

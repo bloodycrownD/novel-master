@@ -53,7 +53,7 @@ describe("message attachments round-trip (Step 5)", () => {
         }
         assert.deepEqual(withAtt.attachments, attachments);
 
-        const listed = outcomeValue(await ctx.messages.listBySession(session.id));
+        const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const reloaded = listed.find((m) => m.id === withAtt.id);
         assert.ok(reloaded);
         assert.deepEqual(reloaded!.attachments, attachments);
@@ -64,7 +64,7 @@ describe("message attachments round-trip (Step 5)", () => {
             "你好",
         );
 
-        const byId = unwrap(await ctx.messages.get(withAtt.id));
+        const byId = unwrap(await ctx.messages.queryById(withAtt.id));
         assert.deepEqual(byId.attachments, attachments);
     });
 
@@ -88,7 +88,7 @@ describe("message attachments round-trip (Step 5)", () => {
             { attachments },
         ));
         const forked = unwrap(await ctx.messages.fork(session.id, msg.id));
-        const forkedMessages = outcomeValue(await ctx.messages.listBySession(forked.id));
+        const forkedMessages = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMessages.length, 1);
         assert.deepEqual(forkedMessages[0]!.attachments, attachments);
     });
@@ -125,7 +125,7 @@ describe("message attachments round-trip (Step 5)", () => {
         assert.deepEqual(updated.attachments, attachments);
     });
 
-    it("MA-4: 含单条非法附件的消息读回后仍带合法附件（核心端到端断言）", async () => {
+    it("MA-4: 含不合规附件的消息读回原样返回（读侧只做 JSON 解析，存量由迁移清理）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -162,14 +162,16 @@ describe("message attachments round-trip (Step 5)", () => {
             ],
         );
 
-        const listed = outcomeValue(await ctx.messages.listBySession(session.id));
+        const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const reloaded = listed.find((m) => m.id === msg.id);
         assert.ok(reloaded, "消息应能读回");
-        // 这才是「用户仍看得到 chip、agent 仍看得到 attach 正文」的真正观测面：
-        // 整数组判废会让 attachments 字段整体缺席（undefined），进而让
-        // prepare-user-messages-for-prompt 跳过 <action name="userAttach"> 水合。
+        // 行为变更（88fed988f）：附件读侧只做 JSON 解析、不再逐条 schema 过滤，
+        // 存量不合规附件由迁移 chat-message-attachments-prune-v1 清理
+        // （见 test/bootstrap/chat-message-attachments-prune-migration.test.ts）。
+        // 所以这里断言的是「读侧不丢数据、整数组原样返回」——旧断言「一条非法
+        // 不牵连合法那条」对应已删除的逐条过滤行为。
         assert.ok(reloaded.attachments != null, "消息不应丢光附件字段");
-        assert.equal(reloaded.attachments.length, 1, "一条非法不应牵连合法那条");
+        assert.equal(reloaded.attachments.length, 2, "读侧不逐条过滤，整数组原样返回");
         assert.equal(reloaded.attachments[0]?.path, "/keep.md");
     });
 });

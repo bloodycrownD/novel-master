@@ -14,7 +14,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
+import {  openCheckpointDb, checkpointTestId, loadRecordTree, hasCheckpoint  } from "../helpers/checkpoint-db.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 
@@ -36,8 +36,8 @@ describe("capture 紧凑记录（T-RB4）", () => {
             unwrap(await capture.capture(sid, pid, m2.id));
 
             // 两条锚点都存在，树内容一致且为 workplace 相对路径
-            const tree1 = unwrap(await db.checkpointRepo.loadRecordTree(sid, m1.id));
-            const tree2 = unwrap(await db.checkpointRepo.loadRecordTree(sid, m2.id));
+            const tree1 = await loadRecordTree(db.checkpointRepo, sid, m1.id);
+            const tree2 = await loadRecordTree(db.checkpointRepo, sid, m2.id);
             assert.ok(tree1 != null && tree2 != null);
             assert.deepEqual([...tree1.entries()].sort(), [...tree2.entries()].sort());
             assert.deepEqual([...tree1.keys()].sort(), ["a.md", "nested/b.md"]);
@@ -67,7 +67,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             const m = await db.appendMessage(sid, "assistant", "cap");
             unwrap(await freshCore(db.conn).get("messageCheckpointManager").capture(sid, pid, m.id));
 
-            const tree = unwrap(await db.checkpointRepo.loadRecordTree(sid, m.id));
+            const tree = await loadRecordTree(db.checkpointRepo, sid, m.id);
             assert.ok(tree != null);
             assert.deepEqual([...tree.keys()].sort(), ["story.md", "tmp/overflow-1.md"], "meta 文件不得进 payload，tmp 文件必须在覆盖内");
         } finally {
@@ -94,7 +94,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             const m2 = await db.appendMessage(sid, "assistant", "after-mkdir");
             unwrap(await capture.capture(sid, pid, m2.id));
             assert.equal(unwrap(await db.checkpointRepo.listAliveRecordHashes()).size, 1, "建空目录不得改变树状态（目录行不入 payload）");
-            assert.ok(unwrap(await db.checkpointRepo.hasCheckpoint(sid, m2.id)), "建空目录后的消息仍应有锚点");
+            assert.ok(await hasCheckpoint(db.checkpointRepo, sid, m2.id), "建空目录后的消息仍应有锚点");
 
             // 目录里放文件后再 capture：树状态真正变化 → 新 record
             await db.writeWorkplaceFile(pid, sid, "empty-dir/f.md", "content");
@@ -115,7 +115,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             await db.createSession(pid, sid);
             const m = await db.appendMessage(sid, "assistant", "nothing");
             unwrap(await freshCore(db.conn).get("messageCheckpointManager").capture(sid, pid, m.id));
-            assert.equal(unwrap(await db.checkpointRepo.hasCheckpoint(sid, m.id)), false);
+            assert.equal(await hasCheckpoint(db.checkpointRepo, sid, m.id), false);
             assert.equal(unwrap(await db.checkpointRepo.listAliveRecordHashes()).size, 0);
         } finally {
             await db.conn.close();
@@ -134,13 +134,13 @@ describe("capture 紧凑记录（T-RB4）", () => {
             const capture = freshCore(db.conn).get("messageCheckpointManager");
             const m1 = await db.appendMessage(sid, "assistant", "first");
             unwrap(await capture.capture(sid, pid, m1.id));
-            const tree1 = unwrap(await db.checkpointRepo.loadRecordTree(sid, m1.id));
+            const tree1 = await loadRecordTree(db.checkpointRepo, sid, m1.id);
             assert.ok(tree1 != null);
 
             await db.writeWorkplaceFile(pid, sid, "evolve.md", "v2");
             const m2 = await db.appendMessage(sid, "assistant", "second");
             unwrap(await capture.capture(sid, pid, m2.id));
-            const tree2 = unwrap(await db.checkpointRepo.loadRecordTree(sid, m2.id));
+            const tree2 = await loadRecordTree(db.checkpointRepo, sid, m2.id);
             assert.ok(tree2 != null);
             assert.ok(tree2.get("evolve.md")! > tree1.get("evolve.md")!, "第二次写入应推进全局版本号");
             assert.equal(unwrap(await db.checkpointRepo.listAliveRecordHashes()).size, 2);

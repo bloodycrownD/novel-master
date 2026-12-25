@@ -186,7 +186,7 @@ describe("cli-run-agent-turn parity", () => {
             { allowResumeWithoutInput: true },
         );
 
-        const listed = outcomeValue(await ctx.messages.listBySession(session.id));
+        const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(listed.length, 2);
         assert.equal(listed[0]!.role, "assistant");
         assert.equal(listed[1]!.role, "user");
@@ -211,7 +211,7 @@ describe("cli-run-agent-turn parity", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
 
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("已有 user")));
-        const before = outcomeValue(await ctx.messages.listBySession(session.id));
+        const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(before.length, 1);
 
         const runtime = await makeRuntime(ctx);
@@ -222,7 +222,7 @@ describe("cli-run-agent-turn parity", () => {
             { allowResumeWithoutInput: true },
         );
 
-        const after = outcomeValue(await ctx.messages.listBySession(session.id));
+        const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(after.length, 1);
         const tailText = after[0]!.content.blocks[0];
         assert.equal(tailText?.type === "text" ? tailText.text : "", "已有 user");

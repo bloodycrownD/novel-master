@@ -1,15 +1,26 @@
+/**
+ * tool_use 会话往返（模型请求能力搬家后口径）：旧 ModelRequestService（saved-model
+ * 编排入口）已退役，请求编排内联进 AgentRunner（savedModelId fail-fast 由
+ * agent-runner-usage.test.ts 覆盖）。本用例保留的意图——假传输层返回 anthropic 形态
+ * （tool_use + 空 text + text）→ 协议仓储解析 blocks → assistant 落库 → queryById
+ * 重载：tool_use 字段逐项对上、空 text 块不落库——改经 AnthropicProtocolRepository
+ * 直连验证（history 多轮入参保留）。
+ *
+ * @module test/provider/model-request-tool-use-session
+ */
+
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
-import {  freshCore  } from "../helpers/fresh-core.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 
 novelMasterTestFixture();
 
-describe("ModelRequestService tool_use session round-trip", () => {
+describe("tool_use session round-trip（协议仓储 → 落库）", () => {
     it("persists tool_use block after request with history", async () => {
         const fetchFn = mock.fn(async () => {
             return new Response(
@@ -31,32 +42,27 @@ describe("ModelRequestService tool_use session round-trip", () => {
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: async () => undefined });
 
         const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        const providers = core.get("providerService");
-        const models = core.get("modelService");
-        const modelRequests = core.get("modelRequestService");
-        unwrap(await providers.update({ id: BUILTIN_PROVIDER_UUID_ANTHROPIC, apiKey: "sk-ant-test" }));
-        const model = unwrap(await models.insert({
-            providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
-            vendorModelId: "claude-3-5-sonnet",
-        }));
-
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("find foo")));
 
-        const history = (unwrap(await ctx.messages.listBySession(session.id))).filter(
+        const history = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => !m.hidden,
         );
-        const result = unwrap(await modelRequests.request({
-            savedModelId: model.id,
-            messages: history,
+
+        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        const result = unwrap(await adapter.chat({
+            baseUrl: "https://api.anthropic.com",
+            apiKey: "sk-ant-test",
+            vendorModelId: "claude-3-5-sonnet",
+            userContent: "",
+            history,
         }).result);
 
         const saved = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: result.blocks,
         }));
-        const reloaded = unwrap(await ctx.messages.get(saved.id));
+        const reloaded = unwrap(await ctx.messages.queryById(saved.id));
         const toolUse = reloaded.content.blocks.find((b) => b.type === "tool_use");
         assert.ok(toolUse);
         assert.equal(toolUse.type === "tool_use" && toolUse.id, "tu_1");

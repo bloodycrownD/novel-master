@@ -7,6 +7,7 @@
  */
 
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import { loadRecordTree, hasCheckpoint } from "../helpers/checkpoint-db.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -17,7 +18,6 @@ import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { Transactional } from "../../src/internal/infra/tdbc/transactional.js";
-import { Completed, Failed } from "@novel-master/core/common";
 
 novelMasterTestFixture();
 
@@ -38,20 +38,16 @@ describe("TruncateTail.truncate", () => {
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
 
         await Transactional.execute(async (tx) => {
-            const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
-            if (!truncated.ok) {
-                return new Failed(truncated.error);
-            }
-            return new Completed(undefined);
+            return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });
         });
 
-        const left = outcomeValue(await ctx.messages.listBySession(session.id));
+        const left = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(left.length, 1);
         assert.equal(left[0]!.id, m1.id);
 
         const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
         assert.equal(
-            unwrap(await checkpoints.hasCheckpoint(session.id, m2.id)),
+            await hasCheckpoint(checkpoints, session.id, m2.id),
             false,
             "被截断消息的检查点锚点应同步清掉（紧凑记录形态下锚点即全部状态）",
         );
@@ -86,11 +82,7 @@ describe("TruncateTail.truncate", () => {
         unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
 
         await Transactional.execute(async (tx) => {
-            const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
-            if (!truncated.ok) {
-                return new Failed(truncated.error);
-            }
-            return new Completed(undefined);
+            return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });
         });
 
         assert.equal(
@@ -130,11 +122,7 @@ describe("TruncateTail.truncate", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("only")));
 
         await Transactional.execute(async (tx) => {
-            const truncated = await tx.get("truncateTail").truncate({ sessionId: session.id, afterSeq: m1.seq });
-            if (!truncated.ok) {
-                return new Failed(truncated.error);
-            }
-            return new Completed(undefined);
+            return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });
         });
 
         assert.equal(

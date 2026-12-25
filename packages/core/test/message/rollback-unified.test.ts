@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { CheckpointPayload } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
-import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
+import { openCheckpointDb, checkpointTestId, type CheckpointDb, loadRecordTree, hasCheckpoint } from "../helpers/checkpoint-db.js";
 import type { Row, TdbcConnection } from "../../src/api/driver/tdbc.js";
 
 let db: CheckpointDb;
@@ -71,7 +71,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         const paths = await livePaths(fx.projectId, fx.sessionId);
         assert.deepEqual(paths, [SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, fx.rel)], "工作区应恰好恢复到锚点记录的树");
         assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, fx.rel))).content, "anchor-body");
-        const messages = outcomeValue(await db.messages.listBySession(fx.sessionId));
+        const messages = unwrap(await db.messages.queryByParams({ sessionId: fx.sessionId }));
         assert.equal(messages.length, 2, "tail 消息应被截断到锚点");
     });
 
@@ -105,9 +105,9 @@ describe("T-RB1a: 回滚链新形态", () => {
         if (!seeded.ok) throw seeded.error;
         const user1 = await db.appendMessage(sessionId, "user", "q1");
         const anchor = await db.appendMessage(sessionId, "assistant", "a1");
-        const inserted = await db.checkpointRepo.insertCheckpoint({ sessionId, messageId: anchor.id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "no-version.md", version: 0 }]) });
+        const inserted = await db.checkpointRepo.insert({ sessionId, messageId: anchor.id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "no-version.md", version: 0 }]) });
         if (!inserted.ok) throw inserted.error;
-        const tree = unwrap(await db.checkpointRepo.loadRecordTree(sessionId, anchor.id));
+        const tree = await loadRecordTree(db.checkpointRepo, sessionId, anchor.id);
         assert.ok(tree != null && tree.get("no-version.md") === 0, "夹具前置：锚点记录应含 (no-version.md, 0)");
 
         // tail 期同路径写入正常文件。
@@ -131,9 +131,9 @@ describe("T-RB1a: 回滚链新形态", () => {
         const seeded = await db.entryRepo.insert([{ path: zeroPath, entryKind: "file", contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
         if (!seeded.ok) throw seeded.error;
         const anchor = await db.appendMessage(sessionId, "assistant", "a1");
-        const inserted = await db.checkpointRepo.insertCheckpoint({ sessionId, messageId: anchor.id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "gone.md", version: 0 }]) });
+        const inserted = await db.checkpointRepo.insert({ sessionId, messageId: anchor.id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "gone.md", version: 0 }]) });
         if (!inserted.ok) throw inserted.error;
-        assert.ok(unwrap(await db.checkpointRepo.loadRecordTree(sessionId, anchor.id))?.get("gone.md") === 0);
+        assert.ok((await loadRecordTree(db.checkpointRepo, sessionId, anchor.id))?.get("gone.md") === 0);
 
         // 写完记录之后直接删掉该文件行（不记版本）：live 无文件。
         const removed = await db.entryRepo.deleteByParams({ paths: [zeroPath] });
@@ -172,18 +172,18 @@ describe("T-RB3: 截断点语义", () => {
         await db.sessionFs.rollbackFilesToMessage(sessionId, projectId, user1.id);
 
         assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "state.md"))).content, "baseline");
-        const messages = outcomeValue(await db.messages.listBySession(sessionId));
+        const messages = unwrap(await db.messages.queryByParams({ sessionId: sessionId }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, priorAsst.id, "undo_send 应保留 prior 消息、截断 anchor 及其后");
     });
 
     it("rewind 截断点语义不变：锚点消息保留、文件恢复锚点版本", async () => {
         const fx = await seedRewindFixture("rb3-rewind", "anchor-body", "tail-body");
-        const before = outcomeValue(await db.messages.listBySession(fx.sessionId));
+        const before = unwrap(await db.messages.queryByParams({ sessionId: fx.sessionId }));
 
         await db.sessionFs.rollbackFilesToMessage(fx.sessionId, fx.projectId, fx.anchorId);
 
-        const after = outcomeValue(await db.messages.listBySession(fx.sessionId));
+        const after = unwrap(await db.messages.queryByParams({ sessionId: fx.sessionId }));
         assert.equal(after.length, 2, "rewind 应保留锚点及其之前的消息");
         assert.equal(after[after.length - 1]!.id, fx.anchorId, "锚点消息本身应保留");
         assert.ok(after.length < before.length, "tail 消息应被截断");

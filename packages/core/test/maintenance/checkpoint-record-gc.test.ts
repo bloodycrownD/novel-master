@@ -95,7 +95,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             // 锚点删除后手动清理链回收版本（清理不再在锚点删除后自动安排）。
-            await db.checkpointRepo.deleteCheckpointsForMessages(sessionId, [message.id]);
+            await db.checkpointRepo.deleteByParams({ sessionId, messageIds: [message.id] });
             unwrap(await versionCleanupTask().run({ batchBudget: 100 }));
             const remaining = unwrap(await db.revisionRepo.queryByParams({ path: wp("released.md") }));
             // 被删锚点释放的版本按无引用口径收：head + 上限 3。

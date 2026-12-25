@@ -21,7 +21,7 @@ import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { Interrupt } from "../../src/api/common/errors/outcome.js";
 import {  AbortError  } from "../../src/internal/infra/abort/create-abort-error.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -74,14 +74,14 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
         }
 
         // 直通基准：不传 hooks（`hooks?.checkpoint?.()` 得 undefined）必须走 completed。
-        const plain = await new SqliteMessageRepository(new TdbcTemplate(ctx.conn)).listBySession(session.id);
+        const plain = await new MessageRepository(new TdbcTemplate(ctx.conn)).listBySession(session.id);
         assert.equal(plain.kind, "completed");
         if (plain.kind === "completed") {
             assert.equal(plain.value.length, 120);
         }
 
         let yieldCalls = 0;
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn), async () => {
+        const repo = new MessageRepository(new TdbcTemplate(ctx.conn), async () => {
             yieldCalls += 1;
         });
         // 第 1 次 = 入口判停（null），第 2 次 = 第一个分片边界（命中）——120 行
@@ -110,7 +110,7 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
                 ctx.conn.transaction(async (tx) => {
                     // tx 句柄进 batchInsert：runInTransactionOrConn 走 NESTED_TRANSACTION 兜底，
                     // 中断以小事务 throw 产生、再由 batchInsert 转回 Outcome.cancelled。
-                    const inserted = await new SqliteMessageRepository(new TdbcTemplate(tx)).batchInsert(messages, { checkpoint: gate.checkpoint });
+                    const inserted = await new MessageRepository(new TdbcTemplate(tx)).batchInsert(messages, { checkpoint: gate.checkpoint });
                     assert.equal(inserted.kind, "cancelled");
                     // 外层事务边界（copy/fork）：不 throw 就会 commit 半批，必须抛错回滚。
                     throw AbortError.create();
@@ -118,7 +118,7 @@ describe("message repository 分片取消（T-S12 / T-S13）", () => {
             isAbortErrorLike
         );
 
-        const countRepo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        const countRepo = new MessageRepository(new TdbcTemplate(ctx.conn));
         assert.equal(unwrap(await countRepo.countBySession(target.id)), 0);
     });
 });

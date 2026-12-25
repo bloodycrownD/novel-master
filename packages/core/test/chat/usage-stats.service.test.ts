@@ -22,7 +22,7 @@ import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
 import type { ChatMessageData } from "@/api/model/message/message.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
 import {  UsageRecord  } from "../../src/internal/domain/component/usage/usage-record-builder.js";
 import {  DefaultUsageStatsService  } from "../../src/api/service/chat/impl/usage-stats.service.js";
@@ -160,7 +160,7 @@ async function seedMsg(
         hidden: seed.hidden ?? false,
         ...(usage != null ? { usage } : {}),
     };
-    unwrap(await new SqliteMessageRepository(templateFor(ctx)).insert(message));
+    unwrap(await new MessageRepository(templateFor(ctx)).insert(message));
     // 账本行同步 seed：统计读口打 usage_record（v20 起唯一数据源），seed 走与
     // 生产记账点同一构建/写入链（UsageRecord.buildFromMessage +
     // SqliteUsageRecordRepository），保证测试数据形态与落库形态逐列一致；
@@ -1541,8 +1541,8 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // hideRange/showRange：可见性变化不改含 hidden 口径的计数 → 缓存不失效
         //（读数仍是缓存值；若失效会触发现算——值相同无法区分，故以「缓存行值
         // 不变」+ 下一步 delete 的对照来锁）。
-        unwrap(await messages.hideRange(session.id, 2, 2));
-        unwrap(await messages.showRange(session.id, 2, 2));
+        unwrap(await messages.updateHiddenRange(session.id, 2, 2, true));
+        unwrap(await messages.updateHiddenRange(session.id, 2, 2, false));
         const afterVisibility = await ctx.conn.query<{ value: string }>(
             `SELECT value
     FROM session_kkv_entry
@@ -1731,7 +1731,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
 
         // 物理硬删会话：delete 标记软删，显式跑的清理体清掉 chat_message 行；usage_record
         // 无外键无级联，删除链不碰它。
-        unwrap(await ctx.sessions.delete([session.id]));
+        unwrap(await ctx.sessions.deleteByParams({ ids: [session.id] }));
         await purgeSoftDeleted();
         const remaining = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?`,

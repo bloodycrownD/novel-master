@@ -14,7 +14,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import type { Row, TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { TextBlocks } from "@novel-master/core/model/message";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -153,7 +153,7 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
             );
 
             // 补列后 legacy 明文行（两列皆 NULL）读回正常——双形态地基。
-            const repo = new SqliteMessageRepository(new TdbcTemplate(conn));
+            const repo = new MessageRepository(new TdbcTemplate(conn));
             const read = unwrap(await repo.findById(legacyMessageId));
             assert.ok(read);
             assert.deepEqual(read!.content, new TextBlocks("legacy-plaintext"));

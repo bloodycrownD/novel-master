@@ -176,13 +176,13 @@ describe("T-FH2 单文件还原", () => {
         const versions = await writeVersions(path, ["q1", "q2"]);
         const message = await db.appendMessage(sessionId, "assistant", "fh-quiet");
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
-        const messagesBefore = outcomeValue(await db.messages.listBySession(sessionId));
+        const messagesBefore = unwrap(await db.messages.queryByParams({ sessionId: sessionId }));
         const anchorsBefore = [...unwrap(await db.checkpointRepo.listAliveRecordHashes())].sort();
 
         const restored = await fileHistoryService().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `restore failed: ${restored.ok ? "" : restored.error.message}`);
 
-        const messagesAfter = outcomeValue(await db.messages.listBySession(sessionId));
+        const messagesAfter = unwrap(await db.messages.queryByParams({ sessionId: sessionId }));
         assert.equal(messagesAfter.length, messagesBefore.length, "消息不动：还原不截断消息");
         assert.deepEqual(messagesAfter.map((m) => m.id), messagesBefore.map((m) => m.id));
         const anchorsAfter = [...unwrap(await db.checkpointRepo.listAliveRecordHashes())].sort();

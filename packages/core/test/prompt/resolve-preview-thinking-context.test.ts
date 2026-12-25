@@ -66,16 +66,12 @@ function makePreferences(thinkingContext: boolean): PersistentPreferences {
     };
 }
 
-/** 依赖换装：偏好经行 persistentPreferences 取，savedModel 仓储经行 repositoryManager.get 按类拦（其余转投真行）。 */
+/** 依赖换装：偏好经行 persistentPreferences 取；repositoryManager 行已退役，savedModel 仓储经 modelRepository 行直登。 */
 function registerResolveDeps(preferences: PersistentPreferences, queryById: (id: string) => Promise<Result<Model | null, AppError>>): void {
     registerInternalRow("persistentPreferences", preferences);
-    const realRepositoryManager = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? ({ queryById: async (params: { id?: string }) => queryById(params.id ?? "") } as unknown as SqliteModelRepository)
-                : realRepositoryManager.get(ctor, ...rest),
-    } as typeof realRepositoryManager);
+    registerInternalRow("modelRepository", {
+        queryById: async (params: { id?: string }) => queryById(params.id ?? ""),
+    } as unknown as SqliteModelRepository);
 }
 
 describe("resolvePreviewThinkingContext", () => {

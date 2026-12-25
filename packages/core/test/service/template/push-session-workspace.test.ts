@@ -54,7 +54,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await svfs.write(`${sessionRoot}/b.md`, `B-new-${suffix}`));
         unwrap(await svfs.write(`${sessionRoot}/sub/c.md`, `C-${suffix}`));
 
-        unwrap(await getInternalRow("templatePullManager").pushSessionTemplate(session.id));
+        unwrap(await getInternalRow("templateService").pushSessionTemplate(session.id));
 
         // project 树 == session 快照：b'/c 在，a 被删
         const paths = unwrap(await pvfs.tree(projectRoot))
@@ -117,7 +117,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await meta.update(sessionRoot, { ...sessionRootRule, enabled: true, headCount: 5 }));
         unwrap(await meta.update(`${sessionRoot}/c.md`, { kind: "file", inclusionMode: "show" }));
 
-        unwrap(await getInternalRow("templatePullManager").pushSessionTemplate(session.id));
+        unwrap(await getInternalRow("templateService").pushSessionTemplate(session.id));
 
         // push 后：project 规则 == session 版本（headCount=5）
         const projectDirRule = await ruleAt(entryRepo, projectRoot);
@@ -154,7 +154,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await svfs.write(`${sessionRoot}/a.md`, `A2-${suffix}`));
         unwrap(await svfs.write(`${sessionRoot}/new.md`, `NEW-${suffix}`));
 
-        unwrap(await getInternalRow("templatePullManager").pushSessionTemplate(session.id));
+        unwrap(await getInternalRow("templateService").pushSessionTemplate(session.id));
 
         assert.equal(
             unwrap(await pvfs.read(`${projectRoot}/a.md`)).content,
@@ -181,7 +181,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
 
     it("T-WP4a: 会话不存在走 Err 通道（CHAT_NOT_FOUND）", async () => {
         const suffix = testIsolationSuffix();
-        const pushed = await getInternalRow("templatePullManager").pushSessionTemplate(`missing-${suffix}`);
+        const pushed = await getInternalRow("templateService").pushSessionTemplate(`missing-${suffix}`);
         assert.ok(!pushed.ok, "会话不存在应走 Err 通道");
         if (!pushed.ok) {
             assert.ok(AppErrorOps.is(pushed.error, "CHAT_NOT_FOUND"), "应为 CHAT_NOT_FOUND");
@@ -202,14 +202,22 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await svfs.write(`${sessionRoot}/pushed.md`, `PUSHED-${suffix}`));
 
         // 外层事务里取事务内实例推送（真在写库），随后人为抛错回滚。
-        // 回调抛错被收口成 failed Outcome（错误带原消息），事务已整体回滚。
+        // 现行 Transactional.execute 以 Result 收口（Outcome 已退役）：回调抛错 → Result.err，
+        // 非域内错误包 INFRA_UNEXPECTED_ERROR，原抛错挂 cause 链；事务已整体回滚。
         const rolled = await Transactional.execute(async (scope) => {
-            unwrap(await scope.get("sessionWorkspacePush").push(project.id, session.id));
+            unwrap(await scope.get("templateManager").push(project.id, session.id));
             throw new Error("boom");
         });
-        assert.equal(rolled.kind, "failed", "人为抛错必须走整体回滚收口");
-        if (rolled.kind === "failed") {
-            assert.match(rolled.error.message, /boom/, "收口错误必须保留原抛错消息");
+        assert.ok(!rolled.ok, "人为抛错必须走 Err 收口（整体回滚）");
+        if (!rolled.ok) {
+            assert.ok(AppErrorOps.is(rolled.error, "INFRA_UNEXPECTED_ERROR"), "非域内抛错应包成 INFRA_UNEXPECTED_ERROR");
+            let boomFound = false;
+            let cur: unknown = rolled.error;
+            while (typeof cur === "object" && cur !== null) {
+                if (cur instanceof Error && /boom/.test(cur.message)) { boomFound = true; break; }
+                cur = (cur as { cause?: unknown }).cause;
+            }
+            assert.ok(boomFound, "收口错误链上必须能找到原抛错消息");
         }
 
         // 回滚后：project 保持推送前原样（/keep.md 仍在、/pushed.md 未混入）

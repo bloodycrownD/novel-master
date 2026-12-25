@@ -16,7 +16,7 @@ import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-b
 import { unwrap } from "../helpers/result-unwrap.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { CoreContainer } from "../../src/api/registry/core-container.js";
-import { SqliteMessageRepository } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { SqliteProjectRepository } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import { freshCore } from "../helpers/fresh-core.js";
@@ -85,7 +85,7 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
             await conn.execute("INSERT INTO chat_session (id, project_id, title, created_at_ms, updated_at_ms, deleted_at_ms) VALUES ('s-startup', 'p-startup', '已删会话', 1, 1, 123)");
             // 启动维护链（不含「清理已软删数据」）：已软删项目 / 会话 / 数据原样保留。
             const template = new TdbcTemplate(conn);
-            unwrap(await new SqliteMessageRepository(template).batchInsert([{ id: "m-startup", sessionId: "s-startup", seq: 1, role: "user", content: new TextBlocks("数据还在"), provider: null, modelName: null, providerId: null, raw: null, createdAtMs: 1, hidden: false }]));
+            unwrap(await new MessageRepository(template).batchInsert([{ id: "m-startup", sessionId: "s-startup", seq: 1, role: "user", content: new TextBlocks("数据还在"), provider: null, modelName: null, providerId: null, raw: null, createdAtMs: 1, hidden: false }]));
             unwrap(await CoreContainer.get("dbMaintenance").runStartupChain());
 
             assert.notEqual(unwrap(await new SqliteProjectRepository(template).queryById("p-startup")), null, "已软删项目行保留");

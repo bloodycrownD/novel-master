@@ -7,6 +7,7 @@
  * 随回滚强制回退退役——reset 不再按同版本 / 同内容哈希短路，每个目标路径都实质拨回。）
  */
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import { loadRecordTree, hasCheckpoint } from "../helpers/checkpoint-db.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -53,10 +54,10 @@ describe("rollback execution redesign", () => {
             assistant2.id,
         );
         assert.equal(unwrap(await svfs.read(stablePath)).content, "chapter-2");
-        assert.equal((outcomeValue(await ctx.messages.listBySession(session.id))).length, 4);
-        assert.ok(unwrap(await checkpoints.hasCheckpoint(session.id, assistant1.id)));
-        assert.ok(unwrap(await checkpoints.hasCheckpoint(session.id, assistant2.id)));
-        assert.equal(unwrap(await checkpoints.hasCheckpoint(session.id, assistant3.id)), false);
+        assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length, 4);
+        assert.ok(await hasCheckpoint(checkpoints, session.id, assistant1.id));
+        assert.ok(await hasCheckpoint(checkpoints, session.id, assistant2.id));
+        assert.equal(await hasCheckpoint(checkpoints, session.id, assistant3.id), false);
 
         await ctx.sessionFs.rollbackFilesToMessage(
             session.id,
@@ -64,9 +65,9 @@ describe("rollback execution redesign", () => {
             assistant1.id,
         );
         assert.equal(unwrap(await svfs.read(stablePath)).content, "chapter-1");
-        assert.equal((outcomeValue(await ctx.messages.listBySession(session.id))).length, 2);
-        assert.ok(unwrap(await checkpoints.hasCheckpoint(session.id, assistant1.id)));
-        assert.equal(unwrap(await checkpoints.hasCheckpoint(session.id, assistant2.id)), false);
+        assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length, 2);
+        assert.ok(await hasCheckpoint(checkpoints, session.id, assistant1.id));
+        assert.equal(await hasCheckpoint(checkpoints, session.id, assistant2.id), false);
     });
 });
 

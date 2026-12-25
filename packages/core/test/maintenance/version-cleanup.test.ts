@@ -140,7 +140,7 @@ describe("version-cleanup（T-GC1 引用口径）", () => {
         await writeVersions(rel, 25);
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
         // 锚点删除（record 成为孤儿）：引用集只算存活锚点——被撤销轮次的版本不再受保护。
-        unwrap(await db.checkpointRepo.deleteCheckpointsForMessages(sessionId, [message.id]));
+        unwrap(await db.checkpointRepo.deleteByParams({ sessionId, messageIds: [message.id] }));
         await runCleanup(100);
         const remaining = await versionsOf(wp(rel));
         assert.equal(remaining.length, 21);

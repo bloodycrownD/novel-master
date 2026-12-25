@@ -4,10 +4,10 @@
  *
  * 病症原形态：仓储按**变长 arity** 拼 `IN (#{id0}, #{id1}, …)` 且不分块，一条语句绑
  * 1201 个变量直接撞老版 SQLITE_MAX_VARIABLE_NUMBER=999。新形态下分块面四处：
- *  - **seedCheckpoints**：锚点多值 INSERT 按 4 参/行切块（insertMultiValues）。
- *  - **countCheckpointsForMessages**：IN 计数，块 ≤899 个 id（含 sessionId ≤900）。
- *  - **deleteCheckpointsForMessages**：IN 删除，块 ≤899 个 id。
- *  - **listRecordPathsForMessages**：锚点 hash IN 查询 + payload hash IN 查询，各自 ≤900。
+ *  - **insertBatch**：锚点多值 INSERT 按 4 参/行切块（insertMultiValues）。
+ *  - **queryByParams（messageIds）**：锚点 IN 查询，块 ≤899 个 id（含 sessionId ≤900）。
+ *  - **deleteByParams（messageIds）**：锚点 IN 删除，块 ≤899 个 id。
+ *  - **queryRecordsByParams（recordHashes）**：记录行 hash IN 查询，块 ≤900。
  *
  * 主差分断言：1200 个 id ⇒ 必然 ≥2 块，且**任一条语句的绑定变量总数 ≤ 900**；
  * 结果与整段语义一致（计数相等 / 删净 / 路径集合完整）。
@@ -76,7 +76,7 @@ function checkpointCalls(trace: readonly BindingTrace[]): readonly BindingTrace[
 }
 
 describe("checkpoint 仓储 IN 列表 / 多值 INSERT 的 900 分块（紧凑记录形态）", () => {
-    it("seedCheckpoints：1200 锚点多值 INSERT 每条语句变量 ≤900 且全部落库", async () => {
+    it("insertBatch：1200 锚点多值 INSERT 每条语句变量 ≤900 且全部落库", async () => {
         const db = await openCheckpointDb();
         try {
             const sid = checkpointTestId("chunk-seed-s");
@@ -85,88 +85,96 @@ describe("checkpoint 仓储 IN 列表 / 多值 INSERT 的 900 分块（紧凑记
             const ids = Array.from({ length: BIG_ID_COUNT }, (_, i) => `ck-msg-${i}`);
             const record = CheckpointPayload.encode([{ path: "a.md", version: 1 }]);
 
-            unwrap(await repo.seedCheckpoints(sid, ids.map((id) => ({ id })), record, Date.now()));
+            unwrap(await repo.insertBatch(ids.map((id) => ({ sessionId: sid, messageId: id, createdAtMs: Date.now(), record }))));
 
             const inserts = checkpointCalls(probe.trace).filter((t) => /INSERT INTO message_checkpoint/.test(t.sql));
             assert.ok(inserts.length >= 2, `1200 行应切 ≥2 块，实际 ${inserts.length} 条 INSERT`);
             for (const call of inserts) {
                 assert.ok(call.paramCount <= MAX_VARS_PER_CHUNK, `单条 INSERT 变量数 ${call.paramCount} 超过 ${MAX_VARS_PER_CHUNK}`);
             }
-            assert.equal(unwrap(await repo.countCheckpointsForMessages(sid, ids)), BIG_ID_COUNT, "分块播种后全部锚点在库");
+            assert.equal((unwrap(await repo.queryByParams({ sessionId: sid, messageIds: ids }))).length, BIG_ID_COUNT, "分块播种后全部锚点在库");
         } finally {
             await db.conn.close();
         }
     });
 
-    it("countCheckpointsForMessages：1200 id 分块计数 ≤900/块且和等于整段", async () => {
+    it("queryByParams：1200 id 分块查询 ≤900/块且锚点集合完整", async () => {
         const db = await openCheckpointDb();
         try {
             const sid = checkpointTestId("chunk-count-s");
             const repo = db.checkpointRepo;
             const ids = Array.from({ length: BIG_ID_COUNT }, (_, i) => `ck-msg-${i}`);
-            unwrap(await repo.seedCheckpoints(sid, ids.map((id) => ({ id })), CheckpointPayload.encode([{ path: "a.md", version: 1 }]), Date.now()));
+            unwrap(await repo.insertBatch(ids.map((id) => ({ sessionId: sid, messageId: id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "a.md", version: 1 }]) }))));
 
             const probe = bindingProbe(db.conn);
             const counting = probeRepo(probe.conn);
-            const total = unwrap(await counting.countCheckpointsForMessages(sid, ids));
+            const rows = unwrap(await counting.queryByParams({ sessionId: sid, messageIds: ids }));
 
-            assert.equal(total, BIG_ID_COUNT);
-            const counts = checkpointCalls(probe.trace).filter((t) => /SELECT COUNT/.test(t.sql));
-            assert.ok(counts.length >= 2, `1200 id 应切 ≥2 块，实际 ${counts.length} 条 COUNT`);
+            assert.equal(rows.length, BIG_ID_COUNT);
+            const counts = checkpointCalls(probe.trace).filter((t) => /SELECT/.test(t.sql));
+            assert.ok(counts.length >= 2, `1200 id 应切 ≥2 块，实际 ${counts.length} 条 SELECT`);
             for (const call of counts) {
-                assert.ok(call.paramCount <= MAX_VARS_PER_CHUNK, `单条 COUNT 变量数 ${call.paramCount} 超过 ${MAX_VARS_PER_CHUNK}`);
+                assert.ok(call.paramCount <= MAX_VARS_PER_CHUNK, `单条 SELECT 变量数 ${call.paramCount} 超过 ${MAX_VARS_PER_CHUNK}`);
             }
         } finally {
             await db.conn.close();
         }
     });
 
-    it("deleteCheckpointsForMessages：1200 id 分块删除 ≤900/块且删净", async () => {
+    it("deleteByParams：1200 id 分块删除 ≤900/块且删净", async () => {
         const db = await openCheckpointDb();
         try {
             const sid = checkpointTestId("chunk-del-s");
             const repo = db.checkpointRepo;
             const ids = Array.from({ length: BIG_ID_COUNT }, (_, i) => `ck-msg-${i}`);
-            unwrap(await repo.seedCheckpoints(sid, ids.map((id) => ({ id })), CheckpointPayload.encode([{ path: "a.md", version: 1 }]), Date.now()));
+            unwrap(await repo.insertBatch(ids.map((id) => ({ sessionId: sid, messageId: id, createdAtMs: Date.now(), record: CheckpointPayload.encode([{ path: "a.md", version: 1 }]) }))));
 
             const probe = bindingProbe(db.conn);
             const deleting = probeRepo(probe.conn);
-            unwrap(await deleting.deleteCheckpointsForMessages(sid, ids));
+            unwrap(await deleting.deleteByParams({ sessionId: sid, messageIds: ids }));
 
             const deletes = checkpointCalls(probe.trace).filter((t) => /DELETE/.test(t.sql));
             assert.ok(deletes.length >= 2, `1200 id 应切 ≥2 块，实际 ${deletes.length} 条 DELETE`);
             for (const call of deletes) {
                 assert.ok(call.paramCount <= MAX_VARS_PER_CHUNK, `单条 DELETE 变量数 ${call.paramCount} 超过 ${MAX_VARS_PER_CHUNK}`);
             }
-            assert.equal(unwrap(await repo.countCheckpointsForMessages(sid, ids)), 0, "分块删除后应删净");
+            assert.equal((unwrap(await repo.queryByParams({ sessionId: sid, messageIds: ids }))).length, 0, "分块删除后应删净");
         } finally {
             await db.conn.close();
         }
     });
 
-    it("listRecordPathsForMessages：块 ≤900 且路径集合完整；空列表早退不发 SQL", async () => {
+    it("queryRecordsByParams：1200 hash 分块查询 ≤900/块且记录行完整；空列表早退不发 SQL", async () => {
         const db = await openCheckpointDb();
         try {
             const sid = checkpointTestId("chunk-paths-s");
             const repo = db.checkpointRepo;
             const ids = Array.from({ length: BIG_ID_COUNT }, (_, i) => `ck-msg-${i}`);
-            const record = CheckpointPayload.encode([{ path: "p/a.md", version: 1 }, { path: "p/b.md", version: 2 }]);
-            unwrap(await repo.seedCheckpoints(sid, ids.map((id) => ({ id })), record, Date.now()));
+            // 每条记录 version 不同 ⇒ 1200 个互异 recordHash（同 hash 会被 INSERT OR IGNORE 去重）。
+            const records = ids.map((_, i) => CheckpointPayload.encode([{ path: "p/a.md", version: i }, { path: "p/b.md", version: 2 }]));
+            unwrap(await repo.insertBatch(ids.map((id, i) => ({ sessionId: sid, messageId: id, createdAtMs: Date.now(), record: records[i]! }))));
 
             const probe = bindingProbe(db.conn);
             const listing = probeRepo(probe.conn);
-            const paths = unwrap(await listing.listRecordPathsForMessages(sid, ids));
+            const rows = unwrap(await listing.queryRecordsByParams({ recordHashes: records.map((r) => r.recordHash) }));
 
+            assert.equal(rows.length, BIG_ID_COUNT);
+            const paths = new Set<string>();
+            for (const row of rows) {
+                for (const entry of CheckpointPayload.decode(row.payload)) {
+                    paths.add(entry.path);
+                }
+            }
             assert.deepEqual([...paths].sort(), ["p/a.md", "p/b.md"]);
-            const selects = checkpointCalls(probe.trace).filter((t) => /SELECT/.test(t.sql));
-            assert.ok(selects.length >= 2, "锚点 hash 查询应分块");
+            const selects = probe.trace.filter((t) => /checkpoint_record/.test(t.sql) && /SELECT/.test(t.sql));
+            assert.ok(selects.length >= 2, "记录行 hash 查询应分块");
             for (const call of selects) {
                 assert.ok(call.paramCount <= MAX_VARS_PER_CHUNK, `单条 SELECT 变量数 ${call.paramCount} 超过 ${MAX_VARS_PER_CHUNK}`);
             }
 
             // 空列表早退：不发任何 SQL
             const before = checkpointCalls(probe.trace).length;
-            assert.equal(unwrap(await listing.listRecordPathsForMessages(sid, [])).size, 0);
+            assert.equal(unwrap(await listing.queryRecordsByParams({ recordHashes: [] })).length, 0);
             assert.equal(checkpointCalls(probe.trace).length, before, "空列表不得发出 SQL");
         } finally {
             await db.conn.close();

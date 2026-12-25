@@ -67,7 +67,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         assert.equal(unwrap(await db.vfs.read(wp("keep-a.md"))).content, "a");
         assert.equal(unwrap(await db.vfs.read(wp("keep-b.md"))).content, "b");
         assert.equal(unwrap(await db.vfs.read(wp("later.md"))).content, "later");
-        const messages = outcomeValue(await db.messages.listBySession(sessionId));
+        const messages = unwrap(await db.messages.queryByParams({ sessionId: sessionId }));
         assert.equal(messages.length, 2);
     });
 
@@ -88,7 +88,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         });
 
         assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "keep.md"))).content, "stable");
-        const messages = outcomeValue(await db.messages.listBySession(sessionId));
+        const messages = unwrap(await db.messages.queryByParams({ sessionId: sessionId }));
         assert.equal(messages.length, 0);
     });
 

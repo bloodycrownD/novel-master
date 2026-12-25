@@ -262,12 +262,12 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "ts-bump" }));
 
-        const before = unwrap(await ctx.sessions.get(session.id));
+        const before = unwrap(await ctx.sessions.queryById(session.id));
         await new Promise((r) => setTimeout(r, 5));
         unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
             agentId: "a",
         }));
-        const after = unwrap(await ctx.sessions.get(session.id));
+        const after = unwrap(await ctx.sessions.queryById(session.id));
         assert.ok(after.updatedAtMs > before.updatedAtMs);
     });
 

@@ -11,8 +11,9 @@ import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat
 import type { ComposerDraftTokenRange } from "../../../src/api/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "../../../src/api/model/message/message-attachment.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
-// 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
-// 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具；
+// 构造改道（service-rules §4.2）：turnService 用 freshCore 装新一代登记表、假件逐行登记，
+// 服务实现类内经 CoreContainer 取值——definition 经真 agentService 种子（在则 update、
+// 不在则 insert），会话行经假 sessionManager 行给 agentConfig.agentId；conn/state 用共享内存库夹具；
 // evaluateRuleView / listKeys 覆盖随之撤除（发送路径本就不再消费，见 T-CR3 断言）。
 import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
@@ -76,9 +77,15 @@ type AgentTurnRuntime = {
     readonly sessions: AgentTurnDeps["sessions"];
     readonly messages: AgentTurnDeps["messages"];
     readonly messageCheckpoint: AgentTurnDeps["messageCheckpointManager"];
-    readonly modelRequests: AgentTurnDeps["modelRequests"];
     readonly eventBus: AgentTurnDeps["eventBus"];
 };
+
+/** 本文件用例不消费的消息/会话成员：显式抛错桩——意外被消费时错误显眼，不装空结果造假绿。 */
+function notWiredStub(name: string): () => Promise<never> {
+    return async () => {
+        throw new Error(`${name} is not wired in run-agent-turn test`);
+    };
+}
 
 async function makeRuntime(overrides: {
     readonly listBySession?: () => Promise<
@@ -114,27 +121,40 @@ async function makeRuntime(overrides: {
     const ctx = getNovelMasterTestContext();
     const definition = overrides.definition ?? sampleDefinition;
     // resolve 链的 agent 指针与定义真源都在服务构造期自建的 registry / state 里：
-    // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
+    // 指针 "a1"（与旧 mock state 同值）。insert 对已占位置报 AGENT_DUPLICATE_NAME，
+    // 而各用例共享 conn、反复播 "a1"——按「在则 update、不在则 insert」写，对应旧 upsert 的幂等覆盖。
     const core = freshCore(ctx.conn);
     registerInternalRow("persistentStateService", ctx.state);
-    unwrap(await core.get("agentService").insert(new Agent("a1", "global", null, 0, "", Result.ok(definition))));
+    const agentService = core.get("agentService");
+    const agent = new Agent("a1", "global", null, 0, "", Result.ok(definition));
+    const existing = unwrap(await agentService.queryByParams({ layer: "global", id: "a1" }));
+    if (existing.length > 0) {
+        unwrap(await agentService.updateByParams({ layer: "global", id: "a1" }, agent));
+    } else {
+        unwrap(await agentService.insert(agent));
+    }
     unwrap(await ctx.state.setCurrentAgentId("a1"));
     unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
     return {
         conn: ctx.conn,
         state: ctx.state,
         sessions: {
-            // resolve 链已改会话级 agentId（R16）：stub 必须给 agentId（与 state 指针/种子同值）。
-            getSessionAgentConfig: async () => Result.ok({ agentId: "a1" }),
+            // AgentTurnSessions 现行面：queryById / createSubSession（旧 getSessionAgentConfig 已退役）。
+            // 服务实现只消费 createSubSession（子代理链），本文件用例走不到——显式抛错桩。
+            queryById: async (id: string) => Result.ok({ id, agentConfig: { agentId: "a1" } }),
+            createSubSession: notWiredStub("createSubSession"),
         } as unknown as AgentTurnDeps["sessions"],
         messages: {
-            // 错误通道迁移八期：读口走 Outcome——override 仍写裸数组，这里统一包 completed。
-            listBySession: async () => ({ kind: "completed" as const, value: await (overrides.listBySession ?? (async () => []))() }),
-            listBySessionTail: async (sessionId: string, options: { limit: number }) => ({
-                kind: "completed" as const,
-                value: await (overrides.listBySessionTail ?? (async () => []))(sessionId, options),
-            }),
-            // 错误通道迁移二期：append/delete 走 Result 通道——override 仍写裸值，这里统一包 Ok。
+            // 消息读口已统一成 queryByParams(MessageQuery)（旧 listBySession / listBySessionTail 退役）：
+            // 带 limit 是尾窗读（对应旧 listBySessionTail），不带 limit 是全量读（对应旧 listBySession）——
+            // 「续跑判定只许 tail(1) 单行读」的回归锁用例靠这个分支区分。override 仍写裸数组，这里统一包 Ok。
+            queryByParams: (async (params: { sessionId?: string; limit?: number }) => {
+                if (params.limit != null) {
+                    return Result.ok(await (overrides.listBySessionTail ?? (async () => []))(params.sessionId ?? "", { limit: params.limit }));
+                }
+                return Result.ok(await (overrides.listBySession ?? (async () => []))());
+            }) as unknown as AgentTurnDeps["messages"]["queryByParams"],
+            // append/delete 走 Result 通道——override 仍写裸值，这里统一包 Ok。
             append:
                 overrides.append != null
                     ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as unknown as AgentTurnDeps["messages"]["append"]
@@ -143,6 +163,15 @@ async function makeRuntime(overrides: {
                 if (overrides.delete != null) await overrides.delete(...args);
                 return Result.ok(undefined);
             }) as unknown as AgentTurnDeps["messages"]["delete"],
+            // AgentRunnerMessages 其余成员：本文件用例不消费，显式抛错桩。
+            queryById: notWiredStub("queryById"),
+            begin: notWiredStub("begin"),
+            complete: notWiredStub("complete"),
+            updateByParams: notWiredStub("updateByParams"),
+            updateContent: notWiredStub("updateContent"),
+            fork: notWiredStub("fork"),
+            updateHiddenRange: notWiredStub("updateHiddenRange"),
+            truncateAfter: notWiredStub("truncateAfter"),
         } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {
             // capture / release 返回 Result；override 仍写裸 throw 语义，这里包 Ok。
@@ -155,7 +184,6 @@ async function makeRuntime(overrides: {
                 return Result.ok(undefined);
             }) as unknown as AgentTurnDeps["messageCheckpointManager"]["release"],
         } as unknown as AgentTurnDeps["messageCheckpointManager"],
-        modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
         eventBus: realEventBus(),
     };
 }
@@ -165,10 +193,17 @@ async function makeRuntime(overrides: {
 function turnService(runtime: AgentTurnRuntime) {
     const core = freshCore(runtime.conn);
     registerInternalRow("persistentStateService", runtime.state);
+    // resolve 链已改会话级 agentId（R16）：AgentRunShared.resolveDefinitionForSession 经 sessionManager 行
+    // 读会话行的 agentConfig.agentId。旧测试用 sessions 行的 getSessionAgentConfig 桩返回 {agentId:"a1"}——
+    // 等价迁移到这里：假会话行的 agentId 与 makeRuntime 的种子 "a1" 同值，definition 仍走真 agentManager 两层解析。
+    // 必须登记在这一代（freshCore 每次 install 清上一代的行缓存，makeRuntime 里登记的不作数）。
+    registerInternalRow(
+        "sessionManager",
+        { queryById: async (id: string) => Result.ok({ id, agentConfig: { agentId: "a1" } }) } as unknown as CoreSet["sessionManager"],
+    );
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
-    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
     registerInternalRow("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
     return core.get("agentTurnService");
 }
@@ -257,9 +292,10 @@ describe("runAgentTurn", () => {
         } catch {
             // runner deps stubbed
         }
-        assert.deepEqual(appendedContent, {
-            blocks: [{ type: "text", text: "请看 @notes/a.md" }],
-        });
+        // 现行生产代码用 TextBlocks 类实例构造 content（类实例与 plain object 不 strict-deepEqual），断言其 blocks 字段。
+        assert.deepEqual((appendedContent as { blocks: unknown }).blocks, [
+            { type: "text", text: "请看 @notes/a.md" },
+        ]);
         assert.equal(appendedOptions?.attachments?.length, 1);
         assert.equal(appendedOptions?.attachments?.[0]?.source, "attach");
         assert.equal(appendedOptions?.attachments?.[0]?.path, "/notes/a.md");
@@ -521,7 +557,7 @@ describe("runAgentTurn", () => {
             },
         );
         assert.equal(appendCount, 0, "末条 assistant 不得误 append");
-        const after = outcomeValue(await runtime.messages.listBySession("s"));
+        const after = unwrap(await runtime.messages.queryByParams({ sessionId: "s" }));
         assert.equal(after.length, existing.length, "listBySession 长度不变");
         assert.equal(
             after.some((m) => m.role === "user"),

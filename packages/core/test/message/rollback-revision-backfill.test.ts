@@ -93,7 +93,7 @@ describe("MessageRollbackService (revision missing)", () => {
 
         assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "tail-a");
         assert.equal(unwrap(await svfs.read(`${wp}/b.md`)).content, "tail-b");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 4);
     });
 
@@ -138,7 +138,7 @@ describe("MessageRollbackService (revision missing)", () => {
         );
 
         assert.equal(unwrap(await svfs.read(`${wp}/poem.md`)).content, "roses");
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);
         assert.equal(messages[1]!.id, assistant1.id);

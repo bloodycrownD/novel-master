@@ -154,7 +154,7 @@ describe("SessionRunStateService", () => {
         ));
 
         // run_state 行在 delete 的标记事务里就地清掉，不等 purge
-        unwrap(await ctx.sessions.delete([parent.id]));
+        unwrap(await ctx.sessions.deleteByParams({ ids: [parent.id] }));
 
         const repo = new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn));
         assert.equal(unwrap(await repo.get(parent.id)), null);

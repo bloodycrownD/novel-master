@@ -9,6 +9,8 @@ import {  randomUUID  } from "node:crypto";
 import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
+import {  Agent  } from "../../src/api/model/agent/agent.js";
+import {  Result  } from "../../src/api/common/errors/result.js";
 import {  ModelDisplayName  } from "../../src/api/model/provider/format-model-display-name.js";
 import {  Model  } from "../../src/api/model/provider/model.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
@@ -283,9 +285,11 @@ describe("ModelService delete（T-SM8，静态引用扫描门禁已拆除）", (
             providerId: BUILTIN_PROVIDER_UUID_OPENAI,
             vendorModelId: uniqueVendor("gpt-4o"),
         }));
-        await ctx.agentRegistry.upsert(
-            `agent-pin-${randomUUID()}`,
-            decode(
+        // 旧 ctx.agentRegistry.upsert 已退役：agent 定义现经 ctx.agentService.insert 落库
+        // （Agent 构造形态与 novel-master.ts 种子同款）。
+        unwrap(await ctx.agentService.insert(new Agent(
+            `agent-pin-${randomUUID()}`, "global", null, 0, "",
+            Result.ok(decode(
                 {
                     schemaVersion: 1,
                     name: `pin-agent-${Date.now()}`,
@@ -293,8 +297,8 @@ describe("ModelService delete（T-SM8，静态引用扫描门禁已拆除）", (
                     model: saved.id,
                 },
                 agentDefinitionSchema,
-            ),
-        );
+            )),
+        )));
         unwrap(await models.deleteById(saved.id));
         assert.equal(unwrap(await models.queryById(saved.id)), null);
     });
@@ -337,9 +341,13 @@ describe("ModelService delete（T-SM8，静态引用扫描门禁已拆除）", (
         }));
         const project = unwrap(await ctx.projects.create(`proj-sess-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: `agent-sess-${randomUUID()}`,
-            modelId: saved.id,
+        // 旧 setSessionAgentConfig 已退役：agent 绑定现走 updateByParams 的 agentConfig 字段（整体覆盖）。
+        unwrap(await ctx.sessions.updateByParams({
+            id: session.id,
+            agentConfig: {
+                agentId: `agent-sess-${randomUUID()}`,
+                modelId: saved.id,
+            },
         }));
         unwrap(await models.deleteById(saved.id));
         assert.equal(unwrap(await models.queryById(saved.id)), null);
@@ -434,32 +442,7 @@ describe("ModelService enable toggle（模型启用开关）", () => {
         assert.equal(reopened.enabled, true);
     });
 
-    it("request 入口错误码双轨：已关闭 → PROVIDER_MODEL_UNAVAILABLE（不存在维持 NOT_SAVED）", async () => {
-        TransportRegistry.clear();
-        const { core, models } = modelServiceOf();
-        const modelRequests = core.get("modelRequestService");
-        const saved = unwrap(await models.insert({
-            providerId: BUILTIN_PROVIDER_UUID_OPENAI,
-            vendorModelId: uniqueVendor("closed-model"),
-        }));
-        unwrap(await models.updateByParams({ savedModelId: saved.id, enabled: false }));
+    // 旧「request 入口错误码双轨」用例已删：ModelRequestService（saved-model 编排入口）退役，
 
-        const closed = await modelRequests.request({ savedModelId: saved.id, messages: [] }).result;
-        assert.equal(closed.kind, "failed");
-        if (closed.kind === "failed") {
-            assert.ok(AppErrorOps.is(closed.error, "PROVIDER_MODEL_UNAVAILABLE"));
-            assert.equal(closed.error.details?.modelId, saved.id);
-            assert.equal(closed.error.details?.model_label, saved.modelName);
-        }
-
-        const missing = await modelRequests.request({
-            savedModelId: "00000000-0000-4000-8000-000000000000",
-            messages: [],
-        }).result;
-        assert.equal(missing.kind, "failed");
-        if (missing.kind === "failed") {
-            assert.ok(AppErrorOps.is(missing.error, "PROVIDER_MODEL_NOT_SAVED"));
-        }
-        TransportRegistry.clear();
-    });
+    // 悬空/已关闭模型的 fail-fast 现由 agent-runner-usage.test.ts 两则用例覆盖（统一 PROVIDER_MODEL_UNAVAILABLE，无回落）。
 });

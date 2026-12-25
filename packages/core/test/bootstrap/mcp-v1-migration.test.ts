@@ -30,7 +30,9 @@ async function seedLegacyMcpRows(conn: TdbcConnection): Promise<void> {
     }
     const servers = [
         { id: "zhiyu", description: "智语", enabled: true, transport: { type: "http", url: "https://zhiyu.example.com/mcp" }, timeoutMs: 120000, auth: { type: "none" } },
-        { id: "sse-server", description: "", enabled: false, transport: { type: "sse", url: "https://sse.example.com/mcp" }, timeoutMs: 45000, auth: { type: "bearer", secretRef: "mcp/sse-server/bearer" } },
+        // 形态注记：现行 McpConfigParser 的别名表只认 stdio / http（含 streamable-http 系别名），
+        // 不再认旧的 sse 类型——种子改用 streamable-http 验证别名归一（落库 transport_type 为 http）。
+        { id: "sse-server", description: "", enabled: false, transport: { type: "streamable-http", url: "https://sse.example.com/mcp" }, timeoutMs: 45000, auth: { type: "bearer", secretRef: "mcp/sse-server/bearer" } },
     ];
     const disabledTools = { zhiyu: ["write", "delete"], "sse-server": ["query"] };
     await conn.execute("INSERT INTO kkv_entry (module, key, value) VALUES ('nm-mcp', 'servers', ?)", [JSON.stringify(servers)]);
@@ -82,7 +84,7 @@ describe("mcp-v1 迁移", () => {
             assert.equal(zhiyu!.updated_at_ms, zhiyu!.created_at_ms);
             assert.deepEqual(
                 { description: sse!.description, enabled: sse!.enabled, transport_type: sse!.transport_type, url: sse!.url, auth_type: sse!.auth_type, secret_ref: sse!.secret_ref, config_json: sse!.config_json },
-                { description: "", enabled: 0, transport_type: "sse", url: "https://sse.example.com/mcp", auth_type: "bearer", secret_ref: "mcp/sse-server/bearer", config_json: JSON.stringify({ timeoutMs: 45000 }) },
+                { description: "", enabled: 0, transport_type: "http", url: "https://sse.example.com/mcp", auth_type: "bearer", secret_ref: "mcp/sse-server/bearer", config_json: JSON.stringify({ timeoutMs: 45000 }) },
             );
             assert.deepEqual(JSON.parse(sse!.tools_json), { query: { status: "disabled" } });
             assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM kkv_entry WHERE module = 'nm-mcp'"), 0, "两个旧 KKV 键已删");
@@ -140,14 +142,14 @@ describe("mcp-v1 迁移", () => {
         }
     });
 
-    it("备份含 mcp_server：providerTableBackupManager.dump 读出 mcp_server 行", async () => {
+    it("备份含 mcp_server：backupTableManager.dump 读出 mcp_server 行", async () => {
         const conn = await openMemoryConn();
         try {
             await NovelMasterBootstrap.init(conn);
             freshCore(conn);
             const repository = new McpServerRepository(new TdbcTemplate(conn));
             unwrap(await repository.insert(new McpServer("backup-mcp", "备份用", true, "http", "https://backup.example.com/mcp", "none", null, { timeoutMs: 120000 })));
-            const snapshot = unwrap(await getInternalRow("providerTableBackupManager").dump(conn));
+            const snapshot = unwrap(await getInternalRow("backupTableManager").dump(conn));
             assert.equal(snapshot.mcp_server.length, 1);
             assert.equal(snapshot.mcp_server[0]!.id, "backup-mcp");
             assert.equal(snapshot.mcp_server[0]!.transport_type, "http");

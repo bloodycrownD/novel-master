@@ -19,7 +19,7 @@ import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
 import type { ChatMessageData } from "@/api/model/message/message.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repository/chat/impl/sqlite-message.repository.js";
+import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -65,25 +65,25 @@ describe("message usage round-trip (T-S1)", () => {
                 },
             },
         ));
-        assert.deepEqual(appended.usage, {
+        assert.deepEqual({...appended.usage}, {
             promptTokens: 12,
             completionTokens: 34,
             totalTokens: 46,
         });
 
         // listBySession 读回
-        const listed = outcomeValue(await ctx.messages.listBySession(session.id));
+        const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const reloaded = listed.find((m) => m.id === appended.id);
         assert.ok(reloaded);
-        assert.deepEqual(reloaded!.usage, {
+        assert.deepEqual({...reloaded!.usage}, {
             promptTokens: 12,
             completionTokens: 34,
             totalTokens: 46,
         });
 
         // get 单条读回
-        const byId = unwrap(await ctx.messages.get(appended.id));
-        assert.deepEqual(byId.usage, {
+        const byId = unwrap(await ctx.messages.queryById(appended.id));
+        assert.deepEqual({...byId.usage}, {
             promptTokens: 12,
             completionTokens: 34,
             totalTokens: 46,
@@ -102,7 +102,7 @@ describe("message usage round-trip (T-S1)", () => {
         ));
         assert.equal(appended.usage, undefined);
 
-        const listed = outcomeValue(await ctx.messages.listBySession(session.id));
+        const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const reloaded = listed.find((m) => m.id === appended.id);
         assert.ok(reloaded);
         assert.equal(reloaded!.usage, undefined);
@@ -113,7 +113,7 @@ describe("message usage round-trip (T-S1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-usage"}));
 
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
         // 模拟老消息：构造一个不带 usage 的 ChatMessageData（三列会绑成 NULL）
         const legacy: ChatMessageData = {
             id: randomUUID(),
@@ -128,7 +128,7 @@ describe("message usage round-trip (T-S1)", () => {
         };
         await repo.insert(legacy);
 
-        const read = unwrap(await repo.findById(legacy.id));
+        const read = unwrap(await repo.queryById(legacy.id));
         assert.ok(read);
         // 关键：三列全 NULL → 不展开成空对象，usage 字段根本不在
         assert.equal(read!.usage, undefined);
@@ -148,10 +148,10 @@ describe("message usage round-trip (T-S1)", () => {
                 usage: { promptTokens: 99 },
             },
         ));
-        assert.deepEqual(appended.usage, { promptTokens: 99 });
+        assert.deepEqual({...appended.usage}, { promptTokens: 99 });
 
-        const byId = unwrap(await ctx.messages.get(appended.id));
-        assert.deepEqual(byId.usage, { promptTokens: 99 });
+        const byId = unwrap(await ctx.messages.queryById(appended.id));
+        assert.deepEqual({...byId.usage}, { promptTokens: 99 });
     });
 });
 
@@ -174,10 +174,10 @@ describe("message timing fields round-trip (T-MU1)", () => {
             new TextBlocks("timed"),
             { usage },
         ));
-        assert.deepEqual(appended.usage, usage);
+        assert.deepEqual({...appended.usage}, usage);
 
-        const byId = unwrap(await ctx.messages.get(appended.id));
-        assert.deepEqual(byId.usage, usage);
+        const byId = unwrap(await ctx.messages.queryById(appended.id));
+        assert.deepEqual({...byId.usage}, usage);
     });
 
     it("仅 token 无耗时 → usage 不含 firstTokenMs/durationMs（老数据形态）", async () => {
@@ -193,8 +193,8 @@ describe("message timing fields round-trip (T-MU1)", () => {
                 usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             },
         ));
-        const byId = unwrap(await ctx.messages.get(appended.id));
-        assert.deepEqual(byId.usage, {
+        const byId = unwrap(await ctx.messages.queryById(appended.id));
+        assert.deepEqual({...byId.usage}, {
             promptTokens: 10,
             completionTokens: 5,
             totalTokens: 15,
@@ -208,7 +208,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "timing-only"}));
 
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
         const message: ChatMessageData = {
             id: randomUUID(),
             sessionId: session.id,
@@ -224,9 +224,9 @@ describe("message timing fields round-trip (T-MU1)", () => {
         };
         await repo.insert(message);
 
-        const read = unwrap(await repo.findById(message.id));
+        const read = unwrap(await repo.queryById(message.id));
         assert.ok(read);
-        assert.deepEqual(read!.usage, { firstTokenMs: 500, durationMs: 500 });
+        assert.deepEqual({...read!.usage}, { firstTokenMs: 500, durationMs: 500 });
     });
 
     it("新建库 chat_message 含 first_token_ms / duration_ms 两列", async () => {
@@ -265,22 +265,22 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         ));
         assert.equal(appended.provider, "anthropic");
         assert.equal(appended.modelName, "claude-sonnet-4-5");
-        assert.deepEqual(appended.usage, usage);
+        assert.deepEqual({...appended.usage}, usage);
 
-        const byId = unwrap(await ctx.messages.get(appended.id));
+        const byId = unwrap(await ctx.messages.queryById(appended.id));
         assert.equal(byId.provider, "anthropic");
         assert.equal(byId.modelName, "claude-sonnet-4-5");
-        assert.deepEqual(byId.usage, usage);
+        assert.deepEqual({...byId.usage}, usage);
 
-        const listed = outcomeValue(await ctx.messages.listBySession(session.id));
+        const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const reloaded = listed.find((m) => m.id === appended.id);
         assert.ok(reloaded);
         assert.equal(reloaded!.provider, "anthropic");
         assert.equal(reloaded!.modelName, "claude-sonnet-4-5");
-        assert.deepEqual(reloaded!.usage, usage);
+        assert.deepEqual({...reloaded!.usage}, usage);
     });
 
-    it("不传 modelName → 落库 NULL，读回 null（老消息兼容）", async () => {
+    it("不传 modelName → 落库 NULL，读回 undefined（可选字段 null 不展键）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "model-name-null"}));
@@ -290,10 +290,13 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             "assistant",
             new TextBlocks("no-model"),
         ));
-        assert.equal(appended.modelName, null);
+        // 行为变更（模型 builder 化）：modelName 可选，null/未给都不展开键——
+        // append 的内存对象读 undefined；落库仍按 toParams 的 ?? null 存 NULL，
+        // 读回 NULL 经构造器 != null 跳过赋值，同样读 undefined。
+        assert.equal(appended.modelName, undefined);
 
-        const byId = unwrap(await ctx.messages.get(appended.id));
-        assert.equal(byId.modelName, null);
+        const byId = unwrap(await ctx.messages.queryById(appended.id));
+        assert.equal(byId.modelName, undefined);
     });
 
     it("cache 两列全 NULL → usage 不含 cache 字段（老消息兼容）", async () => {
@@ -309,8 +312,8 @@ describe("message cache/model_name round-trip (T-S3)", () => {
                 usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             },
         ));
-        const byId = unwrap(await ctx.messages.get(appended.id));
-        assert.deepEqual(byId.usage, {
+        const byId = unwrap(await ctx.messages.queryById(appended.id));
+        assert.deepEqual({...byId.usage}, {
             promptTokens: 10,
             completionTokens: 5,
             totalTokens: 15,
@@ -336,7 +339,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             },
         }));
         // repo 直接 insert 带 cache 的消息（同样走 provider 列写入）。
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
         await repo.insert({
             id: randomUUID(),
             sessionId: session.id,
@@ -401,7 +404,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-only"}));
 
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
         const message: ChatMessageData = {
             id: randomUUID(),
             sessionId: session.id,
@@ -417,9 +420,9 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         };
         await repo.insert(message);
 
-        const read = unwrap(await repo.findById(message.id));
+        const read = unwrap(await repo.queryById(message.id));
         assert.ok(read);
-        assert.deepEqual(read!.usage, { cacheReadTokens: 33 });
+        assert.deepEqual({...read!.usage}, { cacheReadTokens: 33 });
         assert.equal(read!.provider, "openai");
         assert.equal(read!.modelName, "gpt-5.2");
     });
@@ -429,7 +432,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-cache"}));
 
-        const repo = new SqliteMessageRepository(new TdbcTemplate(ctx.conn));
+        const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
         const legacy: ChatMessageData = {
             id: randomUUID(),
             sessionId: session.id,
@@ -443,10 +446,10 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         };
         await repo.insert(legacy);
 
-        const read = unwrap(await repo.findById(legacy.id));
+        const read = unwrap(await repo.queryById(legacy.id));
         assert.ok(read);
         assert.equal(read!.usage, undefined);
         assert.equal("usage" in read!, false);
-        assert.equal(read!.modelName, null);
+        assert.equal(read!.modelName, undefined, "modelName NULL 不展键（构造器 != null 跳过）");
     });
 });

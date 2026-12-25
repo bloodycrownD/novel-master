@@ -140,7 +140,7 @@ describe("prompt 占用失效挂点", () => {
         ));
         await seedRow(ctx.sessionKkv, session.id);
 
-        const count = unwrap(await ctx.messages.hideRange(session.id, message.seq, message.seq));
+        const count = unwrap(await ctx.messages.updateHiddenRange(session.id, message.seq, message.seq, true));
         assert.equal(count, 1);
         await assertRowGone(ctx.sessionKkv, session.id);
     });
@@ -152,10 +152,10 @@ describe("prompt 占用失效挂点", () => {
             "user",
             new TextBlocks("show range")
         ));
-        unwrap(await ctx.messages.hideRange(session.id, message.seq, message.seq));
+        unwrap(await ctx.messages.updateHiddenRange(session.id, message.seq, message.seq, true));
         await seedRow(ctx.sessionKkv, session.id);
 
-        const count = unwrap(await ctx.messages.showRange(session.id, message.seq, message.seq));
+        const count = unwrap(await ctx.messages.updateHiddenRange(session.id, message.seq, message.seq, false));
         assert.equal(count, 1);
         await assertRowGone(ctx.sessionKkv, session.id);
     });
@@ -296,7 +296,7 @@ describe("prompt 占用失效挂点", () => {
         const { ctx, session } = await makeSession();
         await seedRow(ctx.sessionKkv, session.id);
         // 走 service 层会话删除：delete 只标记软删，session_kkv 整表清发生在显式跑的清理体
-        unwrap(await ctx.sessions.delete([session.id]));
+        unwrap(await ctx.sessions.deleteByParams({ ids: [session.id] }));
         await purgeSoftDeleted();
         assert.equal(
             unwrap(await ctx.sessionKkv.get(
