@@ -1,6 +1,7 @@
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
+import { TextBlock, ThinkingBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock, MessageContent } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -70,10 +71,10 @@ export class AgentStreamRowCoalescer {
     private content(): MessageContent {
         const blocks: ContentBlock[] = [];
         if (this.thinking !== "") {
-            blocks.push({ type: "thinking", text: this.thinking, protocol: this.protocol });
+            blocks.push(new ThinkingBlock(this.thinking, { protocol: this.protocol }));
         }
         if (this.text !== "") {
-            blocks.push({ type: "text", text: this.text, protocol: this.protocol });
+            blocks.push(new TextBlock(this.text, { protocol: this.protocol }));
         }
         return { blocks };
     }

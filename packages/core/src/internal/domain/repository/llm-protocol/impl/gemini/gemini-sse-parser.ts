@@ -7,7 +7,7 @@
 import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { ContentBlock } from "@/api/model/message/content-block.js";
+import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import { LlmChatResult, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
@@ -247,14 +247,10 @@ export class GeminiSseParser {
 
         const blocks: ContentBlock[] = [];
         if (thinking !== "" || state.signature != null) {
-            blocks.push({
-                type: "thinking",
-                text: thinking,
-                ...(state.signature != null ? { signature: state.signature } : {}),
-            });
+            blocks.push(new ThinkingBlock(thinking, { signature: state.signature }));
         }
         if (text !== "") {
-            blocks.push({ type: "text", text });
+            blocks.push(new TextBlock(text));
         }
         const toolUses = this.functionCallsToToolUses(true);
         let signatureEmitted = false;
@@ -263,14 +259,7 @@ export class GeminiSseParser {
             if (signature != null) {
                 signatureEmitted = true;
             }
-            blocks.push({
-                type: "tool_use",
-                id: tu.id,
-                name: tu.name,
-                input: tu.input,
-                ...(signature != null ? { signature } : {}),
-                ...(tu.invalidArguments != null ? { invalidArguments: tu.invalidArguments } : {}),
-            });
+            blocks.push(new ToolUseBlock(tu.id, tu.name, tu.input, { signature, invalidArguments: tu.invalidArguments }));
             if (!state.emittedFunctionCallKeys.has(tu.id)) {
                 state.emittedFunctionCallKeys.add(tu.id);
                 this.onStream?.({

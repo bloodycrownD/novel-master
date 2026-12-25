@@ -13,6 +13,7 @@
  */
 
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
+import { TextBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 
@@ -38,10 +39,7 @@ export class OrphanToolResults {
                 if (block.type === "tool_result" && !messages.some((other) => other.content.blocks.some((candidate) => candidate.type === "tool_use" && candidate.id === block.toolUseId))) {
                     changed = true;
                     const text = MessageBodyText.fromBlocks([block]);
-                    blocks.push({
-                        type: "text",
-                        text: text !== "" ? text : "[tool_result]",
-                    });
+                    blocks.push(new TextBlock(text !== "" ? text : "[tool_result]"));
                     continue;
                 }
                 blocks.push(block);

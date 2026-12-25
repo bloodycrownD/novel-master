@@ -5,7 +5,7 @@
  */
 
 import { Guards } from "@/api/common/util/guards.js";
-import type { ContentBlock } from "@/api/model/message/content-block.js";
+import { ContentBlock, RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 type AnthropicContentItem = Record<string, unknown>;
@@ -67,18 +67,13 @@ export const AnthropicMapper = {
                 case "text": {
                     const text = typeof item.text === "string" ? item.text : "";
                     if (text !== "") {
-                        blocks.push({ type: "text", text });
+                        blocks.push(new TextBlock(text));
                     }
                     break;
                 }
                 case "tool_use":
                     if (typeof item.id === "string" && typeof item.name === "string" && Guards.isRecord(item.input)) {
-                        blocks.push({
-                            type: "tool_use",
-                            id: item.id,
-                            name: toolNames?.fromWire(item.name) ?? item.name,
-                            input: item.input,
-                        });
+                        blocks.push(new ToolUseBlock(item.id, toolNames?.fromWire(item.name) ?? item.name, item.input));
                     }
                     break;
                 case "thinking": {
@@ -90,18 +85,14 @@ export const AnthropicMapper = {
                     }
                     const signature = typeof item.signature === "string" && item.signature !== "" ? item.signature : undefined;
                     if (text !== "" || signature != null) {
-                        blocks.push({
-                            type: "thinking",
-                            text,
-                            ...(signature != null ? { signature } : {}),
-                        });
+                        blocks.push(new ThinkingBlock(text, { signature }));
                     }
                     break;
                 }
                 case "redacted_thinking": {
                     const data = typeof item.data === "string" ? item.data : "";
                     if (data !== "") {
-                        blocks.push({ type: "redacted_thinking", data });
+                        blocks.push(new RedactedThinkingBlock(data));
                     }
                     break;
                 }

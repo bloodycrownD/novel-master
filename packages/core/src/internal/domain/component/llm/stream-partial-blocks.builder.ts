@@ -7,7 +7,7 @@
  * @module domain/component/llm/stream-partial-blocks.builder
  */
 
-import type { ContentBlock } from "@/api/model/message/content-block.js";
+import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 
 type StreamPartialToolUse = {
@@ -50,23 +50,13 @@ export const StreamPartialBlocksBuilder = {
         // 而「只有签名、没有文本」正是 Claude 4+ 的常态形态——不拓宽守卫，partial 侧
         // 对这类块根本不 push，两条路就此不对称。
         if (thinking.trim() !== "" || input.signature != null) {
-            blocks.push({
-                type: "thinking",
-                text: thinking,
-                ...(input.signature != null ? { signature: input.signature } : {}),
-            });
+            blocks.push(new ThinkingBlock(thinking, { signature: input.signature }));
         }
         if (text.length > 0) {
-            blocks.push({ type: "text", text });
+            blocks.push(new TextBlock(text));
         }
         for (const tu of input.toolUses ?? []) {
-            blocks.push({
-                type: "tool_use",
-                id: tu.id,
-                name: tu.name,
-                input: tu.input,
-                ...(tu.signature != null ? { signature: tu.signature } : {}),
-            });
+            blocks.push(new ToolUseBlock(tu.id, tu.name, tu.input, { signature: tu.signature }));
             // 流事件侧不带签名：`LlmStreamEvent` 的 CHAT:TOOL_USE 变体没有该字段（不扩它）。
             onStream?.({
                 type: "CHAT:TOOL_USE",

@@ -8,49 +8,104 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result, ResultWire } from "@/api/common/errors/result.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
+/**
+ * 各类块都会带的厂商协议标记。
+ *
+ * 只有构造函数是入口：可选字段仅在传入时赋值，未传时对象上没有这个键，
+ * 与 `JSON.parse` 读回的落库形状保持可比。字段按必填、可选、协议标记的顺序写入，
+ * 与改成类之前的落库字节一致。
+ */
+export interface ContentBlockExtras {
+    readonly protocol?: LlmProtocolKind;
+}
 
 /** 联合全部支持的块类型。 */
 export type ContentBlock = TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ToolResultBlock;
 
-export interface TextBlock {
-    readonly type: "text";
-    readonly protocol?: LlmProtocolKind;
+export class TextBlock {
+    readonly type = "text" as const;
+    declare readonly protocol?: LlmProtocolKind;
     readonly text: string;
+
+    constructor(text: string, extras?: ContentBlockExtras) {
+        this.text = text;
+        if (extras?.protocol != null) {
+            this.protocol = extras.protocol;
+        }
+    }
 }
 
-export interface ThinkingBlock {
-    readonly type: "thinking";
-    readonly protocol?: LlmProtocolKind;
+export class ThinkingBlock {
+    readonly type = "thinking" as const;
+    declare readonly protocol?: LlmProtocolKind;
     readonly text: string;
     /** 原样带回给厂商的签名。 */
-    readonly signature?: string;
+    declare readonly signature?: string;
+
+    constructor(text: string, extras?: ContentBlockExtras & { readonly signature?: string }) {
+        this.text = text;
+        if (extras?.signature != null) {
+            this.signature = extras.signature;
+        }
+        if (extras?.protocol != null) {
+            this.protocol = extras.protocol;
+        }
+    }
 }
 
-export interface RedactedThinkingBlock {
-    readonly type: "redacted_thinking";
-    readonly protocol?: LlmProtocolKind;
+export class RedactedThinkingBlock {
+    readonly type = "redacted_thinking" as const;
+    declare readonly protocol?: LlmProtocolKind;
     /** Anthropic redacted_thinking.data：不解读的密文，原样带回。 */
     readonly data: string;
+
+    constructor(data: string, extras?: ContentBlockExtras) {
+        this.data = data;
+        if (extras?.protocol != null) {
+            this.protocol = extras.protocol;
+        }
+    }
 }
 
-export interface ToolUseBlock {
-    readonly type: "tool_use";
-    readonly protocol?: LlmProtocolKind;
+export class ToolUseBlock {
+    readonly type = "tool_use" as const;
+    declare readonly protocol?: LlmProtocolKind;
     readonly id: string;
     readonly name: string;
     readonly input: Record<string, unknown>;
     /** 原样带回给厂商的签名（Gemini 函数调用的 thought_signature）。 */
-    readonly signature?: string;
+    declare readonly signature?: string;
     /** 参数不是合法 JSON、解析不出来时的原文。有它表示 `input` 只是空占位，这次调用不执行。 */
-    readonly invalidArguments?: string;
+    declare readonly invalidArguments?: string;
+
+    constructor(id: string, name: string, input: Record<string, unknown>, extras?: ContentBlockExtras & { readonly signature?: string; readonly invalidArguments?: string }) {
+        this.id = id;
+        this.name = name;
+        this.input = input;
+        if (extras?.signature != null) {
+            this.signature = extras.signature;
+        }
+        if (extras?.invalidArguments != null) {
+            this.invalidArguments = extras.invalidArguments;
+        }
+        if (extras?.protocol != null) {
+            this.protocol = extras.protocol;
+        }
+    }
 }
 
-export interface ToolResultBlock {
-    readonly type: "tool_result";
+export class ToolResultBlock {
+    readonly type = "tool_result" as const;
     readonly toolUseId: string;
     readonly tool: string;
     /** 工具 `run()` 返回的 Result，内存里是实例、读回来是线上形态。 */
     readonly result: Result<unknown, AppError> | ResultWire<unknown>;
+
+    constructor(toolUseId: string, tool: string, result: Result<unknown, AppError> | ResultWire<unknown>) {
+        this.toolUseId = toolUseId;
+        this.tool = tool;
+        this.result = result;
+    }
 }
 
 /** 消息正文：只存 `{ blocks: ContentBlock[] }`。 */

@@ -9,6 +9,7 @@
 import { Guards } from "@/api/common/util/guards.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
+import { TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
@@ -43,10 +44,10 @@ export const OpenaiContentMapper = {
     blocksFromReplyStrings(textRaw: string, thinkingRaw: string): ContentBlock[] {
         const blocks: ContentBlock[] = [];
         if (thinkingRaw.trim() !== "") {
-            blocks.push({ type: "thinking", text: thinkingRaw });
+            blocks.push(new ThinkingBlock(thinkingRaw));
         }
         if (textRaw.trim() !== "") {
-            blocks.push({ type: "text", text: textRaw });
+            blocks.push(new TextBlock(textRaw));
         }
         return blocks;
     },
@@ -214,13 +215,7 @@ export const OpenaiContentMapper = {
             const acc = state.toolCalls.get(index)!;
             const parsed = ToolArguments.parse(acc.argumentsJson);
             const input = parsed.ok ? parsed.value : {};
-            blocks.push({
-                type: "tool_use",
-                id: acc.id,
-                name: acc.name,
-                input,
-                ...(parsed.ok ? {} : { invalidArguments: acc.argumentsJson }),
-            });
+            blocks.push(new ToolUseBlock(acc.id, acc.name, input, { invalidArguments: parsed.ok ? undefined : acc.argumentsJson }));
             if (!state.emittedToolIndices.has(index)) {
                 state.emittedToolIndices.add(index);
                 onStream?.({
@@ -252,12 +247,7 @@ export const OpenaiContentMapper = {
                     input = {};
                 }
             }
-            blocks.push({
-                type: "tool_use",
-                id: acc.id,
-                name: acc.name,
-                input,
-            });
+            blocks.push(new ToolUseBlock(acc.id, acc.name, input));
             if (!state.emittedToolIndices.has(index)) {
                 state.emittedToolIndices.add(index);
                 onStream?.({

@@ -12,7 +12,7 @@ import { HttpUtil } from "@/api/common/net/http-util.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
-import type { ContentBlock } from "@/api/model/message/content-block.js";
+import { ContentBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -128,13 +128,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                         }
                         const rawArguments = typeof fn.arguments === "string" ? fn.arguments : "";
                         const args = ToolArguments.parse(rawArguments);
-                        blocks.push({
-                            type: "tool_use",
-                            id: typeof tc.id === "string" ? tc.id : "",
-                            name: fn.name,
-                            input: args.ok ? args.value : {},
-                            ...(args.ok ? {} : { invalidArguments: rawArguments }),
-                        });
+                        blocks.push(new ToolUseBlock(typeof tc.id === "string" ? tc.id : "", fn.name, args.ok ? args.value : {}, { invalidArguments: args.ok ? undefined : rawArguments }));
                     }
                 }
             }

@@ -9,7 +9,7 @@ import { MessageBodyText } from "@/internal/domain/component/message/message-bod
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { ContentBlock, ToolResultBlock } from "@/api/model/message/content-block.js";
+import { ContentBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 
@@ -92,14 +92,10 @@ export const GeminiMapper = {
             if (typeof part.text === "string" && part.text !== "") {
                 if (part.thought === true) {
                     // 结构化 thought 字段 → thinking 块
-                    blocks.push({
-                        type: "thinking",
-                        text: part.text,
-                        ...(thoughtSignature != null ? { signature: thoughtSignature } : {}),
-                    });
+                    blocks.push(new ThinkingBlock(part.text, { signature: thoughtSignature }));
                 } else {
                     // 非 thought 正文直通为 text，不做内嵌标签清洗
-                    blocks.push({ type: "text", text: part.text });
+                    blocks.push(new TextBlock(part.text));
                 }
                 continue;
             }
@@ -107,13 +103,7 @@ export const GeminiMapper = {
             if (Guards.isRecord(functionCall) && typeof functionCall.name === "string") {
                 const args = Guards.isRecord(functionCall.args) ? functionCall.args : {};
                 const id = typeof functionCall.id === "string" && functionCall.id !== "" ? functionCall.id : `${functionCall.name}-${blocks.length}`;
-                blocks.push({
-                    type: "tool_use",
-                    id,
-                    name: functionCall.name,
-                    input: args,
-                    ...(thoughtSignature != null ? { signature: thoughtSignature } : {}),
-                });
+                blocks.push(new ToolUseBlock(id, functionCall.name, args, { signature: thoughtSignature }));
             }
         }
         return blocks;

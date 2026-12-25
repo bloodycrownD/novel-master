@@ -8,7 +8,7 @@ import { assert } from "@/api/common/util/assert.js";
 import { Text } from "@/api/common/util/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { ChatMessageData, MessageContent } from "@/api/model/message/message.js";
-import type { ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
+import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop-detector.js";
@@ -757,7 +757,15 @@ export class DefaultAgentRunner {
                     // 落库前先停掉节流定时器、等在途写落地，最终内容以 result.blocks 为准。
                     await streamRow.settle(false);
                     stopStreamingRowOnStop = null;
-                    const assistantContent: MessageContent = { blocks: result.blocks.map((block) => (block.type === "tool_result" ? block : { ...block, protocol })) };
+                    const assistantContent: MessageContent = {
+                        blocks: result.blocks.map((block) => {
+                            if (block.type === "text") return new TextBlock(block.text, { protocol });
+                            if (block.type === "thinking") return new ThinkingBlock(block.text, { protocol, signature: block.signature });
+                            if (block.type === "redacted_thinking") return new RedactedThinkingBlock(block.data, { protocol });
+                            if (block.type === "tool_use") return new ToolUseBlock(block.id, block.name, block.input, { protocol, signature: block.signature, invalidArguments: block.invalidArguments });
+                            return block;
+                        }),
+                    }
                     // 统计页协议分桶依据：provider 记协议（anthropic/openai/gemini），
                     // 与 saved model 的服务商解耦。
                     const assistantAppendOptions = {
@@ -811,7 +819,7 @@ export class DefaultAgentRunner {
                     await streamRow.settle(false);
                     stopStreamingRowOnStop = null;
                     if (!aborted && persistMessages && streamRow.id != null) {
-                        const completed = await session.complete(streamRow.id, { content: { blocks: [{ type: "text", text: "（本次生成无内容输出）", protocol }] }, extra: result.extra });
+                        const completed = await session.complete(streamRow.id, { content: { blocks: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })] }, extra: result.extra });
                         if (!completed.ok) {
                             log.error("empty_reply_placeholder_complete_failed", {
                                 stage: "empty_reply_placeholder_complete",
@@ -843,7 +851,7 @@ export class DefaultAgentRunner {
                 // 能走到这里且未置位，本 step 必无 tool_use，后继必然 finished。
                 if (persistMessages && !assistantAppendedInRun) {
                     try {
-                        const appended = await session.append("assistant", { blocks: [{ type: "text", text: "（本次生成无内容输出）", protocol }] }, { extra: result.extra });
+                        const appended = await session.append("assistant", { blocks: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })] }, { extra: result.extra });
                         // nm-throw: keep — 占位落库失败不把成功 run 翻成 FAILED：喂同函数本地
                         // catch 记日志后照常收尾（接住后唯一效果就是下方 catch 的 log.error）。
                         if (!appended.ok) { throw appended.error; }
@@ -922,7 +930,7 @@ export class DefaultAgentRunner {
                 vfsMutatedInRun = vfsMutatedInRun || vfsMutated;
                 const toolResults: ToolResultBlock[] = toolUses.map((tu, i) => {
                     const outcome = outcomes[i]!;
-                    return { type: "tool_result", toolUseId: tu.id, tool: tu.name, result: outcome.ok ? Result.ok(outcome.output) : Result.err(outcome.error) };
+                    return new ToolResultBlock(tu.id, tu.name, outcome.ok ? Result.ok(outcome.output) : Result.err(outcome.error));
                 });
 
                 if (vfsMutated && persistMessages && assistantMessageId != null && this.messageCheckpoint != null) {

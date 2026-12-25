@@ -18,6 +18,7 @@ import { MessageBodyText } from "@/internal/domain/component/message/message-bod
 import { VfsToolFilePath } from "@/internal/domain/component/chat/vfs-tool-file-path-resolver.js";
 import type { ChatPartsService, ChatLinkRouteParams } from "../port/chat-parts.port.js";
 import type { ChatLinkRoute } from "@/api/model/chat/chat-link-route.js";
+import { TextBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { ChatMessageData } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -48,7 +49,7 @@ export class DefaultChatPartsService implements ChatPartsService {
         for (const block of message.content.blocks) {
             if (block.type === "text") {
                 if (!textReplaced) {
-                    blocks.push({ type: "text", text: editedText });
+                    blocks.push(new TextBlock(editedText));
                     textReplaced = true;
                 }
             } else {

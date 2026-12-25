@@ -7,7 +7,7 @@
 import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { ContentBlock } from "@/api/model/message/content-block.js";
+import { ContentBlock, RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import { LlmChatResult, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
@@ -86,7 +86,7 @@ export class AnthropicSseParser {
             case "text": {
                 const text = active.parts.join("");
                 if (text !== "") {
-                    state.blocks.push({ type: "text", text });
+                    state.blocks.push(new TextBlock(text));
                 }
                 break;
             }
@@ -94,16 +94,12 @@ export class AnthropicSseParser {
                 const text = active.text.join("");
                 const signature = active.signature.join("");
                 if (text !== "" || signature !== "") {
-                    state.blocks.push({
-                        type: "thinking",
-                        text,
-                        ...(signature !== "" ? { signature } : {}),
-                    });
+                    state.blocks.push(new ThinkingBlock(text, { signature: signature === "" ? undefined : signature }));
                 }
                 break;
             }
             case "redacted_thinking": {
-                state.blocks.push({ type: "redacted_thinking", data: active.data });
+                state.blocks.push(new RedactedThinkingBlock(active.data));
                 break;
             }
             case "tool_use": {
@@ -112,13 +108,7 @@ export class AnthropicSseParser {
                     const parsed = ToolArguments.parse(tu.inputJson);
                     const name = this.toolNames?.fromWire(tu.name) ?? tu.name;
                     const input = parsed.ok ? parsed.value : {};
-                    state.blocks.push({
-                        type: "tool_use",
-                        id: tu.id,
-                        name,
-                        input,
-                        ...(parsed.ok ? {} : { invalidArguments: tu.inputJson }),
-                    });
+                    state.blocks.push(new ToolUseBlock(tu.id, name, input, { invalidArguments: parsed.ok ? undefined : tu.inputJson }));
                     this.onStream?.({
                         type: "CHAT:TOOL_USE",
                         id: tu.id,
