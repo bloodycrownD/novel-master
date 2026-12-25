@@ -96,3 +96,12 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 33 个文件全在测试目录，无删除文件；消失的 35 个用例名里 33 个是改名，少掉的两条都有依据：`agent-yaml.service` 的「拒绝非 YAML 文件名」搬到了 `yamlDocumentManager`（`yaml-document-pick.test.ts` 有覆盖）；`agents-settings-screen` 的「新建失败只提示」依赖的 `createBlank` 已不在生产代码里。
 - 复核方法沉淀：jest 用 `--json --outputFile=<完整路径>` 出逐用例结果再比；除零回归外还要比「用例名消失」，按文件看条数增减，条数减少的逐条追依据。Node 在 Windows 上把 `/tmp` 解析到 `D:\tmp`，给 Node 的路径要用完整形式。
 - 第四轮已派出，范围是剩余 24 个文件（含需按新架构重写的 6 件和两个静态守卫；守卫只判断不中和）。
+
+### 手机端第四轮（子代理 7 个提交 `bd18f54a4` … `72eb71d18`，主代理复核通过）
+- 结果：127 条失败 → **28 条**（3592 / 3564 通过），主代理独立重跑一致，「动手前通过、现在失败 / 现在消失」都是 0；类型检查 0 错误、两个网页图层构建和七道门禁全过。21 个文件全在测试目录。
+- 删 1 个文件 `mcp-servers-screen-connect-round.test.tsx`（进页自动发起一轮连接）：`connectUnconnected` 在全仓生产代码里已不存在（随 `7bcf7c3b4` 的 MCP 重构移除）。子代理汇报里漏了这条删除——复核时 `--diff-filter=D` 必查。
+- 剩余 28 条 = `skill-form-screen` 25 条（屏幕重构后测试整体过时，需按现行架构重写）+ 两个静态守卫 3 条。
+- 静态守卫的判断（主代理亲读核实）：
+  - `constructor-form-static-guard` 判为生产违规：`session-stream-unit.ts` 的 `SessionStreamUnitOptions` 里，窄口 `SessionStreamMessageStore` 用 `Parameters<MessageRuntimeService['queryByParams']>[0]>` 从核心服务类型派生参数类型，被规则③「构造参数类型不许含服务依赖」抓到。是否算「管理器注入窄口」的例外，留负责人定。
+  - `settings-copy-static-guard`：6 处编程期诊断（`SkillFormScreen` 5 处 `assert`、`WebsiteSiteDetailScreen` 1 处 `log.warn`）没登记进守卫自己的豁免清单，另 2 条豁免已过期。第五轮让子代理亲读核实后按守卫的机制登记 / 清理。
+- 第五轮已派出：重写 `skill-form-screen.test.tsx` + 处理 `settings-copy` 守卫的登记缺口。
