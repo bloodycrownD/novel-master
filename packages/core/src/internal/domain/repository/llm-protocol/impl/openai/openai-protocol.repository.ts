@@ -21,7 +21,7 @@ import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
 import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
-import { OpenaiSystemMessage, OpenaiToolDefinition } from "./openai-chat-message.js";
+import { OpenaiSystemMessage } from "./openai-chat-message.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
@@ -56,12 +56,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (req.system != null && req.system !== "") {
             messages.unshift(new OpenaiSystemMessage(req.system));
         }
-        const body = OpenaiChatRequestBody.builder(req.vendorModelId, messages, stream)
-            .tools(req.tools?.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema)))
-            .reasoningEffort(req.thinking?.protocol === "openai" ? req.thinking.openai.reasoning_effort : undefined)
-            .sampling(req.sampling?.protocol === "openai" ? req.sampling.openai : undefined)
-            .extraBody(req.extraBody)
-            .build();
+        const body = new OpenaiChatRequestBody(req.vendorModelId, messages, stream, req.tools, req.thinking, req.sampling, req.extraBody);
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
