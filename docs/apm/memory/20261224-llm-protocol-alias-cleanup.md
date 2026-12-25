@@ -118,3 +118,16 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 守卫改动核过：登记的是 4 个具体的诊断文案片段，删 2 条过期登记，守卫的反向断言保留，没有中和规则。
 - 手机端类型检查 0 错误、两个网页图层构建和七道门禁全过。提交只含两个测试文件（`621c839cc`）。
 - 子代理附带的两个生产死导入（`SkillFormScreen.tsx` 的 `useTheme`、`format-error.ts` 的 `Container`）未动，留负责人审核时顺手清。
+
+## user
+
+`mapped` 先赋默认值再覆盖的写法看不懂；`userContent` 是干嘛的、和 `history` 冲突吗？→「真有没有 history 的情况吗？不是瞎掰的？」→「删除吧，纯粹的无效代码。子代理什么进度？要不要先停下？」
+
+## assistant
+
+- 两者二选一、`history` 优先：`userContent` 只在「没给历史」时用来拼单条 user 消息。OpenAI 仓储写成「先默认、有历史再覆盖」是为了让失败返回只写一遍，但比另外两家的 `if / else` 难读。
+- 全仓查证（不是推测）：生产里构造 `LlmChatRequest` 只有 `agent-runner.manager.ts:639` 一处，恒为 `userContent: ""` + `history: llmMessages`；调协议层只有 `agent-runner.manager.ts:654` → `llm-protocol.manager.ts:23` 一条链；当前用户输入在运行前先写进会话消息表（`run-agent-turn.service.ts:1012`），再由提示构造器装进 `messages`，所以它本来就是历史的最后一条。**不存在「没有历史」的生产场景**，`userContent` 是无效字段。
+- 如实更正：上一条说「那个分支根本走不到」下早了，历史要过导出归一、思考剥离、孤立工具结果归一三道处理，没有逐个证明不会清空；能确定的只是走到也是发一条空正文的 user 消息。
+- 负责人拍板：删除 `userContent`。方案：`history` 改必填；运行器断言历史非空（为空应报错而不是发空请求）；三家仓储各去掉一个分支；测试里作为请求字段写的 `userContent:` 有 52 处、19 个文件，改成传 `history`。
+- **注意同名异物**：`RunAgentTurnService.run(scope, userContent, options)` 的参数也叫 `userContent`，那是本轮用户输入，不删。
+- 时机：核心包子代理正在跑（已交 4 簇、手头 7 个测试文件未提交，全在 `packages/core/test`），它的全量比对读构建产物，此时改源码会搅乱它的验证，所以等它这一轮回来、复核之后再做。
