@@ -316,3 +316,14 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 新增 `OpenaiReplyAccumulator`（无状态 namespace）：`absorb(state, chunk, onStream)`、`finish(state, onStream)`、`finishPartial(state, onStream)`。仓储里只剩 `onChunk: (chunk) => OpenaiReplyAccumulator.absorb(state, chunk, req.onStream)`。
 - 验证：三家协议 × 非流式 / 流式正常结束 / 流式取消共 9 条，事件顺序与结果改动前后一致；typecheck 0、build、lint、七道门禁、`nm-style check --changed` PASS。
 - 注意：对象字面量 `{ type: "CHAT:…", … }` 在结构上仍能赋给事件类，类型检查不会拦回退到旧写法，要靠 `git grep 'type: "CHAT:'` 兜底。
+
+## user
+
+继续点评：`isDebugEnabled` 是不是没用了；`checkResult` 没有封装意义可内联；`blocksFromReplyStrings` 虽有多处使用但很短、抽方法反而怪；`new ToolUseStreamEvent(tu.id, tu.name, tu.input)` 应直接传 `tu`（上一轮只给了 ToolUseBlock，漏了事件类）；问 `finish` 和 `finishPartial` 区别是什么。
+
+## assistant
+
+- 四项照做（`17d7aa8e4`）。`isDebugEnabled` 不是没用，是只有一个调用方，已内联进 `recordMalformedLine`；`checkResult` 内联到三家收尾（分支门禁要求改成「主体进 if、错误返回留最后」的肯定条件写法）；`blocksFromReplyStrings` 生产调用实为两处（非流式一处、累积器一处），各自内联；`ToolUseStreamEvent` 加 `constructor(data: ToolUseData)` 重载。
+- 教训：负责人说「X 能直接传整个对象」时，要把同一份数据的所有构造点一起看（块、事件），不要只改被点名的那一个类。
+- `finish` 与 `finishPartial` 的差别（OpenAI 实测）：正常收尾会在「零内容且有坏行」时报 `PROVIDER_MALFORMED_SSE`、丢弃只有空白的正文、给解析失败的参数标 `invalidArguments`；取消时的宽松收尾不检查、保留空白正文、不标记。两者只差这三点，是否合并成一个带开关的函数待负责人定。
+- 验证脚本踩坑：情形名带后缀（`cancel:blank-text`）时曾没被认成取消，实际跑的是正常结束，差点误判成产品问题；已修并重录 23 条基线。
