@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
-import type { ChatMessageData, MessageContent } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage, MessageContent } from "../../src/api/model/message/message.js";
+import { TextBlock, ThinkingBlock } from "../../src/api/model/message/content-block.js";
 import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
 import { Model } from "../../src/api/model/provider/model.js";
@@ -30,7 +31,7 @@ describe("T-CB5 块打 protocol", () => {
         const sessionStub = {
             begin: async (_role: string, content: MessageContent) => {
                 begins.push(content);
-                return Result.ok({ id: "m1" } as ChatMessageData);
+                return Result.ok({ id: "m1" } as NovelMasterChatMessage);
             },
             updateByParams: async (_id: string, changes: { content: MessageContent }) => {
                 updates.push(changes.content);
@@ -41,11 +42,11 @@ describe("T-CB5 块打 protocol", () => {
         coalescer.push("text", "先答");
         coalescer.push("thinking", "再想");
         await coalescer.settle(true);
-        assert.deepEqual(begins[0], { blocks: [{ type: "text", text: "先答", protocol: "gemini" }] });
+        assert.deepEqual(begins[0], { blocks: [new TextBlock("先答", { protocol: "gemini" })] });
         assert.deepEqual(updates.at(-1), {
             blocks: [
-                { type: "thinking", text: "再想", protocol: "gemini" },
-                { type: "text", text: "先答", protocol: "gemini" },
+                new ThinkingBlock("再想", { protocol: "gemini" }),
+                new TextBlock("先答", { protocol: "gemini" }),
             ],
         });
     });
@@ -79,7 +80,7 @@ describe("T-CB5 块打 protocol", () => {
                 return { result: Promise.resolve(new Completed(llmResult)), abort: () => {} };
             },
         } as unknown as CoreSet["llmProtocolManager"]);
-        registerInternalRow("promptAssembler", { prepare: async (visible: readonly ChatMessageData[]) => Result.ok(visible) } as unknown as CoreSet["promptAssembler"]);
+        registerInternalRow("promptAssembler", { prepare: async (visible: readonly NovelMasterChatMessage[]) => Result.ok(visible) } as unknown as CoreSet["promptAssembler"]);
         registerInternalRow("sessionKkv", createMemorySessionKkv() as unknown as CoreSet["sessionKkv"]);
         registerInternalRow("persistentPreferences", {
             getThinkingContextEnabled: async () => Result.ok(false),

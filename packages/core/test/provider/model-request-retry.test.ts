@@ -10,12 +10,12 @@ import { Cancelled, Completed, Failed, type Outcome } from "../../src/api/common
 import { Result } from "../../src/api/common/errors/result.js";
 import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
 import type { LlmChatRequest, LlmChatResult } from "../../src/api/model/llm/index.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 const savedModelId = "saved-model";
 
-function msg(text = "hello"): ChatMessageData {
+function msg(text = "hello"): NovelMasterChatMessage {
     return {
         id: "m1",
         sessionId: "s1",

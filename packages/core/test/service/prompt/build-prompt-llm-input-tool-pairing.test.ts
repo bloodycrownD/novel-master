@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import { type ChatMessageData } from "@novel-master/core/model/message";
+import { type NovelMasterChatMessage } from "@novel-master/core/model/message";
 import { Result } from "../../../src/api/common/errors/result.js";
 
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
@@ -16,7 +16,7 @@ const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults")
 
 describe("buildPromptLlmInputFromLayout tool pairing", () => {
     it("T6: synthetic template messages do not break tool_result pairing", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             {
                 id: "m1",
                 sessionId: "s1",

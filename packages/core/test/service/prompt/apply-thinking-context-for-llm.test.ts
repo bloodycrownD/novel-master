@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
@@ -17,7 +17,7 @@ function msg(
         readonly raw?: Record<string, unknown> | null;
         readonly blocks?: readonly ContentBlock[];
     },
-): ChatMessageData {
+): NovelMasterChatMessage {
     const blocks = options?.blocks ?? [{ type: "text" as const, text: "t" }];
     return {
         id: options?.id ?? `m-${role}-${Math.random().toString(36).slice(2)}`,
@@ -32,11 +32,11 @@ function msg(
     };
 }
 
-function user(text: string, id?: string): ChatMessageData {
+function user(text: string, id?: string): NovelMasterChatMessage {
     return msg("user", { id, blocks: [{ type: "text", text }] });
 }
 
-function toolResultUser(toolUseId: string, id?: string): ChatMessageData {
+function toolResultUser(toolUseId: string, id?: string): NovelMasterChatMessage {
     return msg("user", {
         id,
         blocks: [{ type: "tool_result", toolUseId, tool: "read", result: Result.ok("ok") }],
@@ -49,7 +49,7 @@ function assistantThinking(options?: {
     readonly withRedacted?: boolean;
     readonly withSignature?: boolean;
     readonly text?: string;
-}): ChatMessageData {
+}): NovelMasterChatMessage {
     const blocks: ContentBlock[] = [
         {
             type: "thinking",
@@ -74,7 +74,7 @@ function assistantThinking(options?: {
     return msg("assistant", { id: options?.id, blocks });
 }
 
-function thinkingBlocks(message: ChatMessageData): ContentBlock[] {
+function thinkingBlocks(message: NovelMasterChatMessage): ContentBlock[] {
     return message.content.blocks.filter(
         (block) =>
             block.type === "thinking" || block.type === "redacted_thinking",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/message";
+import { TextBlocks, type NovelMasterChatMessage } from "@novel-master/core/model/message";
 
 import { type AgentPromptLayout, type PromptSkillIndexEntry } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
@@ -15,7 +15,7 @@ const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
-function message(role: string, content: string, seq: number): ChatMessageData {
+function message(role: string, content: string, seq: number): NovelMasterChatMessage {
     return {
         id: `m${seq}`,
         sessionId: "s1",

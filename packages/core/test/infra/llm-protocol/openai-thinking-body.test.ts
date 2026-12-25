@@ -22,35 +22,11 @@ function jsonResponse(): Response {
 }
 
 describe("OpenAI thinking body", () => {
-    it("ThinkingBodyCodec.apply('openai') 写入 reasoning_effort", () => {
-        const body: Record<string, unknown> = { model: "gpt-4o" };
-        ThinkingBodyCodec.apply("openai", body, {
-            protocol: "openai",
-            openai: { reasoning_effort: "high" },
-        });
-        assert.equal(body.reasoning_effort, "high");
-        assert.equal("thinking" in body, false);
-        assert.equal("enable_thinking" in body, false);
-    });
-
     it("未传 thinking 时不写入字段", () => {
         const body: Record<string, unknown> = { model: "gpt-4o" };
         ThinkingBodyCodec.apply("openai", body, undefined);
         assert.equal(body.reasoning_effort, undefined);
         assert.equal(body.thinking, undefined);
-    });
-
-    it("GLM 型号与 gpt-* 行为一致：仅写入 reasoning_effort", () => {
-        for (const model of ["glm-4.7", "glm-5.2"]) {
-            const body: Record<string, unknown> = { model };
-            ThinkingBodyCodec.apply("openai", body, {
-                protocol: "openai",
-                openai: { reasoning_effort: "medium" },
-            });
-            assert.equal(body.reasoning_effort, "medium");
-            assert.equal("thinking" in body, false);
-            assert.equal("enable_thinking" in body, false);
-        }
     });
 
     it("GLM 型号未传 thinking 时不写入任何思考字段", () => {

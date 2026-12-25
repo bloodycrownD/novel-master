@@ -3,12 +3,12 @@ import { describe, it } from "node:test";
 import { Result } from "../../src/api/common/errors/result.js";
 import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import { UserVfsTurnViewBuilder, USER_VFS_TURN_ACK_TEXT } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 
 /** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
 const wrapActions = (actionsXml: string): string => `<system-message>\n${actionsXml.trim()}\n</system-message>`;
 
-function msg(id: string, seq: number, role: ChatMessageData["role"], blocks: ChatMessageData["content"]["blocks"]): ChatMessageData {
+function msg(id: string, seq: number, role: NovelMasterChatMessage["role"], blocks: NovelMasterChatMessage["content"]["blocks"]): NovelMasterChatMessage {
     return {
         id,
         sessionId: "s1",
@@ -40,7 +40,7 @@ describe("parseAllUserVfsActionsFromText", () => {
 
 describe("matchUserVfsTurnAt", () => {
     it("UA 两段可匹配（LLM 路径）", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }]),
             msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }]),
         ];
@@ -54,7 +54,7 @@ describe("matchUserVfsTurnAt", () => {
     });
 
     it("hidden UA 对：At 返回 null", () => {
-        const hiddenMessages: ChatMessageData[] = [
+        const hiddenMessages: NovelMasterChatMessage[] = [
             msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }]),
             msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }]),
         ];
@@ -64,7 +64,7 @@ describe("matchUserVfsTurnAt", () => {
     });
 
     it("仅 ack hidden 时 At 返回 null", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }]),
             msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }]),
         ];
@@ -73,7 +73,7 @@ describe("matchUserVfsTurnAt", () => {
     });
 
     it("旧 U-A-U-A 四段不匹配", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("u1", 1, "user", [{ type: "text", text: DELETE_ACTION_XML }]),
             msg("a1", 2, "assistant", [{ type: "tool_use", id: "tu1", name: "fs", input: { action: "ls" } }]),
             msg("u2", 3, "user", [{ type: "tool_result", toolUseId: "tu1", tool: "fs", result: Result.ok("ok") }]),

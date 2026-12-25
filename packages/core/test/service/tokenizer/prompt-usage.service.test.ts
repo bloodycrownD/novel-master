@@ -9,7 +9,7 @@
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it  } from "node:test";
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
@@ -292,7 +292,7 @@ describe("LastPromptUsage.pick / promptUsageManager.resolve", () => {
 
         // 模拟重启：热层清空，KKV 留存——读口仍走 api 分支并加锚点增量。
         sessionApiPromptTokenCache.clearAll();
-        const appended: ChatMessageData = { id: "m-10", sessionId: SESSION_ID, seq: 10, role: "user", content: { blocks: [{ type: "text", text: "追加的一条" }] }, provider: null, raw: null, createdAtMs: 0, hidden: false };
+        const appended: NovelMasterChatMessage = { id: "m-10", sessionId: SESSION_ID, seq: 10, role: "user", content: { blocks: [{ type: "text", text: "追加的一条" }] }, provider: null, raw: null, createdAtMs: 0, hidden: false };
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [appended] },
@@ -368,7 +368,7 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
         seq: number,
         text: string,
         role = "user"
-    ): ChatMessageData {
+    ): NovelMasterChatMessage {
         return {
             id: `m-${seq}`,
             sessionId: SESSION_ID,
@@ -383,7 +383,7 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
     }
 
     function paramsWithMessages(
-        messages: ChatMessageData[],
+        messages: NovelMasterChatMessage[],
         savedModelId: string = RUN_MODEL_ID
     ) {
         return {
@@ -857,7 +857,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
         let messageTouches = 0;
         const ctx = {
             workplaceDisplay: "",
-            get messages(): ChatMessageData[] {
+            get messages(): NovelMasterChatMessage[] {
                 messageTouches += 1;
                 return [];
             },

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Result } from "../../src/api/common/errors/result.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { ContentBlock, MessageContent } from "../../src/api/model/message/content-block.js";
 import { MessageManager } from "../../src/internal/domain/manager/message/message.manager.js";
 import { freshCore } from "../helpers/fresh-core.js";
@@ -17,14 +17,14 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 freshCore({} as TdbcConnection);
 
 interface Captured {
-    inserted?: ChatMessageData;
+    inserted?: NovelMasterChatMessage;
     updatedContent?: MessageContent;
 }
 
 function makeManager(): { readonly manager: MessageManager; readonly captured: Captured } {
     const captured: Captured = {};
     const session = { id: "s1", projectId: "p1", copyStatus: null };
-    const existing: ChatMessageData = {
+    const existing: NovelMasterChatMessage = {
         id: "m1",
         sessionId: "s1",
         seq: 1,
@@ -41,7 +41,7 @@ function makeManager(): { readonly manager: MessageManager; readonly captured: C
         },
         messageRepository: {
             maxSeqBySession: async () => Result.ok(0),
-            insert: async (message: ChatMessageData) => {
+            insert: async (message: NovelMasterChatMessage) => {
                 captured.inserted = message;
                 return Result.ok(true);
             },

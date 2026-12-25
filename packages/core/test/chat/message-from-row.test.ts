@@ -1,5 +1,5 @@
 /**
- * 存储行 → 消息模型（ChatMessageData.fromRow / MessageUsage.fromRow / MessageExtra.fromJson）。
+ * 存储行 → 消息模型（NovelMasterChatMessage.fromRow / MessageUsage.fromRow / MessageExtra.fromJson）。
  *
  * @module test/chat/message-from-row
  */
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Row } from "../../src/api/driver/tdbc.js";
 import { MessageExtra } from "../../src/api/model/message/message-extra.js";
-import { ChatMessageData } from "../../src/api/model/message/message.js";
+import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { MessageUsage } from "../../src/api/model/message/message-usage.js";
 
 function baseRow(overrides: Row = {}): Row {
@@ -35,9 +35,9 @@ function baseRow(overrides: Row = {}): Row {
     };
 }
 
-describe("ChatMessageData.fromRow 的附件", () => {
+describe("NovelMasterChatMessage.fromRow 的附件", () => {
     it("attachments_json 不是合法 JSON 数组 → CHAT_MESSAGE_CORRUPT", () => {
-        const result = ChatMessageData.fromRow(baseRow({ attachments_json: "{bad" }));
+        const result = NovelMasterChatMessage.fromRow(baseRow({ attachments_json: "{bad" }));
         assert.equal(result.ok, false);
         if (!result.ok) {
             assert.equal(result.error.key, "CHAT_MESSAGE_CORRUPT");
@@ -46,7 +46,7 @@ describe("ChatMessageData.fromRow 的附件", () => {
     });
 
     it("附件只做 JSON 解析、不逐条校验：形状不合规的照常读出", () => {
-        const result = ChatMessageData.fromRow(baseRow({ attachments_json: JSON.stringify([{ name: 1 }]) }));
+        const result = NovelMasterChatMessage.fromRow(baseRow({ attachments_json: JSON.stringify([{ name: 1 }]) }));
         assert.ok(result.ok);
         assert.deepEqual(result.ok ? result.value.attachments : undefined, [{ name: 1 }]);
     });
@@ -82,9 +82,9 @@ describe("MessageExtra.fromJson", () => {
     });
 });
 
-describe("ChatMessageData.fromRow", () => {
+describe("NovelMasterChatMessage.fromRow", () => {
     it("非合法 JSON 正文 → CHAT_MESSAGE_CORRUPT，detail 带行 id 与原因", () => {
-        const result = ChatMessageData.fromRow(baseRow({ content_json: "{" }));
+        const result = NovelMasterChatMessage.fromRow(baseRow({ content_json: "{" }));
         assert.equal(result.ok, false);
         if (result.ok) return;
         assert.equal(result.error.key, "CHAT_MESSAGE_CORRUPT");
@@ -93,7 +93,7 @@ describe("ChatMessageData.fromRow", () => {
 
     it("缺少 blocks 数组 → CHAT_MESSAGE_CORRUPT", () => {
         for (const contentJson of ["{}", JSON.stringify({ blocks: "x" })]) {
-            const result = ChatMessageData.fromRow(baseRow({ content_json: contentJson }));
+            const result = NovelMasterChatMessage.fromRow(baseRow({ content_json: contentJson }));
             assert.equal(result.ok, false, contentJson);
             assert.equal(result.ok ? undefined : result.error.key, "CHAT_MESSAGE_CORRUPT", contentJson);
             if (!result.ok) assert.match(result.error.message, /content_json 缺少 blocks 数组/);
@@ -101,7 +101,7 @@ describe("ChatMessageData.fromRow", () => {
     });
 
     it("空列读成 null / 不含 attachments、usage、extra 键", () => {
-        const result = ChatMessageData.fromRow(baseRow());
+        const result = NovelMasterChatMessage.fromRow(baseRow());
         assert.ok(result.ok);
         if (!result.ok) return;
         assert.deepEqual({ ...result.value }, {
@@ -122,7 +122,7 @@ describe("ChatMessageData.fromRow", () => {
 
     it("有值列读成对应字段", () => {
         const attachment = { name: "/a.md", source: "attach", type: "text", content: null, path: "/a.md", action: "userAttach" };
-        const result = ChatMessageData.fromRow(baseRow({
+        const result = NovelMasterChatMessage.fromRow(baseRow({
             attachments_json: JSON.stringify([attachment]),
             prompt_tokens: 12,
             duration_ms: 800,

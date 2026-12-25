@@ -22,7 +22,7 @@ import {  describe, it  } from "node:test";
 
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "../../src/api/model/message/message-attachment.schema.js";
 import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
@@ -111,7 +111,7 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
                 value: Array.from({ length: n }, (_, i) => ({
                     role: "user",
                     content: { blocks: [{ type: "text", text: `m${i}` }] },
-                })) as unknown as ChatMessageData[],
+                })) as unknown as NovelMasterChatMessage[],
             };
         },
         // repo-mega-cr Wave C 的 subagent 窄读消费口（src 端已切换，mock 缺方法
@@ -122,7 +122,7 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
             const all = Array.from({ length: n }, (_, i) => ({
                 role: "user",
                 content: { blocks: [{ type: "text", text: `m${i}` }] },
-            })) as unknown as ChatMessageData[];
+            })) as unknown as NovelMasterChatMessage[];
             return {
                 kind: "completed" as const,
                 value: all
@@ -672,7 +672,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
 
         // 子会话侧：prepare 降级（同一份附件形态），但 attachments 数组里那条仍在
         // ——附件落库事实不因提示词降级而消失，UI 附件组（chip）照常渲染。
-        const childMsg: ChatMessageData = {
+        const childMsg: NovelMasterChatMessage = {
             id: "c1",
             sessionId: session.id,
             seq: 1,

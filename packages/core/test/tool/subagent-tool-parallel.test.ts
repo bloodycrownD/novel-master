@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import {  subagentTool  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
@@ -33,7 +33,7 @@ function setupParallel(opts: SetupOpts = {}): {
     const stopReason = opts.stopReason ?? "completed";
     const runChildAgentCalls: { childSessionId: string; signal: AbortSignal }[] = [];
     const createdSessions: { id: string; title: string }[] = [];
-    const childMsgs = new Map<string, ChatMessageData[]>();
+    const childMsgs = new Map<string, NovelMasterChatMessage[]>();
     let counter = 0;
     const defs = [generalDef];
     const agentRegistry = {
@@ -64,7 +64,7 @@ function setupParallel(opts: SetupOpts = {}): {
             const id = `child-${counter}`;
             createdSessions.push({ id, title: title ?? "" });
             childMsgs.set(id, [
-                { role: "assistant", content: { blocks: [{ type: "text", text: `子代理 ${id} 的回复` }] } } as unknown as ChatMessageData,
+                { role: "assistant", content: { blocks: [{ type: "text", text: `子代理 ${id} 的回复` }] } } as unknown as NovelMasterChatMessage,
             ]);
             return { id, parentSessionId: _parent, projectId: _proj };
         },

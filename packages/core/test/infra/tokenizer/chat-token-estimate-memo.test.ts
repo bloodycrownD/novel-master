@@ -13,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  ChatTokenEstimateMemo  } from "../../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
@@ -31,7 +31,7 @@ freshCore({} as TdbcConnection);
 const promptTokenUsage: PromptUsageManager = getInternalRow("promptUsageManager");
 const chatTokenEstimateMemo: ChatTokenEstimateMemo = getInternalRow("chatTokenEstimateMemo");
 
-function msg(seq: number, text: string): ChatMessageData {
+function msg(seq: number, text: string): NovelMasterChatMessage {
     return {
         id: `m${seq}`,
         sessionId: "s",
@@ -47,7 +47,7 @@ function msg(seq: number, text: string): ChatMessageData {
 
 function ctxWith(overrides: {
     fingerprint?: string;
-    messages?: readonly ChatMessageData[];
+    messages?: readonly NovelMasterChatMessage[];
 }): PromptRenderContext {
     return {
         workplaceDisplay: "前缀正文".repeat(20),

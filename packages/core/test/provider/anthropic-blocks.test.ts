@@ -5,6 +5,7 @@ import {  describe, it, mock  } from "node:test";
 import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  AnthropicMapper  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
+import { TextBlock } from "../../src/api/model/message/content-block.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
 import { userMessage } from "../helpers/user-message.js";
@@ -52,7 +53,7 @@ describe("anthropic content mapper", () => {
             { type: "tool_result", tool_use_id: "tu_1", content: "old result" },
             { type: "text", text: "done" },
         ]);
-        assert.deepEqual(blocks, [{ type: "text", text: "done" }]);
+        assert.deepEqual(blocks, [new TextBlock("done")]);
     });
 
     it("blocksToAnthropicContent includes tool_use", () => {

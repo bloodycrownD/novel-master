@@ -25,7 +25,7 @@ import { TextBlocks } from "@novel-master/core/model/message";
 import { MessageRepository } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 
 novelMasterTestFixture();
 
@@ -55,7 +55,7 @@ const ABSOLUTE_BUDGET_MS = 5000;
  * 若 role 进了读路径（按 role 过滤/拼接），造数与读数两侧不同构就会让
  * 护栏失真，劣化静默通过。故此处抽成单一函数，不允许各写一份表达式。
  */
-function roleAt(index: number): ChatMessageData["role"] {
+function roleAt(index: number): NovelMasterChatMessage["role"] {
     return index % 2 === 0 ? "assistant" : "user";
 }
 
@@ -81,7 +81,7 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
             `P-${testIsolationSuffix()}`
         ));
         const plainSession = unwrap(await ctx.sessions.create(plainProject.id, { title: `S-${testIsolationSuffix()}` }));
-        const messages: ChatMessageData[] = [];
+        const messages: NovelMasterChatMessage[] = [];
         for (let i = 1; i <= ROWS; i++) {
             messages.push({
                 id: randomUUID(),

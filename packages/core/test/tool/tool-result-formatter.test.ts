@@ -5,7 +5,7 @@ import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
 import type { Agent } from "../../src/api/model/agent/agent.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { Skill } from "../../src/api/model/skills/skill.js";
 import { SkillFrontMatterParser } from "../../src/api/model/skills/skill-front-matter.js";
 import type { WebsiteSiteDto } from "../../src/api/model/website/website-site.dto.js";
@@ -268,7 +268,7 @@ describe("T-TR1: 真实 run() 输出原样进入 result.value", () => {
     });
 
     it("task 工具", async () => {
-        const childMessages: ChatMessageData[] = [{
+        const childMessages: NovelMasterChatMessage[] = [{
             id: "child-m1",
             sessionId: "child-1",
             seq: 1,

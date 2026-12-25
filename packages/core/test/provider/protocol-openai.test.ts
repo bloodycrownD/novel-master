@@ -3,7 +3,7 @@ import { MessageBodyText } from "../../src/internal/domain/component/message/mes
 import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
@@ -366,7 +366,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
-        const history: ChatMessageData[] = [
+        const history: NovelMasterChatMessage[] = [
             {
                 id: "m1",
                 sessionId: "s1",

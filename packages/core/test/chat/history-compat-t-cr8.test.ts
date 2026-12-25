@@ -18,7 +18,7 @@ const formatStatusLabelFromAttachment = (a: Parameters<typeof AttachmentChip.fro
     const d = AttachmentChip.fromAttachment(a, options);
     return d == null ? null : (zhT(d as never) as string);
 };
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -34,7 +34,7 @@ function userMsg(
     text: string,
     attachments: readonly MessageAttachment[],
     sessionId: string,
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         id: "u-hist",
         sessionId,

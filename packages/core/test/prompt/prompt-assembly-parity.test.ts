@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/message";
+import { TextBlocks, type NovelMasterChatMessage } from "@novel-master/core/model/message";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
@@ -9,7 +9,7 @@ import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-p
 /** di 测试改道（对象装配方案「测试」节）：serialize-prompt-llm-input.manager.ts 已删（serializePromptLlmInput
  * 收进 PromptBuilder.cliText 成员，prompt-usage.port 同款转调口径）——parity 对拍两侧都走 PromptBuilder 实例。 */
 const promptBuilder = new PromptBuilder();
-const serializePromptLlmInput = (layout: AgentPromptLayout, ctx: { workplaceDisplay: string; messages: readonly ChatMessageData[] }) => promptBuilder.cliText(layout, ctx);
+const serializePromptLlmInput = (layout: AgentPromptLayout, ctx: { workplaceDisplay: string; messages: readonly NovelMasterChatMessage[] }) => promptBuilder.cliText(layout, ctx);
 
 
 const layout: AgentPromptLayout = {
@@ -19,7 +19,7 @@ const layout: AgentPromptLayout = {
     dynamic: [],
 };
 
-function message(role: string, content: string, seq: number): ChatMessageData {
+function message(role: string, content: string, seq: number): NovelMasterChatMessage {
     return {
         id: `m${seq}`,
         sessionId: "s1",

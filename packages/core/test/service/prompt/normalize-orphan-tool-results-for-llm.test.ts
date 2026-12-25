@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import {  OrphanToolResults  } from "../../../src/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js"
 import {  Result  } from "../../../src/api/common/errors/result.js";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
@@ -10,14 +10,14 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 freshCore({} as TdbcConnection);
 const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults");
 
-/** 构造一条完整 ChatMessageData 夹具（只关心 role 与 blocks）。 */
-function message(role: string, blocks: ChatMessageData["content"]["blocks"]): ChatMessageData {
+/** 构造一条完整 NovelMasterChatMessage 夹具（只关心 role 与 blocks）。 */
+function message(role: string, blocks: NovelMasterChatMessage["content"]["blocks"]): NovelMasterChatMessage {
     return { id: "m-1", sessionId: "s-1", seq: 0, role, content: { blocks }, provider: null, createdAtMs: 0, hidden: false };
 }
 
 describe("normalizeOrphanToolResultsForLlm", () => {
     it("converts tool_result to text when assistant tool_use is not visible", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", [
                 {
                     type: "tool_result",
@@ -39,7 +39,7 @@ describe("normalizeOrphanToolResultsForLlm", () => {
     });
 
     it("keeps tool_result when matching tool_use is visible in history", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("assistant", [
                 {
                     type: "tool_use",

@@ -27,7 +27,7 @@ import {  MessageRepository  } from "../../src/internal/domain/repository/messag
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type {
-    ChatMessageData,
+    NovelMasterChatMessage,
     MessageContent,
 } from "../../src/api/model/message/message.js";
 
@@ -38,7 +38,7 @@ function messageFixture(
     sessionId: string,
     seq: number,
     content: MessageContent
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         id: randomUUID(),
         sessionId,

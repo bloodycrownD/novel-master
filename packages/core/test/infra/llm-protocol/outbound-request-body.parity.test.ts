@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { AppError } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { AnthropicMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import { GeminiMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
 import { OpenaiContentMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
@@ -17,11 +17,11 @@ import { unwrap } from "../../helpers/result-unwrap.js";
  */
 type Vendor = "anthropic" | "openai" | "gemini";
 
-function msg(role: string, blocks: ContentBlock[]): ChatMessageData {
+function msg(role: string, blocks: ContentBlock[]): NovelMasterChatMessage {
     return { id: "m", sessionId: "s", seq: 0, role, content: { blocks }, provider: null, createdAtMs: 0, hidden: false };
 }
 
-const CASES: Record<string, ChatMessageData[]> = {
+const CASES: Record<string, NovelMasterChatMessage[]> = {
     "text-only": [msg("user", [{ type: "text", text: "你好" }]), msg("assistant", [{ type: "text", text: "你好呀" }]), msg("user", [{ type: "text", text: "再说一遍" }])],
     "thinking-tool-roundtrip": [
         msg("user", [{ type: "text", text: "读取 a.txt" }]),

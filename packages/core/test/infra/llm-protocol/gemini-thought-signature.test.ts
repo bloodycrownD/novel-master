@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 
 /**
- * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
+ * 补齐 NovelMasterChatMessage 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
  */
-function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
+function msg(role: string, content: NovelMasterChatMessage["content"]): NovelMasterChatMessage {
     return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, createdAtMs: 0, hidden: false };
 }
 
@@ -88,7 +88,7 @@ describe("gemini thought_signature", () => {
     });
 
     it("chatMessagesToGeminiContents preserves thought_signature on model turn", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("assistant", {
                 blocks: [
                     {

@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 
 /**
- * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
+ * 补齐 NovelMasterChatMessage 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
  */
-function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
+function msg(role: string, content: NovelMasterChatMessage["content"]): NovelMasterChatMessage {
     return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, createdAtMs: 0, hidden: false };
 }
 
 
 describe("anthropic-content-mapper", () => {
     it("T-PM1: tool_result user + 文本 user 合并为单条 user，tool_result 块前置", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("assistant", {
                 blocks: [
                     {
@@ -58,7 +58,7 @@ describe("anthropic-content-mapper", () => {
     });
 
     it("T-PM1: 三连 user 压为一条，块序保持拼接顺序", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("user", { blocks: [{ type: "text", text: "第一段" }] }),
             msg("user", { blocks: [{ type: "text", text: "第二段" }] }),
             msg("user", { blocks: [{ type: "text", text: "第三段" }] }),
@@ -74,7 +74,7 @@ describe("anthropic-content-mapper", () => {
     });
 
     it("相邻 user 中间隔 assistant 时不合并", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("user", { blocks: [{ type: "text", text: "问一" }] }),
             msg("assistant", { blocks: [{ type: "text", text: "答一" }] }),
             msg("user", { blocks: [{ type: "text", text: "问二" }] }),

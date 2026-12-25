@@ -3,7 +3,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  readFileSync  } from "node:fs";
 import {  join  } from "node:path";
 import {  describe, it  } from "node:test";
-import { TextBlocks, type ChatMessageData, type  ContentBlock } from "@novel-master/core/model/message";
+import { TextBlocks, type NovelMasterChatMessage, type  ContentBlock } from "@novel-master/core/model/message";
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  tCore  } from "../helpers/core-i18n.js";
@@ -28,7 +28,7 @@ const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
-function message(role: string, content: string, seq: number): ChatMessageData {
+function message(role: string, content: string, seq: number): NovelMasterChatMessage {
     return blocksMessage(role, new TextBlocks(content).blocks, seq);
 }
 
@@ -36,7 +36,7 @@ function blocksMessage(
     role: string,
     blocks: readonly ContentBlock[],
     seq: number
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         id: `m${seq}`,
         sessionId: "s1",
@@ -49,7 +49,7 @@ function blocksMessage(
     };
 }
 
-function ctxOf(messages: readonly ChatMessageData[], workplaceDisplay = "WT"): PromptRenderContext {
+function ctxOf(messages: readonly NovelMasterChatMessage[], workplaceDisplay = "WT"): PromptRenderContext {
     return { workplaceDisplay, messages, now: fixedNow };
 }
 
@@ -85,7 +85,7 @@ describe("T-R1 切轮正确性", () => {
         persist: [{ name: "persona", type: "text", role: "user", content: "人设" }],
         dynamic: [],
     };
-    const messages: ChatMessageData[] = [
+    const messages: NovelMasterChatMessage[] = [
         message("user", "帮我看看", 1),
         blocksMessage("assistant", [
             { type: "tool_use", id: "t1", name: "read", input: { path: "test.md" } },
@@ -376,7 +376,7 @@ describe("T-R4 assistant 轮摘要", () => {
     });
 
     it("摘要只取 assistant 文本卡：tool_result 回传里的 user 文本不参与", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -494,7 +494,7 @@ function userMessageWithAttachments(
     content: string,
     seq: number,
     count: number
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         ...blocksMessage("user", new TextBlocks(content).blocks, seq),
         attachments: Array.from({ length: count }, (_, index) => ({
@@ -508,7 +508,7 @@ function userMessageWithAttachments(
 
 describe("T-PT1 工具调用跨消息配对", () => {
     it("m2 的 tool_use 与 m3 的 tool_result 按 id 收进同一张组卡，status=ok", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "读一下", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -537,7 +537,7 @@ describe("T-PT1 工具调用跨消息配对", () => {
 
     it("task 结果成功但被用户停掉（stopped=true）：组卡 status=error、result.ok=false", async () => {
         const stoppedValue = { text: "子代理被中断前的末条文本", subagentSessionId: "child-1", stopped: true, failureReason: "用户停止" };
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑个子代理", 1),
             blocksMessage("assistant", [{ type: "tool_use", id: "t-stop", name: "task", input: { description: "子任务", subagentName: "general" } }], 2),
             blocksMessage("user", [{ type: "tool_result", toolUseId: "t-stop", tool: "task", result: Result.ok(stoppedValue) }], 3),
@@ -550,7 +550,7 @@ describe("T-PT1 工具调用跨消息配对", () => {
     });
 
     it("input 为空对象时 inputJson 退化为 CLI 同款单行头", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "list", input: {} },
@@ -564,7 +564,7 @@ describe("T-PT1 工具调用跨消息配对", () => {
     });
 
     it("hidden 消息里的 tool_result 不参与配对 → 对应组卡落 lost", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -587,7 +587,7 @@ describe("T-PT1 工具调用跨消息配对", () => {
 
 describe("T-PT2 并行工具调用按 id 配对", () => {
     it("一条 assistant 两个 tool_use + 下一条消息两个 tool_result → 两张组卡 parallel=true", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "一起查", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -614,7 +614,7 @@ describe("T-PT2 并行工具调用按 id 配对", () => {
     });
 
     it("单条 tool_use 时 parallel=false", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -627,7 +627,7 @@ describe("T-PT2 并行工具调用按 id 配对", () => {
 
 describe("T-PT3 成败只看 result.ok", () => {
     it("result.ok=false 判 error；result.ok=true 即使正文带 Error: 前缀也判 ok（不再按前缀猜）", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑一下", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -652,7 +652,7 @@ describe("T-PT3 成败只看 result.ok", () => {
 
 describe("T-PT4 悬挂 tool_use 丢失占位", () => {
     it("无对应 result 时 result=null、status=lost，槽位保留不消失", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑一下", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -678,7 +678,7 @@ describe("T-PT4 悬挂 tool_use 丢失占位", () => {
 
 describe("T-PT5 user 轮真摘要与计数", () => {
     it("无附件：直取正文首行", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "帮我看看这段\n第二行不参与摘要", 1),
             message("assistant", "好", 2),
         ];
@@ -698,7 +698,7 @@ describe("T-PT5 user 轮真摘要与计数", () => {
             "第二行不参与摘要",
             "</user-input>",
         ].join("\n");
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             userMessageWithAttachments(wrapped, 1, 2),
             message("assistant", "好", 2),
         ];
@@ -717,7 +717,7 @@ describe("T-PT5 user 轮真摘要与计数", () => {
     });
 
     it("无附件时 metaText 不带附件位", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             message("assistant", "yo", 2),
         ];
@@ -726,7 +726,7 @@ describe("T-PT5 user 轮真摘要与计数", () => {
     });
 
     it("首行超 70 字截断为 slice(0,69) + …", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "问".repeat(100), 1),
             message("assistant", "好", 2),
         ];
@@ -735,7 +735,7 @@ describe("T-PT5 user 轮真摘要与计数", () => {
     });
 
     it("空正文兜底「（无文本）」", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             userMessageWithAttachments(
                 ["<attachment>", "</attachment>", "<user-input>", "", "</user-input>"].join("\n"),
                 1,
@@ -756,7 +756,7 @@ describe("T-PT6 合成段轮摘要", () => {
             persist: [{ name: "persona", type: "text", role: "user", content: "人设" }],
             dynamic: [],
         };
-        const messages: ChatMessageData[] = [message("user", "hi", 1)];
+        const messages: NovelMasterChatMessage[] = [message("user", "hi", 1)];
         const turns = unwrap(await promptBuilder.previewTurns(layout, ctxOf(messages, "")));
         const system = turns[0]!;
         assert.equal(system.kind, "system");
@@ -776,7 +776,7 @@ describe("T-PT6 合成段轮摘要", () => {
 
 describe("T-PT7 assistant 轮摘要与计数拆分", () => {
     it("纯工具轮无文本卡 → summaryText 用卡片数占位", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -792,7 +792,7 @@ describe("T-PT7 assistant 轮摘要与计数拆分", () => {
     });
 
     it("metaText 分别计算失败 / 丢失计数并追加", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -820,7 +820,7 @@ describe("T-PT7 assistant 轮摘要与计数拆分", () => {
     });
 
     it("无失败 / 丢失时不追加计数位", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             message("assistant", "答", 2),
         ];
@@ -831,7 +831,7 @@ describe("T-PT7 assistant 轮摘要与计数拆分", () => {
 
 describe("T-PT8 cards 因果顺序与 items 段序解耦", () => {
     it("items 里 tool_result 段排首位（parity 乱序），cards 仍按块序重建", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -861,7 +861,7 @@ describe("T-PT8 cards 因果顺序与 items 段序解耦", () => {
     });
 
     it("card id 走独立命名空间，与段 id 无对应关系", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -882,7 +882,7 @@ describe("T-PT8 cards 因果顺序与 items 段序解耦", () => {
     });
 
     it("同消息内多个连续 text 块合并成一张卡，id 取首块 index", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             blocksMessage("assistant", [
                 { type: "text", text: "第一段" },
@@ -905,7 +905,7 @@ describe("T-PT9 items / body / 切轮零改动回归", () => {
         dynamic: [],
         persist: [{ name: "persona", type: "text", role: "user", content: "人设" }],
     };
-    const messages: ChatMessageData[] = [
+    const messages: NovelMasterChatMessage[] = [
         message("user", "帮我看看", 1),
         blocksMessage("assistant", [
             { type: "tool_use", id: "t1", name: "read", input: { path: "test.md" } },
@@ -971,7 +971,7 @@ describe("T-PT9 items / body / 切轮零改动回归", () => {
 
 describe("T-PT10 thinking 卡门控与 redacted 形态", () => {
     it("includeThinkingBlocks 开 / 关两态 cards 产出差异", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "想一下", 1),
             blocksMessage("assistant", [
                 { type: "thinking", text: "让我想想" },
@@ -991,7 +991,7 @@ describe("T-PT10 thinking 卡门控与 redacted 形态", () => {
     });
 
     it("redacted_thinking 产出 body=[redacted thinking] 的 thinking 卡", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "想一下", 1),
             blocksMessage("assistant", [
                 { type: "redacted_thinking", data: "opaque" },
@@ -1012,7 +1012,7 @@ describe("T-PT10 thinking 卡门控与 redacted 形态", () => {
     });
 
     it("thinking 块夹在文本中间时正确切分缓冲卡", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "想一下", 1),
             blocksMessage("assistant", [
                 { type: "text", text: "前段" },
@@ -1036,7 +1036,7 @@ describe("T-PT10 thinking 卡门控与 redacted 形态", () => {
 
 describe("T-UI3 提示词预览卡片与原显示一致", () => {
     it("成功工具结果卡：工具名、入参 JSON、成功态与剥行号正文与旧展示一致", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [{ type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } }], 2),
             blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: Result.ok(readOutput("甲\n乙")) }], 3),
@@ -1053,7 +1053,7 @@ describe("T-UI3 提示词预览卡片与原显示一致", () => {
 
     it("失败工具结果卡与 thinking 卡正文沿用旧展示", async () => {
         const failed = Result.err(new AppError("TOOL_FAILED", { toolName: "read", detail: "炸了" }));
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [{ type: "thinking", text: "先想想" }, { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } }], 2),
             blocksMessage("user", [{ type: "tool_result", toolUseId: "t1", tool: "read", result: failed }], 3),
@@ -1102,7 +1102,7 @@ function workplaceFilesOf(turn: PromptPreviewTurn) {
  * @param value 工具 `run()` 的原始输出（放进 `result.ok` 的 value）。
  */
 async function toolResultBodyOf(toolName: string, value: unknown): Promise<string> {
-    const messages: ChatMessageData[] = [
+    const messages: NovelMasterChatMessage[] = [
         message("user", "跑", 1),
         blocksMessage("assistant", [
             { type: "tool_use", id: "t1", name: toolName, input: { path: "a.md" } },
@@ -1243,7 +1243,7 @@ describe("T-PL5 原文自身含 `12|34` 只剥外层一次", () => {
 
 describe("T-PL6 text / thinking 卡不剥（防误伤用户正文）", () => {
     it("assistant 文本卡以 `N|` 开头的正文零改动", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             message("assistant", "1|第一行\n2|第二行", 2),
         ];
@@ -1253,7 +1253,7 @@ describe("T-PL6 text / thinking 卡不剥（防误伤用户正文）", () => {
     });
 
     it("thinking 卡正文零改动", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             blocksMessage("assistant", [
                 { type: "thinking", text: "     1|我在想" },
@@ -1272,7 +1272,7 @@ describe("T-PL6 text / thinking 卡不剥（防误伤用户正文）", () => {
     });
 
     it("user 文本卡（无附件 action）以 `N|` 开头的正文零改动", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "1|这是用户正文\n2|第二行", 1),
             message("assistant", "好", 2),
         ];
@@ -1345,7 +1345,7 @@ describe("T-PL7 wire 不变（三段结构判据）", () => {
         const turn = turns.find((t) => t.id === "prompt-workplace")!;
         // items / body 走 `ctx.workplaceDisplay`，这里用 chat 轮交叉核实同一断言：
         // 轮 body 完全由 items 拼成，段 body 未被剥。
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "hi", 1),
             message("assistant", "1|第一行\n2|第二行", 2),
         ];
@@ -1390,7 +1390,7 @@ describe("T-PL8 metaText 字数按剥后正文", () => {
     });
 
     it("assistant 轮 metaText 的工具结果字数按剥后正文", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             message("user", "跑", 1),
             blocksMessage("assistant", [
                 { type: "tool_use", id: "t1", name: "read", input: { path: "a.md" } },
@@ -1427,7 +1427,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
 
     /** user 轮 text 卡正文（唯一的 user 轮卡片）。 */
     async function userCardBody(text: string): Promise<string> {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             blocksMessage("user", new TextBlocks(text).blocks, 1),
             message("assistant", "好", 2),
         ];
@@ -1448,7 +1448,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
         // 钉在附件段上：剥离一旦上提到 `toPreviewSegment` / `segment.body`，
         // 本用例的 items/body 断言立刻红。
         const wrapped = userAttachBody("1|第一行\n2|第二行");
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             blocksMessage("user", new TextBlocks(wrapped).blocks, 1),
             message("assistant", "好", 2),
         ];
@@ -1509,7 +1509,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
     });
 
     it("`<user-input>` 内层用户正文零改动（摘要取值也不受影响）", async () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             blocksMessage(
                 "user",
                 new TextBlocks(userAttachBody("1|附件行")).blocks,

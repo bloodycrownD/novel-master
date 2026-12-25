@@ -3,15 +3,15 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { type ChatMessageData } from "@novel-master/core/model/message";
+import { type NovelMasterChatMessage } from "@novel-master/core/model/message";
 import {  RollbackAnchor  } from "../../src/internal/domain/component/message/rollback-anchor-resolver.js";
 
 function msg(
     id: string,
     role: string,
-    blocks: ChatMessageData["content"]["blocks"],
+    blocks: NovelMasterChatMessage["content"]["blocks"],
     seq: number,
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         id,
         sessionId: "s1",

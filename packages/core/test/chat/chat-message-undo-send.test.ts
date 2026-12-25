@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ChatMessageClassifier } from "../../src/internal/domain/component/message/chat-message.classifier.js";
 import { TextBlocks } from "@novel-master/core/model/message";
-import type { ChatMessageData, MessageAttachment } from "@novel-master/core/model/message";
+import type { NovelMasterChatMessage, MessageAttachment } from "@novel-master/core/model/message";
 import { Result } from "../../src/api/common/errors/result.js";
 
-function stubMessage(overrides: Partial<ChatMessageData> & Pick<ChatMessageData, "role" | "content">): ChatMessageData {
+function stubMessage(overrides: Partial<NovelMasterChatMessage> & Pick<NovelMasterChatMessage, "role" | "content">): NovelMasterChatMessage {
     return {
         id: "msg-1",
         sessionId: "sess-1",

@@ -33,7 +33,7 @@ import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-erro
 import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
 import { projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -69,7 +69,7 @@ async function writeAgentFile(_ctx: ReturnType<typeof getNovelMasterTestContext>
  */
 function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capturedDefs: AgentDefinition[]): BuiltinToolContext {
     let childCounter = 0;
-    const emptyRead = async () => ({ kind: "completed" as const, value: [] as ChatMessageData[] });
+    const emptyRead = async () => ({ kind: "completed" as const, value: [] as NovelMasterChatMessage[] });
     const messages = {
         listBySession: async () => emptyRead(),
         listBySessionTailOfRole: async () => emptyRead(),

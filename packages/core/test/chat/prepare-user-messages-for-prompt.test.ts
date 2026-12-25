@@ -23,7 +23,7 @@ const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
 import {  DirAttachTreeFormatter  } from "../../src/internal/domain/component/chat/attachment/dir-attach-tree.formatter.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
@@ -41,7 +41,7 @@ function userMsg(
         readonly id?: string;
         readonly sessionId?: string;
     },
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         id: options?.id ?? "u1",
         sessionId: options?.sessionId ?? "s1",
@@ -1258,7 +1258,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const sk = testSessionKkv(ctx.conn);
         // 直接构造含 tool_result block 的 user 消息，不复用 userMsg（后者写死 textBlocks）。
-        const toolResultMsg: ChatMessageData = {
+        const toolResultMsg: NovelMasterChatMessage = {
             id: "tr1",
             sessionId: session.id,
             seq: 1,
@@ -1296,7 +1296,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const sk = testSessionKkv(ctx.conn);
-        const toolResultMsg: ChatMessageData = {
+        const toolResultMsg: NovelMasterChatMessage = {
             id: "tr2",
             sessionId: session.id,
             seq: 1,

@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -114,8 +114,8 @@ describe("message usage round-trip (T-S1)", () => {
         const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-usage"}));
 
         const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
-        // 模拟老消息：构造一个不带 usage 的 ChatMessageData（三列会绑成 NULL）
-        const legacy: ChatMessageData = {
+        // 模拟老消息：构造一个不带 usage 的 NovelMasterChatMessage（三列会绑成 NULL）
+        const legacy: NovelMasterChatMessage = {
             id: randomUUID(),
             sessionId: session.id,
             seq: 1,
@@ -209,7 +209,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
         const session = unwrap(await ctx.sessions.create(project.id, {title: "timing-only"}));
 
         const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
-        const message: ChatMessageData = {
+        const message: NovelMasterChatMessage = {
             id: randomUUID(),
             sessionId: session.id,
             seq: 1,
@@ -405,7 +405,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-only"}));
 
         const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
-        const message: ChatMessageData = {
+        const message: NovelMasterChatMessage = {
             id: randomUUID(),
             sessionId: session.id,
             seq: 1,
@@ -433,7 +433,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-cache"}));
 
         const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
-        const legacy: ChatMessageData = {
+        const legacy: NovelMasterChatMessage = {
             id: randomUUID(),
             sessionId: session.id,
             seq: 1,

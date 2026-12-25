@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
 import {  UsageRecord  } from "../../src/internal/domain/component/usage/usage-record-builder.js";
@@ -102,7 +102,7 @@ interface MsgSeed {
     modelName?: string | null;
     hidden?: boolean;
     /** 自定义 content 块（tool_use 计数用例）；缺省为单 text 块。 */
-    blocks?: ChatMessageData["content"]["blocks"];
+    blocks?: NovelMasterChatMessage["content"]["blocks"];
     usage?: {
         prompt?: number;
         completion?: number;
@@ -143,7 +143,7 @@ async function seedMsg(
                     ...(u.firstTokenMs != null ? { firstTokenMs: u.firstTokenMs } : {}),
                     ...(u.durationMs != null ? { durationMs: u.durationMs } : {}),
                 };
-    const message: ChatMessageData = {
+    const message: NovelMasterChatMessage = {
         id: randomUUID(),
         sessionId,
         seq,

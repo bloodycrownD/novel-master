@@ -18,7 +18,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -26,7 +26,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 novelMasterTestFixture();
 
 /** 批量消息平言行（chat.services 批量播种同款形态）：toParams 按字段鸭子消费，运行时够用。 */
-function bulkMessages(sessionId: string, count: number, prefix: string): ChatMessageData[] {
+function bulkMessages(sessionId: string, count: number, prefix: string): NovelMasterChatMessage[] {
     return Array.from({ length: count }, (_, i) => ({
         id: `${prefix}-${i}`,
         sessionId,
@@ -37,7 +37,7 @@ function bulkMessages(sessionId: string, count: number, prefix: string): ChatMes
         modelName: null,
         createdAtMs: 1,
         hidden: false,
-    })) as unknown as ChatMessageData[];
+    })) as unknown as NovelMasterChatMessage[];
 }
 
 /** 受控让步：每次调用记一次数并挂起，由测试逐个放行。 */

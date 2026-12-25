@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { Interrupt } from "../../src/api/common/errors/outcome.js";
 import {  AbortError  } from "../../src/internal/infra/abort/create-abort-error.js";
@@ -39,7 +39,7 @@ function cancelAt(call: number): { checkpoint: () => Interrupt | null; calls: ()
 }
 
 /** 直接构造批量写入素材（跳过 append 的分片读，聚焦 batchInsert 本身）。 */
-function makeMessages(sessionId: string, count: number): ChatMessageData[] {
+function makeMessages(sessionId: string, count: number): NovelMasterChatMessage[] {
     const now = Date.now();
     return Array.from({ length: count }, (_, index) => ({
         id: randomUUID(),

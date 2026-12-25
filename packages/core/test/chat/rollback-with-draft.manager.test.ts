@@ -23,7 +23,7 @@ import type { MessageRollbackManager } from "../../src/internal/domain/manager/m
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { AnnotateDraft } from "../../src/api/model/chat/annotate-draft.schema.js";
 
 const SESSION = "sess-rollback-draft";
@@ -34,7 +34,7 @@ const ANCHOR_ID = "anchor-msg-1";
 const draftStore = () => getInternalRow("chatAnnotateDraftStore");
 
 /** 锚点消息桩（undo-send 锚点：plain user 文本 + 结构化附件）。 */
-function anchorMessage(attachments: ChatMessageData["attachments"]): ChatMessageData {
+function anchorMessage(attachments: NovelMasterChatMessage["attachments"]): NovelMasterChatMessage {
     return {
         id: ANCHOR_ID,
         sessionId: SESSION,
@@ -46,7 +46,7 @@ function anchorMessage(attachments: ChatMessageData["attachments"]): ChatMessage
         role: "user",
         content: [{kind: "text", text: "请看批注"}],
         ...(attachments == null ? {} : {attachments}),
-    } as unknown as ChatMessageData;
+    } as unknown as NovelMasterChatMessage;
 }
 
 interface Harness {
@@ -56,7 +56,7 @@ interface Harness {
 }
 
 /** 装配桩依赖（回滚事务通道 + 锚点消息读口），rollbackCalls 记录调用契约。 */
-function makeHarness(anchor: ChatMessageData | null): Harness {
+function makeHarness(anchor: NovelMasterChatMessage | null): Harness {
     const state: {ok: boolean; calls: Array<{sessionId: string; projectId: string; messageId: string}>} = {ok: true, calls: []};
     // 现行行名：messageRollbackService → messageRollbackManager（rollbackToMessage 现带
     // 第 4 个可选参数 options，桩只记三个契约参数）；repositoryManager 行已退役，

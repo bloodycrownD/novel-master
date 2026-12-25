@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
@@ -21,7 +21,7 @@ const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiContentMapper.ch
  * 块上的内部字段（result / tool / toolUseId）不得漏给厂商。
  */
 describe("LLM content mapper 出站只输出线格式字段（T-M1 / P1-8）", () => {
-    const messages: ChatMessageData[] = [
+    const messages: NovelMasterChatMessage[] = [
         {
             id: "u1",
             sessionId: "s1",

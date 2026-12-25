@@ -15,7 +15,7 @@ import { TextBlocks } from "@novel-master/core/model/message";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import type {
     SkillService,
@@ -40,7 +40,7 @@ function userMsg(
         readonly id?: string;
         readonly sessionId?: string;
     },
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         id: options?.id ?? "u1",
         sessionId: options?.sessionId ?? "s1",
@@ -73,7 +73,7 @@ function assistantSkillLoadMsg(
     action: string,
     skillName: string,
     id = "a1",
-): ChatMessageData {
+): NovelMasterChatMessage {
     return {
         id,
         sessionId: "s1",

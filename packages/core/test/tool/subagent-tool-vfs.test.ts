@@ -5,7 +5,7 @@ import type { AgentDefinition } from "../../src/api/model/agent/agent-definition
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import {  subagentTool, type TaskToolInput, type TaskToolOutput  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
@@ -51,12 +51,12 @@ describe("子代理 VFS 可见性（T-T9 / P0-4）", () => {
         const messages = {
             listBySession: async () => ({
                 kind: "completed",
-                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as ChatMessageData],
+                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as NovelMasterChatMessage],
             }),
             // tail+role 读口（subagent-tool 现在的消费方）：先按 role 过滤再取末 limit 条。
             listBySessionTailOfRole: async (_sid: string, options: { role: string; limit: number }) => ({
                 kind: "completed",
-                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as ChatMessageData]
+                value: [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as NovelMasterChatMessage]
                     .filter((m) => m.role === options.role)
                     .slice(-Math.max(1, Math.floor(options.limit))),
             }),

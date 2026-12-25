@@ -18,7 +18,7 @@ import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, pur
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
-import type {  ChatMessageData  } from "../../src/api/model/message/message.js";
+import type {  NovelMasterChatMessage  } from "../../src/api/model/message/message.js";
 import {  EVENT_PROJECT_DELETE, type ProjectDeletePayload  } from "../../src/api/model/events/event-types.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
@@ -1069,7 +1069,7 @@ describe("session soft delete / async copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         // 250 条 > 一批 200：直插保证第 2 批存在（append 250 次太慢）。
-        const bulk: ChatMessageData[] = Array.from({ length: 250 }, (_, i) => ({
+        const bulk: NovelMasterChatMessage[] = Array.from({ length: 250 }, (_, i) => ({
             id: `bulk-${testIsolationSuffix()}-${i}`,
             sessionId: session.id,
             seq: i + 1,

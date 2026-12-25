@@ -27,7 +27,7 @@ import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/reposit
 import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type {  VfsContentPort  } from "../../src/internal/domain/repository/vfs/port/vfs-content.port.js";
-import type {  ChatMessageData  } from "@/api/model/message/message.js";
+import type {  NovelMasterChatMessage  } from "@/api/model/message/message.js";
 import type {  Project  } from "@/api/model/project/project.js";
 import type {  Session  } from "@/api/model/session/session.js";
 import type {  TdbcConnection  } from "../../src/api/driver/tdbc.js";
@@ -49,7 +49,7 @@ export type CheckpointDb = {
     createProject(projectId: string): Promise<Project>;
     createSession(projectId: string, sessionId: string): Promise<Session>;
     /** 往会话追加一条消息（seq 由仓储分配）。 */
-    appendMessage(sessionId: string, role: string, text: string): Promise<ChatMessageData>;
+    appendMessage(sessionId: string, role: string, text: string): Promise<NovelMasterChatMessage>;
     /** 在会话 workplace 子树内写一个文件（rel 为树内相对路径，如 `a.md`）。 */
     writeWorkplaceFile(projectId: string, sessionId: string, rel: string, content: string): Promise<void>;
     /** 在会话 workplace 子树内建一个目录。 */
@@ -113,7 +113,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
             unwrap(await new SessionRepository(tdbcTemplate).insert(session));
             return session;
         },
-        async appendMessage(sessionId: string, role: string, text: string): Promise<ChatMessageData> {
+        async appendMessage(sessionId: string, role: string, text: string): Promise<NovelMasterChatMessage> {
             const appended = await messages.append(sessionId, role, { blocks: [{ type: "text", text }] });
             if (!appended.ok) throw appended.error;
             return appended.value;

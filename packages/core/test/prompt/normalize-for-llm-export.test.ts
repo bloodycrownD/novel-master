@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import {  LlmExport  } from "../../src/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
@@ -21,9 +21,9 @@ function msg(
     options?: {
         readonly id?: string;
         readonly raw?: Record<string, unknown> | null;
-        readonly blocks?: ChatMessageData["content"]["blocks"];
+        readonly blocks?: NovelMasterChatMessage["content"]["blocks"];
     }
-): ChatMessageData {
+): NovelMasterChatMessage {
     const blocks =
         options?.blocks ?? (text === "" ? [] : [{ type: "text" as const, text }]);
     return {
@@ -153,7 +153,7 @@ describe("llmExport.normalize", () => {
     });
 
     it("T-PR1: 已 wrap 的带 attachments user 不与相邻 plain user merge", () => {
-        const withAtt: ChatMessageData = {
+        const withAtt: NovelMasterChatMessage = {
             ...msg("user", "<attachment>\n  <attach></attach>\n</attachment>\n<user-input>\nhi\n</user-input>", {
                 id: "u-att",
             }),

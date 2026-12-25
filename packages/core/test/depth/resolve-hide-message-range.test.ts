@@ -8,22 +8,22 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { ContentBlock } from "../../src/api/model/message/content-block.js";
 import {  HideMessageRange  } from "../../src/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
 import {  DepthSliceParser, type DepthSlice  } from "../../src/internal/domain/component/depth/depth-slice.parser.js";
 
-function filterVisible(messages: readonly ChatMessageData[]): ChatMessageData[] {
+function filterVisible(messages: readonly NovelMasterChatMessage[]): NovelMasterChatMessage[] {
     return messages.filter((message) => !message.hidden);
 }
 
-function idsInSlice(visible: readonly ChatMessageData[], slice: DepthSlice): string[] {
+function idsInSlice(visible: readonly NovelMasterChatMessage[], slice: DepthSlice): string[] {
     const r = DepthSliceParser.messageIds(visible, slice);
     assert.ok(r.ok);
     return r.value;
 }
 
-function makeMsg(id: string, seq: number, role: string, blocks?: readonly ContentBlock[]): ChatMessageData {
+function makeMsg(id: string, seq: number, role: string, blocks?: readonly ContentBlock[]): NovelMasterChatMessage {
     return {
         id,
         sessionId: "s1",

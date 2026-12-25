@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 
 /**
- * 补齐 ChatMessageData 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
+ * 补齐 NovelMasterChatMessage 的持久化字段：mapper 只读 role 与 content，其余字段给固定占位值。
  */
-function msg(role: string, content: ChatMessageData["content"]): ChatMessageData {
+function msg(role: string, content: NovelMasterChatMessage["content"]): NovelMasterChatMessage {
     return { id: "m", sessionId: "s", seq: 0, role, content, provider: null, createdAtMs: 0, hidden: false };
 }
 
@@ -29,7 +29,7 @@ const chatMessagesToGeminiContents = (messages: Parameters<typeof GeminiMapper.c
 
 describe("gemini-content-mapper", () => {
     it("T5: multi-turn history with tool_result", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("user", { blocks: [{ type: "text", text: "read file" }] }),
             msg("assistant", {
                 blocks: [
@@ -65,7 +65,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("outbound tool_result 的函数名直接取 block.tool，不回查 tool_use", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("assistant", {
                 blocks: [
                     {
@@ -125,7 +125,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("functionResponse 的 name / id 直接来自块上的 tool / toolUseId，不需要消息列表里有 tool_use", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("user", {
                 blocks: [
                     {
@@ -150,7 +150,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("tool 为空时 tool_result 退化为纯用户文本", () => {
-        const visible: ChatMessageData[] = [
+        const visible: NovelMasterChatMessage[] = [
             msg("user", {
                 blocks: [
                     {
@@ -172,7 +172,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("assembly normalize + gemini mapper never emits functionResponse for orphan tool_result", () => {
-        const visible: ChatMessageData[] = [
+        const visible: NovelMasterChatMessage[] = [
             msg("user", {
                 blocks: [
                     {
@@ -192,7 +192,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("orphaned tool_result falls back to plain user text (compaction-safe)", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("user", {
                 blocks: [
                     {
@@ -215,7 +215,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("orphaned tool_result without toolUseId still serializes as user text", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("user", {
                 blocks: [
                     {
@@ -249,7 +249,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("T-PM2: 相邻 user 合并后 functionResponse part 与 text part 同 content，且前置", () => {
-        const messages: ChatMessageData[] = [
+        const messages: NovelMasterChatMessage[] = [
             msg("assistant", {
                 blocks: [
                     {
@@ -289,7 +289,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("T-PM2: 合成 model turn 修补后再合并相邻 user，model turn 不被吞", () => {
-        const visible: ChatMessageData[] = [
+        const visible: NovelMasterChatMessage[] = [
             msg("user", {
                 blocks: [
                     {
@@ -316,7 +316,7 @@ describe("gemini-content-mapper", () => {
     });
 
     it("tool 与 toolUseId 都在块上：有配对 tool_use 与无配对 tool_use 都产出 functionResponse", () => {
-        const paired: ChatMessageData[] = [
+        const paired: NovelMasterChatMessage[] = [
             msg("assistant", {
                 blocks: [
                     { type: "tool_use", id: "call_1", name: "read", input: { path: "/a" } },
@@ -336,7 +336,7 @@ describe("gemini-content-mapper", () => {
         assert.equal(fr.name, "read");
         assert.equal(fr.id, "call_1");
 
-        const unpaired: ChatMessageData[] = [
+        const unpaired: NovelMasterChatMessage[] = [
             msg("user", {
                 blocks: [{ type: "tool_result", toolUseId: "call_9", tool: "grep", result: Result.ok("grep body") }],
             }),

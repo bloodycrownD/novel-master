@@ -13,7 +13,7 @@ import { describe, it } from "node:test";
 import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
-import type { ChatMessageData, MessageContent } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage, MessageContent } from "../../src/api/model/message/message.js";
 import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
 import { Model } from "../../src/api/model/provider/model.js";
@@ -67,7 +67,7 @@ function createRunner(session: RecordingSession, llmResult: LlmChatResult, onReq
             return { result: Promise.resolve(new Completed(llmResult)), abort: () => {} };
         },
     } as unknown as CoreSet["llmProtocolManager"]);
-    registerInternalRow("promptAssembler", { prepare: async (visible: readonly ChatMessageData[]) => Result.ok(visible) } as unknown as CoreSet["promptAssembler"]);
+    registerInternalRow("promptAssembler", { prepare: async (visible: readonly NovelMasterChatMessage[]) => Result.ok(visible) } as unknown as CoreSet["promptAssembler"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv() as unknown as CoreSet["sessionKkv"]);
     registerInternalRow("persistentPreferences", { getThinkingContextEnabled: async () => Result.ok(false) } as unknown as CoreSet["persistentPreferences"]);
     registerInternalRow("promptUsageManager", { recordUsage: () => {}, invalidate: async () => {} } as unknown as CoreSet["promptUsageManager"]);

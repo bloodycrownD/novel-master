@@ -7,11 +7,11 @@ import { describe, it } from "node:test";
 import { ChatMessageClassifier } from "../../src/internal/domain/component/message/chat-message.classifier.js";
 import { MessageAttachmentSchema } from "../../src/api/model/message/message-attachment.schema.js";
 import { DefaultChatPartsService } from "../../src/api/service/chat/impl/chat-parts.service.js";
-import type { ChatMessageData } from "../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { TextBlocks } from "@novel-master/core/model/message";
 
-function makeMsg(role: string, blocks: ChatMessageData["content"]["blocks"], attachments?: ChatMessageData["attachments"]): ChatMessageData {
+function makeMsg(role: string, blocks: NovelMasterChatMessage["content"]["blocks"], attachments?: NovelMasterChatMessage["attachments"]): NovelMasterChatMessage {
     return {
         id: "m1",
         sessionId: "s1",
