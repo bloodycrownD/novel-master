@@ -179,3 +179,14 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 验证：核心包类型检查 0 错误、构建通过；七道门禁全过；桌面端两层类型检查 0 错误、840 全过；手机端类型检查 0 错误、两个网页图层构建通过、3592 / 3591 / 1 与之前逐条一致。
 - **测试没动，如实报数**：核心包 3532 / 3297 / 235 → 3291 / 241，11 条由绿变红（6 个叶子用例加 5 个父用例），全部是严格比较把 `TextBlock { … }` 和 `{ … }` 判为不等，字段与值逐字相同，行为没变。等负责人说可以动测试时，把它们改成先展开成普通对象再比（和 `MessageUsage`、出站消息那两次一样）。
 - 用 `sed` 改行把模型文件改坏过一次（构建失败），改回后核对无误；改源码文件优先用编辑工具，不用命令行正则。
+
+## user
+
+出站工具定义 `body.tools = req.tools.map((t) => ({ type: "function", function: {…} }))`「class 呢？怎么还是纯对象」；`SessionStreamMessageStore`「不知道是干嘛的，看起来设计有问题，怎么会依赖 service」；存储暴露守卫那件「先不管」。
+
+## assistant
+
+- `58597f32d`（5 个源码文件）：三家出站工具定义改成类——`OpenaiToolDefinition`（放在 `openai-chat-message.ts`）、`AnthropicToolDefinition`、`GeminiFunctionDeclaration`。Gemini 的 `toolsToFunctionDeclarations` 有测试在直接调用，负责人现在的口径是不动测试，所以方法保留、只换里面的写法（内联会让那条测试报方法不存在）。运行时核对三家的 `JSON.stringify` 与改动前一致。
+- 验证：核心包 3532 / 3291 / 241，与这一步之前逐条一致；两端类型检查 0 错误，桌面端 840 全过；七道门禁全过。
+- `SessionStreamMessageStore` 查清的事实：它是消息流单元回源读库用的窄口，管理器把 `this.messages` 交给单元；对「服务」的依赖只存在于类型写法——读口 `queryByParams` 的参数类型 `MessageQuery` 定义在核心包内部仓储端口（`internal/domain/repository/message/port/message.port.ts`），没有公开导出，手机端拿不到，只好用 `Parameters<MessageRuntimeService['queryByParams']>[0]` 借。手机端仓储层还有 30 多处用 `Parameters<XService[…]>` 写转调方法，那是有意为之（整条签名原样转发），不是同一个问题。
+- 建议未执行：把 `MessageQuery` 挪到核心包模型层并公开导出，窄口直接写 `params: MessageQuery`，守卫自然通过。这会动核心包的公开面，等负责人点头。
