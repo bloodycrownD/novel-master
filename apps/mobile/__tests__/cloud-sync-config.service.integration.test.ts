@@ -63,10 +63,11 @@ function makeDeps() {
         put: () => Promise.reject(new Error('no network in tests')),
     };
     // 对象装配改道（原 CloudSyncServiceFactory.create + 字面量 deps 直构）：核心侧经
-    // kkv / secretStore 两行 + ObjectStorageRegistry 驱动登记后取核心 cloudSync 行；
-    // 手机端壳经 cloudSyncRepository 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
+    // kkvManager（存储守卫清偿后的内部行；kkvService 外部行不再被本链路消费）/ secretManager
+    // 两行 + ObjectStorageRegistry 驱动登记后取核心 cloudSync 行；手机端壳经
+    // cloudSyncRepository 行 + cloudSyncSeams 条目登记后取 cloudSync 行。rejectingStorage
     // 留作核心条目里的拒网存储（「不触网」口径不变）。
-    CoreServices.register('kkvService', kkv as never);
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('kkvManager', kkv);
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('secretManager', {
         queryByRef: async (ref: string) => Result.ok(await secretStore.get(ref)),
         insertByRef: async (ref: string, plain: string) => {

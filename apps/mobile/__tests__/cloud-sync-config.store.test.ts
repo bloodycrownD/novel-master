@@ -87,6 +87,13 @@ class InMemorySecretStore {
     }
 }
 
+function registerKkvManager(kkv: InMemoryKkv): void {
+    // 存储守卫清偿后 config manager 经内部行 kkvManager 取件（KKV 仓储收进管理器层，
+    // kkvService 外部行不再被本链路消费；行内 kkvRepository 事务外按 conn 现造）。
+    // 假件逐名登记进内部行槽，短路掉真实仓储行（CoreServices.register 的类型面只认对外行，走 secretManager 同款转接）。
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('kkvManager', kkv);
+}
+
 function registerSecretManager(secretStore: InMemorySecretStore): void {
     const secretManager = {
         queryByRef: async (ref: string) => Result.ok(await secretStore.get(ref)),
@@ -112,10 +119,10 @@ function makeRuntime() {
     const kkv = new InMemoryKkv();
     const secretStore = new InMemorySecretStore();
     const probeCalls: CloudSyncStorageConfig[] = [];
-    // 对象装配改道（原工厂直构）：假件逐名登记进核心登记表——kkv / secretStore 两行 +
-    // ObjectStorageRegistry 存储驱动登记（cloudSyncStorage 条目随驱动整改退役），核心
+    // 对象装配改道（原工厂直构）：假件逐名登记进核心登记表——kkvManager（内部行）/ secretManager
+    // 两行 + ObjectStorageRegistry 存储驱动登记（cloudSyncStorage 条目随驱动整改退役），核心
     // cloudSync 行的 config manager 类内取值属性调用时现取。
-    CoreServices.register('kkvService', kkv as never);
+    registerKkvManager(kkv);
     registerSecretManager(secretStore);
     ObjectStorageRegistry.register({
         name: 's3',
@@ -279,9 +286,9 @@ describe('云同步配置容错', () => {
         const failing = {
             get: () => Promise.reject(new Error('disk on fire')),
         } as never;
-        // 对象装配改道：坏 kkv 逐名登记后取 cloudSync 行（register 只盖同名，config manager
-        // 类内取值属性调用时现取，读到本用例的坏件）。
-        CoreServices.register('kkvService', failing);
+        // 对象装配改道：坏 kkv 登记进 kkvManager 内部行槽后取 cloudSync 行（register 只盖同名，
+        // config manager 类内取值属性调用时现取，读到本用例的坏件）。
+        registerKkvManager(failing as unknown as InMemoryKkv);
         registerSecretManager(new InMemorySecretStore());
         ObjectStorageRegistry.register({
             name: 's3',
