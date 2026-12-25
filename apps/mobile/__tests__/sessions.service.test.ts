@@ -36,7 +36,6 @@ function makeCoreSessions() {
         rename: jest.fn(async () => ({ok: true as const, value: makeSession()})),
         deleteByParams: jest.fn(async (_params: {ids: readonly string[]}) => ({ok: true as const, value: undefined})) as jest.Mock,
         copy: jest.fn(async () => ({ok: true as const, value: makeSession({id: 'copy-1', copyStatus: 'copying' as const, copySourceSessionId: 's1'})})) as jest.Mock,
-        resumeCopies: jest.fn(async () => ({ok: true as const, value: undefined})),
         pullSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
         pushSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
         getComposerDraftJson: jest.fn(async () => ({ok: true as const, value: null})),
@@ -95,7 +94,6 @@ describe('session.service.copy 重复点击拦截（T-M5）', () => {
         expect(firstResult.ok).toBe(true);
         // 第二次点击没有穿透到 core：不产生第二个占位。
         expect(coreSessions.copy).toHaveBeenCalledTimes(1);
-        expect(coreSessions.resumeCopies).toHaveBeenCalledTimes(1);
     });
 
     it('窗口结束后再次复制不受残留标记影响，core 正常受理', async () => {

@@ -66,7 +66,7 @@ export class SessionService implements CoreSessionPort {
         }
         this.copyingIds.add(id);
         try {
-            return this.sessionCoreService.copy(id);
+            return await this.sessionCoreService.copy(id);
         } finally {
             this.copyingIds.delete(id);
         }
