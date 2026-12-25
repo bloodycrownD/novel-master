@@ -65,8 +65,6 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
                 () => {
-                    // 先按宽松口径收一次尾：把已经累积、还没发出去的工具调用事件发掉；再严格收尾
-                    parser.finishPartial();
                     const finished = parser.finish();
                     if (finished.ok) {
                         req.onStream?.({ type: "CHAT:END", result: finished.value });
