@@ -18,10 +18,11 @@ import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-reques
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
-import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
-import { OpenaiContentMapper } from "./openai-content-mapper.js";
-import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
 import { OpenaiSystemMessage } from "./openai-chat-message.js";
+import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
+import { OpenaiContentMapper } from "./openai-content-mapper.js";
+import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
+import { OpenaiReplyState } from "./openai-reply-state.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
@@ -60,19 +61,49 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
-            const parser = new OpenaiSseParser({ onStream: req.onStream });
-            const request = this.http.startPostSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            const state = new OpenaiReplyState();
+            // 解析器只认内容；把认出的内容写进状态、通知界面，都在这里显式做
+            const absorb = (chunk: string): void => {
+                const fed = OpenaiSseParser.feed(state.getPendingLine(), chunk);
+                state.setPendingLine(fed.pendingLine);
+                for (const piece of fed.pieces) {
+                    switch (piece.kind) {
+                        case "malformed_line": state.recordMalformedLine(piece.payload); break;
+                        case "usage": state.setUsage(piece.usage, piece.raw); break;
+                        case "finish_reason": state.setFinishReason(piece.reason); break;
+                        case "refusal": state.appendRefusal(piece.text); break;
+                        case "text": state.appendText(piece.text); req.onStream?.({ type: "CHAT:TEXT_DELTA", text: piece.text }); break;
+                        case "thinking": state.appendThinking(piece.text); req.onStream?.({ type: "CHAT:THINKING_DELTA", text: piece.text }); break;
+                        case "tool_call": {
+                            state.setToolCall(piece.index, piece.id, piece.name);
+                            const ready = piece.arguments === "" ? undefined : state.appendToolArguments(piece.index, piece.arguments);
+                            if (ready != null) {
+                                req.onStream?.({ type: "CHAT:TOOL_USE", id: ready.id, name: ready.name, input: ready.input });
+                            }
+                            break;
+                        }
+                    }
+                }
+            };
+            const request = this.http.startPostSse({ url, headers, body: JSON.stringify(body), onChunk: absorb, providerId: "" });
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
                 () => {
-                    const finished = parser.finish();
+                    // 流可能在行中间结束：把最后半行补一个换行再读一遍
+                    if (state.hasPendingLine()) {
+                        absorb("\n");
+                    }
+                    const finished = state.finish(req.onStream);
                     if (finished.ok) {
                         req.onStream?.({ type: "CHAT:END", result: finished.value });
                     }
                     return finished;
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: parser.finishPartial() });
+                    if (state.hasPendingLine()) {
+                        absorb("\n");
+                    }
+                    req.onStream?.({ type: "CHAT:END", result: state.finishPartial(req.onStream) });
                 },
             );
         }

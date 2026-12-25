@@ -6,34 +6,13 @@
  * @module domain/repository/llm-protocol/impl/openai/openai-content-mapper
  */
 
-import { Guards } from "@/api/common/util/guards.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
+import { TextBlock, ThinkingBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
-import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
-import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
-import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import { OpenaiAssistantMessage, OpenaiTextPart, OpenaiToolCall, OpenaiToolMessage, OpenaiUserMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
-
-export type ToolCallAccumulator = {
-    id: string;
-    name: string;
-    argumentsJson: string;
-};
-
-/** OpenAI 流式累加器状态（parser state 的形状子集，映射函数共用）。 */
-export type OpenaiStreamAccumulatorState = {
-    textParts: string[];
-    thinkingParts: string[];
-    toolCalls: Map<number, ToolCallAccumulator>;
-    emittedToolIndices: Set<number>;
-};
-
-type OpenaiStreamBlocks = { blocks: ContentBlock[] };
 
 export const OpenaiContentMapper = {
     /**
@@ -127,133 +106,5 @@ export const OpenaiContentMapper = {
         }
 
         return Result.ok(out);
-    },
-
-    /**
-   * Apply one OpenAI stream chunk; returns stream events and mutates accumulators.
-   * @internal
-   *
-   */
-    streamDeltaToEvents(delta: unknown, state: OpenaiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): void {
-        if (!Guards.isRecord(delta)) {
-            return;
-        }
-
-        const content = delta.content;
-        if (typeof content === "string" && content !== "") {
-            InlineThinkingParser.emitDirectTextDelta(state, content, onStream);
-        } else if (Array.isArray(content)) {
-            for (const part of content) {
-                if (!Guards.isRecord(part)) {
-                    continue;
-                }
-                if (part.type === "text" && typeof part.text === "string" && part.text !== "") {
-                    InlineThinkingParser.emitDirectTextDelta(state, part.text, onStream);
-                }
-            }
-        }
-
-        const reasoning = delta.reasoning_content;
-        if (typeof reasoning === "string" && reasoning !== "") {
-            state.thinkingParts.push(reasoning);
-            onStream?.({ type: "CHAT:THINKING_DELTA", text: reasoning });
-        }
-
-        const toolCallDeltas = delta.tool_calls;
-        if (!Array.isArray(toolCallDeltas)) {
-            return;
-        }
-
-        for (const tc of toolCallDeltas) {
-            if (!Guards.isRecord(tc)) {
-                continue;
-            }
-            const index = typeof tc.index === "number" ? tc.index : 0;
-            let acc = state.toolCalls.get(index);
-            if (acc == null) {
-                acc = { id: "", name: "", argumentsJson: "" };
-                state.toolCalls.set(index, acc);
-            }
-            if (typeof tc.id === "string" && tc.id !== "") {
-                acc.id = tc.id;
-            }
-            const fn = tc.function;
-            if (Guards.isRecord(fn)) {
-                if (typeof fn.name === "string" && fn.name !== "") {
-                    acc.name = fn.name;
-                }
-                if (typeof fn.arguments === "string" && fn.arguments !== "") {
-                    acc.argumentsJson += fn.arguments;
-                }
-            }
-            // 参数齐了且同一 index 未 emit 过 → 发 CHAT:TOOL_USE 事件。
-            if (!state.emittedToolIndices.has(index) && acc.name !== "" && acc.argumentsJson !== "") {
-                let input: Record<string, unknown>;
-                try {
-                    input = JSON.parse(acc.argumentsJson) as Record<string, unknown>;
-                } catch {
-                    continue;
-                }
-                state.emittedToolIndices.add(index);
-                onStream?.({ type: "CHAT:TOOL_USE", id: acc.id, name: acc.name, input });
-            }
-        }
-    },
-
-    /**
-     * Build final blocks from stream accumulators and emit `CHAT:TOOL_USE` events.
-     */
-    streamAccumulatorsToBlocks(state: OpenaiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): OpenaiStreamBlocks {
-        const blocks = OpenaiContentMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
-
-        const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
-        for (const index of indices) {
-            const acc = state.toolCalls.get(index)!;
-            const parsed = ToolArguments.parse(acc.argumentsJson);
-            const input = parsed.ok ? parsed.value : {};
-            blocks.push(new ToolUseBlock(acc.id, acc.name, input, { invalidArguments: parsed.ok ? undefined : acc.argumentsJson }));
-            if (!state.emittedToolIndices.has(index)) {
-                state.emittedToolIndices.add(index);
-                onStream?.({
-                    type: "CHAT:TOOL_USE",
-                    id: acc.id,
-                    name: acc.name,
-                    input,
-                });
-            }
-        }
-
-        return { blocks };
-    },
-
-    /**
-     * Partial stream snapshot on user cancel (see {@link StreamPartialBlocksBuilder.build}).
-     */
-    streamAccumulatorsToPartialBlocks(state: OpenaiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): ContentBlock[] {
-        const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, onStream);
-
-        const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
-        for (const index of indices) {
-            const acc = state.toolCalls.get(index)!;
-            let input: Record<string, unknown> = {};
-            if (acc.argumentsJson !== "") {
-                try {
-                    input = JSON.parse(acc.argumentsJson) as Record<string, unknown>;
-                } catch {
-                    input = {};
-                }
-            }
-            blocks.push(new ToolUseBlock(acc.id, acc.name, input));
-            if (!state.emittedToolIndices.has(index)) {
-                state.emittedToolIndices.add(index);
-                onStream?.({
-                    type: "CHAT:TOOL_USE",
-                    id: acc.id,
-                    name: acc.name,
-                    input,
-                });
-            }
-        }
-        return blocks;
     },
 } as const;
