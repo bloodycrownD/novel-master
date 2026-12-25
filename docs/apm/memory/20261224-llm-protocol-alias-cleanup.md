@@ -190,3 +190,15 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 验证：核心包 3532 / 3291 / 241，与这一步之前逐条一致；两端类型检查 0 错误，桌面端 840 全过；七道门禁全过。
 - `SessionStreamMessageStore` 查清的事实：它是消息流单元回源读库用的窄口，管理器把 `this.messages` 交给单元；对「服务」的依赖只存在于类型写法——读口 `queryByParams` 的参数类型 `MessageQuery` 定义在核心包内部仓储端口（`internal/domain/repository/message/port/message.port.ts`），没有公开导出，手机端拿不到，只好用 `Parameters<MessageRuntimeService['queryByParams']>[0]` 借。手机端仓储层还有 30 多处用 `Parameters<XService[…]>` 写转调方法，那是有意为之（整条签名原样转发），不是同一个问题。
 - 建议未执行：把 `MessageQuery` 挪到核心包模型层并公开导出，窄口直接写 `params: MessageQuery`，守卫自然通过。这会动核心包的公开面，等负责人点头。
+
+## user
+
+「挪吧」——同意把 `MessageQuery` 挪到核心包模型层并公开导出。
+
+## assistant
+
+- `372ac15e8`（13 个源码文件，+41 −31）：新建 `packages/core/src/api/model/message/message-query.ts`（仍是接口，纯查询条件，没有构造语义）；内部仓储端口 `message.port.ts` 删掉定义、改从模型层导入；`api/model/message/index.ts` 转出；核心包 8 处导入改到新路径；手机端 `session-stream-unit.ts` 的窄口与 `messages.port.ts` 直接写 `params: MessageQuery`，两处不再使用的 `MessageRuntimeService` 导入删掉。
+- 结果：手机端 `constructor-form-static-guard` 自己变绿（4 / 4），守卫和测试都没动；手机端全量首次 3592 / 3592。
+- 验证：核心包 3532 / 3291 / 241 与之前逐条一致；桌面端两层类型检查 0 错误、840 全过；手机端类型检查 0 错误、两个网页图层构建通过；七道门禁全过。
+- 遗留（测试侧，按口径没动）：`packages/core/test/chat/message-query.test.ts` 仍按旧路径 `import type { MessageQuery }`，运行时无影响（类型导入会被擦除），测试目录的类型检查会报一条。
+- 这条修的是「公开读接口的参数类型没有公开」这个分层问题；手机端仓储层其余 30 多处 `Parameters<XService[…]>` 是整条签名转调，有意为之，不在其列。
