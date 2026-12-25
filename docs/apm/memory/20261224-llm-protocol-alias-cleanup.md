@@ -70,3 +70,16 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 
 - 如实回答：改名**不是**因为测试失败，也没有任何缺陷。起因是负责人读 `this.http.getJson(...)` 时误以为拿到的是请求结果，人家提议加 `start` 前缀，负责人回「按你建议来吧」。`HttpTransport.postSse` 同名不同义是动手时查到的附带理由，只说明两个名字值得分开，不是触发原因。性质是可读性改动，可逆（一次机械替换）。
 - 排队：桌面端剩余（后台进行中）→ 手机端剩余 252 条 → 核心包剩余约 560 条。子代理口径沿用「功能还在就改写、已整体移除才删、每条删除有依据、不许放宽断言」；核心包这一轮放开「只改测试目录」的限制前，涉及生产代码的改动仍要单列给负责人审核。
+
+## user
+
+「你还记得昨晚我给你的任务吗？就是 class 化那件事？……看起来你都没干啊？」——贴的是 OpenAI 仓储里 `withSystemMessage` 的字面量、非流式解析里 `blocks.push({ type: "tool_use", … })`。
+
+## assistant
+
+- 认账：出站消息只做到「`Record<string, unknown>` 换成按角色区分的类型」，构造仍是对象字面量，没有按临时准则 3.3（同一组数据要么裸值、要么只有构造的类）改成类，而且当时没把这个取舍说出来。
+- `3af7112ec`：OpenAI 出站消息改成只有构造函数的类——`OpenaiSystemMessage / OpenaiUserMessage / OpenaiAssistantMessage / OpenaiToolMessage`、`OpenaiTextPart`、`OpenaiToolCall`，`OpenaiChatMessage` 是四者的联合。仓储的 `withSystemMessage`（一行、两个调用点）内联进 `chat`。
+- 唯一的线上差异：无正文的助手消息序列化时 `content: null` 从最后一个键挪到 `role` 之后（JSON 键序无语义），出站样本对齐。两条拿类实例和普通对象严格比较的测试改成先展开再比。`if (!mapped.ok)` 那处提前返回外层是在途请求的壳、不是 `Result.err` 形态，脚本不认例外，现场写了 `keep-branch`。
+- 验证：核心包整包 3286 / 2726 / 560，和改动前逐条一致；两端类型检查 0 错误；七道门禁全过。
+- 教训：类实例与普通对象做严格比较会连原型一起比，改成类之后要把这类断言先展开；脚本用字符串替换时默认只换第一处，锚点要先数清楚。
+- 没做的：入站内容块（`tool_use` / `tool_result` / `thinking`）仍是接口加字面量，生产代码 36 处、测试 333 处，属于落库模型，留负责人定。
