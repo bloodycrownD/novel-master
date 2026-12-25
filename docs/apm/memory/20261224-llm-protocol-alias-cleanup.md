@@ -202,3 +202,15 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 验证：核心包 3532 / 3291 / 241 与之前逐条一致；桌面端两层类型检查 0 错误、840 全过；手机端类型检查 0 错误、两个网页图层构建通过；七道门禁全过。
 - 遗留（测试侧，按口径没动）：`packages/core/test/chat/message-query.test.ts` 仍按旧路径 `import type { MessageQuery }`，运行时无影响（类型导入会被擦除），测试目录的类型检查会报一条。
 - 这条修的是「公开读接口的参数类型没有公开」这个分层问题；手机端仓储层其余 30 多处 `Parameters<XService[…]>` 是整条签名转调，有意为之，不在其列。
+
+## user
+
+「`ChatMessageData` 能不能直接改名 `ChatMessage`？感觉没必要非得带个 data」→「改吧」。
+
+## assistant
+
+- 查证：全仓没有现成的 `ChatMessage`，不撞名；它是核心包 `api/model` 里**唯一**带 `Data` 后缀的类，兄弟模型都不带；没有字符串里的用法；没有守卫钉这个名字。
+- `0b49c18dd`（66 个源码文件，249 行对 249 行，只改三端 `src`）：`ChatMessageData` → `ChatMessage`（265 处），`ChatMessageDataBuilder` → `ChatMessageBuilder`，`ChatMessageDataFields` → `ChatMessageFields`。源码侧验证：三端类型检查 0 错误、核心包构建通过、七道门禁全过、手机端两个网页图层构建通过、桌面端 840 全过。
+- **估错了测试影响，如实记下**：事先对负责人说「只有 11 处当值用的测试会变红，其余纯类型引用照常能跑」。实际核心包有 18 个测试文件整份加载失败、134 条之前通过的用例没被报出来（核心包 3532 / 3291 / 241 → 3436 / 3179 / 257）。原因：几处**测试辅助文件**里写着 `ChatMessageData.builder()`（例如主代理自己建的 `test/helpers/user-message.ts`），辅助文件加载失败，引用它的测试文件就全部起不来。按用例名比「之前通过、现在失败」是 0，是因为这些用例是「消失」而不是「变红」——**比对必须同时看总数和「消失」，不能只看变红**。手机端 1 条变红（`llm-stream-timeout.test.ts`，也是主代理改过的）。
+- 用 `sed -i` 做整词替换把 `message.ts` 的 Windows 换行改成了 Unix 换行（只有它一个文件是 CRLF），差异显示整文件变化；已还原。批量替换后要按「文件 + 换行风格」和 HEAD 对一遍。
+- 等可以动测试时：测试里 259 + 111 处 `ChatMessageData` 改名，重点是辅助文件。
