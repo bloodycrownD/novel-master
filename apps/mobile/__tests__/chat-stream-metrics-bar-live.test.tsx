@@ -108,11 +108,12 @@ function buildHarness(): {
     // 对象装配改道（原构造注入 deps；本文件 registry 被/mock，假件经 fake-services 槽登记，
     // manager 类内取值属性调用时经 fakeGet 现取）：abortRegistry 随结构退役（门禁走 runRepository）。
     fakeServices('eventBus', eventBus);
-    fakeServices('sessions', {get: async () => ({id: 's1', title: '会话'})});
-    fakeServices('projects', {get: async () => ({id: 'p1', name: '项目'})});
+    // 错误通道迁移后 sessions/projects 读口走 Result：queryById / getById（旧 get 已收敛）。
+    fakeServices('sessions', {queryById: async () => ({ok: true as const, value: {id: 's1', title: '会话'}})});
+    fakeServices('projects', {getById: async () => ({ok: true as const, value: {id: 'p1', name: '项目'}})});
+    // 消息读口已收敛 queryByParams 单口（返回 Result 空集；旧 listBySessionTail/Page 已退役）。
     fakeServices('messages', {
-        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     });
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
     fakeServices('agentRunManager', {run: mockRunAgentTurn});

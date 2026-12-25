@@ -58,14 +58,18 @@ function makeAssistant(sid: string, seq: number): ChatMessageData {
 
 function makeMessageStore(db: Map<string, ChatMessageData[]>) {
     return {
-        listBySessionTail: jest.fn(
-            async (sid: string, options: {limit: number}) => {
-                const rows = [...(db.get(sid) ?? [])].sort((a, b) => a.seq - b.seq);
-                // 大结果集读口已换 Outcome（signal-abort-scope 长循环 hooks，T-S16 同批）。
-                return {kind: 'completed' as const, value: rows.slice(-options.limit)};
+        // 读口已收敛 queryByParams 单口：降序取尾 limit 条（单元侧自行 reverse 回升序）；
+        // 带 beforeSeq 时先滤掉 seq >= beforeSeq 的行再取尾（分页口径）。返回 Result。
+        queryByParams: jest.fn(
+            async (params: {sessionId?: string; limit?: number; beforeSeq?: number}) => {
+                const rows = [...(db.get(params.sessionId ?? '') ?? [])].sort((a, b) => b.seq - a.seq);
+                const filtered =
+                    params.beforeSeq == null
+                        ? rows
+                        : rows.filter(r => r.seq < (params.beforeSeq as number));
+                return {ok: true as const, value: filtered.slice(0, params.limit ?? filtered.length)};
             },
         ),
-        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
     };
 }
 
@@ -93,8 +97,9 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     // 逐名 Container.register 盖同名（构造 params 只剩 settledGraceMs / yieldQuantum）。
     Container.register('eventBus', eventBus);
     Container.register('runRepository', runRepository as never);
-    Container.register('sessions', {get: async (sessionId: string) => ({id: sessionId})} as never);
-    Container.register('projects', {get: async (projectId: string) => ({id: projectId})} as never);
+    // 错误通道迁移后 sessions/projects 读口走 Result：queryById / getById（旧 get 已收敛）。
+    Container.register('sessions', {queryById: async (sessionId: string) => ({ok: true as const, value: {id: sessionId}})} as never);
+    Container.register('projects', {getById: async (projectId: string) => ({ok: true as const, value: {id: projectId}})} as never);
     Container.register('messages', messages as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
@@ -421,17 +426,17 @@ describe('DB 接管映射（T-SP17）', () => {
         let releaseForce!: (rows: readonly ChatMessageData[]) => void;
         let call = 0;
         const store = {
-            listBySessionTail: jest.fn(() => {
+            // 读口已收敛 queryByParams 单口（返回 Result）；本用例只走 tail 回源。
+            queryByParams: jest.fn(() => {
                 call += 1;
                 if (call === 1) {
                     // step 边界自动 kick 的 force reload 卡住（模拟查询先于落库行可见）
-                    return new Promise<{kind: 'completed'; value: readonly ChatMessageData[]}>(resolve => {
-                        releaseForce = rows => resolve({kind: 'completed', value: rows});
+                    return new Promise<{ok: true; value: readonly ChatMessageData[]}>(resolve => {
+                        releaseForce = rows => resolve({ok: true as const, value: rows});
                     });
                 }
-                return Promise.resolve({kind: 'completed' as const, value: [row]});
+                return Promise.resolve({ok: true as const, value: [row] as readonly ChatMessageData[]});
             }),
-            listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         };
         const onProjectionChanged = jest.fn();
         const unit = new SessionStreamUnit({
@@ -479,8 +484,8 @@ describe('DB 接管映射（T-SP17）', () => {
                 sessionId: 'warn-s',
                 projectId: 'p',
                 messageStore: {
-                    listBySessionTail: async () => ({kind: 'completed' as const, value: []}),
-                    listBySessionPage: async () => ({kind: 'completed' as const, value: []}),
+                    // 读口已收敛 queryByParams 单口（返回 Result 空集）。
+                    queryByParams: async () => ({ok: true as const, value: [] as ChatMessageData[]}),
                 },
             });
             unit.begin();

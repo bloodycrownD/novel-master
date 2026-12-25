@@ -85,27 +85,32 @@ const mockRunAgentTurn = jest.fn(
 // —— 登记表槽的字面量假 deps（spec §10.2）——
 
 // chatSessionsApi 薄委托的 sessions 假件：草稿读写口带内存 Map（回填链路要重读），
-// setComposerDraftJson 的调用记录是「退出回填写盘 payload」的断言面。
+// updateByParams 的调用记录是「退出回填写盘 payload」的断言面。
+// 草稿持久化已收敛到 Session 字段：水合读 queryById(...).composerDraftJson，落库写
+// updateByParams({id, composerDraftJson})（旧 get/setComposerDraftJson 已退役）。
 const mockSessionsDeps = {
     listByProject: jest.fn(async () => ({ok: true as const, value: [{id: 's1', title: 'S1', updatedAtMs: 1}]})),
-    get: jest.fn(async () => ({ok: true as const, value: {id: 's1', projectId: 'p1'}})),
-    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
-    getComposerDraftJson: jest.fn(async (id: string) => ({
+    // 会话单查口已收敛 queryById（错误通道迁移后走 Result）；草稿水合经它读 composerDraftJson。
+    queryById: jest.fn(async (id: string) => ({
         ok: true as const,
-        value: mockDraftJsonBySession.has(id)
-            ? mockDraftJsonBySession.get(id)!
-            : null,
+        value: {id, projectId: 'p1', composerDraftJson: mockDraftJsonBySession.get(id) ?? null},
     })),
-    setComposerDraftJson: jest.fn(async (id: string, json: string | null) => {
-        mockDraftJsonBySession.set(id, json);
-        return {ok: true as const, value: true};
+    // 会话列表读口已收敛 queryByParams（useSessionList / sessions-api.listByProject 取用）。
+    queryByParams: jest.fn(async () => ({ok: true as const, value: [{id: 's1', title: 'S1', updatedAtMs: 1}]})),
+    // 草稿落库口：写内存 Map（回填链路重读）+ 记录调用（writtenDraftsForText 的断言面）。
+    // 仅当 changes 带 composerDraftJson 自有键时才动 Map（改名等其它更新不冲掉草稿）。
+    updateByParams: jest.fn(async (changes: {id: string; composerDraftJson?: string | null}) => {
+        if ('composerDraftJson' in changes) {
+            mockDraftJsonBySession.set(changes.id, changes.composerDraftJson ?? null);
+        }
+        return {ok: true as const, value: {id: changes.id}};
     }),
+    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
 };
 // chatMessages/manager 共用的消息读口假件（挂载链 tail 水合会取用）。
+// 消息读口已收敛 queryByParams 单口（返回 Result 空集；旧 listBySession/Tail/Page 已退役）。
 const mockMessagesDeps = {
-    listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-    listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-    listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+    queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
 };
 // harness manager 的 eventBus（beforeEach 换新：RUN_* 事件订阅随 manager 重建）。
 let mockEventBus = new SimpleEventBus();
@@ -135,7 +140,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
     fakeServices('eventBus', mockEventBus);
     fakeServices('runRepository', runRepository);
     fakeServices('sessions', mockSessionsDeps);
-    fakeServices('projects', {get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}}))});
+    fakeServices('projects', {getById: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}}))});
     fakeServices('messages', mockMessagesDeps);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
     // options) 触达——断言面保持打在 mockRunAgentTurn 上。
@@ -285,6 +290,14 @@ fakeServices('sessionService', {
     copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
     stop: jest.fn(() => true),
     delete: jest.fn(async () => ({ok: true as const, value: undefined})),
+});
+// eventService 槽（useChatTabScope / useSessionList 取件）：订阅项目/会话变化驱动清单重拉。
+// 本套件不驱变化通知，给退订即弃的空订阅桩（active 恒 0）。
+fakeServices('eventService', {
+    subscribeProjectChanges: jest.fn(() => () => undefined),
+    subscribeSessionChanges: jest.fn(() => () => undefined),
+    subscribeTransfers: jest.fn(() => () => undefined),
+    active: 0,
 });
 // vfsService 槽（useChatTabScope 取件）：本套件不点聊天链接，探测口给空结果桩。
 fakeServices('vfsService', {ls: jest.fn(async () => ({ok: true as const, value: []})), tree: jest.fn(async () => ({ok: true as const, value: []}))});
@@ -658,12 +671,13 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         tokenRanges?: unknown;
     }[] {
         return (
-            mockSessionsDeps.setComposerDraftJson.mock.calls as unknown as [
-                string,
-                string | null,
+            mockSessionsDeps.updateByParams.mock.calls as unknown as [
+                {id: string; composerDraftJson?: string | null},
             ][]
         )
-            .map(([, json]) => (json == null ? null : JSON.parse(json)))
+            .map(([changes]) =>
+                changes.composerDraftJson == null ? null : JSON.parse(changes.composerDraftJson),
+            )
             .filter(
                 (payload): payload is {text: string; tokenRanges?: unknown} =>
                     payload != null && payload.text === text,

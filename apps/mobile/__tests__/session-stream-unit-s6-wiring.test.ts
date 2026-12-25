@@ -57,11 +57,12 @@ function buildHarness(): {
     // 对象装配拍板②：manager 依赖经登记行现取（构造注入退役）——逐行登记假件再建 manager。
     Container.register('eventBus', eventBus as never);
     Container.register('runRepository', runRepository as never);
-    Container.register('sessions', {get: async () => ({id: 's', title: '会话'})} as never);
-    Container.register('projects', {get: async () => ({id: 'p', name: '项目'})} as never);
+    // 错误通道迁移后 sessions/projects 读口走 Result：queryById / getById（旧 get 已收敛）。
+    Container.register('sessions', {queryById: async () => ({ok: true as const, value: {id: 's', title: '会话'}})} as never);
+    Container.register('projects', {getById: async () => ({ok: true as const, value: {id: 'p', name: '项目'}})} as never);
+    // 消息管线回源已统一走 queryByParams（旧 listBySessionTail/Page 两读口随核心消息口收敛退役）。
     Container.register('messages', {
-        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     } as never);
     Container.register('agentRunManager', {run: mockRunAgentTurn as never} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);

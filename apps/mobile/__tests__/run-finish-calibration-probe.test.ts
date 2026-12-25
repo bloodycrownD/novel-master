@@ -200,14 +200,14 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
             writeSessionFinalRate: (sessionId: string, payload: unknown) => coreRunUnit.writeFinalRate(sessionId, payload),
         };
         const sessions = {
-            // 错误通道迁移四期：sessions/projects 的 get 走 Result。
-            get: jest.fn(async (sessionId: string) => ({
+            // 错误通道迁移四期：sessions/projects 读口走 Result；读口名收敛 queryById / getById。
+            queryById: jest.fn(async (sessionId: string) => ({
                 ok: true as const,
                 value: {id: sessionId, title: `会话-${sessionId}`},
             })),
         };
         const projects = {
-            get: jest.fn(async (projectId: string) => ({
+            getById: jest.fn(async (projectId: string) => ({
                 ok: true as const,
                 value: {id: projectId, name: `项目-${projectId}`},
             })),
@@ -225,7 +225,8 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，
         // 挂起实现保持「终态只由校准兜底驱动」的现场。
         Container.register('agentRunManager', {run: runAgentTurn} as never);
-        Container.register('messages', {listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
+        // 消息读口已收敛 queryByParams 单口（返回 Result 空集；旧 listBySession/Tail/Page 已退役）。
+        Container.register('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))} as never);
         Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
         Container.register('tokenEstimatorFactory', {createForSession: () => null});
         const manager = new SessionStreamUnitManager();

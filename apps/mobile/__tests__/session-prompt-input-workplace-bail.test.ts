@@ -58,9 +58,10 @@ const promptAssembler = new PromptAssembler();
 function makeStubDeps(): void {
     coreEntries.clear();
     // resolve 段仅在不传 definition 时走（本文件全部预传 definition），不装。
+    // 消息读口已收敛 queryByParams 单口（返回 Result；核心 manager 以 {sessionId, hidden:false} 拉可见消息）。
     coreEntries.set('messageRuntimeService', {
-        listBySession: jest.fn(async () => ({
-            kind: 'completed' as const,
+        queryByParams: jest.fn(async () => ({
+            ok: true as const,
             value: [
                 {
                     id: 'm1',
@@ -81,12 +82,11 @@ function makeStubDeps(): void {
     coreEntries.set('vfsManager', {ls: jest.fn(), read: jest.fn()});
     coreEntries.set('workplaceManager', {});
     coreEntries.set('attachmentHydrator', new AttachmentHydrator());
-    // skills 行（skillAttach hydrate 用，prepareRuntime 无条件取件）：本文件用例
-    // 无 $技能 引用、不触成员，给空清单假件保住取件面。
-    coreEntries.set('skillsService', {
-        effectiveSkills: jest.fn(async () => Result.ok([])),
-        readSkillFile: jest.fn(async () => Result.err(new Error('no skills in stub'))),
-        listSkills: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+    // skillManager 行（skillAttach hydrate 用，prepareRuntime 无条件取件；HydratorSkillServiceSlice
+    // 两读口）：本文件用例无 $技能 引用、不触成员，给空清单假件保住取件面。
+    coreEntries.set('skillManager', {
+        queryValidSkillByProjectId: jest.fn(async () => Result.ok([])),
+        queryByLocation: jest.fn(async () => Result.ok([])),
     });
     coreEntries.set('sessionKkv', {
         get: jest.fn(async () => null),

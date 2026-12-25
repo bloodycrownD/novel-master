@@ -85,16 +85,17 @@ describe('agent-activity', () => {
     describe('T-P7 守卫：refcount 单一归属（Manager 是唯一触发方）', () => {
         function createManagerHarness() {
             const eventBus = new SimpleEventBus();
+            // 错误通道迁移后 sessions/projects 读口走 Result：queryById / getById（旧 get 已收敛）。
             const sessions = {
-                get: jest.fn(async (sessionId: string) => ({
-                    id: sessionId,
-                    title: `会话-${sessionId}`,
+                queryById: jest.fn(async (sessionId: string) => ({
+                    ok: true as const,
+                    value: {id: sessionId, title: `会话-${sessionId}`},
                 })),
             };
             const projects = {
-                get: jest.fn(async (projectId: string) => ({
-                    id: projectId,
-                    name: `项目-${projectId}`,
+                getById: jest.fn(async (projectId: string) => ({
+                    ok: true as const,
+                    value: {id: projectId, name: `项目-${projectId}`},
                 })),
             };
             const runAgentTurn = jest.fn(
@@ -126,8 +127,9 @@ describe('agent-activity', () => {
             Container.register('agentRunManager', {run: runAgentTurn} as never);
             Container.register('runRepository', runRepository as never);
             // 消息读口（settle 后 kickTailReloadQuietly 回源）：T-P7 只钉 refcount，
-            // 给空尾读口让回源空转。
-            Container.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
+            // 给空尾读口让回源空转。消息管线回源已统一走 queryByParams
+            // （旧 listBySessionTail/Page 两读口随核心消息口收敛退役）。
+            Container.register('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))} as never);
             Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
             Container.register('tokenEstimatorFactory', {createForSession: () => null});
             const manager = new SessionStreamUnitManager();

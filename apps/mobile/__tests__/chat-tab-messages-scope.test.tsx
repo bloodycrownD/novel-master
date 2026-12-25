@@ -34,12 +34,20 @@ function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
     const eventBus = new SimpleEventBus();
     // 对象装配改道（原字面量 runtime 直构）：七个服务依赖改登记假件（同名后填覆盖前填，
     // 类内取值属性调用时现取），构造参数只剩数据旋钮（本套件纯内存模式，不注 runStateService）。
+    // 错误通道迁移后 sessions/projects 读口走 Result：queryById / getById（旧 get 已收敛）。
+    // messages 读口已收敛 queryByParams 单口：降序取尾（单元/manager 侧自行 reverse 回升序），
+    // 带 beforeSeq 的分页调用本套件恒回空（分页在途场景由用例单独接管）。
     const runtime = {
-        sessions: {get: jest.fn(async (sid: string) => ({id: sid}))},
-        projects: {get: jest.fn(async (pid: string) => ({id: pid}))},
+        sessions: {queryById: jest.fn(async (sid: string) => ({ok: true as const, value: {id: sid}}))},
+        projects: {getById: jest.fn(async (pid: string) => ({ok: true as const, value: {id: pid}}))},
         messages: {
-            listBySessionTail: jest.fn(async (sid: string) => ({kind: 'completed' as const, value: await tailImpl(sid)})),
-            listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+            queryByParams: jest.fn(async (params: {sessionId?: string; limit?: number; beforeSeq?: number}) => {
+                if (params.beforeSeq != null) {
+                    return {ok: true as const, value: [] as ChatMessageData[]};
+                }
+                const rows = await tailImpl(params.sessionId ?? '');
+                return {ok: true as const, value: [...rows].reverse()};
+            }),
         },
     };
     Container.register('eventBus', eventBus as never);
@@ -129,19 +137,19 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
         const rowsB = [makeMessage('sess-B', 5), makeMessage('sess-B', 6)];
         const olderB = [makeMessage('sess-B', 3)];
         let releaseOlder: (list: ChatMessageData[]) => void = () => undefined;
-        const {manager} = createHarness(async () => []);
-        // listBySessionPage 受控（分页在途）
-        (
-            manager as unknown as {
-                messages: {listBySessionPage: jest.Mock};
+        const {manager, runtime} = createHarness(async () => []);
+        // 分页在途受控：queryByParams 带 beforeSeq 的调用挂起在可控 promise 上；
+        // tail 调用透传默认实现（本套件 tail 恒空）。
+        const defaultQuery = runtime.messages.queryByParams.getMockImplementation()!;
+        runtime.messages.queryByParams.mockImplementation(params => {
+            if ((params as {beforeSeq?: number}).beforeSeq == null) {
+                return defaultQuery(params);
             }
-        ).messages.listBySessionPage.mockImplementation(
-            () =>
-                new Promise(resolve => {
-                    releaseOlder = (list: ChatMessageData[]) =>
-                        resolve({kind: 'completed' as const, value: list ?? []});
-                }),
-        );
+            return new Promise(resolve => {
+                releaseOlder = (list: ChatMessageData[]) =>
+                    resolve({ok: true as const, value: list ?? []});
+            });
+        });
         // 预置 B 的 idle 视图（缓存水合路径）
         SessionViewCache.set(SessionViewCache.key('proj-1', 'sess-B'), {
             messages: rowsB,
@@ -171,10 +179,7 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
     it('readMessagesSnapshot：单元销毁沿把投影消息面交接进 idle，切换不断档', async () => {
         // 建立带消息的 settled 单元（宽限 0 —— 立即销毁）后读取 idle 交接。
         const finalRows = [makeMessage('sess-A', 9)];
-        const {manager, runtime} = createHarness(async () => finalRows);
-        (
-            runtime.messages as {listBySessionPage: jest.Mock}
-        ).listBySessionPage.mockImplementation(async () => ({kind: 'completed' as const, value: []}));
+        const {manager} = createHarness(async () => finalRows);
 
         // 水合 idle（缓存 miss → 回源 tail）。
         await manager.loadSessionTailMessages('sess-A', {projectId: 'proj-1'});

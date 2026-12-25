@@ -199,9 +199,10 @@ const mockStreamUnitManager: Record<string, jest.Mock> = {};
  */
 function installFakeServices(): void {
     resetFakeServices();
-    mockSessionsDeps.get = jest.fn(async () => ({ok: true as const, value: {id: 's1', projectId: 'p1'}}));
-    mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({ok: true as const, value: null}));
-    mockSessionsDeps.setComposerDraftJson = jest.fn(async () => ({ok: true as const, value: true}));
+    // 会话读口已收敛：单查 queryById（错误通道迁移后走 Result；草稿水合经它读 composerDraftJson），
+    // 落库写 updateByParams({id, composerDraftJson})（旧 get / getComposerDraftJson / setComposerDraftJson 已退役）。
+    mockSessionsDeps.queryById = jest.fn(async () => ({ok: true as const, value: {id: 's1', projectId: 'p1', composerDraftJson: null}}));
+    mockSessionsDeps.updateByParams = jest.fn(async () => ({ok: true as const, value: {id: 's1'}}));
     mockStreamUnitManager.startRun = jest.fn(async () => ({ok: true}));
     mockStreamUnitManager.stop = jest.fn();
     // 对象装配改道（原「真类 + 字面量假 deps」直构）：薄委托行改零参真类实例，假件逐名
@@ -949,12 +950,16 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
     });
 
     it('恢复链并行（D8）：草稿水化经 ref.setText 进框，不等转录 webview ready', async () => {
-        // DB 侧预置草稿：水化链读到后经 syncFromDraft → 命令式通道进框。
+        // DB 侧预置草稿：水化链经 queryById 读 composerDraftJson，再经 syncFromDraft → 命令式通道进框。
         // 本文件的 ChatConversationWebView mock 从不触发 onReady（webview 链永未
         // ready），composer 链照常完成水化——两链并行、无握手依赖的直接证据。
-        mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({
+        mockSessionsDeps.queryById = jest.fn(async () => ({
             ok: true as const,
-            value: ComposerDraftSchema.serializeJson({text: '草稿正文', attachments: []}),
+            value: {
+                id: 's1',
+                projectId: 'p1',
+                composerDraftJson: ComposerDraftSchema.serializeJson({text: '草稿正文', attachments: []}),
+            },
         }));
 
         await act(async () => {
@@ -974,13 +979,17 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         // 真实下发路径断言（R2 P0-2）：面板 → controller.syncFromDraft → 面板
         // setComposerText → composerRef.setText。controller spy 注入自己的 spy 会
         // 绕过面板箭头、抓不到丢参缺陷，所以必须在这里断言。
-        mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({
+        mockSessionsDeps.queryById = jest.fn(async () => ({
             ok: true as const,
-            value: ComposerDraftSchema.serializeJson({
-                text: '$技能$尾追',
-                attachments: [],
-                tokenRanges: [{start: 0, end: 4}],
-            }),
+            value: {
+                id: 's1',
+                projectId: 'p1',
+                composerDraftJson: ComposerDraftSchema.serializeJson({
+                    text: '$技能$尾追',
+                    attachments: [],
+                    tokenRanges: [{start: 0, end: 4}],
+                }),
+            },
         }));
 
         await act(async () => {
@@ -998,15 +1007,20 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
     });
 
     it('F-A5 自愈：持久化旧格式区间（`$技能尾追` + [{0,3}]）→ 丢弃并写回 []', async () => {
-        const draftWrite = jest.fn(async () => undefined);
-        mockSessionsDeps.setComposerDraftJson = draftWrite;
-        mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({
+        // 草稿落库口已收敛 updateByParams({id, composerDraftJson})：写回记录打在它身上。
+        const draftWrite = jest.fn(async () => ({ok: true as const, value: {id: 's1'}}));
+        mockSessionsDeps.updateByParams = draftWrite;
+        mockSessionsDeps.queryById = jest.fn(async () => ({
             ok: true as const,
-            value: ComposerDraftSchema.serializeJson({
-                text: '$技能尾追',
-                attachments: [],
-                tokenRanges: [{start: 0, end: 3}],
-            }),
+            value: {
+                id: 's1',
+                projectId: 'p1',
+                composerDraftJson: ComposerDraftSchema.serializeJson({
+                    text: '$技能尾追',
+                    attachments: [],
+                    tokenRanges: [{start: 0, end: 3}],
+                }),
+            },
         }));
 
         await act(async () => {
@@ -1023,10 +1037,8 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         expect(lastComposerProps().tokenRanges).toEqual([]);
         // 并且过滤结果写回草稿，坏区间不会在 store 里永久循环
         const lastCall = draftWrite.mock.calls.at(-1) as unknown[] | undefined;
-        const writtenJson = lastCall?.[1] as
-            | string
-            | null
-            | undefined;
+        const writtenJson = (lastCall?.[0] as {composerDraftJson?: string | null} | undefined)
+            ?.composerDraftJson;
         expect(writtenJson).toBeTruthy();
         expect(JSON.parse(writtenJson as string).tokenRanges).toEqual([]);
     });

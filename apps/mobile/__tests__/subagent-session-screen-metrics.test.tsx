@@ -183,12 +183,12 @@ function buildHarness(): {
     // 一并收进登记槽。
     fakeServices('eventBus', eventBus);
     fakeServices('runRepository', runRepository);
-    fakeServices('sessions', {get: async () => ({id: CHILD_SESSION_ID, title: '子会话'})});
-    fakeServices('projects', {get: async () => ({id: 'p1', name: '项目'})});
+    // 错误通道迁移后 sessions/projects 读口走 Result：queryById / getById（旧 get 已收敛）。
+    fakeServices('sessions', {queryById: async () => ({ok: true as const, value: {id: CHILD_SESSION_ID, title: '子会话'}})});
+    fakeServices('projects', {getById: async () => ({ok: true as const, value: {id: 'p1', name: '项目'}})});
+    // 消息读口已收敛 queryByParams 单口（返回 Result 空集；旧 listBySession/Tail/Page 已退役）。
     fakeServices('messages', {
-        listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     });
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
     fakeServices('agentRunManager', {run: jest.fn()});

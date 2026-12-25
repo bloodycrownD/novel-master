@@ -4,8 +4,8 @@
  *
  * mock 手法沿用 session-stream-unit-pipeline.test.ts 的 harness 形状
  * （SimpleEventBus + mock runtime + 注入 runAgentTurn），另加内存型
- * messages 仓库（tail/page 口径与 core 对齐：seq 升序、tail 取尾部 N 条、
- * page 取 beforeSeq 之前的尾部 N 条）与视图缓存逐例清空。
+ * messages 仓库（读口已收敛 queryByParams 单口：降序取尾 limit 条、
+ * 带 beforeSeq 时先滤掉 seq >= beforeSeq 的行再取尾）与视图缓存逐例清空。
  *
  * 覆盖：
  * - T-U5：单元消息隔离——两个并行会话各自单元的消息加载/缓存只含本会话行
@@ -105,30 +105,23 @@ function makeMessage(
 
 /**
  * 内存型消息仓库：db 按 sessionId 存 seq 升序全量行。
- * tail = 尾部 limit 条；page = beforeSeq 之前的尾部 limit 条（core 口径）。
+ * 读口已收敛为 queryByParams 单口（旧 listBySessionTail/Page 两读口退役）：
+ * descending=true 按 seq 降序取尾 limit 条（单元侧自行 reverse 回升序）；
+ * 带 beforeSeq 时先滤掉 seq >= beforeSeq 的行再取尾（分页口径）。
  */
 function makeMessageStore(db: Map<string, ChatMessageData[]>) {
     return {
-        // 八期起读口返回 Outcome：mock 必须给 {kind:'completed', value}，
-        // 直接返回裸数组会让 unit 走「非 completed → 本次不采纳」分支，消息面恒空。
-        listBySessionTail: jest.fn(
-            async (sid: string, options: {limit: number}): Promise<{kind: 'completed'; value: ChatMessageData[]}> => {
-                const rows = [...(db.get(sid) ?? [])].sort((a, b) => a.seq - b.seq);
-                return {kind: 'completed' as const, value: rows.slice(-options.limit)};
-            },
-        ),
-        listBySessionPage: jest.fn(
+        // 错误通道迁移后读口返回 Result：{ok:true, value}（!ok 时单元沿 Result.err 接力）。
+        queryByParams: jest.fn(
             async (
-                sid: string,
-                options: {limit: number; beforeSeq?: number},
-            ): Promise<{kind: 'completed'; value: ChatMessageData[]}> => {
-                const rows = [...(db.get(sid) ?? [])].sort((a, b) => a.seq - b.seq);
-                const beforeSeq = options.beforeSeq;
+                params: {sessionId?: string; limit?: number; beforeSeq?: number},
+            ): Promise<{ok: true; value: ChatMessageData[]}> => {
+                const rows = [...(db.get(params.sessionId ?? '') ?? [])].sort((a, b) => b.seq - a.seq);
                 const filtered =
-                    beforeSeq == null
+                    params.beforeSeq == null
                         ? rows
-                        : rows.filter(r => r.seq < beforeSeq);
-                return {kind: 'completed' as const, value: filtered.slice(-options.limit)};
+                        : rows.filter(r => r.seq < (params.beforeSeq as number));
+                return {ok: true as const, value: filtered.slice(0, params.limit ?? filtered.length)};
             },
         ),
     };
@@ -174,14 +167,14 @@ function createHarness(options?: {
         writeSessionFinalRate: (sessionId: string, payload: unknown) => coreRunUnit.writeFinalRate(sessionId, payload),
     };
     const sessions = {
-        // 错误通道迁移四期：sessions/projects 的 get 走 Result。
-        get: jest.fn(async (sessionId: string) => ({
+        // 错误通道迁移四期：sessions/projects 读口走 Result；读口名收敛为 queryById / getById。
+        queryById: jest.fn(async (sessionId: string) => ({
             ok: true as const,
             value: {id: sessionId, title: `会话-${sessionId}`},
         })),
     };
     const projects = {
-        get: jest.fn(async (projectId: string) => ({
+        getById: jest.fn(async (projectId: string) => ({
             ok: true as const,
             value: {id: projectId, name: `项目-${projectId}`},
         })),
@@ -354,11 +347,15 @@ describe('T-U5: 单元消息隔离（T-X 等价断言）', () => {
         expect(cacheB?.messages.every(m => m.sessionId === 'sess-b')).toBe(true);
 
         // 回源调用按会话路由（Step 2 单查询化：tail 多取一条 = 分页大小 + 1）
-        expect(h.messages.listBySessionTail).toHaveBeenCalledWith('sess-a', {
+        expect(h.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 'sess-a',
             limit: SESSION_STREAM_MESSAGES_PAGE_SIZE + 1,
+            descending: true,
         });
-        expect(h.messages.listBySessionTail).toHaveBeenCalledWith('sess-b', {
+        expect(h.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 'sess-b',
             limit: SESSION_STREAM_MESSAGES_PAGE_SIZE + 1,
+            descending: true,
         });
     });
 
@@ -379,17 +376,23 @@ describe('T-U5: 单元消息隔离（T-X 等价断言）', () => {
         const rowsA = loadedA.value;
         expect(rowsA).toHaveLength(1);
         expect(rowsA?.[0].seq).toBe(9);
-        expect(h.messages.listBySessionTail).not.toHaveBeenCalled();
+        expect(h.messages.queryByParams).not.toHaveBeenCalled();
 
-        // miss：回源 DB + 单查询 hasMore 判定 + 写缓存
-        const loadedB = await h.manager.loadSessionTailMessages('sess-b');
+        // miss：回源 DB + 单查询 hasMore 判定 + 写缓存。
+        // 用 force 回源验证写缓存：运行中单元的非 force 回源有意不写视图缓存
+        // （DB 里可能已有本 step 的流式半截行，c902836ec 拍板），force 回源
+        // （step/settle 边界的权威回源）才照常写。
+        const loadedB = await h.manager.loadSessionTailMessages('sess-b', {force: true});
         if (!loadedB.ok) throw loadedB.error;
         const rowsB = loadedB.value;
         expect(rowsB).toHaveLength(2);
-        expect(h.messages.listBySessionTail).toHaveBeenCalledWith('sess-b', {
+        expect(h.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 'sess-b',
             limit: SESSION_STREAM_MESSAGES_PAGE_SIZE + 1,
+            descending: true,
         });
-        expect(h.messages.listBySessionPage).not.toHaveBeenCalled();
+        // 单查询：tail 一次取页大小+1 判定 hasMore，没有第二次探针查询
+        expect(h.messages.queryByParams).toHaveBeenCalledTimes(1);
         const cacheB = SessionViewCache.get(SessionViewCache.key('p1', 'sess-b'));
         expect(cacheB?.messages).toHaveLength(2);
         expect(cacheB?.hasMoreMessages).toBe(false); // 单查询：不足一页即无更多
@@ -450,12 +453,12 @@ describe('T-U5: 后台收尾缓存刷新（消息丢失回归）', () => {
         expect(cacheB?.messages.some(m => m.role === 'assistant')).toBe(true);
 
         // 重进（非 force load）：缓存命中返回最终行、不再回源 DB
-        const tailCallsBefore = h.messages.listBySessionTail.mock.calls.length;
+        const tailCallsBefore = h.messages.queryByParams.mock.calls.length;
         const loadedTail = await h.manager.loadSessionTailMessages('sess-b');
         if (!loadedTail.ok) throw loadedTail.error;
         const rows = loadedTail.value;
         expect(rows).toHaveLength(2);
-        expect(h.messages.listBySessionTail.mock.calls.length).toBe(
+        expect(h.messages.queryByParams.mock.calls.length).toBe(
             tailCallsBefore,
         );
         expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
@@ -677,11 +680,12 @@ describe('T-H4: idle tail 单查询多取（init-busy-yield Step 2）', () => {
         const rows = loadedTail.value;
 
         // 一次往返：tail 查询 limit = 页大小 + 1，无第二次探针查询
-        expect(h.messages.listBySessionTail).toHaveBeenCalledTimes(1);
-        expect(h.messages.listBySessionTail).toHaveBeenCalledWith('sess-a', {
+        expect(h.messages.queryByParams).toHaveBeenCalledTimes(1);
+        expect(h.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 'sess-a',
             limit: SESSION_STREAM_MESSAGES_PAGE_SIZE + 1,
+            descending: true,
         });
-        expect(h.messages.listBySessionPage).not.toHaveBeenCalled();
 
         // 裁去的是多取的最旧一行（升序数组首行 seq=10，不是末行）：首行 seq=11
         expect(rows).toHaveLength(SESSION_STREAM_MESSAGES_PAGE_SIZE);
@@ -709,7 +713,8 @@ describe('T-H4: idle tail 单查询多取（init-busy-yield Step 2）', () => {
         const rows = loadedTail.value;
         expect(rows).toHaveLength(2);
         expect(rows?.[0].seq).toBe(1);
-        expect(h.messages.listBySessionPage).not.toHaveBeenCalled();
+        // 单查询：不足一页原样采纳，没有第二次探针查询
+        expect(h.messages.queryByParams).toHaveBeenCalledTimes(1);
         expect(h.manager.readMessagesSnapshot('sess-a')?.hasMoreMessages).toBe(
             false,
         );
@@ -718,7 +723,7 @@ describe('T-H4: idle tail 单查询多取（init-busy-yield Step 2）', () => {
         ).toBe(false);
     });
 
-    it('idle 分页照常走 listBySessionPage：prepend 更早行后视图与缓存补齐', async () => {
+    it('idle 分页照常走 queryByParams（beforeSeq 锚）：prepend 更早行后视图与缓存补齐', async () => {
         const h = createHarness();
         h.db.set(
             'sess-a',
@@ -806,13 +811,19 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
         });
         expect(h.manager.readMessagesSnapshot('sess-a')?.messages).toHaveLength(40);
 
-        // 把 listBySessionPage 悬挂在可控 promise 上：淘汰注入发生在它的 await
+        // 把分页回源悬挂在可控 promise 上：淘汰注入发生在它的 await
         // 窗口内（真实复现「别的路径在窗口期把 LRU 灌满」）。
+        // 读口收敛后 tail 与分页共用 queryByParams：只悬挂分页调用（带
+        // beforeSeq），tail 调用透传默认内存实现。
         let releasePage: () => void = () => undefined;
         const inFlightFlagDuringWindow: Array<boolean | undefined> = [];
         let entriesSizeDuringWindow = 0;
-        h.messages.listBySessionPage.mockImplementation(
-            (sid: string, options: {limit: number; beforeSeq?: number}) => {
+        const defaultQuery = h.messages.queryByParams.getMockImplementation()!;
+        h.messages.queryByParams.mockImplementation(
+            (params: {sessionId?: string; limit?: number; beforeSeq?: number}) => {
+                if (params.beforeSeq == null) {
+                    return defaultQuery(params);
+                }
                 // 窗口内先记一次 in-flight 标记（此时 sess-a 还是表里唯一一条，
                 // 读口刷新新鲜度不影响它「最旧」的位置）
                 inFlightFlagDuringWindow.push(
@@ -821,16 +832,13 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
                 // 注入淘汰：CAP+1 个别的会话把 sess-a 挤出 LRU
                 floodIdleViews(h, CAP + 1);
                 entriesSizeDuringWindow = h.manager.idleMessageViewsSize();
-                const rows = [...(h.db.get(sid) ?? [])].sort((a, b) => a.seq - b.seq);
-                const beforeSeq = options.beforeSeq;
-                const filtered =
-                    beforeSeq == null
-                        ? rows
-                        : rows.filter(r => r.seq < beforeSeq);
-                return new Promise<{kind: 'completed'; value: ChatMessageData[]}>(
+                const rows = [...(h.db.get(params.sessionId ?? '') ?? [])].sort((a, b) => b.seq - a.seq);
+                const beforeSeq = params.beforeSeq;
+                const filtered = rows.filter(r => r.seq < (beforeSeq as number));
+                return new Promise<{ok: true; value: ChatMessageData[]}>(
                     resolve => {
                         releasePage = () =>
-                            resolve({kind: 'completed', value: filtered.slice(-options.limit)});
+                            resolve({ok: true as const, value: filtered.slice(0, params.limit ?? filtered.length)});
                     },
                 );
             },
@@ -868,11 +876,16 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
         });
 
         let releasePage!: () => void;
-        h.messages.listBySessionPage.mockImplementation(
-            () =>
-                new Promise<{kind: 'completed'; value: ChatMessageData[]}>(resolve => {
-                    releasePage = () => resolve({kind: 'completed', value: []});
-                }),
+        // 读口收敛后 tail 与分页共用 queryByParams：只悬挂分页调用（带
+        // beforeSeq），否则窗口期内的 force tail 回源也会挂在这条 promise 上。
+        const defaultQuery = h.messages.queryByParams.getMockImplementation()!;
+        h.messages.queryByParams.mockImplementation(
+            (params: {beforeSeq?: number}) =>
+                params.beforeSeq == null
+                    ? defaultQuery(params)
+                    : new Promise<{ok: true; value: ChatMessageData[]}>(resolve => {
+                          releasePage = () => resolve({ok: true as const, value: []});
+                      }),
         );
 
         const pending = h.manager.loadOlderSessionMessages('sess-a', 'p1');
@@ -894,7 +907,11 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
         // （不 await：若守卫失效，第二次会挂在 mock 的空 promise 上，断言照样红）
         void h.manager.loadOlderSessionMessages('sess-a', 'p1');
         await Promise.resolve();
-        expect(h.messages.listBySessionPage).toHaveBeenCalledTimes(1);
+        // 分页回源（带 beforeSeq 的 queryByParams）只发起过一次
+        const pageCalls = h.messages.queryByParams.mock.calls.filter(
+            call => (call[0] as {beforeSeq?: number}).beforeSeq != null,
+        );
+        expect(pageCalls).toHaveLength(1);
 
         releasePage();
         await pending;
@@ -947,8 +964,10 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
         expect(snap?.metrics.textChars).toBe(0);
         // 新单元 messages 起点为空，必须立刻回源填历史（否则二轮开场空白）
         expect(snap?.messages.map(m => m.seq)).toEqual([1]);
-        expect(h.messages.listBySessionTail).toHaveBeenCalledWith('kid', {
+        expect(h.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 'kid',
             limit: SESSION_STREAM_MESSAGES_PAGE_SIZE + 1,
+            descending: true,
         });
         // 消耗型单元不写持久层
         expect(runState.upsert).not.toHaveBeenCalled();

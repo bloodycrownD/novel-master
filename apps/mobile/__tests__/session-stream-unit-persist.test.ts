@@ -225,14 +225,14 @@ function createHarness(options?: {
         writeSessionFinalRate: (sessionId: string, payload: unknown) => coreRunUnit.writeFinalRate(sessionId, payload),
     };
     const sessions = {
-        // 错误通道迁移四期：sessions/projects 的 get 走 Result。
-        get: jest.fn(async (sessionId: string) => ({
+        // 错误通道迁移四期：sessions/projects 读口走 Result；读口名收敛为 queryById / getById。
+        queryById: jest.fn(async (sessionId: string) => ({
             ok: true as const,
             value: {id: sessionId, title: `会话-${sessionId}`},
         })),
     };
     const projects = {
-        get: jest.fn(async (projectId: string) => ({
+        getById: jest.fn(async (projectId: string) => ({
             ok: true as const,
             value: {id: projectId, name: `项目-${projectId}`},
         })),
@@ -242,12 +242,12 @@ function createHarness(options?: {
     );
     // 七个服务依赖填槽：eventBus/runRepository/sessions/projects 假件原样入槽；
     // agentRunManager 槽包 {run: runAgentTurn}（run 调用参数原样进 mock，断言面不变）；
-    // messages 两读口回 completed 空集（本套用例不触消息面，只挡建单元时的引用）。
+    // messages 读口已收敛 queryByParams 单口，回 Result 空集（本套用例不触消息面，只挡建单元时的引用）。
     fakeServices('eventBus', eventBus);
     fakeServices('runRepository', runRepository);
     fakeServices('sessions', sessions);
     fakeServices('projects', projects);
-    fakeServices('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
+    fakeServices('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))});
     fakeServices('agentRunManager', {run: runAgentTurn});
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     fakeServices('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: options?.yieldQuantum ?? (async () => undefined)} as never);
