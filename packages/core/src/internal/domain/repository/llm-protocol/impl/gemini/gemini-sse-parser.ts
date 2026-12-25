@@ -6,7 +6,7 @@
 
 import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import { LlmChatResult, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
@@ -15,7 +15,7 @@ import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import { SseMalformedLineTracker, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
+import type { SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
@@ -262,28 +262,26 @@ export class GeminiSseParser {
             blocks.push(new ToolUseBlock(tu.id, tu.name, tu.input, { signature, invalidArguments: tu.invalidArguments }));
             if (!state.emittedFunctionCallKeys.has(tu.id)) {
                 state.emittedFunctionCallKeys.add(tu.id);
-                this.onStream?.(new ToolUseStreamEvent(tu.id, tu.name, tu.input));
+                this.onStream?.(new ToolUseStreamEvent(tu));
             }
         }
 
-        const asserted = SseMalformedLineTracker.checkResult(state, blocks, "gemini");
-        if (!asserted.ok) {
-            return Result.err(asserted.error);
-        }
+        if (blocks.length > 0 || state.malformedLineCount === 0) {
+            const extra = GeminiExtraMapper.build({
+                finishReason: state.finishReason,
+                finishMessage: state.finishMessage,
+                blockReason: state.blockReason,
+                candidateSafetyRatings: state.candidateSafetyRatings,
+                promptFeedbackSafetyRatings: state.promptFeedbackSafetyRatings,
+                thoughtsTokenCount: state.thoughtsTokenCount,
+            });
+            if (blocks.length === 0 && state.lastParts != null) {
+                return Result.ok(new LlmChatResult({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, extra }));
+            }
 
-        const extra = GeminiExtraMapper.build({
-            finishReason: state.finishReason,
-            finishMessage: state.finishMessage,
-            blockReason: state.blockReason,
-            candidateSafetyRatings: state.candidateSafetyRatings,
-            promptFeedbackSafetyRatings: state.promptFeedbackSafetyRatings,
-            thoughtsTokenCount: state.thoughtsTokenCount,
-        });
-        if (blocks.length === 0 && state.lastParts != null) {
-            return Result.ok(new LlmChatResult({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, extra }));
+            return Result.ok(new LlmChatResult({ blocks, usage: state.usage, extra }));
         }
-
-        return Result.ok(new LlmChatResult({ blocks, usage: state.usage, extra }));
+        return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `gemini: stream ended with no content after ${state.malformedLineCount} malformed SSE line(s)` }));
     }
 
     finishPartial(): LlmChatResult {

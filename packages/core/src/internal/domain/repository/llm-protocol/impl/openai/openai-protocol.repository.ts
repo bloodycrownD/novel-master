@@ -12,7 +12,7 @@ import { HttpUtil } from "@/api/common/net/http-util.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
-import { ContentBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
+import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -111,7 +111,14 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                     }
                 }
 
-                blocks.push(...OpenaiContentMapper.blocksFromReplyStrings(textParts.join(""), thinkingParts.join("")));
+                const text = textParts.join("");
+                const thinking = thinkingParts.join("");
+                if (thinking.trim() !== "") {
+                    blocks.push(new ThinkingBlock(thinking));
+                }
+                if (text.trim() !== "") {
+                    blocks.push(new TextBlock(text));
+                }
 
                 const toolCalls = message.tool_calls;
                 if (Array.isArray(toolCalls)) {

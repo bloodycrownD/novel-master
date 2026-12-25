@@ -8,29 +8,12 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { TextBlock, ThinkingBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import { OpenaiAssistantMessage, OpenaiTextPart, OpenaiToolCall, OpenaiToolMessage, OpenaiUserMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
 
 export const OpenaiContentMapper = {
-    /**
-     * 由累加的正文 / 结构化 thinking 字符串组装 NM 块。
-   * thinkingRaw → thinking 块，textRaw → text 块，互不改写（不做内嵌标签清洗）。
-   * 与 {@link StreamPartialBlocksBuilder.build} 对齐：thinking 独立；省略空 text（content_json 拒绝 `text: ""`）。
-   */
-    blocksFromReplyStrings(textRaw: string, thinkingRaw: string): ContentBlock[] {
-        const blocks: ContentBlock[] = [];
-        if (thinkingRaw.trim() !== "") {
-            blocks.push(new ThinkingBlock(thinkingRaw));
-        }
-        if (textRaw.trim() !== "") {
-            blocks.push(new TextBlock(textRaw));
-        }
-        return blocks;
-    },
-
     /**
    * NM blocks → OpenAI message `content` (string or multimodal parts array).
    * `tool_use` / `tool_result` are handled at the message level by {@link OpenaiContentMapper.chatMessagesTo}.

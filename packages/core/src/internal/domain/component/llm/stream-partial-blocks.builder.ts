@@ -58,7 +58,7 @@ export const StreamPartialBlocksBuilder = {
         for (const tu of input.toolUses ?? []) {
             blocks.push(new ToolUseBlock(tu));
             // 流事件侧不带签名：`LlmStreamEvent` 的 CHAT:TOOL_USE 变体没有该字段（不扩它）。
-            onStream?.(new ToolUseStreamEvent(tu.id, tu.name, tu.input));
+            onStream?.(new ToolUseStreamEvent(tu));
         }
         return blocks;
     },

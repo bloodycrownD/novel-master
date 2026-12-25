@@ -6,7 +6,7 @@
 
 import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { ContentBlock, RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
@@ -14,7 +14,7 @@ import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-par
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
 import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
 import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import { SseMalformedLineTracker, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
+import type { SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "../../../../component/llm/usage.parser.js";
 import { AnthropicExtraMapper } from "./anthropic-extra.mapper.js";
@@ -233,18 +233,11 @@ export class AnthropicSseParser {
     finish(): Result<LlmChatResult, AppError> {
         SseLineBuffer.drain(this.state, this.feed.bind(this));
         this.flushActiveBlock();
-        const asserted = SseMalformedLineTracker.checkResult(this.state, this.state.blocks, "anthropic");
-        if (!asserted.ok) {
-            return Result.err(asserted.error);
+        if (this.state.blocks.length > 0 || this.state.malformedLineCount === 0) {
+            const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
+            return Result.ok(new LlmChatResult({ blocks: this.state.blocks, usage: this.mergeUsage(), extra }));
         }
-        const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
-        return Result.ok(
-            new LlmChatResult({
-                blocks: this.state.blocks,
-                usage: this.mergeUsage(),
-                extra,
-            }),
-        );
+        return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `anthropic: stream ended with no content after ${this.state.malformedLineCount} malformed SSE line(s)` }));
     }
 
     finishPartial(): LlmChatResult {

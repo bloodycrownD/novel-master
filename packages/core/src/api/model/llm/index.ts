@@ -7,7 +7,7 @@
  * @module api/model/llm
  */
 
-import type { ContentBlock } from "@/api/model/message/content-block.js";
+import type { ContentBlock, ToolUseData } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 
@@ -48,7 +48,19 @@ export class ThinkingDeltaStreamEvent {
  */
 export class ToolUseStreamEvent {
     readonly type = "CHAT:TOOL_USE" as const;
-    constructor(readonly id: string, readonly name: string, readonly input: Record<string, unknown>) {}
+    readonly id: string;
+    readonly name: string;
+    readonly input: Record<string, unknown>;
+
+    /** 已有一份现成的工具调用数据时整个传入（签名等其余字段不带上）。 */
+    constructor(data: ToolUseData);
+    constructor(id: string, name: string, input: Record<string, unknown>);
+    constructor(idOrData: string | ToolUseData, name = "", input: Record<string, unknown> = {}) {
+        const data = typeof idOrData === "string" ? { id: idOrData, name, input } : idOrData;
+        this.id = data.id;
+        this.name = data.name;
+        this.input = data.input;
+    }
 }
 
 /**

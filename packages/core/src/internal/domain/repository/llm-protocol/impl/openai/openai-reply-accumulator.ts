@@ -7,12 +7,10 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
-import { ToolUseBlock } from "@/api/model/message/content-block.js";
+import { TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import { SseMalformedLineTracker } from "../../../../component/llm/sse-malformed-line.tracker.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { OpenaiContentMapper } from "./openai-content-mapper.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiReplyState } from "./openai-reply-state.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
@@ -59,7 +57,7 @@ export const OpenaiReplyAccumulator = {
                     state.setToolCall(piece.index, piece.id, piece.name);
                     const ready = piece.arguments === "" ? undefined : state.appendToolArguments(piece.index, piece.arguments);
                     if (ready != null) {
-                        onStream?.(new ToolUseStreamEvent(ready.id, ready.name, ready.input));
+                        onStream?.(new ToolUseStreamEvent(ready));
                     }
                     break;
                 }
@@ -69,10 +67,17 @@ export const OpenaiReplyAccumulator = {
 
     /** 严格收尾：没发过 `CHAT:TOOL_USE` 的工具调用补发；参数不是合法 JSON 时标记 `invalidArguments`。 */
     finish(state: OpenaiReplyState, onStream: OnStream): Result<LlmChatResult, AppError> {
-        const blocks = OpenaiContentMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
-        const asserted = SseMalformedLineTracker.checkResult(state.diagnostics, blocks, "openai");
-        if (!asserted.ok) {
-            return Result.err(asserted.error);
+        const text = state.textParts.join("");
+        const thinking = state.thinkingParts.join("");
+        const blocks: ContentBlock[] = [];
+        if (thinking.trim() !== "") {
+            blocks.push(new ThinkingBlock(thinking));
+        }
+        if (text.trim() !== "") {
+            blocks.push(new TextBlock(text));
+        }
+        if (blocks.length === 0 && state.diagnostics.malformedLineCount > 0) {
+            return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `openai: stream ended with no content after ${state.diagnostics.malformedLineCount} malformed SSE line(s)` }));
         }
         return Result.ok(toResult(state, blocks, onStream, false));
     },
