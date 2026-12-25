@@ -1810,8 +1810,14 @@ const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
  * WorkplaceOpsService。ChatPresentationService 暂留：others② 的 ToolCallCard.tsx:7 假引用
  * （引 lib/logic/chat/message-blocks 已删 re-export 名）清零后再删；PromptService 暂留：
  * PromptToolGroupCard.tsx:52 尚在值引（chat 行 formatToolUsePreviewJson 成员未接线）。
+ *
+ * 2026-12-25 补登 17 条（技能 / 网站 / 智能体编辑器重写后界面重新值引，逐个亲读定义确认无状态）：
+ * 常量——MCP_ID_PATTERN、WEBSITE_ID_PATTERN、WEBSITE_PRESET_SITES、GENERAL_AGENT_ID；
+ * as const 对象——ErrorMessage、SerializationParseText、SkillDoc、SkillFrontMatterParser、AgentDefault、
+ * AgentDefinitionWire、STORED_CONFIG_LABELS、StoredConfigLabels、AGENT_LIST_LABELS；
+ * 实体类（与 McpServer / SmartSortRule 同类）——Skill、WebsiteSite、Agent；运行时原语——assert。
  */
-const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'WorkplaceEval', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServer', 'McpServerRules', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'ModelSettings', 'ModelDisplayName', 'SkillName', 'SmartSortRule', 'ChatPresentationService', 'PromptService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'STORAGE_BYTES', 'ToolSummary']);
+const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'WorkplaceEval', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServer', 'McpServerRules', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'ModelSettings', 'ModelDisplayName', 'SkillName', 'SmartSortRule', 'ChatPresentationService', 'PromptService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'STORAGE_BYTES', 'ToolSummary', 'MCP_ID_PATTERN', 'WEBSITE_ID_PATTERN', 'WEBSITE_PRESET_SITES', 'GENERAL_AGENT_ID', 'ErrorMessage', 'SerializationParseText', 'SkillDoc', 'SkillFrontMatterParser', 'AgentDefault', 'AgentDefinitionWire', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'AGENT_LIST_LABELS', 'Skill', 'WebsiteSite', 'Agent', 'assert']);
 // 删条先例（§七「符号不再被界面值引后删条按先例注释记录」）：composerAtPath / composerChips
 // 两条目随 §一表 6/7 改道完成删除（2026-12-11，FileReferencePicker / AttachmentDraftChips
 // 改经 chat 服务行后 core/common 值引归零，A2 复核 0 命中），符号不可再回白名单。
