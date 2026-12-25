@@ -146,6 +146,12 @@ const mockRuntime: any = {
         })),
         getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
         setComposerDraftJson: jest.fn(async () => ({ok: true, value: true})),
+        // SessionService 泛化口（queryById/queryByParams/updateByParams）：SessionsApi 与
+        // ChatComposerDraft 经 'sessions' 槽取件调用。queryByParams 桥回 listByProject；
+        // updateByParams 回带新标题的会话；queryById 回单个会话（无 composerDraftJson 时草稿按无处理）。
+        queryById: jest.fn(async (id: string) => ({ok: true as const, value: {id, title: 'S1', updatedAtMs: 1}})),
+        queryByParams: jest.fn(async (params: {projectId: string}) => mockRuntime.sessions.listByProject(params.projectId)),
+        updateByParams: jest.fn(async (changes: {id: string; title?: string}) => ({ok: true as const, value: {id: changes.id, title: changes.title ?? 'S1', updatedAtMs: 1}})),
     },
     messages: {
         listBySession: jest.fn(async () => ({kind: 'completed' as const, value: [{id: 'legacy', seq: 999}]})),
@@ -424,10 +430,26 @@ fakeServices('sessionRepository', {
 });
 fakeServices('sessions', mockRuntime.sessions);
 fakeServices('notifications', {stopKeepAliveService: jest.fn(async () => undefined)});
+// eventService 槽：EventService 把核心包事件转成「变了」通知供 hook 订阅；本测试只发布 agent
+// 事件、不发 session/project/vfs 事件，中继行为不被消费，无操作替身即可（订阅口返回退订函数）。
+fakeServices('eventService', {
+    subscribeProjectChanges: () => () => undefined,
+    subscribeSessionChanges: () => () => undefined,
+    subscribeTransfers: () => () => undefined,
+    active: 0,
+});
 // 手机端单服务收口：sessionService 槽的假件把会话方法转发到 mockRuntime.sessions 的
 // jest 桩（断言面不变），补齐 hook 要的 activity / subscribeChanges 两个窄口。
 fakeServices('sessionService', {
     listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
+    // SessionService 泛化查询口：useSessionList 经 queryByParams 拉会话清单（旧 listByProject 的参数化形态）；
+    // 桥回 mockRuntime.sessions.listByProject，测试对它的 mockImplementation 照常生效。
+    queryByParams: (params: {projectId: string; parentSessionId?: null | string}) => mockRuntime.sessions.listByProject(params.projectId),
+    // 泛化查改口：ChatAgentMeta 经 queryById 查单会话；useSessionActions 的 rename 走 updateByParams、
+    // 整批删除走 deleteByParams——桥回旧 jest 桩，测试对 rename/delete 的断言照常生效。
+    queryById: (id: string) => mockRuntime.sessions.queryById(id),
+    updateByParams: (changes: {id: string; title?: string}) => mockRuntime.sessions.rename(changes.id, changes.title ?? 'S1'),
+    deleteByParams: (params: {ids: readonly string[]}) => mockRuntime.sessions.delete(params.ids),
     create: (projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}) => mockRuntime.sessions.create(projectId, options ?? {autoTitlePrefix: coreT('label.chat.new_session')}),
     rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
     copy: (id: string) => mockRuntime.sessions.copy(id),
