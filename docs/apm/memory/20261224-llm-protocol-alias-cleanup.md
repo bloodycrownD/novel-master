@@ -236,3 +236,14 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 只改了空串哨兵（提交 `OpenAI 出站正文用 null 表示没有正文`）：`blocksToMessageContent` 无文本块返回 `null`，`chatMessagesTo` 去掉 `let content = ""` 再覆盖、以及两处 `content === "" ? null : content`。
 - 思考块那处**没动**：`chatMessagesTo` 已把 thinking 收走，`blocksToMessageContent` 里「遇到 thinking 报错」只有直接调用才走得到；但有测试在断言这个报错（`openai-content-mapper.test.ts` 177 行），负责人要求不动测试，删掉会让它变红。留到可以动测试时再定。
 - 验证上的教训：相关测试文件现在都因测试里的旧名字加载不起来，等于没有覆盖；自己写一次性脚本对九种消息形状做改动前后的字节比对（`git stash push -- <单文件>` 取改动前）。第一次脚本的样例数据写错，两份空输出比出「一致」——比对前要先确认两边输出行数非零。
+
+## user
+
+依次点评 OpenAI 仓储：系统消息那行三元改 if；质疑 `[...mapped.value]` 复制的意义；再要求把 `const body: Record<string, unknown>` 改成类。
+
+## assistant
+
+- 系统消息：`const messages = mapped.value;` 有系统提示就 `unshift`。那次数组复制是多余的性能开销（数组是上一步刚造出来的，没有别人持有），已去掉。
+- 请求体（提交 `OpenAI 请求体改成 OpenaiChatRequestBody 类`）：新文件 `openai-chat-request-body.ts`。已知字段 `model / messages / stream / stream_options / tools / tool_choice / reasoning_effort` 逐个声明；采样参数与 `extraBody` 是开放透传，`toJSON()` 按「采样 → 思考 → 额外」的先后盖上去（额外字段可以盖掉任何已知字段，包括 `stream`——原有行为，照旧保留）。
+- 连带后果：OpenAI 仓储不再调 `ThinkingBodyCodec.apply`，该组件的 openai 写入项在源码里已无调用方（测试仍在用）。Anthropic、Gemini 两家的请求体仍是 Record + 逐字段赋值，负责人未指示，未动。
+- 验证：用假的 HTTP 客户端截真实仓储发出的请求体，五种请求（含覆盖先后、空工具数组、协议不匹配的思考参数）改动前后逐字节一致。脚本的假请求要先补 `baseUrl`、两种发送方法都要提供，否则两边同样报错、比出假的「一致」。
