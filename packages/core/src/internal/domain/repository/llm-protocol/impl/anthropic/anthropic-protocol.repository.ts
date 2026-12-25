@@ -5,22 +5,23 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { HttpUtil } from "@/api/common/net/http-util.js";
-import { Guards } from "@/api/common/util/guards.js";
-import { EndStreamEvent, LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
-import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { LlmChatResult } from "@/api/model/llm/index.js";
+import { HttpUtil } from "@/api/common/net/http-util.js";
+import { Coerce } from "@/api/common/util/coerce.js";
+import { Guards } from "@/api/common/util/guards.js";
+import { EndStreamEvent, LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
+import { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
-import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
-import { AnthropicExtraMapper } from "./anthropic-extra.mapper.js";
-import { AnthropicMapper, AnthropicToolDefinition } from "./anthropic-content-mapper.js";
-import { AnthropicSseParser } from "./anthropic-sse-parser.js";
+import { AnthropicChatRequestBody } from "./anthropic-chat-request-body.js";
+import { AnthropicMapper } from "./anthropic-content-mapper.js";
+import { AnthropicReplyAccumulator } from "./anthropic-reply-accumulator.js";
+import { AnthropicReplyState } from "./anthropic-reply-state.js";
 
 const ANTHROPIC_API_VERSION = "2023-06-01";
 /** 部分 Anthropic 兼容网关（DeepSeek、一些代理）只接受这个范围内的工具名。 */
@@ -61,6 +62,9 @@ function resolveToolNameWire(req: LlmChatRequest): AnthropicToolNameWire | undef
     return undefined;
 }
 
+/** 发给服务商的一次请求：地址、请求头、已序列化的请求体，以及响应里回译工具名用的映射。 */
+type AnthropicRequestTarget = { url: string; headers: Readonly<Record<string, string>>; body: string; toolNames: AnthropicToolNameWire | undefined };
+
 export class AnthropicProtocolRepository implements LlmProtocolPort {
     readonly kind = "anthropic" as const;
 
@@ -89,50 +93,63 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const toolNames = resolveToolNameWire(req);
-        const stream = req.stream === true;
-        const messages: unknown[] = AnthropicMapper.chatMessagesTo(req.history, toolNames);
-        const body: Record<string, unknown> = { model: req.vendorModelId, max_tokens: ANTHROPIC_SAMPLING_DEFAULTS.max_tokens, messages, stream };
-        if (req.system != null && req.system !== "") {
-            body.system = req.system;
+        const messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
+        const target: AnthropicRequestTarget = {
+            url: HttpUtil.joinUrl(req.baseUrl, "/v1/messages"),
+            headers: { "x-api-key": req.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json", ...req.extraHeaders },
+            body: JSON.stringify(new AnthropicChatRequestBody(req, messages, toolNames)),
+            toolNames,
+        };
+        if (req.stream === true) {
+            return this.chatStream(req, target);
         }
-        if (req.tools != null && req.tools.length > 0) {
-            body.tools = req.tools.map((t: LlmToolDefinition) => new AnthropicToolDefinition(toolNames?.toWire(t.name) ?? t.name, t.description, t.inputSchema));
-        }
-        if (req.sampling?.protocol === "anthropic") {
-            const s = req.sampling.anthropic;
-            if (s.temperature != null) body.temperature = s.temperature;
-            if (s.top_p != null) body.top_p = s.top_p;
-            if (s.top_k != null) body.top_k = s.top_k;
-            if (s.max_tokens != null) body.max_tokens = s.max_tokens;
-        }
-        ThinkingBodyCodec.apply("anthropic", body, req.thinking);
-        Object.assign(body, req.extraBody);
-        const url = HttpUtil.joinUrl(req.baseUrl, "/v1/messages");
-        const headers = { "x-api-key": req.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json", ...req.extraHeaders };
-        const bodyText = JSON.stringify(body);
-        if (stream) {
-            const parser = new AnthropicSseParser({ onStream: req.onStream, toolNames });
-            const request = this.http.startPostSse({ url, headers, body: bodyText, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
-            return LlmProtocolOutcomeMapper.fromClient(
-                request,
-                () => {
-                    const finished = parser.finish();
-                    if (!finished.ok) {
-                        return Result.err(finished.error);
-                    }
-                    const result = finished.value;
+        return this.chatJson(target);
+    }
+
+    // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
+    private chatStream(req: LlmChatRequest, target: AnthropicRequestTarget): InFlightRequest<LlmChatResult> {
+        const state = new AnthropicReplyState();
+        const request = this.http.startPostSse({ url: target.url, headers: target.headers, body: target.body, onChunk: (chunk) => AnthropicReplyAccumulator.absorb(state, chunk, req.onStream, target.toolNames), providerId: "" });
+        return LlmProtocolOutcomeMapper.fromClient(
+            request,
+            () => {
+                if (state.pendingLine !== "") {
+                    AnthropicReplyAccumulator.absorb(state, "\n", req.onStream, target.toolNames);
+                }
+                AnthropicReplyAccumulator.flushActiveBlock(state, req.onStream);
+                if (state.blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
+                    const result = AnthropicReplyAccumulator.toResult(state, req.onStream, false);
                     req.onStream?.(new EndStreamEvent(result));
                     return Result.ok(result);
-                },
-                () => {
-                    req.onStream?.(new EndStreamEvent(parser.finishPartial()));
-                },
-            );
-        }
-        const request = this.http.startPostJson({ url, headers, body: bodyText });
+                }
+                return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `anthropic: stream ended with no content after ${state.diagnostics.malformedLineCount} malformed SSE line(s)` }));
+            },
+            () => {
+                if (state.pendingLine !== "") {
+                    AnthropicReplyAccumulator.absorb(state, "\n", req.onStream, target.toolNames);
+                }
+                AnthropicReplyAccumulator.flushActiveBlock(state, req.onStream);
+                req.onStream?.(new EndStreamEvent(AnthropicReplyAccumulator.toResult(state, req.onStream, true)));
+            },
+        );
+    }
+
+    // nm-style: keep-local — 非流式是一条独立的请求管线，chat 只负责路由
+    private chatJson(target: AnthropicRequestTarget): InFlightRequest<LlmChatResult> {
+        const request = this.http.startPostJson({ url: target.url, headers: target.headers, body: target.body });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
-            const blocks = Guards.isRecord(raw) && Array.isArray(raw.content) ? AnthropicMapper.contentToBlocks(raw.content, toolNames) : [];
-            const extra = AnthropicExtraMapper.fromResponse(raw);
+            const record = Guards.isRecord(raw) ? raw : undefined;
+            const blocks = record != null && Array.isArray(record.content) ? AnthropicMapper.contentToBlocks(record.content, target.toolNames) : [];
+            const stopReason = Coerce.strictText(record?.stop_reason);
+            const stopSequence = Coerce.strictText(record?.stop_sequence);
+            let extra: MessageExtra | undefined;
+            if (stopReason != null) {
+                let stopRaw = stopReason;
+                if (stopSequence != null) {
+                    stopRaw = `${stopReason} (stop_sequence: ${JSON.stringify(stopSequence)})`;
+                }
+                extra = MessageExtra.builder().stopSignal(stopReason).stopRaw(stopRaw).buildOptional();
+            }
             return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("anthropic", raw), extra }));
         });
     }

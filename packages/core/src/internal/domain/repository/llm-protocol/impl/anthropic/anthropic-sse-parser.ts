@@ -1,268 +1,123 @@
 /**
- * Incremental Anthropic Messages API SSE parser.
+ * Anthropic Messages API SSE parser.
+ *
+ * 只做解析、不持有状态：把一片数据里认出的内容列成片段交回调用方，写状态由调用方显式做。
  *
  * @module domain/repository/llm-protocol/impl/anthropic/anthropic-sse-parser
  */
 
 import { Guards } from "@/api/common/util/guards.js";
-import { Result } from "@/api/common/errors/result.js";
-import { AppError } from "@/api/common/errors/app-error.js";
-import { ContentBlock, RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
+import { SseDataLine } from "@/api/common/net/sse-data-line.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
-import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
+import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
-import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import type { SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
-import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "../../../../component/llm/usage.parser.js";
-import { AnthropicExtraMapper } from "./anthropic-extra.mapper.js";
 
-type ToolUseAccumulator = {
-    id: string;
-    name: string;
-    inputJson: string;
-};
-
-type ActiveBlock =
-    | { type: "text"; parts: string[] }
-    | { type: "thinking"; text: string[]; signature: string[] }
+/** `content_block_start` 里认出的块类型；未识别或缺少 `type` 时为 `undefined`（仍需触发收掉上一个活动块）。 */
+export type AnthropicContentBlockStart =
+    | { type: "text" }
+    | { type: "thinking" }
     | { type: "redacted_thinking"; data: string }
-    | { type: "tool_use"; index: number };
+    | { type: "tool_use"; id: string; name: string };
 
-/** 单条流的累加器（parser 实例持有；诊断字段与白盒测试可见）。 */
-type AnthropicSseParserState = SseParseDiagnostics & {
-    buffer: string;
-    blocks: ContentBlock[];
-    active: ActiveBlock | null;
-    toolUses: ToolUseAccumulator[];
-    /** 开始块里的用量（输入侧与缓存在这里）。 */
-    startUsage: Record<string, unknown> | undefined;
-    /** 结束块里的用量（累计输出侧在这里）。 */
-    deltaUsage: Record<string, unknown> | undefined;
-    /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
-    lastEmittedCompletionTokens: number | undefined;
-    stopReasonRaw: string | undefined;
-    stopSequence: string | undefined;
-};
+/** 解析器从一条 `data:` 事件里认出的一项内容。 */
+export type AnthropicStreamPiece =
+    | { kind: "malformed_line"; payload: string }
+    | { kind: "start_usage"; usage: Record<string, unknown> }
+    | { kind: "delta_usage"; usage: Record<string, unknown> }
+    | { kind: "finish_reason"; reason: string }
+    | { kind: "stop_sequence"; sequence: string }
+    | { kind: "usage"; usage: MessageUsage; completionTokens: number }
+    | { kind: "block_start"; block: AnthropicContentBlockStart | undefined }
+    | { kind: "text"; text: string }
+    | { kind: "thinking"; text: string }
+    | { kind: "signature"; signature: string }
+    | { kind: "input_json"; partialJson: string }
+    | { kind: "block_stop" };
 
-export type AnthropicSseParserOptions = {
-    readonly onStream?: (event: LlmStreamEvent) => void;
-    readonly toolNames?: AnthropicToolNameWire;
-};
-
-export class AnthropicSseParser {
-    readonly state: AnthropicSseParserState;
-    private readonly onStream: ((event: LlmStreamEvent) => void) | undefined;
-    private readonly toolNames: AnthropicToolNameWire | undefined;
-
-    constructor(options: AnthropicSseParserOptions = {}) {
-        this.onStream = options.onStream;
-        this.toolNames = options.toolNames;
-        this.state = {
-            buffer: "",
-            blocks: [],
-            active: null,
-            toolUses: [],
-            startUsage: undefined,
-            deltaUsage: undefined,
-            lastEmittedCompletionTokens: undefined,
-            malformedLineCount: 0,
-            stopReasonRaw: undefined,
-            stopSequence: undefined,
-        };
-    }
-
-
-    flushActiveBlock(): void {
-        const state = this.state;
-        const active = state.active;
-        if (active == null) {
-            return;
-        }
-
-        switch (active.type) {
-            case "text": {
-                const text = active.parts.join("");
-                if (text !== "") {
-                    state.blocks.push(new TextBlock(text));
-                }
-                break;
+export const AnthropicSseParser = {
+    /**
+     * 喂入一个 UTF-8 chunk（可能切在行中间），返回其中所有完整 `data:` 行解析出的片段，以及留给下一片的半行。
+     * 非 `data:` 行与 `[DONE]` 跳过；JSON 解析失败的行以 `malformed_line` 片段交回。
+     * `toolNames` 是 `tool_use` 块线上名 → 规范名的配置，认出块时即转回规范名。
+     */
+    feed(pendingLine: string, chunk: string, toolNames?: AnthropicToolNameWire): { pieces: AnthropicStreamPiece[]; pendingLine: string } {
+        const lines = (pendingLine + chunk).split("\n");
+        const trailing = lines.pop() ?? "";
+        const pieces: AnthropicStreamPiece[] = [];
+        for (const line of lines) {
+            const payload = SseDataLine.parse(line);
+            if (payload == null || payload === "[DONE]") {
+                continue;
             }
-            case "thinking": {
-                const text = active.text.join("");
-                const signature = active.signature.join("");
-                if (text !== "" || signature !== "") {
-                    state.blocks.push(new ThinkingBlock(text, { signature: signature === "" ? undefined : signature }));
-                }
-                break;
+            let event: Record<string, unknown>;
+            try {
+                event = JSON.parse(payload) as Record<string, unknown>;
+            } catch {
+                pieces.push({ kind: "malformed_line", payload });
+                continue;
             }
-            case "redacted_thinking": {
-                state.blocks.push(new RedactedThinkingBlock(active.data));
-                break;
-            }
-            case "tool_use": {
-                const tu = state.toolUses[active.index];
-                if (tu != null) {
-                    const parsed = ToolArguments.parse(tu.inputJson);
-                    const name = this.toolNames?.fromWire(tu.name) ?? tu.name;
-                    const input = parsed.ok ? parsed.value : {};
-                    state.blocks.push(new ToolUseBlock(tu.id, name, input, { invalidArguments: parsed.ok ? undefined : tu.inputJson }));
-                    this.onStream?.(new ToolUseStreamEvent(tu.id, name, input));
-                }
-                break;
-            }
-        }
-
-        state.active = null;
-    }
-
-    ensureActiveThinking(): Extract<ActiveBlock, { type: "thinking" }> {
-        const state = this.state;
-        if (state.active?.type === "thinking") {
-            return state.active;
-        } else {
-            this.flushActiveBlock();
-            const active: Extract<ActiveBlock, { type: "thinking" }> = {
-                type: "thinking",
-                text: [],
-                signature: [],
-            };
-            state.active = active;
-            return active;
-        }
-    }
-
-    /** 这次流的最终用量：开始块的输入侧（输入与缓存）加结束块的累计输出侧。 */
-    mergeUsage(): MessageUsage | undefined {
-        const state = this.state;
-        const usage: Record<string, unknown> = {};
-        if (state.startUsage != null) {
-            const inputSideKeys = [ANTHROPIC_USAGE_FIELDS.prompt, ANTHROPIC_USAGE_FIELDS.cacheRead, ANTHROPIC_USAGE_FIELDS.cacheCreationFlat, ANTHROPIC_USAGE_FIELDS.cacheCreationNested];
-            for (const key of inputSideKeys) {
-                if (state.startUsage[key] != null) {
-                    usage[key] = state.startUsage[key];
-                }
-            }
-        }
-        if (state.deltaUsage?.output_tokens != null) {
-            usage.output_tokens = state.deltaUsage.output_tokens;
-        }
-        return Object.keys(usage).length > 0 ? UsageParser.parse("anthropic", { usage }) : undefined;
-    }
-
-    feed(chunk: string): void {
-        const state = this.state;
-        SseJsonEvents.feed(state, chunk, (event) => {
             const type = event.type;
             if (type === "message_start") {
                 const startMessage = Guards.isRecord(event.message) ? event.message : event;
                 if (Guards.isRecord(startMessage.usage)) {
-                    state.startUsage = startMessage.usage;
+                    pieces.push({ kind: "start_usage", usage: startMessage.usage });
                 }
-            } else if (type === "message_delta") {
+            }
+            if (type === "message_delta") {
                 if (Guards.isRecord(event.usage)) {
-                    state.deltaUsage = event.usage;
+                    pieces.push({ kind: "delta_usage", usage: event.usage });
                 }
                 if (Guards.isRecord(event.delta)) {
                     if (typeof event.delta.stop_reason === "string") {
-                        state.stopReasonRaw = event.delta.stop_reason;
+                        pieces.push({ kind: "finish_reason", reason: event.delta.stop_reason });
                     }
                     if (typeof event.delta.stop_sequence === "string") {
-                        state.stopSequence = event.delta.stop_sequence;
+                        pieces.push({ kind: "stop_sequence", sequence: event.delta.stop_sequence });
                     }
                 }
                 const usage = UsageParser.parse("anthropic", event);
                 const completionTokens = usage?.completionTokens;
-                if (usage != null && completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
-                    state.lastEmittedCompletionTokens = completionTokens;
-                    this.onStream?.(new UsageStreamEvent(usage));
+                if (usage != null && completionTokens != null) {
+                    pieces.push({ kind: "usage", usage, completionTokens });
                 }
             }
             if (type === "content_block_start") {
-                this.flushActiveBlock();
                 const block = event.content_block;
                 if (!Guards.isRecord(block) || typeof block.type !== "string") {
-                    return;
+                    pieces.push({ kind: "block_start", block: undefined });
+                    continue;
                 }
                 if (block.type === "tool_use") {
-                    state.toolUses.push({
-                        id: typeof block.id === "string" ? block.id : "",
-                        name: typeof block.name === "string" ? block.name : "",
-                        inputJson: "",
-                    });
-                    state.active = { type: "tool_use", index: state.toolUses.length - 1 };
+                    const id = typeof block.id === "string" ? block.id : "";
+                    const rawName = typeof block.name === "string" ? block.name : "";
+                    pieces.push({ kind: "block_start", block: { type: "tool_use", id, name: toolNames?.fromWire(rawName) ?? rawName } });
                 } else if (block.type === "thinking") {
-                    state.active = { type: "thinking", text: [], signature: [] };
+                    pieces.push({ kind: "block_start", block: { type: "thinking" } });
                 } else if (block.type === "redacted_thinking") {
-                    const data = typeof block.data === "string" ? block.data : "";
-                    state.active = { type: "redacted_thinking", data };
+                    pieces.push({ kind: "block_start", block: { type: "redacted_thinking", data: typeof block.data === "string" ? block.data : "" } });
                 } else if (block.type === "text") {
-                    state.active = { type: "text", parts: [] };
+                    pieces.push({ kind: "block_start", block: { type: "text" } });
+                } else {
+                    pieces.push({ kind: "block_start", block: undefined });
                 }
             } else if (type === "content_block_delta") {
                 const delta = event.delta;
                 if (!Guards.isRecord(delta)) {
-                    return;
+                    continue;
                 }
                 if (delta.type === "text_delta" && typeof delta.text === "string") {
-                    let activeText = state.active;
-                    if (activeText?.type !== "text") {
-                        this.flushActiveBlock();
-                        activeText = { type: "text", parts: [] };
-                        state.active = activeText;
-                    }
-                    activeText.parts.push(delta.text);
-                    this.onStream?.(new TextDeltaStreamEvent(delta.text));
+                    pieces.push({ kind: "text", text: delta.text });
                 } else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {
-                    this.ensureActiveThinking().text.push(delta.thinking);
-                    this.onStream?.(new ThinkingDeltaStreamEvent(delta.thinking));
+                    pieces.push({ kind: "thinking", text: delta.thinking });
                 } else if (delta.type === "signature_delta" && typeof delta.signature === "string") {
-                    this.ensureActiveThinking().signature.push(delta.signature);
-                } else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string" && state.active?.type === "tool_use") {
-                    const tu = state.toolUses[state.active.index]!;
-                    tu.inputJson += delta.partial_json;
+                    pieces.push({ kind: "signature", signature: delta.signature });
+                } else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string") {
+                    pieces.push({ kind: "input_json", partialJson: delta.partial_json });
                 }
             } else if (type === "content_block_stop") {
-                this.flushActiveBlock();
+                pieces.push({ kind: "block_stop" });
             }
-        });
-    }
-
-    finish(): Result<LlmChatResult, AppError> {
-        SseLineBuffer.drain(this.state, this.feed.bind(this));
-        this.flushActiveBlock();
-        if (this.state.blocks.length > 0 || this.state.malformedLineCount === 0) {
-            const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
-            return Result.ok(new LlmChatResult({ blocks: this.state.blocks, usage: this.mergeUsage(), extra }));
         }
-        return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `anthropic: stream ended with no content after ${this.state.malformedLineCount} malformed SSE line(s)` }));
-    }
-
-    finishPartial(): LlmChatResult {
-        SseLineBuffer.drain(this.state, this.feed.bind(this));
-        this.flushActiveBlock();
-
-        const stateTextBlocks = this.state.blocks.filter((b): b is Extract<ContentBlock, { type: "text" }> => b.type === "text");
-        const text = stateTextBlocks.map((b) => b.text).join("");
-        const stateThinkingBlocks = this.state.blocks.filter((b): b is Extract<ContentBlock, { type: "thinking" }> => b.type === "thinking");
-        const thinking = stateThinkingBlocks.map((b) => b.text).join("");
-        const signature = stateThinkingBlocks.reduce<string | undefined>((acc, b) => (b.signature != null ? b.signature : acc), undefined);
-        const toolUses = this.state.blocks
-            .filter((b): b is Extract<ContentBlock, { type: "tool_use" }> => b.type === "tool_use")
-            .map((b) => ({
-                id: b.id,
-                name: b.name,
-                input: b.input,
-                ...(b.signature != null ? { signature: b.signature } : {}),
-            }));
-        const otherBlocks = this.state.blocks.filter((b) => b.type !== "text" && b.type !== "thinking" && b.type !== "tool_use");
-
-        const blocks = StreamPartialBlocksBuilder.build({ text, thinking, signature, toolUses }, this.onStream);
-        blocks.push(...otherBlocks);
-
-        const extra = AnthropicExtraMapper.build(this.state.stopReasonRaw, this.state.stopSequence);
-        return new LlmChatResult({ blocks, usage: this.mergeUsage(), extra });
-    }
-}
+        return { pieces, pendingLine: trailing };
+    },
+} as const;
