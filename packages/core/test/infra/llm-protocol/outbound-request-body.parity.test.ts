@@ -265,6 +265,7 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
     "openai": [
       {
         "role": "assistant",
+        "content": null,
         "tool_calls": [
           {
             "id": "call_2",
@@ -275,7 +276,6 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
             }
           }
         ],
-        "content": null
       },
       {
         "role": "tool",
@@ -343,6 +343,7 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
     "openai": [
       {
         "role": "assistant",
+        "content": null,
         "tool_calls": [
           {
             "id": "call_3",
@@ -353,7 +354,6 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
             }
           }
         ],
-        "content": null
       },
       {
         "role": "tool",

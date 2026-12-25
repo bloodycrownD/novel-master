@@ -5,6 +5,7 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
 import { LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -21,7 +22,7 @@ import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
-import type { OpenaiChatMessage } from "./openai-chat-message.js";
+import { OpenaiSystemMessage, OpenaiUserMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
@@ -47,16 +48,15 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const stream = req.stream === true;
-        let messages: OpenaiChatMessage[];
+        let mapped: Result<OpenaiChatMessage[], AppError> = Result.ok([new OpenaiUserMessage(req.userContent)]);
         if (req.history != null && req.history.length > 0) {
-            const mapped = OpenaiContentMapper.chatMessagesTo(req.history);
-            if (!mapped.ok) {
-                return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
-            }
-            messages = this.withSystemMessage(req, mapped.value);
-        } else {
-            messages = this.withSystemMessage(req, [{ role: "user", content: req.userContent }]);
+            mapped = OpenaiContentMapper.chatMessagesTo(req.history);
         }
+        // nm-style: keep-branch — 把上一步的错原样交还的提前返回；外层是在途请求的壳，不是 Result.err 形态
+        if (!mapped.ok) {
+            return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
+        }
+        const messages: OpenaiChatMessage[] = req.system != null && req.system !== "" ? [new OpenaiSystemMessage(req.system), ...mapped.value] : mapped.value;
         const body: Record<string, unknown> = { model: req.vendorModelId, messages, stream };
         if (stream) {
             body.stream_options = { include_usage: true };
@@ -144,10 +144,5 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
             }
             return Result.ok(new LlmChatResult({ blocks, usage: UsageParser.parse("openai", raw), extra: OpenaiExtraMapper.fromResponse(raw) }));
         });
-    }
-
-    /** 系统提示非空时放在最前面。 */
-    private withSystemMessage(req: LlmChatRequest, messages: OpenaiChatMessage[]): OpenaiChatMessage[] {
-        return req.system != null && req.system !== "" ? [{ role: "system", content: req.system }, ...messages] : messages;
     }
 }

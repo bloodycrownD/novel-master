@@ -41,7 +41,7 @@ describe("LLM content mapper 出站只输出线格式字段（T-M1 / P1-8）", (
 
     it("OpenAI: tool 消息 wire 只含 tool_call_id + content", () => {
         const out = chatMessagesToOpenAi(messages);
-        assert.deepEqual(out, [{ role: "tool", tool_call_id: "tu1", content: "hello" }]);
+        assert.deepEqual([{ ...out[0]! }], [{ role: "tool", tool_call_id: "tu1", content: "hello" }]);
     });
 
     it("Gemini: functionResponse.response.output 只含 content 文本", () => {

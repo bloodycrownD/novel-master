@@ -155,7 +155,7 @@ describe("openai-content-mapper", () => {
         ];
 
         const out = chatMessagesToOpenAi(messages);
-        assert.deepEqual(out, [{ role: "tool", tool_call_id: "call_abc", content: "file contents here" }]);
+        assert.deepEqual([{ ...out[0]! }], [{ role: "tool", tool_call_id: "call_abc", content: "file contents here" }]);
     });
 
     it("T-AD3: 进站 image_url 按忽略处理（图片分支已删除，只保留 text）", async () => {

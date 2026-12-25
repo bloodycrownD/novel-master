@@ -16,7 +16,7 @@ import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
-import type { OpenaiChatMessage, OpenaiTextPart, OpenaiToolCall } from "./openai-chat-message.js";
+import { OpenaiAssistantMessage, OpenaiTextPart, OpenaiToolCall, OpenaiToolMessage, OpenaiUserMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
 
 export type ToolCallAccumulator = {
     id: string;
@@ -61,7 +61,7 @@ export const OpenaiContentMapper = {
         for (const block of blocks) {
             if (block.type === "text") {
                 if (block.text !== "") {
-                    parts.push({ type: "text", text: block.text });
+                    parts.push(new OpenaiTextPart(block.text));
                 }
             } else if (block.type === "thinking") {
                 return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: "OpenAI outbound messages must not include thinking blocks; strip them before mapping" }));
@@ -94,7 +94,7 @@ export const OpenaiContentMapper = {
             const others: ContentBlock[] = [];
             for (const block of msg.content.blocks) {
                 if (block.type === "tool_result") {
-                    toolMessages.push({ role: "tool", tool_call_id: block.toolUseId, content: ToolResultFormatter.forLlm(block) });
+                    toolMessages.push(new OpenaiToolMessage(block.toolUseId, ToolResultFormatter.forLlm(block)));
                 } else if (block.type === "tool_use") {
                     toolUses.push(block);
                 } else if (block.type === "thinking") {
@@ -116,21 +116,16 @@ export const OpenaiContentMapper = {
                 }
                 content = mapped.value;
             }
-            const toolCalls: OpenaiToolCall[] = toolUses.map((block) => ({ id: block.id, type: "function", function: { name: block.name, arguments: JSON.stringify(block.input) } }));
+            const toolCalls = toolUses.map((block) => new OpenaiToolCall(block.id, block.name, JSON.stringify(block.input)));
             const reasoning = thinkingParts.length > 0 ? thinkingParts.join("") : undefined;
             // 无正文、无 tool_calls、无 reasoning_content 的消息不发：OpenAI 兼容网关会回 400
             if (content === "" && toolCalls.length === 0 && reasoning === undefined) {
                 continue;
             }
             if (isAssistant) {
-                const rest = {
-                    ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
-                    ...(reasoning !== undefined ? { reasoning_content: reasoning } : {}),
-                };
-                // 键的顺序是既有的出站形状（有逐字节对比测试守着）；无正文时 `content: null` 排在最后
-                out.push(content === "" ? { role: "assistant", ...rest, content: null } : { role: "assistant", content, ...rest });
+                out.push(new OpenaiAssistantMessage(content === "" ? null : content, toolCalls.length > 0 ? toolCalls : undefined, reasoning));
             } else {
-                out.push({ role: "user", content: content === "" ? null : content });
+                out.push(new OpenaiUserMessage(content === "" ? null : content));
             }
         }
 
