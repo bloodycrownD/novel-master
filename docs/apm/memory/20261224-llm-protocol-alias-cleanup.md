@@ -247,3 +247,15 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 请求体（提交 `OpenAI 请求体改成 OpenaiChatRequestBody 类`）：新文件 `openai-chat-request-body.ts`。已知字段 `model / messages / stream / stream_options / tools / tool_choice / reasoning_effort` 逐个声明；采样参数与 `extraBody` 是开放透传，`toJSON()` 按「采样 → 思考 → 额外」的先后盖上去（额外字段可以盖掉任何已知字段，包括 `stream`——原有行为，照旧保留）。
 - 连带后果：OpenAI 仓储不再调 `ThinkingBodyCodec.apply`，该组件的 openai 写入项在源码里已无调用方（测试仍在用）。Anthropic、Gemini 两家的请求体仍是 Record + 逐字段赋值，负责人未指示，未动。
 - 验证：用假的 HTTP 客户端截真实仓储发出的请求体，五种请求（含覆盖先后、空工具数组、协议不匹配的思考参数）改动前后逐字节一致。脚本的假请求要先补 `baseUrl`、两种发送方法都要提供，否则两边同样报错、比出假的「一致」。
+
+## user
+
+问 `ThinkingBodyCodec` 里的 openai 项算不算死代码、ESLint 或编译器能不能查出来；同时指出 `new OpenaiChatRequestBody({ … })` 是「假构造函数」，要求用重载构造函数或 Builder。
+
+## assistant
+
+- 检测：查不出来。它是对象字面量里的一个属性，映射类型 `{ [P in LlmProtocolKind]: … }` 反而**要求**这个键存在；tsc、ESLint、knip 都只查没用到的导出符号，不查映射表里某一项有没有人点过。
+- 死代码已删：映射的键收成 `Exclude<LlmProtocolKind, "openai">`，`apply` / `write` 的协议参数同收。这样以后有人对 openai 调 `apply` 会直接报类型错误。
+- 请求体改用 Builder（照 `NovelMasterChatMessage.builder()` 的先例，可选项收在 Builder 的 `fields` 对象里）。选 Builder 不选重载：必填 3 项、可选 4 项且彼此独立，重载要列十几种组合。
+- 踩的坑：Builder 里「字段名 = 方法名」（`private tools` 与 `tools()`）会被类字段定义盖掉原型方法，运行时报「不是函数」，tsc 不报——是真实字节比对抓到的。
+- 测试：盯着这个 codec 的三个测试文件在动手前就加载不起来（`llm-http-client.ts` 的 `@/` 导入在 vitest 下解析不到），改动前后一致。等它们能跑时，`openai-thinking-body.test.ts` 里断言 `apply('openai')` 写入 `reasoning_effort` 的那条必然红，应随测试清理一起删。
