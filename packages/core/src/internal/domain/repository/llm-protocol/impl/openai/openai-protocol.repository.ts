@@ -18,9 +18,9 @@ import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-reques
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
-import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
+import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
 import { OpenaiSystemMessage, OpenaiToolDefinition } from "./openai-chat-message.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
@@ -56,19 +56,15 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (req.system != null && req.system !== "") {
             messages.unshift(new OpenaiSystemMessage(req.system));
         }
-        const body: Record<string, unknown> = { model: req.vendorModelId, messages, stream };
-        if (stream) {
-            body.stream_options = { include_usage: true };
-        }
-        if (req.tools != null && req.tools.length > 0) {
-            body.tools = req.tools.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema));
-            body.tool_choice = "auto";
-        }
-        if (req.sampling?.protocol === "openai") {
-            Object.assign(body, req.sampling.openai);
-        }
-        ThinkingBodyCodec.apply("openai", body, req.thinking);
-        Object.assign(body, req.extraBody);
+        const body = new OpenaiChatRequestBody({
+            model: req.vendorModelId,
+            messages,
+            stream,
+            tools: req.tools?.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema)),
+            reasoningEffort: req.thinking?.protocol === "openai" ? req.thinking.openai.reasoning_effort : undefined,
+            sampling: req.sampling?.protocol === "openai" ? req.sampling.openai : undefined,
+            extraBody: req.extraBody,
+        });
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
