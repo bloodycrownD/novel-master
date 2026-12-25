@@ -131,3 +131,19 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 负责人拍板：删除 `userContent`。方案：`history` 改必填；运行器断言历史非空（为空应报错而不是发空请求）；三家仓储各去掉一个分支；测试里作为请求字段写的 `userContent:` 有 52 处、19 个文件，改成传 `history`。
 - **注意同名异物**：`RunAgentTurnService.run(scope, userContent, options)` 的参数也叫 `userContent`，那是本轮用户输入，不删。
 - 时机：核心包子代理正在跑（已交 4 簇、手头 7 个测试文件未提交，全在 `packages/core/test`），它的全量比对读构建产物，此时改源码会搅乱它的验证，所以等它这一轮回来、复核之后再做。
+
+## user
+
+终止了核心包子代理（「干成什么样是什么样，测试先不管了，之后再说。先搞 content」），要求先删 `userContent`。
+
+## assistant
+
+- `bf3e410bb`（25 个文件）：`LlmChatRequest` 删 `userContent`、`history` 改必填；三家仓储各去掉「没有历史就拼单条 user 消息」的分支；运行器在发请求前断言历史非空。OpenAI 那段「先默认再覆盖」的写法随之消失。
+- 测试：新增 `packages/core/test/helpers/user-message.ts`（`userMessage(text)`，用 `ChatMessageData.builder()`）；把一句话当 `userContent` 传的 46 处请求改成 `history: [userMessage("…")]`，另有 2 处请求对象本来就带 `history`、只删该行。手机端 `llm-stream-timeout.test.ts` 一处同改（从核心包构建产物导入消息类——公开出口里的 `ChatMessageData` 只有类型，运行时没有 `builder`）。
+- **同名异物、不要动**：`RunAgentTurnService.run(scope, userContent, options)` 的参数、桌面端测试里 `Agent.run({ userContent })` 的入参、`run-agent-turn-abort-registry.test.ts` 里旧式替身的参数名。
+- 藏得最深的一处：`openai-content-mapper.test.ts` 的辅助函数用「强转两次」塞请求，编译器从不检查，跑测试才炸（`messages is not iterable`）。已改成正常类型并去掉强转。
+- 顺手还了一笔自己的债：上一轮出站消息改成类后，`openai-content-mapper.test.ts` 里 6 处 `reasoning_content` 在联合类型上取不到（测试目录不在常规类型检查里所以没发现），加了 `reasoningOf` 收窄。
+- Gemini 的提前返回挪到方法开头后被分支门禁点名，和 OpenAI 同样加了 `keep-branch` 标记。
+- 验证：核心包整包 3532 / 3297 / 235，「动手前通过、现在失败」0 条；桌面端 840 全过、两层类型检查 0 错误；手机端 3592 / 3591 / 1 与之前逐条一致；七道门禁全过。
+- 复核方法上的两个坑：`tsconfig.test.json` 是增量编译，第二次只报改过的文件，不能当总数用；关掉增量会被拒绝（composite），那条「唯一错误」就是拒绝信息。要看全量得按原配置完整跑，再按「文件 + 报错内容」比对（行号会因插行变化，不能带行号比）。
+- 核心包子代理被终止时的现场：已提交 4 簇（`2c2e9e037`、`127d6aee9`、`6836a3202`、`a5ff71f58`），另有 13 个测试文件改了没提交，留在工作区里**未复核**；主代理这次提交按路径走，没带它们。
