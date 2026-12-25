@@ -21,7 +21,7 @@ import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
-import { OpenaiSystemMessage, OpenaiToolDefinition, type OpenaiChatMessage } from "./openai-chat-message.js";
+import { OpenaiSystemMessage, OpenaiToolDefinition } from "./openai-chat-message.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
@@ -52,7 +52,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (!mapped.ok) {
             return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
         }
-        const messages: OpenaiChatMessage[] = [...mapped.value];
+        const messages = mapped.value;
         if (req.system != null && req.system !== "") {
             messages.unshift(new OpenaiSystemMessage(req.system));
         }
