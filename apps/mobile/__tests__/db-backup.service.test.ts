@@ -29,7 +29,13 @@ const mockOpen = jest.fn();
 const mockRestoreConnClose = jest.fn();
 const mockRegisterDriver = jest.fn();
 
-const liveConn = {tag: 'live'};
+// BackupTableManager/BackupRepository 经 TdbcTemplate 与 Transactional.scoped 真走 conn：补 execute/query
+// 两个原语（execute 结果一律被忽略、query 在空库快照场景回空行集），让备份登记表链路不在驱动层炸。
+const liveConn = {
+    tag: 'live',
+    execute: async () => ({changes: 0, lastInsertRowid: 0}),
+    query: async () => [],
+};
 const restoreConn = {close: mockRestoreConnClose};
 
 jest.mock('@novel-master/core/common', () => {
