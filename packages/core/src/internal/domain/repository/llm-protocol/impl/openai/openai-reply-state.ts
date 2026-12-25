@@ -28,36 +28,44 @@ export class OpenaiReplyState {
     finishReason: string | undefined;
     readonly refusalParts: string[] = [];
 
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     setPendingLine(line: string): void {
         this.pendingLine = line;
     }
 
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     recordMalformedLine(payload: string): void {
         SseMalformedLineTracker.recordMalformedLine(this.diagnostics, payload);
     }
 
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     setUsage(usage: MessageUsage | undefined, raw: Record<string, unknown>): void {
         this.usage = usage;
         this.usageRaw = raw;
     }
 
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     setFinishReason(reason: string): void {
         this.finishReason = reason;
     }
 
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     appendText(text: string): void {
         this.textParts.push(text);
     }
 
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     appendThinking(text: string): void {
         this.thinkingParts.push(text);
     }
 
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     appendRefusal(text: string): void {
         this.refusalParts.push(text);
     }
 
     /** 记下某个序号上的工具调用；`id` / `name` 为空串表示这一片没带，保留已累积的值。 */
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     setToolCall(index: number, id: string, name: string): void {
         const acc = this.toolCalls.get(index) ?? { id: "", name: "", argumentsJson: "" };
         if (id !== "") {
@@ -70,6 +78,7 @@ export class OpenaiReplyState {
     }
 
     /** 给某个序号上的工具调用追加一段参数文本；参数首次拼成合法 JSON 时返回它，此后同一序号不再返回。 */
+    // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     appendToolArguments(index: number, argumentsDelta: string): ToolCallReady | undefined {
         const acc = this.toolCalls.get(index) ?? { id: "", name: "", argumentsJson: "" };
         acc.argumentsJson += argumentsDelta;
