@@ -32,13 +32,13 @@ import {
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
-import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { Providers } from "../src/main/ipc/handlers/providers.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { PromptChatTokenUpdatedForwarder } from "../src/main/ipc/forward-prompt-chat-token-updated.js";
 import { ChatPromptTokensService } from "../src/main/services/chat-prompt-tokens.service.js";
+import { createBlankAgent, upsertAgentDefinition } from "./agent-blank-fixture.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -107,7 +107,8 @@ describe("chat-prompt-tokens.service", () => {
 
         // 新 core 下会话始终独立持有 agentId + modelId：create 会从 workspace 当前指针复制，
         // 这里先注册空白 agent、保存模型并都设为 workspace 当前，保证 create 能把两者落进 session 配置。
-        const agent = await AgentRegistry.createBlank();
+        // 后端版 createBlank 已随「新建空白智能体改为前端草稿」移除，造数走测试侧夹具。
+        const agent = await createBlankAgent();
         assert.equal(agent.ok, true);
         if (!agent.ok) {
             return;
@@ -243,7 +244,7 @@ describe("chat-prompt-tokens.service", () => {
    * r3-cache-3：第二相投递**不许重跑 build**（build 调用 0 次），但「暖机期间
    * 模型已变」时仍要补读一次。
    *
-   * 探针选 `runtime.messages.listBySession`：`buildSessionPromptInput` 每跑一次
+   * 探针选 `runtime.messages.queryByParams`：`buildSessionPromptInput` 每跑一次
    * 恰好取一次可见消息（与 T-DA1/T-CW2 同款口径），而「拉全部可见消息 + assemble
    * workplace + hydrate skill 全文 + 渲染整串提示词」正是要消灭的那趟秒级重活。
    * 改前投递前的补读会再跑一次 build（计数 2），改后只有首帧那一次（计数 1）。
@@ -281,24 +282,25 @@ describe("chat-prompt-tokens.service", () => {
 
         /** 数 build 次数的探针（R15 前是 runtime Proxy 包装，现改属性替换缝）。 */
         function probeBuildCount(runtime: DesktopNovelMasterRuntime): {
-            /** 还原被替换的 listBySession（用例结束前必须调用，见函数体注）。 */
+            /** 还原被替换的 queryByParams（用例结束前必须调用，见函数体注）。 */
             restore(): void;
             readonly listCalls: () => number;
         } {
-            // R15 后 build 单源在核心 estimateSession，调用链走装配闭包捕获的
-            // messages 实例（不再经过 runtime 契约字段）⇒ 探针改为在该实例上
-            // 替换 listBySession 属性（desktop 测试基座的唯一既有缝），调用方
+            // R15 后 build 单源在核心 estimateSession，调用链经 SessionPromptInputManager
+            // 的 getter 现取 messageRuntimeService 行——与 runtime.messages 是同一
+            // 个行实例（本文件无 install/条目替换）⇒ 探针仍走属性替换缝：在
+            // 该实例上替换 queryByParams（c902836ec 前叫 listBySession），调用方
             // 负责在用例结束前 restore，避免污染同文件其他用例。
             let listCalls = 0;
-            const messagesHost = runtime.messages as { listBySession: typeof runtime.messages.listBySession };
-            const originalListBySession = messagesHost.listBySession.bind(messagesHost);
-            messagesHost.listBySession = async (...args: Parameters<typeof originalListBySession>) => {
+            const messagesHost = runtime.messages as { queryByParams: typeof runtime.messages.queryByParams };
+            const originalQueryByParams = messagesHost.queryByParams.bind(messagesHost);
+            messagesHost.queryByParams = async (...args: Parameters<typeof originalQueryByParams>) => {
                 listCalls += 1;
-                return originalListBySession(...args);
+                return originalQueryByParams(...args);
             };
             return {
                 restore: () => {
-                    messagesHost.listBySession = originalListBySession;
+                    messagesHost.queryByParams = originalQueryByParams;
                 },
                 listCalls: () => listCalls,
             };
@@ -361,11 +363,13 @@ describe("chat-prompt-tokens.service", () => {
 
             // 第二个探针：卡住「模型是否已变」那一次判活读会话配置的轻查询。
             //
-            // 卡 `sessions.getSessionAgentConfig` 而不是别的：判活是
-            // 「先读会话配置、再读 agent 定义、比 savedModelId」，**要卡在读会话
-            // 配置那一刻**——卡晚了就等于拿切换前的旧值去比，测不出东西。
-            // 调用序：① build 的 resolveAgentForProject ② computeChatPromptTokenStats
-            // 读 savedModelId ③ 投递判活。所以从第 3 次起卡。
+            // 卡 `sessions.queryById` 而不是别的：判活是「先读会话配置、再读
+            // agent 定义、比 savedModelId」，**要卡在读会话配置那一刻**——卡晚了
+            // 就等于拿切换前的旧值去比，测不出东西。
+            // 调用序（R15 后）：① 首帧 estimateSession ③ 段读会话配置 ② 投递判活
+            // 读会话配置。build 的 resolve 改走内部 sessionManager 行、不再经过
+            // rt.sessions（旧调用序里的第①次已消失），所以从第 2 次起卡：① 放行，
+            // 判活卡住。
             //
             // 真实时序下「暖机跑完」与「用户切模型」之间的窗口极窄，靠自然撞出来
             // 等于没有牙齿，所以把它撑开：卡住判活 → 切模型 → 放行。
@@ -379,17 +383,18 @@ describe("chat-prompt-tokens.service", () => {
                 }),
                 new Promise<void>((resolve) => setTimeout(resolve, 8000)),
             ]);
-            // R15 后判活读走核心 estimateSession 装配闭包捕获的 sessions 实例
-            // （不经 runtime 契约字段）⇒ 门控与 build 探针同款：在该实例上替换
-            // getSessionAgentConfig 属性，finally 恢复。
-            const sessionsHost = rt.sessions as { getSessionAgentConfig: typeof rt.sessions.getSessionAgentConfig };
-            const originalGetSessionAgentConfig = sessionsHost.getSessionAgentConfig.bind(sessionsHost);
-            sessionsHost.getSessionAgentConfig = async (...args: Parameters<typeof originalGetSessionAgentConfig>) => {
+            // 判活读（chat-prompt-tokens.service）与首帧 ③ 段读（核心 estimateSession
+            // 装配闭包经 getter 现取行）拿到的都是 runtime 上这个 sessions 实例
+            // （本文件无 install/条目替换，行缓存同对象）⇒ 门控与 build 探针同款：
+            // 在该实例上替换 queryById 属性，finally 恢复。
+            const sessionsHost = rt.sessions as { queryById: typeof rt.sessions.queryById };
+            const originalQueryById = sessionsHost.queryById.bind(sessionsHost);
+            sessionsHost.queryById = async (...args: Parameters<typeof originalQueryById>) => {
                 configReads += 1;
-                if (configReads >= 3) {
+                if (configReads >= 2) {
                     await judgeGate;
                 }
-                return originalGetSessionAgentConfig(...args);
+                return originalQueryById(...args);
             };
             const probe = probeBuildCount(rt);
 
@@ -398,25 +403,31 @@ describe("chat-prompt-tokens.service", () => {
                 const first = await loadStatsOrThrow(rt, scope);
                 assert.equal(first.estimated, true, "冷会话首帧应仍是估算档（前提）");
                 assert.ok(
-                    configReads >= 2,
-                    "首帧读口应至少读过两次会话配置（前提）",
+                    configReads >= 1,
+                    "首帧读口应读过会话配置（前提）",
                 );
 
             // 等判活那一次真的卡住（若投递路径改版导致判活不再读会话配置，
             // 这里会超时，随后「补读发生过」那条断言照样会红）。
             const judgeDeadline = Date.now() + 4000;
-            while (configReads < 3 && Date.now() < judgeDeadline) {
+            while (configReads < 2 && Date.now() < judgeDeadline) {
                 await new Promise((resolve) => setTimeout(resolve, 10));
             }
-            assert.ok(configReads >= 3, "第二相投递的模型判活未发生（前提不成立）");
+            assert.ok(configReads >= 2, "第二相投递的模型判活未发生（前提不成立）");
 
             // 此刻清掉会话级模型覆盖：解析链上 agent 也无 pin ⇒ 当下 savedModelId
             // 变空，与暖机用的那个比对不上 ⇒ 必须走补读，不能直接推旧模型的档。
-            const cleared = await Sessions.setModelOverride({
-                sessionId: coldSessionId,
-                modelId: null,
+            // 直接写行而不走 Sessions.setModelOverride：handler 会先经
+            // rt.sessions.queryById 读回当前绑定，那次读会撞进上面关着的门——
+            // 本用例在等它返回、它在等放行，死锁到 8s 兜底。落库形状与 handler
+            // 一致（updateByParams 对 agentConfig 整段 JSON 替换，modelId 置空
+            // 即清除覆盖），handler 包装本身由 sessions-agent-binding-handlers
+            // 覆盖。
+            const cleared = await rt.sessions.updateByParams({
+                id: coldSessionId,
+                agentConfig: { agentId, modelId: undefined },
             });
-            assert.equal(cleared.ok, true);
+            assert.ok(cleared.ok, cleared.ok ? "" : cleared.error.message);
             releaseJudge();
 
             // 补读发生 ⇒ build 又跑了一次（首帧 1 + 补读 1）。
@@ -438,7 +449,7 @@ describe("chat-prompt-tokens.service", () => {
                 "补读只拿到估算档时不该推（否则会用 gpt ≈ 盖掉精确标签）",
             );
             } finally {
-                sessionsHost.getSessionAgentConfig = originalGetSessionAgentConfig;
+                sessionsHost.queryById = originalQueryById;
                 probe.restore();
             }
         });
@@ -461,15 +472,12 @@ describe("chat-prompt-tokens.service", () => {
         // 两阶段下首次调用是估算档（gpt ≈）并安排后台暖机——参照必须取暖机
         // 完成后的二次读（L1 命中精确档；cr-fix-spec-r2 s2/G-1），否则拿到的是
         // 估算值、「精确档参照」失真。
-        const upserted = await AgentRegistry.upsert({
-            agentId,
-            definition: {
-                name: "token-stats-agent",
-                runtime: { maxSteps: 20 },
-                prompts: { system: chinese, persist: [], dynamic: [] },
-            },
+        const upserted = await upsertAgentDefinition(rt, agentId, {
+            name: "token-stats-agent",
+            runtime: { maxSteps: 20 },
+            prompts: { system: chinese, persist: [], dynamic: [] },
         });
-        assert.equal(upserted.ok, true);
+        assert.equal(upserted.ok, true, upserted.ok ? "" : upserted.error.message);
         await loadStatsOrThrow(rt, {
             projectId,
             sessionId,
@@ -522,13 +530,10 @@ describe("chat-prompt-tokens.service", () => {
             // 还原 agent 定义与会话模型覆盖，别把状态泄漏给其它用例。
             // 注意两点：① 不能拿 `get` 返回的 raw wire 直接回灌（那是带元信息的存储
             // 形态，upsert 会拒）；② `prompts.system` 要么不写、要么给非空串。
-            const restoredAgent = await AgentRegistry.upsert({
-                agentId,
-                definition: {
-                    name: "token-stats-agent",
-                    runtime: { maxSteps: 20 },
-                    prompts: { persist: [], dynamic: [] },
-                },
+            const restoredAgent = await upsertAgentDefinition(rt, agentId, {
+                name: "token-stats-agent",
+                runtime: { maxSteps: 20 },
+                prompts: { persist: [], dynamic: [] },
             });
             assert.equal(
                 restoredAgent.ok,

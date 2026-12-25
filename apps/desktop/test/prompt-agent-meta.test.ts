@@ -14,16 +14,18 @@ import {
 } from "./desktop-db-test-env.js";
 
 /**
- * Prompt.agentMeta（展示层结构化三态）：存在（modelDisabled=false）/ 已关闭
- * （modelDisabled=true）/ 不存在（占位 label + modelDisabled=true）/ 未绑
- * （未选择 label、不带 modelDisabled）。
+ * Prompt.agentMeta（展示层标签三态）：真名（服务商前缀）/ 占位「模型不存在」
+ * （悬空引用）/ 未选（未绑模型）。
  *
- * R16 把解析链（resolve + AGENT_RUN_RESOLVE_KEYS 归一 + 模型三态标签 +
- * modelSource）单源到核心 resolveSessionAgentMeta，desktop handler 只剩 DTO
- * 映射——原 module-hook stub 形态（按旧 handler 消费面注数据）对核心链路失效，
- * 本文件改真 runtime 端到端：真数据 → 真核心编排 → 原断言逐字保留。
+ * modelDisabled / modelSource / source / hasDedicatedModel 旗标已随响应瘦身
+ * 退役（PromptAgentMetaResponse 只带 {agentId, agentName, modelLabel}），
+ * 三态折进 modelLabel 文本本身；已关闭模型的 label 照常解析真名（启用与否
+ * 不再上网，拦截只发生在 request / run 前奏两个执行落点）。
+ *
+ * 原 module-hook stub 形态对核心链路失效，本文件真 runtime 端到端：
+ * 真数据 → 真 handler 编排 → 断言逐字对齐新契约。
  */
-describe("Prompt.agentMeta（展示层结构化三态）", () => {
+describe("Prompt.agentMeta（展示层标签三态）", () => {
     let tempDir: string;
     let projectId: string;
     let providerId: string;
@@ -84,16 +86,15 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("启用模型 → label 正常、modelDisabled=false", async () => {
+    it("启用模型 → label 解析真名", async () => {
         const sessionId = await createSession("meta-enabled");
         const res = await Prompt.agentMeta({ projectId, sessionId });
         assert.equal(res.ok, true);
         if (!res.ok) return;
         assert.equal(res.data.modelLabel, "服务商A/模型-0001");
-        assert.equal(res.data.modelDisabled, false);
     });
 
-    it("已关闭模型 → label 正常、modelDisabled=true", async () => {
+    it("已关闭模型 → label 仍解析真名（启用旗标不再上网）", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
@@ -109,10 +110,9 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         assert.equal(res.ok, true);
         if (!res.ok) return;
         assert.equal(res.data.modelLabel, "服务商A/模型-0002");
-        assert.equal(res.data.modelDisabled, true);
     });
 
-    it("模型不存在（悬空引用）→ 占位 label、modelDisabled=true，不报错", async () => {
+    it("模型不存在（悬空引用）→ 占位 label，不报错", async () => {
         const sessionId = await createSession("meta-missing");
         const MISSING_ID = "a1b2c3d4-0000-4000-8000-000000000003";
         const override = await Sessions.setModelOverride({ sessionId, modelId: MISSING_ID });
@@ -123,10 +123,9 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         assert.equal(res.ok, true);
         if (!res.ok) return;
         assert.equal(res.data.modelLabel, coreT({ key: "ui.provider.model_missing" }));
-        assert.equal(res.data.modelDisabled, true);
     });
 
-    it("未绑模型 → 未选择 label、不带 modelDisabled", async () => {
+    it("未绑模型 → 未选择 label", async () => {
         const sessionId = await createSession("meta-unbound");
         const override = await Sessions.setModelOverride({ sessionId, modelId: null });
         assert.equal(override.ok, true);
@@ -136,6 +135,5 @@ describe("Prompt.agentMeta（展示层结构化三态）", () => {
         assert.equal(res.ok, true);
         if (!res.ok) return;
         assert.equal(res.data.modelLabel, coreT({ key: "ui.chat.no_model_selected" }));
-        assert.equal(res.data.modelDisabled, undefined);
     });
 });

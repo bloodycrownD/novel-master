@@ -19,6 +19,9 @@ import TestRenderer, {
     type ReactTestRenderer,
     type TestInstance,
 } from "react-test-renderer";
+// 失效文案 descriptor 数据包与 main 侧 storedConfigLabels handler 同源（核心常量），
+// 测试经 IPC stub 喂给 AgentEditorView 的 primeStoredConfigLabels。
+import { AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels } from "@novel-master/core/model/agent";
 
 register(new URL("./react-alias-hook.mjs", import.meta.url));
 const { act } = await import("react");
@@ -31,6 +34,7 @@ const CH_GET = "nm:agentRegistry/get";
 const CH_UPDATE = "nm:agentRegistry/update";
 const CH_PROVIDERS = "nm:providers/list";
 const CH_SAVED_MODELS = "nm:Models/list";
+const CH_STORED_CONFIG_LABELS = "nm:agentRegistry/storedConfigLabels";
 
 /** 手写 nav fake：与生产同源（真的 Set），不做源码正则。 */
 function makeNav(agentId: string): SettingsNavHandle {
@@ -43,7 +47,8 @@ function makeNav(agentId: string): SettingsNavHandle {
     } as unknown as SettingsNavHandle;
 }
 
-type PatchCall = {patch: {model?: string | null}};
+// 现行 update 载荷是 {location, agent: AgentDto}（旧 {patch} 已退役）；模型绑定落在 agent.definition.model。
+type PatchCall = {agent: {definition: {model?: string}}};
 
 type Scenario = {
     readonly agentModel?: string;
@@ -57,20 +62,40 @@ function makeInvoke(scenario: Scenario): (channel: string) => Promise<unknown> {
     return async (channel: string): Promise<unknown> => {
         switch (channel) {
             case CH_GET:
+                // AgentDto 现行契约：valid + definition（旧 {status,value,wire} 已退役）；
+                // valid:true 才走可编辑表单分支，definition.prompts 缺失会在首屏 applyDefinition 处抛错。
                 return {
                     ok: true,
                     data: {
-                        status: "ok",
-                        value: {
+                        id: "agent-1",
+                        layer: "global",
+                        projectId: null,
+                        source: null,
+                        version: 1,
+                        valid: true,
+                        overridden: false,
+                        definition: {
                             name: "我的智能体",
                             mode: "subagent",
                             runtime: {maxSteps: 20},
-                            // definitionToForm 直读 def.prompts.system / .persist / .dynamic，
-                            // 缺这个对象会在首屏 applyDefinition 处抛错。
                             prompts: {persist: [], dynamic: []},
                             ...(scenario.agentModel != null ? {model: scenario.agentModel} : {}),
                         },
-                        wire: null,
+                    },
+                };
+            case CH_STORED_CONFIG_LABELS:
+                // 与 main 侧 storedConfigLabels handler 同款造包：核心 descriptor 常量 + 失效原因映射。
+                return {
+                    ok: true,
+                    data: {
+                        invalidReason: {
+                            outdated_version: StoredConfigLabels.invalidReason("outdated_version"),
+                            removed_feature: StoredConfigLabels.invalidReason("removed_feature"),
+                            broken_wire: StoredConfigLabels.invalidReason("broken_wire"),
+                        },
+                        ...STORED_CONFIG_LABELS,
+                        needsRepair: AGENT_LIST_LABELS.needsRepair,
+                        configInvalid: AGENT_LIST_LABELS.configInvalid,
                     },
                 };
             case CH_PROVIDERS:
@@ -284,8 +309,8 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             await setMaxSteps(mounted.renderer.root, "25");
             await clickSave(mounted.renderer.root);
             assert.equal(mounted.updates.length, 1);
-            // 牙齿：改回「找不到就传 null」这里会变 undefined
-            assert.equal(mounted.updates[0]!.patch.model, "m-pinned");
+            // 牙齿：改回「找不到就丢绑定」这里会变 undefined
+            assert.equal(mounted.updates[0]!.agent.definition.model, "m-pinned");
         } finally {
             mounted.restore();
         }
@@ -303,13 +328,13 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             assert.ok(hint.includes("原绑定模型当前不可用"));
             await setMaxSteps(mounted.renderer.root, "30");
             await clickSave(mounted.renderer.root);
-            assert.equal(mounted.updates[0]!.patch.model, "m-pinned");
+            assert.equal(mounted.updates[0]!.agent.definition.model, "m-pinned");
         } finally {
             mounted.restore();
         }
     });
 
-    it("T-E-3 出厂无绑定不误报：保存载荷显式 null 清除绑定", async () => {
+    it("T-E-3 出厂无绑定不误报：保存载荷不带 model 键清除绑定", async () => {
         const mounted = await mountEditor({
             providersOk: true,
             savedModelsOk: false,
@@ -324,7 +349,8 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             await setMaxSteps(mounted.renderer.root, "31");
             await clickSave(mounted.renderer.root);
             assert.equal(mounted.updates.length, 1);
-            assert.equal(mounted.updates[0]!.patch.model, null);
+            // 现行契约：清除绑定 = 整份定义不带 model 键（旧 {patch:{model:null}} 已退役）。
+            assert.equal(mounted.updates[0]!.agent.definition.model, undefined);
         } finally {
             mounted.restore();
         }
@@ -346,7 +372,8 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             });
             await act(async () => {});
             await clickSave(mounted.renderer.root);
-            assert.equal(mounted.updates[0]!.patch.model, null);
+            // 解除绑定 = 整份定义不带 model 键（undefined）。
+            assert.equal(mounted.updates[0]!.agent.definition.model, undefined);
         } finally {
             mounted.restore();
         }
@@ -395,7 +422,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             await clickSave(mounted.renderer.root);
             assert.equal(mounted.updates.length, 1);
             assert.equal(
-                mounted.updates[0]!.patch.model,
+                mounted.updates[0]!.agent.definition.model,
                 "m-pinned",
                 "保存载荷必须是用户主动选的新模型",
             );
@@ -418,7 +445,7 @@ describe("AgentEditorView 模型绑定保留 (E)", () => {
             assert.equal(mounted.nav.dirtyViews.has("agentEditor"), false);
             await setMaxSteps(mounted.renderer.root, "22");
             await clickSave(mounted.renderer.root);
-            assert.equal(mounted.updates[0]!.patch.model, "m-pinned");
+            assert.equal(mounted.updates[0]!.agent.definition.model, "m-pinned");
         } finally {
             mounted.restore();
         }

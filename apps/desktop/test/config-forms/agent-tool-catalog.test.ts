@@ -38,15 +38,15 @@ test("BUILTIN_TOOL_CATALOG 含 curl 条目（与 registerBuiltinTools 同步）"
     assert.match(curl.description, /请求头/);
 });
 
-test("BUILTIN_TOOL_CATALOG 含 search 条目（与 registerBuiltinTools 同步）", () => {
-    const search = BUILTIN_TOOL_CATALOG.find((e) => e.name === "search");
-    assert.ok(search, "catalog 缺 search 条目");
-    assert.equal(search.label, "search");
-    assert.ok(search.description.length > 0, "search 条目描述不应为空");
-    assert.match(search.description, /搜索/);
-    assert.match(search.description, /串行检索/);
-    assert.match(search.description, /设置 → 搜索配置/);
-    assert.ok(!/bocha/.test(search.description), "search 条目描述不应枚举五引擎 id");
+test("BUILTIN_TOOL_CATALOG 含 website 条目（与 registerBuiltinTools 同步）", () => {
+    // search 工具已随「网站站点设置页改用 website 服务」整轮退役，由 website 顶替。
+    const website = BUILTIN_TOOL_CATALOG.find((e) => e.name === "website");
+    assert.ok(website, "catalog 缺 website 条目");
+    assert.equal(website.label, "website");
+    assert.ok(website.description.length > 0, "website 条目描述不应为空");
+    assert.match(website.description, /联网请求/);
+    assert.match(website.description, /网站站点/);
+    assert.match(website.description, /设置 → 网站站点/);
 });
 
 test("BUILTIN_TOOL_CATALOG 条目字段完整（name/label/description）", () => {

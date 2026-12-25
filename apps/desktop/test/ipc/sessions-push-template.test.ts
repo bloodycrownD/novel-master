@@ -1,6 +1,6 @@
 /**
  * SESSIONS_PUSH_TEMPLATE handler（workspace-push spec T-WP6）：
- * - 成功：调 rt.sessions.pushSessionTemplate(sessionId)，随后按 changedDirs
+ * - 成功：调 rt.templateService.pushSessionTemplate(sessionId)，随后按 changedDirs
  *   notify 项目 workplace 子树刷新，payload 必须是
  *   `{changedDirs:['/projects/{pid}/workplace']}`（统一路径模型载荷；
  *   projectId 经会话查询取得，不改 Request 形状）。
@@ -19,7 +19,8 @@ import { IPC_CHANNELS } from "../../shared/ipc-types.js";
 // runtime mock 的接缝：stub（sessions-push-runtime-stub.mjs）从 globalThis 取，测试在用例前设置。
 declare global {
     var __sessionsPushTestRuntime: {
-        sessions: { pushSessionTemplate: unknown; get: unknown };
+        templateService: { pushSessionTemplate: unknown };
+        sessions: { queryById: unknown };
     } | undefined;
 }
 
@@ -48,7 +49,7 @@ const pushTemplate = mock.fn(async () => ({
     ok: true as const,
     value: undefined,
 }));
-// 错误通道迁移二期后 sessions.get 走 Result（handler 侧 `!ok` 即 throw）。
+// sessions.queryById 走 Result（handler 侧 `!ok` / value==null 即转 error）。
 const getSession = mock.fn(async (id: string) => ({
     ok: true as const,
     value: {
@@ -70,7 +71,8 @@ beforeEach(() => {
 describe("handleSessionsPushTemplate（T-WP6）", () => {
     it("成功：调 pushTemplate 并按 changedDirs notify 项目 workplace 子树", async () => {
         globalThis.__sessionsPushTestRuntime = {
-            sessions: { pushSessionTemplate: pushTemplate, get: getSession },
+            templateService: { pushSessionTemplate: pushTemplate },
+            sessions: { queryById: getSession },
         };
 
         const result = await Sessions.pushTemplate({ sessionId: "s-1" });
@@ -93,7 +95,8 @@ describe("handleSessionsPushTemplate（T-WP6）", () => {
             throw new Error("push failed");
         });
         globalThis.__sessionsPushTestRuntime = {
-            sessions: { pushSessionTemplate: pushTemplate, get: getSession },
+            templateService: { pushSessionTemplate: pushTemplate },
+            sessions: { queryById: getSession },
         };
 
         const result = await Sessions.pushTemplate({ sessionId: "s-1" });

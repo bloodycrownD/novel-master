@@ -76,23 +76,24 @@ describe("SessionDetailDrawer (T-D3)", () => {
 
     it("源码：none 态智能体卡放开为待重选，模型卡仍锁定（防已删 agent 死锁）", () => {
         const src = readDrawer();
-        // source 默认 'none'（meta 未加载或 session.agentId 指向已删 agent）
-        assert.match(src, /meta\?\.source \?\? "none"/);
+        // 已删态判定改为 agentId == null（session 引用的智能体已删除）；项目智能体已下线，
+        // 不再有 source / project-custom 分支（旧 meta?.source 派生已退役）。
         // agent 锁：仅在 meta 未加载完时锁定，防加载中被误点
         assert.match(src, /agentLocked = meta == null/);
         // none 态（已加载）识别为「已删待重选」：不早退、直接弹 picker
         // （badge 已提示已删，不再额外弹「请重新选择」toast）
-        assert.match(src, /agentDeleted = meta != null && source === "none"/);
+        assert.match(src, /agentDeleted = meta != null && meta\.agentId == null/);
         assert.doesNotMatch(src, /智能体已被删除，请重新选择/);
         // i18n 后锁 coreT 调用形态+键名（badge 文案由 catalog 保证）。
         assert.match(src, /coreT\(\{key: "ui\.session\.agent_deleted_hint"\}\)/);
         // 待重选 badge 样式与可点 chevron 保留（agentLocked 为 false 时渲染 ›）
         assert.match(src, /session-detail-pick__lock--reselect/);
-        // model 卡维持 source !== 'session' 锁定（重选智能体后自然解锁）
-        assert.match(src, /modelLocked = source !== "session"/);
+        // model 卡在 meta 未落定或引用的智能体已删除时锁定（重选智能体后自然解锁）
+        assert.match(src, /modelLocked = meta == null \|\| meta\.agentId == null/);
         // i18n 后锁 coreT 调用形态+键名（旧「已锁定模型/会话内无法覆盖」两断言同键，锁定 toast 文案由 catalog 保证）。
         assert.match(src, /coreT\(\{key: "ui\.session\.agent_model_locked_hint"\}\)/);
-        // 旧的 agent-pin / hasDedicatedModel 判定不应再出现
+        // 旧的 source 派生 / agent-pin / hasDedicatedModel 判定不应再出现
+        assert.doesNotMatch(src, /meta\?\.source/);
         assert.doesNotMatch(src, /"agent-pin"/);
         assert.doesNotMatch(src, /hasDedicatedModel/);
         // 旧「无法在会话内切换」的锁死文案已退役

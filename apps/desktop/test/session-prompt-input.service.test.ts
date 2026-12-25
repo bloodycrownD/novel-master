@@ -57,7 +57,7 @@ function bodyText(content: unknown): string {
  * 直构核心组装管理器（R7 后壳是一行转调）：对象装配拍板②后管理器零参构造，
  * 依赖在类内经取值属性按代取（CoreContainer）——替身改挂同一登记表（register
  * 只盖同名、不清行缓存，条目优先于行缓存，引擎 LazyRegistry 语义；真实栈
- * 切片仍取 rt，行为零变化）。`counts` 数各段的调用足迹：listBySession → list，
+ * 切片仍取 rt，行为零变化）。`counts` 数各段的调用足迹：queryByParams → list，
  * workplace 段起步（workplaceManager 行的 evaluateRuleView，assemble 的第一步）→
  * workplace，prepare 段起步 → skills。三个 describe（T-CA5 / T-A8 / 分段弃权）共用。
  *
@@ -78,13 +78,13 @@ function makeManager(
 ): SessionPromptInputManager {
     if (counts != null || wrapVfs != null) {
         if (counts != null) {
-            // messages 足迹：Proxy 转发、只拦 listBySession（行面类型齐全，直登）。
+            // messages 足迹：Proxy 转发、只拦 queryByParams（行面类型齐全，直登）。
             const messagesProbe = new Proxy(rt.messages, {
                 get(target, prop, receiver) {
-                    if (prop === "listBySession") {
-                        return (...args: Parameters<MessageRuntimeService["listBySession"]>) => {
+                    if (prop === "queryByParams") {
+                        return (...args: Parameters<MessageRuntimeService["queryByParams"]>) => {
                             counts.list += 1;
-                            return target.listBySession(...args);
+                            return target.queryByParams(...args);
                         };
                     }
                     return Reflect.get(target, prop, receiver);
@@ -318,7 +318,7 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
  * r3-dt-align 第 3 层：build 分段弃权。
  *
  * 探针口径：`buildSessionPromptInput` 的五段各自在 runtime 上留下可数的足迹——
- * ① 解析 agent（无 runtime 足迹）② `messages.listBySession` ③ `workplace()` /
+ * ① 解析 agent（无 runtime 足迹）② `messages.queryByParams` ③ `workplace()` /
  * `sessionVfs()` + assemble ④ `skills()`（prepare 的参数）⑤ 拼 layout。
  * 于是「第 N 个检查点翻真 ⇒ 第 N+1 段没跑」是可以真断言的，而不是靠时序赌。
  */
@@ -411,7 +411,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const r3 = await makeManager(rt, counts).build(
             { projectId, sessionId },
             definition,
-            // 八期给 listBySession 加了 checkpoint（分片级），shouldBail 的调用次数
+            // 八期给消息读口加了 checkpoint（分片级），shouldBail 的调用次数
             // 因此前移，"第 N 次调用" 不再是稳定坐标。改用**足迹判据**：workplace 句柄
             // 已取过（装配起步）且 skills 还没取（prepare 未进）时才翻真。
             { shouldBail: () => counts.workplace > 0 && counts.skills === 0 },

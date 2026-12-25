@@ -2,18 +2,12 @@ import assert from "node:assert/strict";
 import { it } from "@jest/globals";
 import {PROMPT_REGION_LABELS, AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import {CoreServices} from "@novel-master/core/registry";
-import type {TdbcConnection} from "@novel-master/core/driver/tdbc";
-import type {AgentRegistryService} from "@novel-master/core/service/agent";
+import {AgentPromptLayoutValidator} from "@novel-master/core/model/agent";
 import {DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt";
 
-// 布局校验随 §一表 18 收进核心服务成员（AgentRegistryService.validatePromptLayout）；
-// 测试经核心登记表取真实校验器（T8：测试内可取 core 服务行——校验成员只转
-// internal 零件、不触仓储，conn 桩安全），不许桩校验器削弱布局断言。
-// di 改道（原 AgentServiceFactory.createRegistry({conn})）：装一代条目后取 agentRegistry 行。
-CoreServices.install({conn: {} as unknown as TdbcConnection});
-const realRegistry: AgentRegistryService = CoreServices.get("agentRegistryManager");
-const validateLayout = realRegistry.validatePromptLayout.bind(realRegistry);
+// 布局校验已收进核心纯逻辑对象 AgentPromptLayoutValidator（手机端 logic 层的
+// buildAgentDefinitionFromForm 也直接调它，不再经服务行 / DI 登记）；测试直构核心
+// 校验器，与生产校验通道对齐（T8：不许桩校验器削弱布局断言）。
 
 it("PROMPT_REGION_LABELS 三区主文案为中文且无 wire 英文主标签", () => {
     assert.equal(PROMPT_REGION_LABELS.layoutTitle, "提示词模版");
@@ -206,7 +200,7 @@ it("movePersistTextBlock swaps text blocks", () => {
 });
 
 it("buildAgentDefinitionFromForm maps workplace boolean", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -459,7 +453,7 @@ it("T-CA2d: 只开 customAttachEnabled 不影响 hasAnyPromptRegionEnabled 门�
 
 it("buildAgentDefinitionFromForm validates required fields", () => {
     assert.equal(
-        AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+        AgentEditorState.buildAgentDefinitionFromForm({
             name: "",
             mode: "all",
             maxSteps: "20",
@@ -473,7 +467,7 @@ it("buildAgentDefinitionFromForm validates required fields", () => {
         false
     );
     assert.equal(
-        AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+        AgentEditorState.buildAgentDefinitionFromForm({
             name: "writer",
             mode: "all",
             maxSteps: "20",
@@ -489,7 +483,7 @@ it("buildAgentDefinitionFromForm validates required fields", () => {
 });
 
 it("buildAgentDefinitionFromForm 三区全关空 layout 可保存", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -509,7 +503,7 @@ it("buildAgentDefinitionFromForm 三区全关空 layout 可保存", () => {
 });
 
 it("buildAgentDefinitionFromForm system 开但内容空时失败", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -602,7 +596,7 @@ it("countEffectiveFormPromptSources 按区域开关统计有效来源", () => {
 });
 
 it("buildAgentDefinitionFromForm allows empty persist with system content", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -628,7 +622,7 @@ it("buildAgentDefinitionFromForm allows empty persist with system content", () =
 });
 
 it("buildAgentDefinitionFromForm allows empty persist with dynamic block", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -650,7 +644,7 @@ it("buildAgentDefinitionFromForm allows empty persist with dynamic block", () =>
 });
 
 it("T-W8: buildAgentDefinitionFromForm workplace:true 且区域开关全关可保存", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -779,7 +773,7 @@ it("buildAgentDefinitionFromForm round-trips persistEnabled/dynamicEnabled", () 
             },
         ],
     };
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, input);
+    const result = AgentEditorState.buildAgentDefinitionFromForm(input);
     assert.equal(result.ok, true);
     if (result.ok) {
         assert.equal(result.definition.mode, "all");
@@ -793,7 +787,7 @@ it("buildAgentDefinitionFromForm round-trips persistEnabled/dynamicEnabled", () 
 });
 
 it("buildAgentDefinitionFromForm 开关关时省略 wire 布尔", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -819,7 +813,7 @@ it("buildAgentDefinitionFromForm 开关关时省略 wire 布尔", () => {
 });
 
 it("buildAgentDefinitionFromForm persistEnabled 开且末块不合规时失败", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -845,7 +839,7 @@ it("buildAgentDefinitionFromForm persistEnabled 开且末块不合规时失败",
 });
 
 it("buildAgentDefinitionFromForm persistEnabled 开且 workplace + 文本末块 assistant 可保存", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -870,7 +864,7 @@ it("buildAgentDefinitionFromForm persistEnabled 开且 workplace + 文本末块 
 });
 
 it("buildAgentDefinitionFromForm dynamicEnabled 开且块数不足时失败", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -895,7 +889,7 @@ it("buildAgentDefinitionFromForm dynamicEnabled 开且块数不足时失败", ()
 });
 
 it("buildAgentDefinitionFromForm 开关关时跳过启用后校验", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -917,7 +911,7 @@ it("buildAgentDefinitionFromForm 开关关时跳过启用后校验", () => {
 });
 
 it("buildAgentDefinitionFromForm rejects persist macros", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -949,7 +943,7 @@ it("buildAgentDefinitionFromForm rejects persist macros", () => {
 });
 
 it("buildAgentDefinitionFromForm rejects dynamic legacy dot macros", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -983,7 +977,7 @@ it("T-WP7: 开启默认文案；清空后 build 显式 ok:false", () => {
     assert.equal(toggled.workplaceEnabled, true);
     assert.equal(toggled.workplaceAssistantText, DEFAULT_WORKPLACE_ASSISTANT_TEXT);
 
-    const ok = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const ok = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -1000,7 +994,7 @@ it("T-WP7: 开启默认文案；清空后 build 显式 ok:false", () => {
         assert.equal(ok.definition.prompts.workplace, DEFAULT_WORKPLACE_ASSISTANT_TEXT);
     }
 
-    const empty = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const empty = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -1060,7 +1054,7 @@ it("layoutFromFormInput output passes AgentPromptLayoutValidator.validate", () =
             { name: "d2", type: "text", role: "user", content: "b" },
         ],
     });
-    const validated = validateLayout(layout);
+    const validated = AgentPromptLayoutValidator.validate(layout);
     assert.ok(validated.ok, validated.ok ? "" : validated.error.message);
 });
 
@@ -1082,7 +1076,7 @@ it("T-DESC2: definitionToForm 对缺省 description 返回空串", () => {
 });
 
 it("T-DESC3: buildAgentDefinitionFromForm 在 description 非空时透传", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",
@@ -1109,7 +1103,7 @@ it("T-DESC3: buildAgentDefinitionFromForm 在 description 非空时透传", () =
 });
 
 it("T-DESC4: buildAgentDefinitionFromForm 在 description trim 空时省略字段", () => {
-    const result = AgentEditorState.buildAgentDefinitionFromForm(validateLayout, {
+    const result = AgentEditorState.buildAgentDefinitionFromForm({
         name: "writer",
         mode: "all",
         maxSteps: "20",

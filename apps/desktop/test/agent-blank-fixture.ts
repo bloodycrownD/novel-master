@@ -88,7 +88,9 @@ export async function upsertAgentDefinition(
     const agent = new Agent(agentId, "global", null, 0, "", Result.ok(definition));
     const existing = await rt.agentService.queryByParams({ layer: "global", id: agentId });
     if (!existing.ok) {
-        return existing;
+        // queryByParams 错误分支是 Result<Agent[], AppError>，与本夹具对外的
+        // Result<void, AppError> 不同款；剥出 error 重建 Err，保持调用方 `if (!r.ok)` 契约。
+        return Result.err(existing.error);
     }
     if (existing.value.length > 0) {
         return rt.agentService.updateByParams({ layer: "global", id: agentId }, agent);

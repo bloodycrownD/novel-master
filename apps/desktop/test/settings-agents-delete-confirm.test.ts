@@ -22,9 +22,10 @@ describe("SettingsViews agent delete confirm (T-AC3-4)", () => {
             source,
             /coreT\(\{key: "ui\.agent\.delete_agent_confirm_msg_named", params: \{name: deleteConfirm\?\.kind === "single" \? deleteConfirm\.name : ""\}\}\)/,
         );
+        // 行数据形状重构后：agentId 取 row.id、显示名取派生的 rowName（旧 row.agentId / row.name 已退役）。
         assert.match(
             source,
-            /setDeleteConfirm\(\{\s*kind: "single",\s*agentId: row\.agentId,\s*name: row\.name,?\s*\}\)/,
+            /setDeleteConfirm\(\{\s*kind: "single",\s*agentId: row\.id,\s*name: rowName,?\s*\}\)/,
         );
     });
 });

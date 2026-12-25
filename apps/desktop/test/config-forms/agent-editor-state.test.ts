@@ -1,26 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAgentDefinitionFromForm, countEffectiveFormPromptSources, countFormPromptSources, createDefaultAgentEditorPrompts, definitionToForm, formSnapshotJson, layoutFromFormInput, movePersistTextBlock, PROMPT_REGION_LABELS, splitPersistBlocksForEditor, hasAnyPromptRegionEnabled, WORKPLACE_BLOCK_HINT, WORKPLACE_DISABLED_HINT, withWorkplaceToggle } from "../../shared/config-forms/agent-editor-state.js";
-import type { PromptLayoutValidation } from "../../shared/config-forms/agent-editor-state.js";
+import type { PromptLayoutValidator } from "../../shared/config-forms/agent-editor-state.js";
 import { AgentToolCatalog } from "../../shared/config-forms/agent-tool-catalog.js";
 import { Errors } from "@novel-master/core/common";
-import { CoreServices } from "@novel-master/core/registry";
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { AgentRegistryService } from "@novel-master/core/service/agent";
+import { AgentPromptLayoutValidator } from "@novel-master/core/model/agent";
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt";
 import { coreT } from "../../shared/logic/core-i18n.js";
 
-// 布局校验随 §一表 18 收进核心服务成员（AgentRegistryService.validatePromptLayout）；
-// 测试直构核心 registry 服务取真实校验器（T8：测试内可直构 core 服务——校验成员只转
-// internal 零件、不触仓储，conn 桩安全），不许桩校验器削弱布局断言。
-// di 登记表（spec 步骤 4 替换表：createRegistry → freshCore(conn).get('agentRegistry')；
-// 桌面无 freshCore 助手，就地 install 一代再取行）。
-CoreServices.install({conn: {} as unknown as TdbcConnection});
-const realRegistry: AgentRegistryService = CoreServices.get("agentRegistryManager");
+// 布局校验已收进核心纯逻辑对象 AgentPromptLayoutValidator（IPC 端点 AGENT_REGISTRY_VALIDATE_PROMPT_LAYOUT 也转调它），
+// 测试直构核心校验器，与生产校验通道对齐（T8：不许桩校验器削弱布局断言）。
 // 校验通道与生产 IPC 形态对齐：失败文案经 Errors.visibleMessage 就地译成用户 string（= main 侧 FormatIpcError 对 AppError 的同款映射）。
-// 返回类型显式标 PromptLayoutValidation：判别联合按 ok 字面量窄化，不能让 ok 被推宽成 boolean。
-const validateLayout = async (layout: Parameters<AgentRegistryService["validatePromptLayout"]>[0]): Promise<PromptLayoutValidation> => {
-    const r = realRegistry.validatePromptLayout(layout);
+// 标注为 PromptLayoutValidator：判别联合按 ok 字面量窄化，不能让 ok 被推宽成 boolean。
+const validateLayout: PromptLayoutValidator = async (layout) => {
+    const r = AgentPromptLayoutValidator.validate(layout);
     return r.ok ? { ok: true, layout: r.value } : { ok: false, message: Errors.visibleMessage(r.error, r.error.message, coreT) };
 };
 

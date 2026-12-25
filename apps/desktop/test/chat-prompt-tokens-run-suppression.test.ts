@@ -52,13 +52,12 @@ const sleep = (ms: number) =>
  */
 function remountWithProbedMessages(
     rt: DesktopNovelMasterRuntime,
-    wrapListBySession: (base: DesktopNovelMasterRuntime["messages"]) => DesktopNovelMasterRuntime["messages"],
+    wrapMessages: (base: DesktopNovelMasterRuntime["messages"]) => DesktopNovelMasterRuntime["messages"],
 ): void {
     CoreServices.install({conn: rt.conn});
     CoreServices.register("persistentStateService", rt.state);
-    CoreServices.register("agentRegistryManager", rt.agentRegistry);
     CoreServices.register("sessionRuntimeService", rt.sessions);
-    CoreServices.register("messageRuntimeService", wrapListBySession(rt.messages));
+    CoreServices.register("messageRuntimeService", wrapMessages(rt.messages));
     CoreServices.register("persistentPreferences", rt.preferences);
     CoreServices.register("modelService", rt.models);
     CoreServices.get("promptOrchestration");
@@ -189,18 +188,19 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
         const scope = { projectId, sessionId };
 
         // 探针：数 buildSessionPromptInput 的两处 runtime 足迹——第①段
-        // `resolveAgentForProject` 读 session 配置、第②段 `listBySession` 取可见消息。
+        // `resolveAgentForProject` 读 session 配置、第②段 `queryByParams` 取可见消息
+        // （消息读口已随 c902836ec 从 listBySession 改名为 queryByParams）。
         // 命中入口抑制时**两处都该是 0**：只断言第②段会漏掉「入口没掐死、只是靠
         // build 第①个检查点抛错」那种半吊子实现（那样 resolve 前的 IO 照样跑过）。
         let listCalls = 0;
         let sessionConfigReads = 0;
         const countingMessages = new Proxy(rt.messages, {
             get(target, prop, receiver) {
-                if (prop === "listBySession") {
+                if (prop === "queryByParams") {
                     return async (...args: unknown[]) => {
                         listCalls += 1;
                         return (
-                            target.listBySession as (...a: unknown[]) => Promise<unknown>
+                            target.queryByParams as (...a: unknown[]) => Promise<unknown>
                         )(...args);
                     };
                 }
@@ -348,13 +348,13 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
         let entered = false;
         remountWithProbedMessages(rt, (base) => new Proxy(base, {
             get(target, prop, receiver) {
-                if (prop === "listBySession") {
+                if (prop === "queryByParams") {
                     return async (...args: unknown[]) => {
                         listCalls += 1;
                         entered = true;
                         await gate;
                         return (
-                            target.listBySession as (...a: unknown[]) => Promise<unknown>
+                            target.queryByParams as (...a: unknown[]) => Promise<unknown>
                         )(...args);
                     };
                 }
@@ -396,14 +396,14 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
         let listCalls = 0;
         remountWithProbedMessages(rt, (base) => new Proxy(base, {
             get(target, prop, receiver) {
-                if (prop === "listBySession") {
+                if (prop === "queryByParams") {
                     return async (...args: unknown[]) => {
                         listCalls += 1;
                         if (listCalls === 1) {
                             throw new Error("boom (非弃权异常)");
                         }
                         return (
-                            target.listBySession as (...a: unknown[]) => Promise<unknown>
+                            target.queryByParams as (...a: unknown[]) => Promise<unknown>
                         )(...args);
                     };
                 }

@@ -92,7 +92,7 @@ describe("handleMessagesSetFloor", () => {
         await appendMessage(sessionId, "assistant", "a1");
         const anchorId = await appendMessage(sessionId, "user", "u2");
         await appendMessage(sessionId, "assistant", "a2");
-        await rt.messages.hideRange(sessionId, 3, 4);
+        await rt.messages.updateHiddenRange(sessionId, 3, 4, true);
 
         await sessionKkv.set(
             sessionId,
@@ -140,13 +140,13 @@ describe("handleMessagesSetFloor", () => {
             ])
         );
 
-        // 错误通道迁移二期后 messages.get 走 Result，解包取锚点。
-        const anchorResult = await rt.messages.get(anchorId);
+        // messages 读口统一走 Result：queryById 取锚点，queryByParams 读会话全量（不带 hidden 过滤即含隐藏行）。
+        const anchorResult = await rt.messages.queryById(anchorId);
         if (!anchorResult.ok) throw anchorResult.error;
         const anchor = anchorResult.value;
-        // 八期把 listBySession 改为 Outcome：completed 才取值，cancelled/replaced 不该出现在这里。
-        const messagesRead = await rt.messages.listBySession(sessionId);
-        if (messagesRead.kind !== "completed") throw new Error("listBySession 未 completed");
+        assert.ok(anchor, "锚点消息应存在");
+        const messagesRead = await rt.messages.queryByParams({ sessionId });
+        if (!messagesRead.ok) throw messagesRead.error;
         for (const m of messagesRead.value) {
             if (m.seq < anchor.seq) {
                 assert.equal(m.hidden, true, `seq=${m.seq} 应为 hidden`);
