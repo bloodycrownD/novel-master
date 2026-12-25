@@ -267,3 +267,11 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 ## assistant
 
 改回构造函数，七个参数原样收 `req` 的同名字段：`new OpenaiChatRequestBody(req.vendorModelId, messages, stream, req.tools, req.thinking, req.sampling, req.extraBody)`。工具定义的映射、思考与采样参数的协议判断收进构造函数（与 `ThinkingBodyCodec.apply` 一样：协议不匹配就不发）。后四个是可选尾参，单独再列一条「只带前三样」的重载会被它完全覆盖，所以没有列重载签名。
+
+## user
+
+`new OpenaiChatRequestBody(req.vendorModelId, messages, stream, req.tools, …)` 七个参数几乎都是 `req` 的字段，问能不能把 `req` 整体作为一个参数。
+
+## assistant
+
+可以，已改：`new OpenaiChatRequestBody(req, messages)`。唯一不在请求上的是转换好的 `messages`。`stream` 原本就是 `req.stream === true`，也收进类内。结论：请求体这种「由一个来源对象逐字段映射出来」的线上模型，构造函数收**来源对象本身**，不逐字段转发。
