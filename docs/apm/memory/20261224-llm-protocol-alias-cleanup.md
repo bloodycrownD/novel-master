@@ -344,3 +344,13 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 
 照做（`d1c4cbe54`）。`OpenaiReplyAccumulator` 只剩 `absorb` 和 `toResult`；仓储里正常结束的回调自己组正文 / 思考块、做「零内容且有坏行」校验、调 `toResult(…, false)`，取消的回调用 `StreamPartialBlocksBuilder` 组块后调 `toResult(…, true)`。23 条基线一致，门禁、构建、lint、风格检查全过。
 - 教训：负责人说「把 X 内联」时，先确认 X 的调用点在哪、内联后哪些东西要跟着公开（这次是 `toResult` 要给仓储用），不要自己换成另一个理解；连续两次理解偏了，第三次先复述再动手。
+
+## user
+
+问 `OpenaiExtraMapper.build` 能不能内联（调用方总要传一堆三元，字段的判断逻辑被零散化，而且它本身就是 builder，没什么可节省的）；`fromResponse` 只有一处使用，可内联。另问为什么 `chat` 里有两个 `fromClient`，是不是两次网络调用。
+
+## assistant
+
+- 两个都内联（`19095fde4`），`openai-extra.mapper.ts` 删除。非流式回调里先取 `finishReason`、`refusal`、`usage`、`completion_tokens_details` 四个局部量，再接 `MessageExtra.builder()` 链，拒答用 `if` 决定要不要设；流式收尾 `toResult` 同样写法。用量里取 token 的五行在两处各写一遍（负责人认可）。
+- `chat` 不是两次网络调用：`if (stream)` 分支发 SSE 请求后直接 `return`，非流式分支发普通 POST，一次请求只走其中一条；`LlmProtocolOutcomeMapper.fromClient` 只是把在途请求的结果包一层，不发请求。两条路挤在一个方法里、靠分支里的提前返回分开，所以看着像两次。
+- 验证 28 条（新增 OpenAI 非流式的缺 `finish_reason`、带拒答、响应体不是对象、字段类型不对、空对象五种）前后一致。
