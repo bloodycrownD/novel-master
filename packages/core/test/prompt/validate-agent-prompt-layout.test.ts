@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { Result } from "../../src/api/common/errors/result.js";
-import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
 import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import {  AgentPromptLayoutValidator  } from "../../src/internal/domain/component/agent/agent-prompt-layout.validator.js";
 import {  tCore  } from "../helpers/core-i18n.js";

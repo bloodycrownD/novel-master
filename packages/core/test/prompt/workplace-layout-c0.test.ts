@@ -10,7 +10,7 @@ import type { ZodType } from "zod";
 function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
-import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
 import { AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";

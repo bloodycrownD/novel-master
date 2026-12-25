@@ -32,9 +32,9 @@ import { CheckpointPayload } from "@/internal/domain/component/message/checkpoin
 import { SessionFiles } from "@/internal/domain/manager/message/list-session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
-import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/api/model/agent/agent-yaml-codec.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
-import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
+import { agentDefinitionSchema } from "@/api/model/agent/agent-definition.schema.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { LegacyPackCodec } from "@/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";

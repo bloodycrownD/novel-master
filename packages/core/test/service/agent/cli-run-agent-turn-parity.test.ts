@@ -14,7 +14,7 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 }
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import type { AgentTurnService } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../../src/api/model/agent/agent-definition.schema.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import { TextBlocks } from "@novel-master/core/model/message"
 import { MessageMetadata } from "../../../src/internal/domain/component/message/message-metadata-reader.js";

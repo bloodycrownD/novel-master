@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "../../src/api/model/agent/agent-yaml-codec.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { ModelRequestParams, ModelRequestService } from "../../src/api/service/model/port/model-request.port.js";

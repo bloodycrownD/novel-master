@@ -5,7 +5,7 @@ import {  SerializationDecode  } from "../../../src/api/common/serialization/ser
 import type { ZodType } from "zod";
 import { AgentProjectResolver } from "../../../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
-import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../../src/api/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppErrorOps } from "@novel-master/core/common";

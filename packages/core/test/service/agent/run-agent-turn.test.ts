@@ -4,6 +4,7 @@ import {  Result  } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
+import {  Agent  } from "../../../src/api/model/agent/agent.js";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
@@ -116,7 +117,7 @@ async function makeRuntime(overrides: {
     // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
     const core = freshCore(ctx.conn);
     registerInternalRow("persistentStateService", ctx.state);
-    unwrap(await core.get("agentRegistryManager").upsert("a1", definition));
+    unwrap(await core.get("agentService").insert(new Agent("a1", "global", null, 0, "", Result.ok(definition))));
     unwrap(await ctx.state.setCurrentAgentId("a1"));
     unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
     return {

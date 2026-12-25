@@ -10,7 +10,7 @@ import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { PersistentStateService } from "../../../src/api/service/persistent-state/port/persistent-state.port.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../../src/api/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";

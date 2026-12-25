@@ -6,7 +6,7 @@ import {  type EncodableSchema, SerializationEncode  } from "../../src/api/commo
 import type { ZodType } from "zod";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  agentDefinitionSchema, promptsDocumentSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema, promptsDocumentSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

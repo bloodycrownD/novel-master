@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
 import {  ModelDisplayName  } from "../../src/api/model/provider/format-model-display-name.js";
 import {  Model  } from "../../src/api/model/provider/model.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";

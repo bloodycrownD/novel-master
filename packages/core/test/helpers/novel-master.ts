@@ -5,9 +5,11 @@ import { type PersistentPreferences } from "@novel-master/core/service/persisten
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
 // api/internal 重组：SerializationDecode 已随根面收窄退出公开面（plan §3），core 内部消费改从源模块取。
 import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
-import { type AgentRegistryService } from "@novel-master/core/service/agent";
+import { type AgentService } from "@novel-master/core/service/agent";
 // api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。
 import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
+import { Agent } from "../../src/api/model/agent/agent.js";
+import { Result } from "../../src/api/common/errors/result.js";
 import type { SessionService } from "@novel-master/core/service/session";
 import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
@@ -23,7 +25,7 @@ export interface NovelMasterTestContext {
     readonly conn: TdbcConnection;
     readonly state: PersistentStateService;
     readonly preferences: PersistentPreferences;
-    readonly agentRegistry: AgentRegistryService;
+    readonly agentRegistry: AgentService;
     readonly projects: ProjectService;
     readonly sessions: SessionService;
     readonly messages: MessageService;
@@ -52,21 +54,15 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     const core = freshCore(conn);
     await NovelMasterBootstrap.init(conn);
     const state = core.get("persistentStateService");
-    const agentRegistry = core.get("agentRegistryManager");
+    const agentRegistry = core.get("agentService");
     // 种子化一个默认 agent + workspace 指针，让多数调用 ctx.sessions.create() 的测试
     // 无需手动设置 workspace agent 也能跑。decode 已 Result 化（safeParse 边界），
     // 夹具是测试边界：unwrap 解包，Err 即 throw（result-unwrap 语义）。
-    await agentRegistry.upsert(
-        "test-default-agent",
-        unwrap(SerializationDecode.decode(
-            {
-                schemaVersion: 1,
-                name: "测试默认 Agent",
-                prompts: { persist: {}, dynamic: {} },
-            },
-            agentDefinitionSchema,
-        )),
-    );
+    const seedDefinition = unwrap(SerializationDecode.decode(
+        { schemaVersion: 1, name: "测试默认 Agent", prompts: { persist: {}, dynamic: {} } },
+        agentDefinitionSchema,
+    ));
+    await agentRegistry.insert(new Agent("test-default-agent", "global", null, 0, "", Result.ok(seedDefinition)));
     await state.setCurrentAgentId("test-default-agent");
     // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，五个
     // ctx 入口暂时都返回同一棵单树服务（生产同款装配）。域内相对路径坐标系已

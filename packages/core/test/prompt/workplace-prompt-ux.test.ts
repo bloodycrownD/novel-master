@@ -15,7 +15,7 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
 import { AppErrorOps } from "@novel-master/core/common";
-import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";

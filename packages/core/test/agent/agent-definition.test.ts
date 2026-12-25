@@ -5,8 +5,8 @@ import {  SerializationEncode  } from "../../src/api/common/serialization/serial
 import type { ZodType } from "zod";
 import { AppErrorOps } from "@novel-master/core/common";
 
-import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AgentYamlCodec  } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
+import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
+import {  AgentYamlCodec  } from "../../src/api/model/agent/agent-yaml-codec.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error（assert.throws 的抛错契约保持不变）。 */

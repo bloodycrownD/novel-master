@@ -4,7 +4,7 @@ import {  SerializationDecode  } from "../../src/api/common/serialization/serial
 import type { ZodType } from "zod";
 
 import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/agent-definition-validator.js";
-import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  ValidateAgentDefinitionOptions  } from "../../src/internal/domain/component/agent/agent-definition-validator.js";
 import { AppErrorOps } from "@novel-master/core/common";

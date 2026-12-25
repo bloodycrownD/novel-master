@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
-import {  AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
+import {  AgentYamlCodec } from "../../src/api/model/agent/agent-yaml-codec.js";
 import {  projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
