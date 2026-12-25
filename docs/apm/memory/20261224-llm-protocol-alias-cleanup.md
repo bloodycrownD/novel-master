@@ -90,3 +90,9 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 删 2 个文件：`search-engines-view.test.tsx` 与替身 hook，被测页面已随 `dcc13bf74` 整页删除。
 - T-DA3 根因：测试靠包住 `listBySession` 驱动「取可见历史」，读口在 `c902836ec` 改名 `queryByParams` 后包装拦不到，四个埋点探针因此不触发——测试过时，不是生产缺陷。
 - 子代理报了「完工」却**一个提交都没做**，18 个文件留在工作区；复核时必须看 `git log` 和 `git status`，不能只信汇报里的数字。
+
+### 手机端第三轮（子代理 7 个提交 `0d8f8c01c` … `0a3816f54`，主代理复核通过）
+- 结果：3597 / 3470 通过 / 127 失败（24 个文件）；主代理独立重跑一致，与两份基线逐用例比对「基线通过、现在失败 = 0」；手机端类型检查 0 错误、两个网页图层构建和七道门禁全过。
+- 33 个文件全在测试目录，无删除文件；消失的 35 个用例名里 33 个是改名，少掉的两条都有依据：`agent-yaml.service` 的「拒绝非 YAML 文件名」搬到了 `yamlDocumentManager`（`yaml-document-pick.test.ts` 有覆盖）；`agents-settings-screen` 的「新建失败只提示」依赖的 `createBlank` 已不在生产代码里。
+- 复核方法沉淀：jest 用 `--json --outputFile=<完整路径>` 出逐用例结果再比；除零回归外还要比「用例名消失」，按文件看条数增减，条数减少的逐条追依据。Node 在 Windows 上把 `/tmp` 解析到 `D:\tmp`，给 Node 的路径要用完整形式。
+- 第四轮已派出，范围是剩余 24 个文件（含需按新架构重写的 6 件和两个静态守卫；守卫只判断不中和）。
