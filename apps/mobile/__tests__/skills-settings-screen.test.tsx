@@ -4,8 +4,8 @@
  * 「N 个技能」小字，卡身技能行）、
  * 空态新建入口（进 SkillForm 表单页）、顶栏加号浮窗菜单两项（新建技能 / 导入 ZIP）、
  * 长按进入的批量态（行尾开关换勾选圈、底部胶囊删除 / 导出两颗：导出恰 1 个有效选中才可用）、
- * 行交互（有效行点击进编辑页；无效行整行不可点、行上「有效 / 无效」徽标）、
- * 行尾启用开关（正极性直读 item.enabled；写库成功只翻本行不重拉列表；失败 toast 保持原值）、
+ * 行交互（有效行点击进编辑页；无效行整行不可点、行上「有效 / 无效」徽标、无效行不显示开关）、
+ * 行尾启用开关（正极性直读 !item.disabled；写库成功只翻本行不重拉列表；失败 toast 保持原值）、
  * 页签行尾「?」说明弹窗。
  * 行组件（ListCard / ListRow / Tabs）不 mock，断言走 testID 与行组件的 props / 徽标节点；
  * 多选态顶栏覆盖读 headerOverrides（动作位是 BatchMode 写的全选开关），底部胶囊直接读
@@ -14,37 +14,29 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SkillListItem} from '@novel-master/core/service/skills';
+import {Skill} from '@novel-master/core/model/skills';
+import {Result} from '@novel-master/core/common';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/lib/utils/i18n/core';
 import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
 import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
 
-const mockListSkills = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockQueryByLocation = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockListProjects = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockDeleteSkill = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockSetDisabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateByParams = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockDeleteByParams = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockExportZip = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSaveExportBytes = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 确认弹窗桥替身：本套件只断言「删除入口弹了确认」与「说明弹窗是单按钮告知」，不点确认（回填取消侧即可）。
 const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
-/** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
-const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
-
-// 屏幕已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，skills 槽承接树内取用。
+// 屏幕已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，skills / projectService /
+// vfsIoDocumentManager 三个槽按现行组件消费面填（queryByLocation / updateByParams / deleteByParams /
+// exportZip + 项目清单 + 导出落盘），槽在 beforeEach 里现填（resetFakeServices 防串测）。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-import {fakeServices} from '../test-utils/fake-services';
-fakeServices('skills', {
-    projects: {list: (...args: unknown[]) => mockListProjects(...args)},
-    service: () => ({
-        listSkills: (...args: unknown[]) => mockListSkills(...args),
-        deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
-        setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
-    }),
-    exportZip: (...args: unknown[]) => mockExportZip(...args),
-});
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff', surfaceVariant: '#eee', primaryContainer: '#dde8ff', onPrimaryContainer: '#123', errorContainer: '#fdd', onErrorContainer: '#900', onSurfaceVariant: '#345'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -78,7 +70,21 @@ jest.mock('@/lib/hooks/skills/use-skill-zip-pick', () => ({useSkillZipPick: () =
 
 import {SkillsSettingsScreen} from '@/screens/skills/SkillsSettingsScreen';
 
-const skill = (name: string, patch: Partial<SkillListItem> = {}) => ({name, description: '', valid: true, enabled: true, ...patch}) as unknown as SkillListItem;
+/** 技能行替身：以 Skill.prototype 为原型（组件 toggleLoad 会调 item.with({disabled})，with 落在原型上）。 */
+const skill = (name: string, patch: Partial<Skill> = {}): Skill =>
+    Object.assign(Object.create(Skill.prototype) as Skill, {
+        name,
+        domain: 'global',
+        projectId: null,
+        version: 0,
+        source: null,
+        description: null,
+        displayName: null,
+        disabled: false,
+        valid: true,
+        overridden: false,
+        ...patch,
+    });
 
 const importPayload = (): SkillImportPayload => ({bytes: new Uint8Array([1]), fileName: 'outline-skill.zip', preview: {name: 'outline', description: 'd', skillMd: '---\nname: "outline"\ndescription: "d"\n---\n', fileCount: 1, valid: true}});
 
@@ -135,14 +141,24 @@ const capsuleState = (root: TestRenderer.ReactTestInstance, key: string) => root
 
 beforeEach(() => {
     jest.clearAllMocks();
+    resetFakeServices();
     headerOverrides.length = 0;
     skillImportSlot.take();
     mockAppConfirm.mockResolvedValue(null);
-    mockDeleteSkill.mockResolvedValue({ok: true, value: undefined});
-    mockSetDisabled.mockResolvedValue({ok: true, value: undefined});
-    mockExportZip.mockResolvedValue({ok: true, value: {kind: 'completed', value: undefined}});
-    mockListProjects.mockResolvedValue({ok: true, value: []});
-    mockListSkills.mockResolvedValue(completed([]));
+    fakeServices('projectService', {list: (...args: unknown[]) => mockListProjects(...args)});
+    fakeServices('skills', {
+        queryByLocation: (...args: unknown[]) => mockQueryByLocation(...args),
+        updateByParams: (...args: unknown[]) => mockUpdateByParams(...args),
+        deleteByParams: (...args: unknown[]) => mockDeleteByParams(...args),
+        exportZip: (...args: unknown[]) => mockExportZip(...args),
+    });
+    fakeServices('vfsIoDocumentManager', {saveExportBytes: (...args: unknown[]) => mockSaveExportBytes(...args)});
+    mockListProjects.mockResolvedValue(Result.ok([]));
+    mockQueryByLocation.mockResolvedValue(Result.ok([]));
+    mockUpdateByParams.mockResolvedValue(Result.ok(undefined));
+    mockDeleteByParams.mockResolvedValue(Result.ok(undefined));
+    mockExportZip.mockResolvedValue(Result.ok(new Uint8Array([1])));
+    mockSaveExportBytes.mockResolvedValue(Result.ok({kind: 'completed', value: undefined}));
 });
 
 describe('SkillsSettingsScreen 页签与分组', () => {
@@ -157,13 +173,13 @@ describe('SkillsSettingsScreen 页签与分组', () => {
     });
 
     it('默认全局页签只列全局技能；切到项目页签按项目分卡（卡头项目名 + N 个技能，卡身技能行）', async () => {
-        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}, {id: 'p2', name: '随笔乙'}]});
-        mockListSkills.mockImplementation(async (scope: unknown) => {
-            if (scope === 'global') {
-                return completed([skill('outline'), skill('polish')]);
+        mockListProjects.mockResolvedValue(Result.ok([{id: 'p1', name: '小说甲'}, {id: 'p2', name: '随笔乙'}]));
+        mockQueryByLocation.mockImplementation(async (filter: unknown) => {
+            const f = filter as {domain: string; projectId?: string};
+            if (f.domain === 'global') {
+                return Result.ok([skill('outline'), skill('polish')]);
             }
-            const projectId = (scope as {projectId: string}).projectId;
-            return completed(projectId === 'p1' ? [skill('outline', {description: '项目内大纲'})] : []);
+            return Result.ok(f.projectId === 'p1' ? [skill('outline', {description: '项目内大纲'})] : []);
         });
         const renderer = await render();
 
@@ -192,8 +208,8 @@ describe('SkillsSettingsScreen 页签与分组', () => {
         expect(has(renderer.root, 'skills-settings-row-outline-switch')).toBe(true);
     });
 
-    it('全局页签有效行点击进编辑页；行尾是启用开关（直读 item.enabled）、「有效」徽标常显，无更多菜单', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish', {enabled: false})]));
+    it('全局页签有效行点击进编辑页；行尾是启用开关（正极性直读 !item.disabled）、「有效」徽标常显，无更多菜单', async () => {
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('polish', {disabled: true})]));
         const renderer = await render();
 
         await press(renderer.root, 'skills-settings-row-polish');
@@ -201,7 +217,7 @@ describe('SkillsSettingsScreen 页签与分组', () => {
         expect(mockNavigate).toHaveBeenCalledWith('SkillForm', {mode: 'edit', domain: 'global', name: 'polish'});
         expect(has(renderer.root, 'skills-settings-row-polish-switch')).toBe(true);
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(false);
-        // 正极性：checked 等于 item.enabled，不取反。
+        // 正极性：checked = !item.disabled，disabled:true → checked:false。
         expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: false, disabled: false});
         const badges = badgesOf(renderer.root, 'skills-settings-row-polish');
         expect(badges).toHaveLength(1);
@@ -210,8 +226,8 @@ describe('SkillsSettingsScreen 页签与分组', () => {
     });
 
     it('项目页签有效行点击进编辑页（带 projectId 定位）', async () => {
-        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
-        mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline')])));
+        mockListProjects.mockResolvedValue(Result.ok([{id: 'p1', name: '小说甲'}]));
+        mockQueryByLocation.mockImplementation(async (filter: unknown) => ((filter as {domain: string}).domain === 'global' ? Result.ok([]) : Result.ok([skill('outline')])));
         const renderer = await render();
         await press(renderer.root, 'skills-settings-tab-project');
 
@@ -280,26 +296,26 @@ describe('SkillsSettingsScreen 空态与入口', () => {
 });
 
 describe('SkillsSettingsScreen 行开关', () => {
-    it('拨项目行开关：setDisabled({projectId}, name, true)；成功只翻本行、不重拉列表', async () => {
-        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
-        mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline')])));
+    it('拨项目行开关：updateByParams(项目定位, disabled=true)；成功只翻本行、不重拉列表', async () => {
+        mockListProjects.mockResolvedValue(Result.ok([{id: 'p1', name: '小说甲'}]));
+        mockQueryByLocation.mockImplementation(async (filter: unknown) => ((filter as {domain: string}).domain === 'global' ? Result.ok([]) : Result.ok([skill('outline')])));
         const renderer = await render();
         await press(renderer.root, 'skills-settings-tab-project');
         expect(switchState(renderer.root, 'skills-settings-row-outline-switch')).toEqual({checked: true, disabled: false});
 
-        const callsBefore = mockListSkills.mock.calls.length;
+        const callsBefore = mockQueryByLocation.mock.calls.length;
         await act(async () => {
             tappable(renderer.root, 'skills-settings-row-outline-switch').props.onPress();
         });
         await flush();
 
-        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'outline', true);
+        expect(mockUpdateByParams).toHaveBeenCalledWith({domain: 'project', projectId: 'p1', name: 'outline'}, expect.objectContaining({name: 'outline', disabled: true}));
         expect(switchState(renderer.root, 'skills-settings-row-outline-switch')).toEqual({checked: false, disabled: false});
-        expect(mockListSkills.mock.calls.length).toBe(callsBefore);
+        expect(mockQueryByLocation.mock.calls.length).toBe(callsBefore);
     });
 
-    it('拨全局行开关：setDisabled(\'global\', name, true)；成功只翻本行', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish')]));
+    it('拨全局行开关：updateByParams(全局定位, disabled=true)；成功只翻本行', async () => {
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('polish')]));
         const renderer = await render();
         expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: true, disabled: false});
 
@@ -308,30 +324,30 @@ describe('SkillsSettingsScreen 行开关', () => {
         });
         await flush();
 
-        expect(mockSetDisabled).toHaveBeenCalledWith('global', 'polish', true);
+        expect(mockUpdateByParams).toHaveBeenCalledWith({domain: 'global', name: 'polish'}, expect.objectContaining({name: 'polish', disabled: true}));
         expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: false, disabled: false});
     });
 
     it('写库失败（关闭）：toast「关闭失败」、开关保持原值（不做乐观翻转）、无 reload', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish')]));
-        mockSetDisabled.mockResolvedValue({ok: false, error: new Error('disk full')});
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('polish')]));
+        mockUpdateByParams.mockResolvedValue(Result.err(new Error('disk full')));
         const renderer = await render();
 
-        const callsBefore = mockListSkills.mock.calls.length;
+        const callsBefore = mockQueryByLocation.mock.calls.length;
         await act(async () => {
             tappable(renderer.root, 'skills-settings-row-polish-switch').props.onPress();
         });
         await flush();
 
         expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: true, disabled: false});
-        expect(mockListSkills.mock.calls.length).toBe(callsBefore);
+        expect(mockQueryByLocation.mock.calls.length).toBe(callsBefore);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         expect(String(mockShowToast.mock.calls[0]![0])).toContain(coreT({key: 'ui.skills.disable_failed'}));
     });
 
     it('写库失败（启用）：toast「启用失败」、开关保持原值', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish', {enabled: false})]));
-        mockSetDisabled.mockResolvedValue({ok: false, error: new Error('disk full')});
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('polish', {disabled: true})]));
+        mockUpdateByParams.mockResolvedValue(Result.err(new Error('disk full')));
         const renderer = await render();
 
         await act(async () => {
@@ -343,28 +359,27 @@ describe('SkillsSettingsScreen 行开关', () => {
         expect(String(mockShowToast.mock.calls[0]![0])).toContain(coreT({key: 'ui.skills.enable_failed'}));
     });
 
-    it('失效行：整行不可点（无导航）、徽标「无效」、开关未设 disabled（可拨）、多选勾选圈可用', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('broken', {valid: false})]));
+    it('失效行：整行不可点（无导航）、徽标「无效」、不显示开关、多选勾选圈可用', async () => {
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('broken', {valid: false})]));
         const renderer = await render();
 
         await press(renderer.root, 'skills-settings-row-broken');
         expect(mockNavigate).not.toHaveBeenCalled();
         const badges = badgesOf(renderer.root, 'skills-settings-row-broken');
         expect(badges[0]!.props.tone).toBe('error');
-        // 开关照常可拨（重新启用的唯一入口），不禁行级 disabled。
-        expect(switchState(renderer.root, 'skills-settings-row-broken-switch')).toEqual({checked: true, disabled: false});
+        // 无效技能不显示行尾开关（重新启用走编辑页修 front matter），勾选圈只在多选态出现。
+        expect(has(renderer.root, 'skills-settings-row-broken-switch')).toBe(false);
 
         await act(async () => {
             tappable(renderer.root, 'skills-settings-row-broken').props.onLongPress();
         });
         expect(has(renderer.root, 'skills-settings-row-broken-check')).toBe(true);
-        expect(has(renderer.root, 'skills-settings-row-broken-switch')).toBe(false);
     });
 });
 
 describe('SkillsSettingsScreen 批量态', () => {
     it('长按行进入批量态：顶栏标题换已选计数、返回键退出、动作位换全选开关、行尾开关换勾选圈；退出后恢复', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish')]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('polish')]));
         const renderer = await render();
 
         // 顶栏排法同 MCP 配置页：动作位是「新建」浮窗菜单（锚点加号）、菜单位是主题色「?」。
@@ -404,8 +419,8 @@ describe('SkillsSettingsScreen 批量态', () => {
     });
 
     it('项目页签多选（4C）：卡头不动，技能行尾开关换勾选圈；长按进入', async () => {
-        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
-        mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline'), skill('polish')])));
+        mockListProjects.mockResolvedValue(Result.ok([{id: 'p1', name: '小说甲'}]));
+        mockQueryByLocation.mockImplementation(async (filter: unknown) => ((filter as {domain: string}).domain === 'global' ? Result.ok([]) : Result.ok([skill('outline'), skill('polish')])));
         const renderer = await render();
         await press(renderer.root, 'skills-settings-tab-project');
 
@@ -422,8 +437,8 @@ describe('SkillsSettingsScreen 批量态', () => {
     });
 
     it('失效技能行带 error 徽标；同时被覆盖时徽标只放失效、被覆盖文案进小字', async () => {
-        mockListProjects.mockResolvedValue({ok: true, value: [{id: 'p1', name: '小说甲'}]});
-        mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([skill('broken', {valid: false})]) : completed([skill('broken')])));
+        mockListProjects.mockResolvedValue(Result.ok([{id: 'p1', name: '小说甲'}]));
+        mockQueryByLocation.mockImplementation(async (filter: unknown) => ((filter as {domain: string}).domain === 'global' ? Result.ok([skill('broken', {valid: false})]) : Result.ok([skill('broken')])));
         const renderer = await render();
 
         const brokenBadges = badgesOf(renderer.root, 'skills-settings-row-broken');
@@ -434,7 +449,7 @@ describe('SkillsSettingsScreen 批量态', () => {
     });
 
     it('多选胶囊两颗：删除在前、导出在后；导出恰 1 个有效选中才可用（0 / 2 个、或唯一选中的是无效行都置灰）', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('alpha'), skill('beta'), skill('broken', {valid: false})]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('alpha'), skill('beta'), skill('broken', {valid: false})]));
         const renderer = await render();
 
         // 长按进多选并勾上 alpha（有效）→ 导出可用。
@@ -465,8 +480,8 @@ describe('SkillsSettingsScreen 批量态', () => {
         expect(capsuleState(renderer.root, 'export')).toEqual({disabled: true});
     });
 
-    it('勾 1 个有效行点导出：走单技能导出（exportZip 收到技能目录与 zip 文件名）', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('alpha')]));
+    it('勾 1 个有效行点导出：走单技能导出（exportZip 收到定位、saveExportBytes 收到 zip 文件名）', async () => {
+        mockQueryByLocation.mockResolvedValue(Result.ok([skill('alpha')]));
         const renderer = await render();
 
         await act(async () => {
@@ -477,7 +492,8 @@ describe('SkillsSettingsScreen 批量态', () => {
         });
         await flush();
 
-        expect(mockExportZip).toHaveBeenCalledWith('/meta/skills/alpha', {fileName: 'alpha.zip'});
+        expect(mockExportZip).toHaveBeenCalledWith({domain: 'global', projectId: undefined, name: 'alpha'});
+        expect(mockSaveExportBytes).toHaveBeenCalledWith(expect.any(Uint8Array), 'alpha.zip');
         expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.common.zip_saved'}), {kind: 'success'});
     });
 });
