@@ -214,3 +214,14 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - **估错了测试影响，如实记下**：事先对负责人说「只有 11 处当值用的测试会变红，其余纯类型引用照常能跑」。实际核心包有 18 个测试文件整份加载失败、134 条之前通过的用例没被报出来（核心包 3532 / 3291 / 241 → 3436 / 3179 / 257）。原因：几处**测试辅助文件**里写着 `ChatMessageData.builder()`（例如主代理自己建的 `test/helpers/user-message.ts`），辅助文件加载失败，引用它的测试文件就全部起不来。按用例名比「之前通过、现在失败」是 0，是因为这些用例是「消失」而不是「变红」——**比对必须同时看总数和「消失」，不能只看变红**。手机端 1 条变红（`llm-stream-timeout.test.ts`，也是主代理改过的）。
 - 用 `sed -i` 做整词替换把 `message.ts` 的 Windows 换行改成了 Unix 换行（只有它一个文件是 CRLF），差异显示整文件变化；已还原。批量替换后要按「文件 + 换行风格」和 HEAD 对一遍。
 - 等可以动测试时：测试里 259 + 111 处 `ChatMessageData` 改名，重点是辅助文件。
+
+## user
+
+先质疑上一轮的说明（「你改干净没有？」），再改主意：「ChatMessage 改成 NovelMasterChatMessage，和外部协议区分开」。
+
+## assistant
+
+- 对「改干净没有」的直接回答：源码残留 0 处、全部已提交；测试里还有旧名字 357 处，其中真正让测试起不来的只有 3 个文件 10 行（`test/helpers/user-message.ts`、`test/chat/message-from-row.test.ts`、手机端 `llm-stream-timeout.test.ts`）。负责人问「改干净没有」时要先给一句结论，再给依据。
+- 提交（66 个源码文件、249 行）：`ChatMessage` → `NovelMasterChatMessage`（265 处），`ChatMessageBuilder` / `ChatMessageFields` 加同样前缀。其余 `ChatMessage*`（`ChatMessageDto`、`ChatMessageDescriptor`、`ChatMessageKey`、`ChatMessageSql` 等）不在指示范围内，未动。
+- 这次用 Node 脚本替换并逐文件比对换行风格（变化 0 个）。验证：三端类型检查 0 错误、核心包构建通过、桌面端 840 全过、手机端两个网页图层构建通过、七道门禁全过。
+- 测试口径不变：没动测试。测试侧最终要一次性改到 `NovelMasterChatMessage`（现在测试里是 `ChatMessageData`）。
