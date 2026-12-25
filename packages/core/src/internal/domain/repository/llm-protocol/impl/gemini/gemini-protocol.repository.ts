@@ -6,7 +6,7 @@
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Failed } from "@/api/common/errors/outcome.js";
-import { LlmChatResult } from "@/api/model/llm/index.js";
+import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Guards } from "@/api/common/util/guards.js";
@@ -84,11 +84,11 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                         return Result.err(finished.error);
                     }
                     const result = finished.value;
-                    req.onStream?.({ type: "CHAT:END", result });
+                    req.onStream?.(new EndStreamEvent(result));
                     return Result.ok(result);
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: parser.finishPartial() });
+                    req.onStream?.(new EndStreamEvent(parser.finishPartial()));
                 },
             );
         }

@@ -6,7 +6,7 @@
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Failed } from "@/api/common/errors/outcome.js";
-import { LlmChatResult } from "@/api/model/llm/index.js";
+import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
@@ -22,8 +22,8 @@ import { OpenaiSystemMessage } from "./openai-chat-message.js";
 import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
+import { OpenaiReplyAccumulator } from "./openai-reply-accumulator.js";
 import { OpenaiReplyState } from "./openai-reply-state.js";
-import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
     readonly kind = "openai" as const;
@@ -62,48 +62,25 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
             const state = new OpenaiReplyState();
-            // 解析器只认内容；把认出的内容写进状态、通知界面，都在这里显式做
-            const absorb = (chunk: string): void => {
-                const fed = OpenaiSseParser.feed(state.getPendingLine(), chunk);
-                state.setPendingLine(fed.pendingLine);
-                for (const piece of fed.pieces) {
-                    switch (piece.kind) {
-                        case "malformed_line": state.recordMalformedLine(piece.payload); break;
-                        case "usage": state.setUsage(piece.usage, piece.raw); break;
-                        case "finish_reason": state.setFinishReason(piece.reason); break;
-                        case "refusal": state.appendRefusal(piece.text); break;
-                        case "text": state.appendText(piece.text); req.onStream?.({ type: "CHAT:TEXT_DELTA", text: piece.text }); break;
-                        case "thinking": state.appendThinking(piece.text); req.onStream?.({ type: "CHAT:THINKING_DELTA", text: piece.text }); break;
-                        case "tool_call": {
-                            state.setToolCall(piece.index, piece.id, piece.name);
-                            const ready = piece.arguments === "" ? undefined : state.appendToolArguments(piece.index, piece.arguments);
-                            if (ready != null) {
-                                req.onStream?.({ type: "CHAT:TOOL_USE", id: ready.id, name: ready.name, input: ready.input });
-                            }
-                            break;
-                        }
-                    }
-                }
-            };
-            const request = this.http.startPostSse({ url, headers, body: JSON.stringify(body), onChunk: absorb, providerId: "" });
+            const request = this.http.startPostSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => OpenaiReplyAccumulator.absorb(state, chunk, req.onStream), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
                 () => {
                     // 流可能在行中间结束：把最后半行补一个换行再读一遍
-                    if (state.hasPendingLine()) {
-                        absorb("\n");
+                    if (state.pendingLine !== "") {
+                        OpenaiReplyAccumulator.absorb(state, "\n", req.onStream);
                     }
-                    const finished = state.finish(req.onStream);
+                    const finished = OpenaiReplyAccumulator.finish(state, req.onStream);
                     if (finished.ok) {
-                        req.onStream?.({ type: "CHAT:END", result: finished.value });
+                        req.onStream?.(new EndStreamEvent(finished.value));
                     }
                     return finished;
                 },
                 () => {
-                    if (state.hasPendingLine()) {
-                        absorb("\n");
+                    if (state.pendingLine !== "") {
+                        OpenaiReplyAccumulator.absorb(state, "\n", req.onStream);
                     }
-                    req.onStream?.({ type: "CHAT:END", result: state.finishPartial(req.onStream) });
+                    req.onStream?.(new EndStreamEvent(OpenaiReplyAccumulator.finishPartial(state, req.onStream)));
                 },
             );
         }

@@ -28,33 +28,49 @@ export interface LlmToolDefinition {
     readonly inputSchema: Record<string, unknown>;
 }
 
-export type LlmStreamEvent =
-    | { readonly type: "CHAT:TEXT_DELTA"; readonly text: string }
-    | { readonly type: "CHAT:THINKING_DELTA"; readonly text: string }
-    | {
-            /**
-       * 流式对话中，当某次 tool call 的 input 对象已完整且 JSON 解析成功时 emit，
-       * 每种协议每个 tool call 至多一次。Anthropic 在 content block 结束；
-       * OpenAI/Gemini 在 arguments 字符串首次成为合法 JSON 时。
-       * Stream 正常结束前可能已收到 `CHAT:TOOL_USE`；`CHAT:END` 事件仍携带完整 `blocks`。
-       */
-            readonly type: "CHAT:TOOL_USE";
-            readonly id: string;
-            readonly name: string;
-            readonly input: Record<string, unknown>;
-        }
-    | {
-            /**
-       * 流中 token usage（本 step 请求口径的输出侧累计值）：anthropic 在
-       * message_delta、gemini 在每个候选块到达且 `completionTokens` 累计值
-       * 发生变化时 emit；openai 协议流中不 emit（仅 done 终值，由 runner
-       * 在 step done 后补发事件）。消费侧取 `usage.completionTokens` 作
-       * step 内累计，协议层不节流（上层合批/节流吸收）。
-       */
-            readonly type: "CHAT:USAGE";
-            readonly usage: MessageUsage;
-        }
-    | { readonly type: "CHAT:END"; readonly result: LlmChatResult };
+/** 流式正文增量。 */
+export class TextDeltaStreamEvent {
+    readonly type = "CHAT:TEXT_DELTA" as const;
+    constructor(readonly text: string) {}
+}
+
+/** 流式思考增量。 */
+export class ThinkingDeltaStreamEvent {
+    readonly type = "CHAT:THINKING_DELTA" as const;
+    constructor(readonly text: string) {}
+}
+
+/**
+ * 流式对话中，当某次 tool call 的 input 对象已完整且 JSON 解析成功时 emit，
+ * 每种协议每个 tool call 至多一次。Anthropic 在 content block 结束；
+ * OpenAI/Gemini 在 arguments 字符串首次成为合法 JSON 时。
+ * Stream 正常结束前可能已收到 `CHAT:TOOL_USE`；`CHAT:END` 事件仍携带完整 `blocks`。
+ */
+export class ToolUseStreamEvent {
+    readonly type = "CHAT:TOOL_USE" as const;
+    constructor(readonly id: string, readonly name: string, readonly input: Record<string, unknown>) {}
+}
+
+/**
+ * 流中 token usage（本 step 请求口径的输出侧累计值）：anthropic 在
+ * message_delta、gemini 在每个候选块到达且 `completionTokens` 累计值
+ * 发生变化时 emit；openai 协议流中不 emit（仅 done 终值，由 runner
+ * 在 step done 后补发事件）。消费侧取 `usage.completionTokens` 作
+ * step 内累计，协议层不节流（上层合批/节流吸收）。
+ */
+export class UsageStreamEvent {
+    readonly type = "CHAT:USAGE" as const;
+    constructor(readonly usage: MessageUsage) {}
+}
+
+/** 流结束：带着这一步完整的结果。 */
+export class EndStreamEvent {
+    readonly type = "CHAT:END" as const;
+    constructor(readonly result: LlmChatResult) {}
+}
+
+/** 流式对话中协议层发给界面的五种事件，五个分支都是只有构造的数据类。 */
+export type LlmStreamEvent = TextDeltaStreamEvent | ThinkingDeltaStreamEvent | ToolUseStreamEvent | UsageStreamEvent | EndStreamEvent;
 
 /** 一次模型回复的结果：内容块、用量、厂商的非内容字段。 */
 export class LlmChatResult {

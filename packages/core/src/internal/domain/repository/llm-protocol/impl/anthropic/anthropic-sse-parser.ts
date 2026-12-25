@@ -8,7 +8,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { ContentBlock, RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import { LlmChatResult, type LlmStreamEvent } from "@/api/model/llm/index.js";
+import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
@@ -109,12 +109,7 @@ export class AnthropicSseParser {
                     const name = this.toolNames?.fromWire(tu.name) ?? tu.name;
                     const input = parsed.ok ? parsed.value : {};
                     state.blocks.push(new ToolUseBlock(tu.id, name, input, { invalidArguments: parsed.ok ? undefined : tu.inputJson }));
-                    this.onStream?.({
-                        type: "CHAT:TOOL_USE",
-                        id: tu.id,
-                        name,
-                        input,
-                    });
+                    this.onStream?.(new ToolUseStreamEvent(tu.id, name, input));
                 }
                 break;
             }
@@ -182,7 +177,7 @@ export class AnthropicSseParser {
                 const completionTokens = usage?.completionTokens;
                 if (usage != null && completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
                     state.lastEmittedCompletionTokens = completionTokens;
-                    this.onStream?.({ type: "CHAT:USAGE", usage });
+                    this.onStream?.(new UsageStreamEvent(usage));
                 }
             }
             if (type === "content_block_start") {
@@ -219,10 +214,10 @@ export class AnthropicSseParser {
                         state.active = activeText;
                     }
                     activeText.parts.push(delta.text);
-                    this.onStream?.({ type: "CHAT:TEXT_DELTA", text: delta.text });
+                    this.onStream?.(new TextDeltaStreamEvent(delta.text));
                 } else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {
                     this.ensureActiveThinking().text.push(delta.thinking);
-                    this.onStream?.({ type: "CHAT:THINKING_DELTA", text: delta.thinking });
+                    this.onStream?.(new ThinkingDeltaStreamEvent(delta.thinking));
                 } else if (delta.type === "signature_delta" && typeof delta.signature === "string") {
                     this.ensureActiveThinking().signature.push(delta.signature);
                 } else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string" && state.active?.type === "tool_use") {

@@ -7,7 +7,7 @@
  * @module domain/component/llm/inline-thinking.parser
  */
 
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import { LlmStreamEvent, TextDeltaStreamEvent } from "@/api/model/llm/index.js";
 
 export const InlineThinkingParser = {
     /**
@@ -19,6 +19,6 @@ export const InlineThinkingParser = {
             return;
         }
         state.textParts.push(text);
-        onStream?.({ type: "CHAT:TEXT_DELTA", text });
+        onStream?.(new TextDeltaStreamEvent(text));
     },
 } as const;

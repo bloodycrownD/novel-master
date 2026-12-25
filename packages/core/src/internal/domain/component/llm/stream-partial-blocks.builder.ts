@@ -8,7 +8,7 @@
  */
 
 import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
+import { LlmStreamEvent, ToolUseStreamEvent } from "@/api/model/llm/index.js";
 
 type StreamPartialToolUse = {
     readonly id: string;
@@ -56,14 +56,9 @@ export const StreamPartialBlocksBuilder = {
             blocks.push(new TextBlock(text));
         }
         for (const tu of input.toolUses ?? []) {
-            blocks.push(new ToolUseBlock(tu.id, tu.name, tu.input, { signature: tu.signature }));
+            blocks.push(new ToolUseBlock(tu));
             // 流事件侧不带签名：`LlmStreamEvent` 的 CHAT:TOOL_USE 变体没有该字段（不扩它）。
-            onStream?.({
-                type: "CHAT:TOOL_USE",
-                id: tu.id,
-                name: tu.name,
-                input: tu.input,
-            });
+            onStream?.(new ToolUseStreamEvent(tu.id, tu.name, tu.input));
         }
         return blocks;
     },

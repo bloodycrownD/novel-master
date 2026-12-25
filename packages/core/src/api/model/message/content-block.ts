@@ -67,6 +67,9 @@ export class RedactedThinkingBlock {
     }
 }
 
+/** 一次工具调用的数据：`ToolUseBlock` 的全部字段，构造时可以整个传入。 */
+export type ToolUseData = { readonly id: string; readonly name: string; readonly input: Record<string, unknown>; readonly protocol?: LlmProtocolKind; readonly signature?: string; readonly invalidArguments?: string };
+
 export class ToolUseBlock {
     readonly type = "tool_use" as const;
     declare readonly protocol?: LlmProtocolKind;
@@ -78,18 +81,22 @@ export class ToolUseBlock {
     /** 参数不是合法 JSON、解析不出来时的原文。有它表示 `input` 只是空占位，这次调用不执行。 */
     declare readonly invalidArguments?: string;
 
-    constructor(id: string, name: string, input: Record<string, unknown>, extras?: ContentBlockExtras & { readonly signature?: string; readonly invalidArguments?: string }) {
-        this.id = id;
-        this.name = name;
-        this.input = input;
-        if (extras?.signature != null) {
-            this.signature = extras.signature;
+    /** 已有一份现成的工具调用数据时整个传入。 */
+    constructor(data: ToolUseData);
+    constructor(id: string, name: string, input: Record<string, unknown>, extras?: ContentBlockExtras & { readonly signature?: string; readonly invalidArguments?: string });
+    constructor(idOrData: string | ToolUseData, name = "", input: Record<string, unknown> = {}, extras?: ContentBlockExtras & { readonly signature?: string; readonly invalidArguments?: string }) {
+        const data = typeof idOrData === "string" ? { id: idOrData, name, input, ...extras } : idOrData;
+        this.id = data.id;
+        this.name = data.name;
+        this.input = data.input;
+        if (data.signature != null) {
+            this.signature = data.signature;
         }
-        if (extras?.invalidArguments != null) {
-            this.invalidArguments = extras.invalidArguments;
+        if (data.invalidArguments != null) {
+            this.invalidArguments = data.invalidArguments;
         }
-        if (extras?.protocol != null) {
-            this.protocol = extras.protocol;
+        if (data.protocol != null) {
+            this.protocol = data.protocol;
         }
     }
 }

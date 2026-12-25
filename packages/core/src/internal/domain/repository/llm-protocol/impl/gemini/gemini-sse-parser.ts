@@ -8,7 +8,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import { LlmChatResult, type LlmStreamEvent } from "@/api/model/llm/index.js";
+import { LlmChatResult, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
@@ -128,7 +128,7 @@ export class GeminiSseParser {
                 const completionTokens = usage.completionTokens;
                 if (completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
                     state.lastEmittedCompletionTokens = completionTokens;
-                    this.onStream?.({ type: "CHAT:USAGE", usage });
+                    this.onStream?.(new UsageStreamEvent(usage));
                 }
             }
 
@@ -186,7 +186,7 @@ export class GeminiSseParser {
                 if (typeof part.text === "string" && part.text !== "") {
                     if (part.thought) {
                         state.thinkingParts.push(part.text);
-                        this.onStream?.({ type: "CHAT:THINKING_DELTA", text: part.text });
+                        this.onStream?.(new ThinkingDeltaStreamEvent(part.text));
                         if (thoughtSignature != null) {
                             state.signature = thoughtSignature;
                         }
@@ -229,7 +229,7 @@ export class GeminiSseParser {
                             }
                             if (input != null) {
                                 state.emittedFunctionCallKeys.add(key);
-                                this.onStream?.({ type: "CHAT:TOOL_USE", id: acc.id, name: acc.name, input });
+                                this.onStream?.(new ToolUseStreamEvent(acc.id, acc.name, input));
                             }
                         }
                     }
@@ -262,12 +262,7 @@ export class GeminiSseParser {
             blocks.push(new ToolUseBlock(tu.id, tu.name, tu.input, { signature, invalidArguments: tu.invalidArguments }));
             if (!state.emittedFunctionCallKeys.has(tu.id)) {
                 state.emittedFunctionCallKeys.add(tu.id);
-                this.onStream?.({
-                    type: "CHAT:TOOL_USE",
-                    id: tu.id,
-                    name: tu.name,
-                    input: tu.input,
-                });
+                this.onStream?.(new ToolUseStreamEvent(tu.id, tu.name, tu.input));
             }
         }
 

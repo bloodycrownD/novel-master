@@ -7,7 +7,7 @@
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Guards } from "@/api/common/util/guards.js";
-import type { LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
+import { EndStreamEvent, LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LlmChatResult } from "@/api/model/llm/index.js";
@@ -121,11 +121,11 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                         return Result.err(finished.error);
                     }
                     const result = finished.value;
-                    req.onStream?.({ type: "CHAT:END", result });
+                    req.onStream?.(new EndStreamEvent(result));
                     return Result.ok(result);
                 },
                 () => {
-                    req.onStream?.({ type: "CHAT:END", result: parser.finishPartial() });
+                    req.onStream?.(new EndStreamEvent(parser.finishPartial()));
                 },
             );
         }
