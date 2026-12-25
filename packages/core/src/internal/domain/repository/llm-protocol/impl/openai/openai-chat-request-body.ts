@@ -4,8 +4,7 @@
  * @module domain/repository/llm-protocol/impl/openai/openai-chat-request-body
  */
 
-import type { LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
+import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import { OpenaiToolDefinition } from "./openai-chat-message.js";
 import type { OpenaiChatMessage } from "./openai-chat-message.js";
@@ -24,23 +23,23 @@ export class OpenaiChatRequestBody {
     private readonly sampling: Readonly<object>;
     private readonly extra: Readonly<object>;
 
-    /** 后四个参数原样收请求上的同名字段；工具为空、思考或采样参数不是 OpenAI 协议时，对应字段不发。 */
-    constructor(model: string, messages: readonly OpenaiChatMessage[], stream: boolean, tools?: readonly LlmToolDefinition[], thinking?: ModelThinkingParams, sampling?: ModelSamplingParams, extraBody?: Readonly<object>) {
-        this.model = model;
+    /** 除已转换的消息列表外全部取自请求；工具为空、思考或采样参数不是 OpenAI 协议时，对应字段不发。 */
+    constructor(req: LlmChatRequest, messages: readonly OpenaiChatMessage[]) {
+        this.model = req.vendorModelId;
         this.messages = messages;
-        this.stream = stream;
-        if (stream) {
+        this.stream = req.stream === true;
+        if (this.stream) {
             this.stream_options = { include_usage: true };
         }
-        if (tools != null && tools.length > 0) {
-            this.tools = tools.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema));
+        if (req.tools != null && req.tools.length > 0) {
+            this.tools = req.tools.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema));
             this.tool_choice = "auto";
         }
-        if (thinking?.protocol === "openai" && thinking.openai.reasoning_effort != null) {
-            this.reasoning_effort = thinking.openai.reasoning_effort;
+        if (req.thinking?.protocol === "openai" && req.thinking.openai.reasoning_effort != null) {
+            this.reasoning_effort = req.thinking.openai.reasoning_effort;
         }
-        this.sampling = sampling?.protocol === "openai" ? sampling.openai : {};
-        this.extra = extraBody ?? {};
+        this.sampling = req.sampling?.protocol === "openai" ? req.sampling.openai : {};
+        this.extra = req.extraBody ?? {};
     }
 
     toJSON(): Record<string, unknown> {

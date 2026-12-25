@@ -56,7 +56,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (req.system != null && req.system !== "") {
             messages.unshift(new OpenaiSystemMessage(req.system));
         }
-        const body = new OpenaiChatRequestBody(req.vendorModelId, messages, stream, req.tools, req.thinking, req.sampling, req.extraBody);
+        const body = new OpenaiChatRequestBody(req, messages);
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
