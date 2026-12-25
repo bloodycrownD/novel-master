@@ -34,10 +34,16 @@ const EXEMPTIONS = new Map<string, string[]>([
     ['src/lib/infra/db/connection.ts', ['} 失败`', '数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试']],
     ['src/lib/infra/db/db-file-path.ts', ['无法定位应用数据库目录']],
     // 开发日志（log.warn），不进 toast。
+    // （McpServersScreen 的「意外中止」登记随 MCP 重构 7bcf7c3b4 删除：该文件已无此文案，
+    // 反向断言拦下过期登记后按申报落删。）
     ['src/screens/mcp/McpServerDetailScreen.tsx', ['意外中止']],
-    ['src/screens/mcp/McpServersScreen.tsx', ['意外中止']],
     // assert 不变量文案。
     ['src/components/chat/ChatTabProvider.tsx', ['useChatTabContext 须在 ChatTabProvider 内使用']],
+    // 技能表单页的 assert 不变量（编程期诊断：载荷缺 SKILL.md / 编辑与搬移前未加载当前技能，
+    // 属编程错误护栏，throw 给错误边界，不进常规文案）。
+    ['src/screens/skills/SkillFormScreen.tsx', ['导入载荷必须带 SKILL.md', '编辑技能提交前必须已加载当前技能', '搬移技能前必须已加载当前技能']],
+    // 站点创建的开发日志（log.warn），不进 toast。
+    ['src/screens/website/WebsiteSiteDetailScreen.tsx', ['网站站点创建意外中止']],
     // hook 契约护栏（渲染期抛给错误边界的编程错误诊断），同 ChatTabProvider 口径。
     ['src/components/context/ChatTabNavContext.tsx', ['useChatTabNavigation 须在 ChatTabNavigationProvider 内使用']],
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：
@@ -53,9 +59,9 @@ const EXEMPTIONS = new Map<string, string[]>([
     // runtime 未就绪的 toast 存量文案（组件分拣把文件搬进 lib 后进入扫描面；
     // 纯搬迁不改文案，i18n 化随聊天页收口另做）。
     ['src/lib/hooks/chat/useChatComposerController.ts', ['运行时尚未就绪，请稍后重试']],
-    // assert 不变量 / 平台边界 throw（段三把 services/ 并进 lib/service 后进入扫描面；
+    // 平台边界 throw（段三把 services/ 并进 lib/service 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
-    ['src/lib/logic/mcp/mcp-request-adapter.ts', ['mcp-request 仅支持 GET/POST（收到 ${']],
+    // （mcp-request-adapter 的登记随 MCP 重构 7bcf7c3b4 删除：文件已不存在，反向断言拦下后按申报落删。）
     ['src/lib/utils/llm-native-fetch-shim.ts', ['llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${', 'llm-native-fetch 仅支持 string body（收到 ${']],
 ]);
 
