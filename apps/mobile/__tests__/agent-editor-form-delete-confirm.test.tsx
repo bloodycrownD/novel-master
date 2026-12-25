@@ -7,8 +7,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result, type AppError} from '@novel-master/core/common';
-import type {ProviderListItem} from '@novel-master/core/service/provider';
-import type {Model} from '@novel-master/core/model/provider';
+import {Agent, AgentYamlCodec} from '@novel-master/core/model/agent';
 import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
 
 import {coreT} from '@/lib/utils/i18n/core';
@@ -16,22 +15,28 @@ import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
-const mockListAgentIds = jest.fn<() => Promise<Result<readonly string[], AppError>>>();
 const mockGoBack = jest.fn();
 const mockShowToast = jest.fn();
 
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
-// 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn<(agentId: string, projectId?: string) => Promise<Result<void, AppError>>>()}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, providers: {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]))}, models: {list: jest.fn<(providerId: string) => Promise<Result<Model[], AppError>>>().mockResolvedValue(Result.ok([])), getById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>().mockResolvedValue(Result.ok(null))}, exportYaml: jest.fn(), importYaml: jest.fn(), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
-// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
+// 表单链已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽。
+// 失效/未找到分支在 loadAgentImpl 早退，不触达 providerService/modelService，只填 agentsService 一槽。
+// 旧 registry（getRawWire/listAgentIds/delete）与 agents 槽的 assessStoredConfig/storedConfigLabels
+// 随槽退役——hook 直连核心 AgentDefinitionWire，文案标签是核心模块级常量（AGENT_CONFIG_LABELS）。
+const mockQueryByParams = jest.fn<(...args: unknown[]) => Promise<Result<Agent[], AppError>>>().mockResolvedValue(Result.ok([]));
+const mockAgentsService = {
+    queryByParams: mockQueryByParams,
+    updateByParams: jest.fn(async () => Result.ok(undefined)),
+    insert: jest.fn(async () => Result.ok(undefined)),
+    deleteByParams: jest.fn(async () => Result.ok(undefined)),
+    importYaml: jest.fn(),
+    exportYaml: jest.fn(),
+};
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
-import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<typeof import('react-native-safe-area-context')>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
@@ -46,8 +51,15 @@ const agentId = 'agent-broken-001';
 const agentName = '失效写作助手';
 const invalidWireWithName = {schemaVersion: 1, name: agentName, prompts: {blocks: {}}};
 
+/** wire 形状落成 Agent 实体：source 为 YAML（JSON 是其超集），解码结果原样交给构造（与 agent-list-tabs 同款）。 */
+function agentFromWire(id: string, wire: unknown): Agent {
+    const source = JSON.stringify(wire);
+    return new Agent(id, 'global', null, 0, source, AgentYamlCodec.decode(source));
+}
+
 async function renderInvalidEditor(wire: unknown) {
-    mockGetRawWire.mockResolvedValue(Result.ok(wire));
+    // wire 为 null = registry 无此智能体（合并清单空 → hook 落 loadError 分支）。
+    mockQueryByParams.mockResolvedValue(wire == null ? Result.ok([]) : Result.ok([agentFromWire(agentId, wire)]));
     let tree!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         tree = TestRenderer.create(
@@ -76,7 +88,7 @@ describe('AgentEditorForm delete confirm (T-AC3-2, T-AC3-3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetFakeServices();
-        fakeServices('agents', mockAgents);
+        fakeServices('agentsService', mockAgentsService);
         mockAppConfirm.mockResolvedValue(null);
     });
 

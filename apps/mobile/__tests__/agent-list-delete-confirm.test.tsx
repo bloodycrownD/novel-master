@@ -8,16 +8,15 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result, type AppError} from '@novel-master/core/common';
+import {Agent, AgentYamlCodec} from '@novel-master/core/model/agent';
 import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
 import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 
-const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
-jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-const mockListAgentIds = jest.fn<(projectId?: string) => Promise<Result<readonly string[], AppError>>>();
-const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
+const mockQueryMergedByProjectId = jest.fn<() => Promise<Result<Agent[], AppError>>>().mockResolvedValue(Result.ok([]));
 const mockShowToast = jest.fn();
 
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -38,11 +37,12 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
-const mockProvidersService = {modelLabelText: jest.fn<(savedModelId: string) => Promise<string>>().mockResolvedValue('gpt-4')};
+// 列表数据走 agentsService.queryMergedByProjectId（Agent 实体带 YAML source，组件自解析健康度），
+// 工作区模型解析走 state.getCurrentModelId——AgentList 只读这两槽。
+const mockAgentsService = {queryMergedByProjectId: mockQueryMergedByProjectId, deleteByParams: jest.fn(async () => Result.ok(undefined))};
+const mockStateService = {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))};
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
-import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
 
 import {AgentList} from '@/components/agents/AgentList';
 
@@ -55,10 +55,15 @@ const agentName = '我的写作助手';
 const validWire = {schemaVersion: 1, name: agentName, prompts: {system: 'hi', persist: {}, dynamic: {}}, runtime: {maxSteps: 5}};
 const namelessWire = {schemaVersion: 1, name: '   ', prompts: {blocks: {}}};
 
+/** wire 形状落成 Agent 实体：source 为 YAML（JSON 是其超集），解码结果原样交给构造（与 agent-list-tabs 同款）。 */
+function agentFromWire(id: string, wire: unknown): Agent {
+    const source = JSON.stringify(wire);
+    return new Agent(id, 'global', null, 0, source, AgentYamlCodec.decode(source));
+}
+
 /** 渲染列表并点行尾 ⋮ 打开 PopoverMenu，返回浮窗卡片节点。 */
 async function openRowMenu(wire: unknown) {
-    mockListAgentIds.mockResolvedValue(Result.ok([agentId]));
-    mockGetRawWire.mockResolvedValue(Result.ok(wire));
+    mockQueryMergedByProjectId.mockResolvedValue(Result.ok([agentFromWire(agentId, wire)]));
 
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -80,8 +85,8 @@ describe('AgentList delete confirm (T-AC3-1, T-AC3-3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetFakeServices();
-        fakeServices('agents', mockAgentsService);
-        fakeServices('providers', mockProvidersService);
+        fakeServices('agentsService', mockAgentsService);
+        fakeServices('state', mockStateService);
         mockAppConfirm.mockResolvedValue(null);
     });
 

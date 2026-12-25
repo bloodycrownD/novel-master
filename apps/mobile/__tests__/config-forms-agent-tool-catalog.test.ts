@@ -8,8 +8,11 @@ import {AgentToolCatalog, BUILTIN_TOOL_CATALOG} from "@/lib/logic/agents/agent-t
  *
  * BUILTIN_TOOL_CATALOG 是双端 ToolPolicyPicker 的数据源（计数走
  * `BUILTIN_TOOL_CATALOG.length` 自动适应），mcp 占位进名单后为 12 条
- * （11 个自带 + mcp）。本用例锁总数、agent / curl / search / mcp 条目口径，
- * 防止后续增删内置工具时 catalog 与 registerBuiltinTools 注册表失同步。
+ * （11 个自带 + mcp）。本用例锁总数、agent / curl / website / mcp 条目口径，
+ * 防止后续增删内置工具时 catalog 与工具注册表失同步。
+ *
+ * 注：原 search 条目已被 website 工具取代（c1f2851ee「网站站点改用 website 服务」，
+ * 搜索引擎 bocha 等改为 website 的出厂站点），故此处锁 website 条目。
  */
 it("BUILTIN_TOOL_CATALOG 含 agent 共 12 条（T-MO4：11 自带 + mcp 占位）", () => {
     assert.equal(BUILTIN_TOOL_CATALOG.length, 12);
@@ -39,15 +42,14 @@ it("BUILTIN_TOOL_CATALOG 含 curl 条目（与 registerBuiltinTools 同步）", 
     assert.match(curl.description, /请求头/);
 });
 
-it("BUILTIN_TOOL_CATALOG 含 search 条目（与 registerBuiltinTools 同步）", () => {
-    const search = BUILTIN_TOOL_CATALOG.find((e) => e.name === "search");
-    assert.ok(search, "catalog 缺 search 条目");
-    assert.equal(search.label, "search");
-    assert.ok(search.description.length > 0, "search 条目描述不应为空");
-    assert.match(search.description, /搜索/);
-    assert.match(search.description, /串行检索/);
-    assert.match(search.description, /设置 → 搜索配置/);
-    assert.ok(!/bocha/.test(search.description), "search 条目描述不应枚举五引擎 id");
+it("BUILTIN_TOOL_CATALOG 含 website 条目（取代旧 search，与工具注册表同步）", () => {
+    const website = BUILTIN_TOOL_CATALOG.find((e) => e.name === "website");
+    assert.ok(website, "catalog 缺 website 条目");
+    assert.equal(website.label, "website");
+    assert.ok(website.description.length > 0, "website 条目描述不应为空");
+    assert.match(website.description, /联网请求/);
+    assert.match(website.description, /网站站点/);
+    assert.match(website.description, /设置 → 网站站点/);
 });
 
 it("BUILTIN_TOOL_CATALOG 条目字段完整（name/label/description）", () => {

@@ -1,116 +1,113 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {AppError} from '@novel-master/core/common';
+import {AppError, Result} from '@novel-master/core/common';
+import {ModelDisplayName} from '@novel-master/core/model/provider';
 import {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
+import {coreT} from '@/lib/utils/i18n/core';
+import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat-agent-meta';
 
-// R16 两端同构链合并后，load 只经 agentRegistry 行调核心 resolveSessionAgentMeta
-// （归一判定/模型三态标签/modelSource 优先级链都在核心，由核心测试锁）；本文件
-// 断言对象搬合并后形态：契约映射（tokenLabel 槽位本侧填、modelDisabled 不透传）
-// 与 Result 通道透传。isLocked/isModelLocked/isDeleted 纯函数用例原样保留。
+// R16 两端同构链合并后 load 又收过一轮：核心 resolveSessionAgentMeta 成员与 meta 的
+// source/modelSource/hasDedicatedModel 三字段全部退役（契约收敛为
+// {agentId, agentName, modelLabel, tokenLabel}），解析链（会话 → 智能体两层解析 →
+// 模型三态标签）收进本模块自编排。本文件断言壳侧契约映射（agentId null = 待重选、
+// tokenLabel 槽位本侧填空串、agent pin 优先于会话覆盖、模型禁用/缺失落「模型不存在」）
+// 与 Result 通道透传。isLocked/isModelLocked/isDeleted 纯函数用例随新契约走
+// （agentId == null 即待重选判据，不再有 source 字段）。
 
-// 核心会话 agent meta 形状（SessionAgentMeta，无 tokenLabel/modelDisabled 由桌面消费）。
-function coreMeta(overrides: Record<string, unknown> = {}) {
-    return {
-        source: 'session',
-        agentId: 'default',
-        agentName: '全局助手',
-        modelLabel: 'GPT-4',
-        hasDedicatedModel: false,
-        modelSource: 'session',
-        ...overrides,
-    };
+/** deps 替身：会话默认带 agentConfig；智能体两层默认都查不到（null）。 */
+function makeDeps(overrides: {
+    sessionResult?: {ok: true; value: unknown} | {ok: false; error: AppError};
+    fromProjectResult?: {ok: true; value: unknown};
+    fromGlobalResult?: {ok: true; value: unknown};
+    modelResult?: {ok: true; value: unknown};
+    providerResult?: {ok: true; value: unknown};
+} = {}) {
+    const sessionQueryById = jest.fn(() => overrides.sessionResult ?? Result.ok({id: 'sess-1', agentConfig: {agentId: 'agent-a'}}));
+    const queryAgentFromProject = jest.fn(() => overrides.fromProjectResult ?? Result.ok(null));
+    const queryAgentFromGlobal = jest.fn(() => overrides.fromGlobalResult ?? Result.ok(null));
+    const modelQueryById = jest.fn(() => overrides.modelResult ?? Result.ok(null));
+    const providerQueryById = jest.fn(() => overrides.providerResult ?? Result.ok(null));
+    const deps = {
+        sessionService: {queryById: sessionQueryById},
+        agents: {queryAgentFromProject, queryAgentFromGlobal},
+        models: {queryById: modelQueryById},
+        providers: {queryById: providerQueryById},
+    } as never;
+    return {deps, sessionQueryById, queryAgentFromProject, queryAgentFromGlobal, modelQueryById, providerQueryById};
 }
 
-function mockDeps(resolve: jest.Mock) {
-    return {agentRegistry: {resolveSessionAgentMeta: resolve}};
-}
-
-describe('loadChatAgentMeta（R16 合并后形态）', () => {
-    it('session 来源：核心解析结果原样映射，tokenLabel 槽位本侧填空串', async () => {
-        const resolve = jest.fn(async () => ({
-            ok: true as const,
-            value: coreMeta({agentName: '会话引用助手'}),
-        }));
-        const loaded = await ChatAgentMeta.load(
-            mockDeps(resolve) as never,
-            'proj-1',
-            'sess-1',
-        );
-        expect(resolve).toHaveBeenCalledWith({projectId: 'proj-1', sessionId: 'sess-1'});
-        if (!loaded.ok) throw loaded.error;
-        const meta = loaded.value;
-        expect(meta.source).toBe('session');
-        expect(meta.agentName).toBe('会话引用助手');
-        expect(meta.agentId).toBe('default');
-        // 无 agent pin → session（默认跟随会话）
-        expect(meta.modelSource).toBe('session');
-        expect(meta.modelLabel).toBe('GPT-4');
-        // mobile 契约的 tokenLabel 槽位由本侧填（全文 token 标签另路拼装）
-        expect(meta.tokenLabel).toBe('');
-    });
-
-    it('modelSource=agent-pin：核心判定原样透传，hasDedicatedModel 透传', async () => {
-        const resolve = jest.fn(async () => ({
-            ok: true as const,
-            value: coreMeta({hasDedicatedModel: true, modelSource: 'agent-pin', modelLabel: 'Pinned'}),
-        }));
-        const loaded = await ChatAgentMeta.load(
-            mockDeps(resolve) as never,
-            'proj-1',
-            'sess-1',
-        );
-        if (!loaded.ok) throw loaded.error;
-        expect(loaded.value.hasDedicatedModel).toBe(true);
-        expect(loaded.value.modelSource).toBe('agent-pin');
-        expect(loaded.value.tokenLabel).toBe('');
-    });
-
-    it('输出映射与核心成员返回等价：单次调用、字段逐位对齐（原 T-C1 输出等价断言；并行编排已收核心）', async () => {
-        const resolve = jest.fn(async () => ({
-            ok: true as const,
-            value: coreMeta({agentId: 'default', modelLabel: 'GPT-4'}),
-        }));
-        const loaded = await ChatAgentMeta.load(mockDeps(resolve) as never, 'proj-1', 'sess-1');
-        expect(resolve).toHaveBeenCalledTimes(1);
+describe('ChatAgentMeta.load（壳侧编排形态）', () => {
+    it('session 引用解析出智能体名；无模型 pin → 文案「未选择模型」，tokenLabel 槽位本侧填空串', async () => {
+        const d = makeDeps({fromProjectResult: {ok: true, value: {name: '会话引用助手'}}});
+        const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
+        expect(d.sessionQueryById).toHaveBeenCalledWith('sess-1');
+        expect(d.queryAgentFromProject).toHaveBeenCalledWith('proj-1', 'agent-a');
+        // 项目层命中 → 全局层不再查（两层解析的优先序）。
+        expect(d.queryAgentFromGlobal).not.toHaveBeenCalled();
         if (!loaded.ok) throw loaded.error;
         expect(loaded.value).toEqual({
-            source: 'session',
-            agentId: 'default',
-            agentName: '全局助手',
-            modelLabel: 'GPT-4',
+            agentId: 'agent-a',
+            agentName: '会话引用助手',
+            modelLabel: coreT({key: 'ui.chat.no_model_selected'}),
             tokenLabel: '',
-            hasDedicatedModel: false,
-            modelSource: 'session',
         });
+    });
+
+    it('项目层查不到智能体：全局层兜底解析', async () => {
+        const d = makeDeps({fromGlobalResult: {ok: true, value: {name: '全局助手'}}});
+        const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
+        expect(d.queryAgentFromGlobal).toHaveBeenCalledWith('agent-a');
+        if (!loaded.ok) throw loaded.error;
+        expect(loaded.value.agentName).toBe('全局助手');
+        expect(loaded.value.agentId).toBe('agent-a');
+    });
+
+    it('agent pin 优先于会话 modelId 覆盖：启用模型 → 服务商/模型名拼接', async () => {
+        const d = makeDeps({
+            sessionResult: {ok: true, value: {id: 'sess-1', agentConfig: {agentId: 'agent-a', modelId: 'model-session'}}},
+            fromProjectResult: {ok: true, value: {name: '助手', model: 'model-pin'}},
+            modelResult: {ok: true, value: {id: 'model-pin', providerId: 'p1', modelName: 'gpt-x', enabled: true}},
+            providerResult: {ok: true, value: {displayName: '网关'}},
+        });
+        const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
+        // pin 优先：查的是智能体 pin 的模型，不是会话覆盖的 model-session。
+        expect(d.modelQueryById).toHaveBeenCalledWith('model-pin');
+        expect(d.providerQueryById).toHaveBeenCalledWith('p1');
+        if (!loaded.ok) throw loaded.error;
+        expect(loaded.value.modelLabel).toBe(ModelDisplayName.format('网关', 'gpt-x'));
+    });
+
+    it('pin 的模型已禁用或查不到：文案「模型不存在」，不再查服务商', async () => {
+        const d = makeDeps({
+            fromProjectResult: {ok: true, value: {name: '助手', model: 'model-pin'}},
+            modelResult: {ok: true, value: {id: 'model-pin', providerId: 'p1', modelName: 'gpt-x', enabled: false}},
+        });
+        const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
+        expect(d.providerQueryById).not.toHaveBeenCalled();
+        if (!loaded.ok) throw loaded.error;
+        expect(loaded.value.modelLabel).toBe(coreT({key: 'ui.provider.model_missing'}));
+    });
+
+    it('智能体已删（两层都查不到）：归一为待重选态（agentId null），isDeleted 为 true 且不锁定', async () => {
+        const d = makeDeps();
+        const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
+        if (!loaded.ok) throw loaded.error;
+        const meta = loaded.value;
+        expect(meta.agentId).toBeNull();
+        expect(meta.agentName).toBe(coreT({key: 'ui.session.agent_unconfigured'}));
+        expect(meta.modelLabel).toBe('—');
+        // 待重选判据：已加载且 agentId null → 可弹 picker 重选。
+        expect(ChatAgentMeta.isDeleted(meta)).toBe(true);
+        expect(ChatAgentMeta.isLocked(meta)).toBe(false);
     });
 });
 
 // ── au/C-orch-2（cr-fix-spec 条目 9，方向 b）：错误归一口径 ─────────────────
-// 归一判定随成员进核心（RESOLVE_KEYS → source='none' 的 ok meta），本侧断言对象
-// 搬「核心返回值经 load 原样映射」形态；其它已知失败沿 Result.err 原样透传，
-// 由调用方走「锁定 + 错误文案」报错态——错误成因绝不冒充「已被删除」。
-describe('loadChatAgentMeta 错误归一口径（au/C-orch-2）', () => {
-    it('核心归一的 none meta（agent 解析失败）原样映射为待重选态（既有口径不回归）', async () => {
-        const resolve = jest.fn(async () => ({
-            ok: true as const,
-            value: coreMeta({source: 'none', agentId: undefined, agentName: '未配置 Agent', modelLabel: '—'}),
-        }));
-        const loaded = await ChatAgentMeta.load(mockDeps(resolve) as never, 'proj-1', 'sess-1');
-        if (!loaded.ok) throw loaded.error;
-        const meta = loaded.value;
-        expect(meta.source).toBe('none');
-        expect(meta.agentId).toBeUndefined();
-        expect(meta.agentName).toBe('未配置 Agent');
-        // 待重选判据：已加载且 none → 可弹 picker 重选
-        expect(ChatAgentMeta.isDeleted(meta)).toBe(true);
-        expect(ChatAgentMeta.isLocked(meta)).toBe(false);
-    });
-
-    it('CHAT_INVALID_ARGUMENT（如配置缺失/迁移未跑）沿 Result.err 原样透传——调用方 meta 停 undefined，锁定且不可弹重选', async () => {
-        const resolve = jest.fn(async () => ({
-            ok: false as const,
-            error: new AppError('CHAT_INVALID_ARGUMENT', {detail: 'session 配置缺失'}),
-        }));
-        const loaded = await ChatAgentMeta.load(mockDeps(resolve) as never, 'proj-1', 'sess-1');
+// 已知失败沿 Result.err 原样透传，由调用方走「锁定 + 错误文案」报错态——
+// 错误成因绝不冒充「已被删除」。
+describe('ChatAgentMeta.load 错误通道（au/C-orch-2）', () => {
+    it('会话查询失败沿 Result.err 原样透传——调用方 meta 停 undefined，锁定且不可弹重选', async () => {
+        const d = makeDeps({sessionResult: {ok: false, error: new AppError('CHAT_INVALID_ARGUMENT', {detail: 'session 配置缺失'})}});
+        const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
         expect(loaded.ok).toBe(false);
         if (!loaded.ok) {
             expect(loaded.error).toBeInstanceOf(AppError);
@@ -119,57 +116,45 @@ describe('loadChatAgentMeta 错误归一口径（au/C-orch-2）', () => {
         expect(ChatAgentMeta.isDeleted(undefined)).toBe(false);
         expect(ChatAgentMeta.isLocked(undefined)).toBe(true);
     });
+
+    it('会话不存在：CHAT_NOT_FOUND 走错误通道，不冒充「已删」', async () => {
+        const d = makeDeps({sessionResult: {ok: true, value: null}});
+        const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
+        expect(loaded.ok).toBe(false);
+        if (!loaded.ok) {
+            expect(loaded.error).toBeInstanceOf(AppError);
+        }
+        expect(ChatAgentMeta.isDeleted(undefined)).toBe(false);
+    });
 });
 
-// ── session-agent-locked-after-delete：isAgentLocked / isModelLocked 拆分 ──
+// ── session-agent-locked-after-delete：isLocked / isModelLocked 拆分 ──
 // none 态（绑定的智能体已被删除）下智能体卡放开为「待重选」，模型卡维持锁定，
 // 避免删除智能体后引用它的会话被锁死无法切换。
-describe('isAgentLocked / isModelLocked 拆分（none 态智能体卡放开待重选）', () => {
-    const sessionMeta: ChatAgentMetaContract = {
-        source: 'session',
-        agentId: 'agent-a',
-        agentName: 'Alpha',
-        modelLabel: 'Model-1',
-        tokenLabel: '',
-        hasDedicatedModel: false,
-        modelSource: 'session',
-    };
-    // loadChatAgentMeta 在 agent 解析失败时归一回填的 none meta
-    const noneMeta: ChatAgentMetaContract = {
-        source: 'none',
-        agentId: undefined,
-        agentName: '未配置 Agent',
-        modelLabel: '—',
-        tokenLabel: '',
-        hasDedicatedModel: false,
-        modelSource: 'session',
-    };
-    const pinnedMeta: ChatAgentMetaContract = {
-        ...sessionMeta,
-        hasDedicatedModel: true,
-        modelSource: 'agent-pin',
-    };
+describe('isLocked / isModelLocked 拆分（none 态智能体卡放开待重选）', () => {
+    const loadedMeta: ChatAgentMetaContract = {agentId: 'agent-a', agentName: 'Alpha', modelLabel: 'Model-1', tokenLabel: ''};
+    // loadChatAgentMeta 在 agent 解析失败时归一回填的 none meta（agentId null）
+    const deletedMeta: ChatAgentMetaContract = {agentId: null, agentName: '未配置 Agent', modelLabel: '—', tokenLabel: ''};
 
-    it('isAgentLocked：仅 meta 未加载时锁定，none 态放开为待重选', () => {
+    it('isLocked：仅 meta 未加载时锁定，none 态放开为待重选', () => {
         // meta 还没加载出来 → 锁定，避免加载中误触
         expect(ChatAgentMeta.isLocked(undefined)).toBe(true);
         // 智能体已被删除（none）→ 不再锁死，可点击弹 picker 重选
-        expect(ChatAgentMeta.isLocked(noneMeta)).toBe(false);
-        expect(ChatAgentMeta.isLocked(sessionMeta)).toBe(false);
+        expect(ChatAgentMeta.isLocked(deletedMeta)).toBe(false);
+        expect(ChatAgentMeta.isLocked(loadedMeta)).toBe(false);
     });
 
-    it('isModelLocked：维持原口径——meta 空或 none 态锁定，session 态看 agent-pin', () => {
+    it('isModelLocked：meta 空或智能体已删（agentId null）时锁定，智能体在则放开', () => {
         expect(ChatAgentMeta.isModelLocked(undefined)).toBe(true);
         // 智能体没了，pin 的模型无从解析 → 模型卡仍锁，重选智能体后自然解锁
-        expect(ChatAgentMeta.isModelLocked(noneMeta)).toBe(true);
-        expect(ChatAgentMeta.isModelLocked(pinnedMeta)).toBe(true);
-        expect(ChatAgentMeta.isModelLocked(sessionMeta)).toBe(false);
+        expect(ChatAgentMeta.isModelLocked(deletedMeta)).toBe(true);
+        expect(ChatAgentMeta.isModelLocked(loadedMeta)).toBe(false);
     });
 
-    it('isAgentDeleted：仅已加载且 source=none 时为 true（待重选判据）', () => {
+    it('isDeleted：仅已加载且 agentId 为 null 时为 true（待重选判据）', () => {
         // meta 未加载时不能断言「已删」，返回 false
         expect(ChatAgentMeta.isDeleted(undefined)).toBe(false);
-        expect(ChatAgentMeta.isDeleted(noneMeta)).toBe(true);
-        expect(ChatAgentMeta.isDeleted(sessionMeta)).toBe(false);
+        expect(ChatAgentMeta.isDeleted(deletedMeta)).toBe(true);
+        expect(ChatAgentMeta.isDeleted(loadedMeta)).toBe(false);
     });
 });

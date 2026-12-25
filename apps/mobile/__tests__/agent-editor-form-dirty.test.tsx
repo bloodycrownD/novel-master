@@ -11,13 +11,12 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result, type AppError} from '@novel-master/core/common';
-import type {AgentDefinition} from '@novel-master/core/model/agent';
+import {Agent, AgentYamlCodec} from '@novel-master/core/model/agent';
 import type {Model} from '@novel-master/core/model/provider';
 import type {ModelPickerRows, ProviderListItem} from '@novel-master/core/service/provider';
 import {UiHost} from './helpers/ui-test-utils';
 
 
-const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
 const mockGoBack = jest.fn();
 const mockPush = jest.fn();
 
@@ -35,21 +34,27 @@ const validWire = {
     },
 };
 
-const mockRuntime = {
-    agentRegistry: {
-        getRawWire: mockGetRawWire,
-        listAgentIds: jest.fn(),
-        delete: jest.fn(),
-        upsert: jest.fn<(agentId: string, def: AgentDefinition) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined)),
-    },
-    providers: {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]))},
-    models: {
-        // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 queryValidModels：
-        // 替身直接给拼好的行（空数组即无可选模型）。
-        queryValidModels: jest.fn<() => Promise<Result<unknown[], AppError>>>().mockResolvedValue(Result.ok([])),
-        queryById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>().mockResolvedValue(Result.ok(null)),
-    },
-    state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))},
+// 表单链已切 registry 取件（spec §10.4）：agentsService（清单/提交/插入）、providerService（服务商行）、modelService（模型行）。
+// 旧 agentRegistry（getRawWire/upsert）与 agents 槽的 assessStoredConfig/validatePromptLayout/storedConfigLabels
+// 随槽退役——hook 直连核心 AgentDefinitionWire / AgentPromptLayoutValidator，生产侧无消费方。
+const mockQueryByParams = jest.fn<(...args: unknown[]) => Promise<Result<Agent[], AppError>>>().mockResolvedValue(Result.ok([]));
+const mockUpdateByParams = jest.fn<(...args: unknown[]) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined));
+const mockInsertAgent = jest.fn<(...args: unknown[]) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined));
+const mockAgentsService = {
+    queryByParams: mockQueryByParams,
+    updateByParams: mockUpdateByParams,
+    insert: mockInsertAgent,
+    deleteByParams: jest.fn(async () => Result.ok(undefined)),
+    importYaml: jest.fn(),
+    exportYaml: jest.fn(),
+};
+const mockQueryAllProviders = jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([]));
+const mockProviderService = {queryAll: mockQueryAllProviders};
+const mockModelService = {
+    // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 queryValidModels：
+    // 替身直接给拼好的行（空数组即无可选模型）。
+    queryValidModels: jest.fn<() => Promise<Result<unknown[], AppError>>>().mockResolvedValue(Result.ok([])),
+    queryById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>().mockResolvedValue(Result.ok(null)),
 };
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#ddd', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
@@ -60,27 +65,10 @@ const mockShowToast = jest.fn();
 
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
-// 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-// assessStoredConfig 委托核心真源（AgentDefinitionWire，经 shim 直连）——表单链要拿
-// 解码后的完整定义（动态块内容进全屏编辑初始文本），共享同向甄别桩给的是空 prompts。
-const mockAgents = {
-    registry: mockRuntime.agentRegistry,
-    state: mockRuntime.state,
-    providers: mockRuntime.providers,
-    models: mockRuntime.models,
-    exportYaml: jest.fn(),
-    importYaml: jest.fn(),
-    assessStoredConfig: (raw: unknown) => AgentDefinitionWire.resolveFromStorage(raw),
-    storedConfigLabels: fakeStoredConfigLabels,
-    validatePromptLayout: (layout: Parameters<typeof AgentPromptLayoutValidator.validate>[0]) => AgentPromptLayoutValidator.validate(layout),
-};
-
-// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，各 describe 的 beforeEach 里 fakeServices('agents', …) 填替身。
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，各 describe 的 beforeEach 里 fakeServices 逐槽填替身。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
-import {fakeStoredConfigLabels} from '../test-utils/agents-fakes';
-import {AgentDefinitionWire, AgentPromptLayoutValidator} from '../test-utils/core-shim';
 
 const mockRouteParams: {agentId?: string; title?: string; initialText?: string} = {agentId: 'agent-a'};
 
@@ -148,8 +136,14 @@ function pressFullscreenButton(root: TestRenderer.ReactTestInstance) {
     });
 }
 
+/** wire 形状落成 Agent 实体：source 为 YAML（JSON 是其超集），解码结果原样交给构造（与 agent-list-tabs 同款）。 */
+function agentFromWire(id: string, wire: unknown): Agent {
+    const source = JSON.stringify(wire);
+    return new Agent(id, 'global', null, 0, source, AgentYamlCodec.decode(source));
+}
+
 async function renderAgentEditor() {
-    mockGetRawWire.mockResolvedValue(Result.ok(validWire));
+    mockQueryByParams.mockResolvedValue(Result.ok([agentFromWire('agent-a', validWire)]));
     let tree!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         tree = TestRenderer.create(
@@ -172,9 +166,10 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetFakeServices();
-        fakeServices('agents', mockAgents);
-        // 表单模型行经 Container.get('providers').models 装载（loadAllModels）。
-        fakeServices('modelService', mockRuntime.models);
+        fakeServices('agentsService', mockAgentsService);
+        // 服务商行 / 模型行经 registry 槽装载（hook 的 loadProviders / loadAllModels）。
+        fakeServices('providerService', mockProviderService);
+        fakeServices('modelService', mockModelService);
         mockEditorProps.length = 0;
         mockRouteParams.agentId = 'agent-a';
         mockRouteParams.title = undefined;
@@ -210,7 +205,7 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
                 await Promise.resolve();
             }
         });
-        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
         // 提交落库后基线推进：仍然没有「有未保存的更改」横幅。
         expect(findBanner(editorTree.root)).toHaveLength(0);
     });
@@ -234,12 +229,12 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
                 await Promise.resolve();
             }
         });
-        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
         expect(findBanner(editorTree.root)).toHaveLength(0);
     });
 
     it('onDirtyChange 通知外层：内联键入（乐观并入）后 true、去抖提交落库后 false', async () => {
-        mockGetRawWire.mockResolvedValue(Result.ok(validWire));
+        mockQueryByParams.mockResolvedValue(Result.ok([agentFromWire('agent-a', validWire)]));
         const onDirtyChange = jest.fn();
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -274,7 +269,7 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
                 await Promise.resolve();
             }
         });
-        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
         expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     });
 });
@@ -283,20 +278,21 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
     beforeEach(() => {
         jest.clearAllMocks();
         resetFakeServices();
-        fakeServices('agents', mockAgents);
-        // 表单模型行经 Container.get('providers').models 装载（loadAllModels）。
-        fakeServices('modelService', mockRuntime.models);
+        fakeServices('agentsService', mockAgentsService);
+        // 服务商行 / 模型行经 registry 槽装载（hook 的 loadProviders / loadAllModels）。
+        fakeServices('providerService', mockProviderService);
+        fakeServices('modelService', mockModelService);
         mockRouteParams.agentId = 'general';
         // 清空模块级回调残留（回调不走路由参数，改由 openPromptEditor 写入）。
         promptEditorOnSavedSlot.take();
     });
 
-    it('按真实 id 走 registry 拉取：getRawWire 被调、无保存栏（改了就存）、控件可用（内容可编辑，§3.4 内容不设防）', async () => {
-        mockGetRawWire.mockResolvedValue(Result.ok({
+    it('按真实 id 走 registry 拉取：queryByParams 被调、无保存栏（改了就存）、控件可用（内容可编辑，§3.4 内容不设防）', async () => {
+        mockQueryByParams.mockResolvedValue(Result.ok([agentFromWire('general', {
             schemaVersion: 1,
             name: DEFAULT_SUBAGENT_DEFINITION.name,
             prompts: {system: longSystem, persist: {}, dynamic: {}},
-        }));
+        })]));
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = TestRenderer.create(
@@ -314,7 +310,7 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
         expect(readonlyBanner).toHaveLength(0);
 
         // 走 registry 拉取（不再以出厂定义直填）。
-        expect(mockGetRawWire).toHaveBeenCalledWith('general');
+        expect(mockQueryByParams).toHaveBeenCalledWith({layer: 'global', id: 'general'});
 
         // 保存栏已随「改了就存」退役：页面上没有任何保存按钮。
         expect(root.findAllByProps({testID: 'agent-editor-save-primary'}).length).toBe(0);

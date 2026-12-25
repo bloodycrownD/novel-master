@@ -11,13 +11,11 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result, AppError} from '@novel-master/core/common';
-import type {AgentDefinition} from '@novel-master/core/model/agent';
+import {Agent, AgentYamlCodec} from '@novel-master/core/model/agent';
 import type {LlmProvider, Model, ModelSettings} from '@novel-master/core/model/provider';
 import type {ModelPickerRows, ProviderListItem} from '@novel-master/core/service/provider';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
-
-const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
 
 const CLOSED_MODEL_ID = '00000000-0000-4000-8000-0000000000c1';
 const MISSING_MODEL_ID = '00000000-0000-4000-8000-0000000000f1';
@@ -32,24 +30,25 @@ const providerFixture: LlmProvider = {id: 'p1', builtinKey: null, protocol: 'ope
 const providerListItemFixture: ProviderListItem = {...providerFixture, apiKeyStatus: 'set'};
 const savedModelSettingsFixture: ModelSettings = {schemaVersion: 2, internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}};
 
-const mockRuntime = {
-    agentRegistry: {
-        getRawWire: mockGetRawWire,
-        listAgentIds: jest.fn(),
-        delete: jest.fn(),
-        upsert: jest.fn<(agentId: string, def: AgentDefinition) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined)),
-    },
-    providers: {
-        list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([providerListItemFixture])),
-        get: jest.fn<(id: string) => Promise<Result<LlmProvider, AppError>>>().mockResolvedValue(Result.ok(providerFixture)),
-    },
-    models: {
-        // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 queryValidModels：
-        // 替身直接给拼好的行（空数组即无可选模型），关闭 / 不存在的模型不在 rows 里。
-        queryValidModels: jest.fn<() => Promise<Result<unknown[], AppError>>>().mockResolvedValue(Result.ok([])),
-        queryById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>(),
-    },
-    state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))},
+// 表单链已切 registry 取件（spec §10.4）：agentsService（清单/提交）、providerService（服务商行）、modelService（模型行）。
+// 旧 agentRegistry（getRawWire/upsert）与 agents 槽的 assessStoredConfig/validatePromptLayout/storedConfigLabels
+// 随槽退役——hook 直连核心 AgentDefinitionWire / AgentPromptLayoutValidator，生产侧无消费方。
+const mockQueryByParams = jest.fn<(...args: unknown[]) => Promise<Result<Agent[], AppError>>>().mockResolvedValue(Result.ok([]));
+const mockUpdateByParams = jest.fn<(...args: unknown[]) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined));
+const mockAgentsService = {
+    queryByParams: mockQueryByParams,
+    updateByParams: mockUpdateByParams,
+    insert: jest.fn(async () => Result.ok(undefined)),
+    deleteByParams: jest.fn(async () => Result.ok(undefined)),
+    importYaml: jest.fn(),
+    exportYaml: jest.fn(),
+};
+const mockProviderService = {queryAll: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([providerListItemFixture]))};
+const mockModelService = {
+    // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 queryValidModels：
+    // 替身直接给拼好的行（空数组即无可选模型），关闭 / 不存在的模型不在 rows 里。
+    queryValidModels: jest.fn<() => Promise<Result<unknown[], AppError>>>().mockResolvedValue(Result.ok([])),
+    queryById: jest.fn<(savedModelId: string) => Promise<Result<Model | null, AppError>>>(),
 };
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#ddd', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, warning: '#ff9500', primaryContainer: '#e0f0ff', onPrimaryContainer: '#003355', success: '#34c759'};
@@ -59,20 +58,11 @@ const mockShowToast = jest.fn();
 
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
-// 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, models: mockRuntime.models, exportYaml: jest.fn(), importYaml: jest.fn(),
-    // wire 健康判定窄口（§一表 2 判定内化核心）：核心 assess 走 internal zod schema（不可直引），
-    // 桩按核心口径把 fixture wire 解析成领域形态（persist/dynamic 对象 → 数组；fixture 恒空块集）——
-    // 模型悬空不判失效（裁决：与已删除不区分，占位项承载）。失效面板文案 descriptor 原样包
-    // （红线 R8 宿主自译；本套用例不盯文案内容，键形态对齐 CoreMessageDescriptor）
-    assessStoredConfig: (raw: unknown) => {
-        const wire = raw as {readonly prompts: {readonly persist: unknown; readonly dynamic: unknown}};
-        const value = {...wire, prompts: {...wire.prompts, persist: [], dynamic: []}};
-        return {status: 'valid', value};
-    },
-    // 提交链布局校验（§一表 2 收口核心）：fixture 表单合法，恒等 ok 桩（layout 原样透传进 definition）
-    validatePromptLayout: (layout: unknown) => ({ok: true, value: layout}),
-    storedConfigLabels: () => ({invalidReason: (code: unknown) => ({key: `agent.invalid.reason.${String(code)}`}), invalidTitle: {key: 'agent.invalid.title'}, agentBack: {key: 'common.back'}, agentOverwriteDefault: {key: 'agent.overwrite-default'}, agentDelete: {key: 'agent.delete'}})};
+/** wire 形状落成 Agent 实体：source 为 YAML（JSON 是其超集），解码结果原样交给构造（与 agent-list-tabs 同款）。 */
+function agentFromWire(id: string, wire: unknown): Agent {
+    const source = JSON.stringify(wire);
+    return new Agent(id, 'global', null, 0, source, AgentYamlCodec.decode(source));
+}
 
 // 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
@@ -125,8 +115,8 @@ function modelRow(root: TestRenderer.ReactTestInstance) {
 }
 
 async function renderEditorWithModel(model: string | undefined, saved: {id: string; enabled: boolean} | null) {
-    mockGetRawWire.mockResolvedValue(Result.ok(model != null ? {...baseWire, model} : baseWire));
-    mockRuntime.models.queryById.mockImplementation(async (id: string) => {
+    mockQueryByParams.mockResolvedValue(Result.ok([agentFromWire('agent-a', model != null ? {...baseWire, model} : baseWire)]));
+    mockModelService.queryById.mockImplementation(async (id: string) => {
         if (saved == null || id !== saved.id) {
             return Result.ok(null);
         }
@@ -155,12 +145,13 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
     beforeEach(() => {
         jest.clearAllMocks();
         resetFakeServices();
-        fakeServices('agents', mockAgents);
-        // providers 服务行替身：模型下拉的行拼装与原绑定查表都经 Container.get('providers').models
-        // （R19 单点拼装 + §一表 2 收口），真 mock 函数仍住 mockRuntime.models 供断言。
-        fakeServices('modelService', mockRuntime.models);
+        fakeServices('agentsService', mockAgentsService);
+        // 服务商行 / 模型行经 registry 槽装载（hook 的 loadProviders / loadAllModels），
+        // 真 mock 函数仍住 mockModelService 供断言。
+        fakeServices('providerService', mockProviderService);
+        fakeServices('modelService', mockModelService);
         mockRouteParams.agentId = 'agent-a';
-        mockRuntime.models.queryValidModels.mockResolvedValue(Result.ok([]));
+        mockModelService.queryValidModels.mockResolvedValue(Result.ok([]));
     });
 
     it('pin 已关闭模型：与已删除不区分，占位项显示「模型不存在」，显示值停在占位项', async () => {
@@ -182,15 +173,15 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
 
         // 没有任何保存按钮可点：不动 = 不提交。
         expect(tree.root.findAllByProps({testID: 'agent-editor-save-primary'})).toHaveLength(0);
-        expect(mockRuntime.agentRegistry.upsert).not.toHaveBeenCalled();
+        expect(mockUpdateByParams).not.toHaveBeenCalled();
 
-        // 选占位项（哨兵）＝保留原绑定：即选即存，upsert 收到原 id。
+        // 选占位项（哨兵）＝保留原绑定：即选即存，updateByParams 收到原 id。
         await act(async () => {
             await row!.props.preference.onCommit(UNRESOLVED_MODEL_OPTION_VALUE);
             await flushCommit();
         });
-        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
-        expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).toMatchObject({model: MISSING_MODEL_ID});
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
+        expect((mockUpdateByParams.mock.calls[0] as unknown[])[1]).toMatchObject({definition: {model: MISSING_MODEL_ID}});
         expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('请选择专属模型'), expect.anything());
         await act(async () => {
             tree.unmount();
@@ -204,8 +195,8 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
             await row!.props.preference.onCommit(UNRESOLVED_MODEL_OPTION_VALUE);
             await flushCommit();
         });
-        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
-        expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).toMatchObject({model: CLOSED_MODEL_ID});
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
+        expect((mockUpdateByParams.mock.calls[0] as unknown[])[1]).toMatchObject({definition: {model: CLOSED_MODEL_ID}});
         expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('请选择专属模型'), expect.anything());
         await act(async () => {
             tree.unmount();
@@ -219,15 +210,15 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
             await row!.props.preference.onCommit('');
             await flushCommit();
         });
-        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
-        expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).not.toHaveProperty('model');
+        expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
+        expect(((mockUpdateByParams.mock.calls[0] as unknown[])[1] as Agent).definition).not.toHaveProperty('model');
         await act(async () => {
             tree.unmount();
         });
     });
 
     it('列表加载失败不清基线：错误上报到 loadError，原绑定仍在表单值里（裁定 C）', async () => {
-        mockRuntime.models.queryValidModels.mockResolvedValue(Result.err(new AppError('PROVIDER_INVALID_ARGUMENT', {detail: '服务商读取失败'})));
+        mockModelService.queryValidModels.mockResolvedValue(Result.err(new AppError('PROVIDER_INVALID_ARGUMENT', {detail: '服务商读取失败'})));
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
         // 错误沿返回值上报（页面进报错态）。
         expect(treeText(tree.root)).toContain('服务商读取失败');

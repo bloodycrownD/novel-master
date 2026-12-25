@@ -1,9 +1,10 @@
 /**
  * 智能体设置页（AgentsSettingsScreen → AgentList）迁到 SettingsPage + Tabs + ListCard + BatchMode 后的页面级行为：
  * ① 主 / 子页签各自只显示对应行，子页签首行是真实 general 条目（批量态照普通条目可勾选）；
- * ② 「新建」在顶栏动作位（header override 的 action），把当前页签对应的 mode 传给 createBlank；
+ * ② 「新建」在顶栏动作位（header override 的 action），把当前页签对应的 mode 传给编辑器
+ *    （b0534c12b 起新建只打开前端表单，点保存才 insert，屏级不再有 createBlank 失败分支）；
  * ③ 批量态靠长按行进入（「管理」按钮已退役）：顶栏标题换「已选 N 项」、返回键退出、动作位是全选开关，
- *    删除入口在底部操作胶囊（agents-batch-delete），选两行删除调两次 registry.delete；
+ *    删除入口在底部操作胶囊（agents-batch-delete），选两行删除调两次 deleteByParams；
  * ④ 失效行菜单只有删除且徽标是 warning 档；
  * ⑤ AgentEditor 只读形态（内置 general）没有保存栏且所有行禁用。
  * 照 mcp-server-detail-screen.test.tsx 的 TestRenderer 直测风格，行组件不 mock。
@@ -14,11 +15,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
 import {Result, AppError} from '@novel-master/core/common';
-import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
-import type {Model} from '@novel-master/core/model/provider';
-import type {ProviderListItem} from '@novel-master/core/service/provider';
+import {Agent, AgentYamlCodec, DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
 import type {AppConfirmChoice, AppConfirmRequest} from '@/lib/app-confirm';
-import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 
 import {coreT} from '@/lib/utils/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
@@ -28,10 +26,10 @@ const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', 
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-const mockListAgentIds = jest.fn<(projectId?: string) => Promise<Result<readonly string[], AppError>>>();
-const mockGetRawWire = jest.fn<(agentId: string) => Promise<Result<unknown | null, AppError>>>();
-const mockDelete = jest.fn<(agentId: string, projectId?: string) => Promise<Result<void, AppError>>>();
-const mockCreateBlank = jest.fn<(mode?: AgentMode) => Promise<Result<string, AppError>>>();
+const mockQueryMergedByProjectId = jest.fn<() => Promise<Result<Agent[], AppError>>>().mockResolvedValue(Result.ok([]));
+const mockQueryByParams = jest.fn<(...args: unknown[]) => Promise<Result<Agent[], AppError>>>().mockResolvedValue(Result.ok([]));
+const mockDeleteByParams = jest.fn<(...args: unknown[]) => Promise<Result<void, AppError>>>().mockResolvedValue(Result.ok(undefined));
+const mockGetCurrentModelId = jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined));
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
 
@@ -64,27 +62,33 @@ jest.mock('@/ui/dialog/AppModal', () => {
     return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
 });
 
-// 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）；组件已切 registry 取件（spec §10.4），Container.get 接 fake-services 槽。
-// 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
-const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn<() => Promise<Result<string | undefined, AppError>>>().mockResolvedValue(Result.ok(undefined))}, createBlank: (mode?: AgentMode) => mockCreateBlank(mode), assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
-const mockProviders = {list: jest.fn<() => Promise<Result<ProviderListItem[], AppError>>>().mockResolvedValue(Result.ok([])), modelLabelText: jest.fn<(savedModelId: string) => Promise<string>>().mockResolvedValue('gpt-4')};
-const mockModels = {list: jest.fn<(providerId: string) => Promise<Result<Model[], AppError>>>().mockResolvedValue(Result.ok([]))};
+// 树内组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，beforeEach 里 fakeServices 逐槽填替身。
+// AgentList 读 agentsService / state 两槽；只读编辑器形态另断言 queryByParams 不被调（直填不走拉取）。
+const mockAgentsService = {queryMergedByProjectId: mockQueryMergedByProjectId, queryByParams: mockQueryByParams, deleteByParams: mockDeleteByParams};
+const mockStateService = {getCurrentModelId: mockGetCurrentModelId};
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
-import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
 
 import {AgentsSettingsScreen} from '@/screens/agents/AgentsSettingsScreen';
 import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
 
 const wireById: Record<string, unknown> = {
-    // general 是真实文件条目（listAgentIds 固定首位，Step 15 / 变更点 38）。
+    // general 是真实文件条目（合并清单固定首位，Step 15 / 变更点 38）。
     general: {schemaVersion: 1, name: DEFAULT_SUBAGENT_DEFINITION.name, mode: 'subagent', prompts: {system: 'hi', persist: {}, dynamic: {}}},
     'agent-primary': {schemaVersion: 1, name: '主用体', mode: 'primary', prompts: {system: 'hi', persist: {}, dynamic: {}}},
     'agent-sub': {schemaVersion: 1, name: '子委派', mode: 'subagent', prompts: {system: 'hi', persist: {}, dynamic: {}}},
     // assess 判 invalid 的形态（无 name / 无合法 prompts 布局）。
     'agent-bad': {schemaVersion: 1, name: '   ', prompts: {blocks: {}}},
 };
+
+const allIds = ['general', ...Object.keys(wireById).filter(id => id !== 'general')];
+
+/** wire 形状落成 Agent 实体：source 为 YAML（JSON 是其超集），解码结果原样交给构造（与 agent-list-tabs 同款）。 */
+function agentFromWire(id: string): Agent {
+    const source = JSON.stringify(wireById[id]);
+    return new Agent(id, 'global', null, 0, source, AgentYamlCodec.decode(source));
+}
 
 const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(node => node.props?.testID === testID).length > 0;
 /** 带 testID 且挂了按压回调的最外层节点（行、勾选框、页签、图标按钮）。 */
@@ -122,9 +126,7 @@ function checkboxOf(root: TestRenderer.ReactTestInstance, testID: string): TestR
 }
 
 async function renderScreen() {
-    mockListAgentIds.mockResolvedValue(Result.ok(['general', ...Object.keys(wireById).filter(id => id !== 'general')]));
-    mockGetRawWire.mockImplementation((id: string) => Promise.resolve(Result.ok(wireById[id] ?? null)));
-    mockCreateBlank.mockResolvedValue(Result.ok('agent-new'));
+    mockQueryMergedByProjectId.mockResolvedValue(Result.ok(allIds.map(agentFromWire)));
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         renderer = TestRenderer.create(
@@ -143,11 +145,10 @@ describe('AgentsSettingsScreen', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetFakeServices();
-        fakeServices('agents', mockAgents);
-        fakeServices('providers', mockProviders);
-        fakeServices('models', mockModels);
+        fakeServices('agentsService', mockAgentsService);
+        fakeServices('state', mockStateService);
         headerOverrides.length = 0;
-        // 确认弹窗自动按「确认」：被测的是批量删除后的 registry.delete 链。
+        // 确认弹窗自动按「确认」：被测的是批量删除后的 deleteByParams 链。
         mockAppConfirm.mockResolvedValue('confirm');
     });
 
@@ -173,32 +174,19 @@ describe('AgentsSettingsScreen', () => {
         expect(has(root, 'agent-row-agent-sub-check')).toBe(true);
     });
 
-    it('② 「新建」在顶栏动作位：把当前页签对应的 mode 传给 createBlank，成功后进编辑器', async () => {
+    it('② 「新建」在顶栏动作位：把当前页签对应的 mode 传给编辑器（新建只打开前端表单，点保存才 insert）', async () => {
         const {root} = await renderScreen();
 
         await pressHeaderNew();
-        expect(mockCreateBlank).toHaveBeenCalledTimes(1);
-        expect(mockCreateBlank).toHaveBeenCalledWith('primary');
-        expect(mockNavigate).toHaveBeenCalledWith('AgentEditor', {agentId: 'agent-new'});
+        expect(mockNavigate).toHaveBeenCalledWith('AgentEditor', {mode: 'primary'});
 
         await press(root, 'agents-tab-subagent');
         await pressHeaderNew();
-        expect(mockCreateBlank).toHaveBeenLastCalledWith('subagent');
+        expect(mockNavigate).toHaveBeenLastCalledWith('AgentEditor', {mode: 'subagent'});
     });
 
-    it('② 新建失败只 toast「创建失败」，不跳转', async () => {
+    it('③ 长按进批量：顶栏标题换已选计数、返回键退出、动作位换全选开关；底部胶囊删除确认后逐条 deleteByParams 并退出批量', async () => {
         const {root} = await renderScreen();
-        mockCreateBlank.mockResolvedValue(Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: '写不进去'})));
-
-        await pressHeaderNew();
-        expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(String(mockShowToast.mock.calls[0][0])).toContain(coreT({key: 'ui.common.create_failed'}));
-        expect(mockNavigate).not.toHaveBeenCalled();
-    });
-
-    it('③ 长按进批量：顶栏标题换已选计数、返回键退出、动作位换全选开关；底部胶囊删除确认后逐条 registry.delete 并退出批量', async () => {
-        const {root} = await renderScreen();
-        mockDelete.mockResolvedValue(Result.ok(undefined));
 
         // 「管理」按钮退役：长按普通行进入批量。
         expect(has(root, 'agents-manage')).toBe(false);
@@ -228,9 +216,9 @@ describe('AgentsSettingsScreen', () => {
             }
         });
 
-        expect(mockDelete).toHaveBeenCalledTimes(2);
-        expect(mockDelete).toHaveBeenCalledWith('agent-primary');
-        expect(mockDelete).toHaveBeenCalledWith('agent-bad');
+        expect(mockDeleteByParams).toHaveBeenCalledTimes(2);
+        expect(mockDeleteByParams).toHaveBeenCalledWith({layer: 'global', id: 'agent-primary'});
+        expect(mockDeleteByParams).toHaveBeenCalledWith({layer: 'global', id: 'agent-bad'});
         // 退出批量后顶栏标题与「新建」回来、胶囊收起。
         expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
@@ -282,6 +270,6 @@ describe('AgentsSettingsScreen', () => {
             expect(control.props.onPress).toBeUndefined();
         }
         // 直填形态不走 registry 拉取（initialDefinition 已给定）。
-        expect(mockGetRawWire).not.toHaveBeenCalled();
+        expect(mockQueryByParams).not.toHaveBeenCalled();
     });
 });
