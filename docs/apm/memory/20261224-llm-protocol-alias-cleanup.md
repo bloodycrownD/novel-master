@@ -161,3 +161,21 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
   - `constructor-form` 守卫：`SessionStreamUnit` 由 `session-stream-unit-manager.service.ts` 构造，`messageStore: this.messages` 注入；窄口 `SessionStreamMessageStore` 的参数类型写成 `Parameters<MessageRuntimeService['queryByParams']>[0]>`，守卫按「构造参数类型的 import 来源」判定，看到核心包 service 就报。传的是窄口不是服务对象，但按规则字面算违规。待负责人在「改成取值属性取件」「参数类型写成显式形状」「给守卫加例外」里选。
   - 存储暴露守卫（`packages/core/test/architecture/store-not-exposed.test.ts` 等 4 个测试共用一份 `STORE_DENYLIST`）：黑名单里有 `SessionKkvService`，这个名字在生产代码里已不存在（0 处），现在叫 `SessionKkvPort`（`api/service/session-kkv/port/session-kkv.port.ts`）。黑名单对着一个不存在的名字等于不查；但 `SessionKkvPort` 是服务层自己的接口，加进黑名单会让它自己的声明命中。待负责人定黑名单该盯现在的哪个名字。
 - 被终止的核心包子代理留下 13 个未提交、未复核的测试文件（`test/agent/` 7 个、`test/service/agent/` 6 个），新的子代理被告知不读不改不提交。
+
+## user
+
+「听不懂什么叫不管测试吗？我让你改源码，测试之后再说。」——终止了内容块子代理。负责人的口径是：**只改生产代码，一处测试都不要动**；「测试之后再说」对所有任务都适用，不是只针对某一批。
+
+## assistant
+
+- 认错：把「改测试」也排进了内容块改类的任务（先是在 userContent 那次改了 49 处测试，又给子代理写了批量改测试的步骤）。以后凡是负责人说「测试之后再说」，范围就是只动 `src`，测试变红只量不改、如实报数。
+- `0a6e41009`（13 个源码文件，+123 −125）：`TextBlock / ThinkingBlock / RedactedThinkingBlock / ToolUseBlock / ToolResultBlock` 由接口改为类；核心包里造这五种块的 31 处改用构造函数。
+  - 构造签名：必填按位置，可选收成对象放最后（`new TextBlock(text, { protocol }?)`、`new ThinkingBlock(text, { signature, protocol }?)`、`new ToolUseBlock(id, name, input, { signature, invalidArguments, protocol }?)`、`new ToolResultBlock(toolUseId, tool, result)`）。
+  - 可选字段用 `declare` 且只在传入时赋值；赋值顺序为必填、可选、协议标记——**这一点是核对时纠正的**：旧代码是先造块再用展开补 `protocol`，`protocol` 实际排在最后，按接口声明顺序写会改变落库字节。运行时逐项核对 7 种形状的 `JSON.stringify` 与改动前一致。
+  - 类只有公开只读字段、无方法：普通对象仍可按结构当块用，从库里读回的块照旧是普通对象，读块只能靠 `type` 判别。
+  - **边界**：核心包对外出口只把这五种块当类型转出，两端（含渲染层经 `shared/ipc-types`）拿到的都是类型、经进程通信传的是普通对象，所以两端源码保持写对象字面量，不在本次范围。
+  - 保持字面量不动的：数据库迁移脚本写的 JSON、厂商线格式、流式解析器的内部状态、界面视图构造器——它们都不是内容块。
+- 改写方法：TypeScript 编译器 API 按「上下文类型」判定（`getContextualType`），正则会把 OpenAI 出站文本段、提示块等同名 `type` 字面量误伤；TS 6.0 没有 `getClassSymbols`。`map` 回调里 `return` 的字面量没有上下文类型（`agent-runner.manager.ts` 的工具结果块），要靠文字搜索兜底。
+- 验证：核心包类型检查 0 错误、构建通过；七道门禁全过；桌面端两层类型检查 0 错误、840 全过；手机端类型检查 0 错误、两个网页图层构建通过、3592 / 3591 / 1 与之前逐条一致。
+- **测试没动，如实报数**：核心包 3532 / 3297 / 235 → 3291 / 241，11 条由绿变红（6 个叶子用例加 5 个父用例），全部是严格比较把 `TextBlock { … }` 和 `{ … }` 判为不等，字段与值逐字相同，行为没变。等负责人说可以动测试时，把它们改成先展开成普通对象再比（和 `MessageUsage`、出站消息那两次一样）。
+- 用 `sed` 改行把模型文件改坏过一次（构建失败），改回后核对无误；改源码文件优先用编辑工具，不用命令行正则。
