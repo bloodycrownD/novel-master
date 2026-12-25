@@ -408,3 +408,24 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 子代理指出、按约束保留的现有行为（未改）：用户取消时 `CHAT:TOOL_USE` 会重复发（Anthropic、Gemini 都有）；取消路径丢掉不完整参数的 `invalidArguments` 标记；Gemini 正常与取消两路的思考块判据、签名归属不一致；Anthropic 只要出现过一个内容块，有坏行也不算畸形流。
 
 测试没动：`anthropic-partial-stream`、`anthropic-sse-parser`、`gemini-parallel-same-name`、`gemini-sse-parser`、`llm-result-extra`、`stream-partial-signature`、`inline-thinking-parser` 这些测试仍按旧形状写，待负责人允许后统一重写或删除。
+
+## user
+
+让子代理去修测试，全部修完。子代理已改回自部署模型，并发是 1。
+
+## assistant
+
+先摸清现状再派活（两个教训）：核心包**不用 vitest**，跑法是 `cd packages/core && node scripts/run-tests.mjs`（Node 测试器 + tsx，别名靠 tsconfig 解析）；直接 `npx vitest run` 会 480 个文件全部在导入阶段失败，那是工具用错。全量：3435 条用例、318 条失败，其中大部分与协议重构无关。
+
+范围判断（只修这条线造成的）：全量失败按原因归类后，属于协议重构的只有三种——① 测试里旧名字 `ChatMessageData`（17 个文件因此整份起不来，另有能跑但用旧名字的）；② 三家解析器改成无状态后还在 `new XxxSseParser()`（52 条）；③ 被内联 / 删除的函数还有人调（`streamDeltaToEvents`、`isDebugEnabled`、`checkResult`，8 条）加一个测已删组件的文件。其余（智能排序规则缺 `listRules`、MCP 读不到属性、数据库缺列、`model-request.manager` 与 `file-based-agent-definition.repository` 不存在、`queryMergedByProjectId`、两个架构守卫各 10 / 3 处违规等）是工作区里别的未提交改动带来的，一个没碰，待负责人定。
+
+两棒串行：
+- 第一棒（\`5dc9ce30d\`，56 个文件）：改名 53 个文件 259 处（不是之前估的 370，那是子串重复计数）；期望值改用类来造保持严格比较；两个文件改走现存入口；删 \`inline-thinking-parser.test.ts\`；\`openai-thinking-body\` 删 2 条断言 \`ThinkingBodyCodec.apply('openai')\` 的用例（该项已删，同文件的仓储级用例仍覆盖）。
+- 第二棒（\`32c73e7e4\`，9 个文件）：8 个文件 73 条按新形状重写。**返工一次**：它第一版在测试里写辅助函数「复刻」仓储收尾回调的组块逻辑（注释自称「同款」），测的不是产品跑的那条路；打回后，凡断言流结束后结果或事件的用例（正常结束、用户取消）一律驱动真实仓储（\`driveXxxStream(chunks, { cancel?, onStream? })\`），复刻用的辅助函数全删。它还指出第一棒写的 \`stream-inline-thinking-split-mode\` 有同款复刻，主代理自己改成驱动真实仓储，并做了一次变异检查（弄坏仓储收尾的正文组块，对应用例变红）。
+- 留在累积器级、不驱动仓储的例外：只验证切行的（测 \`feed\`）、只验证「喂一片发出什么事件」的、以及 Gemini 的「非法参数 JSON 降级」——gemini 解析器只对对象 args 做 \`JSON.stringify\`，非法 argsJson 从线上造不出来，只能在累积器级直接置入状态。
+
+结果：全量 3528 条（多出 193 条是原先起不来的文件现在真的在跑）、失败 238 条；这条线的原因在全量输出里为 0；\`test/infra/llm-protocol\` 209 条全绿；不归这条线的 17 个文件失败数前后不变（合计 70 条）。七道门禁全过。
+
+没带进提交的：之前遗留的 13 个未复核测试文件（\`test/agent/\` 7 个、\`test/service/agent/\` 6 个）原样留在工作区，它们不含旧名字，这轮没碰。
+
+原有欠账（未动）：\`gemini-partial-stream.test.ts\` 第 33 行 \`let inFlight\` 的 prefer-const（这几行这轮没改）；\`chat.services.test.ts\` 等的未使用导入警告。
