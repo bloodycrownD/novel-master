@@ -366,3 +366,14 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 仓储拆分（`12479c3ce`）：`chat` 负责映射历史、组 `target = { url, headers, body }`，`if (req.stream === true) return this.chatStream(req, target); return this.chatJson(target);`。非流式方法不收 `req`（它的回调只看响应体）。两个私有方法各带 `nm-style: keep-local`（独立的请求管线）。
 - 验证：三家协议 28 条（含发出的地址 / 请求头 / 请求体）前后一致；typecheck 0、build、lint、七道门禁、`nm-style check` 的阻断项全过。
 - 原有欠账（非本轮引入，未动）：nm-style 自测 197 条里 2 条红（误报名单实际 150 条、测试写死 152；相关的命令行端到端 1 条）；`cli.ts` 第 206 行有一个原有的嵌套三元。
+
+## user
+
+问 `openai-sse-parser.ts` 与 `openai-reply-state.ts` 是不是放 model 层更合适。
+
+## assistant
+
+对照仓库现状给的判断（未改代码，等负责人定）：
+- `internal/domain/model/` 全仓只有 3 个 class，没有一个引 component；规矩写的是「模型层只放数据」。
+- `openai-sse-parser.ts` 是无状态纯解析，依赖 `component/llm` 的 `UsageParser`，按规矩归 `component/llm`（纯计算），比 model 合适；搬的话文件名要按组件命名改成 `openai-sse.parser.ts`。
+- `openai-reply-state.ts` 是「数据 + 写口方法」，`appendToolArguments` 里有 JSON 解析；放进 model 会成为全仓第一个「model 引 component」的文件（它要用 `SseMalformedLineTracker`），不建议。留在仓储实现目录（只有 OpenAI 仓储用它）或留 component 待定。
