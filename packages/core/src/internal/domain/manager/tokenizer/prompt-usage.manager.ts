@@ -29,7 +29,7 @@
  */
 
 import type { ChatMessageData } from "@/api/model/message/message.js";
-import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";

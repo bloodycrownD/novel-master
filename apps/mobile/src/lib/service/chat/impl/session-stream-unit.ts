@@ -46,8 +46,7 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
  *
  * @module lib/service/chat/impl/session-stream-unit
  */
-import type { ChatMessageData } from '@novel-master/core/model/message';
-import type { MessageRuntimeService } from '@novel-master/core/service/message';
+import type { ChatMessageData, MessageQuery } from '@novel-master/core/model/message';
 import {type Outcome, Result, type AppError} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/common';
@@ -104,7 +103,7 @@ type StreamToolUseEvent = {
  */
 interface SessionStreamMessageStore {
     queryByParams(
-        params: Parameters<MessageRuntimeService['queryByParams']>[0],
+        params: MessageQuery,
     ): Promise<Result<readonly ChatMessageData[], AppError>>;
 }
 

@@ -23,7 +23,8 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageQuery } from "@/api/model/message/message-query.js";
+import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
 
 const log = LogFactory.create("chat.message");
 

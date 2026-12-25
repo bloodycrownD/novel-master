@@ -6,8 +6,7 @@
  * 实现住 `../impl/messages.service.ts`（MessagesService 类，登记行
  * chatMessages，spec §3.2）。
  */
-import type { ChatMessageData, MessageContent } from '@novel-master/core/model/message';
-import type { MessageRuntimeService } from '@novel-master/core/service/message';
+import type { ChatMessageData, MessageContent, MessageQuery } from '@novel-master/core/model/message';
 import type { Session } from '@novel-master/core/model/session';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';
 import type {SessionStreamUnitManager} from './session-stream-unit-manager.port';
@@ -15,7 +14,7 @@ import type {ManualCompactionHooks, ManualCompactionService} from './manual-comp
 
 export interface MessagesService {
     /** 会话消息条件查询（大结果集 Outcome 读口）：子会话屏无单元时的本地回源。 */
-    queryByParams(params: Parameters<MessageRuntimeService['queryByParams']>[0]): Promise<Result<ChatMessageData[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>>;
     /** 从指定消息分叉出新会话。 */
     fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>>;
     /** 替换消息正文（用户编辑）。 */

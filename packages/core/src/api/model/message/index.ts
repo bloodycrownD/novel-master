@@ -11,6 +11,7 @@ export type { ChatMessageData, MessageAttachment, MessageContent } from "./messa
 export type { MessageExtra } from "./message-extra.js";
 export type { MessageUsage } from "./message-usage.js";
 export type { ContentBlock, ToolUseBlock, ToolResultBlock } from "./content-block.js";
+export type { MessageQuery } from "./message-query.js";
 export { TextBlocks } from "./text-blocks.js";
 export type { RollbackMode } from "./rollback-mode.js";
 export type { RollbackConfirmDescriptor, RollbackConfirmKind } from "./rollback-confirm.js";

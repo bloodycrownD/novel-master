@@ -17,7 +17,7 @@ import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { SessionService } from "../../session/port/session.port.js";
-import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
 import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 

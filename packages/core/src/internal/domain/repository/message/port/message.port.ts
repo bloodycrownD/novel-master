@@ -5,6 +5,7 @@
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
+import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { ChatMessageData, MessageAttachment, MessageContent } from "@/api/model/message/message.js";
@@ -12,23 +13,6 @@ import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 
 /** `chat_message` 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
-export interface MessageQuery {
-    readonly sessionId?: string;
-    readonly ids?: readonly string[];
-    readonly role?: string;
-    /** undefined 不过滤（含隐藏行）；false 只看未隐藏行；true 只看隐藏行。 */
-    readonly hidden?: boolean;
-    /** seq >= fromSeq。 */
-    readonly fromSeq?: number;
-    /** seq <= toSeq。 */
-    readonly toSeq?: number;
-    /** seq < beforeSeq。 */
-    readonly beforeSeq?: number;
-    readonly limit?: number;
-    readonly offset?: number;
-    /** true 按 seq 降序；否则升序。 */
-    readonly descending?: boolean;
-}
 
 /** 消息行的选择性更新：给了哪个字段就写哪个。 */
 export interface MessageChanges {

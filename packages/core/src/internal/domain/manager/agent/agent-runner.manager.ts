@@ -40,7 +40,8 @@ import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type Asse
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import type { MessageChanges, MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageQuery } from "@/api/model/message/message-query.js";
+import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
 import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { AgentStreamRowCoalescer } from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";

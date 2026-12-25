@@ -14,7 +14,7 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 
-import type { MessageQuery } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
