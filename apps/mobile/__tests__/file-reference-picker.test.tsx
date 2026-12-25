@@ -13,10 +13,10 @@ import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {fakeServices} from '../test-utils/fake-services';
 
-// 选择器改经登记表取数：vfsService.tree 给全根条目、smartSortRule.rule.listRules 给排序规则，
+// 选择器改经登记表取数：vfsService.tree 给全根条目、smartSortRule.queryByParams 给排序规则，
 // 平铺行由组件用 WorkplaceEval 推导（事件回调内现取）。
 const mockTree = jest.fn(async () => ({ok: true as const, value: [] as VfsEntryMeta[]}));
-const mockListRules = jest.fn(async () => ({ok: true as const, value: []}));
+const mockQueryByParams = jest.fn(async () => ({ok: true as const, value: []}));
 
 jest.mock('@/lib/errors/format-error', () => {
     const legacy = {
@@ -75,7 +75,7 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('vfsService', {tree: mockTree});
-fakeServices('smartSortRule', {rule: {listRules: mockListRules}});
+fakeServices('smartSortRule', {queryByParams: mockQueryByParams});
 // chat 槽走真链路替身（chat 服务行 → chatRepository 行 → core chatParts 行纯包装）：确认产出的
 // @token 断言走真组装逻辑（token 行为本身由上方 ChatParts 直测用例锁）。
 // 对象装配改道（原两类构造注入 deps）：两行都零参直造，chatRepository 填槽供 chat 的类内取值属性现取。

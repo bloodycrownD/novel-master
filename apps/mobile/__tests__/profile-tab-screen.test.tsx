@@ -106,7 +106,7 @@ jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require(
 fakeServices('state', {getCurrentModelId: mockGetCurrentModelId});
 fakeServices('modelService', {queryById: mockModelQueryById});
 fakeServices('providerService', {queryById: mockProviderQueryById});
-fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
+fakeServices('agentsService', {currentDisplayLabel: mockCurrentDisplayLabel});
 fakeServices('chatConfig', {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}, versionRetentionLimit: {read: mockRetentionRead, write: mockRetentionWrite}});
 fakeServices('notifications', {setResidentEnabled: mockSetResidentEnabled, ensurePermission: mockEnsurePermission, getPermissionStatus: mockGetPermissionStatus, requestPermissionManually: mockRequestPermissionManually});
 
@@ -115,13 +115,13 @@ import {fakeServices} from '../test-utils/fake-services';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/lib/utils/i18n/core';
 
-const ROW_IDS = ['profile-file-browser', 'profile-current-model', 'profile-providers', 'profile-current-agent', 'profile-agents', 'profile-mcp', 'profile-search', 'profile-skills', 'profile-storage', 'profile-cloud-sync', 'profile-token-stats', 'profile-version-retention', 'profile-chat-config', 'profile-smart-sort', 'profile-theme-mode', 'profile-follow-system', 'profile-theme-seed', 'profile-rich-text', 'profile-notifications', 'profile-about'];
+const ROW_IDS = ['profile-file-browser', 'profile-current-model', 'profile-providers', 'profile-current-agent', 'profile-agents', 'profile-mcp', 'profile-website', 'profile-skills', 'profile-storage', 'profile-cloud-sync', 'profile-token-stats', 'profile-version-retention', 'profile-chat-config', 'profile-smart-sort', 'profile-theme-mode', 'profile-follow-system', 'profile-theme-seed', 'profile-rich-text', 'profile-notifications', 'profile-about'];
 const ROUTES: Record<string, string> = {
     'profile-file-browser': 'GlobalTemplate',
     'profile-providers': 'Providers',
     'profile-agents': 'AgentsSettings',
     'profile-mcp': 'McpServers',
-    'profile-search': 'SearchEngines',
+    'profile-website': 'WebsiteSites',
     'profile-skills': 'SkillsSettings',
     'profile-storage': 'StorageConfig',
     'profile-cloud-sync': 'CloudSyncStorage',

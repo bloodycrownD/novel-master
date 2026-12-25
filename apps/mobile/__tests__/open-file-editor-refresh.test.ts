@@ -71,6 +71,13 @@ fakeServices('chatSessionsApi', {
 });
 // vfsService 槽：渲染期取件挂在返回值上；本用例只验证 openFileEditor 保存回调接线，不触 VFS 行为。
 fakeServices('vfsService', {});
+// eventService 槽（useSessionList 取件）：挂载链经 subscribeSessionChanges / subscribeProjectChanges
+// 订阅变化驱动清单重拉。本用例不驱变化通知，给退订即弃的空订阅桩。
+fakeServices('eventService', {
+    subscribeProjectChanges: jest.fn(() => () => undefined),
+    subscribeSessionChanges: jest.fn(() => () => undefined),
+    subscribeTransfers: jest.fn(() => () => undefined),
+});
 
 describe('openFileEditor 保存回调接线（N-P1-03）', () => {
     beforeEach(() => {

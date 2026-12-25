@@ -206,22 +206,16 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
     it('会话估算器：仓储解析出的 vendorModelId 决定编码（o200k 家族走 o200k 表）', async () => {
         const deps: StreamTokenEstimatorDeps = {
             sessions: {
-                // 错误通道迁移二期后走 Result 线上结构（生产侧 `!ok` 即 throw → 兜底 cl100k）。
-                getSessionAgentConfig: async () => ({
-                    ok: true as const,
-                    value: {agentId: 'a1'},
-                }),
+                // 会话行给出所属项目与 agent 绑定；agentConfig 无 modelId → 走两层 agent 解析。
+                queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1'}}}),
             },
-            agentRegistry: {
-                // 五期门⑦：registry 读口走 Result 线上结构。
-                get: async () => ({ok: true as const, value: {model: 'saved-1'}}),
+            agentService: {
+                // 两层解析（项目层优先）：项目层命中即返回 saved-1，全局层本用例不消费。
+                queryAgentFromProject: async () => ({ok: true as const, value: {model: 'saved-1'}}),
+                queryAgentFromGlobal: async () => ({ok: true as const, value: null}),
             },
             models: {
-                // 五期门⑦：getById 走 Result 线上结构。
-                queryById: async () => ({
-                    ok: true as const,
-                    value: {vendorModelId: 'gpt-5'},
-                }),
+                queryById: async () => ({ok: true as const, value: {vendorModelId: 'gpt-5'}}),
             },
         };
         StreamTokenEstimator.primeModelHint(deps, 'session-o200k');
@@ -239,17 +233,17 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
     it('会话估算器：解析失败/缺配置时按 cl100k 兜底，不抛错', async () => {
         const deps: StreamTokenEstimatorDeps = {
             sessions: {
-                getSessionAgentConfig: async () => {
+                // 会话读口先抛 → resolveVendorModelId catch 兜底 null → cl100k（下游两读口本用例不消费）。
+                queryById: async () => {
                     throw new Error('session missing');
                 },
             },
-            agentRegistry: {
-                // 五期门⑦：registry 读口已知失败走 Result 线上结构（sessionConfig 先抛，
-                // 本 mock 不会被消费，形状只求类型成立）。
-                get: async () => ({ok: false as const, error: new Error('registry read failed')}),
+            agentService: {
+                // 形状只求类型成立（session 读口先抛，不会被消费）。
+                queryAgentFromProject: async () => ({ok: false as const, error: new Error('agent read failed')}),
+                queryAgentFromGlobal: async () => ({ok: false as const, error: new Error('agent read failed')}),
             },
             models: {
-                // 五期门⑦：getById 已知失败走 Result 线上结构（同上不被消费）。
                 queryById: async () => ({ok: false as const, error: new Error('saved model read failed')}),
             },
         };
@@ -269,7 +263,7 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
  *
  * `vendorModelHintBySession` 是模块私有 Map、没有 `__test__` 导出，因此这两条
  * 走**可观测代理**：观察「读口 `createSessionStreamTokenEstimator` 建出来的是
- * 哪张编码表」与「`deps.sessions.getSessionAgentConfig` 的调用计数」。
+ * 哪张编码表」与「`deps.sessions.queryById` 的调用计数」。
  */
 describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
     afterEach(() => {
@@ -279,26 +273,31 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
     /** 造一个仓储口径的声明式依赖对象；`setVendorModelId` 用于模拟「用户在会话内换模型」。 */
     function createRuntime(initialVendorModelId: string): {
         readonly deps: StreamTokenEstimatorDeps;
-        readonly getSessionAgentConfig: jest.Mock<
-            () => Promise<{ok: true; value: {agentId: string}}>
+        readonly queryById: jest.Mock<
+            () => Promise<{ok: true; value: {projectId: string; agentConfig: {agentId: string}} | null}>
         >;
         readonly setVendorModelId: (id: string) => void;
     } {
         let vendorModelId = initialVendorModelId;
-        const getSessionAgentConfig = jest.fn(async () => ({
+        // 会话行读口：agentConfig 无 modelId → 走两层 agent 解析；它是 resolveVendorModelId
+        // 的第一读口，prime 重跑时计数 +1，用作「过期条目已淘汰」的可观测代理。
+        const queryById = jest.fn(async () => ({
             ok: true as const,
-            value: {agentId: 'a1'},
+            value: {projectId: 'p1', agentConfig: {agentId: 'a1'}},
         }));
         const deps: StreamTokenEstimatorDeps = {
-            sessions: {getSessionAgentConfig},
-            agentRegistry: {get: async () => ({ok: true as const, value: {model: 'saved-1'}})},
+            sessions: {queryById},
+            agentService: {
+                queryAgentFromProject: async () => ({ok: true as const, value: {model: 'saved-1'}}),
+                queryAgentFromGlobal: async () => ({ok: true as const, value: null}),
+            },
             models: {
                 queryById: async () => ({ok: true as const, value: {vendorModelId}}),
             },
         };
         return {
             deps,
-            getSessionAgentConfig,
+            queryById,
             setVendorModelId: id => {
                 vendorModelId = id;
             },
@@ -346,12 +345,12 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
         }
     });
 
-    it('过期条目已从 Map 淘汰：读口之后 getSessionAgentConfig 计数 +1（代理断言）', async () => {
-        const {deps, getSessionAgentConfig} = createRuntime('gpt-5');
+    it('过期条目已从 Map 淘汰：读口之后 queryById 计数 +1（代理断言）', async () => {
+        const {deps, queryById} = createRuntime('gpt-5');
         StreamTokenEstimator.primeModelHint(deps, 'session-ttl-delete');
         await new Promise(resolve => setTimeout(resolve, 0));
         // 预热已解析过一轮，计数为 1；此后不再有仓储调用。
-        expect(getSessionAgentConfig).toHaveBeenCalledTimes(1);
+        expect(queryById).toHaveBeenCalledTimes(1);
 
         const realNowMs = Date.now();
         const nowSpy = jest
@@ -362,10 +361,10 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
             StreamTokenEstimator.createForSession(deps, 'session-ttl-delete');
             await new Promise(resolve => setTimeout(resolve, 0));
 
-            // `getSessionAgentConfig` 只在 `resolveStreamTokenVendorModelId` 里被调，
+            // `queryById` 只在 `resolveVendorModelId` 里被调（解析链第一读口），
             // 而 prime 的早退守卫是 `has()`。计数 +1 ⟺ 过期条目已从 Map 里 delete
-            // ⟺ has() 放行了。删掉 `readVendorModelHint` 里的 delete，这条必红。
-            expect(getSessionAgentConfig).toHaveBeenCalledTimes(2);
+            // ⟺ has() 放行了。删掉 `createForSession` 里的 delete，这条必红。
+            expect(queryById).toHaveBeenCalledTimes(2);
         } finally {
             nowSpy.mockRestore();
         }

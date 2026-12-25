@@ -7,9 +7,9 @@
  *   run）：核心 `Outcome<{ok}>` 四态 → hooks 映射、尾巴自身抛错的兜底收口——
  *   压缩本体缝 = compactionRepository 行的字面量假件（对象装配改道：register 后经
  *   manualCompaction 行驱动，取件链壳 → manager → 假件）。
- * - 核心编排（断言对象搬核心，T8）：trigger:'manual' 清两域、取消四态、
+ * - 核心编排（断言对象搬核心，T8）：trigger:'manual' 传给压缩本体（compactionOps.run）、取消四态、
  *   深度失败透传、registry 反注册——dist 直构零参 ManualCompactionManager
- *   （db-backup.service.test 先例），conditions / sessionKkv / messages 经
+ *   （db-backup.service.test 先例），conditions / compactionOps / sessionKkv / messages 经
  *   CoreServices 登记假件（registry 用 manager 自有的 AbortRegistry）；壳驱动
  *   时核心 manager 实例登记进 compactionRepository 行。
  */
@@ -37,6 +37,9 @@ const {ManualCompactionManager} = require('../../../packages/core/dist/internal/
 const mockGetHideStartDepth = jest.fn<() => Promise<unknown>>();
 const mockClearDomain = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockHideRange = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+// 压缩本体缝：ManualCompactionManager 把本体委托给 compactionOps 行（CoreContainer.get('compactionOps').run），
+// 行槽登记字面量假件，记录编排层传入的 trigger（file_cache 清域是 CompactionOps 自身职责，不在本管理器单测内）。
+const mockRunOps = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 /** 核心编排的登记假件（与原端上编排同形状；sessionKkv 其余方法兜底空实现）。 */
 function stubCoreManager() {
@@ -54,6 +57,8 @@ function stubCoreManager() {
     };
     // sessionKkv 是核心包内部行：登记与读取都走引擎条目表（键域不进 CoreServices 对外类型，测试档按字符串键登记）。
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('sessionKkv', new Proxy(sessionKkv, {get: (target, prop) => target[prop as string] ?? jest.fn()}));
+    // compactionOps 行：管理器经 CoreContainer.get('compactionOps') 取压缩本体，run 返回成功哨兵并记录入参。
+    CoreServices.register('compactionOps', {run: (...args: unknown[]) => mockRunOps(...args)} as never);
     const manager = new ManualCompactionManager();
     return {manager, registry: manager.registry, sessionKkv};
 }
@@ -170,18 +175,19 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
         mockGetHideStartDepth.mockResolvedValue({ok: true, value: 3});
         mockHideRange.mockResolvedValue({ok: true, value: 0});
         mockClearDomain.mockResolvedValue({ok: true, value: undefined});
+        mockRunOps.mockResolvedValue({ok: true, cancelled: false});
     });
 
-    it('T-CR7：编排层是手动入口，压缩必须收到 trigger:"manual"（manual 清 file_cache 域）', async () => {
-        // 少了 trigger，core 走默认 auto 分支**不清** `file_cache`——手动压缩后新文件不进清单，
-        // 且这件事在编排层没有任何报错，属于静默失效，故在此钉死。
-        // 断言对象搬核心（T8）：trigger 的可见效果 = 压缩本体清 file_cache（auto 不清），
-        // 以 `clearDomain` 断言替代旧「runCompaction options 形状」断言。
-        // `rule_snapshot` 域已随「规则并入条目」整个不存在，不再断言。
+    it('T-CR7：编排层是手动入口，压缩本体（compactionOps.run）必须收到 trigger:"manual"', async () => {
+        // 编排层（ManualCompactionManager）把压缩本体委托给 compactionOps 行：编排层「是手动入口」
+        // 的可见效果 = runManualCompaction 给 ops.run 传 trigger:"manual"。少了 trigger，CompactionOps
+        // 走默认 auto 分支**不清** file_cache（手动压缩后新文件不进清单，且编排层无任何报错，属静默
+        // 失效），故在此钉死。清 file_cache 是 CompactionOps（核心另一单元）的职责；本单测登记
+        // compactionOps 行假件记录 trigger，替代旧「直观测 sessionKkv.clearDomain」断言（管理器不再直触 KKV）。
         const {manager} = stubCoreManager();
         await manager.runManualCompaction({projectId: 'p', sessionId: 's-manual'});
-        expect(mockClearDomain).toHaveBeenCalledWith('s-manual', 'file_cache');
-        expect(mockClearDomain).toHaveBeenCalledTimes(1);
+        expect(mockRunOps).toHaveBeenCalledTimes(1);
+        expect(mockRunOps).toHaveBeenCalledWith(expect.objectContaining({sessionId: 's-manual', trigger: 'manual'}));
     });
 
     it('getHideStartDepth 抛错：压缩本体不被调，错误透传 onFailed（核心 catch 转码 AppError、cause 挂原错误）', async () => {

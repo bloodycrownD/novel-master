@@ -90,7 +90,7 @@ describe('图标扫尾（功能已删的存量清理）', () => {
         expect(mockWarnings).toEqual([]);
     });
 
-    it('图标目录不存在或扫尾失败都不阻断 resumeCopies，也不冒泡', async () => {
+    it('图标扫尾失败（键读失败 / 目录不存在）不冒泡，run() 仍正常收尾并告警', async () => {
         const sessions = makeSessionRepository();
         const appUi = makeAppUi();
         appUi.listKeys.mockImplementation(async () => {
@@ -98,7 +98,7 @@ describe('图标扫尾（功能已删的存量清理）', () => {
         });
         stubRows(sessions, appUi, makeFileIo(undefined, {dirExists: false}).fileIo);
         await expect(new StartupCleanupManager().run()).resolves.toBeUndefined();
-        expect(sessions.resumeCopies).toHaveBeenCalledTimes(1);
+        // 键读失败走 log.warn（mockWarnings 收到），目录不存在则文件扫尾整段跳过；两步都不冒泡。
         expect(mockWarnings.length).toBeGreaterThan(0);
     });
 });
