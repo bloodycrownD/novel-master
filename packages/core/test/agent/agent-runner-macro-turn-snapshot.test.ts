@@ -4,7 +4,6 @@ import type { AppError } from "../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import type {  AgentRunnerPreferences, AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
@@ -13,7 +12,15 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
+/** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
+ * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
+type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
+
 import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
@@ -27,7 +34,6 @@ import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manag
 // 的静态 import 会在 mock 注册前把真模块装进缓存——一律挪到 mock.module 之后动态加载。
 const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
 const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
-const { SqliteModelRepository } = await import("../../src/internal/domain/repository/model/impl/sqlite-model.repository.js");
 const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 const { DefaultAgentRunner } = await import("../../src/internal/domain/manager/agent/agent-runner.manager.js");
 const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/agent-in-memory-session.js");
@@ -59,7 +65,7 @@ novelMasterTestFixture();
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    modelRequests: Pick<DefaultModelRequestService, "request">;
+    modelRequests: ModelRequestStub;
     registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: InstanceType<typeof SimpleEventBus>;
@@ -68,19 +74,24 @@ function registerRunnerDeps(options: {
     workplace?: WorkplaceManager;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
+    // 现行 runner 取件行：模型请求走 llmProtocolManager（旧 modelRequestService 行已退役）。
+    core.register("llmProtocolManager", {
+        chat: (_kind: unknown, req: LlmChatRequest) => options.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.skills != null) core.register("skillManager", options.skills());
     if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     if (options.workplace != null) registerInternalRow("workplaceManager", options.workplace as unknown as WorkplaceManager);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? (noopModelRepository() as unknown as InstanceType<typeof SqliteModelRepository>)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
+    // 模型仓储 noop 假件直接登记 modelRepository 行（旧经 repositoryManager.get(ctor) 拦截，该行已随 a768e148c 退役）。
+    registerInternalRow("modelRepository", noopModelRepository());
+    // 服务商假件：noop 模型回 stub-provider，真 providerManager 查库必 NOT_FOUND——
+    // 登记同 id 的 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
@@ -168,9 +179,9 @@ describe("AgentRunner macro turn snapshot", () => {
             }),
         } as unknown as WorkplaceManager;
 
-        const histories: ModelRequestParams[] = [];
-        const model: Pick<DefaultModelRequestService, "request"> = {
-            request: mock.fn((params: ModelRequestParams) => {
+        const histories: LlmChatRequest[] = [];
+        const model: ModelRequestStub = {
+            request: mock.fn((params: LlmChatRequest) => {
                 histories.push(params);
                 return modelRequest(() => {
                     if (histories.length < 2) {
@@ -221,7 +232,7 @@ describe("AgentRunner macro turn snapshot", () => {
         const dynamicBodies: string[] = [];
         // dynamic 一律 once 语义：仅 step 0 出现，step≥1 跳过。
         for (const [index, opts] of histories.entries()) {
-            const hit = (opts.messages ?? []).find((m) => m.id === "prompt:ctx");
+            const hit = (opts.history ?? []).find((m) => m.id === "prompt:ctx");
             if (index === 0) {
                 assert.notEqual(hit, undefined, "step0 应注入 dynamic 合成消息");
                 dynamicBodies.push(MessageBodyText.fromBlocks(hit!.content.blocks));
@@ -267,9 +278,9 @@ describe("AgentRunner macro turn snapshot", () => {
             }),
         } as unknown as WorkplaceManager;
 
-        const captured: { options?: ModelRequestParams } = {};
-        const model: Pick<DefaultModelRequestService, "request"> = {
-            request: mock.fn((params: ModelRequestParams) => {
+        const captured: { options?: LlmChatRequest } = {};
+        const model: ModelRequestStub = {
+            request: mock.fn((params: LlmChatRequest) => {
                 captured.options = params;
                 return modelRequest(() => Result.ok({
                     blocks: [{ type: "text", text: "ok" }],
@@ -299,7 +310,7 @@ describe("AgentRunner macro turn snapshot", () => {
         // 不使用 $filetree 的 agent 不应白付一次全量 metadata 渲染。
         assert.equal(renderFileTree.mock.callCount(), 0);
         // customAttach 宏仍正常展开（extra-info 注入在最新 user 消息上）。
-        const userInput = (captured.options?.messages ?? []).find(
+        const userInput = (captured.options?.history ?? []).find(
             (m) => m.role === "user" && m.id !== "prompt:ctx",
         );
         assert.notEqual(userInput, undefined);

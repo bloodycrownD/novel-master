@@ -16,9 +16,12 @@
 
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
-import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  Result  } from "../../src/api/common/errors/result.js";
@@ -37,7 +40,10 @@ import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, type AgentRunFailedPa
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+/** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
+ * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
+type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
+
 import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
@@ -60,7 +66,7 @@ const MOCK_SESSION_ID = "test-session";
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    modelRequests: Pick<DefaultModelRequestService, "request">;
+    modelRequests: ModelRequestStub;
     registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
@@ -68,18 +74,23 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
+    // 现行 runner 取件行：模型请求走 llmProtocolManager（旧 modelRequestService 行已退役）。
+    core.register("llmProtocolManager", {
+        chat: (_kind: unknown, req: LlmChatRequest) => options.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.skills != null) core.register("skillManager", options.skills());
     if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? (noopModelRepository() as unknown as SqliteModelRepository)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
+    // 模型仓储 noop 假件直接登记 modelRepository 行（旧经 repositoryManager.get(ctor) 拦截，该行已随 a768e148c 退役）。
+    registerInternalRow("modelRepository", noopModelRepository());
+    // 服务商假件：noop 模型回 stub-provider，真 providerManager 查库必 NOT_FOUND——
+    // 登记同 id 的 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
@@ -152,11 +163,11 @@ function firstText(message: { content: { blocks: ReadonlyArray<{ type: string; t
 novelMasterTestFixture();
 
 describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
-    it("请求抛错：落 assistant 错误消息（含原始错误信息）、FAILED 事件仍发、落库先于事件、原错误仍抛出", async () => {
+    it("请求抛错：FAILED 事件仍发（含原始错误信息）、原错误仍抛出、不落假消息（行为已变更，见断言处注记）", async () => {
         const session = new InMemoryAgentSession();
         await session.append("user", new TextBlocks("go"));
 
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => {
                 throw new Error("网络连接失败");
             }),
@@ -174,7 +185,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
         const failedPayloads: AgentRunFailedPayload[] = [];
         // FAILED 事件是同步分发的：handler 里立刻发起 session.list()，拿到的是
-        // 事件发出时刻的会话快照——据此断言「错误消息落库先于事件」。
+        // 事件发出时刻的会话快照——现行口径下失败不落假消息，快照尾部应仍是 user 原文。
         const listAtFailed: Promise<ReadonlyArray<{ role: string; content: { blocks: ReadonlyArray<{ type: string; text?: string }> } }>>[] = [];
         bus.subscribe<AgentRunFailedPayload>(EVENT_AGENT_RUN_FAILED, (p) => {
             failedPayloads.push(p);
@@ -198,20 +209,19 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         assert.equal(failedPayloads[0]!.error, "网络连接失败");
         assert.equal(failedPayloads[0]!.sessionId, MOCK_SESSION_ID);
 
-        // 事件发出时刻，错误 assistant 已可读（落库先于事件，下游 tail reload 能读到）
+        // 行为变更注记：旧口径「失败落 [生成失败] assistant 错误消息、落库先于事件」
+        // 已改为「失败不落假消息：已吐过的半截内容留在库里，一个字没吐就什么都不落」
+        // （agent-runner.manager finishRunFailure 注释原文；两端输入框守卫改读
+        // 「上一次运行是否失败」，不再靠尾部 assistant 解锁）。事件发出时刻与 run
+        // 结束后，会话尾部都仍是 user 原文。
         const messagesAtFailed = await listAtFailed[0]!;
         const tailAtFailed = messagesAtFailed[messagesAtFailed.length - 1]!;
-        assert.equal(tailAtFailed.role, "assistant");
+        assert.equal(tailAtFailed.role, "user", "事件发出时刻不落错误消息，尾部仍是 user 原文");
 
-        // run 结束后会话尾部：user 原文 + assistant 错误消息
+        // run 结束后会话尾部：只剩 user 原文
         const msgs = await session.list();
-        assert.equal(msgs.length, 2);
+        assert.equal(msgs.length, 1, "失败不落假消息：尾部只剩 user 原文");
         assert.equal(msgs[0]!.role, "user");
-        const tail = msgs[1]!;
-        assert.equal(tail.role, "assistant");
-        assert.equal(tail.content.blocks.length, 1);
-        assert.equal(tail.content.blocks[0]!.type, "text");
-        assert.match(firstText(tail as never) ?? "", /^\[生成失败\] 网络连接失败$/);
     });
 
     it("abort 路径（catch 命中 AbortError）：不落错误消息，保持 partial 语义", async () => {
@@ -219,7 +229,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         await session.append("user", new TextBlocks("go"));
 
         const controller = new AbortController();
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => {
                 controller.abort();
                 return modelRequest(() => {
@@ -256,7 +266,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", new TextBlocks("go"));
 
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => {
                 throw new Error("网络连接失败");
             }),
@@ -287,12 +297,12 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         assert.equal(msgs[0]!.role, "user");
     });
 
-    it("T-T5: 流中断超时（idle）不重试——落 [生成失败] assistant 占位、发 FAILED 事件、原错误上抛", async () => {
+    it("T-T5: 流中断超时（idle）不重试——发 FAILED 事件、原错误上抛、不落 [生成失败] 占位（行为已变更）", async () => {
         const session = new InMemoryAgentSession();
         await session.append("user", new TextBlocks("go"));
 
         let calls = 0;
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => {
                 calls += 1;
                 return modelRequest(() => {
@@ -334,16 +344,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         assert.equal(failedPayloads.length, 1);
         assert.match(failedPayloads[0]!.error, /idle for 90000ms/);
 
-        // [生成失败] assistant 占位落库（复用 run-fail 机制），尾部解锁 composer
+        // 行为变更注记：旧口径「落 [生成失败] assistant 占位、尾部解锁 composer」已改为
+        // 「失败不落假消息」（agent-runner.manager finishRunFailure）——会话只剩 user 原文。
         const msgs = await session.list();
-        assert.equal(msgs.length, 2);
+        assert.equal(msgs.length, 1, "流超时失败不落占位：只剩 user 原文");
         assert.equal(msgs[0]!.role, "user");
-        const tail = msgs[1]!;
-        assert.equal(tail.role, "assistant");
-        assert.match(
-            firstText(tail as never) ?? "",
-            /^\[生成失败\] LLM stream idle for 90000ms after the last chunk$/,
-        );
     });
 
     it("幂等防御：多步 run 已有 assistant 落库后再失败，不追加错误消息", async () => {
@@ -360,7 +365,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
             },
         ];
         let calls = 0;
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => {
                 const r = responses[calls];
                 calls += 1;
@@ -405,7 +410,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", new TextBlocks("go"));
 
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
         };
         const registry = mountToolRegistry();
@@ -444,8 +449,9 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         assert.equal(tail.content.blocks.length, 1);
         assert.equal(tail.content.blocks[0]!.type, "text");
         assert.equal(firstText(tail as never), "（本次生成无内容输出）");
-        // 占位不带 usage/raw：模型没有产出可统计的内容，避免脏统计行
-        assert.equal(tail.raw, null);
+        // 占位不带 usage/raw：模型没有产出可统计的内容，避免脏统计行。
+        // 现行 InMemoryAgentSession 的消息没有 raw 字段——「不带 raw」体现为 undefined。
+        assert.equal(tail.raw, undefined);
         assert.equal(tail.usage, undefined);
     });
 
@@ -453,7 +459,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", new TextBlocks("go"));
 
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({
                 blocks: [{ type: "text", text: "  \n\t" }],
                 raw: {},
@@ -494,7 +500,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
             { blocks: [], raw: {} },
         ];
         let calls = 0;
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => {
                 const r = responses[calls];
                 calls += 1;
@@ -530,7 +536,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", new TextBlocks("go"));
 
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
         };
         const registry = mountToolRegistry();
@@ -560,7 +566,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", new TextBlocks("go"));
 
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({
                 blocks: [{ type: "text", text: "hello" }],
                 raw: {},
@@ -596,7 +602,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", new TextBlocks("go"));
 
         const controller = new AbortController();
-        const model: Pick<DefaultModelRequestService, "request"> = {
+        const model: ModelRequestStub = {
             request: () => {
                 // 请求正常返回空 blocks，但 signal 已置 abort（provider 未透传中断）
                 controller.abort();

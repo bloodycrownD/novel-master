@@ -27,7 +27,15 @@ import type { CompactionConditionEvaluator } from "@/internal/domain/manager/com
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
+/** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
+ * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
+type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
+
 import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -72,7 +80,6 @@ mock.module("../../src/internal/domain/manager/compaction-conditions/run-compact
 // 真模块装进 ESM 缓存，mock 拦不住已加载模块——必须统统挪到 mock.module 之后动态加载。
 const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
 const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
-const { SqliteModelRepository } = await import("../../src/internal/domain/repository/model/impl/sqlite-model.repository.js");
 const { noopModelRepository } = await import("../helpers/noop-model-repo.js");
 
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
@@ -153,7 +160,7 @@ novelMasterTestFixture();
 function runnerDeps(
     deps: {
         readonly session: InstanceType<typeof InMemoryAgentSession> | CountingAgentSession;
-        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
+        readonly modelRequests: ModelRequestStub;
         readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly compactionConditions?: CompactionConditionEvaluator;
@@ -161,7 +168,10 @@ function runnerDeps(
     },
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequestService", deps.modelRequests as unknown as CoreSet["modelRequestService"]);
+    // 现行 runner 取件行：模型请求走 llmProtocolManager（旧 modelRequestService 行已退役）。
+    core.register("llmProtocolManager", {
+        chat: (_kind: unknown, req: LlmChatRequest) => deps.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (deps.compactionConditions != null) core.register("compactionConditionsService", deps.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
     if (deps.messages != null) core.register("messageRuntimeService", deps.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
@@ -170,13 +180,15 @@ function runnerDeps(
     // 「模块新加载时的类」，拦不住行工厂装载期攥住的真类实例；计数桩改走行位登记
     // （entries 优先于行缓存，run 内现取当代必命中本桩），runCompactionCalls 记录口径不变。
     registerInternalRow("compactionOps", { run: runCompactionMock } as unknown as CoreSet["compactionOps"]);
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? (noopModelRepository() as unknown as InstanceType<typeof SqliteModelRepository>)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
+    // 模型仓储 noop 假件直接登记 modelRepository 行（旧经 repositoryManager.get(ctor) 拦截，该行已随 a768e148c 退役）。
+    registerInternalRow("modelRepository", noopModelRepository());
+    // 服务商假件：noop 模型回 stub-provider，真 providerManager 查库必 NOT_FOUND——
+    // 登记同 id 的 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
@@ -189,7 +201,7 @@ function runnerDeps(
 
 function createMockModel(
     responses: LlmChatResult[],
-): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
+): ModelRequestStub & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,

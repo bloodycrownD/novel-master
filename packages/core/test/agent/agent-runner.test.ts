@@ -10,7 +10,12 @@ import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
+import {  Skill  } from "../../src/api/model/skills/skill.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import { AppError } from "@novel-master/core/common";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
@@ -24,18 +29,21 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  ToolResultFormatter  } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
-import type { DefaultModelRequestService, ModelRequestParams } from "../../src/internal/domain/manager/model/model-request.manager.js";
 import { modelRequest } from "./model-request-stub.js";
-import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
+import {  type LlmChatResult, type LlmProtocolKind  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
-import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
+
+/** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
+ * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
+type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
 
 function minimalDefinition(): AgentDefinition {
     return {
@@ -52,14 +60,15 @@ const MOCK_SESSION_ID = "test-session";
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
  * CoreContainer 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx / includeCompactionOrchestrator）。
- * 与原 runnerDeps 逐键对应：modelRequests / eventBus / skills / preferences 是测试可替换的假件，
- * sessionKkv 默认登记内存假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦
- * ModelPort 的 noop 假件、其余转投真 repos，promptTokenUsage / lastPromptUsage /
- * workplace / messageCheckpoint 走登记表真件（与原缺省填充一致）。
+ * 与原 runnerDeps 逐键对应：modelRequests / eventBus / skills / preferences 是测试可替换的假件
+ * （分别登记进 llmProtocolManager / eventBus / skillManager / persistentPreferences 行），
+ * sessionKkv 默认登记内存假件（原 runnerDeps 同款），savedModels 经 modelRepository 行取
+ * ModelPort 的 noop 假件，promptTokenUsage / workplace / messageCheckpoint 走登记表真件
+ * （与原缺省填充一致）。
  */
 function makeRunner(options: {
     session: AgentSession;
-    modelRequests: Pick<DefaultModelRequestService, "request">;
+    modelRequests: ModelRequestStub;
     registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
@@ -67,18 +76,24 @@ function makeRunner(options: {
     preferences?: AgentRunnerPreferences;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
+    // 现行 runner 取件行：模型请求走 llmProtocolManager、模型仓储是独立的 modelRepository 行、
+    // 技能 hydrate 走 skillManager 行——旧的 modelRequestService / repositoryManager / skillsService 行都已退役。
+    core.register("llmProtocolManager", {
+        chat: (_kind: LlmProtocolKind, req: LlmChatRequest) => options.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.skills != null) core.register("skillManager", options.skills());
     if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? (noopModelRepository() as unknown as SqliteModelRepository)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
+    // 模型仓储 noop 假件直接登记 modelRepository 行（旧经 repositoryManager.get(ctor) 拦截，该行已随 a768e148c 退役）。
+    registerInternalRow("modelRepository", noopModelRepository());
+    // 服务商假件：noop 模型回 stub-provider，真 providerManager 查库必 NOT_FOUND——
+    // 登记同 id 的 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
@@ -137,7 +152,7 @@ function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
 
 function createMockModel(
     responses: LlmChatResult[],
-): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
+): ModelRequestStub & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -154,35 +169,23 @@ function createMockModel(
 }
 
 /**
- * fake SkillService：仅实现 skillAttach hydrate 用到的两个方法
+ * fake AgentRunnerSkills：仅实现 skillAttach hydrate 消费的两个读口
  * （fix-wiring 集成用例：验证 runner 链路 `$技能` 首次引用附全文）。
+ * 现行 hydrator 走 queryValidSkillByProjectId（清单归一）与 queryByLocation（读 source 原文），
+ * 旧 SkillService 的 effectiveSkills / readSkillFile 已随技能域接口收敛退役。
  */
-function fakeSkillService(): SkillService {
+function fakeSkills(): AgentRunnerSkills {
+    const demo = new Skill(
+        "demo",
+        "project",
+        null,
+        1,
+        "---\nname: demo\ndescription: 演示\n---\n# 演示技能\n正文内容",
+    );
     return {
-        // 错误通道迁移四期：effectiveSkills 走 Result 通道。
-        effectiveSkills: async () =>
-            Result.ok([
-                {
-                    name: "demo",
-                    description: null,
-                    domain: "project",
-                    overridden: false,
-                    disabled: false,
-                    valid: true,
-                    effective: true,
-                },
-            ]) as unknown as ReturnType<SkillService["effectiveSkills"]>,
-        // 错误通道迁移二期：readSkillFile 走 Result 通道。
-        readSkillFile: async () =>
-            Result.ok({
-                domain: "project",
-                name: "demo",
-                path: "SKILL.md",
-                content:
-                    "---\nname: demo\ndescription: 演示\n---\n# 演示技能\n正文内容",
-                version: 1,
-            }) as unknown as ReturnType<SkillService["readSkillFile"]> extends Promise<infer R> ? R : never,
-    } as unknown as SkillService;
+        queryValidSkillByProjectId: async () => Result.ok([demo]),
+        queryByLocation: async () => Result.ok([demo]),
+    };
 }
 
 
@@ -210,9 +213,9 @@ describe("AgentRunner", () => {
         });
 
         const histories: unknown[] = [];
-        const model: Pick<DefaultModelRequestService, "request"> = {
-            request: (params: ModelRequestParams) => {
-                histories.push(params.messages);
+        const model: ModelRequestStub = {
+            request: (req: LlmChatRequest) => {
+                histories.push(req.history);
                 return modelRequest(() => Result.ok({
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
@@ -228,7 +231,7 @@ describe("AgentRunner", () => {
             registry,
             toolCtx: mockToolCtx(mockVfs()),
             // fix-wiring：hydrate 用的技能服务工厂（与生产装配同形）。
-            skills: () => fakeSkillService(),
+            skills: () => fakeSkills(),
         });
 
         const result = unwrap(await runner.run({
@@ -329,7 +332,7 @@ describe("AgentRunner", () => {
         unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,
             request: () => {
                 controller.abort();
@@ -384,7 +387,7 @@ describe("AgentRunner", () => {
 
         const controller = new AbortController();
         let runParallelInvoked = false;
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,
             request: () => {
                 controller.abort();
@@ -448,7 +451,7 @@ describe("AgentRunner", () => {
 
         const controller = new AbortController();
         let calls = 0;
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => calls,
             request: mock.fn(() => {
                 calls += 1;
@@ -561,13 +564,13 @@ describe("AgentRunner", () => {
             runIds.push(p.runId);
         });
 
-        const model: Pick<DefaultModelRequestService, "request"> & {
+        const model: ModelRequestStub & {
             callCount: () => number;
-            request: Pick<DefaultModelRequestService, "request">["request"];
+            request: ModelRequestStub["request"];
         } = {
             callCount: () => 0,
-            request: (params: ModelRequestParams) => {
-                params.onStream?.({ type: "CHAT:TEXT_DELTA", text: "stream" });
+            request: (req: LlmChatRequest) => {
+                req.onStream?.({ type: "CHAT:TEXT_DELTA", text: "stream" });
                 return modelRequest(() => Result.ok({
                     blocks: [{ type: "text", text: "ok" }],
                     raw: {},
@@ -934,25 +937,26 @@ describe("AgentRunner", () => {
             workspaceModelId: RUN_MODEL_ID,
         }));
 
-        const assistantMsgs = (outcomeValue(await ctx.messages.listBySession(session.id))).filter(
+        const assistantMsgs = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => m.role === "assistant",
         );
         assert.equal(assistantMsgs.length, 2);
         const firstAssistant = assistantMsgs[0]!;
 
         const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(
-            unwrap(await repo.hasCheckpoint(session.id, firstAssistant.id)),
-            true,
-        );
+        const anchors = unwrap(await repo.queryByParams({ sessionId: session.id, messageIds: [firstAssistant.id] }));
+        assert.ok(anchors.length > 0, "并行写工具轮后 assistant 消息应有 checkpoint 锚点");
         // 紧凑记录形态（Step 5）：记录条目 = (相对路径 → 版本号)，恰含两个写入文件。
-        const record = unwrap(await repo.loadRecordTree(session.id, firstAssistant.id));
-        assert.ok(record);
-        assert.equal(record.size, 2);
-        assert.equal(
-            unwrap(await repo.listRecordPathsForMessages(session.id, [firstAssistant.id])).size,
-            2,
-        );
+        // 旧 loadRecordTree / listRecordPathsForMessages 读口已收进条件查询（锚点
+        // queryByParams + 记录行 queryRecordsByParams），组装与 message-rollback.manager
+        // 的私有实现同形态（见 fork-copy-parity.test.ts 的本地 helper）。
+        const records = unwrap(await repo.queryRecordsByParams({ recordHashes: [anchors[0]!.recordHash] }));
+        assert.equal(records.length, 1, "checkpoint_record 缺失锚点引用的行");
+        const tree = new Map<string, number>();
+        for (const entry of CheckpointPayload.decode(records[0]!.payload)) {
+            tree.set(entry.path, entry.version);
+        }
+        assert.equal(tree.size, 2, "记录树应恰含两个写入文件");
     });
 
     it("does not capture checkpoint after read-only tool round", async () => {
@@ -1004,16 +1008,14 @@ describe("AgentRunner", () => {
             workspaceModelId: RUN_MODEL_ID,
         }));
 
-        const assistantMsgs = (outcomeValue(await ctx.messages.listBySession(session.id))).filter(
+        const assistantMsgs = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => m.role === "assistant",
         );
         const firstAssistant = assistantMsgs[0]!;
 
         const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(
-            unwrap(await repo.hasCheckpoint(session.id, firstAssistant.id)),
-            false,
-        );
+        const anchors = unwrap(await repo.queryByParams({ sessionId: session.id, messageIds: [firstAssistant.id] }));
+        assert.equal(anchors.length, 0, "只读工具轮不应产生 checkpoint 锚点");
     });
 
     it("tool_result 文本包含 VfsError 路径（ToolResultFormatter.forLlm）", async () => {
@@ -1064,7 +1066,7 @@ describe("AgentRunner", () => {
             workspaceModelId: RUN_MODEL_ID,
         }));
 
-        const messages = outcomeValue(await ctx.messages.listBySession(session.id));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const toolResultMsg = messages.find(
             (m) =>
                 m.role === "user" &&
@@ -1088,7 +1090,7 @@ describe("AgentRunner", () => {
     /** 从会话消息中提取首个 tool_result block。 */
     async function firstToolResultBlock(sessionId: string) {
         const ctx = getNovelMasterTestContext();
-        const messages = outcomeValue(await ctx.messages.listBySession(sessionId));
+        const messages = unwrap(await ctx.messages.queryByParams({ sessionId: sessionId }));
         const toolResultMsg = messages.find(
             (m) =>
                 m.role === "user" &&
@@ -1536,8 +1538,8 @@ describe("AgentRunner", () => {
 
         assert.equal(model.callCount(), 2);
         const opts = (model.request as unknown as ReturnType<typeof mock.fn>)
-            .mock.calls[1]!.arguments[0] as { messages: Array<{ role: string }> };
-        const userMsgs = opts.messages.filter((m) => m.role === "user");
+            .mock.calls[1]!.arguments[0] as { history: Array<{ role: string }> };
+        const userMsgs = opts.history.filter((m) => m.role === "user");
         assert.equal(
             userMsgs.length,
             2,
@@ -1574,8 +1576,8 @@ describe("AgentRunner", () => {
         }));
 
         const opts = (model.request as unknown as ReturnType<typeof mock.fn>)
-            .mock.calls[0]!.arguments[0] as { messages: Array<{ role: string }> };
-        const userMsgs = opts.messages.filter((m) => m.role === "user");
+            .mock.calls[0]!.arguments[0] as { history: Array<{ role: string }> };
+        const userMsgs = opts.history.filter((m) => m.role === "user");
         for (const m of userMsgs) {
             assert.doesNotMatch(JSON.stringify(m), /<extra-info>/);
         }
@@ -1597,9 +1599,9 @@ describe("AgentRunner", () => {
             }));
 
             const histories: unknown[] = [];
-            const model: Pick<DefaultModelRequestService, "request"> = {
-                request: (params: ModelRequestParams) => {
-                    histories.push(params.messages);
+            const model: ModelRequestStub = {
+                request: (req: LlmChatRequest) => {
+                    histories.push(req.history);
                     return modelRequest(() => Result.ok({
                         blocks: [{ type: "text", text: "ok" }],
                         raw: {},

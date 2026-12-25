@@ -11,9 +11,12 @@
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
@@ -30,7 +33,10 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/regist
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
+/** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
+ * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
+type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
+
 import { modelRequest } from "./model-request-stub.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -52,7 +58,7 @@ const MOCK_SESSION_ID = "test-session";
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    modelRequests: Pick<DefaultModelRequestService, "request">;
+    modelRequests: ModelRequestStub;
     registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
@@ -60,18 +66,23 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
+    // 现行 runner 取件行：模型请求走 llmProtocolManager（旧 modelRequestService 行已退役）。
+    core.register("llmProtocolManager", {
+        chat: (_kind: unknown, req: LlmChatRequest) => options.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
+    if (options.skills != null) core.register("skillManager", options.skills());
     if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? (noopModelRepository() as unknown as SqliteModelRepository)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
+    // 模型仓储 noop 假件直接登记 modelRepository 行（旧经 repositoryManager.get(ctor) 拦截，该行已随 a768e148c 退役）。
+    registerInternalRow("modelRepository", noopModelRepository());
+    // 服务商假件：noop 模型回 stub-provider，真 providerManager 查库必 NOT_FOUND——
+    // 登记同 id 的 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
@@ -144,7 +155,7 @@ function installFakeClock(): { clock: { now: number }; restore: () => void } {
 
 function makeRunner(
     session: InMemoryAgentSession,
-    model: Pick<DefaultModelRequestService, "request">,
+    model: ModelRequestStub,
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const registry = mountToolRegistry();
     BuiltinTools.ensure();
@@ -166,15 +177,15 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             const session = new InMemoryAgentSession();
             await session.append("user", new TextBlocks("go"));
 
-            const model: Pick<DefaultModelRequestService, "request"> = {
-                request: (params) => {
+            const model: ModelRequestStub = {
+                request: (req: LlmChatRequest) => {
                     // 此刻 runner 已记录 requestStartedAtMs；推进时钟模拟各事件时点。
                     const started = Date.now();
                     return modelRequest(() => {
                         clock.now = started + 300;
-                        params.onStream?.({ type: "CHAT:THINKING_DELTA", text: "hmm" });
+                        req.onStream?.({ type: "CHAT:THINKING_DELTA", text: "hmm" });
                         clock.now = started + 500;
-                        params.onStream?.({ type: "CHAT:TEXT_DELTA", text: "he" });
+                        req.onStream?.({ type: "CHAT:TEXT_DELTA", text: "he" });
                         clock.now = started + 2300;
                         const result: LlmChatResult = {
                             blocks: [{ type: "text", text: "hi" }],
@@ -216,7 +227,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             const session = new InMemoryAgentSession();
             await session.append("user", new TextBlocks("go"));
 
-            const model: Pick<DefaultModelRequestService, "request"> = {
+            const model: ModelRequestStub = {
                 request: () => {
                     const started = Date.now();
                     clock.now = started + 1800;
@@ -250,14 +261,14 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         }
     });
 
-    it("post-model abort 的 partial append 仍携带耗时；result.usage 缺失时 usage 仅含耗时字段（T-AR3）", async () => {
+    it("post-model abort 的 partial append 不携带 usage（T-AR3，行为已变更见断言处注记）", async () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
             await session.append("user", new TextBlocks("go"));
 
             const controller = new AbortController();
-            const model: Pick<DefaultModelRequestService, "request"> = {
+            const model: ModelRequestStub = {
                 request: () => {
                     const started = Date.now();
                     // 请求进行中 abort，但 request 正常返回（post-model abort 路径）
@@ -283,9 +294,12 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             const msgs = await session.list();
             const assistant = msgs.find((m) => m.role === "assistant");
             assert.ok(assistant, "abort 前已写入 partial assistant");
-            // token 字段缺失 → 不影响统计口径（USAGE_NOT_NULL_SQL 不计入该行）
-            assert.equal(assistant!.usage?.promptTokens, undefined);
-            assert.deepEqual(assistant!.usage, { firstTokenMs: 900, durationMs: 900 });
+            // 行为变更注记：旧口径「取消时的 partial append 携带耗时字段（firstTokenMs/durationMs）」
+            // 已改为「取消时的半截内容不带 usage」——现行 runner 的 post_model abort 分支
+            // （agent-runner.manager finalAppendOptions）显式只带 provider/modelName/extra，
+            // 注释原文「取消时的半截内容：complete 已插行、不带用量」。计时字段只随正常
+            // 完成的 append 落库（usage: { ...result.usage, firstTokenMs, durationMs }）。
+            assert.equal(assistant!.usage, undefined, "abort 半截内容不带 usage");
         } finally {
             restore();
         }

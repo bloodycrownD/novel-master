@@ -33,6 +33,7 @@ import type {  Session  } from "@/api/model/session/session.js";
 import type {  TdbcConnection  } from "../../src/api/driver/tdbc.js";
 import {  Random  } from "../../src/api/common/util/random.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 
 export type CheckpointDb = {
     readonly conn: TdbcConnection;
@@ -126,6 +127,35 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
             if (!made.ok) throw made.error;
         },
     };
+}
+
+/**
+ * 旧 checkpointRepo.hasCheckpoint 单点读口的现行等价：锚点按 (sessionId, messageIds)
+ * 条件查询非空即有（读口已收进条件查询）。
+ */
+export async function hasCheckpoint(repo: SqliteMessageCheckpointRepository, sessionId: string, messageId: string): Promise<boolean> {
+    const anchors = unwrap(await repo.queryByParams({ sessionId, messageIds: [messageId] }));
+    return anchors.length > 0;
+}
+
+/**
+ * 记录树读取：旧 checkpoints.loadRecordTree 读口已收进条件查询（锚点 queryByParams +
+ * 记录行 queryRecordsByParams），组装逻辑与 message-rollback.manager 的私有实现同形态。
+ */
+export async function loadRecordTree(
+    repo: SqliteMessageCheckpointRepository,
+    sessionId: string,
+    messageId: string,
+): Promise<Map<string, number> | null> {
+    const anchors = unwrap(await repo.queryByParams({ sessionId, messageIds: [messageId] }));
+    if (anchors.length === 0) return null;
+    const recordHash = anchors[0]!.recordHash;
+    const records = unwrap(await repo.queryRecordsByParams({ recordHashes: [recordHash] }));
+    const tree = new Map<string, number>();
+    for (const entry of CheckpointPayload.decode(records[0]!.payload)) {
+        tree.set(entry.path, entry.version);
+    }
+    return tree;
 }
 
 /** 唯一的测试隔离后缀（同进程内递增，防内存库间无隔离需求但名称要稳定唯一）。 */

@@ -26,14 +26,21 @@ import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-built
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/model/model-request.manager.js";
+/** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
+ * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
+type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
+
 import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  novelMasterTestFixture, getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记。
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteModelRepository  } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
+import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { MessageCheckpointManager } from "@/internal/domain/manager/message/message-checkpoint.manager.js";
@@ -56,7 +63,7 @@ function minimalDefinition(): AgentDefinition {
 function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession;
-        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
+        readonly modelRequests: ModelRequestStub;
         readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly messageCheckpoint?: Pick<MessageCheckpointManager, "capture" | "release">;
@@ -64,17 +71,22 @@ function runnerDeps(
     },
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequestService", deps.modelRequests as unknown as CoreSet["modelRequestService"]);
+    // 现行 runner 取件行：模型请求走 llmProtocolManager（旧 modelRequestService 行已退役）。
+    core.register("llmProtocolManager", {
+        chat: (_kind: unknown, req: LlmChatRequest) => deps.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (deps.messageCheckpoint != null) core.register("messageCheckpointManager", deps.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
     if (deps.compactionConditions != null) core.register("compactionConditionsService", deps.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? (noopModelRepository() as unknown as SqliteModelRepository)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
+    // 模型仓储 noop 假件直接登记 modelRepository 行（旧经 repositoryManager.get(ctor) 拦截，该行已随 a768e148c 退役）。
+    registerInternalRow("modelRepository", noopModelRepository());
+    // 服务商假件：noop 模型回 stub-provider，真 providerManager 查库必 NOT_FOUND——
+    // 登记同 id 的 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
@@ -131,7 +143,7 @@ function mockToolCtx(): BuiltinToolContext {
 }
 
 /** 单条文本助手回复的 mock 模型。 */
-function singleTextModel(text: string): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
+function singleTextModel(text: string): ModelRequestStub & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -146,7 +158,7 @@ function singleTextModel(text: string): Pick<DefaultModelRequestService, "reques
 }
 
 /** 单条 tool_use 助手回复的 mock 模型。 */
-function singleToolUseModel(): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
+function singleToolUseModel(): ModelRequestStub & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -302,7 +314,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,
             request: () => {
                 controller.abort();
@@ -348,7 +360,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,
             request: () => {
                 controller.abort();
@@ -423,7 +435,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,
             request: () => modelRequest(() => (Result.ok({
                 blocks: [
@@ -482,7 +494,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", new TextBlocks("go")));
 
         const controller = new AbortController();
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,
             request: () => modelRequest(() => (Result.ok({
                 blocks: [
@@ -543,7 +555,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const session = new InMemoryAgentSession();
         unwrap(await session.append("user", new TextBlocks("go")));
 
-        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
+        const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,
             request: () => modelRequest(() => (Result.ok({
                 blocks: [
