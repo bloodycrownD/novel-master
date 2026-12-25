@@ -5,6 +5,7 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
 import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -17,6 +18,7 @@ import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
+import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { OpenaiSystemMessage } from "./openai-chat-message.js";
 import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
@@ -70,17 +72,30 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                     if (state.pendingLine !== "") {
                         OpenaiReplyAccumulator.absorb(state, "\n", req.onStream);
                     }
-                    const finished = OpenaiReplyAccumulator.finish(state, req.onStream);
-                    if (finished.ok) {
-                        req.onStream?.(new EndStreamEvent(finished.value));
+                    const text = state.textParts.join("");
+                    const thinking = state.thinkingParts.join("");
+                    const blocks: ContentBlock[] = [];
+                    if (thinking.trim() !== "") {
+                        blocks.push(new ThinkingBlock(thinking));
                     }
-                    return finished;
+                    if (text.trim() !== "") {
+                        blocks.push(new TextBlock(text));
+                    }
+                    // 一个内容块都没有、却遇到过坏行，说明服务商返回的是一条坏流
+                    if (blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
+                        const result = OpenaiReplyAccumulator.toResult(state, blocks, req.onStream, false);
+                        req.onStream?.(new EndStreamEvent(result));
+                        return Result.ok(result);
+                    }
+                    return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `openai: stream ended with no content after ${state.diagnostics.malformedLineCount} malformed SSE line(s)` }));
                 },
                 () => {
                     if (state.pendingLine !== "") {
                         OpenaiReplyAccumulator.absorb(state, "\n", req.onStream);
                     }
-                    req.onStream?.(new EndStreamEvent(OpenaiReplyAccumulator.finishPartial(state, req.onStream)));
+                    // 用户主动停止：不校验，攒到多少算多少
+                    const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, req.onStream);
+                    req.onStream?.(new EndStreamEvent(OpenaiReplyAccumulator.toResult(state, blocks, req.onStream, true)));
                 },
             );
         }

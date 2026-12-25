@@ -4,39 +4,15 @@
  * @module domain/repository/llm-protocol/impl/openai/openai-reply-accumulator
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/result.js";
 import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
-import { TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
+import { ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiReplyState } from "./openai-reply-state.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 type OnStream = ((event: LlmStreamEvent) => void) | undefined;
-
-function toResult(state: OpenaiReplyState, blocks: ContentBlock[], onStream: OnStream, partial: boolean): LlmChatResult {
-    const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
-    for (const index of indices) {
-        const acc = state.toolCalls.get(index)!;
-        const parsed = ToolArguments.parse(acc.argumentsJson);
-        const input = parsed.ok ? parsed.value : {};
-        if (partial) {
-            blocks.push(new ToolUseBlock(acc.id, acc.name, input));
-        } else {
-            blocks.push(new ToolUseBlock(acc.id, acc.name, input, { invalidArguments: parsed.ok ? undefined : acc.argumentsJson }));
-        }
-        if (!state.emittedToolIndices.has(index)) {
-            state.emittedToolIndices.add(index);
-            onStream?.(new ToolUseStreamEvent(acc.id, acc.name, input));
-        }
-    }
-    const refusal = state.refusalParts.join("");
-    const extra = OpenaiExtraMapper.build(state.finishReason, refusal !== "" ? refusal : undefined, state.usageRaw);
-    return new LlmChatResult({ blocks, usage: state.usage, extra });
-}
 
 export const OpenaiReplyAccumulator = {
     /**
@@ -65,26 +41,28 @@ export const OpenaiReplyAccumulator = {
         }
     },
 
-    /** 严格收尾：没发过 `CHAT:TOOL_USE` 的工具调用补发；参数不是合法 JSON 时标记 `invalidArguments`。 */
-    finish(state: OpenaiReplyState, onStream: OnStream): Result<LlmChatResult, AppError> {
-        const text = state.textParts.join("");
-        const thinking = state.thinkingParts.join("");
-        const blocks: ContentBlock[] = [];
-        if (thinking.trim() !== "") {
-            blocks.push(new ThinkingBlock(thinking));
+    /**
+     * 把状态连同已组好的正文 / 思考块组装成结果：补上工具调用块，没发过 `CHAT:TOOL_USE` 的工具调用补发。
+     * `partial` 为 true（用户主动停止）时，解析不出的工具参数不标 `invalidArguments`。
+     */
+    toResult(state: OpenaiReplyState, blocks: ContentBlock[], onStream: OnStream, partial: boolean): LlmChatResult {
+        const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
+        for (const index of indices) {
+            const acc = state.toolCalls.get(index)!;
+            const parsed = ToolArguments.parse(acc.argumentsJson);
+            const input = parsed.ok ? parsed.value : {};
+            if (partial) {
+                blocks.push(new ToolUseBlock(acc.id, acc.name, input));
+            } else {
+                blocks.push(new ToolUseBlock(acc.id, acc.name, input, { invalidArguments: parsed.ok ? undefined : acc.argumentsJson }));
+            }
+            if (!state.emittedToolIndices.has(index)) {
+                state.emittedToolIndices.add(index);
+                onStream?.(new ToolUseStreamEvent(acc.id, acc.name, input));
+            }
         }
-        if (text.trim() !== "") {
-            blocks.push(new TextBlock(text));
-        }
-        if (blocks.length === 0 && state.diagnostics.malformedLineCount > 0) {
-            return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `openai: stream ended with no content after ${state.diagnostics.malformedLineCount} malformed SSE line(s)` }));
-        }
-        return Result.ok(toResult(state, blocks, onStream, false));
-    },
-
-    /** Abort 快照：宽松解析已累积参数、不 assert。 */
-    finishPartial(state: OpenaiReplyState, onStream: OnStream): LlmChatResult {
-        const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, onStream);
-        return toResult(state, blocks, onStream, true);
+        const refusal = state.refusalParts.join("");
+        const extra = OpenaiExtraMapper.build(state.finishReason, refusal !== "" ? refusal : undefined, state.usageRaw);
+        return new LlmChatResult({ blocks, usage: state.usage, extra });
     },
 } as const;
