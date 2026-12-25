@@ -69,7 +69,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const headers = { "x-api-key": endpoint.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, ...endpoint.extraHeaders };
-        const request = this.http.getJson({ url: HttpUtil.joinUrl(endpoint.baseUrl, "/v1/models"), headers });
+        const request = this.http.startGetJson({ url: HttpUtil.joinUrl(endpoint.baseUrl, "/v1/models"), headers });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const models: { vendorModelId: string; displayName?: string }[] = [];
             if (Guards.isRecord(raw) && Array.isArray(raw.data)) {
@@ -118,7 +118,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         const bodyText = JSON.stringify(body);
         if (stream) {
             const parser = new AnthropicSseParser({ onStream: req.onStream, toolNames });
-            const request = this.http.postSse({ url, headers, body: bodyText, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            const request = this.http.startPostSse({ url, headers, body: bodyText, onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
                 () => {
@@ -135,7 +135,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                 },
             );
         }
-        const request = this.http.postJson({ url, headers, body: bodyText });
+        const request = this.http.startPostJson({ url, headers, body: bodyText });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const blocks = Guards.isRecord(raw) && Array.isArray(raw.content) ? AnthropicMapper.contentToBlocks(raw.content, toolNames) : [];
             const extra = AnthropicExtraMapper.fromResponse(raw);

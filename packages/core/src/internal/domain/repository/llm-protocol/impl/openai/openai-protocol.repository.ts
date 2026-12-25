@@ -31,7 +31,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = HttpUtil.joinUrl(endpoint.baseUrl, "/models");
-        const request = this.http.getJson({ url, headers: { Authorization: `Bearer ${endpoint.apiKey}`, ...endpoint.extraHeaders } });
+        const request = this.http.startGetJson({ url, headers: { Authorization: `Bearer ${endpoint.apiKey}`, ...endpoint.extraHeaders } });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const models: { vendorModelId: string; displayName?: string }[] = [];
             if (Guards.isRecord(raw) && Array.isArray(raw.data)) {
@@ -74,7 +74,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
             const parser = new OpenaiSseParser({ onStream: req.onStream });
-            const request = this.http.postSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            const request = this.http.startPostSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
                 () => {
@@ -91,7 +91,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                 },
             );
         }
-        const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
+        const request = this.http.startPostJson({ url, headers, body: JSON.stringify(body) });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const blocks: ContentBlock[] = [];
             const first = Guards.isRecord(raw) && Array.isArray(raw.choices) && Guards.isRecord(raw.choices[0]) ? raw.choices[0] : undefined;

@@ -21,12 +21,13 @@ import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 /** 拉取模型列表的整调用超时（沿用既有拉取超时值）。 */
 const GET_JSON_TIMEOUT_MS = 60_000;
 
+/** 协议适配用的 HTTP 客户端。方法名带 start：一调用请求就发出去了，返回的是在途句柄（结果与中止从句柄上取），不是等响应回来。 */
 export interface LlmHttpClient {
-    getJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>>;
-    postJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>>;
-    postSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>>;
+    startGetJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>>;
+    startPostJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>>;
+    startPostSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>>;
     /** 发 POST 并返回原始响应（状态码、响应头、响应体原文，不判 2xx）。可选超时。 */
-    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>>;
+    startFetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>>;
 }
 
 function cancelledReason(error: unknown, reason: AbortReason | null): AbortReason | null {
@@ -39,7 +40,7 @@ function cancelledReason(error: unknown, reason: AbortReason | null): AbortReaso
 
 /** 默认 HTTP 客户端：非流式走 HttpUtil（取登记的传输 fetch，未登记回落全局 fetch），流式走 postSse。 */
 export class DefaultLlmHttpClient implements LlmHttpClient {
-    getJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>> {
+    startGetJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>> {
         const scope = AbortScopeFactory.create({ timeoutMs: GET_JSON_TIMEOUT_MS });
         const run = async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
@@ -56,7 +57,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    postJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>> {
+    startPostJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>> {
         const scope = AbortScopeFactory.create();
         const run = async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
@@ -73,7 +74,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    postSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>> {
+    startPostSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>> {
         const scope = AbortScopeFactory.create();
         const run = async (): Promise<Outcome<Result<void, AppError>>> => {
             try {
@@ -101,7 +102,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    fetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>> {
+    startFetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>> {
         const scope = AbortScopeFactory.create();
         let timedOut = false;
         let timer: ReturnType<typeof setTimeout> | undefined;

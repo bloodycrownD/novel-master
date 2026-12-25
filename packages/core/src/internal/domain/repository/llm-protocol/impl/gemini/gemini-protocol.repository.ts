@@ -29,7 +29,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = `${HttpUtil.joinUrl(endpoint.baseUrl, "/models")}?key=${encodeURIComponent(endpoint.apiKey)}`;
-        const request = this.http.getJson({ url, headers: { ...endpoint.extraHeaders } });
+        const request = this.http.startGetJson({ url, headers: { ...endpoint.extraHeaders } });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const models: { vendorModelId: string; displayName?: string }[] = [];
             if (Guards.isRecord(raw) && Array.isArray(raw.models)) {
@@ -84,7 +84,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         const headers = { "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {
             const parser = new GeminiSseParser({ onStream: req.onStream });
-            const request = this.http.postSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
+            const request = this.http.startPostSse({ url, headers, body: JSON.stringify(body), onChunk: (chunk) => parser.feed(chunk), providerId: "" });
             return LlmProtocolOutcomeMapper.fromClient(
                 request,
                 () => {
@@ -101,7 +101,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                 },
             );
         }
-        const request = this.http.postJson({ url, headers, body: JSON.stringify(body) });
+        const request = this.http.startPostJson({ url, headers, body: JSON.stringify(body) });
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             // 第一个候选者没有 parts 数组按空回复处理
             const first = Guards.isRecord(raw) && Array.isArray(raw.candidates) ? raw.candidates[0] : undefined;

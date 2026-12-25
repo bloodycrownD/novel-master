@@ -24,7 +24,7 @@ const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiContentMapper.ch
 
 /** 走仓储的非流式入口：把 `choices[0].message` 包成响应体，取回转好的内容块。 */
 const choiceToBlocksViaChat = async (message: unknown): Promise<ContentBlock[]> => {
-    const http = { postJson: () => ({ result: Promise.resolve(new Completed(Result.ok({ choices: [{ message }] }))), abort: () => {} }) };
+    const http = { startPostJson: () => ({ result: Promise.resolve(new Completed(Result.ok({ choices: [{ message }] }))), abort: () => {} }) };
     const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
     const request = repository.chat({ baseUrl: "http://localhost", apiKey: "k", vendorModelId: "m", userContent: "hi" } as unknown as Parameters<typeof repository.chat>[0]);
     const outcome = await request.result;

@@ -154,7 +154,7 @@ export class McpClient implements McpClientPort {
                     }
                     const session: McpSession = { sessionId: reply.sessionId, protocolVersion };
                     const headers = McpRequestHeaders.build({ authToken: server.authToken, sessionId: session.sessionId, protocolVersion: session.protocolVersion });
-                    const notifying = this.http.fetchRaw({ url: server.url, headers, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }), timeoutMs: server.settings.timeoutMs });
+                    const notifying = this.http.startFetchRaw({ url: server.url, headers, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }), timeoutMs: server.settings.timeoutMs });
                     active = notifying;
                     const notified = await notifying.result;
                     if (notified.kind === "completed") {
@@ -191,7 +191,7 @@ export class McpClient implements McpClientPort {
     private request(server: McpServerDto, session: McpSession | null, method: string, params: unknown): InFlightRequest<McpRpcReply> {
         const headers = McpRequestHeaders.build({ authToken: server.authToken, sessionId: session?.sessionId ?? null, protocolVersion: session?.protocolVersion ?? null });
         const body = JSON.stringify({ jsonrpc: "2.0", id: REQUEST_ID, method, ...(params === undefined ? {} : { params }) });
-        const request = this.http.fetchRaw({ url: server.url, headers, body, timeoutMs: server.settings.timeoutMs });
+        const request = this.http.startFetchRaw({ url: server.url, headers, body, timeoutMs: server.settings.timeoutMs });
         return {
             result: request.result.then((fetched): Outcome<McpRpcReply> => {
                 if (fetched.kind === "completed") {
