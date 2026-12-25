@@ -377,3 +377,34 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - `internal/domain/model/` 全仓只有 3 个 class，没有一个引 component；规矩写的是「模型层只放数据」。
 - `openai-sse-parser.ts` 是无状态纯解析，依赖 `component/llm` 的 `UsageParser`，按规矩归 `component/llm`（纯计算），比 model 合适；搬的话文件名要按组件命名改成 `openai-sse.parser.ts`。
 - `openai-reply-state.ts` 是「数据 + 写口方法」，`appendToolArguments` 里有 JSON 解析；放进 model 会成为全仓第一个「model 引 component」的文件（它要用 `SseMalformedLineTracker`），不建议。留在仓储实现目录（只有 OpenAI 仓储用它）或留 component 待定。
+
+## user
+
+`openai-sse-parser.ts` 与 `openai-reply-state.ts` 搬 model 的事先不做。把 Anthropic、Gemini 两家也重构了，参考 OpenAI 这么多轮的改造思路。
+
+## assistant
+
+派两个子代理并行（一家一个），主代理做全量验证并抽查。三家提交：Anthropic `c7d2628d4`、Gemini `a1922e093`、收尾 `4a8e861c2`。
+
+每家改成的形状（与 OpenAI 一致）：
+- 解析器不持有状态：`feed(上一片剩下的半行, 这一片)` 返回「内容片段列表 + 新的半行」。Anthropic 多一个入参 `toolNames`（工具名线上映射，是配置不是状态）。
+- 新增 `<vendor>-reply-state.ts`：只存数据 + 写口方法。
+- 新增 `<vendor>-reply-accumulator.ts`：`absorb(state, chunk, onStream)` 里逐个片段 `switch`、显式 `state.xxx(...)`；`toResult` 组装结果。
+- 仓储 `chat` 只负责映射与路由（`if (stream) return this.chatStream(...)`），两种收尾直接写在回调里。
+- 请求体改成只有构造的 `AnthropicChatRequestBody(req, messages, toolNames)` / `GeminiChatRequestBody(req, contents)`。
+
+和 OpenAI 不一样的地方：
+- Anthropic 的累积器多一个 `flushActiveBlock`（活动块在流结束时可能还没收到 `content_block_stop`），`toResult` 不收 `blocks`（内容块本来就在状态里）。
+- Anthropic 的 `AnthropicExtraMapper` 已删；Gemini 的 `build`（带安全评级聚合、两处共用）保留，只删了 `fromResponse`。
+- Gemini 正常收尾的校验条件多一项 `state.functionCalls.size > 0`（旧判据里工具调用块也算内容）。
+- 三家状态类的写口方法上都加了 `// nm-style: keep-public — 状态写口…`，理由是目标形状本身（循环里单点写入），不是漏处理。
+
+抽查结论：
+- 一度怀疑 Gemini 子代理搬丢了 `InlineThinkingParser.emitDirectTextDelta`（正文内嵌思考标签的处理）。核对后是虚惊：该组件只是直通壳（存列表 + 发正文事件，文件头写明不做标签切分），新代码等价。它和 `SseJsonEvents` 因此变成无生产消费方，已删。
+- 子代理遗漏、主代理补的小处：Anthropic `toResult` 的多余参数与非流式里的冗余三元；Gemini `toResult` 里额外字段组装写了两遍、导入顺序、路由没用上已算好的 `stream`；OpenAI 状态类缺保留标记。
+
+验证：三家协议 28 条（含实际发出的请求）一致；Gemini 深度快照 53 条、Gemini 请求体 19 种形状、Anthropic 请求体 15 种形状均与改动前逐字节一致；typecheck 0、build、lint、七道门禁、`nm-style check` PASS。
+
+子代理指出、按约束保留的现有行为（未改）：用户取消时 `CHAT:TOOL_USE` 会重复发（Anthropic、Gemini 都有）；取消路径丢掉不完整参数的 `invalidArguments` 标记；Gemini 正常与取消两路的思考块判据、签名归属不一致；Anthropic 只要出现过一个内容块，有坏行也不算畸形流。
+
+测试没动：`anthropic-partial-stream`、`anthropic-sse-parser`、`gemini-parallel-same-name`、`gemini-sse-parser`、`llm-result-extra`、`stream-partial-signature`、`inline-thinking-parser` 这些测试仍按旧形状写，待负责人允许后统一重写或删除。
