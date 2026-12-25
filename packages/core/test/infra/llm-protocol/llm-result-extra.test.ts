@@ -12,7 +12,6 @@ import { MessageRepository } from "../../../src/internal/domain/repository/messa
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import { AnthropicProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import { GeminiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
-import { GeminiSseParser } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-sse-parser.js";
 import { SessionRepository } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
 import { ChatAgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import { DefaultLlmHttpClient } from "../../../src/internal/infra/http/llm-http-client.js";
@@ -20,7 +19,7 @@ import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-templa
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 import type { TdbcConnection } from "../../../src/api/driver/tdbc.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
-import type { ChatMessageData } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import type { MessageExtra } from "../../../src/api/model/message/message-extra.js";
 import { Session } from "../../../src/api/model/session/session.js";
 import { TextBlocks } from "../../../src/api/model/message/text-blocks.js";
@@ -83,7 +82,7 @@ async function chatMessageColumns(conn: TdbcConnection): Promise<Set<string>> {
     return new Set(rows.map((row) => row.name));
 }
 
-function messageWithExtra(sessionId: string, seq: number, extra?: MessageExtra): ChatMessageData {
+function messageWithExtra(sessionId: string, seq: number, extra?: MessageExtra): NovelMasterChatMessage {
     return {
         id: randomUUID(),
         sessionId,
@@ -318,11 +317,12 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
         assert.equal(gemini.extra?.stopRaw, "MAX_TOKENS (too long)");
     });
 
-    it("T-AD2：Gemini 流式 finish() 返回的 usage 有值", () => {
-        const parser = new GeminiSseParser();
-        parser.feed('data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":4,"totalTokenCount":12}}\n\n');
-        const finished = unwrap(parser.finish());
-        assert.deepEqual({ ...finished.usage }, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });
+    it("T-AD2：Gemini 流式收尾组出的 usage 有值", async () => {
+        // 驱动真 gemini 仓储的流式收尾：usageMetadata 落进 result.usage。
+        const result = await geminiChat(true, {
+            chunks: ['data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":4,"totalTokenCount":12}}\n\n'],
+        });
+        assert.deepEqual({ ...result.usage }, { promptTokens: 8, completionTokens: 4, totalTokens: 12 });
     });
 });
 
