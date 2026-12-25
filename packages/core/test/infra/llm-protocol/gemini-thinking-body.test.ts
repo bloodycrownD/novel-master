@@ -5,6 +5,7 @@ import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-htt
 import { unwrap } from "../../helpers/result-unwrap.js";
 import {  GeminiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import { TransportRegistry, type HttpTransport } from "../../../src/api/driver/transport.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 afterEach(() => TransportRegistry.clear());
 
@@ -59,7 +60,7 @@ describe("Gemini thinking body", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini-2.5-flash",
-            userContent: "hi",
+            history: [userMessage("hi")],
             thinking: {
                 protocol: "gemini",
                 gemini: { thinkingConfig: { thinkingBudget: -1 } },

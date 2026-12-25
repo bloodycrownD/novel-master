@@ -7,6 +7,7 @@ import type { InFlightRequest } from "../../../src/api/common/cancel/in-flight-r
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 describe("anthropic partial stream", () => {
     it("finishAnthropicSsePartial: only thinking → thinking only", () => {
@@ -47,7 +48,7 @@ describe("anthropic partial stream", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {

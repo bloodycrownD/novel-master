@@ -636,11 +636,11 @@ export class DefaultAgentRunner {
                         if (interrupt != null) { requested = interrupt; break; }
                         attempt += 1;
                         attemptEmitted = false;
+                        assert(llmMessages.length > 0, "llm request requires at least one message");
                         const chatRequest = new LlmChatRequest({
                             baseUrl: provider.baseUrl,
                             apiKey,
                             vendorModelId: savedModel.vendorModelId,
-                            userContent: "",
                             history: llmMessages,
                             system: llmInput.system,
                             tools: tools.length > 0 ? tools : undefined,

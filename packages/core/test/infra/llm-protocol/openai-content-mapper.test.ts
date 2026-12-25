@@ -6,6 +6,8 @@ import { Completed } from "../../../src/api/common/errors/outcome.js";
 import type { ChatMessageData } from "../../../src/api/model/message/message.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import {  OpenaiContentMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
+import { OpenaiAssistantMessage } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-chat-message.js";
+import { userMessage } from "../../helpers/user-message.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
 
@@ -26,11 +28,15 @@ const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiContentMapper.ch
 const choiceToBlocksViaChat = async (message: unknown): Promise<ContentBlock[]> => {
     const http = { startPostJson: () => ({ result: Promise.resolve(new Completed(Result.ok({ choices: [{ message }] }))), abort: () => {} }) };
     const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
-    const request = repository.chat({ baseUrl: "http://localhost", apiKey: "k", vendorModelId: "m", userContent: "hi" } as unknown as Parameters<typeof repository.chat>[0]);
+    const request = repository.chat({ baseUrl: "http://localhost", apiKey: "k", vendorModelId: "m", history: [userMessage("hi")] });
     const outcome = await request.result;
     assert.ok(outcome.kind === "completed");
     return outcome.value.blocks;
 };
+
+/** 出站消息是按角色区分的联合，只有助手消息带 reasoning_content。 */
+const reasoningOf = (message: ReturnType<typeof chatMessagesToOpenAi>[number]): string | undefined =>
+    message instanceof OpenaiAssistantMessage ? message.reasoning_content : undefined;
 
 describe("openai-content-mapper", () => {
     it("O1: text + tool_use → assistant message with tool_calls", () => {
@@ -309,7 +315,7 @@ describe("openai-content-mapper", () => {
         const out = chatMessagesToOpenAi(messages);
         assert.equal(out.length, 1);
         assert.equal(out[0]!.role, "assistant");
-        assert.equal(out[0]!.reasoning_content, "先分析一下…");
+        assert.equal(reasoningOf(out[0]!), "先分析一下…");
         assert.equal(out[0]!.content, "回答");
     });
 
@@ -336,7 +342,7 @@ describe("openai-content-mapper", () => {
 
         const out = chatMessagesToOpenAi(messages);
         assert.equal(out.length, 1);
-        assert.equal(out[0]!.reasoning_content, "第一段。第二段。");
+        assert.equal(reasoningOf(out[0]!), "第一段。第二段。");
         assert.ok(!JSON.stringify(out[0]).includes("opaque"));
         assert.equal(out[0]!.content, null);
     });
@@ -358,7 +364,7 @@ describe("openai-content-mapper", () => {
         const out = chatMessagesToOpenAi(messages);
         assert.equal(out.length, 1);
         assert.equal(out[0]!.role, "assistant");
-        assert.equal(out[0]!.reasoning_content, "只有思考");
+        assert.equal(reasoningOf(out[0]!), "只有思考");
         assert.equal(out[0]!.content, null);
     });
 
@@ -398,8 +404,8 @@ describe("openai-content-mapper", () => {
                 requestThinkingEnabled: true,
             }),
         );
-        assert.equal(onOut[1]!.reasoning_content, "第一轮思考");
-        assert.equal(onOut[3]!.reasoning_content, "第二轮思考");
+        assert.equal(reasoningOf(onOut[1]!), "第一轮思考");
+        assert.equal(reasoningOf(onOut[3]!), "第二轮思考");
 
         const offOut = chatMessagesToOpenAi(
             ThinkingContextFilter.applyForLlm(history, {
@@ -410,7 +416,7 @@ describe("openai-content-mapper", () => {
             }),
         );
         for (const message of offOut) {
-            assert.equal(message.reasoning_content, undefined);
+            assert.equal(reasoningOf(message), undefined);
         }
     });
 });

@@ -28,6 +28,7 @@ import { TdbcOpen } from "../../../src/api/common/index.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "../../helpers/result-unwrap.js";
 import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 afterEach(() => TransportRegistry.clear());
 
@@ -49,7 +50,7 @@ async function openaiChat(stream: boolean, params: { response?: unknown; chunks?
         registerJsonTransport(params.response);
     }
     const repo = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
-    return unwrap(await repo.chat({ baseUrl: "https://api.example.com/v1", apiKey: "sk-test", vendorModelId: "gpt-4o", userContent: "hi", stream }).result);
+    return unwrap(await repo.chat({ baseUrl: "https://api.example.com/v1", apiKey: "sk-test", vendorModelId: "gpt-4o", history: [userMessage("hi")], stream }).result);
 }
 
 async function anthropicChat(stream: boolean, params: { response?: unknown; chunks?: readonly string[] }): Promise<LlmChatResult> {
@@ -59,7 +60,7 @@ async function anthropicChat(stream: boolean, params: { response?: unknown; chun
         registerJsonTransport(params.response);
     }
     const repo = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
-    return unwrap(await repo.chat({ baseUrl: "https://api.anthropic.com", apiKey: "sk-test", vendorModelId: "claude-sonnet-4-5", userContent: "hi", stream }).result);
+    return unwrap(await repo.chat({ baseUrl: "https://api.anthropic.com", apiKey: "sk-test", vendorModelId: "claude-sonnet-4-5", history: [userMessage("hi")], stream }).result);
 }
 
 async function geminiChat(stream: boolean, params: { response?: unknown; chunks?: readonly string[] }): Promise<LlmChatResult> {
@@ -69,7 +70,7 @@ async function geminiChat(stream: boolean, params: { response?: unknown; chunks?
         registerJsonTransport(params.response);
     }
     const repo = new GeminiProtocolRepository(new DefaultLlmHttpClient());
-    return unwrap(await repo.chat({ baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiKey: "gem-key", vendorModelId: "gemini-2.0-flash", userContent: "hi", stream }).result);
+    return unwrap(await repo.chat({ baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiKey: "gem-key", vendorModelId: "gemini-2.0-flash", history: [userMessage("hi")], stream }).result);
 }
 
 async function openMemoryConnection(): Promise<TdbcConnection> {

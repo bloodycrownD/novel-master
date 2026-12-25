@@ -7,6 +7,7 @@ import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+import { userMessage } from "../helpers/user-message.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -48,7 +49,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "hello",
+            history: [userMessage("hello")],
             system: "You are helpful",
             tools: [
                 {
@@ -97,7 +98,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "hello",
+            history: [userMessage("hello")],
             tools: [{ name: "read", description: "read file", inputSchema: { type: "object" } }],
         }).result);
 
@@ -126,7 +127,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
                 baseUrl: "https://api.openai.com/v1",
                 apiKey: "sk-test",
                 vendorModelId: "gpt-4o",
-                userContent: "hello",
+                history: [userMessage("hello")],
                 tools: [
                     {
                         name: "write",
@@ -166,7 +167,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
@@ -208,7 +209,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
         }).result);
 
@@ -275,7 +276,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "read file",
+            history: [userMessage("read file")],
             stream: true,
             tools: [{ name: "read", description: "read", inputSchema: {} }],
             onStream: (ev) => {
@@ -312,7 +313,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "ping",
+            history: [userMessage("ping")],
         }).result);
 
         const parsed = JSON.parse(calls[0]!.body) as {
@@ -345,7 +346,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-4.7",
-            userContent: "hello",
+            history: [userMessage("hello")],
             stream: true,
         }).result);
 
@@ -387,7 +388,6 @@ describe("OpenaiProtocolRepository HTTP", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "hi",
             history,
             tools: [{ name: "t", description: "d", inputSchema: {} }],
         }).result);

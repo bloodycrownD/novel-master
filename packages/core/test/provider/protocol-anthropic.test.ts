@@ -6,6 +6,7 @@ import { unwrap } from "../helpers/result-unwrap.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+import { userMessage } from "../helpers/user-message.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -54,7 +55,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
             baseUrl: "https://api.anthropic.com/",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "hello",
+            history: [userMessage("hello")],
         }).result);
 
         assert.equal(calls[0]!.url, "https://api.anthropic.com/v1/messages");
@@ -89,7 +90,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
             baseUrl: "https://api.deepseek.com/anthropic",
             apiKey: "key",
             vendorModelId: "deepseek-v4-flash",
-            userContent: "read file",
+            history: [userMessage("read file")],
             tools: [
                 {
                     name: "foo.bar",
@@ -125,7 +126,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "hello",
+            history: [userMessage("hello")],
             sampling: { protocol: "anthropic", anthropic: { temperature: 0.3 } },
             extraBody: { temperature: 0.8, custom_field: { nested: true } },
         }).result);
@@ -165,7 +166,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "read",
+            history: [userMessage("read")],
             stream: true,
             tools: [{ name: "read", description: "d", inputSchema: {} }],
             onStream: (ev) => {
@@ -205,7 +206,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "read file",
+            history: [userMessage("read file")],
             stream: true,
             tools: [{ name: "read", description: "read", inputSchema: {} }],
             onStream: (ev) => {

@@ -6,6 +6,7 @@
  * 1 token，且 low/medium/high 三档全同。现两处同源 `ANTHROPIC_SAMPLING_DEFAULTS`。
  */
 import assert from "node:assert/strict";
+import { userMessage } from "../helpers/user-message.js";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
@@ -39,7 +40,7 @@ async function captureAnthropicBody(
         baseUrl: "https://api.anthropic.com",
         apiKey: "k",
         vendorModelId: "claude",
-        userContent: "hi",
+        history: [userMessage("hi")],
         ...(req.sampling != null ? { sampling: req.sampling } : {}),
         ...(req.thinking != null ? { thinking: req.thinking } : {}),
     } as Parameters<typeof adapter.chat>[0]).result);

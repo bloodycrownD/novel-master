@@ -4,6 +4,7 @@ import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repo
 import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 afterEach(() => TransportRegistry.clear());
 
@@ -25,7 +26,7 @@ async function chatWithTools(toolNames: string[], responseToolName: string) {
         baseUrl: "https://api.anthropic.com",
         apiKey: "k",
         vendorModelId: "claude",
-        userContent: "hi",
+        history: [userMessage("hi")],
         tools: toolNames.map((name) => ({ name, description: name, inputSchema: { type: "object" } })),
     }).result);
     return { body, result };

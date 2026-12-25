@@ -11,7 +11,6 @@ import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
-import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
@@ -52,20 +51,12 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        let contents: unknown[];
-        if (req.history != null && req.history.length > 0) {
-            const mapped = GeminiMapper.chatMessagesToContents(req.history);
-            if (!mapped.ok) {
-                return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
-            }
-            contents = mapped.value;
-        } else {
-            const parts = GeminiMapper.blocksToParts(new TextBlocks(req.userContent).blocks);
-            if (!parts.ok) {
-                return { result: Promise.resolve(new Failed(parts.error)), abort: () => {} };
-            }
-            contents = [{ role: "user", parts: parts.value }];
+        const mapped = GeminiMapper.chatMessagesToContents(req.history);
+        // nm-style: keep-branch — 把上一步的错原样交还的提前返回；外层是在途请求的壳，不是 Result.err 形态
+        if (!mapped.ok) {
+            return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
         }
+        const contents: unknown[] = mapped.value;
         const body: Record<string, unknown> = { contents };
         if (req.system != null && req.system !== "") {
             body.systemInstruction = { parts: [{ text: req.system }] };

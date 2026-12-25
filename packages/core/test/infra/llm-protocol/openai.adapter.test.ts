@@ -7,6 +7,7 @@ import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
 import type { SsePostParams } from "../../../src/api/driver/transport.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 const sseChunks = [
     'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
@@ -48,7 +49,7 @@ describe("OpenAiProtocolService chatStream", () => {
             baseUrl: "https://api.example.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
@@ -111,7 +112,7 @@ describe("OpenAiProtocolService extraBody 合并", () => {
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             tools: [...sampleTools],
             extraBody: { tool_stream: true, enable_thinking: false, custom_top_k: 5 },
@@ -135,7 +136,7 @@ describe("OpenAiProtocolService extraBody 合并", () => {
             baseUrl: "https://api.example.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             sampling: { protocol: "openai", openai: { temperature: 0.5 } },
             extraBody: { temperature: 0.9 },
@@ -155,7 +156,7 @@ describe("OpenAiProtocolService extraBody 合并", () => {
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             tools: [...sampleTools],
         }).result);

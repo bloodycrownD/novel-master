@@ -6,6 +6,7 @@ import { unwrap } from "../helpers/result-unwrap.js";
 import {  GeminiProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
+import { userMessage } from "../helpers/user-message.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -55,7 +56,7 @@ describe("GeminiProtocolRepository HTTP", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
-            userContent: "ping",
+            history: [userMessage("ping")],
         }).result);
 
         assert.equal(
@@ -84,7 +85,7 @@ describe("GeminiProtocolRepository HTTP", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
-            userContent: "ping",
+            history: [userMessage("ping")],
             sampling: { protocol: "gemini", gemini: { temperature: 0.4 } },
             extraBody: {
                 generationConfig: { temperature: 0.7, customKnob: 2 },
@@ -127,7 +128,7 @@ describe("GeminiProtocolRepository HTTP", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
-            userContent: "hi",
+            history: [userMessage("hi")],
             tools: [
                 {
                     name: "read",
@@ -165,7 +166,7 @@ describe("GeminiProtocolRepository HTTP", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
         }).result);
 

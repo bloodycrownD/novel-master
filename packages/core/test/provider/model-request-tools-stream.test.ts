@@ -12,6 +12,7 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 
 import {  ToolDefinitionsRegistry  } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
+import { userMessage } from "../helpers/user-message.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -36,7 +37,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "hi",
+            history: [userMessage("hi")],
             system: "You are helpful",
             tools: [
                 {
@@ -79,7 +80,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
@@ -126,7 +127,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
-            userContent: "hi",
+            history: [userMessage("hi")],
             system: "sys",
             tools: [
                 {
@@ -166,7 +167,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
@@ -199,7 +200,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini-2.0-flash",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
@@ -230,7 +231,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
             vendorModelId: "gemini",
-            userContent: "hi",
+            history: [userMessage("hi")],
             tools: [{ name: "read", description: "read", inputSchema: { type: "object" } }],
         }).result);
 

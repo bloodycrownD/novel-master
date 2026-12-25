@@ -8,7 +8,6 @@ import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult, LlmToolDefinition } from "@/api/model/llm/index.js";
-import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LlmChatResult } from "@/api/model/llm/index.js";
@@ -91,12 +90,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const toolNames = resolveToolNameWire(req);
         const stream = req.stream === true;
-        let messages: unknown[];
-        if (req.history != null && req.history.length > 0) {
-            messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
-        } else {
-            messages = [{ role: "user", content: AnthropicMapper.blocksToContent(new TextBlocks(req.userContent).blocks, toolNames) }];
-        }
+        const messages: unknown[] = AnthropicMapper.chatMessagesTo(req.history, toolNames);
         const body: Record<string, unknown> = { model: req.vendorModelId, max_tokens: ANTHROPIC_SAMPLING_DEFAULTS.max_tokens, messages, stream };
         if (req.system != null && req.system !== "") {
             body.system = req.system;

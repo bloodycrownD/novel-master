@@ -6,6 +6,7 @@ import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
+import { userMessage } from "../helpers/user-message.js";
 
 describe("adapter sampling", () => {
     it("T9: OpenAI sampling merged into request body", async () => {
@@ -26,7 +27,7 @@ describe("adapter sampling", () => {
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4",
-            userContent: "hi",
+            history: [userMessage("hi")],
             system: "sys",
             sampling: {
                 protocol: "openai",
@@ -56,7 +57,7 @@ describe("adapter sampling", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",
             vendorModelId: "claude",
-            userContent: "hi",
+            history: [userMessage("hi")],
             sampling: {
                 protocol: "anthropic",
                 anthropic: { top_k: 40 },

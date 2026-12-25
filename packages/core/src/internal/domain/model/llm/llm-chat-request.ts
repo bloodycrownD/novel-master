@@ -14,10 +14,8 @@ export interface LlmChatRequestInit {
     readonly baseUrl: string;
     readonly apiKey: string;
     readonly vendorModelId: string;
-    /** 没给 `history` 时，用它拼出单条 user 消息。 */
-    readonly userContent: string;
-    /** 给了就不用 `userContent`，直接把这批消息发出去。 */
-    readonly history?: readonly ChatMessageData[];
+    /** 本次要发出去的全部消息（当前这轮的用户输入是其中最后一条）。 */
+    readonly history: readonly ChatMessageData[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
     readonly stream?: boolean;
@@ -34,8 +32,7 @@ export class LlmChatRequest {
     readonly baseUrl: string;
     readonly apiKey: string;
     readonly vendorModelId: string;
-    readonly userContent: string;
-    readonly history?: readonly ChatMessageData[];
+    readonly history: readonly ChatMessageData[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
     readonly stream?: boolean;
@@ -49,7 +46,6 @@ export class LlmChatRequest {
         this.baseUrl = init.baseUrl;
         this.apiKey = init.apiKey;
         this.vendorModelId = init.vendorModelId;
-        this.userContent = init.userContent;
         this.history = init.history;
         this.system = init.system;
         this.tools = init.tools;

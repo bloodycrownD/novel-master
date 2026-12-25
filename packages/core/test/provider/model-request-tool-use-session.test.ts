@@ -55,7 +55,6 @@ describe("tool_use session round-trip（协议仓储 → 落库）", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "sk-ant-test",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "",
             history,
         }).result);
 

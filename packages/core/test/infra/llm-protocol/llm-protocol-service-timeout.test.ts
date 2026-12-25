@@ -27,6 +27,7 @@ import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repo
 import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 /** 等待微任务/nextTick 链排空（fetch 读循环的 noteActivity 需要跑完）。 */
 async function settleAsync(): Promise<void> {
@@ -75,7 +76,7 @@ describe("llm-protocol-service-timeout（driver-system：超时映射跟传输�
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
         });
         await settleAsync();

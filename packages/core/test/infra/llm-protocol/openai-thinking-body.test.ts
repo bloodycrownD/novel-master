@@ -5,6 +5,7 @@ import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-htt
 import { unwrap } from "../../helpers/result-unwrap.js";
 import {  OpenaiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 /** 把假 fetch 登记成网络传输驱动（实现类构造不再收 fetch 参数，走 TransportRegistry）。 */
 function registerFakeFetchTransport(fetchFn: typeof fetch): void {
@@ -82,7 +83,7 @@ describe("OpenAI thinking body", () => {
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4o",
-            userContent: "hi",
+            history: [userMessage("hi")],
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "medium" },
@@ -105,7 +106,7 @@ describe("OpenAI thinking body", () => {
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
             vendorModelId: "gpt-4o",
-            userContent: "hi",
+            history: [userMessage("hi")],
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "low" },
@@ -131,7 +132,7 @@ describe("OpenAI thinking body", () => {
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",
             vendorModelId: "glm-4.7",
-            userContent: "hi",
+            history: [userMessage("hi")],
             thinking: {
                 protocol: "openai",
                 openai: { reasoning_effort: "medium" },
@@ -156,7 +157,7 @@ describe("OpenAI thinking body", () => {
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",
             vendorModelId: "glm-4.7",
-            userContent: "hi",
+            history: [userMessage("hi")],
         }).result);
 
         assert.equal("reasoning_effort" in captured, false);

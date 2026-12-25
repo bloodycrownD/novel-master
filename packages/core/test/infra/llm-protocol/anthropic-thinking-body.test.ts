@@ -5,6 +5,7 @@ import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-htt
 import { unwrap } from "../../helpers/result-unwrap.js";
 import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import { TransportRegistry, type HttpTransport } from "../../../src/api/driver/transport.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 afterEach(() => TransportRegistry.clear());
 
@@ -50,7 +51,7 @@ describe("Anthropic thinking body", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "hi",
+            history: [userMessage("hi")],
             thinking: {
                 protocol: "anthropic",
                 anthropic: { type: "enabled", budget_tokens: 4095 },

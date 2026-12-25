@@ -6,6 +6,7 @@ import type { InFlightRequest } from "../../../src/api/common/cancel/in-flight-r
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
+import { userMessage } from "../../helpers/user-message.js";
 
 describe("gemini partial stream", () => {
     it("abort mid-stream returns partial text blocks", async () => {
@@ -35,7 +36,7 @@ describe("gemini partial stream", () => {
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
-            userContent: "hi",
+            history: [userMessage("hi")],
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {

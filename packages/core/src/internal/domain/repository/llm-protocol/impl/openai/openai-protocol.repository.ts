@@ -5,7 +5,6 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
 import { LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -22,7 +21,7 @@ import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
-import { OpenaiSystemMessage, OpenaiUserMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
+import { OpenaiSystemMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
@@ -48,10 +47,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const stream = req.stream === true;
-        let mapped: Result<OpenaiChatMessage[], AppError> = Result.ok([new OpenaiUserMessage(req.userContent)]);
-        if (req.history != null && req.history.length > 0) {
-            mapped = OpenaiContentMapper.chatMessagesTo(req.history);
-        }
+        const mapped = OpenaiContentMapper.chatMessagesTo(req.history);
         // nm-style: keep-branch — 把上一步的错原样交还的提前返回；外层是在途请求的壳，不是 Result.err 形态
         if (!mapped.ok) {
             return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };

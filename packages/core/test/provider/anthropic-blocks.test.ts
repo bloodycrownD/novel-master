@@ -7,6 +7,7 @@ import {  AnthropicProtocolRepository  } from "../../src/internal/domain/reposit
 import {  AnthropicMapper  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
+import { userMessage } from "../helpers/user-message.js";
 
 describe("anthropic content mapper", () => {
     it("drops empty text segments from API response", () => {
@@ -92,7 +93,7 @@ describe("AnthropicProtocolRepository blocks", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
-            userContent: "hello",
+            history: [userMessage("hello")],
         }).result);
 
         assert.equal(result.blocks.length, 2);
