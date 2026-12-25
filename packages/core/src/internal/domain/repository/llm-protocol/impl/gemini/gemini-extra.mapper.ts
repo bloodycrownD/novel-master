@@ -4,7 +4,6 @@
  * @module domain/repository/llm-protocol/impl/gemini/gemini-extra.mapper
  */
 
-import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
 
@@ -21,25 +20,6 @@ type GeminiExtraFields = {
 };
 
 export const GeminiExtraMapper = {
-    /** 非流式响应体：候选上的字段与 `promptFeedback`。 */
-    fromResponse(raw: unknown): MessageExtra | undefined {
-        if (Guards.isRecord(raw)) {
-            const candidates = raw.candidates;
-            const first = Array.isArray(candidates) && Guards.isRecord(candidates[0]) ? candidates[0] : undefined;
-            const promptFeedback = Guards.isRecord(raw.promptFeedback) ? raw.promptFeedback : undefined;
-            const usageMetadata = Guards.isRecord(raw.usageMetadata) ? raw.usageMetadata : undefined;
-            return GeminiExtraMapper.build({
-                finishReason: Coerce.strictText(first?.finishReason),
-                finishMessage: Coerce.strictText(first?.finishMessage),
-                blockReason: Coerce.strictText(promptFeedback?.blockReason),
-                candidateSafetyRatings: first?.safetyRatings,
-                promptFeedbackSafetyRatings: promptFeedback?.safetyRatings,
-                thoughtsTokenCount: usageMetadata == null ? null : Coerce.strictNonNegativeNumber(usageMetadata.thoughtsTokenCount),
-            });
-        }
-        return undefined;
-    },
-
     build(fields: GeminiExtraFields): MessageExtra | undefined {
         const safety: SafetyRating[] = [];
         for (const group of [fields.candidateSafetyRatings, fields.promptFeedbackSafetyRatings]) {

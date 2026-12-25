@@ -1,181 +1,102 @@
 /**
- * Incremental Gemini streamGenerateContent SSE parser (`?alt=sse`).
+ * Gemini streamGenerateContent SSE parser (`?alt=sse`).
+ *
+ * 只做解析、不持有状态：把一片数据里认出的内容列成片段交回调用方，写状态由调用方显式做。
  *
  * @module domain/repository/llm-protocol/impl/gemini/gemini-sse-parser
  */
 
-import { Guards } from "@/api/common/util/guards.js";
-import { Result } from "@/api/common/errors/result.js";
-import { AppError } from "@/api/common/errors/app-error.js";
-import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import { LlmChatResult, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
-import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import { GeminiMapper } from "./gemini-content-mapper.js";
-import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
-import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
-import { SseJsonEvents } from "../../../../component/llm/sse-json-events.parser.js";
-import { SseLineBuffer } from "@/api/common/net/sse-line-buffer.js";
-import type { SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
-import { ToolArguments } from "@/api/common/net/tool-arguments.js";
+import { SseDataLine } from "@/api/common/net/sse-data-line.js";
 import { Coerce } from "@/api/common/util/coerce.js";
+import { Guards } from "@/api/common/util/guards.js";
+import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
-import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
 
-type FunctionCallAccumulator = {
-    name: string;
-    argsJson: string;
-    id: string;
-    signature?: string;
-};
+/** 解析器从一条 `data:` 事件里认出的一项内容。 */
+export type GeminiStreamPiece =
+    | { kind: "malformed_line"; payload: string }
+    | { kind: "usage"; usage: MessageUsage }
+    | { kind: "block_reason"; reason: string }
+    | { kind: "prompt_feedback_safety_ratings"; ratings: unknown[] }
+    | { kind: "thoughts_token_count"; count: number }
+    | { kind: "last_parts"; parts: unknown[] }
+    | { kind: "finish_reason"; reason: string }
+    | { kind: "finish_message"; message: string }
+    | { kind: "candidate_safety_ratings"; ratings: unknown[] }
+    | { kind: "thinking"; text: string }
+    | { kind: "thought_signature"; signature: string }
+    | { kind: "text"; text: string }
+    | { kind: "function_call"; key: string; name: string; argsJson: string | undefined; signature: string | undefined };
 
-type GeminiToolUse = {
-    id: string;
-    name: string;
-    input: Record<string, unknown>;
-    signature?: string;
-    invalidArguments?: string;
-};
-
-/** 单条流的累加器（parser 实例持有；诊断字段与白盒测试可见）。 */
-type GeminiSseParserState = SseParseDiagnostics & {
-    buffer: string;
-    textParts: string[];
-    thinkingParts: string[];
-    signature?: string;
-    functionCalls: Map<string, FunctionCallAccumulator>;
-    usage: MessageUsage | undefined;
-    /** 最近一个数据块里的内容片段。 */
-    lastParts: unknown[] | undefined;
-    emittedFunctionCallKeys: Set<string>;
-    /** 上一次 usage 事件 emit 的输出侧累计值（值不变不重发；undefined = 尚未 emit）。 */
-    lastEmittedCompletionTokens: number | undefined;
-    finishReason: string | undefined;
-    finishMessage: string | undefined;
-    blockReason: string | undefined;
-    candidateSafetyRatings: unknown;
-    promptFeedbackSafetyRatings: unknown;
-    thoughtsTokenCount: number | undefined;
-};
-
-export type GeminiSseParserOptions = {
-    readonly onStream?: (event: LlmStreamEvent) => void;
-};
-
-export class GeminiSseParser {
-    readonly state: GeminiSseParserState;
-    private readonly onStream: ((event: LlmStreamEvent) => void) | undefined;
-
-    constructor(options: GeminiSseParserOptions = {}) {
-        this.onStream = options.onStream;
-        this.state = {
-            buffer: "",
-            textParts: [],
-            thinkingParts: [],
-            functionCalls: new Map(),
-            usage: undefined,
-            lastParts: undefined,
-            malformedLineCount: 0,
-            emittedFunctionCallKeys: new Set(),
-            lastEmittedCompletionTokens: undefined,
-            finishReason: undefined,
-            finishMessage: undefined,
-            blockReason: undefined,
-            candidateSafetyRatings: undefined,
-            promptFeedbackSafetyRatings: undefined,
-            thoughtsTokenCount: undefined,
-        };
-    }
-
-
-    functionCallsToToolUses(strict = false): GeminiToolUse[] {
-        const toolUses: GeminiToolUse[] = [];
-        for (const acc of this.state.functionCalls.values()) {
-            let input: Record<string, unknown> = {};
-            let invalidArguments: string | undefined;
-            if (acc.argsJson !== "") {
-                if (strict) {
-                    const parsed = ToolArguments.parse(acc.argsJson);
-                    if (parsed.ok) {
-                        input = parsed.value;
-                    } else {
-                        invalidArguments = acc.argsJson;
-                    }
-                } else {
-                    try {
-                        input = JSON.parse(acc.argsJson) as Record<string, unknown>;
-                    } catch {
-                        input = {};
-                    }
-                }
+export const GeminiSseParser = {
+    /**
+     * 喂入一个 UTF-8 chunk（可能切在行中间），返回其中所有完整 `data:` 行解析出的片段，以及留给下一片的半行。
+     * 每条事件按「用量、提示反馈、用量元数据、最近一帧 parts、候选元数据、内容 parts」的顺序拆成片段。
+     * 非 `data:` 行与 `[DONE]` 跳过；JSON 解析失败的行以 `malformed_line` 片段交回。
+     */
+    feed(pendingLine: string, chunk: string): { pieces: GeminiStreamPiece[]; pendingLine: string } {
+        const lines = (pendingLine + chunk).split("\n");
+        const trailing = lines.pop() ?? "";
+        const pieces: GeminiStreamPiece[] = [];
+        for (const line of lines) {
+            const payload = SseDataLine.parse(line);
+            if (payload == null || payload === "[DONE]") {
+                continue;
             }
-            toolUses.push({
-                id: acc.id,
-                name: acc.name,
-                input,
-                ...(acc.signature != null ? { signature: acc.signature } : {}),
-                ...(invalidArguments != null ? { invalidArguments } : {}),
-            });
-        }
-        return toolUses;
-    }
-
-    feed(chunk: string): void {
-        const state = this.state;
-        SseJsonEvents.feed(state, chunk, (event) => {
+            let event: Record<string, unknown>;
+            try {
+                event = JSON.parse(payload) as Record<string, unknown>;
+            } catch {
+                pieces.push({ kind: "malformed_line", payload });
+                continue;
+            }
             const usage = UsageParser.parse("gemini", event);
             if (usage != null) {
-                state.usage = usage;
-                const completionTokens = usage.completionTokens;
-                if (completionTokens != null && completionTokens !== state.lastEmittedCompletionTokens) {
-                    state.lastEmittedCompletionTokens = completionTokens;
-                    this.onStream?.(new UsageStreamEvent(usage));
-                }
+                pieces.push({ kind: "usage", usage });
             }
-
             const promptFeedback = Guards.isRecord(event.promptFeedback) ? event.promptFeedback : undefined;
             if (promptFeedback != null) {
                 if (typeof promptFeedback.blockReason === "string") {
-                    state.blockReason = promptFeedback.blockReason;
+                    pieces.push({ kind: "block_reason", reason: promptFeedback.blockReason });
                 }
                 if (Array.isArray(promptFeedback.safetyRatings)) {
-                    state.promptFeedbackSafetyRatings = promptFeedback.safetyRatings;
+                    pieces.push({ kind: "prompt_feedback_safety_ratings", ratings: promptFeedback.safetyRatings });
                 }
             }
             if (Guards.isRecord(event.usageMetadata)) {
                 const thoughtsTokenCount = Coerce.strictNonNegativeNumber(event.usageMetadata.thoughtsTokenCount);
                 if (thoughtsTokenCount != null) {
-                    state.thoughtsTokenCount = thoughtsTokenCount;
+                    pieces.push({ kind: "thoughts_token_count", count: thoughtsTokenCount });
                 }
             }
-
             const candidates = event.candidates;
             const firstCandidate = Array.isArray(candidates) ? candidates[0] : undefined;
             const candidateContent = firstCandidate != null && Guards.isRecord(firstCandidate) ? firstCandidate.content : undefined;
-            state.lastParts = [];
+            let lastParts: unknown[] = [];
             if (candidateContent != null && Guards.isRecord(candidateContent) && Array.isArray(candidateContent.parts)) {
-                state.lastParts = candidateContent.parts;
+                lastParts = candidateContent.parts;
             }
+            pieces.push({ kind: "last_parts", parts: lastParts });
             if (!Array.isArray(candidates) || candidates.length === 0) {
-                return;
+                continue;
             }
             const first = candidates[0];
             if (!Guards.isRecord(first)) {
-                return;
+                continue;
             }
             if (typeof first.finishReason === "string") {
-                state.finishReason = first.finishReason;
+                pieces.push({ kind: "finish_reason", reason: first.finishReason });
             }
             if (typeof first.finishMessage === "string") {
-                state.finishMessage = first.finishMessage;
+                pieces.push({ kind: "finish_message", message: first.finishMessage });
             }
             if (Array.isArray(first.safetyRatings)) {
-                state.candidateSafetyRatings = first.safetyRatings;
+                pieces.push({ kind: "candidate_safety_ratings", ratings: first.safetyRatings });
             }
             const content = first.content;
             if (!Guards.isRecord(content) || !Array.isArray(content.parts)) {
-                return;
+                continue;
             }
-
             const perChunkNameSeq = new Map<string, number>();
             for (const part of content.parts) {
                 if (!Guards.isRecord(part)) {
@@ -185,126 +106,31 @@ export class GeminiSseParser {
                 const thoughtSignature = typeof rawSignature === "string" && rawSignature !== "" ? rawSignature : undefined;
                 if (typeof part.text === "string" && part.text !== "") {
                     if (part.thought) {
-                        state.thinkingParts.push(part.text);
-                        this.onStream?.(new ThinkingDeltaStreamEvent(part.text));
+                        pieces.push({ kind: "thinking", text: part.text });
                         if (thoughtSignature != null) {
-                            state.signature = thoughtSignature;
+                            pieces.push({ kind: "thought_signature", signature: thoughtSignature });
                         }
                     } else {
-                        InlineThinkingParser.emitDirectTextDelta(state, part.text, this.onStream);
+                        pieces.push({ kind: "text", text: part.text });
                     }
                 } else if (part.thought) {
                     if (thoughtSignature != null) {
-                        state.signature = thoughtSignature;
+                        pieces.push({ kind: "thought_signature", signature: thoughtSignature });
                     }
                 }
                 if (part.functionCall != null) {
                     const fcName = Guards.isRecord(part.functionCall) && typeof part.functionCall.name === "string" ? part.functionCall.name : "";
                     const ordinal = perChunkNameSeq.get(fcName) ?? 0;
                     perChunkNameSeq.set(fcName, ordinal + 1);
-
                     const fc = part.functionCall;
                     if (Guards.isRecord(fc) && typeof fc.name === "string") {
                         const key = typeof fc.id === "string" && fc.id !== "" ? fc.id : `${fc.name}#${ordinal}`;
-                        let acc = state.functionCalls.get(key);
-                        if (acc == null) {
-                            acc = { name: fc.name, argsJson: "", id: key };
-                            state.functionCalls.set(key, acc);
-                        }
-                        if (Guards.isRecord(fc.args)) {
-                            const newJson = JSON.stringify(fc.args);
-                            if (newJson !== acc.argsJson) {
-                                acc.argsJson = newJson;
-                            }
-                        }
-                        if (thoughtSignature != null) {
-                            acc.signature = thoughtSignature;
-                        }
-                        if (!state.emittedFunctionCallKeys.has(key) && acc.name !== "" && acc.argsJson !== "") {
-                            let input: Record<string, unknown> | null = null;
-                            try {
-                                input = JSON.parse(acc.argsJson) as Record<string, unknown>;
-                            } catch {
-                                input = null;
-                            }
-                            if (input != null) {
-                                state.emittedFunctionCallKeys.add(key);
-                                this.onStream?.(new ToolUseStreamEvent(acc.id, acc.name, input));
-                            }
-                        }
+                        const argsJson = Guards.isRecord(fc.args) ? JSON.stringify(fc.args) : undefined;
+                        pieces.push({ kind: "function_call", key, name: fc.name, argsJson, signature: thoughtSignature });
                     }
                 }
             }
-        });
-    }
-
-    finish(): Result<LlmChatResult, AppError> {
-        SseLineBuffer.drain(this.state, this.feed.bind(this));
-        const state = this.state;
-
-        const text = state.textParts.join("");
-        const thinking = state.thinkingParts.join("");
-
-        const blocks: ContentBlock[] = [];
-        if (thinking !== "" || state.signature != null) {
-            blocks.push(new ThinkingBlock(thinking, { signature: state.signature }));
         }
-        if (text !== "") {
-            blocks.push(new TextBlock(text));
-        }
-        const toolUses = this.functionCallsToToolUses(true);
-        let signatureEmitted = false;
-        for (const tu of toolUses) {
-            const signature = !signatureEmitted && tu.signature != null ? tu.signature : undefined;
-            if (signature != null) {
-                signatureEmitted = true;
-            }
-            blocks.push(new ToolUseBlock(tu.id, tu.name, tu.input, { signature, invalidArguments: tu.invalidArguments }));
-            if (!state.emittedFunctionCallKeys.has(tu.id)) {
-                state.emittedFunctionCallKeys.add(tu.id);
-                this.onStream?.(new ToolUseStreamEvent(tu));
-            }
-        }
-
-        if (blocks.length > 0 || state.malformedLineCount === 0) {
-            const extra = GeminiExtraMapper.build({
-                finishReason: state.finishReason,
-                finishMessage: state.finishMessage,
-                blockReason: state.blockReason,
-                candidateSafetyRatings: state.candidateSafetyRatings,
-                promptFeedbackSafetyRatings: state.promptFeedbackSafetyRatings,
-                thoughtsTokenCount: state.thoughtsTokenCount,
-            });
-            if (blocks.length === 0 && state.lastParts != null) {
-                return Result.ok(new LlmChatResult({ blocks: GeminiMapper.partsToBlocks(state.lastParts), usage: state.usage, extra }));
-            }
-
-            return Result.ok(new LlmChatResult({ blocks, usage: state.usage, extra }));
-        }
-        return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `gemini: stream ended with no content after ${state.malformedLineCount} malformed SSE line(s)` }));
-    }
-
-    finishPartial(): LlmChatResult {
-        SseLineBuffer.drain(this.state, this.feed.bind(this));
-
-        const state = this.state;
-        const toolUses = this.functionCallsToToolUses();
-        const partialInput = {
-            text: state.textParts.join(""),
-            thinking: state.thinkingParts.join(""),
-            signature: state.signature,
-            toolUses,
-        };
-        const blocks = StreamPartialBlocksBuilder.build(partialInput, this.onStream);
-        const extra = GeminiExtraMapper.build({
-            finishReason: state.finishReason,
-            finishMessage: state.finishMessage,
-            blockReason: state.blockReason,
-            candidateSafetyRatings: state.candidateSafetyRatings,
-            promptFeedbackSafetyRatings: state.promptFeedbackSafetyRatings,
-            thoughtsTokenCount: state.thoughtsTokenCount,
-        });
-
-        return new LlmChatResult({ blocks, usage: state.usage, extra });
-    }
-}
+        return { pieces, pendingLine: trailing };
+    },
+} as const;
