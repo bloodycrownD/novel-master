@@ -154,6 +154,11 @@ async function mountScopeHarness(options?: {
     // SessionsApi 无参化后 loadAgentMeta 的参数求值经取值属性查 agentRegistry 行
     // （对象装配拍板②）：load 顶层被 mock 接管（不读 deps），槽给最小假件保住取件链。
     fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
+    // loadAgentMeta 转调 ChatAgentMeta.load 前先求值参数对象（models / coreProviders
+    // 经取值属性查登记表）——load 顶层被 mock 接管不读 deps，槽给最小假件保住求值链，
+    // 否则求值即抛、meta 整轮不落地（tokenLabel 恒 undefined）。
+    fakeServices('models', {});
+    fakeServices('coreProviders', {});
     // chatSessionsApi 槽：薄委托面走真工厂（loadAgentMeta 转调被 mock 的
     // ChatAgentMeta.load），getCurrentModelId 按 options 放行或挂起（挂起时
     // refreshChatMeta 停在半路——meta 落地的默认约定），resolveModelDisplayLabel

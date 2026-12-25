@@ -177,9 +177,12 @@ async function mountScopeHarness(
     // 实现转 ChatAgentMeta.load（已 mock 成受控 deferred，calls[2] 的 sessionId 断言
     // 面不变）；getCurrentModelId 桥到本轮 runtime.state（断言面不变）；
     // resolveModelDisplayLabel 替身补恒可解析，对齐旧 runtime 通道的「指针存在」语义。
-    // loadAgentMeta 的参数求值经取值属性查 agentRegistry 行：
-    // load 顶层被 mock 接管（不读 deps），槽给最小假件保住取件链。
+    // loadAgentMeta 的参数求值经取值属性查 agentRegistry / models / coreProviders 行：
+    // load 顶层被 mock 接管（不读 deps），槽给最小假件保住取件链——缺槽求值即抛、
+    // meta 整轮不落地。
     fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
+    fakeServices('models', {});
+    fakeServices('coreProviders', {});
     fakeServices('chatSessionsApi', {
         ...new SessionsApi(),
         getCurrentModelId: () => runtime.state.getCurrentModelId(),

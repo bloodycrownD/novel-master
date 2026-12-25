@@ -155,21 +155,23 @@ const mockRuntime = {
     projects: {
         list: jest.fn(async () => Result.ok([{id: 'p1', name: 'P1', createdAtMs: 1, updatedAtMs: 1}])),
     },
+    // ScopeService.load 与 SessionsApi.listByProject 都走 sessions.queryByParams（旧
+    // listByProject 端口方法已退役）：按 projectId（+ 可选 parentSessionId）过滤会话行。
     sessions: {
-        listByProject: jest.fn(async (projectId: string) => ({
-            ok: true as const,
-            value: sessionRows.filter(row => row.projectId === projectId),
-        })),
+        queryByParams: jest.fn(async (params: {projectId: string; parentSessionId?: string | null}) => Result.ok(
+            sessionRows.filter(row => row.projectId === params.projectId && (params.parentSessionId === undefined || row.parentSessionId === params.parentSessionId)),
+        )),
     },
     // vfs 统一路径重构后 ServiceFactory 构造期解引用 runtime.vfs / runtime.vfsIo()（skills 服务装配），
     // 缺成员会在 bootstrap 里抛 TypeError → status 永远到不了 ready；本测试不读其行为，给最小 stub。
     vfs: () => ({}),
     vfsIo: () => ({}),
     // token 预热改走 Container.get('chatPromptTokens').primeModelHint（界面壳 W3，不再直引
-    // StreamTokenEstimator）：行 deps 懒读 agentRegistry / models 两个条目——
-    // 条目缺位会在预热 effect 读 deps 那一刻抛「未登记」，这里给最小 stub（转发到
-    // stream-token-estimator mock，行为不读）。
-    agentRegistry: {},
+    // StreamTokenEstimator）：primeModelHint 经取值属性懒读 sessions / agentService / models
+    // 三个条目——条目缺位会在预热 effect 读 deps 那一刻抛「未登记」，这里给最小 stub
+    // （转发到 stream-token-estimator mock，行为不读）。agentService 是 runtime 成员
+    // （runtime.port），mobile 登记表与核心行表不合并、无回退，故必须由 runtime 条目提供。
+    agentService: {},
     models: {},
 } as unknown as MobileNovelMasterRuntime;
 
@@ -214,7 +216,9 @@ beforeEach(() => {
     managerModule.__prefBridges.length = 0;
     // Manager 改类后复位口是实例方法（类本身不存状态，方法只是模块 holder 的行为入口），现造实例调用。
     new AgentFinishedNotification().resetKeepAliveStateForTests();
-    mockRuntime.sessions.listByProject = jest.fn(async (projectId: string) => Result.ok(sessionRows.filter(row => row.projectId === projectId)));
+    mockRuntime.sessions.queryByParams = jest.fn(async (params: {projectId: string; parentSessionId?: string | null}) => Result.ok(
+        sessionRows.filter(row => row.projectId === params.projectId && (params.parentSessionId === undefined || row.parentSessionId === params.parentSessionId)),
+    ));
 });
 
 describe('scopeBridge.setCurrentSession 接线（T-M4）', () => {
@@ -251,7 +255,8 @@ describe('scopeBridge.setCurrentSession 接线（T-M4）', () => {
 
     it('在用列表读失败：不写指针，走 refreshScope 后静默保持', async () => {
         const {bridge} = await renderReadyProvider();
-        mockRuntime.sessions.listByProject = jest.fn(async () => Result.err(new AppError('INFRA_UNEXPECTED_ERROR')));
+        // 桥经 chatSessionsApi.listByProject → sessions.queryByParams 读在用列表：让这口返错。
+        mockRuntime.sessions.queryByParams = jest.fn(async () => Result.err(new AppError('INFRA_UNEXPECTED_ERROR')));
         // bootstrap 的 MobileScope.load 已写一次指针（落回退会话）；桥这次调用不得再写。
         const writesBefore = state.setCurrentSessionId.mock.calls.length;
 
