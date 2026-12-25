@@ -302,3 +302,17 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 验证：假客户端驱动真实仓储，九种流 × 正常结束 / 取消共 18 条，事件顺序与结果改动前后一致；typecheck 0、build、lint、七道门禁全过。
 - 未处理：`nm-style check` 报 `OpenaiReplyState` 上 7 个写口方法 `INLINE_CANDIDATE`（各只有循环里一处调用）。这是负责人定的形状，不内联。注意 `nm-code-style` §9.4 信号①把「createXxxState + fn(state)」判为该收进闭包 / 类，与本次方向相反，技能文档待负责人定是否补注。
 - 待办：Anthropic、Gemini 两家仍是旧的有状态解析器，要不要照此改待负责人定；三个测试文件（openai-partial-stream 3 条、openai-sse-parser 11 条、stream-inline-thinking-split-mode 5 条，共 62 处旧写法）要跟着重写，且目前因 `@/` 别名解析不到起不来。
+
+## user
+
+对上一轮的 OpenAI 流式改动提四点：① `new ToolUseBlock(tu.id, tu.name, tu.input, { signature: tu.signature })` 能不能直接传 `tu`；② `LlmStreamEvent` 改成类风格，但入参不能是对象反解（那是假构造函数）；③ `finish / finishPartial / toResult` 是状态加工，应从状态类剥离；④ 循环体没必要写成闭包，抽成入参带 `state` 的工具函数。
+
+## assistant
+
+四点都照做（`62dd2e94b`）：
+- `LlmStreamEvent`：`TextDeltaStreamEvent(text)`、`ThinkingDeltaStreamEvent(text)`、`ToolUseStreamEvent(id, name, input)`、`UsageStreamEvent(usage)`、`EndStreamEvent(result)`，写法照 `Outcome` 的 `Completed / Failed`（只读 `type` 字段 + 构造参数属性）。类型名 `LlmStreamEvent` 保留为联合类型。核心包 23 处产出点全部改为 `new`；两端不直接造事件，消费侧按 `type` 判别不受影响。
+- `ToolUseBlock`：新增导出类型 `ToolUseData`（id / name / input + protocol / signature / invalidArguments 可选），构造函数重载 `new ToolUseBlock(data)`；位置参数的重载保留。只改了被点名的 `stream-partial-blocks.builder.ts` 一处；`agent-runner.manager.ts` 里 `new ToolUseBlock(block.id, …, { protocol, … })` 是同一形状，未动。
+- `OpenaiReplyState`：只剩字段 + 写口方法（`pendingLine`、`diagnostics`、`textParts` 等字段公开可读，写一律走 `setXxx / appendXxx`）。
+- 新增 `OpenaiReplyAccumulator`（无状态 namespace）：`absorb(state, chunk, onStream)`、`finish(state, onStream)`、`finishPartial(state, onStream)`。仓储里只剩 `onChunk: (chunk) => OpenaiReplyAccumulator.absorb(state, chunk, req.onStream)`。
+- 验证：三家协议 × 非流式 / 流式正常结束 / 流式取消共 9 条，事件顺序与结果改动前后一致；typecheck 0、build、lint、七道门禁、`nm-style check --changed` PASS。
+- 注意：对象字面量 `{ type: "CHAT:…", … }` 在结构上仍能赋给事件类，类型检查不会拦回退到旧写法，要靠 `git grep 'type: "CHAT:'` 兜底。
