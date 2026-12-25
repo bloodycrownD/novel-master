@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SkillFrontMatterParser  } from "../../src/internal/domain/component/skills/skill-front-matter.parser.js";
+import {  SkillFrontMatterParser  } from "../../src/api/model/skills/skill-front-matter.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 describe("SkillFrontMatterParser.parse（T-SK4）", () => {

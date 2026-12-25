@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { SkillFrontMatterRewriter } from "../../src/internal/domain/component/skills/skill-front-matter.rewriter.js";
+import { SkillFrontMatterRewriter } from "../../src/api/model/skills/skill-front-matter.rewriter.js";
 
 describe("SkillFrontMatterRewriter.rewrite（T-S1）", () => {
     it("替换既有 name/description，保留其余键与正文（含冒号描述转义）", () => {

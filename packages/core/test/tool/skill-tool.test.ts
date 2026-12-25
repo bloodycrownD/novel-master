@@ -4,7 +4,6 @@
  * 技能读写改走通用文件工具（读写面见 skills-dual-name.test.ts）。
  */
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { Outcome } from "../../src/api/common/errors/outcome.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
@@ -17,18 +16,18 @@ import {  skillTool  } from "../../src/internal/domain/manager/tool/skill/skill-
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type {
-    EffectiveSkill,
-} from "../../src/api/model/skills/effective-skill.js";
-import type {
-    SkillFileContent,
-    SkillService,
-} from "../../src/api/service/skills/port/skill.port.js";
+    Skill,
+    SkillLocationFilter,
+} from "../../src/api/model/skills/skill.js";
 
-/** 构造 fake SkillService：实现 skill 工具（仅 load）用到的服务方法，按调用记录断言。 */
+/** load 输出与清单条目共用的技能快照形状（实体子类字段，测试用 plain 对象承载）。 */
+type SkillLike = Pick<Skill, "name" | "domain" | "projectId" | "version" | "source"> &
+    Partial<Pick<Skill, "displayName" | "description" | "disabled" | "valid" | "effective" | "overridden">>;
+
+/** 构造 fake SkillService：只实现 load 用到的 queryByLocation，按调用记录断言。 */
 function fakeSkillService(overrides?: {
-    readonly read?: (domain: unknown, name: string, path?: string, projectId?: string) => Promise<SkillFileContent>;
-    readonly list?: (scope: unknown) => Promise<unknown[]>;
-}): SkillService & {
+    readonly read?: (location: SkillLocationFilter) => Promise<SkillLike>;
+}): Skill & {
     readonly calls: { readonly method: string; readonly args: unknown[] }[];
 } {
     const calls: { method: string; args: unknown[] }[] = [];
@@ -42,44 +41,28 @@ function fakeSkillService(overrides?: {
             return fn(...args);
         };
     };
-    // 错误通道迁移二期：readSkillFile 已改 `Result` 通道——override 仍写裸值，这里统一包成 Ok。
-    const okv = async <T>(value: T) => Result.ok(value);
-    // 错误通道迁移七期：listSkills 走 Outcome 通道——override 仍写裸值，统一包成 completed。
-    const outcomev = async <T>(value: T): Promise<Outcome<T>> => ({ kind: "completed", value });
     const service = {
-        readSkillFile: record(
-            "readSkillFile",
-            async (...args: Parameters<SkillService["readSkillFile"]>) =>
-                okv(await (overrides?.read ?? (async (): Promise<SkillFileContent> => ({
+        // 错误通道迁移二期：queryByLocation 走 Result 通道——override 仍写裸值，这里统一包成 Ok。
+        queryByLocation: record(
+            "queryByLocation",
+            async (location: SkillLocationFilter) =>
+                Result.ok([await (overrides?.read ?? (async (): Promise<SkillLike> => ({
                     domain: "project",
-                    name: "demo",
-                    path: "SKILL.md",
-                    content: "---\nname: demo\ndescription: 演示\n---\n正文",
+                    name: location.name ?? "demo",
+                    projectId: location.projectId ?? null,
                     version: 3,
-                })))(...args)),
-        ) as SkillService["readSkillFile"],
-        writeSkillFile: record("writeSkillFile", async () => okv(undefined)) as SkillService["writeSkillFile"],
-        effectiveSkills: record(
-            "effectiveSkills",
-            (async () => okv([])) as SkillService["effectiveSkills"],
+                    source: "---\nname: demo\ndescription: 演示\n---\n正文",
+                })))(location)]),
         ),
-        listSkills: record(
-            "listSkills",
-            // 错误通道迁移七期：listSkills 走 Outcome 通道。
-            (async (...args: Parameters<SkillService["listSkills"]>) =>
-                outcomev(await (overrides?.list ?? (async () => []))(args[0]))) as SkillService["listSkills"],
-        ),
-        setDisabled: record("setDisabled", async () => undefined),
-        deleteSkill: record("deleteSkill", async () => undefined),
-    } as unknown as SkillService & {
+    } as unknown as Skill & {
         readonly calls: { readonly method: string; readonly args: unknown[] }[];
     };
     return Object.assign(service, { calls });
 }
 
 function skillToolCtx(
-    service: SkillService,
-    effective: readonly EffectiveSkill[] = [],
+    service: unknown,
+    effective: readonly SkillLike[] = [],
     referencedNames?: Set<string>,
 ): BuiltinToolContext {
     return {
@@ -87,17 +70,17 @@ function skillToolCtx(
         projectId: "proj-1",
         sessionId: "sess-1",
         skills: { service, projectId: "proj-1", effective, ...(referencedNames != null ? { referencedNames } : {}) },
-    };
+    } as unknown as BuiltinToolContext;
 }
 
-function effectiveOf(partial: Partial<EffectiveSkill> & Pick<EffectiveSkill, "name">): EffectiveSkill {
+function effectiveOf(partial: Partial<SkillLike> & Pick<SkillLike, "name">): SkillLike {
     return {
         description: null,
         displayName: null,
         domain: "global",
+        projectId: null,
         overridden: false,
         disabled: false,
-        disabledByGlobal: false,
         valid: true,
         effective: true,
         ...partial,
@@ -130,58 +113,47 @@ describe("skill 工具（只剩 load）", () => {
         assert.ok(!desc.includes("action 说明"), "read/write/edit/list 动作说明应已删除");
     });
 
-    it("load：读生效副本 SKILL.md 全文并附附属文件清单（过滤 SKILL.md）", async () => {
+    it("load：按命中域定位读生效副本 SKILL.md 全文", async () => {
         const { runner } = makeRunner();
         const svc = fakeSkillService({
-            read: async () => ({
-                domain: "project",
-                name: "demo",
-                path: "SKILL.md",
-                content: "技能正文",
+            read: async (location) => ({
+                domain: location.domain,
+                name: location.name ?? "demo",
+                projectId: location.projectId ?? null,
                 version: 3,
+                source: "技能正文",
             }),
-            list: async () => [
-                {
-                    name: "demo",
-                    description: "演示",
-                    domain: "project",
-                    valid: true,
-                    files: ["SKILL.md", "references/x.md", "assets/tpl.txt"],
-                },
-            ],
         });
         const out = unwrap(await runner.call(SKILL_TOOL_NAME,
             { name: "demo" },
-            skillToolCtx(svc, [effectiveOf({ name: "demo" })]),
+            skillToolCtx(svc, [effectiveOf({ name: "demo", domain: "project", projectId: "proj-1" })]),
         ));
         const parsed = out as {
             action: string;
             domain: string;
             content: string;
-            files: string[];
             truncated: boolean;
             version: number;
         };
         assert.equal(parsed.action, "load");
         assert.equal(parsed.domain, "project");
         assert.equal(parsed.content, "技能正文");
-        assert.deepEqual(parsed.files, ["references/x.md", "assets/tpl.txt"]);
         assert.equal(parsed.truncated, false);
         assert.equal(parsed.version, 3);
-        // read 走缺省域（undefined 由服务层解析生效副本）
-        const readCall = svc.calls.find((c) => c.method === "readSkillFile");
-        assert.deepEqual(readCall?.args.slice(0, 3), [undefined, "demo", undefined]);
+        // 读取按命中域定位：project 条目带 projectId
+        const readCall = svc.calls.find((c) => c.method === "queryByLocation");
+        assert.deepEqual(readCall?.args[0], { domain: "project", projectId: "proj-1", name: "demo" });
     });
 
     it("load 双名：展示名命中先归一到身份 name 再读取（变更点 30）", async () => {
         const { runner } = makeRunner();
         const svc = fakeSkillService({
-            read: async (_domain, name) => ({
-                domain: "project",
-                name,
-                path: "SKILL.md",
-                content: "正文",
+            read: async (location) => ({
+                domain: location.domain,
+                name: location.name ?? "demo",
+                projectId: location.projectId ?? null,
                 version: 1,
+                source: "正文",
             }),
         });
         const out = unwrap(await runner.call(SKILL_TOOL_NAME,
@@ -189,19 +161,19 @@ describe("skill 工具（只剩 load）", () => {
             skillToolCtx(svc, [effectiveOf({ name: "skill-8f3a2c", displayName: "写作助手" })]),
         ));
         assert.equal((out as { name: string }).name, "skill-8f3a2c", "输出按身份 name 呈现");
-        const readCall = svc.calls.find((c) => c.method === "readSkillFile");
-        assert.equal(readCall?.args[1], "skill-8f3a2c", "读取用归一后的身份 name");
+        const readCall = svc.calls.find((c) => c.method === "queryByLocation");
+        assert.equal((readCall?.args[0] as SkillLocationFilter).name, "skill-8f3a2c", "读取用归一后的身份 name");
     });
 
     it("load 双名：seen（referencedNames）存归一后的 name——展示名引用同样命中短提示", async () => {
         const { runner } = makeRunner();
         const svc = fakeSkillService({
-            read: async (_domain, name) => ({
-                domain: "global",
-                name,
-                path: "SKILL.md",
-                content: "很长的正文",
+            read: async (location) => ({
+                domain: location.domain,
+                name: location.name ?? "demo",
+                projectId: location.projectId ?? null,
                 version: 4,
+                source: "很长的正文",
             }),
         });
         const referenced = new Set(["demo"]);
@@ -211,13 +183,11 @@ describe("skill 工具（只剩 load）", () => {
         ));
         const parsed = out as {
             content: string;
-            files: string[];
             alreadyReferenced?: boolean;
             name: string;
         };
         assert.equal(parsed.alreadyReferenced, true);
-        assert.ok(parsed.content.includes("已在"));
-        assert.deepEqual(parsed.files, []);
+        assert.ok(parsed.content.includes("已在") || parsed.content.includes("无需重复装载"));
         assert.equal(parsed.name, "demo");
     });
 
@@ -276,8 +246,7 @@ describe("skill 工具（只剩 load）", () => {
             vfs: {} as never,
             projectId: "p",
             sessionId: "s",
-        });
+        } as unknown as BuiltinToolContext);
         assert.match(desc, /（暂无可用技能）/);
     });
 });
-

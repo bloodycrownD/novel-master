@@ -18,10 +18,6 @@ import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt
 import type { ChatMessageData } from "../../src/api/model/message/message.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import type {
-    EffectiveSkill,
-} from "../../src/api/model/skills/effective-skill.js";
-import type {
-    SkillFileContent,
     SkillService,
 } from "../../src/api/service/skills/port/skill.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -102,7 +98,7 @@ function assistantSkillLoadMsg(
 
 const SKILL_MD = "---\nname: demo\ndescription: 演示\n---\n# 演示技能\n正文内容";
 
-/** fake SkillService：只实现 skillAttach hydrate 用到的两个方法，状态可变供自愈用例。 */
+/** fake SkillService：只实现 skillAttach hydrate 用到的两个查询，状态可变供自愈用例。 */
 function fakeSkillService(state: {
     /** 字符串 = 仅 name（displayName 缺省 null）；对象 = 双名条目（变更点 30 用例用）。 */
     names: (string | { readonly name: string; readonly displayName: string })[];
@@ -110,30 +106,26 @@ function fakeSkillService(state: {
     readError?: boolean;
 }): SkillService & { readonly state: typeof state } {
     const service = {
-        // 错误通道迁移四期：effectiveSkills 走 Result 通道。
-        effectiveSkills: async (): Promise<SkillService["effectiveSkills"] extends (...args: never[]) => Promise<infer R> ? R : never> =>
+        // 合并视图：hydrateSkill 先取全量清单做双名归一与存在性判定。
+        queryValidSkillByProjectId: async () =>
             Result.ok(state.names.map((entry) => ({
                 name: typeof entry === "string" ? entry : entry.name,
                 displayName: typeof entry === "string" ? null : entry.displayName,
-                description: null,
                 domain: "project",
-                overridden: false,
-                disabled: false,
+                source: state.content ?? SKILL_MD,
                 valid: true,
-                effective: true,
+                disabled: false,
             })) as never),
-        // 错误通道迁移二期：readSkillFile 走 Result 通道——fake 在这里统一包 Ok。
-        readSkillFile: async (): Promise<SkillService["readSkillFile"] extends (...args: never[]) => Promise<infer R> ? R : never> => {
+        // 读全文：按域 + 名字取实体；读盘竞态用 throw 模拟，hydrate 侧按「不存在」收口。
+        queryByLocation: async () => {
             if (state.readError) {
                 throw new Error("skill file gone");
             }
-            return Result.ok({
-                domain: "project",
+            return Result.ok([{
                 name: "demo",
-                path: "SKILL.md",
-                content: state.content ?? SKILL_MD,
-                version: 1,
-            }) as never;
+                domain: "project",
+                source: state.content ?? SKILL_MD,
+            }]) as never;
         },
     } as unknown as SkillService;
     return Object.assign(service, { state });
@@ -324,7 +316,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const sk = testSessionKkv(ctx.conn);
-        const entries: EffectiveSkill[] = [
+        const entries = [
             {
                 name: "broken",
                 displayName: null,
@@ -336,6 +328,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 valid: false,
                 invalidReason: "front matter 不可解析",
                 effective: false,
+                source: SKILL_MD,
             },
             {
                 name: "off",
@@ -347,20 +340,15 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 disabledByGlobal: true,
                 valid: true,
                 effective: false,
+                source: SKILL_MD,
             },
         ];
         const service = {
-            // 错误通道迁移四期：effectiveSkills 走 Result 通道。
-            effectiveSkills: async () => Result.ok(entries),
-            // 错误通道迁移二期：readSkillFile 走 Result 通道。
-            readSkillFile: async (): Promise<SkillFileContent> =>
-                Result.ok({
-                    domain: "project",
-                    name: "x",
-                    path: "SKILL.md",
-                    content: SKILL_MD,
-                    version: 1,
-                }) as unknown as SkillFileContent,
+            // 合并视图原样带回无效与禁用条目：hydrate 侧不筛有效态，只按名字取全文。
+            queryValidSkillByProjectId: async () => Result.ok(entries as never),
+            // 任意位置都读得到原文（broken / off 两个条目同名内容）。
+            queryByLocation: async () =>
+                Result.ok([{ name: "x", domain: "project", source: SKILL_MD }]) as never,
         } as unknown as SkillService;
 
         const prepared = unwrap(await promptAssembler.prepare(

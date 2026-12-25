@@ -5,7 +5,7 @@
  * - 导出走单目录入口 `export({format:'zip', path: <技能目录>})`（mobile 管理页
  *   skills.exportZip 的最终落点），产物条目相对目标目录（VfsZipPath 命名规则），
  *   本文件锁「技能形状的子树导出后包内条目不含顶层目录前缀」；
- * - 反向兼容：SkillZipScanner.preview（新建弹窗导入预检）只认 zip 根的 SKILL.md——
+ * - 反向兼容：SkillZip.parse（新建弹窗导入预检）只认 zip 根的 SKILL.md——
  *   新平铺格式直接满足；带顶层目录的旧形态包 skillMd=null（预检即报「根缺少
  *   SKILL.md」，不存在按「zip 里有一层目录」解析的导入路径，无需兼容改动）。
  */
@@ -17,7 +17,9 @@ import { Path } from "../../src/api/common/util/path.js";
 import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
 import { ZipBuild } from "../../src/api/common/zip/zip-build.js";
-import { SkillZipScanner } from "../../src/internal/domain/component/skills/skill-zip.scanner.js";
+import { SkillZip } from "../../src/api/model/skills/skill-zip.js";
+import { Skill } from "../../src/api/model/skills/skill.js";
+import { SkillFrontMatterParser } from "../../src/api/model/skills/skill-front-matter.js";
 
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { freshCore } from "../helpers/fresh-core.js";
@@ -35,8 +37,8 @@ async function seedSkillWithAuxFile(): Promise<{dir: string; name: string}> {
     const skills = freshCore(ctx.conn).get("skillsService");
     const name = `zip-flat-${testIsolationSuffix()}`;
     const entry = `---\nname: ${name}\ndescription: 平铺导出回归\n---\n\n# 正文\n`;
-    unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry }));
-    unwrap(await skills.writeSkillFile({ domain: "global", name, path: "references/x.md", content: "辅助文件" }));
+    const skill = new Skill(name, "global", null, 1, entry, SkillFrontMatterParser.parse(entry));
+    unwrap(await skills.insert({ skill, files: [{ path: "references/x.md", content: "辅助文件" }] }));
     return {dir: unwrap(Path.join(VfsRoots.skillRoot("global"), name)), name};
 }
 
@@ -57,25 +59,25 @@ describe("技能 ZIP 导出平铺（包根直接是 SKILL.md）", () => {
         assert.ok(!entries.some((entry) => entry.startsWith(`${name}/`)), "不得出现以技能名命名的顶层目录");
     });
 
-    it("平铺包再导入：SkillZipScanner.preview 直接读到 SKILL.md（新建弹窗预检正向闭环）", async () => {
+    it("平铺包再导入：SkillZip.parse 直接读到 SKILL.md（新建弹窗预检正向闭环）", async () => {
         const ctx = getNovelMasterTestContext();
         const {dir: skillDir, name} = await seedSkillWithAuxFile();
         freshCore(ctx.conn);
         const io = new DefaultVfsIoService();
 
         const bytes = unwrap(await io.exportZip({ baseDirectory: skillDir, paths: [skillDir] }));
-        const preview = unwrap(SkillZipScanner.preview(bytes));
-        assert.match(preview.skillMd ?? "", /# 正文/);
-        assert.equal(preview.name, name);
-        assert.equal(preview.description, "平铺导出回归");
-        assert.equal(preview.valid, true);
-        assert.equal(preview.fileCount, 2);
+        const info = unwrap(await SkillZip.parse(bytes));
+        assert.match(info.skillMd ?? "", /# 正文/);
+        assert.equal(info.name, name);
+        assert.equal(info.description, "平铺导出回归");
+        assert.equal(info.valid, true);
+        assert.equal(info.files.length, 2);
     });
 
-    it("带顶层目录的旧形态包：预检 skillMd=null（导入预检只认 zip 根 SKILL.md，无需兼容层）", () => {
+    it("带顶层目录的旧形态包：预检 skillMd=null（导入预检只认 zip 根 SKILL.md，无需兼容层）", async () => {
         const wrapped = ZipBuild.build(new Map([["demo/SKILL.md", "---\nname: demo\ndescription: x\n---\n"]]), ["demo/"]);
-        const preview = unwrap(SkillZipScanner.preview(wrapped));
-        assert.equal(preview.skillMd, null);
-        assert.equal(preview.fileCount, 1);
+        const info = unwrap(await SkillZip.parse(wrapped));
+        assert.equal(info.skillMd, null);
+        assert.equal(info.files.length, 1);
     });
 });
