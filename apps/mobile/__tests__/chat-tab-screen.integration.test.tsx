@@ -155,9 +155,12 @@ const mockRuntime: any = {
     },
     messages: {
         listBySession: jest.fn(async () => ({kind: 'completed' as const, value: [{id: 'legacy', seq: 999}]})),
-        // 单元消息管线的窄口（tail 回源 + hasMore 探针共用分页口）。
-        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: [mockTailMessage]})),
-        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: [{id: 'older-probe', seq: 1}]})),
+        // 消息读窄口（tail 回源 + 分页共用）：queryByParams({sessionId, limit, descending, beforeSeq?})
+        // 降序取回（最新在前）、调用方 reverse 成 seq 升序；tail 多取一条（页大小+1）判 hasMore。
+        // 默认 tail 回单条、分页回 older-probe，个别用例按 beforeSeq 有无覆盖。
+        queryByParams: jest.fn(async (params: {beforeSeq?: number}) => (params.beforeSeq != null
+            ? {ok: true as const, value: [{id: 'older-probe', seq: 1, role: 'user' as const, content: {blocks: [{type: 'text' as const, text: 'old'}]}}]}
+            : {ok: true as const, value: [mockTailMessage]})),
         hide: jest.fn(),
         show: jest.fn(),
         delete: jest.fn(),
@@ -694,13 +697,11 @@ describe('ChatTabScreen integration', () => {
         mockLoadPage.mockClear();
         mockRunAgentTurn.mockClear();
         mockRuntime.messages.listBySession.mockClear();
-        mockRuntime.messages.listBySessionTail.mockClear();
-        mockRuntime.messages.listBySessionPage.mockClear();
-        // tail 默认实现每用例重置（个别用例会覆盖成「多取一条」形态）。
-        mockRuntime.messages.listBySessionTail.mockImplementation(async () => ({
-            kind: 'completed' as const,
-            value: [mockTailMessage],
-        }));
+        // queryByParams 默认实现每用例重置（个别用例会覆盖成「多取一条」形态）。
+        mockRuntime.messages.queryByParams.mockClear();
+        mockRuntime.messages.queryByParams.mockImplementation(async (params: {beforeSeq?: number}) => (params.beforeSeq != null
+            ? {ok: true as const, value: [{id: 'older-probe', seq: 1, role: 'user' as const, content: {blocks: [{type: 'text' as const, text: 'old'}]}}]}
+            : {ok: true as const, value: [mockTailMessage]}));
         // 每用例重建 eventBus 与 manager（与 Provider retry 重建同形：先 dispose）。
         mockHarnessManager?.dispose();
         mockRuntime.eventBus = new SimpleEventBus();
@@ -726,61 +727,74 @@ describe('ChatTabScreen integration', () => {
     });
 
     it('loads initial tail and paginates older without listBySession dependency', async () => {
-        // Step 2 单查询化造数：tail 一次取 41 条（页大小 40 + 1）——最旧一行
-        // （seq=1）被裁去，裁剪后首行仍为 mockTailMessage（分页锚点不变），
-        // hasMore=true 使「加载更早消息」入口可见。
-        mockRuntime.messages.listBySessionTail.mockImplementation(async () => ({
-            kind: 'completed' as const,
-            value: [
-                mockOlderMessage,
-                mockTailMessage,
-                ...Array.from({length: 39}, (_, i) => ({
-                    id: `m-fill-${i}`,
-                    seq: 3 + i,
-                    role: 'assistant' as const,
-                    content: {blocks: [{type: 'text' as const, text: `fill-${i}`}]},
-                })),
-            ],
-        }));
+        // Step 2 单查询化造数：tail 一次取 41 条（页大小 40 + 1），queryByParams 降序回
+        // （最新在前）——调用方 reverse 成 seq 升序后裁去多取的最旧一行（seq=1），裁剪后
+        // 首行仍为 mockTailMessage（seq=2，分页锚点不变），hasMore=true 使入口可见。
+        mockRuntime.messages.queryByParams.mockImplementation(async (params: {beforeSeq?: number}) => {
+            if (params.beforeSeq != null) {
+                return {ok: true as const, value: [mockOlderMessage]};
+            }
+            return {
+                ok: true as const,
+                value: [
+                    ...Array.from({length: 39}, (_, i) => ({
+                        id: `m-fill-${i}`,
+                        seq: 41 - i,
+                        role: 'assistant' as const,
+                        content: {blocks: [{type: 'text' as const, text: `fill-${i}`}]},
+                    })),
+                    mockTailMessage,
+                    mockOlderMessage,
+                ],
+            };
+        });
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
         });
         await enterConversation(tree!);
 
-        // 无单元（非运行态会话，Step 7 收口）：manager 的 idle 消息路径兜底
-        // ——同样走 runtime.messages 窄口（listBySessionTail），不经
-        // session-messages-loader（该 loader 的 hook 消费方已退役）。
+        // 无单元（非运行态会话，Step 7 收口）：manager 的 idle 消息路径兜底——走
+        // runtime.messages 窄口 queryByParams，不经 session-messages-loader（已退役）。
         // Step 2 单查询化：tail 多取一条（页大小 40 + 1）判定 hasMore。
-        expect(mockRuntime.messages.listBySessionTail).toHaveBeenCalledWith('s1', {
+        expect(mockRuntime.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 's1',
             limit: 41,
+            descending: true,
         });
         expect(mockRuntime.messages.listBySession).not.toHaveBeenCalled();
 
         await requestLoadOlder(tree!.root);
 
-        expect(mockRuntime.messages.listBySessionPage).toHaveBeenCalledWith('s1', {
+        expect(mockRuntime.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 's1',
             limit: 40,
             beforeSeq: 2,
+            descending: true,
         });
     });
 
-    it('有单元时消息面走单元管线：tail 由 listBySessionTail 回源、分页走单元窄口', async () => {
-        // Step 2 单查询化造数：同上——tail 一次取 41 条，最旧一行被裁去，
-        // hasMore=true 且裁剪后首行为 mockTailMessage（beforeSeq=2 不变）。
-        mockRuntime.messages.listBySessionTail.mockImplementation(async () => ({
-            kind: 'completed' as const,
-            value: [
-                mockOlderMessage,
-                mockTailMessage,
-                ...Array.from({length: 39}, (_, i) => ({
-                    id: `m-fill-${i}`,
-                    seq: 3 + i,
-                    role: 'assistant' as const,
-                    content: {blocks: [{type: 'text' as const, text: `fill-${i}`}]},
-                })),
-            ],
-        }));
+    it('有单元时消息面走单元管线：tail 与分页都经 queryByParams 窄口、不经退役 loader', async () => {
+        // Step 2 单查询化造数：同上——tail 一次取 41 条（降序），reverse 裁去最旧后
+        // 首行为 mockTailMessage（seq=2，beforeSeq=2 不变）。
+        mockRuntime.messages.queryByParams.mockImplementation(async (params: {beforeSeq?: number}) => {
+            if (params.beforeSeq != null) {
+                return {ok: true as const, value: [mockOlderMessage]};
+            }
+            return {
+                ok: true as const,
+                value: [
+                    ...Array.from({length: 39}, (_, i) => ({
+                        id: `m-fill-${i}`,
+                        seq: 41 - i,
+                        role: 'assistant' as const,
+                        content: {blocks: [{type: 'text' as const, text: `fill-${i}`}]},
+                    })),
+                    mockTailMessage,
+                    mockOlderMessage,
+                ],
+            };
+        });
         // 先建立 s1 的活跃单元（startRun 受理 + RUN_STARTED 回填）。
         mockHarnessManager!.startRun('s1', 'p1', 'hi');
         mockRuntime.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
@@ -795,18 +809,22 @@ describe('ChatTabScreen integration', () => {
         });
         await enterConversation(tree!);
 
-        // 单元消息面：listBySessionTail（单元窄口）而非 session-messages-loader。
+        // 单元消息面：queryByParams（单元窄口）而非已退役的 session-messages-loader。
         // Step 2 单查询化：tail 多取一条（页大小 40 + 1）判定 hasMore。
-        expect(mockRuntime.messages.listBySessionTail).toHaveBeenCalledWith('s1', {
+        expect(mockRuntime.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 's1',
             limit: 41,
+            descending: true,
         });
         expect(mockLoadTail).not.toHaveBeenCalled();
 
         await requestLoadOlder(tree!.root);
 
-        expect(mockRuntime.messages.listBySessionPage).toHaveBeenCalledWith('s1', {
+        expect(mockRuntime.messages.queryByParams).toHaveBeenCalledWith({
+            sessionId: 's1',
             limit: 40,
             beforeSeq: 2,
+            descending: true,
         });
         expect(mockLoadPage).not.toHaveBeenCalled();
     });
@@ -882,7 +900,7 @@ describe('ChatTabScreen integration', () => {
         });
         const root = tree!.root;
 
-        // 进入会话：单元消息面水合（listBySessionTail mock 已就绪）。
+        // 进入会话：消息面水合（queryByParams 默认桩就绪）。
         await enterConversation(tree!);
         await act(async () => {
             await Promise.resolve();
@@ -1384,9 +1402,10 @@ describe('ChatTabScreen integration', () => {
 
         // run 收尾：DB tail 变为「本轮用户消息 + assistant 最终回复」，settle 的
         // force reload 把最终行写进单元消息面与视图缓存（无条件写）。
-        mockRuntime.messages.listBySessionTail.mockImplementation(async () => ({
-            kind: 'completed' as const,
-            value: [finalUserMessage, finalAssistantMessage],
+        mockRuntime.messages.queryByParams.mockImplementation(async () => ({
+            ok: true as const,
+            // 降序回（最新在前）：调用方 reverse 成 seq 升序 [finalUser, finalAssistant]。
+            value: [finalAssistantMessage, finalUserMessage],
         }));
         await act(async () => {
             mockRuntime.eventBus.publish(EVENT_AGENT_RUN_FINISHED, {
