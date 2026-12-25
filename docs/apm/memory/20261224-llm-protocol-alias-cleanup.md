@@ -275,3 +275,14 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 ## assistant
 
 可以，已改：`new OpenaiChatRequestBody(req, messages)`。唯一不在请求上的是转换好的 `messages`。`stream` 原本就是 `req.stream === true`，也收进类内。结论：请求体这种「由一个来源对象逐字段映射出来」的线上模型，构造函数收**来源对象本身**，不逐字段转发。
+
+## user
+
+问 `OpenaiSseParser` 和 `streamAccumulatorsToPartialBlocks` 是干什么的；听完指出「`finishPartial()` 返回值被丢掉」那处别扭后说「改吧」。
+
+## assistant
+
+- `OpenaiSseParser`：把 OpenAI 流式回复的小片攒成一条结果。`feed` 攒正文 / 思考 / 工具调用（工具按 index 归堆、参数文本逐片相接），`finish` 严格收尾，`finishPartial` 宽松收尾。
+- 纠正上一轮的错话：`finishPartial` 不是 OpenAI 独有，三家仓储都在**用户取消**的回调里调它（结果直接作为 CHAT:END 的内容）。上一轮只搜了带 `parser.` 前缀的写法，漏数了另外两家。
+- 真正多余的只有 OpenAI 正常结束回调里「先 `parser.finishPartial()`（返回值丢弃）再 `parser.finish()`」这一次调用，已删。验证方式：假客户端驱动真实仓储，三种流 × 正常结束 / 用户取消，事件顺序与结果改动前后完全一致。
+- 教训：数调用方要按方法名搜全形态，不能带调用者前缀。
