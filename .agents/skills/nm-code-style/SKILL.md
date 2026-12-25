@@ -40,7 +40,7 @@ description: novel-master 的代码优化与重构原则。写新代码、重构
 - 导入语句能一行就一行（1–3 个具名 import 不拆行）。
 - 简单表达式不要拆成多行；只有长条件确实需要分段时才换行，且每段要能独立读懂。
 - **不写链式 / 嵌套的三元**：`a ? x : b ? y : z`、`a ? (b ? y : z) : w` 一律改成 if / else；按枚举值分支的（字符串字面量联合、固定数字码）用 switch。单层的二选一（`ok ? a : b`）可以留；条件位置里嵌的、同一语句里彼此独立的两个三元也不在门内。`nm-style check` 的 `chained-ternary` 段会拦（`CHAINED_TERNARY`），确有理由的在现场写 `// nm-style: keep-ternary — 理由`。
-- **单分支 `if` 按长短放置：长内容进 `if`，短内容留外面**（2026-12-15 拍板）——不按「提前返回 / 后返回」机械分。短的 `return` 占着 `if`、后面跟着更长的主体，是写反了：改成肯定条件让主体进 `if`，短的返回放到最后（`if (trimmed.length !== 0) { …主体… } return Result.err(空名);`）。两边都只有一条短 `return` 的写成三元（`return row != null ? Result.ok(row) : Result.err(notFound(id));`）。**长三元改成 `if`（2026-12-16 拍板）**：三元只留给短的取舍，`return` / 变量初始化 / 赋值里的三元一行超过 160 列或要折行就写 `if / else`；门禁 `branch` 的 `long-ternary` 形态收它。「长 / 短」按行数比：if 体与其后同层到块尾的那段（最后一条得是 return / throw）。入口处的参数校验同样照此办理。**一个例外（2026-12-15 拍板）：只是把上一步的错原样交还的判断可以提前返回**——`if (!x.ok) { return Result.err(x.error); }` 这种失败分支没有自己的逻辑，挡在开头不打扰主线，连着写几层也比肯定条件嵌套清楚；多步可能失败的编排就写成从上往下的提前返回，不要为了避开它改成肯定条件嵌套或另造链式工具。`nm-style branch --gate` 会拦基线外新增的站点（存量在 `scripts/branch-baseline.json`，只许降不许升），确有理由的在 `if` 上方写 `// nm-style: keep-branch — 理由`。
+- **单分支 `if` 按长短放置：长内容进 `if`，短内容留外面**（2026-12-15 拍板）——不按「提前返回 / 后返回」机械分。短的 `return` 占着 `if`、后面跟着更长的主体，是写反了：改成肯定条件让主体进 `if`，短的返回放到最后（`if (trimmed.length !== 0) { …主体… } return Result.err(空名);`）。两边都只有一条短 `return` 的，`if` 与三元都可以（2026-12-26 拍板：不再要求写成三元，门禁的 `ternary` 形态已撤）。**长三元改成 `if`（2026-12-16 拍板）**：三元只留给短的取舍，`return` / 变量初始化 / 赋值里的三元一行超过 160 列或要折行就写 `if / else`；门禁 `branch` 的 `long-ternary` 形态收它。「长 / 短」按行数比：if 体与其后同层到块尾的那段（最后一条得是 return / throw）。入口处的参数校验同样照此办理。**一个例外（2026-12-15 拍板）：只是把上一步的错原样交还的判断可以提前返回**——`if (!x.ok) { return Result.err(x.error); }` 这种失败分支没有自己的逻辑，挡在开头不打扰主线，连着写几层也比肯定条件嵌套清楚；多步可能失败的编排就写成从上往下的提前返回，不要为了避开它改成肯定条件嵌套或另造链式工具。`nm-style branch --gate` 会拦基线外新增的站点（存量在 `scripts/branch-baseline.json`，只许降不许升），确有理由的在 `if` 上方写 `// nm-style: keep-branch — 理由`。
 - **链式调用可以折行**（每链一行），不算拆参数——参数列表折叠才违规。
 
 ## 3. 错误进 Either，不抛
@@ -303,7 +303,7 @@ nm-style branch --gate                         # 单分支 if 长短放置门禁
 | `chained-ternary` | `CHAINED_TERNARY`（真 / 假分支里再接一个三元，允许外套括号） | 改成 if / else 或 switch（§2）；确有理由写 `nm-style: keep-ternary` |
 | `throw-audit`（独立命令，check 里只透传数量） | 八形态 throw 盘点：T1 unwrap / T2 取消 / T3 AppError / T4 Error / T5 自定义错误类 / T6 再抛或其它表达式 / T7 转抛 helper 定义（显式 never + 体单条 throw 或单条 return 调用链）/ T8 转抛 helper 调用点（带 helper 名） | 所在函数返回 Result/Outcome 却 throw → `VIOLATION`（改 return）；普通函数无 catch → `VIOLATION-B`（该改 Result）；普通函数有 catch → `BOUNDARY`（合法边界，须在 baseline 登记理由）；T7 定义站点 → `VIOLATION-B`（唯一修法是删 helper 改 `Result.err` 直返，体内语句站点与 T7 并存各占一键）；`nm-throw: keep — 理由` → `KEEP`；断言豁免（`assert*` 名字 / 体内 `new AssertionError`）不产生 T7/T8 |
 | `oop` | `OOP_CANDIDATE`（共享状态 + 多导出）、`MANY_EXPORTS`（导出 ≥6） | INFO 呈现；`--strict` 才阻断；见 §9.3 |
-| `branch`（独立命令 `nm-style branch --gate`，存量基线只降不升） | `guard`：不带 else 的 `if` 体里只有 return / throw、而其后同层的代码更长；`ternary`：if 体与其后都只有一条短 return | guard 改成肯定条件、主体进 `if`、短的返回放最后；ternary 写成 `return cond ? a : b;`（§2）；确有理由写 `nm-style: keep-branch` |
+| `branch`（独立命令 `nm-style branch --gate`，存量基线只降不升） | `guard`：不带 else 的 `if` 体里只有 return / throw、而其后同层的代码更长；`long-ternary`：一行超过 160 列或折成多行的三元 | guard 改成肯定条件、主体进 `if`、短的返回放最后；long-ternary 改成 `if / else`；确有理由写 `nm-style: keep-branch` |
 
 **汇总行记法**：`nm-style: PASS|FINDINGS（signatures=N hygiene=N bare-exports=INFO(N)|N dup=… oop=INFO(N)|N）`。`INFO(N)` 表示该段只计数不阻断——bare-exports 在非增量模式（`--all`/指定目录）恒 `INFO(N)`，`--range`/`--since` 下 bare 段恒 INFO（增量按 hunk 语义不可判）；`|` 右侧是阻断数。hygiene 一个数并入旧 inline/methods/exports 三段的阻断合计。
 

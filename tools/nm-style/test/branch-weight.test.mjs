@@ -1,4 +1,4 @@
-// T-BW1~T-BW10：branch-weight 规则——guard 正例、ternary 正例、目标形态与带 else 的负例、
+// T-BW1~T-BW10：branch-weight 规则——guard 正例、目标形态与带 else 的负例、
 // 行数口径、keep-branch 豁免、键的稳定性、基线比对与解析、从磁盘读取同样生效。
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,7 +40,7 @@ const NOT_A_BRANCH_AFTER = "function add(id: string) {\n    if (this.busy.has(id
 const BODY_NOT_TERMINAL_ONLY = "function run() {\n    if (ready) {\n        log();\n        return go();\n    }\n    return skip();\n}\n";
 const THROW_GUARD = "function load(raw: string | null) {\n    if (raw == null) throw new AppError(\"EMPTY\");\n    const parsed = JSON.parse(raw);\n    const checked = check(parsed);\n    return save(checked);\n}\n";
 const DISPATCH = "function run(command: string) {\n    if (command === \"a\") return runA();\n    if (command === \"b\") return runB();\n    return usage();\n}\n";
-const EXEMPT = TERNARY.replace("    if (row != null) {", "    // nm-style: keep-branch — 这里的理由写在现场\n    if (row != null) {");
+const EXEMPT = GUARD.replace("    if (trimmed.length === 0) {", "    // nm-style: keep-branch — 这里的理由写在现场\n    if (row != null) {");
 const LOOP_BODY = "function first(items: string[]) {\n    for (const item of items) {\n        if (item === \"\") {\n            continue;\n        }\n        if (item.startsWith(\"x\")) {\n            return item;\n        }\n    }\n    return \"\";\n}\n";
 
 const scan = (text) => branchSitesOfText("packages/core/src/sample.tsx", text);
@@ -59,10 +59,8 @@ test("T-BW2 目标形态（长的主体进肯定条件的 if、短的返回放�
     assert.equal(scan(TARGET_FORM).length, 0);
 });
 
-test("T-BW3 两边都只有一条短 return → ternary", () => {
-    const findings = scan(TERNARY);
-    assert.equal(findings.length, 1);
-    assert.equal(findings[0].form, "ternary");
+test("T-BW3 两边都只有一条短 return 的单分支 if 不收（if 与三元都可以）", () => {
+    assert.equal(scan(TERNARY).length, 0);
 });
 
 test("T-BW4 带 else 的不收；其后不是分支（最后一条不是 return / throw）不收；if 体里不全是 return / throw 的不收", () => {
@@ -71,7 +69,7 @@ test("T-BW4 带 else 的不收；其后不是分支（最后一条不是 return 
     assert.equal(scan(BODY_NOT_TERMINAL_ONLY).length, 0);
 });
 
-test("T-BW5 折行的长 return 不算短：不报 ternary，按长短比报 guard", () => {
+test("T-BW5 折行的长 return：按长短比报 guard", () => {
     const findings = scan(LONG_REST_RETURN);
     assert.equal(findings.length, 1);
     assert.equal(findings[0].form, "guard");
@@ -87,7 +85,7 @@ test("T-BW11 多路分派（一个单分支 if 后面紧跟另一个）不算两
     assert.equal(scan(DISPATCH).length, 0);
 });
 
-test("T-BW12 只是原样交还上一步错误的判断可以提前返回：guard 与 ternary 都不收；带自己逻辑的失败分支照收", () => {
+test("T-BW12 只是原样交还上一步错误的判断可以提前返回：guard 不收；带自己逻辑的失败分支照收", () => {
     const passThrough = "async function set(id: string) {\n    const found = await this.get(id);\n    if (!found.ok) {\n        return Result.err(found.error);\n    }\n    const updated = await this.repo.update(id, { value: found.value });\n    await this.cache.clear(id);\n    return Result.ok(found.value);\n}\n";
     assert.equal(scan(passThrough).length, 0);
     const bare = passThrough.replace("    if (!found.ok) {\n        return Result.err(found.error);\n    }\n", "    if (!found.ok) return Result.err(found.error);\n");
@@ -109,13 +107,15 @@ test("T-BW12 只是原样交还上一步错误的判断可以提前返回：guar
 });
 
 test("T-BW7 keep-branch 前导注释豁免", () => {
+    assert.equal(scan(GUARD).length, 1);
     assert.equal(scan(EXEMPT).length, 0);
 });
 
 test("T-BW8 键 = 文件 + 条件原文（空白归一），条件跨行也稳定", () => {
-    const wrapped = "function get(a: string, b: string) {\n    if (\n        a.length > 0 &&\n        b.length > 0\n    ) {\n        return a;\n    }\n    return b;\n}\n";
-    const key = scan(wrapped)[0].key;
-    assert.equal(key, "packages/core/src/sample.tsx#a.length > 0 && b.length > 0");
+    const wrapped = "function get(a: string, b: string) {\n    if (\n        a.length > 0 &&\n        b.length > 0\n    ) {\n        return a;\n    }\n    log(b);\n    return b;\n}\n";
+    const site = scan(wrapped)[0];
+    assert.equal(site.form, "guard");
+    assert.equal(site.key, "packages/core/src/sample.tsx#a.length > 0 && b.length > 0");
 });
 
 test("T-BW9 基线：没登记的键是新增、登记后消失的键是 dropped；payload 与解析往返一致", () => {
@@ -168,6 +168,6 @@ test("T-BW15 短三元不收；带 keep-branch 注释的长三元不收", () => 
     assert.equal(scan(LONG_ONE_LINE.replace("    return rule.kind", "    // nm-style: keep-branch — 测试豁免\n    return rule.kind")).length, 0);
 });
 
-test("T-BW16 两边各一条 return 但拼成三元会超宽：不报 ternary（写出来就是长三元）", () => {
+test("T-BW16 两边各一条 return 但拼成三元会超宽：不报", () => {
     assert.equal(scan(WIDE_PAIR).length, 0);
 });

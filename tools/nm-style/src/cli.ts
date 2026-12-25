@@ -38,7 +38,7 @@ const USAGE_LINES = [
     "  throw-audit  [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 八形态 throw 盘点（默认全量表）",
     "  iife         [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 立即执行函数（IIFE）盘点（存量基线只降不升）",
     "  namespace    [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # TS namespace 声明盘点（存量基线只降不升）",
-    "  branch       [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 单分支 if 的长短放置盘点（长内容进 if、短的放外面、两边都短用三元；存量基线只降不升）",
+    "  branch       [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 单分支 if 的长短放置盘点（长内容进 if、短的放外面、长三元改 if；存量基线只降不升）",
     "  closures     [--include-tests] [--json]   # 函数内命名闭包盘点 + 捕获集分类（hoist/method/parametrize），盘点不阻断",
     "  tmp-rule     [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # nm-tmp-rule 里落了脚本的几条（事件只在服务层发、服务类用方法、注释不讲来历、文件名与导出对得上、测试钩子不进参数、事实不当参数传、文件名三条（组件文件名带功能后缀、common 根下不留散文件、util 只许一个词）；存量基线只降不升）",
     "  index        [--json]",
@@ -55,7 +55,7 @@ const BARE_BASELINE_NOTE = "nm-style 裸导出基线。gate bare 判据：新增
 const THROW_BASELINE_NOTE = "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。";
 const IIFE_BASELINE_NOTE = "nm-style 立即执行函数（IIFE）基线。站点键 = 文件 + 调用原文空白归一（不含 void/await/一元外壳，行号会漂、文本才是稳定身份）。gate 拦「基线里没有的键」——新增 IIFE → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 IIFE 在语句上方加 nm-style: keep-iife 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style iife --write-baseline。";
 const NAMESPACE_BASELINE_NOTE = "nm-style TS namespace 声明基线。站点键 = 文件 + 限定名（祖先 namespace 名点连；关键词形态 namespace/export namespace 才算，declare 环境声明与遗留 module 形态不算，行号会漂、名字才是稳定身份）。gate 拦「基线里没有的键」——新增 namespace → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 namespace 在声明上方加 nm-style: keep-namespace 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style namespace --write-baseline。";
-const BRANCH_BASELINE_NOTE = "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）；ternary = if 体与其后都只有一条 return（应用三元）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。";
+const BRANCH_BASELINE_NOTE = "nm-style 单分支 if 长短放置基线。站点键 = 文件 + 条件原文（空白归一）。guard = if 体里只有 return / throw 而后面的代码更长（应改成肯定条件，短的返回放最后）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在 if 上方加 nm-style: keep-branch 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style branch --write-baseline。";
 const TMP_RULE_BASELINE_NOTE = "nm-style tmp-rule 基线：.agents/skills/nm-tmp-rule/SKILL.md 里落了脚本的几条。站点键 = 规则 + 文件 + 符号（注释那条用行号）。gate 只拦基线里没有的键——新写出来的即 exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只许下降不许上升）。确需保留的在声明上方加 nm-style: keep-tmp-rule 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style tmp-rule --write-baseline。";
 
 function errorMessage(error: unknown): string {
@@ -1000,7 +1000,7 @@ function runBranch(argv: string[]): number {
         }
     }
 
-    console.log(`== nm-style branch ==（分支写法 ${sites.length} 站点；长内容进 if、短的放外面、两边都短用三元、长三元改 if）`);
+    console.log(`== nm-style branch ==（分支写法 ${sites.length} 站点；长内容进 if、短的放外面、长三元改 if）`);
     const byForm = new Map<string, number>();
     for (const site of sites) byForm.set(site.form, (byForm.get(site.form) ?? 0) + 1);
     console.log(`形态：${[...byForm.entries()].sort().map(([f, n]) => `${f}=${n}`).join(" ")}`);
@@ -1010,7 +1010,7 @@ function runBranch(argv: string[]): number {
         console.log(`新增=${cmp.added.length}（基线消失=${cmp.dropped.length}，清理改善）`);
         if (cmp.dropped.length > 0) for (const key of cmp.dropped) console.log(`  [已清理] ${key}`);
         if (cmp.added.length > 0) {
-            console.log(`\n[未登记的分支写法] ${cmp.added.length} 处——guard：长的主体进肯定条件的 if、短的返回放最后；ternary：两边都只有一条 return，写成 return cond ? a : b; long-ternary：三元太长或折了行，改成 if / else。确需保留的在语句上方加 nm-style: keep-branch 注释（理由必填）后重建基线`);
+            console.log(`\n[未登记的分支写法] ${cmp.added.length} 处——guard：长的主体进肯定条件的 if、短的返回放最后；long-ternary：三元太长或折了行，改成 if / else。确需保留的在语句上方加 nm-style: keep-branch 注释（理由必填）后重建基线`);
             for (const site of cmp.added) console.log(`  ${site.form}  ${site.file}:${site.line}  ${site.form === "long-ternary" ? `(${site.bodyLines} 行)` : `(if 体 ${site.bodyLines} 行 / 其后 ${site.restLines} 行)`}  ${site.header}`);
             console.log(`\nbranch: FIND（新增 ${cmp.added.length} 处）（基线 ${baselinePath}）`);
             return 1;
