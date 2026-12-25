@@ -57,7 +57,7 @@ export const OpenaiContentMapper = {
    * `tool_use` / `tool_result` are handled at the message level by {@link OpenaiContentMapper.chatMessagesTo}.
    *
    */
-    blocksToMessageContent(blocks: readonly ContentBlock[]): Result<string | readonly OpenaiTextPart[], AppError> {
+    blocksToMessageContent(blocks: readonly ContentBlock[]): Result<string | readonly OpenaiTextPart[] | null, AppError> {
         const parts: OpenaiTextPart[] = [];
         for (const block of blocks) {
             if (block.type === "text") {
@@ -69,7 +69,7 @@ export const OpenaiContentMapper = {
             }
         }
         if (parts.length === 0) {
-            return Result.ok("");
+            return Result.ok(null);
         }
         if (parts.length === 1) {
             return Result.ok(parts[0].text);
@@ -109,24 +109,20 @@ export const OpenaiContentMapper = {
             // 工具结果各自成一条消息，排在同一条消息的其余内容之前
             out.push(...toolMessages);
 
-            let content: string | readonly OpenaiTextPart[] = "";
-            if (others.length > 0) {
-                const mapped = OpenaiContentMapper.blocksToMessageContent(others);
-                if (!mapped.ok) {
-                    return Result.err(mapped.error);
-                }
-                content = mapped.value;
+            const mapped = OpenaiContentMapper.blocksToMessageContent(others);
+            if (!mapped.ok) {
+                return Result.err(mapped.error);
             }
             const toolCalls = toolUses.map((block) => new OpenaiToolCall(block.id, block.name, JSON.stringify(block.input)));
             const reasoning = thinkingParts.length > 0 ? thinkingParts.join("") : undefined;
             // 无正文、无 tool_calls、无 reasoning_content 的消息不发：OpenAI 兼容网关会回 400
-            if (content === "" && toolCalls.length === 0 && reasoning === undefined) {
+            if (mapped.value === null && toolCalls.length === 0 && reasoning === undefined) {
                 continue;
             }
             if (isAssistant) {
-                out.push(new OpenaiAssistantMessage(content === "" ? null : content, toolCalls.length > 0 ? toolCalls : undefined, reasoning));
+                out.push(new OpenaiAssistantMessage(mapped.value, toolCalls.length > 0 ? toolCalls : undefined, reasoning));
             } else {
-                out.push(new OpenaiUserMessage(content === "" ? null : content));
+                out.push(new OpenaiUserMessage(mapped.value));
             }
         }
 
