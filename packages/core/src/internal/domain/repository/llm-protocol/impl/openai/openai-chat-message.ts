@@ -14,6 +14,16 @@ export class OpenaiTextPart {
     }
 }
 
+/** 请求里声明的一个工具；`parameters` 是参数的 JSON Schema。 */
+export class OpenaiToolDefinition {
+    readonly type = "function" as const;
+    readonly function: { readonly name: string; readonly description: string; readonly parameters: Record<string, unknown> };
+
+    constructor(name: string, description: string, parameters: Record<string, unknown>) {
+        this.function = { name, description, parameters };
+    }
+}
+
 /** 一次工具调用；参数是一段 JSON 文本。 */
 export class OpenaiToolCall {
     readonly id: string;

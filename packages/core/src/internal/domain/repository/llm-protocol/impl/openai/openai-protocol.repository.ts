@@ -21,7 +21,7 @@ import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { OpenaiExtraMapper } from "./openai-extra.mapper.js";
 import { OpenaiContentMapper } from "./openai-content-mapper.js";
-import { OpenaiSystemMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
+import { OpenaiSystemMessage, OpenaiToolDefinition, type OpenaiChatMessage } from "./openai-chat-message.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
@@ -58,7 +58,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
             body.stream_options = { include_usage: true };
         }
         if (req.tools != null && req.tools.length > 0) {
-            body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+            body.tools = req.tools.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema));
             body.tool_choice = "auto";
         }
         if (req.sampling?.protocol === "openai") {

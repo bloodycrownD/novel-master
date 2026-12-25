@@ -140,3 +140,16 @@ export const AnthropicMapper = {
         return merged;
     },
 } as const;
+
+/** 请求里声明的一个工具；`input_schema` 是参数的 JSON Schema。 */
+export class AnthropicToolDefinition {
+    readonly name: string;
+    readonly description: string;
+    readonly input_schema: Record<string, unknown>;
+
+    constructor(name: string, description: string, inputSchema: Record<string, unknown>) {
+        this.name = name;
+        this.description = description;
+        this.input_schema = inputSchema;
+    }
+}

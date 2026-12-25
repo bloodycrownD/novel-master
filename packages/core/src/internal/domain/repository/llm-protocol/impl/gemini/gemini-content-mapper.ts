@@ -183,12 +183,21 @@ export const GeminiMapper = {
     toolsToFunctionDeclarations(tools: readonly LlmToolDefinition[]): unknown[] {
         return [
             {
-                functionDeclarations: tools.map((t) => ({
-                    name: t.name,
-                    description: t.description,
-                    parameters: t.inputSchema,
-                })),
+                functionDeclarations: tools.map((t) => new GeminiFunctionDeclaration(t.name, t.description, t.inputSchema)),
             },
         ];
     },
 } as const;
+
+/** 请求里声明的一个函数；`parameters` 是参数的 JSON Schema。 */
+export class GeminiFunctionDeclaration {
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: Record<string, unknown>;
+
+    constructor(name: string, description: string, parameters: Record<string, unknown>) {
+        this.name = name;
+        this.description = description;
+        this.parameters = parameters;
+    }
+}

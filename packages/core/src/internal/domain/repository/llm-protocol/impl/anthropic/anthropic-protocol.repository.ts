@@ -19,7 +19,7 @@ import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol
 import { ThinkingBodyCodec } from "../../../../component/llm/thinking-body.codec.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
 import { AnthropicExtraMapper } from "./anthropic-extra.mapper.js";
-import { AnthropicMapper } from "./anthropic-content-mapper.js";
+import { AnthropicMapper, AnthropicToolDefinition } from "./anthropic-content-mapper.js";
 import { AnthropicSseParser } from "./anthropic-sse-parser.js";
 
 const ANTHROPIC_API_VERSION = "2023-06-01";
@@ -96,7 +96,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
             body.system = req.system;
         }
         if (req.tools != null && req.tools.length > 0) {
-            body.tools = req.tools.map((t: LlmToolDefinition) => ({ name: toolNames?.toWire(t.name) ?? t.name, description: t.description, input_schema: t.inputSchema }));
+            body.tools = req.tools.map((t: LlmToolDefinition) => new AnthropicToolDefinition(toolNames?.toWire(t.name) ?? t.name, t.description, t.inputSchema));
         }
         if (req.sampling?.protocol === "anthropic") {
             const s = req.sampling.anthropic;
