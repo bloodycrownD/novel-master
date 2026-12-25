@@ -101,7 +101,7 @@ import type {
     AgentStreamUsagePayload,
     SubagentChildSessionCreatedPayload,
 } from '@novel-master/core/model/events';
-import type { ChatMessageData } from '@novel-master/core/model/message';
+import type { ChatMessage } from '@novel-master/core/model/message';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {EventSubscription} from '@novel-master/core/common';
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
@@ -907,7 +907,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * 键用（缺省只回源、不读写缓存）。
    */
     // prettier-ignore
-    async loadSessionTailMessages(sessionId: string, options?: {readonly force?: boolean; readonly projectId?: string}): Promise<Result<readonly ChatMessageData[] | null, AppError>> {
+    async loadSessionTailMessages(sessionId: string, options?: {readonly force?: boolean; readonly projectId?: string}): Promise<Result<readonly ChatMessage[] | null, AppError>> {
         const force = options?.force;
         const unit = this.units.get(sessionId);
         if (unit != null) {

@@ -4,7 +4,7 @@
  * @module domain/component/message/rollback-anchor-resolver
  */
 
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { ChatMessage } from "@/api/model/message/message.js";
 import type { ToolUseBlock } from "@/api/model/message/content-block.js";
 
 export const RollbackAnchor = {
@@ -12,7 +12,7 @@ export const RollbackAnchor = {
    * Maps the user-clicked message to the effective truncate/checkpoint anchor.
    * Assistant tool turns with paired results anchor at tool_result (turn end).
    */
-    resolve(messages: readonly ChatMessageData[], anchorMessageId: string): ChatMessageData | undefined {
+    resolve(messages: readonly ChatMessage[], anchorMessageId: string): ChatMessage | undefined {
         const anchor = messages.find((m) => m.id === anchorMessageId);
         if (anchor == null) {
             return undefined;

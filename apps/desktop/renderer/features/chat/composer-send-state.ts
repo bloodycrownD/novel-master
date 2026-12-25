@@ -1,7 +1,7 @@
 /**
  * Composer 三分支发送状态（基于 core ChatMessageClassifier）。
  */
-import { ChatParts, type ChatMessageData, type ContentBlock } from "@shared/logic/chat";
+import { ChatParts, type ChatMessage, type ContentBlock } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
 function blockFromDto(dto: ContentBlockDto): ContentBlock | null {
@@ -30,7 +30,7 @@ function blockFromDto(dto: ContentBlockDto): ContentBlock | null {
 }
 
 /** 将 IPC DTO 转为领域数据形态供 {@link ChatParts} 值判定使用。 */
-export function chatMessageFromDto(dto: ChatMessageDto): ChatMessageData {
+export function chatMessageFromDto(dto: ChatMessageDto): ChatMessage {
     return {
         id: dto.id,
         sessionId: dto.sessionId,

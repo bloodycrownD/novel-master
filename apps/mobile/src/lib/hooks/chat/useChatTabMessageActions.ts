@@ -5,7 +5,7 @@ import type {Result} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import {useCallback, useRef} from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { type ChatMessageData } from '@novel-master/core/model/message';
+import { type ChatMessage } from '@novel-master/core/model/message';
 
 import {FormatError} from '@/lib/errors/format-error';
 import {chatTranslator} from '@/lib/utils/i18n/chat';
@@ -29,7 +29,7 @@ type UseChatTabMessageActionsParams = {
     projectId: string | undefined;
     sessionId: string | undefined;
     /** 消息显示源（Step 7 收口：manager 消息快照经 ctx 传入）。 */
-    chatMessages: readonly ChatMessageData[];
+    chatMessages: readonly ChatMessage[];
     /** 操作后 force 回源刷新消息面（manager 路径）。 */
     reloadMessages: (force?: boolean) => Promise<unknown>;
     /** 编辑消息恢复草稿的 UI 令牌递增。 */
@@ -360,7 +360,7 @@ export function useChatTabMessageActions({
     );
 
     const handleMessageMenuAction = useCallback(
-        (target: ChatMessageData, action: string) => {
+        (target: ChatMessage, action: string) => {
             if (action === 'edit') {
                 const initial = Container.get('chat').editableText(target);
                 if (initial == null) {

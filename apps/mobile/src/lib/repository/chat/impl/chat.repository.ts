@@ -7,7 +7,7 @@
 import {CoreServices} from '@novel-master/core/registry';
 import type {CoreRows} from '@novel-master/core/registry';
 import type {ChatPartsService} from '@novel-master/core/service/chat';
-import type { ChatMessageData, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
+import type { ChatMessage, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
 import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ChatRepositoryPort, ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '../port/chat.port';
@@ -45,19 +45,19 @@ export class ChatRepository implements ChatRepository {
         return this.chatPartsCoreService.detectQuery(text, cursor, trigger);
     }
 
-    isPlainUserText(message: ChatMessageData): boolean {
+    isPlainUserText(message: ChatMessage): boolean {
         return this.chatPartsCoreService.isPlainUserText(message);
     }
 
-    isUndoSendEligible(message: ChatMessageData): boolean {
+    isUndoSendEligible(message: ChatMessage): boolean {
         return this.chatPartsCoreService.isUndoSendEligible(message);
     }
 
-    editableText(message: ChatMessageData): string | null {
+    editableText(message: ChatMessage): string | null {
         return this.chatPartsCoreService.editableText(message);
     }
 
-    applyTextEdit(message: ChatMessageData, editedText: string): Result<ChatMessageData, AppError> {
+    applyTextEdit(message: ChatMessage, editedText: string): Result<ChatMessage, AppError> {
         return this.chatPartsCoreService.applyTextEdit(message, editedText);
     }
 

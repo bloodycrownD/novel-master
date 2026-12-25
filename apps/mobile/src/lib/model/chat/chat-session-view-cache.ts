@@ -1,6 +1,6 @@
-import { type ChatMessageData } from '@novel-master/core/model/message';
+import { type ChatMessage } from '@novel-master/core/model/message';
 
 export type SessionViewCache = {
-    readonly messages: readonly ChatMessageData[];
+    readonly messages: readonly ChatMessage[];
     readonly hasMoreMessages: boolean;
 };

@@ -5,7 +5,7 @@
  * 现取（核心常驻行），方法只收业务参数。实现见 ../impl/chat.repository.ts。
  */
 import type {ChatPartsService} from '@novel-master/core/service/chat';
-import type { ChatMessageData, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
+import type { ChatMessage, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
 import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 
@@ -46,13 +46,13 @@ export interface ChatRepositoryPort {
     /** `@`/`$` 半截查询检测（核心 composerAtPath.detectQuery 逐字）。 */
     detectQuery(text: string, cursor: number, trigger?: '@' | '$'): {readonly start: number; readonly query: string} | null;
     /** 是否为 plain text user 消息（composer 发送状态判定）。 */
-    isPlainUserText(message: ChatMessageData): boolean;
+    isPlainUserText(message: ChatMessage): boolean;
     /** 是否为可撤销发送锚点（撤销发送入口判定，transcript 线消费）。 */
-    isUndoSendEligible(message: ChatMessageData): boolean;
+    isUndoSendEligible(message: ChatMessage): boolean;
     /** 可编辑正文提取（核心 ChatParts.editableText 逐字转调，transcript 线消费）。 */
-    editableText(message: ChatMessageData): string | null;
+    editableText(message: ChatMessage): string | null;
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序（核心 ChatParts.applyTextEdit 逐字）。 */
-    applyTextEdit(message: ChatMessageData, editedText: string): Result<ChatMessageData, AppError>;
+    applyTextEdit(message: ChatMessage, editedText: string): Result<ChatMessage, AppError>;
     /** 回滚确认 Alert descriptor（核心 ChatParts.descriptor 逐字，RollbackConfirmView 吸收成员）。 */
     descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
     /** 聊天链接「路径不存在」文案 descriptor（核心 ChatParts.notFoundMessage 逐字）。 */

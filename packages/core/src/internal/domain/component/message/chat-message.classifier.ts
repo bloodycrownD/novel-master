@@ -1,24 +1,24 @@
 /**
- * 消息查询函数集合（ChatMessageClassifier）：从 ChatMessageData 的 content blocks 派生查询结果。
+ * 消息查询函数集合（ChatMessageClassifier）：从 ChatMessage 的 content blocks 派生查询结果。
  *
  * @module domain/component/message/chat-message.classifier
  */
 
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { ChatMessage } from "@/api/model/message/message.js";
 
 export const ChatMessageClassifier = {
     /** 消息是否含 `tool_result` 块。 */
-    hasToolResult(message: ChatMessageData): boolean {
+    hasToolResult(message: ChatMessage): boolean {
         return (message.content.blocks ?? []).some((block) => block.type === "tool_result");
     },
 
     /** 是否为用户在输入框里输入的消息（排除工具结果回传）。 */
-    isUserInput(message: ChatMessageData): boolean {
+    isUserInput(message: ChatMessage): boolean {
         return message.role === "user" && !ChatMessageClassifier.hasToolResult(message);
     },
 
     /** 是否为 plain user 文本（含「只有批注、无正文」）。 */
-    isPlainUserText(message: ChatMessageData): boolean {
+    isPlainUserText(message: ChatMessage): boolean {
         if (message.role === "user" && !ChatMessageClassifier.hasToolResult(message)) {
             const hasText = (message.content.blocks ?? []).some((block) => block.type === "text" && block.text.trim().length > 0);
             const hasAnnotate = (message.attachments ?? []).some((attachment) => attachment.action === "annotate");
@@ -28,7 +28,7 @@ export const ChatMessageClassifier = {
     },
 
     /** 提取可编辑正文（仅 text 块；多段以双换行拼接）。 */
-    editableText(message: ChatMessageData): string | null {
+    editableText(message: ChatMessage): string | null {
         const parts: string[] = [];
         for (const block of message.content.blocks ?? []) {
             if (block.type !== "text") continue;
@@ -39,7 +39,7 @@ export const ChatMessageClassifier = {
     },
 
     /** 是否为 plain text user Undo Send 锚点。 */
-    isUndoSendEligible(message: ChatMessageData): boolean {
+    isUndoSendEligible(message: ChatMessage): boolean {
         if (message.role === "user" && !ChatMessageClassifier.hasToolResult(message)) {
             const hasAnnotate = (message.attachments ?? []).some((attachment) => attachment.action === "annotate");
             return ChatMessageClassifier.editableText(message) != null || hasAnnotate;
@@ -48,7 +48,7 @@ export const ChatMessageClassifier = {
     },
 
     /** 数 content blocks 里的 tool_use 块数。 */
-    toolUseCount(message: ChatMessageData): number {
+    toolUseCount(message: ChatMessage): number {
         let count = 0;
         for (const block of message.content.blocks) {
             if (block.type === "tool_use") count += 1;

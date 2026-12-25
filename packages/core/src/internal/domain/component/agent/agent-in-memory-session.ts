@@ -6,7 +6,7 @@
 
 import { Random } from "@/api/common/util/random.js";
 import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/agent-session-message.builder.js";
-import type { ChatMessageData, MessageContent } from "@/api/model/message/message.js";
+import type { ChatMessage, MessageContent } from "@/api/model/message/message.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -16,24 +16,24 @@ import { Result } from "@/api/common/errors/result.js";
  * Ephemeral session storing messages in memory.
  */
 export class InMemoryAgentSession {
-    private readonly messages: ChatMessageData[] = [];
+    private readonly messages: ChatMessage[] = [];
     private seq = 0;
 
     constructor(readonly sessionId = "in-memory", readonly workplaceScopeSessionId = sessionId, readonly kkvScopeSessionId = sessionId) {}
 
-    async list(): Promise<readonly ChatMessageData[]> {
+    async list(): Promise<readonly ChatMessage[]> {
         return this.messages.filter((m) => !m.hidden);
     }
 
     /** 追加一条内存消息；`options.attachments` 供测试断言落库形态。内存实现永不失败，恒 Ok。 */
-    async append(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessageData, AppError>> {
+    async append(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessage, AppError>> {
         this.seq += 1;
         const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, role, content, options });
         this.messages.push(message);
         return Result.ok(message);
     }
 
-    async begin(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessageData, AppError>> {
+    async begin(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessage, AppError>> {
         this.seq += 1;
         const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, role, content, options });
         this.messages.push(message);
@@ -100,7 +100,7 @@ export class InMemoryAgentSession {
 
     /** All messages including hidden (tests). */
     /** nm-style: keep-public — 测试读取含 hidden 的完整消息列表。 */
-    allMessages(): readonly ChatMessageData[] {
+    allMessages(): readonly ChatMessage[] {
         return [...this.messages];
     }
 }

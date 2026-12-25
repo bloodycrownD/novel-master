@@ -1,4 +1,4 @@
-import { type ChatMessageData } from '@novel-master/core/model/message';
+import { type ChatMessage } from '@novel-master/core/model/message';
 
 export const MessagePaging = {
     /**
@@ -6,7 +6,7 @@ export const MessagePaging = {
    *
    * WHY: paging fetch returns older history; chat timeline is ascending by `seq`.
    */
-    prependOlder: (current: readonly ChatMessageData[], older: readonly ChatMessageData[]): ChatMessageData[] => {
+    prependOlder: (current: readonly ChatMessage[], older: readonly ChatMessage[]): ChatMessage[] => {
         if (older.length === 0) {
             return [...current];
         }

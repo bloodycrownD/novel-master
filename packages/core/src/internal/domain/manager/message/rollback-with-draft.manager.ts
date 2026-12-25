@@ -21,7 +21,7 @@ import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/
 import type { RollbackOptions } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { ChatMessage } from "@/api/model/message/message.js";
 
 /** R20 回滚入参：mode 为锚点角色输入（rewind=回退到助手消息；undo-send=撤销发送）。 */
 export interface RollbackWithDraftParams {
@@ -47,7 +47,7 @@ export class RollbackWithDraftManager {
    */
     async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
         // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
-        let anchor: ChatMessageData | null = null;
+        let anchor: ChatMessage | null = null;
         if (params.mode === "undo-send") {
             const found = await this.messageRepository.queryById(params.messageId);
             if (!found.ok) {

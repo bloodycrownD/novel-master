@@ -30,7 +30,7 @@ import React, {
 } from 'react';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import { type ChatMessageData } from '@novel-master/core/model/message';
+import { type ChatMessage } from '@novel-master/core/model/message';
 import type {VfsService} from '@/api/vfs/vfs.service';
 /**
  * 主会话 webview 句柄类型（chat-webview-unify Step 7 起为**统一宿主**的句柄：
@@ -95,7 +95,7 @@ type ChatTabContextValue = {
     readonly streamRowIds: ReadonlyMap<string, string>;
     /** 全局任意会话运行中（refcount 视图）。 */
     readonly agentActive: boolean;
-    readonly chatMessages: readonly ChatMessageData[];
+    readonly chatMessages: readonly ChatMessage[];
     readonly hasMoreMessages: boolean;
     readonly loadingMoreMessages: boolean;
     readonly onMessagesChanged: (options?: {immediate?: boolean}) => void;
@@ -540,4 +540,4 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
 
 const EMPTY_PENDING_SUBAGENT_SESSIONS: ReadonlyMap<string, string> = new Map();
 
-const EMPTY_CHAT_MESSAGES: readonly ChatMessageData[] = [];
+const EMPTY_CHAT_MESSAGES: readonly ChatMessage[] = [];

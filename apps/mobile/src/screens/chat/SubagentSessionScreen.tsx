@@ -26,7 +26,7 @@ import {
     useRoute,
     type RouteProp,
 } from '@react-navigation/native';
-import type { ChatMessageData } from '@novel-master/core/model/message';
+import type { ChatMessage } from '@novel-master/core/model/message';
 import type { SkillToolRef } from "@novel-master/core/model/chat";
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
@@ -53,7 +53,7 @@ type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;
 const SUBAGENT_HANDLE_ID = 'subagent-transcript';
 
 /** 子会话首屏消息装载：有单元走单元管线回源（force 防首轮缓存复用旧内容），无单元走本地 queryByParams 兜底；失败 toast 空面。 */
-async function loadSubagentMessages(sessionId: string | undefined, manager: SessionStreamUnitManager, showToast: ToastContextValue['showToast']): Promise<readonly ChatMessageData[]> {
+async function loadSubagentMessages(sessionId: string | undefined, manager: SessionStreamUnitManager, showToast: ToastContextValue['showToast']): Promise<readonly ChatMessage[]> {
     if (sessionId == null) {
         return [];
     }
@@ -90,7 +90,7 @@ export function SubagentSessionScreen() {
     const {sessionId, projectId, parentSessionId} = route.params;
     const manager = Container.get('chatMessages').streamUnits();
 
-    const [messages, setMessages] = useState<readonly ChatMessageData[]>([]);
+    const [messages, setMessages] = useState<readonly ChatMessage[]>([]);
     const [initialLoading, setInitialLoading] = useState(true);
     const [richTextEnabled, setRichTextEnabled] = useState(false);
     const transcriptWebRef = useRef<ChatTranscriptWebViewHandle>(null);

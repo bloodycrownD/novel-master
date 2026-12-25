@@ -10,7 +10,7 @@
  * prepend / stream-adopted / force-snapshot / append / snapshot；旧的
  * committed 三态（skip-committed/consume-committed）随流式投影协议删除。
  */
-import { type ChatMessageData } from '@novel-master/core/model/message';
+import { type ChatMessage } from '@novel-master/core/model/message';
 import type {TranscriptScrollIntent} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {ChatTranscriptTelemetryEvent} from '@/lib/logic/chat/chat-transcript-telemetry';
 import {MessageBlocks} from './message-blocks';
@@ -40,8 +40,8 @@ type OpenSnapshotPlan =
         };
 
 type UpdateInput = {
-    readonly messages: readonly ChatMessageData[];
-    readonly previousMessages: readonly ChatMessageData[];
+    readonly messages: readonly ChatMessage[];
+    readonly previousMessages: readonly ChatMessage[];
     readonly prevFirstId: string | undefined;
     readonly prevCount: number;
     readonly uiRunning: boolean;
@@ -58,7 +58,7 @@ type MessagesUpdatePlan =
             readonly prependedCount: number;
             readonly event: ChatTranscriptTelemetryEvent;
         }
-    | {readonly kind: 'append'; readonly added: readonly ChatMessageData[]}
+    | {readonly kind: 'append'; readonly added: readonly ChatMessage[]}
     | {readonly kind: 'force-snapshot'}
     /**
    * DB 接管：新增消息全部命中 `streamRowIds`——不发 append/快照，宿主对

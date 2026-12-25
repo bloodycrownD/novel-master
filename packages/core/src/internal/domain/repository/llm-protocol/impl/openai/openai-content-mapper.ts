@@ -11,7 +11,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { ChatMessage } from "@/api/model/message/message.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import { InlineThinkingParser } from "../../../../component/llm/inline-thinking.parser.js";
 import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
@@ -85,7 +85,7 @@ export const OpenaiContentMapper = {
    * `applyThinkingContextForLlm` 已按容量 1 / 档位门完成取舍，此处原样透传）。
    * redacted_thinking 是 anthropic 加密负载，openai 无对应字段，丢弃。
    */
-    chatMessagesTo(messages: readonly ChatMessageData[]): Result<OpenaiChatMessage[], AppError> {
+    chatMessagesTo(messages: readonly ChatMessage[]): Result<OpenaiChatMessage[], AppError> {
         const out: OpenaiChatMessage[] = [];
         for (const msg of messages) {
             const isAssistant = msg.role === "assistant";

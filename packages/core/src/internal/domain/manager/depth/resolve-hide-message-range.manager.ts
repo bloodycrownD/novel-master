@@ -4,7 +4,7 @@
  * @module domain/manager/depth/resolve-hide-message-range
  */
 
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { ChatMessage } from "@/api/model/message/message.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { DepthSlice } from "../../component/depth/depth-slice.parser.js";
 
@@ -33,7 +33,7 @@ export const HideMessageRange = {
    * @param slice - depth 区间
    * @param messageIds - slice 内待隐藏的消息 id
    */
-    resolve(visible: readonly ChatMessageData[], _slice: DepthSlice, messageIds: readonly string[]): HideMessageSeqRange | null {
+    resolve(visible: readonly ChatMessage[], _slice: DepthSlice, messageIds: readonly string[]): HideMessageSeqRange | null {
         if (messageIds.length === 0) {
             return null;
         }

@@ -23,7 +23,7 @@ import {CoreContainer} from "@/api/registry/core-container.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen-tracker.js";
 import {ChatMessageClassifier} from "../../component/message/chat-message.classifier.js";
-import type {ChatMessageData} from "@/api/model/message/message.js";
+import type {ChatMessage} from "@/api/model/message/message.js";
 import {AttachmentBudgetTracker} from "../../component/chat/attachment/attachment-budget.tracker.js";
 import {type AttachmentHydratorRound, type AttachmentHydratorRuntime} from "./attachment-hydrator.manager.js";
 import {AppError} from "@/api/common/errors/app-error.js";
@@ -64,7 +64,7 @@ export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorR
  */
 export class PromptAssembler {
 
-    async prepare(messages: readonly ChatMessageData[], runtime: PrepareUserMessagesForPromptRuntime): Promise<Result<ChatMessageData[], AppError>> {
+    async prepare(messages: readonly ChatMessage[], runtime: PrepareUserMessagesForPromptRuntime): Promise<Result<ChatMessage[], AppError>> {
         const seen = promptPathSeen.createSet(runtime.seenPaths);
         const attachBudget = new AttachmentBudgetTracker();
         const workplaceSeen = promptPathSeen.createSet(runtime.workplaceSeenPaths ?? runtime.seenPaths);
@@ -103,7 +103,7 @@ export class PromptAssembler {
         const hydrator = CoreContainer.get("attachmentHydrator");
         const round: AttachmentHydratorRound = {runtime: resolvedRuntime, seen, workplaceSeen, budget: attachBudget, skillSnapshot: null};
 
-        const out: ChatMessageData[] = [];
+        const out: ChatMessage[] = [];
         for (let i = 0; i < messages.length; i++) {
             const message = messages[i]!;
             if (message.role !== "user") {

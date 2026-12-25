@@ -10,7 +10,7 @@
 
 import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
-import { ChatMessageData, type MessageAttachment } from "@/api/model/message/message.js";
+import { ChatMessage, type MessageAttachment } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
@@ -100,14 +100,14 @@ export class MessageManager extends BaseManager {
     }
 
     /** 列表读：仓储出存储行，这里逐行解析。 */
-    async queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>> {
+    async queryByParams(params: MessageQuery): Promise<Result<ChatMessage[], AppError>> {
         const read = await this.messageRepository.queryByParams(params);
         if (!read.ok) {
             return Result.err(read.error);
         }
-        const messages: ChatMessageData[] = [];
+        const messages: ChatMessage[] = [];
         for (const row of read.value) {
-            const message = ChatMessageData.fromRow(row);
+            const message = ChatMessage.fromRow(row);
             if (!message.ok) {
                 return Result.err(message.error);
             }
@@ -116,11 +116,11 @@ export class MessageManager extends BaseManager {
         return Result.ok(messages);
     }
 
-    queryById(id: string): Promise<Result<ChatMessageData | null, AppError>> {
+    queryById(id: string): Promise<Result<ChatMessage | null, AppError>> {
         return this.messageRepository.queryById(id);
     }
 
-    async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
+    async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessage, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
@@ -141,7 +141,7 @@ export class MessageManager extends BaseManager {
         const seq = maxSeq.value + 1;
         const createdAtMs = Date.now();
         // New messages are visible by default
-        const message = ChatMessageData.builder().id(Random.uuid()).sessionId(sessionId).seq(seq).role(role).content(content).provider(options?.provider ?? null).modelName(options?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
+        const message = ChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(seq).role(role).content(content).provider(options?.provider ?? null).modelName(options?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
             .attachments(attachments).usage(options?.usage).extra(options?.extra).build();
         // 事务内必须经回调给的实例取仓储（绑事务连接）：在事务持有连接互斥锁期间
         // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
@@ -177,7 +177,7 @@ export class MessageManager extends BaseManager {
      * 流式 assistant 插行：和 {@link append} 同款前置校验、解析、发号与 id，
      * 事务内只 insert + touch 会话 updated_at_ms。
      */
-    async begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
+    async begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessage, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
@@ -195,7 +195,7 @@ export class MessageManager extends BaseManager {
             return Result.err(maxSeq.error);
         }
         const createdAtMs = Date.now();
-        const message = ChatMessageData.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(role).content(content).provider(options?.provider ?? null).modelName(options?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
+        const message = ChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(role).content(content).provider(options?.provider ?? null).modelName(options?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
             .attachments(attachments).usage(options?.usage).extra(options?.extra).build();
         const inserted = await this.transactional(async (self) => {
             const result = await self.messageRepository.insert(message);
@@ -239,7 +239,7 @@ export class MessageManager extends BaseManager {
                 if (!updated.value) {
                     return Result.ok(false);
                 }
-                const merged = ChatMessageData.builder().merge(existing).content(changes.content).provider(changes.provider).modelName(changes.modelName).usage(changes.usage).extra(changes.extra).build();
+                const merged = ChatMessage.builder().merge(existing).content(changes.content).provider(changes.provider).modelName(changes.modelName).usage(changes.usage).extra(changes.extra).build();
                 const touched = await self.sessionRepository.updateById(existing.sessionId, { updatedAtMs: Date.now() });
                 if (!touched.ok) {
                     return Result.err(touched.error);
@@ -290,7 +290,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(undefined);
     }
 
-    async updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>> {
+    async updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessage, AppError>> {
         // 序列化与压缩编码下沉到 repository（port 签名为 MessageContent 对象）；
         // 单条 UPDATE 自身原子，没改到行即消息不存在。
         const updated = await this.messageRepository.updateByParams(messageId, { content });

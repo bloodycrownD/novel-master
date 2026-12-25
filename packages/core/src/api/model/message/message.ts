@@ -18,7 +18,7 @@ import type { MessageAttachment } from "./message-attachment.schema.js";
 import { MessageExtra } from "./message-extra.js";
 import { MessageUsage } from "@/api/model/message/message-usage.js";
 
-type ChatMessageDataFields = {
+type ChatMessageFields = {
     id: string;
     sessionId: string;
     seq: number;
@@ -34,7 +34,7 @@ type ChatMessageDataFields = {
 };
 
 /** A single message in a session, ordered by `seq` (持久化/IPC 的纯数据形状). */
-export class ChatMessageData {
+export class ChatMessage {
     readonly id: string;
     readonly sessionId: string;
     readonly seq: number;
@@ -65,7 +65,7 @@ export class ChatMessageData {
      */
     declare readonly extra?: MessageExtra;
 
-    constructor(builder: ChatMessageDataBuilder) {
+    constructor(builder: ChatMessageBuilder) {
         this.id = builder.fields.id;
         this.sessionId = builder.fields.sessionId;
         this.seq = builder.fields.seq;
@@ -88,12 +88,12 @@ export class ChatMessageData {
         }
     }
 
-    static builder(): ChatMessageDataBuilder {
-        return new ChatMessageDataBuilder();
+    static builder(): ChatMessageBuilder {
+        return new ChatMessageBuilder();
     }
 
     /** 存储行 → 消息；正文不是带 `blocks` 数组的 JSON 对象归 `CHAT_MESSAGE_CORRUPT`。 */
-    static fromRow(row: Row): Result<ChatMessageData, AppError> {
+    static fromRow(row: Row): Result<ChatMessage, AppError> {
         const messageId = String(row.id);
         const parsed = Json.parseText(String(row.content_json));
         if (!parsed.ok) {
@@ -111,7 +111,7 @@ export class ChatMessageData {
             }
             attachments = parsedAttachments.value as MessageAttachment[];
         }
-        const message = ChatMessageData.builder()
+        const message = ChatMessage.builder()
             .id(messageId)
             .sessionId(String(row.session_id))
             .seq(Number(row.seq))
@@ -130,8 +130,8 @@ export class ChatMessageData {
 }
 
 /** 逐步给字段，`build()` 出消息；可选字段给了 `undefined` 等于没给。 */
-class ChatMessageDataBuilder {
-    readonly fields: ChatMessageDataFields = {
+class ChatMessageBuilder {
+    readonly fields: ChatMessageFields = {
         id: "",
         sessionId: "",
         seq: 0,
@@ -143,7 +143,7 @@ class ChatMessageDataBuilder {
     };
 
     /** 以一条已有消息为底，再用链上的调用覆盖；值为 `undefined` 的不带进来。 */
-    merge(fields: Partial<ChatMessageData>) {
+    merge(fields: Partial<ChatMessage>) {
         for (const [key, value] of Object.entries(fields)) {
             if (value !== undefined) {
                 Object.assign(this.fields, { [key]: value });
@@ -224,7 +224,7 @@ class ChatMessageDataBuilder {
         return this;
     }
 
-    build(): ChatMessageData {
-        return new ChatMessageData(this);
+    build(): ChatMessage {
+        return new ChatMessage(this);
     }
 }

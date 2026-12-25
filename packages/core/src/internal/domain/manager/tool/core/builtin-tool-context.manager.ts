@@ -5,7 +5,7 @@
  */
 
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { ChatMessage } from "@/api/model/message/message.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
@@ -27,7 +27,7 @@ interface SubagentAgentSlice {
 
 /** task 工具消费的消息读窄切片（queryByParams 两个条件读法）。 */
 interface SubagentMessagesSlice {
-    queryByParams(params: MessageQuery): Promise<Result<ChatMessageData[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<ChatMessage[], AppError>>;
 }
 
 /** task 工具消费的会话读窄切片（SessionService.queryById）。 */

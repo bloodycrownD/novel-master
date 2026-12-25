@@ -4,7 +4,7 @@
  * @module domain/model/prompt/prompt-render-context
  */
 
-import type { ChatMessageData } from "@/api/model/message/message.js";
+import type { ChatMessage } from "@/api/model/message/message.js";
 
 /** 技能索引条目（生产方预解析；render-prompt 只做纯拼装，无 IO）。 */
 export interface PromptSkillIndexEntry {
@@ -28,7 +28,7 @@ interface PromptWorkplaceFileEntry {
 /** Workplace + 会话消息上下文（dynamic 宏展开）。 */
 export interface PromptRenderContext {
     readonly workplaceDisplay: string;
-    readonly messages: readonly ChatMessageData[];
+    readonly messages: readonly ChatMessage[];
     /** Defaults to `new Date()` when omitted (tests inject a fixed time). */
     readonly now?: Date;
     /** `{{$filetree}}` 实时渲染的会话工作区根（渲染侧经内部行 workplaceManager 现取管理器；服务不再绑定根）。 */
@@ -60,5 +60,5 @@ export interface PromptRenderContext {
 /** Structured input for model request services. */
 export interface PromptLlmInput {
     readonly system?: string;
-    readonly messages: readonly ChatMessageData[];
+    readonly messages: readonly ChatMessage[];
 }
