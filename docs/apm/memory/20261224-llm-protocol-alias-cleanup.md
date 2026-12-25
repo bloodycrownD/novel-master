@@ -335,3 +335,12 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 ## assistant
 
 对照代码确认现状已是这个结构：`finish` 里直接写「零内容且有坏行就报错」，`toResult` 只负责组装；`finishPartial` 不做校验。本轮不改代码。两函数除校验外还有两处差别：正文组块方式（严格丢弃空白正文 / 宽松保留）和 `toResult` 的 `partial` 开关（决定是否标 `invalidArguments`），这两处保持原样。
+
+## user
+
+纠正：说的不是内联 toResult，而是把 `finish` 和 `finishPartial` 这两个函数本身内联掉。
+
+## assistant
+
+照做（`d1c4cbe54`）。`OpenaiReplyAccumulator` 只剩 `absorb` 和 `toResult`；仓储里正常结束的回调自己组正文 / 思考块、做「零内容且有坏行」校验、调 `toResult(…, false)`，取消的回调用 `StreamPartialBlocksBuilder` 组块后调 `toResult(…, true)`。23 条基线一致，门禁、构建、lint、风格检查全过。
+- 教训：负责人说「把 X 内联」时，先确认 X 的调用点在哪、内联后哪些东西要跟着公开（这次是 `toResult` 要给仓储用），不要自己换成另一个理解；连续两次理解偏了，第三次先复述再动手。
