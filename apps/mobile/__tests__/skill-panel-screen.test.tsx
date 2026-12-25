@@ -4,27 +4,23 @@
  * - NOT_FOUND（技能根目录尚不存在 = 空列表）静默显示空态，不弹错误 toast；
  * - 其他错误照常 toast「加载技能失败」；
  * - 空态的「新建」文字按钮进 SkillForm 表单页（项目域、预选当前项目）；
- * - 行尾开关乐观翻转，写入失败回滚。
+ * - 行尾开关乐观翻转，写入失败回滚；开关写技能自身所在域（全局技能改全局、
+ *   项目技能改项目，不再一律写项目行）；
+ * - 失效行（valid:false）无开关、点击不进详情，无效原因进小字。
  *
- * 行组件（ListRow / PreferenceSwitch）不 mock，断言走 testID 与开关的 checked 状态。
+ * 行组件（ListCard / PreferenceSwitch）不 mock，断言走 testID 与开关的 checked 状态。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {EffectiveSkill} from '@novel-master/core/model/skills';
+import {Skill} from '@novel-master/core/model/skills';
 import {AppError, Result} from '@novel-master/core/common';
 import {treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/lib/utils/i18n/core';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
-const mockEffectiveSkills = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockSetDisabled = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-
-/** skills 行替身：service 走 effectiveSkills / setDisabled 两个 mock（对齐组件的 service() 消费面，spec §10.1）。 */
-const mockSkillsRow = {service: () => ({
-    effectiveSkills: (...args: unknown[]) => mockEffectiveSkills(...args),
-    setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
-})};
+const mockQueryValid = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUpdateByParams = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
@@ -53,9 +49,6 @@ jest.mock('@react-navigation/native', () => ({
             cb();
         }, []),
 }));
-
-// SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
@@ -96,22 +89,40 @@ async function flush() {
     });
 }
 
-const skill = (name: string, patch: Partial<EffectiveSkill> = {}) => ({name, domain: 'global', description: '', enabled: true, valid: true, overridden: false, ...patch}) as unknown as EffectiveSkill;
+/** 造一个带 Skill.prototype 的实体：组件拨开关时会调 .with({disabled})，须真有该方法。 */
+const skill = (name: string, patch: Partial<Skill> = {}): Skill =>
+    Object.assign(Object.create(Skill.prototype) as Skill, {
+        name,
+        domain: 'global',
+        projectId: null,
+        version: 0,
+        source: null,
+        description: null,
+        displayName: null,
+        disabled: false,
+        valid: true,
+        overridden: false,
+        ...patch,
+    });
 
 beforeEach(() => {
     jest.clearAllMocks();
     headerOverrides.length = 0;
     resetFakeServices();
-    fakeServices('skills', mockSkillsRow);
+    // 屏幕与面板都已切 registry 取件（Container.get('skills')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+    fakeServices('skills', {
+        queryValidSkillByProjectId: (...args: unknown[]) => mockQueryValid(...args),
+        updateByParams: (...args: unknown[]) => mockUpdateByParams(...args),
+    });
     // 开关写库走 Result 通道（实现解包 r.ok）：成功回 ok、失败回 err（业务失败）/ reject（infra 失败）。
-    mockSetDisabled.mockResolvedValue(Result.ok(undefined));
+    mockUpdateByParams.mockResolvedValue(Result.ok(undefined));
 });
 
 describe('SkillPanelScreen 空态容错', () => {
     it('NOT_FOUND（技能根目录不存在）静默显示空态，不弹 toast', async () => {
-        // 错误通道迁移后 effectiveSkills 走 Result 通道（生产侧 `!list.ok` 判定）；
-        // screen 按 isAppError 判 VFS_NOT_FOUND 静默空态。
-        mockEffectiveSkills.mockResolvedValue(
+        // queryValidSkillByProjectId 走 Result 通道（生产侧 `!list.ok` 判定）；
+        // screen 按 AppErrorOps.is 判 VFS_NOT_FOUND 静默空态。
+        mockQueryValid.mockResolvedValue(
             Result.err(
                 new AppError('VFS_NOT_FOUND', {
                     detail: 'vfs entry not found: /meta/skills',
@@ -127,7 +138,7 @@ describe('SkillPanelScreen 空态容错', () => {
     });
 
     it('其他错误照常 toast 加载失败', async () => {
-        mockEffectiveSkills.mockRejectedValue(new Error('no such table: boom'));
+        mockQueryValid.mockRejectedValue(new Error('no such table: boom'));
 
         await render();
 
@@ -135,7 +146,7 @@ describe('SkillPanelScreen 空态容错', () => {
     });
 
     it('空态的「新建」文字按钮进 SkillForm 表单页（项目域、预选当前项目）', async () => {
-        mockEffectiveSkills.mockResolvedValue(Result.ok([]));
+        mockQueryValid.mockResolvedValue(Result.ok([]));
         const renderer = await render();
 
         expect(has(renderer.root, 'skill-panel-state-action')).toBe(true);
@@ -149,7 +160,7 @@ describe('SkillPanelScreen 空态容错', () => {
 
 describe('SkillPanelScreen 顶栏', () => {
     it('顶栏与页面同底色，「新建」在顶栏动作位上；headerAction 行不再渲染', async () => {
-        mockEffectiveSkills.mockResolvedValue(Result.ok([]));
+        mockQueryValid.mockResolvedValue(Result.ok([]));
         const renderer = await render();
 
         expect(has(renderer.root, 'skill-panel-header-action')).toBe(false);
@@ -160,10 +171,10 @@ describe('SkillPanelScreen 顶栏', () => {
 
 describe('SkillPanelScreen 行', () => {
     it('开关乐观翻转，写入失败（reject 通道）回滚并提示', async () => {
-        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
+        mockQueryValid.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
         // 写入挂在手上：先看乐观翻转，再让它失败看回滚。
         let rejectWrite: (error: Error) => void = () => undefined;
-        mockSetDisabled.mockReturnValue(new Promise<Result<void, AppError>>((_resolve, reject) => { rejectWrite = reject; }));
+        mockUpdateByParams.mockReturnValue(new Promise<Result<void, AppError>>((_resolve, reject) => { rejectWrite = reject; }));
         const renderer = await render();
 
         expect(has(renderer.root, 'skill-panel-row-alpha')).toBe(true);
@@ -172,7 +183,8 @@ describe('SkillPanelScreen 行', () => {
             tappable(renderer.root, 'skill-panel-switch-alpha').props.onPress();
         });
         expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(false);
-        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'alpha', true);
+        // 全局技能拨动写技能自身所在的全局域（不再写项目行）。
+        expect(mockUpdateByParams).toHaveBeenCalledWith({domain: 'global', name: 'alpha'}, expect.objectContaining({name: 'alpha', disabled: true}));
         await act(async () => {
             rejectWrite(new Error('disk full'));
         });
@@ -184,8 +196,8 @@ describe('SkillPanelScreen 行', () => {
 
     it('开关乐观翻转，写入失败（业务失败 Result.err 通道）同样回滚并提示', async () => {
         // 核心层业务失败沿 Result.err resolve（不 reject）：实现必须解包 r.ok 才能进 catch 回滚。
-        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
-        mockSetDisabled.mockResolvedValue(Result.err(new AppError('SKILL_NOT_FOUND', {skillName: 'alpha', detail: 'registry write failed'})));
+        mockQueryValid.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
+        mockUpdateByParams.mockResolvedValue(Result.err(new AppError('SKILL_NOT_FOUND', {skillName: 'alpha', detail: 'registry write failed'})));
         const renderer = await render();
 
         expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
@@ -194,43 +206,38 @@ describe('SkillPanelScreen 行', () => {
         });
         await flush();
 
-        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'alpha', true);
+        expect(mockUpdateByParams).toHaveBeenCalledWith({domain: 'global', name: 'alpha'}, expect.objectContaining({name: 'alpha', disabled: true}));
         expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         expect(mockShowToast.mock.calls[0]![0]).toContain(coreT({key: 'ui.skills.disable_failed'}));
     });
 
-    it('「因全局关闭而关闭」的条目开关不可拨（拨动不写库；全局启停入口在管理页全局页签）', async () => {
-        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {disabled: true, disabledByGlobal: true})]));
+    it('项目技能拨动写项目域（带 projectId）', async () => {
+        mockQueryValid.mockResolvedValue(Result.ok([skill('alpha', {domain: 'project', projectId: 'p1'})]));
         const renderer = await render();
 
-        const sw = renderer.root.findAll(n => n.props && n.props.testID === 'skill-panel-switch-alpha' && n.props.accessibilityState != null)[0]!;
-        expect(sw.props.accessibilityState).toEqual({checked: false, disabled: true});
         await act(async () => {
-            sw.props.onPress?.();
+            tappable(renderer.root, 'skill-panel-switch-alpha').props.onPress();
         });
         await flush();
-        expect(mockSetDisabled).not.toHaveBeenCalled();
+
+        expect(mockUpdateByParams).toHaveBeenCalledWith({domain: 'project', projectId: 'p1', name: 'alpha'}, expect.objectContaining({name: 'alpha', disabled: true}));
     });
 
-    it('仅被本项目行关闭的 global 条目开关可拨，写当前项目行', async () => {
-        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {disabled: true, disabledByGlobal: false})]));
+    it('关闭态技能行：开关为关且可拨，点行不进详情', async () => {
+        mockQueryValid.mockResolvedValue(Result.ok([skill('alpha', {disabled: true})]));
         const renderer = await render();
 
         expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(false);
-        const sw = renderer.root.findAll(n => n.props && n.props.testID === 'skill-panel-switch-alpha' && n.props.accessibilityState != null)[0]!;
-        expect(sw.props.accessibilityState).toEqual({checked: false, disabled: false});
+        // 关闭行点击不进详情（与原 ListRow 整行禁用同一语义）。
         await act(async () => {
-            sw.props.onPress();
+            tappable(renderer.root, 'skill-panel-row-alpha').props.onPress();
         });
-        await flush();
-
-        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'alpha', false);
-        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('失效行点击不进详情，失效原因进小字', async () => {
-        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('broken', {valid: false})]));
+        mockQueryValid.mockResolvedValue(Result.ok([skill('broken', {valid: false})]));
         const renderer = await render();
 
         const row = renderer.root.findAll(n => n.props && n.props.testID === 'skill-panel-row-broken')[0]!;
@@ -239,10 +246,12 @@ describe('SkillPanelScreen 行', () => {
             tappable(renderer.root, 'skill-panel-row-broken').props.onPress();
         });
         expect(mockNavigate).not.toHaveBeenCalled();
+        // 失效行不给开关。
+        expect(has(renderer.root, 'skill-panel-switch-broken')).toBe(false);
     });
 
     it('点行跳技能详情', async () => {
-        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha')]));
+        mockQueryValid.mockResolvedValue(Result.ok([skill('alpha')]));
         const renderer = await render();
 
         await act(async () => {

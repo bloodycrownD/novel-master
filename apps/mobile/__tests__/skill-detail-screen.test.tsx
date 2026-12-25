@@ -16,18 +16,16 @@ import React from 'react';
 import {BackHandler} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SkillListItem} from '@novel-master/core/service/skills';
+import type {Skill} from '@novel-master/core/model/skills';
+import {Result} from '@novel-master/core/common';
 
-const mockListSkills = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-
-/** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
-const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
+const mockQueryByLocation = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 // 组件已切 registry 取件（spec §10.4）：Container.get 接 fake-services 槽，用例里按名填替身。
 jest.mock('@/lib/container', () => ({Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
-/** skills 行替身：vfs 给空 handle、service 走 listSkills mock（对齐组件的 vfs()/service().listSkills 消费面）。 */
-const mockSkills = {vfs: () => ({}), service: () => ({listSkills: (...args: unknown[]) => mockListSkills(...args)})};
+/** skills 行替身：Container.get('skills').queryByLocation（对齐组件的消费面，spec §10.1）。 */
+const mockSkills = {queryByLocation: (...args: unknown[]) => mockQueryByLocation(...args)};
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', tabBarBackground: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -123,7 +121,7 @@ import {coreT} from '@/lib/utils/i18n/core';
 
 const SKILL_ROOT = '/meta/skills/skill-8f3a2c';
 
-const skillItem = (patch: Partial<SkillListItem> = {}) => ({name: 'skill-8f3a2c', description: '', valid: true, files: [], ...patch}) as unknown as SkillListItem;
+const skillItem = (patch: Partial<Skill> = {}) => ({name: 'skill-8f3a2c', description: '', valid: true, displayName: null, ...patch}) as unknown as Skill;
 
 /** 最后一次写入的 header override（cleanup 写 undefined 的忽略掉）。 */
 function lastOverride(): Record<string, unknown> | undefined {
@@ -187,12 +185,12 @@ beforeEach(() => {
     mockFmState.canGoUp = false;
     mockFmState.rows = [{path: `${SKILL_ROOT}/a.md`, kind: 'file', name: 'a.md'}];
     mockRouteParams = {domain: 'global', name: 'skill-8f3a2c'};
-    mockListSkills.mockResolvedValue(completed([]));
+    mockQueryByLocation.mockResolvedValue(Result.ok([]));
 });
 
 describe('SkillDetailScreen 标题与统一导航栏', () => {
     it('标题显示 displayName（迁移后 name 是随机编号，详情与管理页心智一致）', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem({displayName: '润色大师'})]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem({displayName: '润色大师'})]));
         const renderer = await render();
 
         expect(lastOverride()?.title).toBe('润色大师');
@@ -200,7 +198,7 @@ describe('SkillDetailScreen 标题与统一导航栏', () => {
     });
 
     it('displayName 缺省回落 name', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem({displayName: null})]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem({displayName: null})]));
         const renderer = await render();
 
         expect(lastOverride()?.title).toBe('skill-8f3a2c');
@@ -209,16 +207,16 @@ describe('SkillDetailScreen 标题与统一导航栏', () => {
 
     it('project 域同样显示 displayName，且按项目域拉清单', async () => {
         mockRouteParams = {domain: 'project', name: 'skill-8f3a2c', projectId: 'p1'};
-        mockListSkills.mockResolvedValue(completed([skillItem({displayName: '润色大师'})]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem({displayName: '润色大师'})]));
         const renderer = await render();
 
-        expect(mockListSkills).toHaveBeenCalledWith({projectId: 'p1'});
+        expect(mockQueryByLocation).toHaveBeenCalledWith({domain: 'project', projectId: 'p1', name: 'skill-8f3a2c'});
         expect(lastOverride()?.title).toBe('润色大师');
         expect(renderer.root).toBeTruthy();
     });
 
     it('顶栏走统一导航栏的 blend 口径（与页面同底色），不写系统原生顶栏配置', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem({displayName: '润色大师'})]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem({displayName: '润色大师'})]));
         const renderer = await render();
 
         expect(lastOverride()?.blendWithPage).toBe(true);
@@ -228,7 +226,7 @@ describe('SkillDetailScreen 标题与统一导航栏', () => {
     });
 
     it('顶栏返回键直接退出本页：普通态 override 不接管 onBack（回落栈默认 goBack）', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem()]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem()]));
         const renderer = await render();
 
         expect(lastOverride()?.onBack).toBeUndefined();
@@ -238,7 +236,7 @@ describe('SkillDetailScreen 标题与统一导航栏', () => {
 
 describe('SkillDetailScreen 面包屑与浏览器形态（与「全部文件」页同款）', () => {
     it('面包屑是统一的路径卡片 VfsPathCard：根一级是技能展示名，常驻列表上方', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem({displayName: '润色大师'})]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem({displayName: '润色大师'})]));
         const renderer = await render();
 
         const card = renderer.root.findByType(VfsPathCard);
@@ -248,7 +246,7 @@ describe('SkillDetailScreen 面包屑与浏览器形态（与「全部文件」�
     });
 
     it('浏览器以 actionsInHost 运行：不画自己的上级行 / 批量条 / 「⋯ 更多」', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem()]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem()]));
         const renderer = await render();
 
         expect(capturedVfsManagerProps.length).toBeGreaterThan(0);
@@ -259,7 +257,7 @@ describe('SkillDetailScreen 面包屑与浏览器形态（与「全部文件」�
 
 describe('SkillDetailScreen 顶栏动作位只有「新建」（普通态不设「更多」）', () => {
     it('动作位是「新建」浮窗菜单：锚点是 plus-square 按钮，两项派发给浏览器的 more 通道', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem()]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem()]));
         const renderer = await render();
 
         const action = lastOverride()?.action as {props?: Record<string, unknown>} | undefined;
@@ -274,7 +272,7 @@ describe('SkillDetailScreen 顶栏动作位只有「新建」（普通态不设�
 
 describe('SkillDetailScreen 统一多选框架（BatchMode）', () => {
     it('进入多选后顶栏换「已选 N 项」+ 全选、「新建」消失；返回键退出多选', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem({displayName: '润色大师'})]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem({displayName: '润色大师'})]));
         const renderer = await render();
         expect(lastOverride()?.action).toMatchObject({props: {testID: 'skill-detail-create-menu'}});
 
@@ -294,7 +292,7 @@ describe('SkillDetailScreen 统一多选框架（BatchMode）', () => {
     });
 
     it('底部操作胶囊有 移动/删除：勾选项可点、动作派发给浏览器句柄；没选中时置灰', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem()]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem()]));
         const renderer = await render();
 
         await setBatchActive(true, 0);
@@ -321,7 +319,7 @@ describe('SkillDetailScreen 统一多选框架（BatchMode）', () => {
     });
 
     it('SKILL.md 不在可删范围：入口文件经 isProtectedPath 拦截，其余文件不拦', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem()]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem()]));
         const renderer = await render();
 
         const isProtectedPath = mockFmParams[mockFmParams.length - 1]!.isProtectedPath as (path: string) => string | null;
@@ -347,7 +345,7 @@ describe('SkillDetailScreen 系统返回三条（硬件返回键 / 侧滑）', (
     });
 
     it('子目录时逐级上翻（消费事件），根目录放行（退出本页）', async () => {
-        mockListSkills.mockResolvedValue(completed([skillItem()]));
+        mockQueryByLocation.mockResolvedValue(Result.ok([skillItem()]));
         await render();
         expect(backHandler).not.toBeNull();
 
