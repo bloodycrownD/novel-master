@@ -123,13 +123,13 @@ describe('db-backup.service', () => {
     // （DatabaseBackupExport）在核心侧经 CoreContainer 取 conn——两端登记表都要有这一代连接。
     CoreServices.register('conn', liveConn as never);
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('agentActivityTracker', {isActive: () => mockAgentActive()});
-    // 服务商三表备份读写口已随驱动整改归位 manager/db-backup（ProviderTableBackupManager，
-    // 零参托管单例行）。核心侧 manager 每次调用经 CoreContainer.get('providerTableBackupManager')
-    // 取行（条目先于行缓存，登记假件即拦住全链路）：连接是调用时才知道的值、各方法首参收——
+    // 服务商三表备份读写口归位核心 BackupTableManager（manager/db-backup，零参托管单例行）。
+    // 核心侧 export/import manager 每次调用经 CoreContainer.get('backupTableManager') 取行
+    // （条目先于行缓存，登记假件即拦住全链路）：连接是调用时才知道的值、各方法首参收——
     // dump(conn) / restore(conn, 快照) / scrubInDatabase(conn, 路径, 'export_db')
     // 三段断言期望值原样保住。
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register(
-        'providerTableBackupManager',
+        'backupTableManager',
         {
             // 三方法随仓储统一返回 Result 收口：假件按端口契约包 Result.ok，断言面仍打在 mock* 上。
             dump: async (conn: unknown) => ({ok: true as const, value: await mockDumpSnapshot(conn)}),
