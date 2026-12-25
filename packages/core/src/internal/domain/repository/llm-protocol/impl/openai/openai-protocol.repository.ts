@@ -56,15 +56,12 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (req.system != null && req.system !== "") {
             messages.unshift(new OpenaiSystemMessage(req.system));
         }
-        const body = new OpenaiChatRequestBody({
-            model: req.vendorModelId,
-            messages,
-            stream,
-            tools: req.tools?.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema)),
-            reasoningEffort: req.thinking?.protocol === "openai" ? req.thinking.openai.reasoning_effort : undefined,
-            sampling: req.sampling?.protocol === "openai" ? req.sampling.openai : undefined,
-            extraBody: req.extraBody,
-        });
+        const body = OpenaiChatRequestBody.builder(req.vendorModelId, messages, stream)
+            .tools(req.tools?.map((t) => new OpenaiToolDefinition(t.name, t.description, t.inputSchema)))
+            .reasoningEffort(req.thinking?.protocol === "openai" ? req.thinking.openai.reasoning_effort : undefined)
+            .sampling(req.sampling?.protocol === "openai" ? req.sampling.openai : undefined)
+            .extraBody(req.extraBody)
+            .build();
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const headers = { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders };
         if (stream) {

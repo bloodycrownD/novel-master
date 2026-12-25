@@ -19,30 +19,27 @@ export class OpenaiChatRequestBody {
     private readonly sampling: Readonly<object>;
     private readonly extra: Readonly<object>;
 
-    constructor(init: {
-        model: string;
-        messages: readonly OpenaiChatMessage[];
-        stream: boolean;
-        tools?: readonly OpenaiToolDefinition[];
-        reasoningEffort?: OpenAiThinkingParams["reasoning_effort"];
-        sampling?: Readonly<object>;
-        extraBody?: Readonly<object>;
-    }) {
-        this.model = init.model;
-        this.messages = init.messages;
-        this.stream = init.stream;
-        if (init.stream) {
+    /** 只应由 {@link OpenaiChatRequestBody.builder} 造出的 Builder 调用。 */
+    constructor(builder: OpenaiChatRequestBodyBuilder) {
+        this.model = builder.model;
+        this.messages = builder.messages;
+        this.stream = builder.stream;
+        if (builder.stream) {
             this.stream_options = { include_usage: true };
         }
-        if (init.tools != null && init.tools.length > 0) {
-            this.tools = init.tools;
+        if (builder.fields.tools != null) {
+            this.tools = builder.fields.tools;
             this.tool_choice = "auto";
         }
-        if (init.reasoningEffort != null) {
-            this.reasoning_effort = init.reasoningEffort;
+        if (builder.fields.reasoningEffort != null) {
+            this.reasoning_effort = builder.fields.reasoningEffort;
         }
-        this.sampling = init.sampling ?? {};
-        this.extra = init.extraBody ?? {};
+        this.sampling = builder.fields.sampling;
+        this.extra = builder.fields.extra;
+    }
+
+    static builder(model: string, messages: readonly OpenaiChatMessage[], stream: boolean): OpenaiChatRequestBodyBuilder {
+        return new OpenaiChatRequestBodyBuilder(model, messages, stream);
     }
 
     toJSON(): Record<string, unknown> {
@@ -57,5 +54,47 @@ export class OpenaiChatRequestBody {
             ...(this.reasoning_effort != null ? { reasoning_effort: this.reasoning_effort } : {}),
             ...this.extra,
         };
+    }
+}
+
+class OpenaiChatRequestBodyBuilder {
+    readonly fields: {
+        tools?: readonly OpenaiToolDefinition[];
+        reasoningEffort?: OpenAiThinkingParams["reasoning_effort"];
+        sampling: Readonly<object>;
+        extra: Readonly<object>;
+    } = { sampling: {}, extra: {} };
+
+    constructor(
+        readonly model: string,
+        readonly messages: readonly OpenaiChatMessage[],
+        readonly stream: boolean,
+    ) {}
+
+    /** 空数组不带：没有工具时 `tools` 与 `tool_choice` 都不发。 */
+    tools(tools: readonly OpenaiToolDefinition[] | undefined): this {
+        if (tools != null && tools.length > 0) {
+            this.fields.tools = tools;
+        }
+        return this;
+    }
+
+    reasoningEffort(reasoningEffort: OpenAiThinkingParams["reasoning_effort"] | undefined): this {
+        this.fields.reasoningEffort = reasoningEffort;
+        return this;
+    }
+
+    sampling(sampling: Readonly<object> | undefined): this {
+        this.fields.sampling = sampling ?? {};
+        return this;
+    }
+
+    extraBody(extra: Readonly<object> | undefined): this {
+        this.fields.extra = extra ?? {};
+        return this;
+    }
+
+    build(): OpenaiChatRequestBody {
+        return new OpenaiChatRequestBody(this);
     }
 }
