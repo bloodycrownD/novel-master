@@ -105,3 +105,16 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
   - `constructor-form-static-guard` 判为生产违规：`session-stream-unit.ts` 的 `SessionStreamUnitOptions` 里，窄口 `SessionStreamMessageStore` 用 `Parameters<MessageRuntimeService['queryByParams']>[0]>` 从核心服务类型派生参数类型，被规则③「构造参数类型不许含服务依赖」抓到。是否算「管理器注入窄口」的例外，留负责人定。
   - `settings-copy-static-guard`：6 处编程期诊断（`SkillFormScreen` 5 处 `assert`、`WebsiteSiteDetailScreen` 1 处 `log.warn`）没登记进守卫自己的豁免清单，另 2 条豁免已过期。第五轮让子代理亲读核实后按守卫的机制登记 / 清理。
 - 第五轮已派出：重写 `skill-form-screen.test.tsx` + 处理 `settings-copy` 守卫的登记缺口。
+
+### 手机端第五轮（子代理提交 `621c839cc`，待主代理复核）
+- `skill-form-screen.test.tsx` 整文件重写（33 用例 25 红→0）：旧端口替身（createSkillDoc / updateSkillInfo / moveSkill / deleteSkill / listSkills / skills.projects.list）全部换成现行取件面 `Container.get('skills')` 的 queryByLocation / insert / updateByParams / deleteByParams + 独立 `projectService.list` 槽；断言改成现行行为——提交入口统一 `insert({skill, files})`（查重住核心，端上只验转调实体）、改名/换域/描述都是 `updateByParams(location, 实体.with({…}))`、导入未改表单时实体 source 是包内 SKILL.md 原文、展示名与目录名等值时模板不写 displayName 字段。「保留名」分支随门拆除（error-codes.ts 107007 退役注释为据）不再断言，重名失败改断言现行 `SKILL_ALREADY_EXISTS` + descriptor 文案链。
+- `settings-copy-static-guard.test.ts` 按守卫机制登记/清理：新增 `SkillFormScreen.tsx`（3 片段覆盖 5 处 assert 不变量）与 `WebsiteSiteDetailScreen.tsx`（网站站点创建意外中止 log.warn）两条豁免；删 2 条过期登记——`McpServersScreen.tsx` 的「意外中止」与 `lib/logic/mcp/mcp-request-adapter.ts` 整条，均随 MCP 重构 `7bcf7c3b4` 失效（前者文案已删、后者文件已不存在，全仓 grep 无该字符串）。守卫 2 红→0（5/5 绿）。
+- 全量核对：mobile 全量 3592 用例 / 3591 通过 / 1 失败，唯一失败是 `constructor-form-static-guard`（第四轮留负责人裁定那条）；逐用例比对基线（HEAD 旧文件 25 红 / 8 绿）：8 绿全保留（1 条随接口退役改名），25 红全有着落，条数 33→33 无消失。比对产物在 `.zcode/mobile-b2-{baseline,after,full-after}.json`。
+- 门禁：encoding / ci-gates / public-ownership / namespace / branch / tmp-rule / throw-audit / iife 八项全 PASS；nm-style check --include-tests 按「规则名+符号名」对齐 HEAD 零新增（旧文件 6 条 service.* 死账随重写消失）；mobile 官方 typecheck 0 错误、含测试目录的全量 tsc 下本次两文件 0 错误（仓库存量 190 条与本次无关）；webview 两层构建 GREEN。
+- 工作区另有他人遗留的 `worktree` 文件改动（本次动手前就在），未纳入提交。
+
+### 主代理复核第五轮（通过）
+- 独立重跑一致：3592 / 3591 通过 / 1 失败，唯一失败是 `constructor-form-static-guard`；「动手前通过、现在失败 / 消失」都是 0（一条通过的旧用例随 `moveSkill` 退役改名为「不调 updateByParams」）。
+- 守卫改动核过：登记的是 4 个具体的诊断文案片段，删 2 条过期登记，守卫的反向断言保留，没有中和规则。
+- 手机端类型检查 0 错误、两个网页图层构建和七道门禁全过。提交只含两个测试文件（`621c839cc`）。
+- 子代理附带的两个生产死导入（`SkillFormScreen.tsx` 的 `useTheme`、`format-error.ts` 的 `Container`）未动，留负责人审核时顺手清。
