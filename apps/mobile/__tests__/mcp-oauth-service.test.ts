@@ -130,7 +130,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         toastSpy.mockRestore();
     });
 
-    it('回调窄解析：+ 号还原空格、百分号解码、编码异常的键值跳过；code / state 原样透传并触发重连（core connect 自带旧缓存作废）', async () => {
+    it('回调窄解析：+ 号还原空格、百分号解码、编码异常的键值跳过；code / state 原样透传（授权成功不触发重连——连接状态机已退役，7bcf7c3b4）', async () => {
         const h = makeHarness();
         listen(h);
         const started = await start(h, 'a');
@@ -142,26 +142,18 @@ describe('mcp-oauth-service（CR-10）', () => {
 
         expect(h.handleOAuthCallback).toHaveBeenCalledTimes(1);
         expect(h.handleOAuthCallback).toHaveBeenCalledWith('a', {code: 'abc def', state: 'st/ate', error: undefined});
-        expect(h.connect).toHaveBeenCalledWith('a');
         expect(h.toasts).toContain('settings.mcp.toast.oauth_callback_ok');
     });
 
-    it('授权成功 → 触发重连（作废随 core connect 内部完成），不等连接结果（connect 挂起时成功 toast 已出，T-MO3）', async () => {
+    it('授权成功只出成功 toast，不做任何连接动作（重连随连接状态机退役；核心端口已无 connect 成员）', async () => {
         const h = makeHarness();
         listen(h);
-        let releaseConnect: ((value: unknown) => void) | undefined;
-        h.connect.mockImplementation(() => {
-            return new Promise(resolve => {
-                releaseConnect = resolve;
-            });
-        });
         await start(h, 'a');
 
         await lastUrlHandler()({url: `${REDIRECT_URL}?code=ok`});
 
-        expect(h.connect).toHaveBeenCalledWith('a');
-        // connect 仍挂起而成功 toast 已出：回调处理没有等连接结果。
-        expect(releaseConnect).toBeDefined();
+        expect(h.handleOAuthCallback).toHaveBeenCalledWith('a', {code: 'ok', state: undefined, error: undefined});
+        expect(h.connect).not.toHaveBeenCalled();
         expect(h.toasts).toContain('settings.mcp.toast.oauth_callback_ok');
     });
 
@@ -176,7 +168,6 @@ describe('mcp-oauth-service（CR-10）', () => {
 
         expect(h.handleOAuthCallback).toHaveBeenCalledTimes(1);
         expect(h.handleOAuthCallback).toHaveBeenCalledWith('b', {code: undefined, state: 'x', error: 'access_denied'});
-        expect(h.connect).toHaveBeenCalledWith('b');
     });
 
     it('无 pending 登记时回调被拒收：不透传 handleOAuthCallback、提示待授权', async () => {
@@ -211,7 +202,6 @@ describe('mcp-oauth-service（CR-10）', () => {
         await flushInitialUrl();
 
         expect(h.handleOAuthCallback).toHaveBeenCalledWith('a', {code: 'cold', state: 's', error: undefined});
-        expect(h.connect).toHaveBeenCalledWith('a');
     });
 
     it('冷启动 getInitialURL 为 null 或失败：不透传、监听照常挂上且不冒异常', async () => {

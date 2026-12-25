@@ -5,17 +5,18 @@
  *  点击 navigate('McpServerDetail', undefined)；SettingsPage 的 headerAction 行不再渲染；
  * - 首载失败显示重试，点重试重新读；
  * - 空态走 ListStateView（testID mcp-servers-state）并带空态文案；
- * - 状态徽标：已连接 primary 档、其余 neutral 档，文案四态；
- * - 行开关打开成功后对该行发起 connect；关闭不发 connect；
+ * - 行开关乐观翻转 + 失败回滚，写库在途时全部行开关禁用（互斥连点）；
+ *   保存后不再发起连接（7bcf7c3b4 退役连接状态机，列表页不展示连接状态、无状态徽标）；
  * - 行点击进详情；长按进多选（行尾开关换成勾选框），胶囊「删除」进删除确认。
  *
- * 行组件（ListCard）不 mock，断言走 testID 与树文本；照 mcp-servers-screen-connect-round.test.tsx 的 TestRenderer 直测风格。
+ * 行组件（ListCard）不 mock，断言走 testID 与树文本；TestRenderer 直测风格。
+ * 读口是 `mcpService.queryByParams({})`（返回 DTO 行），写口 updateByParams / deleteById。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import {McpServer, type McpServerStatus} from '@novel-master/core/model/mcp';
+import {McpServer, McpServerDto} from '@novel-master/core/model/mcp';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
@@ -44,18 +45,12 @@ jest.mock('@react-navigation/native', () => {
 });
 
 let mockServers: McpServer[] = [];
-let mockStatuses: McpServerStatus[] = [];
-const mockReload = jest.fn<() => Promise<unknown>>();
-const mockConnectUnconnected = jest.fn(async () => undefined);
-const mockConnect = jest.fn<(serverId: string) => Promise<unknown>>();
+const mockQueryByParams = jest.fn<() => Promise<unknown>>();
 const mockUpdateByParams = jest.fn<(changes: unknown) => Promise<unknown>>();
 const mockDeleteById = jest.fn<(serverId: string) => Promise<unknown>>();
+// 现行端口面（7bcf7c3b4 后）：queryByParams 读 DTO 行、updateByParams / deleteById 写；无连接面成员。
 const mockMcpService = {
-    reload: () => mockReload(),
-    listServersSync: () => mockServers,
-    connectUnconnected: mockConnectUnconnected,
-    serverStatuses: () => mockStatuses,
-    connect: (serverId: string) => mockConnect(serverId),
+    queryByParams: () => mockQueryByParams(),
     updateByParams: (changes: unknown) => mockUpdateByParams(changes),
     deleteById: (serverId: string) => mockDeleteById(serverId),
 };
@@ -69,6 +64,11 @@ import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
 
 function serverConfig(id: string, patch: {description?: string; enabled?: boolean} = {}): McpServer {
     return new McpServer(id, patch.description ?? '', patch.enabled ?? true, 'http', `https://${id}.example.com/mcp`, 'none', null, {timeoutMs: 120000});
+}
+
+/** 屏幕读的是 DTO 行（DO 全字段 + 已解析令牌 / 会话编号；列表页两个解析位恒 null）。 */
+function dtoOf(servers: readonly McpServer[]): readonly McpServerDto[] {
+    return servers.map(server => new McpServerDto(server, null, null));
 }
 
 /** 最外层带该 testID 且挂了 onPress 的节点。 */
@@ -109,9 +109,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     headerOverrides.length = 0;
     mockServers = [];
-    mockStatuses = [];
-    mockReload.mockImplementation(async () => Result.ok(mockServers));
-    mockConnect.mockImplementation(async (serverId: string) => ({serverId, state: 'ready' as const}));
+    mockQueryByParams.mockImplementation(async () => Result.ok(dtoOf(mockServers)));
     mockUpdateByParams.mockResolvedValue(Result.ok(1));
     mockDeleteById.mockResolvedValue(Result.ok(undefined));
 });
@@ -143,37 +141,20 @@ describe('McpServersScreen 列表屏', () => {
     });
 
     it('首载失败显示重试，点重试重新读', async () => {
-        mockReload.mockRejectedValueOnce(new Error('盘炸了'));
+        mockQueryByParams.mockRejectedValueOnce(new Error('盘炸了'));
         const renderer = await render();
-        const readsBefore = mockReload.mock.calls.length;
+        const readsBefore = mockQueryByParams.mock.calls.length;
         expect(has(renderer.root, 'mcp-servers-state')).toBe(true);
         expect(treeText(renderer.root)).toContain('盘炸了');
         expect(treeText(renderer.root)).toContain(t('settings.mcp.list.retry.mobile'));
 
         await press(renderer.root, 'mcp-servers-state-action');
 
-        expect(mockReload.mock.calls.length).toBeGreaterThan(readsBefore);
+        expect(mockQueryByParams.mock.calls.length).toBeGreaterThan(readsBefore);
     });
 
-    it('状态徽标：已连接 primary 档、其余 neutral 档；失败原因进副标题', async () => {
-        mockServers = [serverConfig('a'), serverConfig('b', {description: '备用'}), serverConfig('c')];
-        mockStatuses = [{serverId: 'a', state: 'ready'}, {serverId: 'b', state: 'disconnected', failure: {detail: '握手超时'} as McpServerStatus['failure']}, {serverId: 'c', state: 'connecting'}];
-        const renderer = await render();
-
-        const badgeOf = (id: string) => renderer.root.find(n => n.props.testID === `mcp-server-status-${id}`);
-        expect(badgeOf('a').props.tone).toBe('primary');
-        expect(badgeOf('b').props.tone).toBe('neutral');
-        expect(badgeOf('c').props.tone).toBe('neutral');
-        expect(treeText(badgeOf('a'))).toBe(t('settings.mcp.list.connected'));
-        expect(treeText(badgeOf('b'))).toBe(t('settings.mcp.detail.status_disconnected'));
-        expect(treeText(badgeOf('c'))).toBe(t('settings.mcp.list.connecting'));
-        expect(tappable(renderer.root, 'mcp-server-row-b').props.subtitle).toBe(`备用 · 握手超时`);
-        expect(tappable(renderer.root, 'mcp-server-row-a').props.subtitle).toBe('');
-    });
-
-    it('开关打开成功后对该行发起 connect；关闭不发 connect', async () => {
+    it('开关开 / 关都按行落库 enabled；保存后不发起任何连接（连接状态机已退役，7bcf7c3b4）', async () => {
         mockServers = [serverConfig('a', {enabled: false}), serverConfig('b')];
-        mockStatuses = [{serverId: 'a', state: 'disabled'}, {serverId: 'b', state: 'ready'}];
         const renderer = await render();
         const toggle = (id: string) => act(async () => {
             renderer.root.find(n => n.props.testID === `mcp-server-switch-${id}` && n.props.accessibilityState != null).props.onPress();
@@ -184,22 +165,19 @@ describe('McpServersScreen 列表屏', () => {
 
         await toggle('a');
         expect(mockUpdateByParams).toHaveBeenCalledWith(expect.objectContaining({id: 'a', enabled: true}));
-        // 连接是在写库落定后的后续微任务里发起的，再排空一轮。
+        // 写库落定后再排空一轮微任务（乐观翻转的 rows 更新落地）。
         await act(async () => {
             for (let i = 0; i < 10; i++) {
                 await Promise.resolve();
             }
         });
-        expect(mockConnect).toHaveBeenCalledWith('a');
 
         await toggle('b');
         expect(mockUpdateByParams).toHaveBeenCalledWith(expect.objectContaining({id: 'b', enabled: false}));
-        expect(mockConnect).toHaveBeenCalledTimes(1);
     });
 
     it('开关写入失败：回滚并 toast 带原因', async () => {
         mockServers = [serverConfig('a')];
-        mockStatuses = [{serverId: 'a', state: 'ready'}];
         mockUpdateByParams.mockResolvedValueOnce(Result.err(new Error('盘炸了')));
         const renderer = await render();
         const sw = () => renderer.root.find(n => n.props.testID === 'mcp-server-switch-a' && n.props.accessibilityState != null);
@@ -216,17 +194,37 @@ describe('McpServersScreen 列表屏', () => {
         expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.mcp.toast.toggle_failed.mobile')}：盘炸了`, {kind: 'error'});
     });
 
-    it('连接中的行开关禁用', async () => {
-        mockServers = [serverConfig('a')];
-        mockStatuses = [{serverId: 'a', state: 'connecting'}];
+    it('某行开关写库在途时全部行开关禁用（互斥连点），落定后恢复', async () => {
+        mockServers = [serverConfig('a'), serverConfig('b')];
+        let releaseToggle: ((value: unknown) => void) | undefined;
+        mockUpdateByParams.mockImplementationOnce(() => new Promise(resolve => {
+            releaseToggle = resolve;
+        }));
         const renderer = await render();
-        const sw = renderer.root.find(n => n.props.testID === 'mcp-server-switch-a' && n.props.accessibilityState != null);
-        expect(sw.props.accessibilityState.disabled).toBe(true);
+        const swOf = (id: string) => renderer.root.find(n => n.props.testID === `mcp-server-switch-${id}` && n.props.accessibilityState != null);
+
+        await act(async () => {
+            swOf('a').props.onPress();
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+        });
+        // 在途：两行开关都禁用（toggling 互斥，不是静默吞点击）。
+        expect(swOf('a').props.accessibilityState.disabled).toBe(true);
+        expect(swOf('b').props.accessibilityState.disabled).toBe(true);
+
+        await act(async () => {
+            releaseToggle?.(Result.ok(1));
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+        });
+        expect(swOf('a').props.accessibilityState.disabled).toBe(false);
+        expect(swOf('b').props.accessibilityState.disabled).toBe(false);
     });
 
     it('行点击进详情；长按进多选，行尾开关换成勾选框，胶囊「删除」进删除确认，确认后删除并退出多选', async () => {
         mockServers = [serverConfig('a'), serverConfig('b')];
-        mockStatuses = [{serverId: 'a', state: 'ready'}, {serverId: 'b', state: 'ready'}];
         const renderer = await render();
         expect(has(renderer.root, 'mcp-server-switch-a')).toBe(true);
         expect(has(renderer.root, 'mcp-server-menu-a')).toBe(false);
