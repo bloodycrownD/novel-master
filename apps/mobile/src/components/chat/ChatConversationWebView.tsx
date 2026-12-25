@@ -60,7 +60,7 @@ import {chatConversationWebViewStyles} from '@/styles/components/chat/chat-conve
 // 根入口 index.d.ts 未 re-export 此类型，只能从 lib/WebViewTypes 深导入；
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
-import { type ChatMessage } from '@novel-master/core/model/message';
+import { type NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {bootTimingLog, rollbackTimingLog, timingLog} from '@/lib/utils/run-timing';
 import Clipboard from '@react-native-clipboard/clipboard';
 import type { ChatTranscriptScrollSnapshot, TranscriptFlags, TranscriptRestoreScroll, TranscriptRow, TranscriptRowStatus, TranscriptScrollIntent, TranscriptStreamingMessage, TranscriptToolView } from "@/lib/model/chat/ChatTranscriptBridge";
@@ -141,7 +141,7 @@ const READY_TIMEOUT_MS = 8000;
 
 type ChatConversationWebViewProps = {
     readonly sessionKey: string;
-    readonly messages: readonly ChatMessage[];
+    readonly messages: readonly NovelMasterChatMessage[];
     /**
    * 流式行投影（copy-on-write 数组）：最后一条是当前 streaming 行，前面可能
    * 还有 finished-未接管行。空会话 run 启动时据此发只含流式行的开屏快照。
@@ -1176,7 +1176,7 @@ const ConversationHost = forwardRef<Handle, Props>(
         });
 
         const sendAppendTailRows = useCallback(
-            (tail: readonly ChatMessage[]) => {
+            (tail: readonly NovelMasterChatMessage[]) => {
                 const richText = flags?.richText ?? false;
                 const opts = transcriptListOptions;
                 const picked = MessageBlocks.selectTailTranscriptRows(messages, tail, opts);

@@ -8,7 +8,7 @@ import type { Row } from "@/api/driver/tdbc.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ChatMessage, MessageAttachment, MessageContent } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage, MessageAttachment, MessageContent } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 
@@ -53,14 +53,14 @@ export interface MessagePort {
     queryByParams(params: MessageQuery): Promise<Result<Row[], AppError>>;
 
     /** 按 id 取一行；不存在返回 null。 */
-    queryById(id: string): Promise<Result<ChatMessage | null, AppError>>;
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
 
     /** 会话内最大 seq；空会话返回 0（发号由调用方 +1）。 */
     maxSeqBySession(sessionId: string): Promise<Result<number, AppError>>;
 
-    insert(message: ChatMessage): Promise<Result<void, AppError>>;
+    insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>>;
 
-    insertBatch(messages: readonly ChatMessage[]): Promise<Result<void, AppError>>;
+    insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>>;
 
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;

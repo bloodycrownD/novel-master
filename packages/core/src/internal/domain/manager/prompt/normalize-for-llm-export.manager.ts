@@ -6,7 +6,7 @@
 
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 /** 组装三区边界（相对 `PromptBuilder.llmInput` 的 messages 数组）。 */
 export interface LlmExportZones {
@@ -38,13 +38,13 @@ export class LlmExport {
     }
 
     /** 消息是否仅含 text 块（无 tool / thinking）。 */
-    isPlainTextOnly(message: ChatMessage): boolean {
+    isPlainTextOnly(message: NovelMasterChatMessage): boolean {
         const blocks = message.content.blocks ?? [];
         return blocks.every((b) => b.type === "text");
     }
 
     /** 带非空 attachments 的 user：禁与相邻 plain chat merge（同 VFS semantic）。 */
-    hasNonEmptyAttachments(message: ChatMessage): boolean {
+    hasNonEmptyAttachments(message: NovelMasterChatMessage): boolean {
         return (message.attachments?.length ?? 0) > 0;
     }
 
@@ -55,8 +55,8 @@ export class LlmExport {
    * @param messages 通常为已 wrap 的内存 messages（`prepareUserMessagesForPrompt` 输出）
    * @param zones 三区边界；缺省时整段视为 chat 区
    */
-    normalize(messages: readonly ChatMessage[], zones?: LlmExportZones): ChatMessage[] {
-        const merged: ChatMessage[] = [];
+    normalize(messages: readonly NovelMasterChatMessage[], zones?: LlmExportZones): NovelMasterChatMessage[] {
+        const merged: NovelMasterChatMessage[] = [];
         if (messages.length > 0) {
             let buffer = messages[0]!;
             let bufferZone = this.resolveZone(0, messages.length, zones);

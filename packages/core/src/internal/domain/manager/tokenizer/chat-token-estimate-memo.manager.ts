@@ -37,7 +37,7 @@
  * @module domain/manager/tokenizer/chat-token-estimate-memo
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import { Hash } from "@/api/common/util/hash.js";
 
@@ -160,7 +160,7 @@ export class ChatTokenEstimateMemo {
    *
    */
     // nm-style: keep-public — 消息指纹戳计算读口：token 估算链与测试消费，独立计算单元。
-    stampMessages(messages: readonly ChatMessage[]): string {
+    stampMessages(messages: readonly NovelMasterChatMessage[]): string {
         let lenSum = 0;
         let lastSeq = 0;
         for (const m of messages) {
@@ -189,7 +189,7 @@ export class ChatTokenEstimateMemo {
     buildKey(params: {
         readonly savedModelId: string | undefined;
         readonly workplaceFingerprint: string | undefined;
-        readonly messages: readonly ChatMessage[] | undefined;
+        readonly messages: readonly NovelMasterChatMessage[] | undefined;
         readonly tools: unknown;
         readonly layout: AgentPromptLayout | undefined;
     }): string | null {

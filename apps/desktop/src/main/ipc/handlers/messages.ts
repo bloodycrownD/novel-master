@@ -7,7 +7,7 @@
 import { AppError, Result } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
-import { TextBlocks, type ChatMessage, type ContentBlock } from '@novel-master/core/model/message';
+import { TextBlocks, type NovelMasterChatMessage, type ContentBlock } from '@novel-master/core/model/message';
 import type { RollbackConfirmDescriptor } from '@novel-master/core/model/message'
 import type { ChatLinkRoute } from '@novel-master/core/model/chat';
 import type { ChatMessageDto, ContentBlockDto, IpcResult, MessagesAppendRequest, MessagesBodyTextRequest, MessagesComposerQueryRequest, MessagesComposerReplaceRequest, MessagesDeleteRequest, MessagesEditRequest, MessagesFormatTokenRequest, MessagesForkRequest, MessagesHideRequest, MessagesHideRangeRequest, MessagesLinkRouteRequest, MessagesListRequest, MessagesPartitionChipsRequest, MessagesRollbackConfirmRequest, MessagesScanForSendRequest, MessagesScanForSendResult, MessagesSendIntentRequest, MessagesSetFloorPayload, MessagesSetFloorResult, MessagesShowRequest, MessagesShowRangeRequest, MessagesSkillToolRefsRequest, MessagesTokensFromPickerRequest, MessagesToolCardPathRequest, MessagesTruncateAfterRequest, SessionDto, SessionFsRollbackRequest } from "../../../../shared/ipc-types.js";
@@ -20,7 +20,7 @@ import { ComposerStatusRefresh } from '../../services/notify-composer-status-aft
 const ChatParts = CoreServices.get("chatPartsService");
 const ChatAttachmentScanService = CoreServices.get("chatAttachmentScanService");
 
-function toDto(msg: ChatMessage): ChatMessageDto {
+function toDto(msg: NovelMasterChatMessage): ChatMessageDto {
     return {
         id: msg.id,
         sessionId: msg.sessionId,

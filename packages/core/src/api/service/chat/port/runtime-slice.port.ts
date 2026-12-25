@@ -11,7 +11,7 @@
  * @module api/service/chat/port/runtime-slice.port
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -33,16 +33,16 @@ export type SessionRuntimeService = SessionService & {
 /** run 时段消息读口：条件查询 / 点查 / 追加 / 流式插行与收口 / 改写 / 删除 / 分叉 / 区间隐藏 / 截断。 */
 export interface MessageRuntimeService {
     /** 按条件查询会话消息（投影全列；降序取尾后由调用方自行 reverse）。立即返回在途请求，结果从 result 取，abort() 在最近检查点中断。 */
-    queryByParams(params: MessageQuery): Promise<Result<ChatMessage[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
 
     /** 按 id 取消息；不存在返回 null。 */
-    queryById(id: string): Promise<Result<ChatMessage | null, AppError>>;
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
 
     /** 追加一条消息（含发号与 touch 会话）。 */
-    append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessage, AppError>>;
+    append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>>;
 
     /** 流式 assistant 插行（同款校验、发号与 id；只 insert + touch 会话）。 */
-    begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessage, AppError>>;
+    begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>>;
 
     /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行。 */
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
@@ -51,7 +51,7 @@ export interface MessageRuntimeService {
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
 
     /** 替换消息正文（用户编辑）。 */
-    updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessage, AppError>>;
+    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
 
     /** 删除单条消息（连带检查点链）。 */
     delete(id: string): Promise<Result<void, AppError>>;

@@ -10,7 +10,7 @@ import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-resul
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ContentBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 
 type GeminiPart = Record<string, unknown>;
@@ -113,7 +113,7 @@ export const GeminiMapper = {
      * nm-style: keep-public — 协议映射器入口：与 partsToBlocks / blocksToParts 同属 GeminiMapper，生产唯一调用方是 GeminiProtocolRepository，测试也直接消费 mapper；内联会把协议映射逻辑散进仓储。
      * Session history → Gemini `contents[]`.
      */
-    chatMessagesToContents(messages: readonly ChatMessage[]): Result<GeminiContent[], AppError> {
+    chatMessagesToContents(messages: readonly NovelMasterChatMessage[]): Result<GeminiContent[], AppError> {
         const out: GeminiContent[] = [];
 
         for (const msg of messages) {

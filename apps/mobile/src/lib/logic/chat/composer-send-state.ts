@@ -1,7 +1,7 @@
 /**
  * Composer 三分支发送状态（基于 core ChatMessageClassifier）。
  */
-import { type ChatMessage } from '@novel-master/core/model/message';
+import { type NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 type ComposerSendState = {
     /** 末条为 user 时可空发续跑。 */
@@ -12,7 +12,7 @@ type ComposerSendState = {
 
 export const ComposerSendState = {
     /** 取会话列表中末条未隐藏消息（对应 spec `lastVisible`）。 */
-    findLastVisibleMessage: (messages: readonly ChatMessage[]): ChatMessage | undefined => {
+    findLastVisibleMessage: (messages: readonly NovelMasterChatMessage[]): NovelMasterChatMessage | undefined => {
         for (let i = messages.length - 1; i >= 0; i--) {
             const msg = messages[i];
             if (msg != null && !msg.hidden) {
@@ -28,7 +28,7 @@ export const ComposerSendState = {
    * message-blocks 同款纪律：lib/logic 不 import service（T-U1）。
    */
     // nm-style: keep-public — 三分支发送态语义的推导单元（composer-send-state.test.ts 专测面锁定：末条 role / 纯文本判定 / 空列表三分支），内联进 ChatTabProvider 的 useMemo 会把域推导散进组件层、专测面失主。
-    derive: (lastMessage: ChatMessage | undefined, isPlainUserText: (message: ChatMessage) => boolean, lastRunFailed = false): ComposerSendState => {
+    derive: (lastMessage: NovelMasterChatMessage | undefined, isPlainUserText: (message: NovelMasterChatMessage) => boolean, lastRunFailed = false): ComposerSendState => {
         if (lastMessage == null) {
             return {
                 canResumeWithoutInput: false,

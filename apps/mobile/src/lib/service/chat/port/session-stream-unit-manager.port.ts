@@ -12,7 +12,7 @@
  * - manager 对外契约（构造参数、startRun options、三桥、run 态持久层窄口、
  *   settled 投影与 idle 消息面读口形状）。
  */
-import type { ChatMessage } from '@novel-master/core/model/message';
+import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import type { MessageAttachment } from '@novel-master/core/model/message'
 import type { ComposerDraftTokenRange, AnnotateDraft } from "@novel-master/core/model/chat";
 import {Result, type AppError} from '@novel-master/core/common';
@@ -187,7 +187,7 @@ export interface SessionStreamUnitView {
    * 的引用稳定守卫）——引用稳定是消费方 webview memo 比较成立的必要
    * 条件。调用方只读、不得 mutate。
    */
-    readonly messages: readonly ChatMessage[];
+    readonly messages: readonly NovelMasterChatMessage[];
     /** 是否还有更早的消息可翻页（tail 探针/分页结果推导）。 */
     readonly hasMoreMessages: boolean;
     /** 分页加载是否在途（防重入）。 */
@@ -295,7 +295,7 @@ export interface SessionStreamSettledProjection {
  * 标记与兜底基线都在 manager 私有的 `idleLoadingMore`（不参与淘汰）。
  */
 export interface IdleMessageViewEntry {
-    readonly messages: readonly ChatMessage[];
+    readonly messages: readonly NovelMasterChatMessage[];
     readonly hasMoreMessages: boolean;
     /**
    * DB message id → streamId 接管映射（单元出表时交接；idle 侧的 tail/分页
@@ -381,7 +381,7 @@ export interface SessionStreamUnitManager {
    * tail 加载：非 force = 会话切换水合语义（缓存命中不回源）；force = 无条件回源 DB。
    * 无单元走 idle 路径（view cache 命中即采纳、miss 回源 messageStore 窄窗）。
    */
-    loadSessionTailMessages(sessionId: string, options?: {readonly force?: boolean; readonly projectId?: string}): Promise<Result<readonly ChatMessage[] | null, AppError>>;
+    loadSessionTailMessages(sessionId: string, options?: {readonly force?: boolean; readonly projectId?: string}): Promise<Result<readonly NovelMasterChatMessage[] | null, AppError>>;
     /** 分页加载更早消息：有单元走单元管线；无单元走 idle 分页（以 idle 视图首行 seq 为锚）。 */
     loadOlderSessionMessages(sessionId: string, projectId?: string): Promise<Result<void, AppError>>;
     /** 消息面统一读取口（Provider 消息显示单一来源）：有单元走投影字段，无单元走 idle 视图。 */

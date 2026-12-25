@@ -5,7 +5,7 @@
  * 返回值与错误通道逐字不变。端口与随迁类型见 `../port/messages.port.ts`。
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import type { ChatMessage } from '@novel-master/core/model/message';
+import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {Container} from '@/lib/container';
 import type {MessagesService as MessagesServicePort} from '../port/messages.port';
 import type {ManualCompactionHooks} from '../port/manual-compaction.port';
@@ -27,7 +27,7 @@ export class MessagesService implements MessagesServicePort {
     }
 
     /** nm-style: keep-public — MessagesService 端口方法（手机端服务契约），实现无法脱离接口内联。 */
-    queryByParams(params: Parameters<MessagesServicePort['queryByParams']>[0]): Promise<Result<ChatMessage[], AppError>> {
+    queryByParams(params: Parameters<MessagesServicePort['queryByParams']>[0]): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.messages.queryByParams(params);
     }
     readonly fork: MessagesServicePort['fork'] = (sessionId, upToMessageId) => this.messages.fork(sessionId, upToMessageId);

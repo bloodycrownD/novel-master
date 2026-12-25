@@ -6,7 +6,7 @@
  * 快照分片正确性绑死在旧组件的重构/删除上（r6-C4）。本模块不 import 任何宿主
  * 组件，两个宿主任意 import；旧组件保留 re-export 保兼容。
  */
-import { type ChatMessage } from '@novel-master/core/model/message';
+import { type NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {Encoding} from '@novel-master/core/common';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 
@@ -31,7 +31,7 @@ const SNAPSHOT_CHUNK_BYTES = 256 * 1024;
 
 type Bounds = Array<readonly [number, number]>;
 type BytesAt = (index: number) => number;
-type Messages = readonly ChatMessage[];
+type Messages = readonly NovelMasterChatMessage[];
 
 /** 一遍贪心定桶边界（planSnapshotChunkBounds / planRowChunkBounds 共用实现）。 */
 function planChunkBounds(count: number, bytesAt: BytesAt): Bounds {

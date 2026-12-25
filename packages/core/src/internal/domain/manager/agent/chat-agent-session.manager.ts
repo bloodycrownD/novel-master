@@ -5,7 +5,7 @@
  */
 
 import type { MessageContent } from "@/api/model/message/message.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
@@ -20,7 +20,7 @@ import type { InMemoryAgentSession } from "@/internal/domain/component/agent/age
 
 /** 本类消费的消息服务窄切片（签名照抄 MessageRuntimeService；manager 层不引 service）。 */
 export interface ChatAgentSessionMessages {
-    queryByParams(params: MessageQuery): Promise<Result<ChatMessage[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
     append(
         sessionId: string,
         role: string,
@@ -36,7 +36,7 @@ export interface ChatAgentSessionMessages {
             /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
             extra?: MessageExtra;
         }
-    ): Promise<Result<ChatMessage, AppError>>;
+    ): Promise<Result<NovelMasterChatMessage, AppError>>;
     begin(
         sessionId: string,
         role: string,
@@ -52,7 +52,7 @@ export interface ChatAgentSessionMessages {
             /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
             extra?: MessageExtra;
         }
-    ): Promise<Result<ChatMessage, AppError>>;
+    ): Promise<Result<NovelMasterChatMessage, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
@@ -89,7 +89,7 @@ export class ChatAgentSession {
 
     constructor(readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
 
-    async list(): Promise<readonly ChatMessage[]> {
+    async list(): Promise<readonly NovelMasterChatMessage[]> {
         // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文），返回集合
         // 与「全量 + JS filter(!hidden)」逐条等价（含顺序）。本方法被 agent-runner
         // 每 step 调一次，而压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条
@@ -100,13 +100,13 @@ export class ChatAgentSession {
         return read.value;
     }
 
-    async append(role: string, content: MessageContent, options?: ChatAgentSessionAppendOptions): Promise<Result<ChatMessage, AppError>> {
+    async append(role: string, content: MessageContent, options?: ChatAgentSessionAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
         // 已知失败沿返回值接力（五期门⑦）：消息仓储 `Result` 原样透传，由 agent
         // turn loop 框架级统一收口。
         return this.messages.append(this.sessionId, role, content, options);
     }
 
-    async begin(role: string, content: MessageContent, options?: ChatAgentSessionAppendOptions): Promise<Result<ChatMessage, AppError>> {
+    async begin(role: string, content: MessageContent, options?: ChatAgentSessionAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.messages.begin(this.sessionId, role, content, options);
     }
 

@@ -8,7 +8,7 @@ import type { Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { ChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
@@ -18,7 +18,7 @@ import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.ma
  * 消息 → 与 INSERT 列顺序对齐的参数对象。
  * 对象键顺序即列顺序：insert 走命名参数，insertBatch 的 Object.values 依赖此顺序。
  */
-function toParams(message: ChatMessage): Record<string, unknown> {
+function toParams(message: NovelMasterChatMessage): Record<string, unknown> {
     return {
         id: message.id,
         sessionId: message.sessionId,
@@ -86,9 +86,9 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok([]);
     }
 
-    async queryById(id: string): Promise<Result<ChatMessage | null, AppError>> {
+    async queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         const rows = await this.tdbcTemplate.query(ChatMessageSql.queryById, { id });
-        return rows.length === 0 ? Result.ok(null) : ChatMessage.fromRow(rows[0]!);
+        return rows.length === 0 ? Result.ok(null) : NovelMasterChatMessage.fromRow(rows[0]!);
     }
 
     async maxSeqBySession(sessionId: string): Promise<Result<number, AppError>> {
@@ -97,7 +97,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok(maxSeq == null ? 0 : Number(maxSeq));
     }
 
-    async insert(message: ChatMessage): Promise<Result<void, AppError>> {
+    async insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(ChatMessageSql.insert, toParams(message));
         return Result.ok(undefined);
     }
@@ -166,7 +166,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     }
 
     /** nm-style: keep-public — MessagePort 端口写口；fork-copy-seeder 经端口在事务内消费。 */
-    async insertBatch(messages: readonly ChatMessage[]): Promise<Result<void, AppError>> {
+    async insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>> {
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
         // 也让 fork/copy 在源会话无消息时不用特殊判断。
         if (messages.length === 0) {

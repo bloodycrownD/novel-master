@@ -37,7 +37,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -54,7 +54,7 @@ export type CompactionTrigger = "manual" | "auto";
  * manager/message/message.manager）。
  */
 export interface RunCompactionMessages {
-    queryByParams(params: MessageQuery): Promise<Result<ChatMessage[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
 }
 

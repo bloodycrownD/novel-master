@@ -23,7 +23,7 @@
 
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 
@@ -41,7 +41,7 @@ interface SeedMessagesInput {
     readonly projectId: string;
     readonly targetSessionId: string;
     /** 已落到目标会话 id 的消息全文（含 hidden 状态）；seq 语义由调用方定（fork 重编、copy 保留原值）。 */
-    readonly messages: ReadonlyArray<ChatMessage>;
+    readonly messages: ReadonlyArray<NovelMasterChatMessage>;
 }
 
 /** fork / 异步复制共用的播种入口（原 ForkCopySeeder 静态对象补成类，登记内部行 forkCopySeeder）。 */

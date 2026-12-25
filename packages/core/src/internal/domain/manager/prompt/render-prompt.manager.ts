@@ -8,7 +8,7 @@
  */
 
 import { ChatMessageClassifier } from "../../component/message/chat-message.classifier.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageLike } from "../../../../api/common/i18n/index.js";
 import { Text } from "../../../../api/common/util/text.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
@@ -39,9 +39,9 @@ interface PromptAssemblySegment {
     readonly title: string;
     readonly body: string;
     readonly source: "template" | "message" | "system";
-    /** 来源 ChatMessage id（仅 `source === "message"` 有值）；轮聚合按它分组。 */
+    /** 来源 NovelMasterChatMessage id（仅 `source === "message"` 有值）；轮聚合按它分组。 */
     readonly messageId?: string;
-    /** 来源 ChatMessage 的会话内序号（仅 `source === "message"` 有值）。 */
+    /** 来源 NovelMasterChatMessage 的会话内序号（仅 `source === "message"` 有值）。 */
     readonly seq?: number;
 }
 
@@ -67,7 +67,7 @@ function resolveAgentStepIndex(options?: PromptAssemblyOptions): number {
 }
 
 /** 合成提示词消息：id / role / 正文由调用方定，会话 id 取首个消息（与 wire 端一致）。 */
-function syntheticPromptMessage(id: string, role: string, body: string, ctx: PromptRenderContext): ChatMessage {
+function syntheticPromptMessage(id: string, role: string, body: string, ctx: PromptRenderContext): NovelMasterChatMessage {
     return {
         id,
         sessionId: ctx.messages[0]?.sessionId ?? "",
@@ -296,7 +296,7 @@ function stripAttachmentContentLinePrefix(text: string): string {
  * nm-style: keep-local — 纯消息投影阶段；内联会把块序合并状态（textBuffer/flushText）叠进切轮循环，
  * 使「轮切分」与「块序合并」两个不变量耦合，且与 buildUserTurnCards 的双端口径分路对应。
  */
-function buildMessageCards(message: ChatMessage, results: ReadonlyMap<string, ChatToolResultBlock>, includeThinking: boolean): PromptTurnCardData[] {
+function buildMessageCards(message: NovelMasterChatMessage, results: ReadonlyMap<string, ChatToolResultBlock>, includeThinking: boolean): PromptTurnCardData[] {
   const blocks = message.content.blocks;
   const parallel = blocks.filter((block) => block.type === "tool_use").length > 1;
   const cards: PromptTurnCardData[] = [];
@@ -384,7 +384,7 @@ function buildMessageCards(message: ChatMessage, results: ReadonlyMap<string, Ch
  * nm-style: keep-local — user turn 纯消息投影阶段（附件转义行号剥离只在此路径，避免误伤正文），
  * 与 buildMessageCards 的双端口径分路对应。
  */
-function buildUserTurnCards(message: ChatMessage): PromptTurnCardData[] {
+function buildUserTurnCards(message: NovelMasterChatMessage): PromptTurnCardData[] {
   const blocks = message.content.blocks;
   const parts: Array<{ index: number; text: string }> = [];
   blocks.forEach((block, index) => {
@@ -428,9 +428,9 @@ function cardCharsOf(cards: readonly PromptTurnCardData[]): number {
 /** 分组中间形态：先按切轮规则归组，最后一步才补 summary / body / cards / 新摘要字段。 */
 interface TurnGroup {
   readonly kind: PromptPreviewTurn["kind"];
-  /** 来源 ChatMessage id（user 组用于判断是否同一条消息的多段）。 */
+  /** 来源 NovelMasterChatMessage id（user 组用于判断是否同一条消息的多段）。 */
   readonly messageId: string | undefined;
-  /** 来源 ChatMessage seq：message 段入组时取首段的 seq，合成段轮无此值。 */
+  /** 来源 NovelMasterChatMessage seq：message 段入组时取首段的 seq，合成段轮无此值。 */
   readonly seq?: number;
   readonly items: PromptPreviewSegment[];
   /** 结构化卡片流（从 ctx.messages 的 blocks 重建，与 items 段序无关）。 */
@@ -489,7 +489,7 @@ export class PromptBuilder {
    * 构建 LLM 输入：system 字段 + persist 合成消息 + chat + dynamic（wire 形态；dynamic 宏展开失败沿 `Result.err` 回传，调用方按 `!ok` 分支收口）。
    *
    * @remarks 本方法**不能**由 assembly 段转出（刻意保留独立实现）：`PromptLlmInput.messages`
-   * 是 `ChatMessage`，而 assembly 段是面向预览的文本投影——段里没有 `sessionId` /
+   * 是 `NovelMasterChatMessage`，而 assembly 段是面向预览的文本投影——段里没有 `sessionId` /
    * `content`（blocks 结构）/ `provider` / `modelName` /
    * `createdAtMs` / `hidden` / `attachments` / `usage`；`MessageBodyText.formatForCliPreview`
    * 还会 trim 文本、默认丢弃 thinking、把 tool_result 段 unshift 到消息段首，并且
@@ -498,7 +498,7 @@ export class PromptBuilder {
    */
   async llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptLlmInput, AppError>> {
     const agentStepIndex = resolveAgentStepIndex(options);
-    const messages: ChatMessage[] = [];
+    const messages: NovelMasterChatMessage[] = [];
 
     if (layout.skillsEnabled !== false && ctx.skillsIndex != null && ctx.skillsIndex.length > 0) {
       messages.push(syntheticPromptMessage("prompt:skills", "user", formatSkillsIndexBody(ctx.skillsIndex, layout.skillsPrefix), ctx));
@@ -564,7 +564,7 @@ export class PromptBuilder {
   /**
    * 按「模板段各自独立 / 真用户输入开新轮 / 其余归当前 assistant 轮」聚合预览轮。
    *
-   * @remarks 切轮判定回到 **ChatMessage 层**：user 且不含 tool_result 才是真用户输入
+   * @remarks 切轮判定回到 **NovelMasterChatMessage 层**：user 且不含 tool_result 才是真用户输入
    * （`ChatMessageClassifier.isUserInput()`）；含 tool_result 的 user 消息是工具结果回传，归 assistant 轮。
    * workplace / skills 合成段虽然 role 是 user，但 `source !== "message"`，天然不参与切轮。
    * hidden 消息已在 assembly 链上过滤，这里不再处理。
@@ -580,7 +580,7 @@ export class PromptBuilder {
     // cards 旁路的两个预扫：消息 id → 消息本体（段侧 messageId 回查），以及全量 toolUseId→result 配对表。
     // hidden 消息整条跳过（与段产出侧 `continue` 同一口径）：hidden 不进提示词，
     // 它的 tool_result 不该把 use 的组卡从「lost」救成「ok」，否则会出现「段里没有、卡里有」。
-    const messageById = new Map<string, ChatMessage>();
+    const messageById = new Map<string, NovelMasterChatMessage>();
     const toolResults = new Map<string, ChatToolResultBlock>();
     for (const message of ctx.messages) {
       messageById.set(message.id, message);

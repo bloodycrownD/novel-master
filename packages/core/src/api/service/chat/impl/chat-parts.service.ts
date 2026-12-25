@@ -20,7 +20,7 @@ import type { ChatPartsService, ChatLinkRouteParams } from "../port/chat-parts.p
 import type { ChatLinkRoute } from "@/api/model/chat/chat-link-route.js";
 import { TextBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 
@@ -43,7 +43,7 @@ export class DefaultChatPartsService implements ChatPartsService {
     }
 
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序。 */
-    applyTextEdit(message: ChatMessage, editedText: string): Result<ChatMessage, AppError> {
+    applyTextEdit(message: NovelMasterChatMessage, editedText: string): Result<NovelMasterChatMessage, AppError> {
         const blocks: ContentBlock[] = [];
         let textReplaced = false;
         for (const block of message.content.blocks) {

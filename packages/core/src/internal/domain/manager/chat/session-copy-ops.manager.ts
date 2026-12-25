@@ -13,7 +13,7 @@
 
 import { Random } from "@/api/common/util/random.js";
 import type { Session } from "@/api/model/session/session.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ErrorGuards } from "@/api/common/errors/error-guards.js";
@@ -193,7 +193,7 @@ export class SessionCopyOps extends BaseManager {
     }
 
     /** 每批一个小事务写入，批内复查来源与占位；全部写完把占位转成普通会话。 */
-    private async seedPlaceholder(placeholder: Session, sourceId: string, messages: readonly ChatMessage[]): Promise<Result<boolean, AppError>> {
+    private async seedPlaceholder(placeholder: Session, sourceId: string, messages: readonly NovelMasterChatMessage[]): Promise<Result<boolean, AppError>> {
         for (let offset = 0; offset < messages.length; offset += COPY_BATCH_SIZE) {
             const batch = messages.slice(offset, offset + COPY_BATCH_SIZE).map((msg) => ({ ...msg, id: Random.uuid(), sessionId: placeholder.id }));
             const batchTx = await this.transactional(async (self) => {

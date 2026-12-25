@@ -6,7 +6,7 @@
  * chatRepository 仓储行转调核心（服务 impl 不引核心包值）。实现见
  * ../impl/chat.service.ts。
  */
-import type { ChatMessage, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
+import type { NovelMasterChatMessage, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
 import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import type {ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
@@ -26,13 +26,13 @@ export interface ChatService {
     /** `@`/`$` 半截查询检测（picker 确认时从查询起点替换到光标）。 */
     detectQuery(text: string, cursor: number, trigger?: '@' | '$'): {readonly start: number; readonly query: string} | null;
     /** 是否为 plain text user 消息（composer 发送状态判定）。 */
-    isPlainUserText(message: ChatMessage): boolean;
+    isPlainUserText(message: NovelMasterChatMessage): boolean;
     /** 是否为可撤销发送锚点（撤销发送入口判定，transcript 线消费）。 */
-    isUndoSendEligible(message: ChatMessage): boolean;
+    isUndoSendEligible(message: NovelMasterChatMessage): boolean;
     /** 可编辑正文提取（消息编辑入口/复制正文，transcript 线消费）。 */
-    editableText(message: ChatMessage): string | null;
+    editableText(message: NovelMasterChatMessage): string | null;
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序（transcript 线消费）。 */
-    applyTextEdit(message: ChatMessage, editedText: string): Result<ChatMessage, AppError>;
+    applyTextEdit(message: NovelMasterChatMessage, editedText: string): Result<NovelMasterChatMessage, AppError>;
     /** 回滚确认 Alert descriptor（RollbackConfirmView 吸收成员，transcript 线消费）。 */
     descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
     /** 聊天链接「路径不存在」文案 descriptor（子会话屏消费）。 */

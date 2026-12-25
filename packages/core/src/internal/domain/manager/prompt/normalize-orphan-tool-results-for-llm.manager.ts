@@ -15,7 +15,7 @@
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import { TextBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 /**
  * 孤儿 tool_result / tool_use 归一化（原 OrphanToolResults 对象字面量补成类，
@@ -29,7 +29,7 @@ export class OrphanToolResults {
    *
    * nm-style: keep-local — 导出方法；唯一生产调用方在 service/agent/impl/agent-runner.ts（本片目录外），片内无内联落点。
    */
-    normalizeForLlm(messages: readonly ChatMessage[]): ChatMessage[] {
+    normalizeForLlm(messages: readonly NovelMasterChatMessage[]): NovelMasterChatMessage[] {
         // 第一遍：处理孤立的 tool_result（没有对应 tool_use 的）
         const orphanResultFixed = messages.map((msg) => {
             let changed = false;

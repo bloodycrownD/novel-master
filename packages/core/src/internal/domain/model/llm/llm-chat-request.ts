@@ -5,7 +5,7 @@
  */
 
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 
@@ -15,7 +15,7 @@ export interface LlmChatRequestInit {
     readonly apiKey: string;
     readonly vendorModelId: string;
     /** 本次要发出去的全部消息（当前这轮的用户输入是其中最后一条）。 */
-    readonly history: readonly ChatMessage[];
+    readonly history: readonly NovelMasterChatMessage[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
     readonly stream?: boolean;
@@ -32,7 +32,7 @@ export class LlmChatRequest {
     readonly baseUrl: string;
     readonly apiKey: string;
     readonly vendorModelId: string;
-    readonly history: readonly ChatMessage[];
+    readonly history: readonly NovelMasterChatMessage[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
     readonly stream?: boolean;

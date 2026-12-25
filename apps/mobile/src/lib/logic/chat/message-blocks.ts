@@ -1,7 +1,7 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import { type ChatMessage, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock } from '@novel-master/core/model/message';
+import { type NovelMasterChatMessage, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock } from '@novel-master/core/model/message';
 
 import {Text} from '@novel-master/core/common';
 import {ToolResultViews} from '@novel-master/core/model/chat/presentation/tool-result-view';
@@ -13,7 +13,7 @@ import type {BuildChatListItemsOptions} from '@/lib/model/chat/message-blocks';
 
 export type {ToolCallView, ChatListItem, BuildChatListItemsOptions} from '@/lib/model/chat/message-blocks';
 
-function blocksForMessage(message: ChatMessage): readonly ContentBlock[] {
+function blocksForMessage(message: NovelMasterChatMessage): readonly ContentBlock[] {
     return message.content.blocks ?? [];
 }
 
@@ -26,13 +26,13 @@ export const MessageBlocks = {
     isDisplayableAttachment: (a: MessageAttachment): boolean => !(a.source === 'user_ops' && a.action !== 'annotate'),
 
     /** tool_use ids from an assistant message (block order preserved). */
-    toolUseIdsFromMessage: (message: ChatMessage): string[] =>
+    toolUseIdsFromMessage: (message: NovelMasterChatMessage): string[] =>
         blocksForMessage(message)
             .filter((b): b is ToolUseBlock => b.type === 'tool_use')
             .map(b => b.id),
 
     /** User row that only carries tool_result blocks (never shown as its own bubble). */
-    isToolResultsOnly: (message: ChatMessage): boolean => {
+    isToolResultsOnly: (message: NovelMasterChatMessage): boolean => {
         if (message.role !== 'user') {
             return false;
         }
@@ -43,13 +43,13 @@ export const MessageBlocks = {
         return blocks.every(block => block.type === 'tool_result');
     },
 
-    hasToolUse: (message: ChatMessage): boolean => blocksForMessage(message).some(block => block.type === 'tool_use'),
+    hasToolUse: (message: NovelMasterChatMessage): boolean => blocksForMessage(message).some(block => block.type === 'tool_use'),
 
     /**
    * First user message after assistant whose tool_result ids cover all assistant tool_use ids.
    */
     // prettier-ignore
-    resolveToolResultsMessageId: (messages: readonly ChatMessage[], assistant: ChatMessage): string | undefined => {
+    resolveToolResultsMessageId: (messages: readonly NovelMasterChatMessage[], assistant: NovelMasterChatMessage): string | undefined => {
         const required = new Set(MessageBlocks.toolUseIdsFromMessage(assistant));
         if (required.size === 0) {
             return undefined;
@@ -73,7 +73,7 @@ export const MessageBlocks = {
 
     /** Maps tool_use id → tool_result block from user messages in session order. */
     // prettier-ignore
-    buildToolResultByUseId: (messages: readonly ChatMessage[]): Map<string, ToolResultBlock> => {
+    buildToolResultByUseId: (messages: readonly NovelMasterChatMessage[]): Map<string, ToolResultBlock> => {
         const map = new Map<string, ToolResultBlock>();
         // Pair against all messages so hidden tool_result rows still resolve assistant tool cards.
         for (const message of messages) {
@@ -88,7 +88,7 @@ export const MessageBlocks = {
 
     /** True when every tool_use on the assistant has a paired tool_result. */
     // prettier-ignore
-    turnToolResultsComplete: (assistant: ChatMessage, messages: readonly ChatMessage[]): boolean => {
+    turnToolResultsComplete: (assistant: NovelMasterChatMessage, messages: readonly NovelMasterChatMessage[]): boolean => {
         // prettier-ignore
         return turnToolResultsCompleteWith(assistant, MessageBlocks.buildToolResultByUseId(messages));
     },
@@ -102,9 +102,9 @@ export const MessageBlocks = {
    * 复用同一份预扫，逐片行转换共享全量配对上下文。
    */
     // prettier-ignore
-    buildToolPairingContext: (messages: readonly ChatMessage[]): ToolPairingContext => {
+    buildToolPairingContext: (messages: readonly NovelMasterChatMessage[]): ToolPairingContext => {
         const results = MessageBlocks.buildToolResultByUseId(messages);
-        let lastIncompleteAssistant: ChatMessage | undefined;
+        let lastIncompleteAssistant: NovelMasterChatMessage | undefined;
         for (const message of messages) {
             if (
                 message.role === 'assistant' &&
@@ -118,7 +118,7 @@ export const MessageBlocks = {
 
     /** Current turn tool execution: agent running + last assistant with incomplete results. */
     // prettier-ignore
-    isTurnToolExecuting: (assistant: ChatMessage, messages: readonly ChatMessage[], agentRunning: boolean): boolean => {
+    isTurnToolExecuting: (assistant: NovelMasterChatMessage, messages: readonly NovelMasterChatMessage[], agentRunning: boolean): boolean => {
         // prettier-ignore
         return isTurnToolExecutingWith(assistant, MessageBlocks.buildToolPairingContext(messages), agentRunning);
     },
@@ -174,7 +174,7 @@ export const MessageBlocks = {
 
     /** Flattens session messages into chat bubbles (tool_use embedded on assistant rows). */
     // prettier-ignore
-    buildChatListItems: (messages: readonly ChatMessage[], options: BuildChatListItemsOptions = {}): ChatListItem[] => {
+    buildChatListItems: (messages: readonly NovelMasterChatMessage[], options: BuildChatListItemsOptions = {}): ChatListItem[] => {
         // prettier-ignore
         return buildChatListItemsWithContext(messages, MessageBlocks.buildToolPairingContext(messages), options);
     },
@@ -188,7 +188,7 @@ export const MessageBlocks = {
    */
     // nm-style: keep-public — 生产单点在 ChatConversationWebView（本片禁改），测试直接 import 锁 tail 行构建语义。
     // prettier-ignore
-    selectTailTranscriptRows: (messages: readonly ChatMessage[], tail: readonly ChatMessage[], options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
+    selectTailTranscriptRows: (messages: readonly NovelMasterChatMessage[], tail: readonly NovelMasterChatMessage[], options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
         if (tail.length === 0) {
             return [];
         }
@@ -205,7 +205,7 @@ export const MessageBlocks = {
    */
     // nm-style: keep-public — 生产单点在 ChatConversationWebView（本片禁改），测试直接 import 锁全量行构建。
     // prettier-ignore
-    buildTranscriptRows: (messages: readonly ChatMessage[], options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
+    buildTranscriptRows: (messages: readonly NovelMasterChatMessage[], options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
         return MessageBlocks.buildChatListItems(messages, options).map(transcriptRowFromItem);
     },
 
@@ -216,7 +216,7 @@ export const MessageBlocks = {
    * 生成（spec C10），本函数只处理 DB 消息。
    */
     // prettier-ignore
-    buildTranscriptRowsWithContext: (messages: readonly ChatMessage[], context: ToolPairingContext, options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
+    buildTranscriptRowsWithContext: (messages: readonly NovelMasterChatMessage[], context: ToolPairingContext, options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
         // prettier-ignore
         return buildChatListItemsWithContext(messages, context, options).map(transcriptRowFromItem);
     },
@@ -224,7 +224,7 @@ export const MessageBlocks = {
 
 /** O(1) 判定版本：tool_use id 全部命中预扫 map 即视为本轮工具结果齐备。 */
 // prettier-ignore
-function turnToolResultsCompleteWith(assistant: ChatMessage, results: ReadonlyMap<string, ToolResultBlock>): boolean {
+function turnToolResultsCompleteWith(assistant: NovelMasterChatMessage, results: ReadonlyMap<string, ToolResultBlock>): boolean {
     const required = MessageBlocks.toolUseIdsFromMessage(assistant);
     if (required.length === 0) {
         return true;
@@ -242,12 +242,12 @@ function turnToolResultsCompleteWith(assistant: ChatMessage, results: ReadonlyMa
  */
 interface ToolPairingContext {
     readonly results: ReadonlyMap<string, ToolResultBlock>;
-    readonly lastIncompleteAssistant: ChatMessage | undefined;
+    readonly lastIncompleteAssistant: NovelMasterChatMessage | undefined;
 }
 
 /** O(1) 判定版本：agent 运行中且该消息正是预扫出的最后一条结果不齐备 assistant。 */
 // prettier-ignore
-function isTurnToolExecutingWith(assistant: ChatMessage, context: ToolPairingContext, agentRunning: boolean): boolean {
+function isTurnToolExecutingWith(assistant: NovelMasterChatMessage, context: ToolPairingContext, agentRunning: boolean): boolean {
     if (!agentRunning || !MessageBlocks.hasToolUse(assistant)) {
         return false;
     }
@@ -263,7 +263,7 @@ function isTurnToolExecutingWith(assistant: ChatMessage, context: ToolPairingCon
  * 保持与全量构建后按 tail id 过滤完全等价。
  */
 // prettier-ignore
-function buildChatListItemsWithContext(messages: readonly ChatMessage[], context: ToolPairingContext, options: BuildChatListItemsOptions): ChatListItem[] {
+function buildChatListItemsWithContext(messages: readonly NovelMasterChatMessage[], context: ToolPairingContext, options: BuildChatListItemsOptions): ChatListItem[] {
     const agentRunning = options.agentRunning ?? false;
     const runUiStopped = options.runUiStopped ?? false;
     const items: ChatListItem[] = [];

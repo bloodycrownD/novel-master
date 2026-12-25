@@ -6,7 +6,7 @@
 
 import { Guards } from "@/api/common/util/guards.js";
 import { ContentBlock, RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 type AnthropicContentItem = Record<string, unknown>;
 
@@ -104,7 +104,7 @@ export const AnthropicMapper = {
     },
 
     /** Session history ??Anthropic `messages[]` (tool_result ??user role). */
-    chatMessagesTo(messages: readonly ChatMessage[], toolNames?: AnthropicToolNameWire): Array<{ role: string; content: AnthropicContentItem[] }> {
+    chatMessagesTo(messages: readonly NovelMasterChatMessage[], toolNames?: AnthropicToolNameWire): Array<{ role: string; content: AnthropicContentItem[] }> {
         const out: Array<{ role: string; content: AnthropicContentItem[] }> = [];
 
         for (const msg of messages) {

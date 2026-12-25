@@ -7,7 +7,7 @@
 import { assert } from "@/api/common/util/assert.js";
 import { Text } from "@/api/common/util/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { ChatMessage, MessageContent } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
 import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
@@ -121,13 +121,13 @@ export interface AgentRunnerSkills {
 
 /** 压缩执行所需的消息服务切片（MessageRuntimeService 全部成员，签名照抄）。 */
 export interface AgentRunnerMessages {
-    queryByParams(params: MessageQuery): Promise<Result<ChatMessage[], AppError>>;
-    queryById(id: string): Promise<Result<ChatMessage | null, AppError>>;
-    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessage, AppError>>;
-    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<ChatMessage, AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
+    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<NovelMasterChatMessage, AppError>>;
+    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<NovelMasterChatMessage, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
-    updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessage, AppError>>;
+    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
     fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;

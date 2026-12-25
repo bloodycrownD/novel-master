@@ -13,14 +13,14 @@
  * @module api/service/compaction-conditions/impl/composite-trigger
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
 /** 触发器消费的会话窄切片（原 domain/model/agent/agent-session.ts 端口删除后的本地结构化类型；实现方只用 `list()`）。 */
 export interface CompactionTriggerSession {
-    list(): Promise<readonly ChatMessage[]>;
+    list(): Promise<readonly NovelMasterChatMessage[]>;
 }
 
 /** Returns true when this trigger slice is satisfied. */

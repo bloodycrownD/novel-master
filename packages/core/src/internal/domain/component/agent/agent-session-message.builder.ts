@@ -10,7 +10,7 @@
  * @module domain/component/agent/agent-session-message.builder
  */
 
-import type { ChatMessage, MessageContent } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 
@@ -37,7 +37,7 @@ interface AgentSessionMessageBuildArgs {
 
 /** Agent session 消息组装规则（两个内存型 session append 的同构组装唯一实现）。 */
 export const AgentSessionMessageBuilder = {
-    build(args: AgentSessionMessageBuildArgs): ChatMessage {
+    build(args: AgentSessionMessageBuildArgs): NovelMasterChatMessage {
         return {
             id: args.id,
             sessionId: args.sessionId,

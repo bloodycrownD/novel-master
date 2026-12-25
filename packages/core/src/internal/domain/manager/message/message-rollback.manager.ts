@@ -7,7 +7,7 @@
  * @module domain/manager/message/message-rollback.manager
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -46,7 +46,7 @@ export type RollbackProbe = (
 /** 回滚计划：模式、anchor、tail、删候选、目标树与双重乐观锁快照。 */
 type RollbackPlan = {
     mode: RollbackMode;
-    anchor: ChatMessage;
+    anchor: NovelMasterChatMessage;
     truncateAfterSeq: number;
     /** afterSeq 之后的消息 id 序列，事务内重读逐 id 比对。 */
     tailMessageIds: string[];
@@ -276,7 +276,7 @@ export class MessageRollbackManager extends BaseManager {
         const undoSendEligible = ChatMessageClassifier.isUndoSendEligible(anchor);
         const mode: RollbackMode = undoSendEligible ? "undo_send" : "rewind";
         const truncateAfterSeq = mode === "undo_send" ? anchor.seq - 1 : anchor.seq;
-        let tail: ChatMessage[];
+        let tail: NovelMasterChatMessage[];
         if (mode === "undo_send") {
             tail = messagesFromClicked.filter((message) => message.seq >= anchor.seq);
         } else {

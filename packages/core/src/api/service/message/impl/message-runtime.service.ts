@@ -5,7 +5,7 @@
  * @module service/message/impl/message-runtime.service
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -17,19 +17,19 @@ import type { MessageRuntimeService } from "../../chat/port/runtime-slice.port.j
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
     private get manager() { return CoreContainer.get("messageManager"); }
 
-    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Result<ChatMessage[], AppError>> {
+    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.manager.queryByParams(params);
     }
 
-    queryById(id: string): Promise<Result<ChatMessage | null, AppError>> {
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         return this.manager.queryById(id);
     }
 
-    append(sessionId: string, role: string, content: MessageContent, options?: Parameters<MessageRuntimeService["append"]>[3]): Promise<Result<ChatMessage, AppError>> {
+    append(sessionId: string, role: string, content: MessageContent, options?: Parameters<MessageRuntimeService["append"]>[3]): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.manager.append(sessionId, role, content, options);
     }
 
-    begin(sessionId: string, role: string, content: MessageContent, options?: Parameters<MessageRuntimeService["begin"]>[3]): Promise<Result<ChatMessage, AppError>> {
+    begin(sessionId: string, role: string, content: MessageContent, options?: Parameters<MessageRuntimeService["begin"]>[3]): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.manager.begin(sessionId, role, content, options);
     }
 
@@ -45,7 +45,7 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.delete(id);
     }
 
-    updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessage, AppError>> {
+    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.manager.updateContent(messageId, content);
     }
 

@@ -21,7 +21,7 @@
  * @module domain/component/prompt/thinking-context.filter
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 
 /** 剥离选项。 */
@@ -42,7 +42,7 @@ export const ThinkingContextFilter = {
    * 按偏好与协议剥离历史 thinking / redacted_thinking（view-time transform，
    * 不回写数据库）。规则与顺序见模块注释。
    */
-    applyForLlm(messages: readonly ChatMessage[], options: ThinkingContextOptions): ChatMessage[] {
+    applyForLlm(messages: readonly NovelMasterChatMessage[], options: ThinkingContextOptions): NovelMasterChatMessage[] {
         const { enabled, protocol, retainProtocolMinimum, requestThinkingEnabled } = options;
 
         // 标准方案（档位开 + 开关开）：全量保留（含全部 thinking / redacted_thinking 与签名）。

@@ -8,7 +8,7 @@ import {MessageBodyText} from "@/internal/domain/component/message/message-body-
 import {Coerce} from "@/api/common/util/coerce.js";
 import {Result} from "@/api/common/errors/result.js";
 import type {ToolResultBlock, ToolUseBlock} from "@/api/model/message/content-block.js";
-import type {ChatMessage} from "@/api/model/message/message.js";
+import type {NovelMasterChatMessage} from "@/api/model/message/message.js";
 import {ActionXmlToolUsesCalculator, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses-calculator.js";
 import { UserVfsActionXmlCodec } from "../../vfs/user-vfs-action-xml.codec.js";
 import {attachmentPath} from "../../message/attachment-path-calculator.js";
@@ -113,7 +113,7 @@ export const UserVfsTurnViewBuilder = {
 
     /** 从 `startIndex` 起是否为完整的用户 VFS UA 两段（均未 hidden）。 */
     /** nm-style: keep-public — core-shim / UI 测试的 VFS 两段匹配入口。 */
-    matchAt(messages: readonly ChatMessage[], startIndex: number): readonly [ChatMessage, ChatMessage] | null {
+    matchAt(messages: readonly NovelMasterChatMessage[], startIndex: number): readonly [NovelMasterChatMessage, NovelMasterChatMessage] | null {
         const m0 = messages[startIndex];
         const m1 = messages[startIndex + 1];
         if (m0 == null || m1 == null) return null;
@@ -130,7 +130,7 @@ export const UserVfsTurnViewBuilder = {
 
     /** 从已匹配的 UA 两段构建视图。 */
     /** nm-style: keep-public — core-shim / UI 测试的 VFS 视图构建入口。 */
-    buildView(turn: readonly [ChatMessage, ChatMessage]): UserVfsTurnView {
+    buildView(turn: readonly [NovelMasterChatMessage, NovelMasterChatMessage]): UserVfsTurnView {
         const [actionMsg, ackMsg] = turn;
         const actionText = MessageBodyText.fromBlocks(actionMsg.content.blocks);
         const actions = UserVfsTurnViewBuilder.parseActions(actionText);

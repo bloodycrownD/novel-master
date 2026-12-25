@@ -7,7 +7,7 @@
  * @module api/service/chat/port/chat-parts
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
@@ -27,19 +27,19 @@ export type { ChatLinkRouteParams };
  */
 export interface ChatPartsService {
     /** 是否为 plain text user Undo Send 锚点。 */
-    isUndoSendEligible(message: ChatMessage): boolean;
+    isUndoSendEligible(message: NovelMasterChatMessage): boolean;
 
     /** 是否为 plain user 文本（含「只有批注、无正文」）。 */
-    isPlainUserText(message: ChatMessage): boolean;
+    isPlainUserText(message: NovelMasterChatMessage): boolean;
 
     /** 提取可编辑正文（仅 text 块；多段以双换行拼接）。 */
-    editableText(message: ChatMessage): string | null;
+    editableText(message: NovelMasterChatMessage): string | null;
 
     /** 从消息附件解码批注草稿 XML（形态与原 codec 逐位一致）。 */
     decodeAnnotateDrafts(attachments: readonly MessageAttachment[] | null | undefined): AnnotateDraft[];
 
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序。 */
-    applyTextEdit(message: ChatMessage, editedText: string): Result<ChatMessage, AppError>;
+    applyTextEdit(message: NovelMasterChatMessage, editedText: string): Result<NovelMasterChatMessage, AppError>;
 
     /** 插入正文的 `@path`（目录带尾 `/`，落库扫描后带前导 `/`）。 */
     formatToken(path: string, isDir: boolean): Result<string, AppError>;

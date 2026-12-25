@@ -30,7 +30,7 @@ import { Guards } from "@/api/common/util/guards.js";
 
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import { AttachmentBudgetTracker, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attachment-budget.tracker.js";
 import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
@@ -165,7 +165,7 @@ export interface AttachmentHydratorRound {
 export class AttachmentHydrator {
     /** 对单条非 hidden 用户输入消息做附件 hydrate 与 wrap。 */
     /** nm-style: keep-local — 单条消息管线，状态全部来自 round 参数。 */
-    async hydrateMessage(message: ChatMessage, isLatestUser: boolean, round: AttachmentHydratorRound): Promise<ChatMessage> {
+    async hydrateMessage(message: NovelMasterChatMessage, isLatestUser: boolean, round: AttachmentHydratorRound): Promise<NovelMasterChatMessage> {
         if (message.hidden) { return message; }
         const effectiveExtraInfo = isLatestUser ? round.runtime.extraInfo : undefined;
         const attachments = message.attachments ?? [];

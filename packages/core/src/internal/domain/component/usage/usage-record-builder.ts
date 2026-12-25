@@ -4,7 +4,7 @@
  * @module domain/component/usage/usage-record-builder
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { UsageRecordInsert } from "../../model/usage/usage-record.js";
 
 export const UsageRecord = {
@@ -22,7 +22,7 @@ export const UsageRecord = {
  *
  * nm-style: keep-public — 入账条件（assistant ∧ token 真值，与读侧 USAGE_NOT_NULL_SQL 同源防漂移）由本方法单点把关；唯一生产调用方 message.manager 的落库链只消费账本行，内联会把入账口径搬进 manager。
  */
-    buildFromMessage(message: ChatMessage, providerId: string | null): UsageRecordInsert | null {
+    buildFromMessage(message: NovelMasterChatMessage, providerId: string | null): UsageRecordInsert | null {
         if (message.role !== "assistant") {
             return null;
         }

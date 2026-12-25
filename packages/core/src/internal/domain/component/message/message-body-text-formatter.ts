@@ -6,7 +6,7 @@
 
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 /**
  * 文本缓冲刷成一张卡（本文件 CLI 预览与 service/prompt 卡片投影的 flushText 同构收敛）：
@@ -58,7 +58,7 @@ export const MessageBodyText = {
     },
 
     /** Role-prefixed segments for CLI / real-prompt preview (tool_result → `tool`; tool_use → `tool_call`). */
-    formatForCliPreview(message: ChatMessage, options?: { readonly includeThinking?: boolean }): ReadonlyArray<{ readonly role: string; readonly body: string }> {
+    formatForCliPreview(message: NovelMasterChatMessage, options?: { readonly includeThinking?: boolean }): ReadonlyArray<{ readonly role: string; readonly body: string }> {
         const segments: Array<{ role: string; body: string }> = [];
         const toolResultBodies: string[] = [];
         let textBuffer: Array<{ text: string }> = [];

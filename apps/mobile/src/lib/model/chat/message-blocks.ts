@@ -1,4 +1,4 @@
-import { type ChatMessage } from '@novel-master/core/model/message';
+import { type NovelMasterChatMessage } from '@novel-master/core/model/message';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 
 export interface ToolCallView {
@@ -20,7 +20,7 @@ export interface ToolCallView {
 // nm-style: keep-public — 导出函数的返回类型（buildChatListItems / selectTailTranscriptRows），测试直接 import 命名；撤导出会让签名退回匿名类型并破坏测试编译。
 export interface ChatListItem {
     readonly kind: 'message';
-    readonly message: ChatMessage;
+    readonly message: NovelMasterChatMessage;
     readonly textParts: readonly string[];
     /** Model reasoning (`thinking` blocks); shown separately from reply text. */
     readonly thinkingParts: readonly string[];

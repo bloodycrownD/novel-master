@@ -10,7 +10,7 @@
  */
 
 import { Random } from "@/api/common/util/random.js";
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
@@ -76,7 +76,7 @@ export class MessageForkOps extends BaseManager {
             const txSessions = self.sessionRepository;
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
-            const toCopy: ChatMessage[] = all;
+            const toCopy: NovelMasterChatMessage[] = all;
             const forked = new Session(source.projectId, forkTitle, null);
             // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
             // 刻意不复制 composer_draft_json（维持现状）
@@ -104,7 +104,7 @@ export class MessageForkOps extends BaseManager {
             let seq = 1;
             // 逐条 INSERT 改成先构造数组再一次 insertBatch，把 M 次 round-trip 收敛成 1 次。
             // Preserve hidden state when forking。
-            const forkedMessages: ChatMessage[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
+            const forkedMessages: NovelMasterChatMessage[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
             const seeded = await self.container.get("forkCopySeeder").seedMessages({ projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages });
             if (!seeded.ok) { return Result.err(seeded.error); }
             return Result.ok(forked);

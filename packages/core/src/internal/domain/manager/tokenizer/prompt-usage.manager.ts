@@ -28,7 +28,7 @@
  * @module domain/manager/tokenizer/prompt-usage.manager
  */
 
-import type { ChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
@@ -146,7 +146,7 @@ export interface PromptTokenUsageSessionDeps {
     /** 服务商模型读口窄切片：token counter override 解析与上下文窗口查询。 */
     readonly models: ModelReader;
     /** 会话消息读口窄切片（R15 兜底读口的序列化段：可见过滤与 `${role}: ${body}` 拼串在 PromptUsageApprox）。 */
-    readonly messages: { queryByParams(params: MessageQuery): Promise<Result<ChatMessage[], AppError>> };
+    readonly messages: { queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> };
     /** 工作区当前模型读口窄切片（R15 兜底读口的模型探测兜底段：build 失败容忍回 workspace 当前模型）。 */
     readonly workspaceModel: { getCurrentModelId(): Promise<Result<string | undefined, AppError>> };
 }
@@ -255,7 +255,7 @@ export class PromptUsageManager {
         if (anchorSeq == null) {
             return 0;
         }
-        const messages: readonly ChatMessage[] | undefined = params.ctx?.messages;
+        const messages: readonly NovelMasterChatMessage[] | undefined = params.ctx?.messages;
         if (messages == null || messages.length === 0) {
             return 0;
         }
