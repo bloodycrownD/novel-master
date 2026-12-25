@@ -52,7 +52,10 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (!mapped.ok) {
             return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
         }
-        const messages: OpenaiChatMessage[] = req.system != null && req.system !== "" ? [new OpenaiSystemMessage(req.system), ...mapped.value] : mapped.value;
+        const messages: OpenaiChatMessage[] = [...mapped.value];
+        if (req.system != null && req.system !== "") {
+            messages.unshift(new OpenaiSystemMessage(req.system));
+        }
         const body: Record<string, unknown> = { model: req.vendorModelId, messages, stream };
         if (stream) {
             body.stream_options = { include_usage: true };
