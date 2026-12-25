@@ -225,3 +225,14 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 提交（66 个源码文件、249 行）：`ChatMessage` → `NovelMasterChatMessage`（265 处），`ChatMessageBuilder` / `ChatMessageFields` 加同样前缀。其余 `ChatMessage*`（`ChatMessageDto`、`ChatMessageDescriptor`、`ChatMessageKey`、`ChatMessageSql` 等）不在指示范围内，未动。
 - 这次用 Node 脚本替换并逐文件比对换行风格（变化 0 个）。验证：三端类型检查 0 错误、核心包构建通过、桌面端 840 全过、手机端两个网页图层构建通过、七道门禁全过。
 - 测试口径不变：没动测试。测试侧最终要一次性改到 `NovelMasterChatMessage`（现在测试里是 `ChatMessageData`）。
+
+## user
+
+贴 OpenAI 出站映射里「工具结果先发、再拼 content」那段问逻辑；听完让人家调整读着别扭的两处。
+
+## assistant
+
+- 逻辑：nm 一条消息里可混多种内容块，OpenAI 装不下混排，所以一条消息拆成——`tool_result` 各成一条 `role: tool` 消息、`tool_use` 进 `tool_calls`、assistant 的 thinking 进 `reasoning_content`、文本进 `content`；三者皆空的消息不发（兼容网关回 400）。
+- 只改了空串哨兵（提交 `OpenAI 出站正文用 null 表示没有正文`）：`blocksToMessageContent` 无文本块返回 `null`，`chatMessagesTo` 去掉 `let content = ""` 再覆盖、以及两处 `content === "" ? null : content`。
+- 思考块那处**没动**：`chatMessagesTo` 已把 thinking 收走，`blocksToMessageContent` 里「遇到 thinking 报错」只有直接调用才走得到；但有测试在断言这个报错（`openai-content-mapper.test.ts` 177 行），负责人要求不动测试，删掉会让它变红。留到可以动测试时再定。
+- 验证上的教训：相关测试文件现在都因测试里的旧名字加载不起来，等于没有覆盖；自己写一次性脚本对九种消息形状做改动前后的字节比对（`git stash push -- <单文件>` 取改动前）。第一次脚本的样例数据写错，两份空输出比出「一致」——比对前要先确认两边输出行数非零。
