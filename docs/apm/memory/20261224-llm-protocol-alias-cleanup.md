@@ -286,3 +286,19 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 纠正上一轮的错话：`finishPartial` 不是 OpenAI 独有，三家仓储都在**用户取消**的回调里调它（结果直接作为 CHAT:END 的内容）。上一轮只搜了带 `parser.` 前缀的写法，漏数了另外两家。
 - 真正多余的只有 OpenAI 正常结束回调里「先 `parser.finishPartial()`（返回值丢弃）再 `parser.finish()`」这一次调用，已删。验证方式：假客户端驱动真实仓储，三种流 × 正常结束 / 用户取消，事件顺序与结果改动前后完全一致。
 - 教训：数调用方要按方法名搜全形态，不能带调用者前缀。
+
+## user
+
+觉得 `OpenaiSseParser` 作为解析器却有状态、一堆 void 函数，看不懂。提出：循环外放一个状态对象，循环内部显式 `state.setXxx`，解析器只解析、不碰状态。说明这与现状完全不同（差别在「谁写状态」）。确认后说「对的，改」。
+
+## assistant
+
+- 先错答了一次「骨子里已经是这样」，被纠正：现状是解析函数收 `state` 进去自己改，写操作藏在四五个外部函数里；负责人要的是解析函数只返回认出的内容，写状态由循环显式做。教训：比较两种设计时要说清「谁持有、谁写」，不能只看「函数有没有实例字段」。
+- 改法（仅 OpenAI 一家，`OpenaiReplyState` 新文件）：
+  - `OpenaiSseParser` 变无状态 namespace：`feed(pendingLine, chunk)` 返回 `{ pieces, pendingLine }`，片段种类 `malformed_line / usage / finish_reason / refusal / text / thinking / tool_call`。
+  - `OpenaiReplyState` 类：`getPendingLine / setPendingLine / recordMalformedLine / setUsage / setFinishReason / appendText / appendThinking / appendRefusal / setToolCall / appendToolArguments / finish / finishPartial`。
+  - 仓储 `chat()` 流式分支里是循环体 `absorb`：`feed` → `setPendingLine` → `switch (piece.kind)` 逐个写状态并通知界面；收尾前有半行就补一个换行再 `absorb` 一次。
+  - 映射器的 `streamDeltaToEvents / streamAccumulatorsToBlocks / streamAccumulatorsToPartialBlocks` 及两个状态类型删除。
+- 验证：假客户端驱动真实仓储，九种流 × 正常结束 / 取消共 18 条，事件顺序与结果改动前后一致；typecheck 0、build、lint、七道门禁全过。
+- 未处理：`nm-style check` 报 `OpenaiReplyState` 上 7 个写口方法 `INLINE_CANDIDATE`（各只有循环里一处调用）。这是负责人定的形状，不内联。注意 `nm-code-style` §9.4 信号①把「createXxxState + fn(state)」判为该收进闭包 / 类，与本次方向相反，技能文档待负责人定是否补注。
+- 待办：Anthropic、Gemini 两家仍是旧的有状态解析器，要不要照此改待负责人定；三个测试文件（openai-partial-stream 3 条、openai-sse-parser 11 条、stream-inline-thinking-split-mode 5 条，共 62 处旧写法）要跟着重写，且目前因 `@/` 别名解析不到起不来。
