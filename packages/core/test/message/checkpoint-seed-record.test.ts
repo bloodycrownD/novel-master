@@ -14,7 +14,7 @@ import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
-import {  SessionFiles  } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 
 describe("fork/copy 同 record 播种（变更点 25）", () => {
     it("seedMessages：全部消息锚点指向同一条 record，payload 为 workplace 相对路径", async () => {
@@ -63,7 +63,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             assert.ok(tree != null);
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md", "story/b.md"], "record 应为 workplace 相对路径且不含 meta");
             // payload 引用的版本号是目标树当前 head（真实链中为 prepareTarget 播种的新全局号）
-            const root = SessionFiles.workplaceRoot(pid, tgtSid);
+            const root = SessionFilesManager.workplaceRoot(pid, tgtSid);
             const heads = unwrap(await db.entryRepo.queryByPrefix(root, "file"));
             for (const head of heads) {
                 assert.equal(tree!.get(head.path.slice(root.length + 1)), head.version);
@@ -120,7 +120,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             // fork 链 VFS 段直调（copyTree 的 workplace 前缀接线由 fork-copy-parity
             // T-F2 端到端锁定；本用例锁 prepareTarget 内部的验 blob / seedUnderPrefix
             // 前缀收窄——meta 不播种 revision 行）。
-            unwrap(await getInternalRow("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(pid, srcSid), to: SessionFiles.workplaceRoot(pid, tgtSid) }));
+            unwrap(await getInternalRow("vfsTreeManager").copy({ from: SessionFilesManager.workplaceRoot(pid, srcSid), to: SessionFilesManager.workplaceRoot(pid, tgtSid) }));
             unwrap(await seeder.prepareTarget({ projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid }));
 
             const forkMetaPath = `/projects/${pid}/sessions/${tgtSid}/meta/secret.md`;
@@ -134,7 +134,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             assert.equal(Number(metaRevs[0]!.n), 0, "目标 meta 前缀下不得有播种的 revision 行");
 
             // 正向：workplace 文件照常播种全局号 revision（防 prepareTarget 提前失败的假绿）
-            const tgtWorkplacePath = SessionFiles.workplacePath(pid, tgtSid, "story/a.md");
+            const tgtWorkplacePath = SessionFilesManager.workplacePath(pid, tgtSid, "story/a.md");
             const seededRevs = await db.conn.query<{ n: number }>(`SELECT COUNT(*) AS n FROM vfs_revision WHERE path = ?`, [tgtWorkplacePath]);
             assert.equal(Number(seededRevs[0]!.n), 1, "目标 workplace 文件须恰好播种一条 revision 行");
 
@@ -172,14 +172,14 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
             await db.createSession(pid, srcSid);
             await db.writeWorkplaceFile(pid, srcSid, "story/a.md", "body");
 
-            unwrap(await getInternalRow("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(pid, srcSid), to: SessionFiles.workplaceRoot(pid, tgtSid) }));
+            unwrap(await getInternalRow("vfsTreeManager").copy({ from: SessionFilesManager.workplaceRoot(pid, srcSid), to: SessionFilesManager.workplaceRoot(pid, tgtSid) }));
             unwrap(await seeder.prepareTarget({ projectId: pid, sourceSessionId: srcSid, targetSessionId: tgtSid }));
 
             // copyTree 的目录段跳过源根自身（relative 为空），目标会话根与 workplace 根
             // 行只能由 prepareTarget 的 ensureDir 补——漏补则无行且无子项的 list 报
             // VFS_NOT_FOUND，fork 后逐级导航断链。
             const sessionRoot = `/projects/${pid}/sessions/${tgtSid}`;
-            for (const [name, path] of [["会话根", sessionRoot], ["workplace 根", SessionFiles.workplaceRoot(pid, tgtSid)]] as const) {
+            for (const [name, path] of [["会话根", sessionRoot], ["workplace 根", SessionFilesManager.workplaceRoot(pid, tgtSid)]] as const) {
                 const row = await db.entryRepo.queryByPath(path);
                 if (!row.ok) throw row.error;
                 assert.ok(row.value != null, `目标${name} ${path} 必须有目录行`);

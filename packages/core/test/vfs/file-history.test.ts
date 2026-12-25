@@ -20,7 +20,7 @@ import { after, before, describe, it } from "node:test";
 import { VersionCleanup } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "../../src/api/model/persistent-preferences/preference-keys.js";
-import { SessionFiles } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { outcomeValue } from "../helpers/outcome-value.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -43,7 +43,7 @@ after(async () => {
 });
 
 /** 会话 workplace 内某相对路径的绝对路径。 */
-const wp = (rel: string): string => SessionFiles.workplacePath(projectId, sessionId, rel);
+const wp = (rel: string): string => SessionFilesManager.workplacePath(projectId, sessionId, rel);
 
 const fileHistoryService = () => freshCore(db.conn).get("fileHistoryService");
 const versionManager = () => getInternalRow("vfsVersionManager");

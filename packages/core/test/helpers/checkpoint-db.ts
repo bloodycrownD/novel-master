@@ -24,7 +24,7 @@ import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  SessionFiles  } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type {  VfsContentPort  } from "../../src/internal/domain/repository/vfs/port/vfs-content.port.js";
 import type {  ChatMessageData  } from "@/api/model/message/message.js";
@@ -100,7 +100,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
         vfs,
         messages,
         messageCheckpoint: freshCore(conn).get("messageCheckpointManager"),
-        rollback: freshCore(conn).get("messageRollbackService"),
+        rollback: freshCore(conn).get("messageRollbackManager"),
         sessionFs: freshCore(conn).get("sessionFsService"),
         async createProject(projectId: string): Promise<Project> {
             const project: Project = { id: projectId, name: projectId, createdAtMs: now, updatedAtMs: now };
@@ -118,11 +118,11 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
             return appended.value;
         },
         async writeWorkplaceFile(projectId: string, sessionId: string, rel: string, content: string): Promise<void> {
-            const written = await vfs.write(SessionFiles.workplacePath(projectId, sessionId, rel), content);
+            const written = await vfs.write(SessionFilesManager.workplacePath(projectId, sessionId, rel), content);
             if (!written.ok) throw written.error;
         },
         async mkdirWorkplaceDir(projectId: string, sessionId: string, rel: string): Promise<void> {
-            const made = await vfs.mkdir(SessionFiles.workplacePath(projectId, sessionId, rel));
+            const made = await vfs.mkdir(SessionFilesManager.workplacePath(projectId, sessionId, rel));
             if (!made.ok) throw made.error;
         },
     };

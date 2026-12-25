@@ -29,7 +29,7 @@ import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstra
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { freshCore } from "./helpers/fresh-core.js";
 import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
-import { SessionFiles } from "@/internal/domain/manager/message/list-session-files.manager.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
 import { AgentYamlCodec } from "@/api/model/agent/agent-yaml-codec.js";
@@ -835,7 +835,7 @@ async function rollbackProbe(conn: TdbcConnection, b: Baseline, exp: Expectation
     }
 
     for (const session of chosen) {
-        const root = SessionFiles.workplaceRoot(session.pid, session.sid);
+        const root = SessionFilesManager.workplaceRoot(session.pid, session.sid);
         const anchorRows = (await q<Row>(conn, "SELECT message_id AS mid, created_at_ms AS at FROM message_checkpoint WHERE session_id = ? ORDER BY created_at_ms, message_id", [session.sid]))
             .map((r) => ({ mid: String(r.mid), at: num(r.at) }));
         // 只抽基线已知锚点：backfill 补点锚点的树来自迁移后 capture，基线指针没有它，

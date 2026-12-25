@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { isSessionFsError } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import { SessionFiles } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 
 let db: CheckpointDb;
 
@@ -32,7 +32,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         const sessionId = checkpointTestId("tds2a-s");
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
-        const wp = (rel: string) => SessionFiles.workplacePath(projectId, sessionId, rel);
+        const wp = (rel: string) => SessionFilesManager.workplacePath(projectId, sessionId, rel);
 
         // 会话开始就有文件，模拟角色卡导入前用户手写的内容。
         await db.writeWorkplaceFile(projectId, sessionId, "keep-a.md", "a");
@@ -43,7 +43,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         // assistant 又写了新文件，扩大「会被误删」的面。
         await db.writeWorkplaceFile(projectId, sessionId, "later.md", "later");
 
-        const filesBefore = unwrap(await db.entryRepo.queryByPrefix(SessionFiles.workplaceRoot(projectId, sessionId), "file")).length;
+        const filesBefore = unwrap(await db.entryRepo.queryByPrefix(SessionFilesManager.workplaceRoot(projectId, sessionId), "file")).length;
 
         await rejectsErr(
             () => db.sessionFs.rollbackFilesToMessage(sessionId, projectId, user1.id),
@@ -62,7 +62,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         );
 
         // 文件一个不少；消息也没被截断。
-        const filesAfter = unwrap(await db.entryRepo.queryByPrefix(SessionFiles.workplaceRoot(projectId, sessionId), "file")).length;
+        const filesAfter = unwrap(await db.entryRepo.queryByPrefix(SessionFilesManager.workplaceRoot(projectId, sessionId), "file")).length;
         assert.equal(filesAfter, filesBefore);
         assert.equal(unwrap(await db.vfs.read(wp("keep-a.md"))).content, "a");
         assert.equal(unwrap(await db.vfs.read(wp("keep-b.md"))).content, "b");
@@ -87,7 +87,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
             skipVfsReconcile: true,
         });
 
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "keep.md"))).content, "stable");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "keep.md"))).content, "stable");
         const messages = outcomeValue(await db.messages.listBySession(sessionId));
         assert.equal(messages.length, 0);
     });
@@ -111,8 +111,8 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
         // anchor checkpoint 存在 → targetTree 非空 → 正常回滚，不抛护栏错误。
         await db.sessionFs.rollbackFilesToMessage(sessionId, projectId, user1.id);
 
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "anchor.md"))).content, "at-send");
-        const later = await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "later.md"));
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "anchor.md"))).content, "at-send");
+        const later = await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "later.md"));
         assert.ok(!later.ok, "later.md 应已被回滚删除");
     });
 });

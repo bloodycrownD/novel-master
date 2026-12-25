@@ -20,7 +20,7 @@ import { unwrap } from "../helpers/result-unwrap.js";
 import { getInternalRow } from "../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { SessionFiles } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { CheckpointPayload } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import type { Row, TdbcConnection } from "../../src/api/driver/tdbc.js";
@@ -36,7 +36,7 @@ after(async () => {
 
 /** 会话 workplace 子树内现有文件的绝对路径集合。 */
 async function livePaths(projectId: string, sessionId: string): Promise<string[]> {
-    const heads = unwrap(await db.entryRepo.queryByPrefix(SessionFiles.workplaceRoot(projectId, sessionId), "file"));
+    const heads = unwrap(await db.entryRepo.queryByPrefix(SessionFilesManager.workplaceRoot(projectId, sessionId), "file"));
     return heads.map((head) => head.path);
 }
 
@@ -69,8 +69,8 @@ describe("T-RB1a: 回滚链新形态", () => {
         await db.sessionFs.rollbackFilesToMessage(fx.sessionId, fx.projectId, fx.anchorId);
 
         const paths = await livePaths(fx.projectId, fx.sessionId);
-        assert.deepEqual(paths, [SessionFiles.workplacePath(fx.projectId, fx.sessionId, fx.rel)], "工作区应恰好恢复到锚点记录的树");
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, fx.sessionId, fx.rel))).content, "anchor-body");
+        assert.deepEqual(paths, [SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, fx.rel)], "工作区应恰好恢复到锚点记录的树");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, fx.rel))).content, "anchor-body");
         const messages = outcomeValue(await db.messages.listBySession(fx.sessionId));
         assert.equal(messages.length, 2, "tail 消息应被截断到锚点");
     });
@@ -79,13 +79,13 @@ describe("T-RB1a: 回滚链新形态", () => {
         const fx = await seedRewindFixture("rb1-revive", "anchor-body", "tail-body");
         // tail 期删除文件（entry 行不在了）——回滚时目标路径的 entry 不在，
         // 按路径原位复活（记录不再带 entryId，恢复按路径进行）。
-        const removed = await db.vfs.rm(SessionFiles.workplacePath(fx.projectId, fx.sessionId, fx.rel));
+        const removed = await db.vfs.rm(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, fx.rel));
         if (!removed.ok) throw removed.error;
         assert.deepEqual(await livePaths(fx.projectId, fx.sessionId), [], "tail 期删除后 live 树应为空");
 
         await db.sessionFs.rollbackFilesToMessage(fx.sessionId, fx.projectId, fx.anchorId);
 
-        const path = SessionFiles.workplacePath(fx.projectId, fx.sessionId, fx.rel);
+        const path = SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, fx.rel);
         const entry = await db.entryRepo.queryByPath(path);
         if (!entry.ok) throw entry.error;
         assert.ok(entry.value != null, "已删 entry 应按路径复活");
@@ -100,7 +100,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         await db.createSession(projectId, sessionId);
         // 直接插一个无任何版本行的文件 entry（head_version=0），并给锚点写一条
         // 记 (路径, 0) 的记录行（老数据形态）。
-        const zeroPath = SessionFiles.workplacePath(projectId, sessionId, "no-version.md");
+        const zeroPath = SessionFilesManager.workplacePath(projectId, sessionId, "no-version.md");
         const seeded = await db.entryRepo.insert([{ path: zeroPath, entryKind: "file", contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
         if (!seeded.ok) throw seeded.error;
         const user1 = await db.appendMessage(sessionId, "user", "q1");
@@ -127,7 +127,7 @@ describe("T-RB1a: 回滚链新形态", () => {
         const sessionId = checkpointTestId("rb1-zero-gone-s");
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
-        const zeroPath = SessionFiles.workplacePath(projectId, sessionId, "gone.md");
+        const zeroPath = SessionFilesManager.workplacePath(projectId, sessionId, "gone.md");
         const seeded = await db.entryRepo.insert([{ path: zeroPath, entryKind: "file", contentHash: "orphan-content", headVersion: 0, mtimeMs: Date.now() }]);
         if (!seeded.ok) throw seeded.error;
         const anchor = await db.appendMessage(sessionId, "assistant", "a1");
@@ -171,7 +171,7 @@ describe("T-RB3: 截断点语义", () => {
 
         await db.sessionFs.rollbackFilesToMessage(sessionId, projectId, user1.id);
 
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "state.md"))).content, "baseline");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "state.md"))).content, "baseline");
         const messages = outcomeValue(await db.messages.listBySession(sessionId));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, priorAsst.id, "undo_send 应保留 prior 消息、截断 anchor 及其后");
@@ -187,7 +187,7 @@ describe("T-RB3: 截断点语义", () => {
         assert.equal(after.length, 2, "rewind 应保留锚点及其之前的消息");
         assert.equal(after[after.length - 1]!.id, fx.anchorId, "锚点消息本身应保留");
         assert.ok(after.length < before.length, "tail 消息应被截断");
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, fx.sessionId, fx.rel))).content, "anchor-body");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, fx.rel))).content, "anchor-body");
     });
 
     it("会话 meta 不受回滚影响（live 扫描收窄 workplace 子树）", async () => {
@@ -207,7 +207,7 @@ describe("T-RB3: 截断点语义", () => {
 
         const metaPath = `/projects/${projectId}/sessions/${sessionId}/meta/notes.md`;
         assert.equal(unwrap(await db.vfs.read(metaPath)).content, "meta-note", "会话 meta 文件不得被回滚删除或改写（验收 prd.md:223）");
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "story.md"))).content, "anchor-body");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "story.md"))).content, "anchor-body");
     });
 
     it("fork 后回滚，会话 meta 同样不被拨动", async () => {
@@ -222,7 +222,7 @@ describe("T-RB3: 截断点语义", () => {
         // fork 链 VFS + 播种段直调（真实 db.messages.fork 端到端由 fork-copy-parity
         // T-F2 承载；本用例锁回滚侧语义：record 只含 workplace 相对路径 ⇒ 回滚不碰 meta）。
         // 三个成员各自开事务，与生产 fork 链的边界一致。
-        const copied = await getInternalRow("vfsTreeManager").copy({ from: SessionFiles.workplaceRoot(projectId, srcSid), to: SessionFiles.workplaceRoot(projectId, tgtSid) });
+        const copied = await getInternalRow("vfsTreeManager").copy({ from: SessionFilesManager.workplaceRoot(projectId, srcSid), to: SessionFilesManager.workplaceRoot(projectId, tgtSid) });
         if (!copied.ok) throw copied.error;
         const seeder = getInternalRow("forkCopySeeder");
         const prepared = await seeder.prepareTarget({ projectId, sourceSessionId: srcSid, targetSessionId: tgtSid });
@@ -242,7 +242,7 @@ describe("T-RB3: 截断点语义", () => {
         await db.sessionFs.rollbackFilesToMessage(tgtSid, projectId, forkMessage.id);
 
         assert.equal(unwrap(await db.vfs.read(forkMetaPath)).content, "fork-meta-note", "fork 后回滚不得拨动会话 meta");
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(projectId, tgtSid, "story.md"))).content, "v1", "workplace 文件应拨回播种版本");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, tgtSid, "story.md"))).content, "v1", "workplace 文件应拨回播种版本");
     });
 });
 
@@ -311,7 +311,7 @@ describe("T-LS3: 回滚事务内工作区扫描一次", () => {
             // 事务内 reconcile 恰好扫一次。
             const scans = sqls.filter((sql) => sql.includes("FROM vfs_entry WHERE path >= ? AND path < ? ORDER BY path") && !sql.includes("LIMIT")).length;
             assert.equal(scans, 1, `回滚过程对工作区的扫描必须恰好一遍（prd.md:186），实际 ${scans} 次`);
-            assert.equal(unwrap(await counted.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "story.md"))).content, "anchor-body");
+            assert.equal(unwrap(await counted.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "story.md"))).content, "anchor-body");
         } finally {
             await counted.conn.close();
         }

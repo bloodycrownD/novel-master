@@ -16,7 +16,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { SessionFiles } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "../../src/api/model/persistent-preferences/preference-keys.js";
@@ -51,7 +51,7 @@ after(async () => {
 });
 
 /** 会话 workplace 内某相对路径的绝对路径。 */
-const wp = (rel: string): string => SessionFiles.workplacePath(projectId, sessionId, rel);
+const wp = (rel: string): string => SessionFilesManager.workplacePath(projectId, sessionId, rel);
 
 /** 当前库内某路径的版本号集合（version 升序）。 */
 async function versionsOf(path: string): Promise<number[]> {

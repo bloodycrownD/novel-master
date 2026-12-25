@@ -82,7 +82,7 @@ const { DefaultAgentRunner } = await import("@/internal/domain/manager/agent/age
 const { InMemoryAgentSession } = await import(
     "../../src/internal/domain/component/agent/agent-in-memory-session.js"
 );
-const { TextBlocks } = await import("@novel-master/core/model/chat");
+const { TextBlocks } = await import("@novel-master/core/model/message");
 const { BuiltinTools } = await import("@/internal/domain/manager/tool/core/register-builtin-tools.manager.js");
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 const { createMemorySessionKkv } = await import(

@@ -15,7 +15,7 @@ import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
-import {  SessionFiles  } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type {  Row, TdbcConnection  } from "../../src/api/driver/tdbc.js";
@@ -73,19 +73,19 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
 
         // 开启一个事务 tx1，在 tx1 内按会话 workplace 前缀扫描 heads（capture 的扫描面）。
         const tx1Heads = await db.conn.transaction(async (tx) => {
-            return unwrap(await txEntryRepo(tx).queryByPrefix(SessionFiles.workplaceRoot(pid, sid), "file"));
+            return unwrap(await txEntryRepo(tx).queryByPrefix(SessionFilesManager.workplaceRoot(pid, sid), "file"));
         });
 
         // tx1 提交后写 b.md，再开 tx2 扫描
         await db.writeWorkplaceFile(pid, sid, "b.md", "bravo");
         const tx2Heads = await db.conn.transaction(async (tx) => {
-            return unwrap(await txEntryRepo(tx).queryByPrefix(SessionFiles.workplaceRoot(pid, sid), "file"));
+            return unwrap(await txEntryRepo(tx).queryByPrefix(SessionFilesManager.workplaceRoot(pid, sid), "file"));
         });
 
         const tx1Paths = tx1Heads.map((h) => h.path).sort();
-        assert.deepEqual(tx1Paths, [SessionFiles.workplacePath(pid, sid, "a.md"), SessionFiles.workplacePath(pid, sid, "c.md")]);
+        assert.deepEqual(tx1Paths, [SessionFilesManager.workplacePath(pid, sid, "a.md"), SessionFilesManager.workplacePath(pid, sid, "c.md")]);
         const tx2Paths = tx2Heads.map((h) => h.path).sort();
-        assert.deepEqual(tx2Paths, [SessionFiles.workplacePath(pid, sid, "a.md"), SessionFiles.workplacePath(pid, sid, "b.md"), SessionFiles.workplacePath(pid, sid, "c.md")]);
+        assert.deepEqual(tx2Paths, [SessionFilesManager.workplacePath(pid, sid, "a.md"), SessionFilesManager.workplacePath(pid, sid, "b.md"), SessionFilesManager.workplacePath(pid, sid, "c.md")]);
     });
 
     it("V8: capture 通过 service 调用时 scan + insert 在同一事务边界内", async () => {

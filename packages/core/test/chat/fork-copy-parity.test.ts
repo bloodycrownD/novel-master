@@ -13,7 +13,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  SessionFiles  } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 
@@ -37,7 +37,7 @@ describe("fork/copy parity (F1)", () => {
         await db.appendMessage(sid, "user", "1");
         const m2 = await db.appendMessage(sid, "assistant", "2");
 
-        const srcPath = SessionFiles.workplacePath(pid, sid, "note.md");
+        const srcPath = SessionFilesManager.workplacePath(pid, sid, "note.md");
         const entries = db.entryRepo;
         const sourceEntry = unwrap(await entries.queryByPath(srcPath));
         assert.ok(sourceEntry != null);
@@ -48,7 +48,7 @@ describe("fork/copy parity (F1)", () => {
         const forkedMsgs = outcomeValue(await db.messages.listBySession(forked.id));
         assert.equal(forkedMsgs.length, 2);
 
-        const forkPath = SessionFiles.workplacePath(pid, forked.id, "note.md");
+        const forkPath = SessionFilesManager.workplacePath(pid, forked.id, "note.md");
         const targetEntry = unwrap(await entries.queryByPath(forkPath));
         assert.ok(targetEntry != null);
 
@@ -126,15 +126,15 @@ describe("fork/copy parity (F1)", () => {
             assert.deepEqual([...tree.keys()].sort(), ["story/a.md"], "record 只含 workplace 相对路径，不含 meta");
         }
         // workplace 文件照常复制 + 播种全局号
-        const live = unwrap(await db.vfs.read(SessionFiles.workplacePath(pid, forked.id, "story/a.md")));
+        const live = unwrap(await db.vfs.read(SessionFilesManager.workplacePath(pid, forked.id, "story/a.md")));
         const revisions = new SqliteVfsRevisionRepository(new TdbcTemplate(db.conn));
-        assert.ok(unwrap(await revisions.queryByParams({ path: SessionFiles.workplacePath(pid, forked.id, "story/a.md"), version: live.version }))[0] != null);
+        assert.ok(unwrap(await revisions.queryByParams({ path: SessionFilesManager.workplacePath(pid, forked.id, "story/a.md"), version: live.version }))[0] != null);
 
         // 目标父链目录行：fork 目标会话根与 workplace 根必须是真实目录行——copyTree
         // 目录段跳过源根自身，两行由 prepareTarget 的 ensureDir 补（spec §3.1 各级
         // 真实目录行；漏补则无行且无子项的 list 报 VFS_NOT_FOUND，导航断链）。
         const forkSessionRoot = `/projects/${pid}/sessions/${forked.id}`;
-        for (const [name, path] of [["会话根", forkSessionRoot], ["workplace 根", SessionFiles.workplaceRoot(pid, forked.id)]] as const) {
+        for (const [name, path] of [["会话根", forkSessionRoot], ["workplace 根", SessionFilesManager.workplaceRoot(pid, forked.id)]] as const) {
             const row = unwrap(await db.entryRepo.queryByPath(path));
             assert.ok(row != null, `fork 目标${name}行 ${path} 必须存在`);
             assert.equal(row.entryKind, "directory");

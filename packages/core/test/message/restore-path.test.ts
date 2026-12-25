@@ -14,7 +14,7 @@ import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
-import {  SessionFiles  } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 
 describe("RestorePath.restoreToRevision", () => {
     it("U1: 父目录被文件占位符占用时重建链报 VFS_NOT_A_DIRECTORY", async () => {
@@ -25,13 +25,13 @@ describe("RestorePath.restoreToRevision", () => {
             await db.createProject(pid);
             await db.createSession(pid, sid);
             await db.writeWorkplaceFile(pid, sid, "dir/child.md", "child-content");
-            const childPath = SessionFiles.workplacePath(pid, sid, "dir/child.md");
+            const childPath = SessionFilesManager.workplacePath(pid, sid, "dir/child.md");
             const childVersion = unwrap(await getInternalRow("vfsVersionManager").record([childPath], "user", "valid"))[0]!;
 
             // 删掉 child 与 dir，再把 dir 写成文件占位符
             unwrap(await db.vfs.rm(childPath));
-            unwrap(await db.vfs.rm(SessionFiles.workplacePath(pid, sid, "dir")));
-            unwrap(await db.vfs.write(SessionFiles.workplacePath(pid, sid, "dir"), "file-placeholder"));
+            unwrap(await db.vfs.rm(SessionFilesManager.workplacePath(pid, sid, "dir")));
+            unwrap(await db.vfs.write(SessionFilesManager.workplacePath(pid, sid, "dir"), "file-placeholder"));
 
             // 条目缺失走按路径重建；父级被文件占用时 DirectoryChain.ensure 报 VFS_NOT_A_DIRECTORY。
             const failed = unwrapErr(await getInternalRow("restorePathOps").restoreToRevision({ logicalPath: childPath, version: childVersion }));

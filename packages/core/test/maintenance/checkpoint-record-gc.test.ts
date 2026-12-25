@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { unwrap } from "../helpers/result-unwrap.js";
-import { SessionFiles } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
@@ -46,7 +46,7 @@ after(async () => {
     await db.conn.close();
 });
 
-const wp = (rel: string): string => SessionFiles.workplacePath(projectId, sessionId, rel);
+const wp = (rel: string): string => SessionFilesManager.workplacePath(projectId, sessionId, rel);
 
 /** 写 n 个版本：版本是检查点快照，写入本身不记版本，每次写后经登记行 vfsVersionManager 记一版（用户保存口径）。 */
 async function writeVersions(rel: string, n: number): Promise<void> {

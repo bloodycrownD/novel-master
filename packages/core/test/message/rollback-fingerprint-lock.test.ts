@@ -34,7 +34,7 @@ import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
-import { SessionFiles } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { isSessionFsError } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import type { Row, TdbcConnection } from "../../src/api/driver/tdbc.js";
@@ -134,14 +134,14 @@ async function seedRollbackFixture(prefix: string): Promise<Fixture> {
 
 /** 会话 workplace 子树内现有文件的绝对路径集合。 */
 async function livePaths(projectId: string, sessionId: string): Promise<string[]> {
-    const heads = unwrap(await db.entryRepo.queryByPrefix(SessionFiles.workplaceRoot(projectId, sessionId), "file"));
+    const heads = unwrap(await db.entryRepo.queryByPrefix(SessionFilesManager.workplaceRoot(projectId, sessionId), "file"));
     return heads.map((head) => head.path);
 }
 
 /** 间隙写入后记一版文件历史：写文件本身不再落版本行，推高子树 MAX(version) 的是这一步（等同并发写者随后保存了一版）。 */
 async function writeAndRecord(projectId: string, sessionId: string, rel: string, content: string): Promise<void> {
     await db.writeWorkplaceFile(projectId, sessionId, rel, content);
-    unwrap(await getInternalRow("vfsVersionManager").record([SessionFiles.workplacePath(projectId, sessionId, rel)], "agent", "valid"));
+    unwrap(await getInternalRow("vfsVersionManager").record([SessionFilesManager.workplacePath(projectId, sessionId, rel)], "agent", "valid"));
 }
 
 // ---------------------------------------------------------------------------
@@ -184,7 +184,7 @@ describe("T-RB2 R3: 间隙子树内写文件 ⇒ ROLLBACK_CONFLICT 且不静默"
         );
         // 事务整体回滚 ⇒ 工作区未被半途改写（/base.md 仍是 tail 版本）。
         assert.equal(
-            unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content,
+            unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content,
             "tail-body",
             "冲突后不得留下半途写盘的结果"
         );
@@ -214,7 +214,7 @@ describe("T-RB2 R4: 间隙新增文件 ⇒ 删集合按事务内 live 树重算"
         // 判据：删集合来自**事务内** live 快照 ⇒ 这个文件在集合里 ⇒ 被删。
         // 若删集合被回退成「取自事务外旧快照」，它会活下来 → 本条变红。
         const paths = await livePaths(fx.projectId, fx.sessionId);
-        const gapPath = SessionFiles.workplacePath(fx.projectId, fx.sessionId, "gap-once.md");
+        const gapPath = SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "gap-once.md");
         assert.equal(
             paths.includes(gapPath),
             false,
@@ -223,10 +223,10 @@ describe("T-RB2 R4: 间隙新增文件 ⇒ 删集合按事务内 live 树重算"
         // 锚点期的文件按 targetTree 恢复；tail 期新建的文件按删集合清掉。
         assert.deepEqual(
             paths,
-            [SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md")],
+            [SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "base.md")],
             `最终工作区应只剩锚点期的 base.md，实际 ${JSON.stringify(paths)}`
         );
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content, fx.anchorBody);
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content, fx.anchorBody);
         // 消息按 afterSeq 截断到锚点。
         assert.equal((outcomeValue(await db.messages.listBySession(fx.sessionId))).length, 2);
     });
@@ -304,13 +304,13 @@ describe("T-RB2: 间隙写文件未记版本不误报冲突", () => {
 
         assert.equal(attempts(), 1, "未记版本的写不应触发任何冲突重试");
         assert.equal(
-            unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content,
+            unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content,
             fx.anchorBody,
             "回滚后 base.md 应恢复锚点内容"
         );
         // tail 期文件照常删除，消息截断到锚点。
         const paths = await livePaths(fx.projectId, fx.sessionId);
-        assert.deepEqual(paths, [SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md")]);
+        assert.deepEqual(paths, [SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "base.md")]);
         assert.equal((outcomeValue(await db.messages.listBySession(fx.sessionId))).length, 2);
     });
 });
@@ -340,13 +340,13 @@ describe("T-RB2: 其他会话持续写入时本会话回滚仍成功", () => {
         const paths = await livePaths(fx.projectId, fx.sessionId);
         assert.deepEqual(
             paths,
-            [SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md")],
+            [SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "base.md")],
             "本会话工作区应正常回滚到锚点树"
         );
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content, fx.anchorBody);
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, "base.md"))).content, fx.anchorBody);
         // 邻会话的写入不受影响。
         assert.equal(
-            unwrap(await db.vfs.read(SessionFiles.workplacePath(fx.projectId, otherSessionId, "noise-0.md"))).content,
+            unwrap(await db.vfs.read(SessionFilesManager.workplacePath(fx.projectId, otherSessionId, "noise-0.md"))).content,
             "noise-0",
             "邻会话文件不得被本会话回滚波及"
         );
@@ -366,7 +366,7 @@ describe("T-RB2: 子树内删除推高子树 MAX ⇒ 冲突", () => {
         const { conn, attempts } = gapInjectingConn(db.conn, async (attempt) => {
             const rel = `del-${attempt}.md`;
             await db.writeWorkplaceFile(fx.projectId, fx.sessionId, rel, "tmp");
-            const removed = await db.vfs.rm(SessionFiles.workplacePath(fx.projectId, fx.sessionId, rel));
+            const removed = await db.vfs.rm(SessionFilesManager.workplacePath(fx.projectId, fx.sessionId, rel));
             if (!removed.ok) throw removed.error;
         });
         const rollback = freshCore(conn).get("messageRollbackService");

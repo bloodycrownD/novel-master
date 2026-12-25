@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  SessionFiles  } from "../../src/internal/domain/manager/message/list-session-files.manager.js";
+import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 let db: CheckpointDb;
@@ -39,15 +39,15 @@ describe("rollback 文件恢复链（事务回调内 InTransaction 形态）", (
         // 锚点后：覆盖 doc.md（制造 restore 需求）+ 新增 extra.md（targetTree 外 live 文件，制造墓碑删除需求）。
         await db.writeWorkplaceFile(projectId, sessionId, "doc.md", "tail-content");
         await db.writeWorkplaceFile(projectId, sessionId, "extra.md", "extra");
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "doc.md"))).content, "tail-content");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "doc.md"))).content, "tail-content");
 
         // 回滚到 assistant1 的锚点（capture 挂在它上）：此前该链在事务回调内调事务外
         // 形态会抛 NESTED_TRANSACTION，整链失败。
         await db.sessionFs.rollbackFilesToMessage(sessionId, projectId, assistant1.id);
 
         // doc.md 拨回锚点正文；extra.md 被删除；全程无 NESTED_TRANSACTION 冒泡。
-        assert.equal(unwrap(await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "doc.md"))).content, "anchor-content");
-        const extraRead = await db.vfs.read(SessionFiles.workplacePath(projectId, sessionId, "extra.md"));
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "doc.md"))).content, "anchor-content");
+        const extraRead = await db.vfs.read(SessionFilesManager.workplacePath(projectId, sessionId, "extra.md"));
         assert.equal(extraRead.ok, false, "锚点外新增文件应被墓碑删除");
         if (extraRead.ok) return;
         assert.equal(extraRead.error.key, "VFS_NOT_FOUND");

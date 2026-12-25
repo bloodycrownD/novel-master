@@ -12,7 +12,7 @@ import { Agent } from "../../src/api/model/agent/agent.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { SessionService } from "@novel-master/core/service/session";
 import type { ProjectService } from "@novel-master/core/service/project";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
+import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
 import {  type MessageCheckpointService  } from "@novel-master/core/service/message";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
@@ -28,7 +28,7 @@ export interface NovelMasterTestContext {
     readonly agentService: AgentService;
     readonly projects: ProjectService;
     readonly sessions: SessionService;
-    readonly messages: MessageService;
+    readonly messages: MessageRuntimeService;
     readonly sessionFs: SessionFsService;
     readonly sessionKkv: SessionKkvPort;
     readonly messageCheckpoint: MessageCheckpointService;
