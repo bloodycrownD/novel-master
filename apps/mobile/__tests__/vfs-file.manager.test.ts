@@ -13,7 +13,7 @@ import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 const DIR_RULE: VfsEntryRule = {kind: 'directory', enabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'};
 
 /** 组装被测 list manager：vfsService / coreSmartSortRule 两槽登记假件后取 vfsList 行。 */
-function makeListManager(vfsService: unknown, coreSmartSortRule: unknown = {listRules: async () => Result.ok([])}) {
+function makeListManager(vfsService: unknown, coreSmartSortRule: unknown = {queryByParams: async () => Result.ok([])}) {
     Container.register('vfsService', vfsService as never);
     Container.register('coreSmartSortRule', coreSmartSortRule as never);
     return Container.get('vfsList');
@@ -32,12 +32,12 @@ describe('VfsListManager reload 数据流（tree 一次拿齐 / vfsService.ls or
             meta(`${root}/b.md`, 'file', {kind: 'file', inclusionMode: 'auto'}),
         ]));
         const ls = jest.fn();
-        const listRules = jest.fn(async () => Result.ok([]));
-        const loaded = await makeListManager({tree, ls}, {listRules}).reloadRows({workplaceRootPath: root, path: root});
+        const queryByParams = jest.fn(async () => Result.ok([]));
+        const loaded = await makeListManager({tree, ls}, {queryByParams}).reloadRows({workplaceRootPath: root, path: root});
         expect(loaded.ok).toBe(true);
         expect(tree).toHaveBeenCalledTimes(1);
         expect(tree).toHaveBeenCalledWith(root);
-        expect(listRules).toHaveBeenCalledTimes(1);
+        expect(queryByParams).toHaveBeenCalledTimes(1);
         expect(ls).not.toHaveBeenCalled();
         if (!loaded.ok) {
             return;

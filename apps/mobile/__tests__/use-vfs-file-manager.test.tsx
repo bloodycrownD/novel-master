@@ -196,10 +196,13 @@ fakeServices('vfsIoDocumentManager', {
 // 行校验/规则写入两槽：提示 validate 经 vfsService.validateEntryName；toggle 规则经 vfsMetaService.update。
 fakeServices('vfsService', {
     validateEntryName: (name: string) => {
-        if (name.trim() === '' || name !== name.trim()) {
-            return {ok: false as const, reason: {key: 'error.vfs.invalid_name.edge_spaces'}};
+        if (name.trim() === '') {
+            return Result.err(new AppError('VFS_INVALID_NAME', {descriptor: {key: 'error.vfs.invalid_name.blank'}, path: name}));
         }
-        return {ok: true as const};
+        if (name !== name.trim()) {
+            return Result.err(new AppError('VFS_INVALID_NAME', {descriptor: {key: 'error.vfs.invalid_name.edge_spaces'}, path: name}));
+        }
+        return Result.ok(undefined);
     },
 });
 fakeServices('vfsMetaService', {update: jest.fn(async () => Result.ok(undefined))});
@@ -238,10 +241,13 @@ const fakeVfs = {
     write: jest.fn(async () => Result.ok(undefined)),
     mkdir: jest.fn(async () => Result.ok(undefined)),
     validateEntryName: (name: string) => {
-        if (name.trim() === '' || name !== name.trim()) {
-            return {ok: false as const, reason: {key: 'error.vfs.invalid_name.edge_spaces'}};
+        if (name.trim() === '') {
+            return Result.err(new AppError('VFS_INVALID_NAME', {descriptor: {key: 'error.vfs.invalid_name.blank'}, path: name}));
         }
-        return {ok: true as const};
+        if (name !== name.trim()) {
+            return Result.err(new AppError('VFS_INVALID_NAME', {descriptor: {key: 'error.vfs.invalid_name.edge_spaces'}, path: name}));
+        }
+        return Result.ok(undefined);
     },
 };
 

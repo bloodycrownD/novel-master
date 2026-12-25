@@ -181,7 +181,7 @@ const TREE_ENTRIES: VfsEntryMeta[] = [
 
 const tree = jest.fn(async (_rootPath: string) => Result.ok(TREE_ENTRIES));
 const ls = jest.fn(async (_path: string) => Result.ok(TREE_ENTRIES));
-const listRules = jest.fn(async () => Result.ok([]));
+const queryByParams = jest.fn(async () => Result.ok([]));
 const FAKE_VFS = {
     tree,
     ls,
@@ -201,7 +201,7 @@ fakeServices('files', {
     sessionTemplatePush: jest.fn(async () => Result.ok(undefined)),
 });
 fakeServices('vfsService', FAKE_VFS);
-fakeServices('coreSmartSortRule', {listRules});
+fakeServices('coreSmartSortRule', {queryByParams});
 fakeServices('vfsList', new VfsListManager());
 fakeServices('vfsMetaService', {update: (...args: unknown[]) => mockVfsMetaUpdate(...args)});
 fakeServices('vfsIoService', {
@@ -286,7 +286,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
     beforeEach(() => {
         tree.mockClear();
         ls.mockClear();
-        listRules.mockClear();
+        queryByParams.mockClear();
         FAKE_VFS.rm.mockClear();
         FAKE_VFS.mv.mockClear();
         mockShowToast.mockClear();
@@ -317,7 +317,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
 
         expect(tree).toHaveBeenCalledTimes(1);
         expect(tree).toHaveBeenCalledWith('/');
-        expect(listRules).toHaveBeenCalledTimes(1);
+        expect(queryByParams).toHaveBeenCalledTimes(1);
         expect(ls).not.toHaveBeenCalled();
     });
 
@@ -418,7 +418,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
     beforeEach(() => {
         tree.mockClear();
         ls.mockClear();
-        listRules.mockClear();
+        queryByParams.mockClear();
         FAKE_VFS.rm.mockClear();
         FAKE_VFS.mv.mockClear();
         mockShowToast.mockClear();
