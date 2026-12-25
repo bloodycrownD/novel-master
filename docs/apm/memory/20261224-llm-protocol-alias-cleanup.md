@@ -327,3 +327,11 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 教训：负责人说「X 能直接传整个对象」时，要把同一份数据的所有构造点一起看（块、事件），不要只改被点名的那一个类。
 - `finish` 与 `finishPartial` 的差别（OpenAI 实测）：正常收尾会在「零内容且有坏行」时报 `PROVIDER_MALFORMED_SSE`、丢弃只有空白的正文、给解析失败的参数标 `invalidArguments`；取消时的宽松收尾不检查、保留空白正文、不标记。两者只差这三点，是否合并成一个带开关的函数待负责人定。
 - 验证脚本踩坑：情形名带后缀（`cancel:blank-text`）时曾没被认成取消，实际跑的是正常结束，差点误判成产品问题；已修并重录 23 条基线。
+
+## user
+
+对「finish 与 finishPartial 是否合并」的答复：不合并。把校验和 toResult 拆开，校验没几行，正是两个函数的区别，直接内联更清晰。
+
+## assistant
+
+对照代码确认现状已是这个结构：`finish` 里直接写「零内容且有坏行就报错」，`toResult` 只负责组装；`finishPartial` 不做校验。本轮不改代码。两函数除校验外还有两处差别：正文组块方式（严格丢弃空白正文 / 宽松保留）和 `toResult` 的 `partial` 开关（决定是否标 `invalidArguments`），这两处保持原样。
