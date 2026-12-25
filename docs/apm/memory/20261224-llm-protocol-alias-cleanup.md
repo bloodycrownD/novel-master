@@ -354,3 +354,15 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 - 两个都内联（`19095fde4`），`openai-extra.mapper.ts` 删除。非流式回调里先取 `finishReason`、`refusal`、`usage`、`completion_tokens_details` 四个局部量，再接 `MessageExtra.builder()` 链，拒答用 `if` 决定要不要设；流式收尾 `toResult` 同样写法。用量里取 token 的五行在两处各写一遍（负责人认可）。
 - `chat` 不是两次网络调用：`if (stream)` 分支发 SSE 请求后直接 `return`，非流式分支发普通 POST，一次请求只走其中一条；`LlmProtocolOutcomeMapper.fromClient` 只是把在途请求的结果包一层，不发请求。两条路挤在一个方法里、靠分支里的提前返回分开，所以看着像两次。
 - 验证 28 条（新增 OpenAI 非流式的缺 `finish_reason`、带拒答、响应体不是对象、字段类型不对、空对象五种）前后一致。
+
+## user
+
+同意把 `chat` 拆成两个私有方法、用 `if (stream)` 路由。看到人家说「门禁规定两边各一条 return 必须写成三元」后指示：移除门禁。
+
+## assistant
+
+- 门禁（`9733d7d12`）：`tools/nm-style` 的 branch 规则去掉 `ternary` 形态（两边各只有一条 return、各不超过 3 行的单分支 if 直接放过；`guard`、`long-ternary` 不变），测试 T-BW3/5/7/8/12/16 同步，`scripts/branch-baseline.json` 与两份风格文档（nm-code-style §2 与表格、nm-tmp-rule §3.6）同步。
+- 基线处理的坑：站点键只由「文件 + 条件」构成，`guard` 与 `ternary` 共用。旧基线里有 12 条键记成了 `ternary`、实际按 `guard` 报；一刀切删掉会让这 12 处变成「未登记」。正确做法是从提交版基线出发：现在仍扫得到的按当前形态保留，扫不到的才删。另有一次删过头（把「两边各一条 return」的识别也删了），导致 3 处「后面是一条折成 3 行的返回」被误报成 guard，已改回。
+- 仓储拆分（`12479c3ce`）：`chat` 负责映射历史、组 `target = { url, headers, body }`，`if (req.stream === true) return this.chatStream(req, target); return this.chatJson(target);`。非流式方法不收 `req`（它的回调只看响应体）。两个私有方法各带 `nm-style: keep-local`（独立的请求管线）。
+- 验证：三家协议 28 条（含发出的地址 / 请求头 / 请求体）前后一致；typecheck 0、build、lint、七道门禁、`nm-style check` 的阻断项全过。
+- 原有欠账（非本轮引入，未动）：nm-style 自测 197 条里 2 条红（误报名单实际 150 条、测试写死 152；相关的命令行端到端 1 条）；`cli.ts` 第 206 行有一个原有的嵌套三元。
