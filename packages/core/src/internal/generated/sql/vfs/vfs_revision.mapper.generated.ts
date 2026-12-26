@@ -30,6 +30,30 @@ export const VfsRevisionSql = {
               GROUP BY path) m
          ON m.path = r.path AND m.max_version = r.version
 `,
+    insertCopyMap: `INSERT INTO temp.tmp_vfs_revision_copy_map (old_version, new_version)
+    SELECT r.version,
+           (SELECT COALESCE(MAX(version), 0) FROM vfs_revision) + ROW_NUMBER() OVER (ORDER BY r.version)
+      FROM vfs_revision r
+     WHERE r.path >= #{fromPrefix} AND r.path < #{rangeEnd}
+`,
+    copyByPrefix: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
+    SELECT map.new_version,
+           #{toPrefix} || substr(r.path, length(#{fromPrefix}) + 1),
+           r.content_hash, r.status, r.mtime_ms, r.source
+      FROM vfs_revision r
+      JOIN temp.tmp_vfs_revision_copy_map map ON map.old_version = r.version
+     WHERE r.path >= #{fromPrefix} AND r.path < #{rangeEnd}
+     ORDER BY map.new_version
+`,
+    updateHeadVersionFromCopyMap: `UPDATE vfs_entry AS target
+       SET head_version = map.new_version
+      FROM vfs_entry AS source
+      JOIN temp.tmp_vfs_revision_copy_map AS map ON map.old_version = source.head_version
+     WHERE source.path >= #{fromPrefix} AND source.path < #{fromRangeEnd}
+       AND target.path = #{toPrefix} || substr(source.path, length(#{fromPrefix}) + 1)
+       AND target.path >= #{toPrefix} AND target.path < #{toRangeEnd}
+       AND source.head_version != 0
+`,
     deleteByParams: `DELETE FROM vfs_revision
     <where>
       <if test="versions != null and versions.length != 0"> AND version IN <foreach collection="versions" item="v" in="json"> </foreach>
@@ -53,5 +77,8 @@ export const VfsRevisionSqlParams = {
     insert: [],
     queryByParams: ["version", "path"],
     queryLatestByPaths: [],
+    insertCopyMap: ["fromPrefix", "rangeEnd"],
+    copyByPrefix: ["toPrefix", "fromPrefix", "rangeEnd"],
+    updateHeadVersionFromCopyMap: ["fromPrefix", "fromRangeEnd", "toPrefix", "toRangeEnd"],
     deleteByParams: ["path", "afterVersion", "rootPath", "rangeEnd"],
 } as const;

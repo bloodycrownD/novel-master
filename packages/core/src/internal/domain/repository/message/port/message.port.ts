@@ -41,6 +41,13 @@ export interface MessageDeleteQuery {
     readonly afterSeq?: number;
 }
 
+/** 会话复制 / 分叉搬消息的参数：来源 / 目标会话，可选只搬 `seq <= toSeq`。 */
+export interface MessageCopyParams {
+    readonly fromSessionId: string;
+    readonly toSessionId: string;
+    readonly toSeq?: number;
+}
+
 /**
  * Persistence for `chat_message` rows：只做 SQL 与行转换，不解析业务语义。
  *
@@ -61,7 +68,8 @@ export interface MessagePort {
 
     insertBatch(messages: readonly StoredNovelMasterChatMessage[]): Promise<Result<void, AppError>>;
 
-    insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>>;
+    /** 把来源会话消息整批复制到目标会话（SQL 内生成新 id、seq 保留；给了 toSeq 只复制 `seq <= toSeq`）；返回复制行数。 */
+    copyBySession(params: MessageCopyParams): Promise<Result<number, AppError>>;
 
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;

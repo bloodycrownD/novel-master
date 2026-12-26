@@ -10,7 +10,7 @@
 import {BaseRepository} from "../../common/base.repository.js";
 import {Coerce} from "@/api/common/util/coerce.js";
 import type {VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus} from "../../../model/vfs/vfs-revision.js";
-import type {VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionMaxVersionQuery, VfsRevisionPort, VfsRevisionQuery} from "../port/vfs-revision.port.js";
+import type {VfsRevisionCopyQuery, VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionMaxVersionQuery, VfsRevisionPort, VfsRevisionQuery} from "../port/vfs-revision.port.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
 import {Path} from "@/api/common/util/path.js";
@@ -25,6 +25,10 @@ type RevisionRow = {
     readonly mtime_ms: number | string;
     readonly source: string;
 };
+
+/** 版本复制临时映射（旧号 → 新号；同一连接跨事务可能残留，用时先清）。 */
+const DROP_REVISION_COPY_MAP_SQL = "DROP TABLE IF EXISTS temp.tmp_vfs_revision_copy_map";
+const CREATE_REVISION_COPY_MAP_SQL = "CREATE TEMP TABLE temp.tmp_vfs_revision_copy_map (old_version INTEGER PRIMARY KEY, new_version INTEGER NOT NULL)";
 
 /** 版本行 → VfsRevision（来源只认智能体，其余含存量旧值按用户）。 */
 function rowToRevision(row: RevisionRow): VfsRevision {
@@ -84,6 +88,23 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
             }
         }
         return Result.ok(result);
+    }
+
+    async copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>> {
+        const fromResolved = Path.normalize(query.fromPrefix);
+        if (!fromResolved.ok) return Result.err(fromResolved.error);
+        const toResolved = Path.normalize(query.toPrefix);
+        if (!toResolved.ok) return Result.err(toResolved.error);
+        const fromPrefix = fromResolved.value;
+        const toPrefix = toResolved.value;
+        const fromRangeEnd = Path.subtreeRangeEnd(fromPrefix);
+        await this.tdbcTemplate.execute(DROP_REVISION_COPY_MAP_SQL, {});
+        await this.tdbcTemplate.execute(CREATE_REVISION_COPY_MAP_SQL, {});
+        await this.tdbcTemplate.execute(VfsRevisionSql.insertCopyMap, {fromPrefix, rangeEnd: fromRangeEnd});
+        const copied = await this.tdbcTemplate.execute(VfsRevisionSql.copyByPrefix, {fromPrefix, toPrefix, rangeEnd: fromRangeEnd});
+        await this.tdbcTemplate.execute(VfsRevisionSql.updateHeadVersionFromCopyMap, {fromPrefix, toPrefix, fromRangeEnd, toRangeEnd: Path.subtreeRangeEnd(toPrefix)});
+        await this.tdbcTemplate.execute(DROP_REVISION_COPY_MAP_SQL, {});
+        return Result.ok(Number(copied.changes));
     }
 
     async deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>> {

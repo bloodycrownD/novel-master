@@ -98,7 +98,6 @@ import { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-anno
 import { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
 import { MessageDeletionChain } from "@/internal/domain/manager/message/message-deletion-chain.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
-import { ForkCopySeeder } from "@/internal/domain/manager/message/fork-copy-seeder.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
@@ -234,7 +233,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionManager",
     "messageManager",
     "usageRecordManager",
-    "forkCopySeeder",
     "messageForkOps",
     "messageTranscriptEffectsManager",
     "messageDeletionChain",
@@ -390,7 +388,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     usageRecordRepository: repositoryRow(SqliteUsageRecordRepository),
     messageDeletionChain: () => new MessageDeletionChain(),
     composerSendScan: () => new ComposerSendScan(),
-    forkCopySeeder: () => new ForkCopySeeder(),
     promptAssembler: () => new PromptAssembler(),
     previewThinkingContext: () => new PreviewThinkingContext(),
 

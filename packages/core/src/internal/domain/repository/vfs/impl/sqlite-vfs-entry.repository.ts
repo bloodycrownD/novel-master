@@ -13,7 +13,7 @@ import { BaseRepository } from "../../common/base.repository.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Path } from "@/api/common/util/path.js";
 import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
-import type { VfsEntryDeleteQuery, VfsEntryInsertInput, VfsEntryPort, VfsEntryUpdate, VfsHeadUpdate } from "../port/vfs-entry.port.js";
+import type { VfsContentIssue, VfsEntryCopyQuery, VfsEntryDeleteQuery, VfsEntryInsertInput, VfsEntryPort, VfsEntryUpdate, VfsHeadUpdate } from "../port/vfs-entry.port.js";
 import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 
 /** list 读出的条目行（列名即库里的列名）。 */
@@ -56,6 +56,32 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
         if (!resolved.ok) return Result.err(resolved.error);
         const rows = await this.tdbcTemplate.query<VfsEntryRow>(VfsEntrySql.list, { rootPath: resolved.value, rangeEnd: Path.subtreeRangeEnd(resolved.value), entryKind });
         return Result.ok(rows.map((row) => this.toEntry(row)));
+    }
+
+    async copyByPrefix(query: VfsEntryCopyQuery): Promise<Result<number, AppError>> {
+        const fromResolved = Path.normalize(query.fromPrefix);
+        if (!fromResolved.ok) return Result.err(fromResolved.error);
+        const toResolved = Path.normalize(query.toPrefix);
+        if (!toResolved.ok) return Result.err(toResolved.error);
+        const result = await this.tdbcTemplate.execute(VfsEntrySql.copyByPrefix, {
+            fromPrefix: fromResolved.value,
+            toPrefix: toResolved.value,
+            rangeEnd: Path.subtreeRangeEnd(fromResolved.value),
+        });
+        return Result.ok(Number(result.changes));
+    }
+
+    async findContentIssueByPrefix(pathPrefix: string): Promise<Result<VfsContentIssue | null, AppError>> {
+        const resolved = Path.normalize(pathPrefix);
+        if (!resolved.ok) return Result.err(resolved.error);
+        const rows = await this.tdbcTemplate.query<{ issue: string; path: string; content_hash: string | null }>(VfsEntrySql.findContentIssueByPrefix, {
+            rootPath: resolved.value,
+            rangeEnd: Path.subtreeRangeEnd(resolved.value),
+        });
+        const row = rows[0];
+        if (row == null) return Result.ok(null);
+        if (row.issue === "missing_hash") return Result.ok({ issue: "missing_hash", path: String(row.path), contentHash: null });
+        return Result.ok({ issue: "missing_blob", path: String(row.path), contentHash: String(row.content_hash) });
     }
 
     async insert(input: VfsEntryInsertInput): Promise<Result<void, AppError>>;

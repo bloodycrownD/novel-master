@@ -52,6 +52,19 @@ export type VfsEntryDeleteQuery = {
     readonly pathPrefix?: string;
 };
 
+/** 前缀复制参数：来源前缀子树（含根自身）整段复制到目标前缀，path 只替换前缀段。 */
+export type VfsEntryCopyQuery = {
+    readonly fromPrefix: string;
+    readonly toPrefix: string;
+};
+
+/** 搬运前完整性扫描命中项：missing_hash = 文件行缺 content_hash，missing_blob = 哈希无对应 blob 行。 */
+export type VfsContentIssue = {
+    readonly issue: "missing_hash" | "missing_blob";
+    readonly path: string;
+    readonly contentHash: string | null;
+};
+
 /**
  * Persistence contract for vfs_entry rows. Implemented by SQLite adapter only.
  */
@@ -67,6 +80,12 @@ export interface VfsEntryPort {
 
     /** 某前缀下（含前缀自身那一行）条目，按路径有序；可按 entryKind 过滤；无命中返回空集合。 */
     queryByPrefix(pathPrefix: string, entryKind?: VfsEntryKind): Promise<Result<ReadonlyArray<VfsEntry>, AppError>>;
+
+    /** 前缀整段复制到目标前缀（path 只替换前缀段，parent_path 按新 path 派生，head_version 先写 0）；返回复制行数。 */
+    copyByPrefix(query: VfsEntryCopyQuery): Promise<Result<number, AppError>>;
+
+    /** 搬运前一条 SQL 查来源前缀下内容完整性问题（缺 content_hash / blob 不存在）；无问题返回 null。 */
+    findContentIssueByPrefix(pathPrefix: string): Promise<Result<VfsContentIssue | null, AppError>>;
 
     /** 选择性插入单条条目；目录给 kind 即可，其余列取默认值。 */
     insert(input: VfsEntryInsertInput): Promise<Result<void, AppError>>;

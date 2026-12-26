@@ -31,6 +31,15 @@ INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_ha
 INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
   </insert>
 
+  <!-- 给某会话当前全部消息写同一检查点锚点（消息已搬完，直接按目标会话查；记录行由
+       insertRecordIgnore 先写，这里只插锚点行）。 -->
+  <insert id="insertAnchorsBySession">
+INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash)
+       SELECT #{sessionId}, id, #{createdAtMs}, #{recordHash}
+         FROM chat_message
+        WHERE session_id = #{sessionId}
+  </insert>
+
   <insert id="insertRecordIgnore">
 INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
        VALUES (#{recordHash}, #{payload})

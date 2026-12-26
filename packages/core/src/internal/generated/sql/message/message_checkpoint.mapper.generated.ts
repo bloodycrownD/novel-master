@@ -22,6 +22,11 @@ export const MessageCheckpointSql = {
 `,
     insertBatchAnchors: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
 `,
+    insertAnchorsBySession: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash)
+       SELECT #{sessionId}, id, #{createdAtMs}, #{recordHash}
+         FROM chat_message
+        WHERE session_id = #{sessionId}
+`,
     insertRecordIgnore: `INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
        VALUES (#{recordHash}, #{payload})
 `,
@@ -57,6 +62,7 @@ export const MessageCheckpointSqlParams = {
     insertDeleteAnchor: ["sessionId", "messageId"],
     insertAnchor: ["sessionId", "messageId", "createdAtMs", "recordHash"],
     insertBatchAnchors: [],
+    insertAnchorsBySession: ["sessionId", "createdAtMs", "recordHash"],
     insertRecordIgnore: ["recordHash", "payload"],
     queryRecordsByParams: ["h"],
     listAliveRecordHashes: [],

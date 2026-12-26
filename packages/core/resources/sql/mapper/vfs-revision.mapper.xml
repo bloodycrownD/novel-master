@@ -56,6 +56,41 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
          ON m.path = r.path AND m.max_version = r.version
   </select>
 
+  <!-- 前缀复制第一步：按来源前缀建会话内临时映射（旧 version → 新 version）。version 全局唯一，
+       不能照抄：从当前全表 MAX(version) 之后按旧号顺序发新号（来源顺序保留，序号允许有空洞）。 -->
+  <insert id="insertCopyMap">
+    INSERT INTO temp.tmp_vfs_revision_copy_map (old_version, new_version)
+    SELECT r.version,
+           (SELECT COALESCE(MAX(version), 0) FROM vfs_revision) + ROW_NUMBER() OVER (ORDER BY r.version)
+      FROM vfs_revision r
+     WHERE r.path &gt;= #{fromPrefix} AND r.path &lt; #{rangeEnd}
+  </insert>
+
+  <!-- 前缀复制第二步：按映射搬版本行；version 换映射新号，path 只替换前缀段，其余列照抄
+       （vfs_revision 的插入触发器自动给 blob ref_count 加一，不在这里改 ref_count）。 -->
+  <insert id="copyByPrefix">
+    INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
+    SELECT map.new_version,
+           #{toPrefix} || substr(r.path, length(#{fromPrefix}) + 1),
+           r.content_hash, r.status, r.mtime_ms, r.source
+      FROM vfs_revision r
+      JOIN temp.tmp_vfs_revision_copy_map map ON map.old_version = r.version
+     WHERE r.path &gt;= #{fromPrefix} AND r.path &lt; #{rangeEnd}
+     ORDER BY map.new_version
+  </insert>
+
+  <!-- 前缀复制收尾：用映射回填目标条目 head_version（来源不为 0 的换映射新号，来源 0 保持 0）。 -->
+  <update id="updateHeadVersionFromCopyMap">
+    UPDATE vfs_entry AS target
+       SET head_version = map.new_version
+      FROM vfs_entry AS source
+      JOIN temp.tmp_vfs_revision_copy_map AS map ON map.old_version = source.head_version
+     WHERE source.path &gt;= #{fromPrefix} AND source.path &lt; #{fromRangeEnd}
+       AND target.path = #{toPrefix} || substr(source.path, length(#{fromPrefix}) + 1)
+       AND target.path &gt;= #{toPrefix} AND target.path &lt; #{toRangeEnd}
+       AND source.head_version != 0
+  </update>
+
   <!-- 按可选条件删版本行：versions 按版本集合删（语句内再验「非当前版本 ∧ 不被存活锚点引用」）；
        path + afterVersion 删某路径某版之后；rootPath + rangeEnd 按前缀范围删。 -->
   <delete id="deleteByParams">

@@ -10,7 +10,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { MessageCheckpointSql } from "@/internal/generated/sql/message/message_checkpoint.mapper.generated.js";
-import type { MessageCheckpointAnchor, MessageCheckpointDeleteQuery, MessageCheckpointInsertInput, MessageCheckpointPort, MessageCheckpointQuery, MessageCheckpointRecordQuery, MessageCheckpointRecordRow } from "../port/message-checkpoint.port.js";
+import type { MessageCheckpointAnchor, MessageCheckpointDeleteQuery, MessageCheckpointInsertInput, MessageCheckpointPort, MessageCheckpointQuery, MessageCheckpointRecordQuery, MessageCheckpointRecordRow, MessageCheckpointSessionInsert } from "../port/message-checkpoint.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 
 /** IN 列表每块的变量数上限（≤ 老版 SQLITE_MAX_VARIABLE_NUMBER=999，留余量）。 */
@@ -65,6 +65,12 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
             const rows = inputs.map((input) => [input.sessionId, input.messageId, input.createdAtMs, input.record.recordHash]);
             await this.tdbcTemplate.insertMultiValues(MessageCheckpointSql.insertBatchAnchors, rows);
         }
+        return Result.ok(undefined);
+    }
+
+    async insertBySession(input: MessageCheckpointSessionInsert): Promise<Result<void, AppError>> {
+        await this.tdbcTemplate.execute(MessageCheckpointSql.insertRecordIgnore, input.record);
+        await this.tdbcTemplate.execute(MessageCheckpointSql.insertAnchorsBySession, { sessionId: input.sessionId, createdAtMs: input.createdAtMs, recordHash: input.record.recordHash });
         return Result.ok(undefined);
     }
 

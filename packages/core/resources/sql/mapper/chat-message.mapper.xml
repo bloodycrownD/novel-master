@@ -61,6 +61,30 @@
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
+  <!-- 会话复制 / 分叉共用：先建会话内临时映射表（旧 id → SQL 内生成的 UUID v4 新 id，
+       seq 保留），再按映射搬行；条件只有「来源会话 + 可选 seq 上界」。 -->
+  <insert id="insertCopyMap">
+    INSERT INTO temp.tmp_message_copy_map (old_id, new_id, seq)
+    SELECT id,
+           lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' ||
+           substr(lower(hex(randomblob(2))), 2) || '-' ||
+           substr('89ab', 1 + abs(random() % 4), 1) ||
+           substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))),
+           seq
+      FROM chat_message
+     WHERE session_id = #{fromSessionId}
+    <if test="toSeq != null"> AND seq &lt;= #{toSeq}</if>
+  </insert>
+
+  <!-- 按临时映射把来源消息复制到目标会话：seq 照抄，其余列照抄，id 用映射里的新 UUID。 -->
+  <insert id="copyBySession">
+    INSERT INTO chat_message (<include ref="insertColumns"/>)
+    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.provider, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json
+      FROM chat_message m
+      JOIN temp.tmp_message_copy_map map ON map.old_id = m.id
+     WHERE m.session_id = #{fromSessionId}
+  </insert>
+
   <!-- 选择性更新：给了哪个字段就改哪个；usage 给了就写七个用量 / 耗时列，extra 给了就整列覆盖 extra_json。 -->
   <update id="updateByParams">
     UPDATE chat_message

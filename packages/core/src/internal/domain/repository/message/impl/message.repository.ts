@@ -9,7 +9,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
-import type { MessageChanges, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort } from "../port/message.port.js";
+import type { MessageChanges, MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 
@@ -40,6 +40,10 @@ function toParams(message: StoredNovelMasterChatMessage): Record<string, unknown
     };
 }
 
+/** 复制搬运用会话内临时映射：旧 id → 新 id（seq 一并留存便于排查；同一连接跨事务可能残留，用时先清）。 */
+const DROP_MESSAGE_COPY_MAP_SQL = "DROP TABLE IF EXISTS temp.tmp_message_copy_map";
+const CREATE_MESSAGE_COPY_MAP_SQL = "CREATE TEMP TABLE temp.tmp_message_copy_map (old_id TEXT PRIMARY KEY, new_id TEXT NOT NULL, seq INTEGER NOT NULL)";
+
 /** TDBC-backed `chat_message` repository. */
 export class MessageRepository extends BaseRepository implements MessagePort {
     private readonly yieldFn: (() => Promise<void>) | undefined;
@@ -48,9 +52,8 @@ export class MessageRepository extends BaseRepository implements MessagePort {
      * insertBatch 分片大小：每片至多 200 条，参数**按片构造**、SQL **按片下发**。
      *
      * 明文化后 toMessageParams 已无同步压缩，但 JSON.stringify 本身仍是同步重活，
-     * 且参数数组里驻留的是明文 JSON（fork/copy 是全会话，2-3× 于压缩 blob，见
-     * 消费处矩阵 #7）。按片构造 + 按片下发后，峰值内存从「全会话 ×1」降为
-     * O(片大小)——构造与下发都不再堆成单个长任务。
+     * 且参数数组里驻留的是明文 JSON（批量写调用可能一次传很长的消息数组）。按片构造
+     * + 按片下发后，峰值内存从「整批 ×1」降为 O(片大小)——构造与下发都不再堆成单个长任务。
      *
      * chunk 按下标区间切分 messages（`slice` 只复制引用数组，不复制消息体）。
      */
@@ -172,8 +175,17 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok(0);
     }
 
-    /** nm-style: keep-public — MessagePort 端口写口；fork-copy-seeder 经端口在事务内消费。 */
-    async insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>> {
+    async copyBySession(params: MessageCopyParams): Promise<Result<number, AppError>> {
+        await this.tdbcTemplate.execute(DROP_MESSAGE_COPY_MAP_SQL, {});
+        await this.tdbcTemplate.execute(CREATE_MESSAGE_COPY_MAP_SQL, {});
+        await this.tdbcTemplate.execute(ChatMessageSql.insertCopyMap, { fromSessionId: params.fromSessionId, toSeq: params.toSeq });
+        const copied = await this.tdbcTemplate.execute(ChatMessageSql.copyBySession, { fromSessionId: params.fromSessionId, toSessionId: params.toSessionId });
+        await this.tdbcTemplate.execute(DROP_MESSAGE_COPY_MAP_SQL, {});
+        return Result.ok(Number(copied.changes));
+    }
+
+    /** nm-style: keep-public — MessagePort 端口批量写口（仓储契约公开语句，批量测试直接验证）。 */
+    async insertBatch(messages: readonly StoredNovelMasterChatMessage[]): Promise<Result<void, AppError>> {
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
         // 也让 fork/copy 在源会话无消息时不用特殊判断。
         if (messages.length === 0) {

@@ -58,6 +58,12 @@ export type VfsRevisionDeleteQuery = {
     readonly versions?: ReadonlyArray<number>;
 };
 
+/** 前缀复制参数：来源 / 目标绝对前缀。 */
+export type VfsRevisionCopyQuery = {
+    readonly fromPrefix: string;
+    readonly toPrefix: string;
+};
+
 /**
  * Persistence contract for vfs_revision rows.
  */
@@ -82,4 +88,10 @@ export interface VfsRevisionPort {
 
     /** 按可选条件删版本行；返回删除行数。 */
     deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>>;
+
+    /**
+     * 把来源前缀下全部版本行复制到目标前缀：版本号从当前全局 MAX(version) 之后按旧号顺序重发，
+     * 路径只替换前缀段，搬完按映射回填目标条目 head_version（来源 0 保持 0）；返回复制版本行数。
+     */
+    copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>>;
 }

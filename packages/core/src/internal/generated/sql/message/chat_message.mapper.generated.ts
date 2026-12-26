@@ -35,6 +35,23 @@ export const ChatMessageSql = {
     insertBatch: `INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `,
+    insertCopyMap: `INSERT INTO temp.tmp_message_copy_map (old_id, new_id, seq)
+    SELECT id,
+           lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' ||
+           substr(lower(hex(randomblob(2))), 2) || '-' ||
+           substr('89ab', 1 + abs(random() % 4), 1) ||
+           substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))),
+           seq
+      FROM chat_message
+     WHERE session_id = #{fromSessionId}
+    <if test="toSeq != null"> AND seq <= #{toSeq}</if>
+`,
+    copyBySession: `INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json)
+    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.provider, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json
+      FROM chat_message m
+      JOIN temp.tmp_message_copy_map map ON map.old_id = m.id
+     WHERE m.session_id = #{fromSessionId}
+`,
     updateByParams: `UPDATE chat_message
     <trim prefix="SET " suffixOverrides=",">
       <if test="contentJson !== undefined">content_json = #{contentJson},</if>
@@ -96,6 +113,8 @@ export const ChatMessageSqlParams = {
     maxSeqBySession: ["sessionId"],
     insert: ["id", "sessionId", "seq", "role", "contentJson", "provider", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs", "extraJson"],
     insertBatch: [],
+    insertCopyMap: ["fromSessionId", "toSeq"],
+    copyBySession: ["toSessionId", "fromSessionId"],
     updateByParams: ["contentJson", "hidden", "attachmentsJson", "provider", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "id"],
     updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq", "prevHidden"],
     deleteByParams: ["id", "sessionId", "afterSeq"],

@@ -1,8 +1,8 @@
 /**
  * 会话管理器：会话的查询、新建、更新、删除，加全量复制。
  *
- * 事务只经 BaseManager.transactional 开，回调里从事务实例的容器按行名取仓储（`self.container.get("sessionRepository")`），
- * 取到的仓储绑在事务连接上，所以方法签名里不带事务参数。本类没有实例字段，事务内外的实例行为一致。
+ * 事务只经 BaseManager.transactional 开，回调里从事务实例取依赖（`self.container.get` 或私有取值属性），
+ * 取到的仓储绑在事务连接上，所以方法签名里不带事务参数。本类实例上只保留复制在途集合。
  * 本管理器只返回事实、不碰事件总线：新建、删除、复制占位的事件由服务层在拿到成功结果后发布。
  *
  * @module domain/manager/session/session.manager
@@ -18,7 +18,7 @@ import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-c
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import { Random } from "@/api/common/util/random.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 
 export class SessionManager extends BaseManager {
@@ -34,6 +34,18 @@ export class SessionManager extends BaseManager {
     private get sessionKkv() { return this.container.get("sessionKkv"); }
     /** 消息仓储行（带 yieldFn 可选条目，大会话读序号时让出线程）。 */
     private get messageRepository() { return this.container.get("messageRepository"); }
+    /** 目标会话目录行保证（拷贝前建会话根、搬完补 workplace 根）。 */
+    private get vfsManager() { return this.container.get("vfsManager"); }
+    /** 条目/版本复制 SQL 的宿主仓储。 */
+    private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
+    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
+    private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
+    /** 复制消息后的检查点落库（按目标会话一次性插锚点）。 */
+    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
+    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    /** 目标 workplace 当前文件头的记录编码（算 record_hash / payload）。 */
+    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
+    private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
 
     async queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
         return this.sessionRepository.queryByParams({ ...params, deleted: false });
@@ -227,9 +239,10 @@ export class SessionManager extends BaseManager {
     }
 
     /**
-     * 同步复制：校验来源后在一个事务内复制新会话的消息、VFS 与版本记录。
+     * 同步复制：校验来源后在一个事务内让数据库整段搬目标会话的条目、版本与消息，最后写检查点。
      *
-     * 消息在事务外一次全量读出（读到多少复制多少），事务内只做写入面——任一步失败整体回滚，不留会话行或残留数据。
+     * 条目 / 版本 / 消息都走仓储上的 `INSERT … SELECT` 复制语句（版本号全局重发、条目 head_version
+     * 回填映射新号，消息新 id 由 SQL 生成）；事务内任一步失败整体回滚，不留会话行或残留数据。
      * 不复制 `session_kkv_entry`（新会话侧首次拼装重建）和 composer_draft_json；agent_config_json 直接复制源会话的。
      */
     async copy(id: string): Promise<Result<Session, AppError>> {
@@ -253,29 +266,55 @@ export class SessionManager extends BaseManager {
             }
             const titles = listedSessions.value.map((session) => session.title);
             const title = src.title == null ? null : NumberedTitle.next(titles, src.title);
-            const sourceRead = await this.messageRepository.queryByParams({ sessionId: src.id });
-            if (!sourceRead.ok) {
-                return Result.err(sourceRead.error);
-            }
             return this.transactional(async (self) => {
                 const copied = new Session(src.projectId, title, null, src.agentConfig);
+                const sourceWorkplace = SessionFilesManager.workplaceRoot(src.projectId, src.id);
+                const targetWorkplace = SessionFilesManager.workplaceRoot(src.projectId, copied.id);
                 const inserted = await self.sessionRepository.insert(copied);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
                 }
-                const vfsCopied = await self.container.get("vfsTreeManager").copy({ from: SessionFilesManager.workplaceRoot(src.projectId, src.id), to: SessionFilesManager.workplaceRoot(src.projectId, copied.id) });
-                if (!vfsCopied.ok) {
-                    return Result.err(vfsCopied.error);
+                const sessionRootReady = await self.vfsManager.ensureDir(VfsRoots.sessionRoot(src.projectId, copied.id));
+                if (!sessionRootReady.ok) {
+                    return Result.err(sessionRootReady.error);
                 }
-                const forkCopySeeder = self.container.get("forkCopySeeder");
-                const prepared = await forkCopySeeder.prepareTarget({ projectId: src.projectId, sourceSessionId: src.id, targetSessionId: copied.id });
-                if (!prepared.ok) {
-                    return Result.err(prepared.error);
+                const contentIssue = await self.vfsEntryRepository.findContentIssueByPrefix(sourceWorkplace);
+                if (!contentIssue.ok) {
+                    return Result.err(contentIssue.error);
                 }
-                const messages = sourceRead.value.map((message) => ({ ...message, id: Random.uuid(), sessionId: copied.id }));
-                const seeded = await forkCopySeeder.seedMessages({ projectId: src.projectId, targetSessionId: copied.id, messages });
-                if (!seeded.ok) {
-                    return Result.err(seeded.error);
+                if (contentIssue.value != null) {
+                    if (contentIssue.value.issue === "missing_hash") {
+                        return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: `source file has no content hash: ${contentIssue.value.path}` }));
+                    }
+                    return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentIssue.value.contentHash}`, path: contentIssue.value.path, contentHash: contentIssue.value.contentHash ?? undefined }));
+                }
+                const entriesCopied = await self.vfsEntryRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
+                if (!entriesCopied.ok) {
+                    return Result.err(entriesCopied.error);
+                }
+                const workplaceReady = await self.vfsManager.ensureDir(targetWorkplace);
+                if (!workplaceReady.ok) {
+                    return Result.err(workplaceReady.error);
+                }
+                const revisionsCopied = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
+                if (!revisionsCopied.ok) {
+                    return Result.err(revisionsCopied.error);
+                }
+                const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: src.id, toSessionId: copied.id });
+                if (!messagesCopied.ok) {
+                    return Result.err(messagesCopied.error);
+                }
+                if (messagesCopied.value > 0) {
+                    const record = await self.sessionFilesManager.encodeRecord(src.projectId, copied.id);
+                    if (!record.ok) {
+                        return Result.err(record.error);
+                    }
+                    if (record.value != null) {
+                        const seeded = await self.messageCheckpointRepository.insertBySession({ sessionId: copied.id, createdAtMs: Date.now(), record: record.value });
+                        if (!seeded.ok) {
+                            return Result.err(seeded.error);
+                        }
+                    }
                 }
                 return Result.ok(copied);
             });

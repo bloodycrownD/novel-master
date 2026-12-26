@@ -50,7 +50,6 @@ import type { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat
 import type { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
 import type { MessageDeletionChain } from "@/internal/domain/manager/message/message-deletion-chain.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
-import type { ForkCopySeeder } from "@/internal/domain/manager/message/fork-copy-seeder.manager.js";
 import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
@@ -286,8 +285,6 @@ export interface CoreContainerRows {
     readonly messageDeletionChain: MessageDeletionChain;
     /** 发送链区间扫描编排（原 ComposerSendScan 静态对象补成类）。 */
     readonly composerSendScan: ComposerSendScan;
-    /** fork / 会话复制共用播种入口（原 ForkCopySeeder 静态对象补成类）。 */
-    readonly forkCopySeeder: ForkCopySeeder;
     /** 用户消息附件拼装入口（原 PromptAssembler 静态对象补成类）。 */
     readonly promptAssembler: PromptAssembler;
     /** 预览思考上下文解析（原 PreviewThinkingContext 静态对象补成类）。 */
