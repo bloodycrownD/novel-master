@@ -73,7 +73,7 @@ export class DefaultUsageStatsService implements UsageStatsService {
         return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.usage.session_id_required", params: { value: String(sessionId) } } }));
     }
 
-    /** 六 kind 统计查询编排（desktop usage-stats handler 下沉）：转调聚合器。 */
+    /** 五 kind 统计查询编排（desktop usage-stats handler 下沉）：转调聚合器。 */
     queryStats(params: UsageStatsQueryParams): Promise<Outcome<UsageStatsQueryData>> {
         return this.aggregator.queryStats(params);
     }

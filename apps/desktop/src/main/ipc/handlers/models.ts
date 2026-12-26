@@ -190,7 +190,6 @@ export const Models = {
             const rt = built.value;
             const patch: NonNullable<Parameters<typeof rt.models.updateByParams>[0]["settings"]> = {
                 ...(req.contextWindowTokens != null ? { contextWindowTokens: req.contextWindowTokens } : {}),
-                ...(req.tokenCounterMode != null ? { tokenCounterMode: req.tokenCounterMode as "auto" } : {}),
                 ...(req.sampling != null ? { sampling: req.sampling as (typeof patch)["sampling"] } : {}),
                 ...(req.thinkingLevel != null ? { thinkingLevel: req.thinkingLevel } : {}),
             };

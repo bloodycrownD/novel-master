@@ -6,6 +6,7 @@
  * - label 由 main 的 buildTokenStats 经 core TokenFormat 单源拼装，与重算一致；
  *   rates 九桶权重随响应下发（renderer 流式增量估算的输入）；
  * - T-DS3：一次读口一次返回（无暖机、无二次推送）；run 终态后仍推一拍，恰好一次；
+ * - T-DA1：run 在途 ⇒ 读口弃权回 null（shouldBail 沿 IPC 读口透传的守护，service 与 IPC 两跳）；
  * - T-T10：主进程源码零驱动包引用（注册入口随分词器退役，services 目录一并守）；
  * - T-TL3：renderer 纯渲染 stats.label——X1 清零、无 ~ 拼装残留、UI 渲染口径一致。
  */
@@ -13,6 +14,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import type { WebContents } from "electron";
+import type { AgentTurnService } from "@novel-master/core/service/agent";
 import { TokenFormat } from "@novel-master/core/common";
 import {
     IPC_CHANNELS,
@@ -41,7 +43,8 @@ const BUCKETS = ["han", "latin", "digit", "hangul", "cyrillic", "emoji", "other"
 
 /**
  * 错误通道迁移四期：读口已知失败沿 `Result` 上行，本套件只走成功路径——
- * err 直接炸出（红即修复信号），value 的 null 哨兵（弃权）交由各用例自判。
+ * err 直接炸出（红即修复信号），value 的 null 哨兵（弃权）交由各用例自判；
+ * 弃权路径（run 在途）由 T-DA1 用例单独守护，不经本 helper。
  */
 async function loadStatsOrThrow(
     ...args: Parameters<typeof ChatPromptTokensService.load>
@@ -58,6 +61,35 @@ async function insertUsageAnchor(rt: DesktopNovelMasterRuntime, sessionId: strin
         "INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, NULL, ?, 0, ?, NULL, NULL, ?, NULL, NULL, NULL)",
         [`anchor-${sessionId}-${seq}`, sessionId, seq, "assistant", JSON.stringify({ blocks: [{ type: "text", text: "anchor" }] }), Date.now(), promptTokens, promptTokens, vendorModelId],
     );
+}
+
+/**
+ * 把某 session 伪造成「run 在途」，返回释放函数（还原真服务）。
+ *
+ * 判活源写死 `rt.agentTurn.isRunActive(sessionId)`（abort registry 随裁决②收回
+ * core 服务内部，desktop 侧没有可写的影子），所以替身立在 runtime 边界：把
+ * `agentTurn` 包一层 Proxy，本 sessionId 的 `isRunActive` 恒真、其余成员原样
+ * 转调真服务——这正是读口与 IPC handler 都要经过的那一面。不用
+ * `registerTrackedRunForTests` 伪造：判活源不走 desktop 的 refcount 影子，
+ * 登记了也不算在途。
+ */
+async function registerRunInFlight(id: string): Promise<() => void> {
+    const rtR = await DesktopRuntimeSingleton.get();
+    if (!rtR.ok) throw rtR.error;
+    const rt = rtR.value;
+    const realTurn = rt.agentTurn;
+    const fakeTurn = new Proxy(realTurn, {
+        get(target, prop, receiver) {
+            if (prop === "isRunActive") {
+                return (sessionId: string): boolean => (sessionId === id ? true : target.isRunActive(sessionId));
+            }
+            return Reflect.get(target, prop, receiver);
+        },
+    });
+    (rt as { agentTurn: AgentTurnService }).agentTurn = fakeTurn;
+    return () => {
+        (rt as { agentTurn: AgentTurnService }).agentTurn = realTurn;
+    };
 }
 
 describe("chat-prompt-tokens.service（单相读口）", () => {
@@ -215,6 +247,33 @@ describe("chat-prompt-tokens.service（单相读口）", () => {
         const expected = TokenFormat.contextUsageLabel(stats.tokenCount, stats.contextWindow, TokenFormat.sourceBadge(stats.source));
         assert.equal(stats.label, expected);
         assert.match(stats.label, /^服务商 = /);
+    });
+
+    it("T-DA1: run 在途 ⇒ 读口弃权 null（shouldBail 沿读口透传，service 与 IPC 两跳同断言）", async () => {
+        const rtR = await DesktopRuntimeSingleton.get();
+        if (!rtR.ok) throw rtR.error;
+        const rt = rtR.value;
+        const scope: PromptScopeRequest = { projectId, sessionId };
+        const release = await registerRunInFlight(sessionId);
+        try {
+            // 腿一：service 层——shouldBail 接线被删则 estimateSession 正常装配返回非 null，本断言即红。
+            const stats = await ChatPromptTokensService.load(rt, scope);
+            assert.equal(stats.ok, true, "弃权不是错误：应沿 ok:true 回 null");
+            if (!stats.ok) {
+                return;
+            }
+            assert.equal(stats.value, null, "run 在途 ⇒ 读口弃权 null（caller 保留旧标签）");
+
+            // 腿二：IPC 层——{ok:true, data:null}，不是失败、也不是 0 值。
+            const res = await Prompt.chatTokenLabel(scope);
+            assert.equal(res.ok, true);
+            if (!res.ok) {
+                return;
+            }
+            assert.equal(res.data, null, "IPC 层回 data:null（null 是数据不是错误）");
+        } finally {
+            release();
+        }
     });
 
     it("T-DS3: run 终态后补推一拍，恰好一次", async () => {

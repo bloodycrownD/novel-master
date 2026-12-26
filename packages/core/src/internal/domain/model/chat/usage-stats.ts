@@ -195,13 +195,13 @@ export interface SessionUsageDetail {
     readonly last: SessionUsageLastRequest | null;
     /** 可见口径消息数（hidden 剔除，不筛角色）。 */
     readonly visibleMessageCount: number;
-    /** 可见消息里的 `tool_use` 块总数（现算，不走缓存）。 */
+    /** 全部消息（含 hidden）里的 `tool_use` 块总数（现算，不走缓存）。 */
     readonly toolUseCount: number;
     readonly contextUsage: ContextUsage;
 }
 
-/** 统计查询 kind（与两端 IPC 契约 `UsageStatsQueryRequest.kind` 一一对应）。 */
-export type UsageStatsQueryKind = "summary" | "daily" | "hourly" | "modelBreakdown" | "models" | "requests" | "sessionDetail";
+/** 统计查询 kind（统计页五类；会话详情走独立读口 getSessionUsageDetail，不经 queryStats）。 */
+export type UsageStatsQueryKind = "summary" | "daily" | "hourly" | "modelBreakdown" | "models" | "requests";
 
 /** queryStats 调用参数（desktop usage-stats handler 编排下沉；桌面现值 `timeoutMs: 120_000` 由参数承载）。 */
 export interface UsageStatsQueryParams {
@@ -212,13 +212,11 @@ export interface UsageStatsQueryParams {
     /** kind `requests` 分页（缺省 0/50 与 renderer 侧默认页大小一致——原 handler 语义逐字）。 */
     readonly offset?: number;
     readonly limit?: number;
-    /** kind `sessionDetail` 的会话 id（缺省传空串由服务层拒绝——原 handler 语义逐字）。 */
-    readonly sessionId?: string;
     /** 取消登记键尾段（`ABORT_KEY.usageStats(runId)`）；缺省时只建 scope + deadline、不登记（既有语义）。 */
     readonly runId?: string;
     /** 任务级 deadline（桌面现值 120_000 逐字透传）；缺省不设。 */
     readonly timeoutMs?: number;
 }
 
-/** queryStats completed 的六 kind 核心返回体联合（kind ↔ data 配对由实现内同一 switch 保证）。 */
-export type UsageStatsQueryData = UsageStatsSummary | UsageStatsBucket[] | UsageStatsModelRow[] | string[] | UsageStatsRequestPage | SessionUsageDetail;
+/** queryStats completed 的五 kind 核心返回体联合（kind ↔ data 配对由实现内同一 switch 保证）。 */
+export type UsageStatsQueryData = UsageStatsSummary | UsageStatsBucket[] | UsageStatsModelRow[] | string[] | UsageStatsRequestPage;

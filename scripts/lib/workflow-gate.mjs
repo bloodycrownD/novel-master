@@ -18,10 +18,7 @@ process.chdir(WORKTREE);
 
 const GATES = {
   "build-core": ["run", "build", "-w", "@novel-master/core"],
-  "build-node": ["run", "build", "-w", "@novel-master/tokenizer-driver-node"],
-  "build-rn": ["run", "build", "-w", "@novel-master/tokenizer-driver-rn"],
   "test-core": ["test", "-w", "@novel-master/core"],
-  "test-node": ["test", "-w", "@novel-master/tokenizer-driver-node"],
   "typecheck-desktop": ["run", "typecheck", "-w", "@novel-master/desktop"],
   "typecheck-mobile": ["run", "typecheck", "-w", "@novel-master/mobile"],
   "test-mobile": ["test", "-w", "@novel-master/mobile", "--", "--silent", "chat-prompt-tokens", "use-chat-tab-scope", "agent-editor"],

@@ -1661,7 +1661,6 @@ export type ModelsEditSavedRequest = {
 export type ModelsUpdateSettingsRequest = {
     readonly savedModelId: string;
     readonly contextWindowTokens?: number;
-    readonly tokenCounterMode?: string;
     readonly sampling?: unknown;
     readonly thinkingLevel?: "off" | "low" | "medium" | "high";
 };

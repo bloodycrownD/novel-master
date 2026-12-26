@@ -4,8 +4,7 @@
  * 区间换算、桶稠密化、模型归并都在这层；SQL 封装在 repo/usage-stats
  * （usage_stats.mapper 唯一消费方）。会话维度详情不在这层聚合——明细读口
  * （UsageStatsService.getSessionUsageDetail）并发取 UsageRecordManager 与
- * SessionUsageManager 直接算，无缓存；queryStats 的 sessionDetail 分支同样
- * 直取这两个管理器。
+ * SessionUsageManager 直接算，无缓存；queryStats 只留统计页聚合。
  *
  * @module domain/manager/chat/usage-stats
  */
@@ -57,8 +56,6 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
 /** Usage stats 聚合器：统计读口的聚合编排。 */
 export class UsageStatsAggregator {
     private get usageStatsRepository() { return CoreContainer.get("usageStatsRepository"); }
-    private get usageRecordManager() { return CoreContainer.get("usageRecordManager"); }
-    private get sessionUsageManager() { return CoreContainer.get("sessionUsageManager"); }
 
     /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
     private readonly registry = new AbortRegistry();
@@ -344,27 +341,6 @@ export class UsageStatsAggregator {
                         return statsInterrupted(hit);
                     }
                     return page.ok ? new Completed(page.value) : new Failed(page.error);
-                }
-                case "sessionDetail": {
-                    // 明细直算（无缓存）：最近请求打账本（UsageRecordManager），
-                    // 会话累计打 SessionUsageManager——与服务层 getSessionUsageDetail
-                    // 同一套数据源；这里的编排多一层 abort scope 的检查点语义。
-                    const sessionId = params.sessionId ?? "";
-                    if (typeof sessionId === "string" && sessionId.length !== 0) {
-                        const [lastResult, summaryResult] = await Promise.all([this.usageRecordManager.lastRequest(sessionId), this.sessionUsageManager.sessionSummary(sessionId)]);
-                        const hit = abortScope.checkpoint();
-                        if (hit != null) {
-                            return statsInterrupted(hit);
-                        }
-                        if (!lastResult.ok) {
-                            return new Failed(lastResult.error);
-                        }
-                        if (!summaryResult.ok) {
-                            return new Failed(summaryResult.error);
-                        }
-                        return new Completed({ last: lastResult.value, ...summaryResult.value });
-                    }
-                    return new Failed(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.usage.session_id_required", params: { value: String(sessionId) } } }));
                 }
             }
             // 穷尽性兜底：kind 联合全覆盖，到达即联合扩员未同步（编程错误形态，不入业务失败语义）。

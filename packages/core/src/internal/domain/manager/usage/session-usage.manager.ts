@@ -46,8 +46,8 @@ export class SessionUsageManager extends BaseManager {
     private get tokenEstimatorStateManager() { return this.container.get("tokenEstimatorStateManager"); }
 
     /**
-   * 会话累计：可见消息数、工具调用数（可见消息里的 `tool_use` 块现算）、
-   * 上下文占用。模型取会话当前模型（`definition.model ?? agentConfig.modelId`）。
+   * 会话累计：可见消息数、工具调用数（全部消息含 hidden 的 `tool_use` 块现算——
+   * 压缩隐藏不抹历史）、上下文占用。模型取会话当前模型（`definition.model ?? agentConfig.modelId`）。
    */
     async sessionSummary(sessionId: string): Promise<Result<SessionUsageSummary, AppError>> {
         const sessionFound = await this.sessionRepository.queryById(sessionId);
@@ -66,8 +66,12 @@ export class SessionUsageManager extends BaseManager {
             if (!usage.ok) {
                 return Result.err(usage.error);
             }
+            const allFound = await this.messageRepository.queryByParams({ sessionId });
+            if (!allFound.ok) {
+                return Result.err(allFound.error);
+            }
             let toolUseCount = 0;
-            for (const message of bundle.ctx.messages) {
+            for (const message of allFound.value) {
                 for (const block of message.content) {
                     if (block.type === "tool_use") { toolUseCount += 1; }
                 }

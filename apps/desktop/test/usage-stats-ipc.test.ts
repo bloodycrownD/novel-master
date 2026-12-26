@@ -1,8 +1,10 @@
 /**
  * Usage stats IPC handler（spec T-S6 + service-rules 取消编排下沉后的 handler 部分）：
- * - 六种 kind 经 handler 组装 filter 后单点转发 `rt.usageStats.queryStats`
- *   （kind / filter / dayLocalDate / offset / limit / sessionId / runId / timeoutMs
+ * - 统计页五种 kind 经 handler 组装 filter 后单点转发 `rt.usageStats.queryStats`
+ *   （kind / filter / dayLocalDate / offset / limit / runId / timeoutMs
  *   120s 现值透传；缺省字段 undefined 原样交核心，回落语义随编排住核心）；
+ * - 会话详情 kind:"sessionDetail"（IPC 请求形态不变）直转服务层
+ *   `rt.usageStats.getSessionUsageDetail`（sessionId 透传，空串回落住 handler）；
  * - core 返回体 → shared DTO 显式映射（新指标 null 保真透传、modelName null 透传）；
  * - modelBreakdown 的 provider×model 复合行原样透传（不按 modelName 归并——饼图以
  *   复合维度展示，同名模型多服务商保持多行）；
@@ -24,6 +26,7 @@ import type { UsageStatsFilterDto } from "../shared/ipc-types.js";
 import { AppError } from "@novel-master/core/common";
 import { coreT } from "../shared/logic/core-i18n.js";
 import { UsageStatsAggregator } from "../../../packages/core/dist/internal/domain/manager/chat/usage-stats.manager.js";
+import { DefaultUsageStatsService } from "../../../packages/core/dist/api/service/chat/impl/usage-stats.service.js";
 
 register(new URL("./usage-stats-runtime-hook.mjs", import.meta.url));
 const { UsageStats } = await import(
@@ -155,16 +158,15 @@ interface RecordedQueryStatsParams {
     dayLocalDate?: string;
     offset?: number;
     limit?: number;
-    sessionId?: string;
     runId?: string;
     timeoutMs?: number;
 }
 
 /**
- * 记录 queryStats 转发参数并按 kind 回样例数据的 stub service（编排下沉后
- * handler 对服务的唯一触点就是 queryStats）：summaryError 注入 failed Outcome
- * （handler 的 failed → IpcResult error 转码用），modelRows / sessionDetail
- * 返回体可注入。
+ * 记录转发参数并回样例数据的 stub service（统计页五 kind 走 queryStats 返回
+ * Outcome；sessionDetail 走 getSessionUsageDetail 返回 Result——handler 的
+ * 两个取数触点都钉住）：summaryError 注入 failed Outcome（handler 的 failed →
+ * IpcResult error 转码用），modelRows / sessionDetail 返回体可注入。
  */
 function makeStubUsageStats(
     calls: RecordedCall[],
@@ -183,7 +185,6 @@ function makeStubUsageStats(
         modelBreakdown: () => ({ kind: "completed", value: modelRows ?? MODEL_ROWS }),
         models: () => ({ kind: "completed", value: ["gpt-4o", "claude-3-5-sonnet"] }),
         requests: () => ({ kind: "completed", value: REQUEST_PAGE }),
-        sessionDetail: () => ({ kind: "completed", value: sessionDetail }),
     };
     const usageStats = {
         queryStats: async (params: RecordedQueryStatsParams) => {
@@ -193,6 +194,10 @@ function makeStubUsageStats(
                 return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }) };
             }
             return canned();
+        },
+        getSessionUsageDetail: async (sessionId: string) => {
+            calls.push({ method: "getSessionUsageDetail", args: [sessionId] });
+            return { ok: true, value: sessionDetail };
         },
     };
     return { usageStats };
@@ -223,21 +228,22 @@ const RANGE_FILTER: UsageStatsFilterDto = {
 
 /**
  * handler → queryStats 的预期转发参数（缺省字段 undefined 原样透传——0/50 分页
- * 回落与 hourly/sessionId 的空串回落都随编排住核心，IPC 层不再代填）。
+ * 回落与 hourly 的空串回落都随编排住核心，IPC 层不再代填）。
  */
 function expectParams(kind: string, filter: unknown, extra: Partial<RecordedQueryStatsParams> = {}): RecordedQueryStatsParams {
-    return { kind, filter, dayLocalDate: undefined, offset: undefined, limit: undefined, sessionId: undefined, runId: undefined, timeoutMs: 120_000, ...extra };
+    return { kind, filter, dayLocalDate: undefined, offset: undefined, limit: undefined, runId: undefined, timeoutMs: 120_000, ...extra };
 }
 
 /**
  * 真 core 编排的 stub runtime（区间校验 / 缺 sessionId 拒绝这类「编排在核心」的
- * 行为用真聚合器过 handler 全链；校验段不触仓储——聚合器零参构造，仓储依赖经
- * 登记表惰性解析，先回到校验失败或服务层早退，不会走到 SQL）。
+ * 行为用真聚合器 / 真服务过 handler 全链；校验段不触仓储——聚合器与服务零参
+ * 构造，仓储依赖经登记表惰性解析，先回到校验失败或服务层早退，不会走到 SQL）。
  */
 function installRealQueryStatsRuntime(): void {
     const aggregator = new UsageStatsAggregator();
+    const service = new DefaultUsageStatsService();
     const g = globalThis as unknown as { __usageStatsTestRuntime?: unknown };
-    g.__usageStatsTestRuntime = { usageStats: { queryStats: aggregator.queryStats.bind(aggregator) } };
+    g.__usageStatsTestRuntime = { usageStats: { queryStats: aggregator.queryStats.bind(aggregator), getSessionUsageDetail: service.getSessionUsageDetail.bind(service) } };
 }
 
 describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
@@ -580,11 +586,11 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         }
     });
 
-    it("kind=sessionDetail 转发 queryStats：filter:{} 占位、sessionId 透传、DTO 逐字段映射（T-MD3）", async () => {
+    it("kind=sessionDetail 直转服务层 getSessionUsageDetail：sessionId 透传、DTO 逐字段映射（T-MD3）", async () => {
         const calls = installStubRuntime();
         const res = await UsageStats.handleQuery({
             kind: "sessionDetail",
-            // filter 为必填字段：sessionDetail 携带空对象占位（handler 该 case 不读）。
+            // filter 为必填字段：sessionDetail 携带空对象占位（handler 该分支不读）。
             filter: {},
             sessionId: "sess-1",
         });
@@ -595,8 +601,9 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         // DTO 镜像逐字段映射：deepEqual 同时钉死「无 undefined 字段」
         // （renderer 拿到的对象与 core 返回体结构一致，cache null 透传）。
         assert.deepEqual(res.data, SESSION_DETAIL);
+        // 会话详情不经 queryStats（统计聚合只留五 kind）：直转服务层同一编排。
         assert.deepEqual(calls, [
-            { method: "queryStats", args: [expectParams("sessionDetail", {}, { sessionId: "sess-1" })] },
+            { method: "getSessionUsageDetail", args: ["sess-1"] },
         ]);
     });
 
@@ -618,7 +625,7 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
             contextUsage: { tokenCount: 12, contextWindow: null, source: "heuristic" },
         });
         assert.deepEqual(calls, [
-            { method: "queryStats", args: [expectParams("sessionDetail", {}, { sessionId: "empty" })] },
+            { method: "getSessionUsageDetail", args: ["empty"] },
         ]);
     });
 
@@ -640,13 +647,13 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
             contextUsage: null,
         });
         assert.deepEqual(calls, [
-            { method: "queryStats", args: [expectParams("sessionDetail", {}, { sessionId: "no-usage" })] },
+            { method: "getSessionUsageDetail", args: ["no-usage"] },
         ]);
     });
 
-    it("kind=sessionDetail 缺 sessionId 时 undefined 透传（空串回落进核心），服务层校验拒绝落入 IpcResult error", async () => {
-        // 缺 sessionId 的空串回落随编排进核心（params.sessionId ?? ""），拒绝行为
-        // 用真聚合器过 handler 全链锁住（校验早退不触仓储，不解析仓储依赖）。
+    it("kind=sessionDetail 缺 sessionId 时空串回落进服务层，服务层校验拒绝落入 IpcResult error", async () => {
+        // 缺 sessionId 的空串回落住 handler（req.sessionId ?? ""），拒绝行为用真服务
+        // 过 handler 全链锁住（校验早退不触仓储，不解析仓储依赖）。
         installRealQueryStatsRuntime();
         const res = await UsageStats.handleQuery({
             kind: "sessionDetail",
