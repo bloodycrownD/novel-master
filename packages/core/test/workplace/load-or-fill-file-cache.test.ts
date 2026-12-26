@@ -14,11 +14,14 @@ import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  FileCache, type VfsReadSlice  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  registerInternalRow  } from "../helpers/fresh-core.js";
+import {  ensureCoreContainerBound, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/api/model/vfs/character-card-limits.js";
+
+// 纯单测不装代：把登记表实例补绑给 src 侧 CoreContainer 取件口（幂等），管理器取 sessionKkv / vfsVersionManager 才不会抛未绑定。
+ensureCoreContainerBound();
 
 /** 只实现 read 的读口 fake；read 调用即记数。 */
 function fakeReadVfs(content = "hello"): VfsReadSlice & { readCalls: () => number } {

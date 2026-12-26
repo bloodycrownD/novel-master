@@ -111,33 +111,42 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
             await conn.execute("INSERT INTO chat_session (id, project_id, created_at_ms, updated_at_ms) VALUES ('s1', 'p1', 1, 1)");
             await conn.execute("INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms) VALUES ('m1', 's1', 1, 'user', '{}', 1)");
 
+            // 语句清单已随锚点查询翻修重生成（旧 findPayloadByHash / hasCheckpoint 一族并入
+            // queryRecordsByParams / queryByParams），这里对现存十条语句各执行一次。
+
+            // insertRecordIgnore + queryRecordsByParams（foreach 多 hash）
             await template.execute(MessageCheckpointSql.insertRecordIgnore, { recordHash: "rh1", payload: "1\x1f/a.md" });
-            assert.ok((await template.query(MessageCheckpointSql.findPayloadByHash, { recordHash: "rh1" })).length === 1);
-            assert.ok((await template.query(MessageCheckpointSql.findPayloadsByHashes, { hashes: ["rh1", "rhX"] })).length === 1);
+            assert.equal((await template.query(MessageCheckpointSql.queryRecordsByParams, { recordHashes: ["rh1", "rhX"] })).length, 1);
 
-            await template.execute(MessageCheckpointSql.insertCheckpointDeleteCheckpoint, { sessionId: "s1", messageId: "m1" });
-            await template.execute(MessageCheckpointSql.insertCheckpointInsertCheckpoint, { sessionId: "s1", messageId: "m1", createdAtMs: 1, recordHash: "rh1" });
-            assert.ok((await template.query(MessageCheckpointSql.hasCheckpoint, { sessionId: "s1", messageId: "m1" })).length === 1);
-            assert.ok((await template.query(MessageCheckpointSql.hasAnyCheckpointForSession, { sessionId: "s1" })).length === 1);
-            assert.equal((await template.query<{ n: number }>(MessageCheckpointSql.countCheckpointsForMessages, { sessionId: "s1", ids: ["m1", "m2"] }))[0]?.n, 1);
-            assert.ok((await template.query(MessageCheckpointSql.findRecordHashesByMessageIds, { sessionId: "s1", ids: ["m1"] })).length === 1);
-            assert.ok((await template.query(MessageCheckpointSql.listAliveRecordHashes, {})).length === 1);
+            // insertAnchor + queryByParams（动态 where 两形态）+ listAliveRecordHashes + findCheckpointMessageIdAtOrBefore
+            await template.execute(MessageCheckpointSql.insertAnchor, { sessionId: "s1", messageId: "m1", createdAtMs: 1, recordHash: "rh1" });
+            assert.equal((await template.query(MessageCheckpointSql.queryByParams, { sessionId: "s1" })).length, 1);
+            assert.equal((await template.query(MessageCheckpointSql.queryByParams, { sessionId: "s1", messageIds: ["m1"] })).length, 1);
+            assert.equal((await template.query(MessageCheckpointSql.listAliveRecordHashes, {})).length, 1);
+            assert.equal((await template.query(MessageCheckpointSql.findCheckpointMessageIdAtOrBefore, { sessionId: "s1", maxSeq: 10 })).length, 1);
 
-            // foreach 动态标签语句是「单条多值 INSERT」：先 parse 渲染占位符组，再以扁平参数一次 execute（与仓储层 seedCheckpoints 同形态）。
-            const seedRows = [["s1", "m2", 2, "rh1"], ["s1", "m3", 3, "rh1"]];
-            const seedParsed = parser.parse(MessageCheckpointSql.seedCheckpointsInsertCheckpoints, { rows: seedRows });
-            assert.ok(seedParsed.ok);
-            await conn.execute(seedParsed.ok ? seedParsed.value.sql : "", seedRows.flat());
-            assert.equal((await template.query<{ n: number }>(MessageCheckpointSql.countCheckpointsForMessages, { sessionId: "s1", ids: ["m2", "m3"] }))[0]?.n, 2);
+            // insertBatchAnchors：foreach 动态标签语句是「单条多值 INSERT」：先 parse 渲染占位符组，
+            // 再以扁平参数一次 execute（与仓储层同形态）。
+            const batchRows = [["s1", "m2", 2, "rh1"], ["s1", "m3", 3, "rh1"]];
+            const batchParsed = parser.parse(MessageCheckpointSql.insertBatchAnchors, { rows: batchRows });
+            assert.ok(batchParsed.ok);
+            await conn.execute(batchParsed.ok ? batchParsed.value.sql : "", batchRows.flat());
+            assert.equal((await template.query(MessageCheckpointSql.queryByParams, { sessionId: "s1", messageIds: ["m2", "m3"] })).length, 2);
 
-            assert.ok((await template.query(MessageCheckpointSql.findCheckpointMessageIdAtOrBefore, { sessionId: "s1", maxSeq: 10 })).length === 1);
+            // deleteByParams 按消息 id 删；删后锚点面收缩
+            await template.execute(MessageCheckpointSql.deleteByParams, { sessionId: "s1", messageIds: ["m2"] });
+            assert.equal((await template.query(MessageCheckpointSql.queryByParams, { sessionId: "s1", messageIds: ["m2"] })).length, 0);
 
+            // deleteRecordsNotReferenced：rh1 仍被 m1 / m3 的存活锚点引用，不应被回收
             await template.execute(MessageCheckpointSql.deleteRecordsNotReferenced, {});
-            assert.ok((await template.query(MessageCheckpointSql.findPayloadByHash, { recordHash: "rh1" })).length === 1, "被存活锚点引用的 record 不应被回收");
+            assert.equal((await template.query(MessageCheckpointSql.queryRecordsByParams, { recordHashes: ["rh1"] })).length, 1, "被存活锚点引用的 record 不应被回收");
 
-            await template.execute(MessageCheckpointSql.deleteCheckpointsForMessagesDeleteCheckpoints, { sessionId: "s1", ids: ["m2", "m3"] });
-            await template.execute(MessageCheckpointSql.deleteCheckpointsForSessionDeleteCheckpoints, { sessionId: "s1" });
-            assert.ok((await template.query(MessageCheckpointSql.listAliveRecordHashes, {})).length === 0);
+            // insertDeleteAnchor 单锚点删除 + deleteByParams 整会话删除 → 锚点清空 → 孤儿 record 被回收
+            await template.execute(MessageCheckpointSql.insertDeleteAnchor, { sessionId: "s1", messageId: "m1" });
+            await template.execute(MessageCheckpointSql.deleteByParams, { sessionId: "s1" });
+            await template.execute(MessageCheckpointSql.deleteRecordsNotReferenced, {});
+            assert.equal((await template.query(MessageCheckpointSql.queryRecordsByParams, { recordHashes: ["rh1"] })).length, 0, "无锚点引用的 record 应被回收");
+            assert.equal((await template.query(MessageCheckpointSql.listAliveRecordHashes, {})).length, 0);
         } finally {
             await conn.close();
         }

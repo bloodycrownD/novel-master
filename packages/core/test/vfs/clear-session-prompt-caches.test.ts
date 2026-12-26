@@ -12,10 +12,14 @@ import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  SessionPromptCaches  } from "../../src/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import { LogFactory } from "@novel-master/core/common";
+import {  ensureCoreContainerBound, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+// 日志捕获必须与 src 侧管理器同血缘（LogFactory 的 sink 注册在各自模块实例上），pkg 侧抓不到 src 的 warn。
+import { LogFactory } from "../../src/api/common/log/log-factory.js";
 import type { LogRecord } from "@novel-master/core/common";
 import { unwrap } from "../helpers/result-unwrap.js";
+
+// 纯单测不装代：把登记表实例补绑给 src 侧 CoreContainer 取件口（幂等），clear 管理器取 sessionKkv 才不会抛未绑定。
+ensureCoreContainerBound();
 
 /** 内存 KKV 的裸值读法（本文件断言直接比值）：Result 在测试边界解包。 */
 async function rawSet(kkv: ReturnType<typeof createMemorySessionKkv>, sessionId: string, domain: string, key: string, value: string): Promise<void> {

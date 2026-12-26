@@ -32,7 +32,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
 import {  ZipParse  } from "../../src/api/common/zip/zip-parse.js";
-import {  SkillZipScanner  } from "../../src/internal/domain/component/skills/skill-zip.scanner.js";
+import {  SkillZip  } from "../../src/api/model/skills/skill-zip.js";
 import {  ZIP_MAX_ENTRY_COUNT, ZIP_MAX_ENTRY_PATH_LEN, ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/api/common/zip/zip-limits.js";
 
 const EOCD_SIG = 0x06054b50;
@@ -107,7 +107,7 @@ function unwrapZip(result: ReturnType<typeof ZipParse.parse>) {
     return result.value;
 }
 
-function unwrapPreview(result: ReturnType<typeof SkillZipScanner.preview>) {
+function unwrapPreview(result: Awaited<ReturnType<typeof SkillZip.parse>>) {
     assert.ok(result.ok);
     return result.value;
 }
@@ -194,9 +194,9 @@ describe("CS-09 ZIP 解析期闸门", () => {
         expectZipError(ZipParse.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
     });
 
-    it("H3: 技能预检走同一个解析器 ⇒ 同款 PAYLOAD_TOO_LARGE", () => {
+    it("H3: 技能预检走同一个解析器 ⇒ 同款 PAYLOAD_TOO_LARGE", async () => {
         const zip = manyEmptyEntries(ZIP_MAX_ENTRY_COUNT + 1);
-        expectZipError(SkillZipScanner.preview(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
+        expectZipError(await SkillZip.parse(zip), "VFS_ZIP_PAYLOAD_TOO_LARGE");
 
         // 对照：合法技能 zip 预检照常工作（断言不是恒真）。
         const good = zipSync(
@@ -205,7 +205,7 @@ describe("CS-09 ZIP 解析期闸门", () => {
             },
             { level: 0 }
         );
-        const preview = unwrapPreview(SkillZipScanner.preview(good));
+        const preview = unwrapPreview(await SkillZip.parse(good));
         assert.equal(preview.name, "demo");
     });
 

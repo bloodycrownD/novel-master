@@ -1,218 +1,233 @@
 /**
- * MCP OAuth provider 与双端回调接缝的测试：密钥管理器持久化的令牌 / PKCE / state
- * 往返、start → handleCallback 全链、回调拒收与配置守卫。
+ * MCP OAuth 授权流程的测试：OauthManager 的 start → handleCallback 全链、回调拒收、
+ * 令牌过期刷新，与 McpManager.oauthHost 的宿主守卫、状态写回合并与字段清除。
+ *
+ * 旧 McpOAuthProvider / McpOAuthFactory 已随 MCP 域重写删除（7bcf7c3b4）：令牌不再是
+ * 长期凭证、不进密钥表，改为宿主行上的 settings.oauth（api/model/oauth 头注释）；
+ * 流程编排搬到宿主无关的 OauthManager（域）+ 纯网络的 OAuthClientPort（infra）。
+ * invalidateCredentials 的按 scope 清除由 OAuthHost.save 的 undefined 语义承接
+ * （本文件「写回合并与清除」用例覆盖）；provider 的单键 JSON 读容错随 provider 删除，
+ * 行级 settings 解析归仓储层（mcp-server.repository 测试面）。
  *
  * @module test/mcp/oauth-provider.test
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { auth, type FetchLike } from "@modelcontextprotocol/client";
+import type { OAuthDiscoveryState } from "@modelcontextprotocol/client";
 import { McpServer } from "../../src/api/model/mcp/mcp-server.js";
-import { McpSecretRefs } from "../../src/api/model/mcp/mcp-secret-refs.js";
-import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
-import { registerInternalRow } from "../helpers/fresh-core.js";
-import { McpOAuthFactory } from "../../src/internal/domain/manager/mcp/mcp-oauth.manager.js";
-import { McpOAuthProvider } from "../../src/internal/infra/mcp/impl/mcp-oauth-provider.js";
 import { Result } from "../../src/api/common/errors/result.js";
+import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
+import { OauthManager, type OAuthHost } from "../../src/internal/domain/manager/oauth/oauth.manager.js";
+import type { OAuthClientPort, OAuthExchangeParams, OAuthRefreshParams } from "../../src/internal/infra/oauth/port/oauth-client.port.js";
+import { McpManager } from "../../src/internal/domain/manager/mcp/mcp.manager.js";
+import type { OAuthState } from "../../src/api/model/oauth/oauth-state.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 
-/** 内存 fake 密钥管理器：明文落 Map，断言直接读（签名覆盖 provider 用到的四个方法）。 */
-function fakeSecretManager() {
-    const map = new Map<string, string>();
-    return {
-        map,
-        async queryByRefs(refs: readonly string[]): Promise<Result<Record<string, string>, AppError>> {
-            const found: Record<string, string> = {};
-            for (const ref of refs) {
-                const value = map.get(ref);
-                if (value !== undefined) {
-                    found[ref] = value;
-                }
-            }
-            return Result.ok(found);
-        },
-        async queryByRef(ref: string): Promise<Result<string | null, AppError>> {
-            return Result.ok(map.get(ref) ?? null);
-        },
-        async insertByRef(ref: string, plain: string): Promise<Result<void, AppError>> {
-            map.set(ref, plain);
-            return Result.ok(undefined);
-        },
-        async deleteByRefs(refs: readonly string[]): Promise<Result<number, AppError>> {
-            let deleted = 0;
-            for (const ref of refs) {
-                if (map.delete(ref)) {
-                    deleted += 1;
-                }
-            }
-            return Result.ok(deleted);
-        },
-    };
+const SERVER_URL = "https://svc.example.com/mcp";
+/** 授权服务器 metadata fixture（PKCE S256；经假 oauthClient 直接供给，不打网络）。 */
+const AS_METADATA = { issuer: "https://auth.example.com", authorization_endpoint: "https://auth.example.com/authorize", token_endpoint: "https://auth.example.com/token", response_types_supported: ["code"], code_challenge_methods_supported: ["S256"], grant_types_supported: ["authorization_code", "refresh_token"] } as OAuthDiscoveryState["authorizationServerMetadata"];
+const DISCOVERY: OAuthDiscoveryState = { authorizationServerUrl: "https://auth.example.com", authorizationServerMetadata: AS_METADATA };
+const REDIRECT_URL = "https://127.0.0.1:8765/callback";
+
+/** 内存宿主：state 收在本地、save 记全量，断言直接读。 */
+class MemoryHost implements OAuthHost {
+    readonly url = SERVER_URL;
+    state: Partial<OAuthState>;
+    readonly saves: Partial<OAuthState>[] = [];
+    constructor(initial: Partial<OAuthState> = {}) {
+        this.state = initial;
+    }
+    async save(fields: Partial<OAuthState>): Promise<Result<OAuthState, AppError>> {
+        this.saves.push(fields);
+        this.state = {...this.state, ...fields};
+        return Result.ok(this.state);
+    }
 }
 
-/** 登记 fake 密钥管理器到 secretManager 行并返回（provider 经 CoreContainer 现取）。 */
-function installFakeSecretManager(): ReturnType<typeof fakeSecretManager> {
-    const manager = fakeSecretManager();
-    registerInternalRow("secretManager", manager as never);
+/** 假 OAuthClientPort：五个网络步骤全部本地回给定型结果，参数与调用次序留档。 */
+function fakeOauthClient(): {
+    readonly port: OAuthClientPort;
+    readonly calls: string[];
+    readonly exchanges: OAuthExchangeParams[];
+    readonly refreshes: OAuthRefreshParams[];
+} {
+    const calls: string[] = [];
+    const exchanges: OAuthExchangeParams[] = [];
+    const refreshes: OAuthRefreshParams[] = [];
+    const port: OAuthClientPort = {
+        discover: async () => {
+            calls.push("discover");
+            return Result.ok(DISCOVERY);
+        },
+        registerClient: async () => {
+            calls.push("registerClient");
+            return Result.ok({client_id: "client-1"} as never);
+        },
+        startAuthorization: async () => {
+            calls.push("startAuthorization");
+            return Result.ok({authorizationUrl: new URL(`https://auth.example.com/authorize?client_id=client-1&redirect_uri=${encodeURIComponent(REDIRECT_URL)}`), codeVerifier: "v-1"});
+        },
+        exchangeCode: async (params) => {
+            calls.push("exchangeCode");
+            exchanges.push(params);
+            return Result.ok({access_token: "at-cb", refresh_token: "rt-cb", token_type: "Bearer", expires_in: 3_600});
+        },
+        refresh: async (params) => {
+            calls.push("refresh");
+            refreshes.push(params);
+            return Result.ok({access_token: "at-new", refresh_token: "rt-2", token_type: "Bearer", expires_in: 3_600});
+        },
+    };
+    return {port, calls, exchanges, refreshes};
+}
+
+/** OauthManager 装配：容器只供 oauthClient 一行，流程步骤全走假件。 */
+function managerWith(client: OAuthClientPort): OauthManager {
+    const manager = new OauthManager();
+    manager.bindContainer({get: (name: string) => name === "oauthClient" ? client : (() => { throw new Error(`意外的取件：${name}`); })()} as never);
     return manager;
 }
 
-/** http + oauth 形态 fixture（各用例在此基础上做单点变体）。 */
-function oauthConfig(id = "svc", url = SERVER_URL): McpServer {
-    return new McpServer(id, "", true, "http", url, "oauth", null, { timeoutMs: 120_000 });
-}
-
-/** 预置 `mcp/{serverId}/oauth` 单键的持久化字段（JSON 写进 fake 密钥管理器）。 */
-function seed(store: ReturnType<typeof fakeSecretManager>, fields: Record<string, unknown>): void {
-    store.map.set(McpSecretRefs.oauth("svc"), JSON.stringify(fields));
-}
-
-/** 读回单键持久化 JSON（断言落库内容用）。 */
-function persistedOf(store: ReturnType<typeof fakeSecretManager>): Record<string, unknown> {
-    const raw = store.map.get(McpSecretRefs.oauth("svc"));
-    assert.ok(typeof raw === "string", "密钥管理器里没有 oauth 单键");
-    return JSON.parse(raw) as Record<string, unknown>;
-}
-
-/** 只接 token 端点的 mock fetch（discovery / DCR 由预置的 discovery / client 字段跳过）：返回新 token 对。 */
-function tokenFetch(accessToken: string, refreshToken: string): FetchLike {
-    return async (url, init) => {
-        assert.equal(String(url), "https://auth.example.com/token");
-        assert.equal(init?.method, "POST");
-        return new Response(JSON.stringify({ access_token: accessToken, refresh_token: refreshToken, token_type: "Bearer" }), { status: 200, headers: { "content-type": "application/json" } });
-    };
-}
-
-const SERVER_URL = "https://svc.example.com/mcp";
-/** 授权服务器 metadata fixture（RFC 8414 必填字段 + PKCE S256；预置进 discovery 后 SDK 不再发 discovery 请求）。 */
-const AS_METADATA = { issuer: "https://auth.example.com", authorization_endpoint: "https://auth.example.com/authorize", token_endpoint: "https://auth.example.com/token", response_types_supported: ["code"], code_challenge_methods_supported: ["S256"], grant_types_supported: ["authorization_code", "refresh_token"] };
-const RESOURCE_METADATA = { resource: SERVER_URL };
-const CLIENT_INFORMATION = { client_id: "client-1" };
-/** 预置 discovery state（RFC 9728 + 授权服务器 metadata 的缓存，与 verifier 同等持久化）。 */
-const DISCOVERY_STATE = { authorizationServerUrl: "https://auth.example.com", authorizationServerMetadata: AS_METADATA, resourceMetadata: RESOURCE_METADATA, resourceMetadataUrl: "https://svc.example.com/.well-known/oauth-protected-resource" };
-
-describe("mcp-oauth-provider", () => {
-    it("T-M22: token 存取往返——saveTokens 后同实例与新实例（restore）都读回，SDK 的 issuer 戳一并落库", async () => {
-        const store = installFakeSecretManager();
-        const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        await provider.saveTokens({ access_token: "at-1", refresh_token: "rt-1", token_type: "Bearer", issuer: "https://auth.example.com" });
-        assert.deepEqual(await provider.tokens(), { access_token: "at-1", refresh_token: "rt-1", token_type: "Bearer", issuer: "https://auth.example.com" });
-        const again = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        assert.equal((await again.tokens())?.access_token, "at-1");
-        assert.equal((await again.tokens())?.issuer, "https://auth.example.com");
+describe("OauthManager 授权流程（原 McpOAuthFactory 的意图迁移至此）", () => {
+    it("start → handleCallback 全链：redirectUrl / discovery / client / state / codeVerifier 依序落宿主，换到的令牌带 issuer 与过期时刻落库，一次性状态收尾清掉", async () => {
+        const {port, calls, exchanges} = fakeOauthClient();
+        const manager = managerWith(port);
+        const host = new MemoryHost();
+        const started = unwrap(await manager.start(host, REDIRECT_URL));
+        assert.ok(started.authorizeUrl.startsWith("https://auth.example.com/authorize"), started.authorizeUrl);
+        // 发起腿按序把状态写进宿主：redirectUrl → discovery → client（带 issuer 戳）→ state → codeVerifier。
+        assert.deepEqual(host.saves.map((save) => Object.keys(save)), [["redirectUrl"], ["discovery"], ["client"], ["state"], ["codeVerifier"]]);
+        assert.equal(host.state.redirectUrl, REDIRECT_URL);
+        assert.equal(host.state.discovery?.authorizationServerUrl, "https://auth.example.com");
+        assert.equal((host.state.client as {client_id?: string; issuer?: string} | undefined)?.client_id, "client-1");
+        assert.equal((host.state.client as {issuer?: string} | undefined)?.issuer, "https://auth.example.com");
+        assert.ok(typeof host.state.state === "string" && host.state.state.length > 0);
+        assert.equal(host.state.codeVerifier, "v-1");
+        assert.deepEqual(calls, ["discover", "registerClient", "startAuthorization"]);
+        // 回调腿：state 对上在途值、code 换令牌。
+        const pendingState = host.state.state as string;
+        unwrap(await manager.handleCallback(host, {code: "ac-9", state: pendingState}));
+        assert.deepEqual(calls.slice(3), ["discover", "exchangeCode"]);
+        assert.equal(exchanges[0]?.authorizationCode, "ac-9");
+        assert.equal(exchanges[0]?.codeVerifier, "v-1");
+        assert.equal(exchanges[0]?.redirectUri, REDIRECT_URL);
+        // 令牌落宿主：issuer 戳 + 按 expires_in 算出的过期时刻。
+        const tokens = host.state.tokens;
+        assert.ok(tokens != null);
+        assert.equal(tokens.access_token, "at-cb");
+        assert.equal(tokens.issuer, "https://auth.example.com");
+        assert.ok(tokens.expiresAtMs !== undefined && tokens.expiresAtMs > Date.now() + 3_500_000, "expiresAtMs 按 expires_in 算出");
+        // 一次性状态（校验码、state）无论成败都清掉。
+        assert.equal(host.state.codeVerifier, undefined);
+        assert.equal(host.state.state, undefined);
     });
 
-    it("T-M22: redirectUrl 稳定——restore 时绑定并持久化，新建 provider 实例仍读回同一值", async () => {
-        const store = installFakeSecretManager();
-        const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"), "nm://oauth/callback");
-        assert.equal(provider.redirectUrl, "nm://oauth/callback");
-        assert.equal(persistedOf(store).redirectUrl, "nm://oauth/callback");
-        const again = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        assert.equal(again.redirectUrl, "nm://oauth/callback");
-    });
-
-    it("T-M22: 过期刷新——已有 refresh_token 时 auth() 走刷新分支，新 token 落回 SKSP", async () => {
-        const store = installFakeSecretManager();
-        // redirectUrl 必须在（授权腿设置过）：SDK 只在交互式流程下走刷新分支，无 redirectUrl 视为非交互 grant。
-        seed(store, { tokens: { access_token: "at-old", refresh_token: "rt-1" }, client: CLIENT_INFORMATION, discovery: DISCOVERY_STATE, redirectUrl: "nm://oauth/callback" });
-        const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        // 模拟 transport 401 触发的静默刷新路径（不带 authorizationCode、不强制重授权）。
-        const outcome = await auth(provider, { serverUrl: SERVER_URL, fetchFn: tokenFetch("at-new", "rt-2") });
-        assert.equal(outcome, "AUTHORIZED");
-        const again = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        assert.equal((await again.tokens())?.access_token, "at-new");
-        assert.equal((await again.tokens())?.refresh_token, "rt-2");
-    });
-
-    it("T-M22: codeVerifier 与 state 写入后新建 provider 实例仍能读回", async () => {
-        const store = installFakeSecretManager();
-        const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        await provider.saveCodeVerifier("verifier-xyz");
-        const state = await provider.state();
-        const again = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        assert.equal(await again.codeVerifier(), "verifier-xyz");
-        assert.equal(unwrap(await again.verifyCallback({ code: "ac-1", state })), "ac-1");
-        assert.equal(persistedOf(store).state, state);
-    });
-
-    it("T-M22: start → handleCallback 全链——authorizeUrl 带 PKCE/state/redirect_uri，交换后 tokens 落库、一次性状态清掉", async () => {
-        const store = installFakeSecretManager();
-        seed(store, { client: CLIENT_INFORMATION, discovery: DISCOVERY_STATE });
-        const factory = McpOAuthFactory.create({ listServers: async () => [oauthConfig()], fetchFn: tokenFetch("at-cb", "rt-cb") });
-        const started = unwrap(await factory.start("svc", "https://127.0.0.1:8765/callback"));
-        const authorizeUrl = new URL(started.authorizeUrl);
-        assert.equal(authorizeUrl.origin + authorizeUrl.pathname, "https://auth.example.com/authorize");
-        assert.equal(authorizeUrl.searchParams.get("response_type"), "code");
-        assert.equal(authorizeUrl.searchParams.get("client_id"), "client-1");
-        assert.equal(authorizeUrl.searchParams.get("redirect_uri"), "https://127.0.0.1:8765/callback");
-        assert.ok(authorizeUrl.searchParams.get("code_challenge"));
-        assert.equal(authorizeUrl.searchParams.get("code_challenge_method"), "S256");
-        const state = authorizeUrl.searchParams.get("state");
-        assert.ok(state);
-        unwrap(await factory.handleCallback("svc", { code: "ac-9", state }));
-        const persisted = persistedOf(store);
-        assert.equal((persisted.tokens as Record<string, unknown>).access_token, "at-cb");
-        assert.equal(persisted.codeVerifier, undefined);
-        assert.equal(persisted.state, undefined);
-    });
-
-    it("T-M22: handleCallback 拒收——error 原样报、state 不匹配拒、code 缺失拒、无在途授权拒", async () => {
-        const store = installFakeSecretManager();
-        const factory = McpOAuthFactory.create({ listServers: async () => [oauthConfig()], fetchFn: tokenFetch("at-x", "rt-x") });
-        const noPending = unwrapErr(await factory.handleCallback("svc", { code: "c", state: "s" }));
+    it("handleCallback 拒收——无在途授权拒、state 不匹配拒、error 原样报、code 缺失拒；拒收分支不动一次性状态", async () => {
+        const {port, calls} = fakeOauthClient();
+        const manager = managerWith(port);
+        // 无在途授权：空 state 上直接回调。
+        const noPending = unwrapErr(await manager.handleCallback(new MemoryHost(), {code: "c", state: "s"}));
         assert.match(noPending.message, /没有进行中的 OAuth 授权/);
-        seed(store, { state: "pending-state", redirectUrl: "https://127.0.0.1:8765/callback" });
-        const mismatched = unwrapErr(await factory.handleCallback("svc", { code: "c", state: "other-state" }));
+        // state 不匹配（CSRF）：拒收且不清在途 state（留给后续正确回调判定）。
+        const mismatchedHost = new MemoryHost({state: "pending-state", redirectUrl: REDIRECT_URL});
+        const mismatched = unwrapErr(await manager.handleCallback(mismatchedHost, {code: "c", state: "other-state"}));
         assert.match(mismatched.message, /state 与发起时不一致/);
-        const rejected = unwrapErr(await factory.handleCallback("svc", { state: "pending-state", error: "access_denied" }));
+        assert.equal(mismatchedHost.state.state, "pending-state");
+        // error 原样报。
+        const rejected = unwrapErr(await manager.handleCallback(new MemoryHost({state: "pending-state"}), {state: "pending-state", error: "access_denied"}));
         assert.match(rejected.message, /access_denied/);
-        const noCode = unwrapErr(await factory.handleCallback("svc", { state: "pending-state" }));
+        // code 缺失拒。
+        const noCode = unwrapErr(await manager.handleCallback(new MemoryHost({state: "pending-state"}), {state: "pending-state"}));
         assert.match(noCode.message, /缺少授权 code/);
-        // 拒收分支不动一次性状态：只清在途授权，残留 state 留给后续回调判定。
-        assert.equal(persistedOf(store)["state"], "pending-state");
+        assert.deepEqual(calls, [], "拒收分支不打任何网络步骤");
     });
 
-    it("T-M22: start 的配置守卫——server 不存在 / 非 http 传输 / 非 oauth 鉴权都拒", async () => {
-        const store = installFakeSecretManager();
-        const nonHttp = new McpServer("legacy", "", true, "sse", SERVER_URL, "oauth", null, { timeoutMs: 1_000 });
-        const noneAuth = new McpServer("plain", "", true, "http", SERVER_URL, "none", null, { timeoutMs: 120_000 });
-        const factory = McpOAuthFactory.create({ listServers: async () => [oauthConfig(), nonHttp, noneAuth] });
-        const missing = unwrapErr(await factory.start("nope", "https://127.0.0.1:1/cb"));
-        assert.match(missing.message, /未配置/);
-        const notHttp = unwrapErr(await factory.start("legacy", "https://127.0.0.1:1/cb"));
-        assert.match(notHttp.message, /HTTP 传输/);
-        const notOAuth = unwrapErr(await factory.start("plain", "https://127.0.0.1:1/cb"));
-        assert.match(notOAuth.message, /OAuth 鉴权/);
-        assert.equal(store.map.has(McpSecretRefs.oauth("nope")), false);
+    it("accessToken——没授权给 null；没过期直接给且不刷；过期有刷新令牌则换新落回宿主；过期缺刷新令牌旧样交出", async () => {
+        const {port, calls, refreshes} = fakeOauthClient();
+        const manager = managerWith(port);
+        // 没授权。
+        assert.equal(unwrap(await manager.accessToken(new MemoryHost())), null);
+        // 没过期：直接给旧令牌，不碰刷新。
+        const fresh = new MemoryHost({tokens: {access_token: "at-1", token_type: "Bearer", expiresAtMs: Date.now() + 600_000}});
+        assert.equal(unwrap(await manager.accessToken(fresh)), "at-1");
+        assert.equal(calls.includes("refresh"), false);
+        // 过期 + 刷新令牌 + 客户端与发现缓存都在 → 换新落回。
+        const expired = new MemoryHost({
+            tokens: {access_token: "at-old", refresh_token: "rt-1", token_type: "Bearer", issuer: "https://auth.example.com", expiresAtMs: Date.now() - 1_000},
+            client: {client_id: "client-1", issuer: "https://auth.example.com"} as never,
+            discovery: DISCOVERY,
+        });
+        assert.equal(unwrap(await manager.accessToken(expired)), "at-new");
+        assert.equal(refreshes[0]?.refreshToken, "rt-1");
+        const newTokens = expired.state.tokens;
+        assert.ok(newTokens != null);
+        assert.equal(newTokens.access_token, "at-new");
+        assert.equal(newTokens.refresh_token, "rt-2");
+        assert.equal(newTokens.issuer, "https://auth.example.com", "issuer 戳沿用旧令牌的");
+        assert.ok(newTokens.expiresAtMs !== undefined && newTokens.expiresAtMs > Date.now(), "过期时刻按新 expires_in 重算");
+        // 过期但缺刷新令牌：旧样交出，让请求自己撞 401。
+        const stale = new MemoryHost({tokens: {access_token: "at-old", token_type: "Bearer", expiresAtMs: Date.now() - 1_000}});
+        assert.equal(unwrap(await manager.accessToken(stale)), "at-old");
+    });
+});
+
+describe("McpManager.oauthHost 宿主面（原 factory 配置守卫与 provider 持久化意图的后继）", () => {
+    /** 假仓储一行：queryById 回当前行，updateByParams 合并进行并留档。 */
+    function managerWithServer(initial: McpServer | null): {
+        readonly manager: McpManager;
+        readonly updates: Array<{ readonly id: string; readonly settings: McpServer["settings"] }>;
+        readonly current: () => McpServer | null;
+    } {
+        let current = initial;
+        const updates: Array<{ readonly id: string; readonly settings: McpServer["settings"] }> = [];
+        const manager = new McpManager();
+        manager.bindContainer({
+            get: (name: string) => {
+                assert.equal(name, "mcpServerRepository", "宿主面只取仓储一行");
+                return {
+                    queryById: async () => Result.ok(current),
+                    updateByParams: async (changes: { readonly id: string; readonly settings: McpServer["settings"] }) => {
+                        updates.push(changes);
+                        current = current?.with({settings: changes.settings}) ?? null;
+                        return Result.ok(current);
+                    },
+                };
+            },
+        } as never);
+        return {manager, updates, current: () => current};
+    }
+
+    const oauthServer = (oauth?: OAuthState): McpServer => new McpServer("svc", "", true, "http", SERVER_URL, "oauth", null, {timeoutMs: 120_000, ...(oauth === undefined ? {} : {oauth})}, {}, 100, 100);
+
+    it("start 的配置守卫——server 不存在 / 非 oauth 鉴权都拒（非 http 传输类型已随模型收敛不存在）", async () => {
+        const missing = managerWithServer(null);
+        const missingErr = unwrapErr(await missing.manager.oauthHost("nope"));
+        assert.match(missingErr.message, /未配置/);
+        const plain = managerWithServer(new McpServer("plain", "", true, "http", SERVER_URL, "none", null, {timeoutMs: 120_000}, {}, 100, 100));
+        const plainErr = unwrapErr(await plain.manager.oauthHost("plain"));
+        assert.match(plainErr.message, /未配置 OAuth 鉴权/);
     });
 
-    it("invalidateCredentials 按 scope 清字段，all 删整键（invalid_grant 自动重试的依赖面）", async () => {
-        const store = installFakeSecretManager();
-        seed(store, { tokens: { access_token: "at-1" }, client: CLIENT_INFORMATION, codeVerifier: "v", state: "s", discovery: DISCOVERY_STATE, redirectUrl: "nm://oauth/callback" });
-        const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        await provider.invalidateCredentials("tokens");
-        assert.equal(await provider.tokens(), undefined);
-        assert.equal((await provider.clientInformation())?.client_id, "client-1");
-        await provider.invalidateCredentials("verifier");
-        await assert.rejects(provider.codeVerifier(), /缺少 PKCE codeVerifier/);
-        const revoked = await provider.verifyCallback({ code: "c", state: "s" });
-        assert.ok(!revoked.ok);
-        assert.match(revoked.ok ? "" : revoked.error.message, /没有进行中的 OAuth 授权/);
-        await provider.invalidateCredentials("all");
-        assert.equal(store.map.has(McpSecretRefs.oauth("svc")), false);
-    });
-
-    it("读路径容错：损坏 JSON 与未知形状字段按未知丢弃，回空状态不炸", async () => {
-        const store = installFakeSecretManager();
-        store.map.set(McpSecretRefs.oauth("svc"), "{broken json");
-        const provider = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        assert.equal(await provider.tokens(), undefined);
-        assert.equal(await provider.discoveryState(), undefined);
-        assert.equal(provider.redirectUrl, undefined);
-        store.map.set(McpSecretRefs.oauth("svc"), JSON.stringify({ tokens: "not-an-object", codeVerifier: 42, state: "keep-me" }));
-        const again = await McpOAuthProvider.restore(McpSecretRefs.oauth("svc"));
-        assert.equal(await again.tokens(), undefined);
-        assert.equal(await again.verifyCallback({ code: "c", state: "keep-me" }).then((r) => r.ok), true);
+    it("宿主给出地址与行上状态；save 读改写合并、undefined 清字段、写回后可重读（跨实例往返）", async () => {
+        const seeded: OAuthState = {tokens: {access_token: "at-1", token_type: "Bearer"}, redirectUrl: "nm://oauth/callback"};
+        const {manager, current} = managerWithServer(oauthServer(seeded));
+        const host = unwrap(await manager.oauthHost("svc"));
+        assert.equal(host.url, SERVER_URL);
+        assert.equal(host.state.tokens?.access_token, "at-1");
+        // 写回：新字段合并进行上状态，其余保留。
+        const merged = unwrap(await host.save({state: "s1"}));
+        assert.equal(merged.tokens?.access_token, "at-1", "合并保留既有令牌");
+        assert.equal(merged.state, "s1");
+        assert.equal(current()?.settings.oauth?.state, "s1");
+        // 跨实例往返：重取宿主读回刚写的状态（模拟新 provider 实例）。
+        const again = unwrap(await manager.oauthHost("svc"));
+        assert.equal(again.state.state, "s1");
+        // undefined 清字段：令牌清掉、其余保留（invalidateCredentials 的 scope 语义后继）。
+        const cleared = unwrap(await again.save({tokens: undefined}));
+        assert.equal(cleared.tokens, undefined);
+        assert.equal(cleared.redirectUrl, "nm://oauth/callback", "按 scope 清除不动别的字段");
+        assert.equal(current()?.settings.oauth?.tokens, undefined);
+        assert.equal(current()?.settings.oauth?.redirectUrl, "nm://oauth/callback");
     });
 });

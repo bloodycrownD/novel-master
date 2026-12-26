@@ -4,7 +4,7 @@ import { unwrap } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
-import {  AnthropicMapper  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
+import {  AnthropicMapper  } from "../../src/internal/domain/component/llm/anthropic/anthropic-content-mapper.js";
 import { TextBlock } from "../../src/api/model/message/content-block.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";

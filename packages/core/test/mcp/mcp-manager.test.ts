@@ -7,12 +7,17 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TdbcOpen } from "@novel-master/core/common";
+// 血缘说明：harness 的行经 freshCore 的 CoreServices（包出口 → dist 编译产物）构造，
+// 管理器抛出的 AppError 与返回的 McpServerDto 都是包血缘的类。身份敏感断言
+// （AppErrorOps.is 的 instanceof、strict deepEqual 的原型比较）必须用同血缘的类，
+// 否则结构全同也会因原型不同而红；结构性导入（McpServer / McpSecretRefs 等）留在 src 侧不受影响。
+import { AppErrorOps, TdbcOpen } from "@novel-master/core/common";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { McpSecretRefs } from "../../src/api/model/mcp/mcp-secret-refs.js";
 import { McpServer, type McpToolStatus } from "../../src/api/model/mcp/mcp-server.js";
+import { McpServerDto } from "@novel-master/core/model/mcp";
+import type { OAuthState } from "../../src/api/model/oauth/oauth-state.js";
 import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import type { DefaultMcpService } from "../../src/api/service/mcp/impl/mcp.service.js";
 import type { McpManager } from "../../src/internal/domain/manager/mcp/mcp.manager.js";
@@ -45,8 +50,8 @@ async function openHarness(): Promise<Harness> {
     };
 }
 
-function server(id: string, overrides: { description?: string; enabled?: boolean; transportType?: "http" | "sse"; url?: string; authType?: "none" | "bearer" | "oauth"; secretRef?: string | null; timeoutMs?: number; tools?: Readonly<Record<string, { readonly status: McpToolStatus }>>; createdAtMs?: number; updatedAtMs?: number } = {}): McpServer {
-    return new McpServer(id, overrides.description ?? "", overrides.enabled ?? true, overrides.transportType ?? "http", overrides.url ?? `https://${id}.example.com/mcp`, overrides.authType ?? "none", overrides.secretRef ?? null, { timeoutMs: overrides.timeoutMs ?? 120_000 }, overrides.tools ?? {}, overrides.createdAtMs ?? 100, overrides.updatedAtMs ?? 100);
+function server(id: string, overrides: { description?: string; enabled?: boolean; transportType?: "http"; url?: string; authType?: "none" | "bearer" | "oauth"; secretRef?: string | null; timeoutMs?: number; oauth?: OAuthState; tools?: Readonly<Record<string, { readonly status: McpToolStatus }>>; createdAtMs?: number; updatedAtMs?: number } = {}): McpServer {
+    return new McpServer(id, overrides.description ?? "", overrides.enabled ?? true, overrides.transportType ?? "http", overrides.url ?? `https://${id}.example.com/mcp`, overrides.authType ?? "none", overrides.secretRef ?? null, { timeoutMs: overrides.timeoutMs ?? 120_000, ...(overrides.oauth === undefined ? {} : { oauth: overrides.oauth }) }, overrides.tools ?? {}, overrides.createdAtMs ?? 100, overrides.updatedAtMs ?? 100);
 }
 
 function bearerServer(id: string, overrides: Parameters<typeof server>[1] = {}): McpServer {
@@ -61,7 +66,8 @@ describe("McpManager", () => {
             const second = server("other", { createdAtMs: 200, updatedAtMs: 200 });
             unwrap(await h.manager.insert(first));
             unwrap(await h.manager.insert(second));
-            assert.deepEqual(unwrap(await h.manager.queryById({ id: "zhiyu" })), first);
+            // 读行现返回 DTO（DO 字段 + 已解析令牌/会话编号）：none 鉴权且无会话 → 两个解析位均 null。
+            assert.deepEqual(unwrap(await h.manager.queryById("zhiyu")), new McpServerDto(first, null, null));
             assert.deepEqual(unwrap(await h.manager.queryByParams({})).map((row) => row.id), ["zhiyu", "other"]);
             assert.deepEqual(unwrap(await h.manager.queryByParams({ enabled: true })).map((row) => row.id), ["zhiyu", "other"]);
             unwrap(await h.repository.deleteByParams({ id: "other" }));
@@ -78,7 +84,7 @@ describe("McpManager", () => {
             const duplicated = unwrapErr(await h.manager.insert(server("a", { description: "覆盖" })));
             assert.ok(AppErrorOps.is(duplicated, "INFRA_VALIDATION_FAILED"));
             assert.equal(duplicated.message, "MCP ID 已存在: a");
-            assert.equal(unwrap(await h.manager.queryById({ id: "a" }))?.description, "原值");
+            assert.equal(unwrap(await h.manager.queryById("a"))?.description, "原值");
 
             const badId = unwrapErr(await h.manager.insert(server("a-b")));
             assert.ok(AppErrorOps.is(badId, "INFRA_VALIDATION_FAILED"));
@@ -102,7 +108,7 @@ describe("McpManager", () => {
             const failed = unwrapErr(await h.manager.insert(bearerServer("a", { description: "新值" })));
             assert.ok(AppErrorOps.is(failed, "INFRA_VALIDATION_FAILED"));
             assert.equal(unwrap(await h.secretManager.queryByRef(bearerRef)), "existing-token", "撞名失败也不动密钥");
-            assert.equal(unwrap(await h.manager.queryById({ id: "a" }))?.description, "");
+            assert.equal(unwrap(await h.manager.queryById("a"))?.description, "");
 
             unwrap(await h.manager.insert(bearerServer("b")));
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("b"))), null, "insert 不写密钥");
@@ -144,7 +150,7 @@ describe("McpManager", () => {
             unwrap(await h.secretManager.insertByRef(bearerRef, "old-token"));
             const updated = unwrap(await h.manager.updateByParams({ id: "a", description: "改过", settings: { timeoutMs: 5_000 }, updatedAtMs: 500 }));
             assert.equal(updated, 1);
-            const after = unwrap(await h.manager.queryById({ id: "a" }));
+            const after = unwrap(await h.manager.queryById("a"));
             assert.equal(after?.description, "改过");
             assert.equal(after?.url, "https://a.example.com/mcp");
             assert.equal(after?.authType, "bearer");
@@ -156,24 +162,26 @@ describe("McpManager", () => {
             await h.conn.execute("CREATE TRIGGER fail_mcp_update BEFORE UPDATE ON mcp_server BEGIN SELECT RAISE(ABORT, 'inject-update'); END;");
             unwrapErr(await h.manager.updateByParams({ id: "a", description: "不应落库" }));
             assert.equal(unwrap(await h.secretManager.queryByRef(bearerRef)), "old-token");
-            assert.equal(unwrap(await h.manager.queryById({ id: "a" }))?.description, "改过");
+            assert.equal(unwrap(await h.manager.queryById("a"))?.description, "改过");
         } finally {
             await h.close();
         }
     });
 
-    it("deleteByParams 删行并清 bearer / headers / oauth 三类密钥；空条件拒绝", async () => {
+    it("deleteByParams 删行并清 bearer / headers / session 三类密钥；空条件拒绝", async () => {
         const h = await openHarness();
         try {
+            // 删行清的是 bearer / headers / session 三类（OAuth 状态已搬进行上
+            // settings.oauth、随行走，不再是 secret；McpSecretRefKind 同口径）。
             unwrap(await h.repository.insert(bearerServer("a")));
             unwrap(await h.secretManager.insertByRef(McpSecretRefs.bearer("a"), "b"));
             unwrap(await h.secretManager.insertByRef(McpSecretRefs.headers("a"), "{}"));
-            unwrap(await h.secretManager.insertByRef(McpSecretRefs.oauth("a"), '{"tokens":{}}'));
+            unwrap(await h.secretManager.insertByRef(McpSecretRefs.session("a"), "sess-1"));
             assert.equal(unwrap(await h.manager.deleteByParams({ id: "a" })), 1);
-            assert.equal(unwrap(await h.manager.queryById({ id: "a" })), null);
+            assert.equal(unwrap(await h.manager.queryById("a")), null);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("a"))), null);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.headers("a"))), null);
-            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.oauth("a"))), null);
+            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.session("a"))), null);
             assert.deepEqual(unwrap(await h.manager.queryByParams({})), []);
             const invalid = unwrapErr(await h.manager.deleteByParams({}));
             assert.ok(AppErrorOps.is(invalid, "INFRA_VALIDATION_FAILED"));
@@ -187,9 +195,9 @@ describe("McpManager", () => {
         try {
             unwrap(await h.repository.insert(server("a")));
             unwrap(await h.manager.updateToolStatus("a", "write", "disabled"));
-            assert.deepEqual(unwrap(await h.manager.queryById({ id: "a" }))?.tools, { write: { status: "disabled" } });
+            assert.deepEqual(unwrap(await h.manager.queryById("a"))?.tools, { write: { status: "disabled" } });
             unwrap(await h.manager.updateToolStatus("a", "write", "enabled"));
-            assert.deepEqual(unwrap(await h.manager.queryById({ id: "a" }))?.tools, { write: { status: "enabled" } });
+            assert.deepEqual(unwrap(await h.manager.queryById("a"))?.tools, { write: { status: "enabled" } });
             const missing = unwrapErr(await h.manager.updateToolStatus("missing", "read", "disabled"));
             assert.ok(AppErrorOps.is(missing, "INFRA_VALIDATION_FAILED"));
         } finally {
@@ -197,18 +205,20 @@ describe("McpManager", () => {
         }
     });
 
-    it("renameById 换编号：改主键行、三类密钥迁到新 ref 并清旧引用，保留工具状态与创建时间", async () => {
+    it("renameById 换编号：改主键行、bearer / headers / session 三类密钥迁到新 ref 并清旧引用，保留工具状态与创建时间", async () => {
         const h = await openHarness();
         try {
+            // 换编号迁移的三类 secret 是 bearer / headers / session；OAuth 状态
+            // 已搬进行上 settings.oauth（随行走/留在行上），不再是独立 secret。
             const oldTools = { write: { status: "disabled" as const } };
             unwrap(await h.repository.insert(bearerServer("old", { tools: oldTools, createdAtMs: 123 })));
             unwrap(await h.secretManager.insertByRef(McpSecretRefs.bearer("old"), "plain-bearer"));
             unwrap(await h.secretManager.insertByRef(McpSecretRefs.headers("old"), "{}"));
-            unwrap(await h.secretManager.insertByRef(McpSecretRefs.oauth("old"), '{"tokens":{}}'));
+            unwrap(await h.secretManager.insertByRef(McpSecretRefs.session("old"), "sess-1"));
             const outcome = unwrap(await h.manager.renameById("old", bearerServer("new", { description: "换了" })));
             assert.equal(outcome.oauthMigrated, true);
-            assert.equal(unwrap(await h.manager.queryById({ id: "old" })), null);
-            const renamed = unwrap(await h.manager.queryById({ id: "new" }));
+            assert.equal(unwrap(await h.manager.queryById("old")), null);
+            const renamed = unwrap(await h.manager.queryById("new"));
             assert.equal(renamed?.description, "换了");
             assert.equal(renamed?.secretRef, McpSecretRefs.bearer("new"));
             assert.deepEqual(renamed?.tools, oldTools);
@@ -216,17 +226,17 @@ describe("McpManager", () => {
             assert.ok((renamed?.updatedAtMs ?? 0) > 0);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("new"))), "plain-bearer");
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.headers("new"))), "{}");
-            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.oauth("new"))), '{"tokens":{}}');
+            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.session("new"))), "sess-1");
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("old"))), null);
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.headers("old"))), null);
-            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.oauth("old"))), null);
+            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.session("old"))), null);
             assert.deepEqual(unwrap(await h.manager.queryByParams({})).map((row) => row.id), ["new"]);
         } finally {
             await h.close();
         }
     });
 
-    it("renameById 换编号沿用迁移的 bearer；同编号只更新行不动密钥", async () => {
+    it("renameById 换编号沿用迁移的 bearer；同编号只更新行不动密钥、OAuth 状态随行保留", async () => {
         const h = await openHarness();
         try {
             unwrap(await h.repository.insert(bearerServer("old")));
@@ -237,8 +247,18 @@ describe("McpManager", () => {
 
             const same = unwrap(await h.manager.renameById("new", bearerServer("new", { description: "原地改" })));
             assert.equal(same.oauthMigrated, true);
-            assert.equal(unwrap(await h.manager.queryById({ id: "new" }))?.description, "原地改");
+            assert.equal(unwrap(await h.manager.queryById("new"))?.description, "原地改");
             assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("new"))), "old-token", "同编号不动密钥");
+
+            // 同编号原地改：行上已有的 OAuth 授权态不被表单侧配置冲掉
+            //（updateByParams 合并语义：settings.oauth 只由授权流程写）。
+            unwrap(await h.repository.insert(server("s", { authType: "oauth", oauth: { tokens: { accessToken: "x" } } })));
+            unwrap(await h.manager.setBearerKey("s", "tok"));
+            unwrap(await h.manager.renameById("s", server("s", { authType: "oauth", description: "原地改" })));
+            const kept = unwrap(await h.manager.queryById("s"));
+            assert.equal(kept?.description, "原地改");
+            assert.ok(kept?.settings.oauth?.tokens != null, "OAuth 授权态应随行保留");
+            assert.equal(unwrap(await h.manager.hasBearerKey("s")), true, "bearer 密钥不动");
         } finally {
             await h.close();
         }
@@ -281,31 +301,20 @@ describe("McpManager", () => {
         }
     });
 
-    it("renameById OAuth 搬迁失败降级：oauthMigrated=false，换编号照常完成，其余密钥仍迁移", async () => {
-        const h = await openHarness();
-        try {
-            unwrap(await h.repository.insert(server("a", { authType: "oauth" })));
-            unwrap(await h.secretManager.insertByRef(McpSecretRefs.bearer("a"), "plain-bearer"));
-            unwrap(await h.secretManager.insertByRef(McpSecretRefs.oauth("a"), '{"tokens":{}}'));
-            await h.conn.execute("CREATE TRIGGER fail_oauth_copy BEFORE INSERT ON secret WHEN NEW.ref = 'mcp/a2/oauth' BEGIN SELECT RAISE(ABORT, 'oauth-inject'); END;");
-            const outcome = unwrap(await h.manager.renameById("a", server("a2", { authType: "oauth" })));
-            assert.equal(outcome.oauthMigrated, false);
-            assert.deepEqual(unwrap(await h.manager.queryByParams({})).map((row) => row.id), ["a2"]);
-            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.bearer("a2"))), "plain-bearer");
-            assert.equal(unwrap(await h.secretManager.queryByRef(McpSecretRefs.oauth("a"))), null, "旧 OAuth 引用仍被清掉，授权态回落未授权");
-        } finally {
-            await h.close();
-        }
-    });
+    // 旧「renameById OAuth 搬迁失败降级：oauthMigrated=false」用例已退役：
+    // OAuth 状态已从独立 secret（mcp/{id}/oauth）搬进行上 settings.oauth、随行走，
+    // renameById 不再有可失败的 OAuth 密钥搬迁步骤——oauthMigrated 在现行实现里
+    // 恒为 true（见 mcp.manager.ts renameById 各成功分支），false 降级分支不存在。
 
-    it("OAuth 授权态与 bearer 密钥读写：oauthStates 只列 oauth server、损坏 JSON 按未授权", async () => {
+    it("OAuth 授权态与 bearer 密钥读写：oauthStates 只列 oauth server、无 tokens 按未授权", async () => {
         const h = await openHarness();
         try {
-            unwrap(await h.repository.insert(server("o1", { authType: "oauth" })));
+            // 授权态读的是行上 settings.oauth（有 tokens 即已授权），不再是 secret 库
+            // 里的 mcp/{id}/oauth 键；「损坏 JSON 按未授权」随 secret 形态退役——
+            // 无 tokens（含空对象）即未授权。
+            unwrap(await h.repository.insert(server("o1", { authType: "oauth", oauth: { tokens: { accessToken: "x" } } })));
             unwrap(await h.repository.insert(server("o2", { authType: "oauth" })));
             unwrap(await h.repository.insert(server("plain")));
-            unwrap(await h.secretManager.insertByRef(McpSecretRefs.oauth("o1"), '{"tokens":{"access_token":"x"}}'));
-            unwrap(await h.secretManager.insertByRef(McpSecretRefs.oauth("o2"), "{bad json"));
             assert.deepEqual(unwrap(await h.manager.oauthStates()), [{ serverId: "o1", authorized: true }, { serverId: "o2", authorized: false }]);
             assert.equal(unwrap(await h.manager.authorized("o1")), true);
             assert.equal(unwrap(await h.manager.authorized("o2")), false);
@@ -328,22 +337,23 @@ describe("DefaultMcpService", () => {
         try {
             const first = server("svc");
             unwrap(await h.service.insert(first));
-            assert.deepEqual(unwrap(await h.service.queryById({ id: "svc" })), first);
+            assert.deepEqual(unwrap(await h.service.queryById("svc")), new McpServerDto(first, null, null));
             assert.equal(unwrap(await h.service.queryByParams({})).length, 1);
 
             unwrap(await h.service.updateByParams({ id: "svc", description: "服务改" }));
-            assert.equal(unwrap(await h.service.queryById({ id: "svc" }))?.description, "服务改");
+            assert.equal(unwrap(await h.service.queryById("svc"))?.description, "服务改");
             unwrap(await h.service.updateToolStatus("svc", "read", "disabled"));
-            assert.deepEqual(unwrap(await h.service.queryById({ id: "svc" }))?.tools, { read: { status: "disabled" } });
+            assert.deepEqual(unwrap(await h.service.queryById("svc"))?.tools, { read: { status: "disabled" } });
             unwrap(await h.service.setBearerKey("svc", "key"));
             assert.equal(unwrap(await h.service.hasBearerKey("svc")), true);
             unwrap(await h.service.clearBearerKey("svc"));
             assert.equal(unwrap(await h.service.hasBearerKey("svc")), false);
             assert.deepEqual(unwrap(await h.service.oauthStates()), []);
-            assert.equal(h.service.serverTools("svc").length, 0);
-            assert.deepEqual((await h.service.serverStatuses()).map((status) => status.state), ["pending"]);
+            // 旧 serverTools / serverStatuses 已退役：工具面现走 listEnabledTools，
+            // 连接状态面（pending 等）随 McpClient 重建归 InFlightRequest 通道，不在服务行上。
+            assert.equal(unwrap(await h.service.listEnabledTools()).length, 0);
             unwrap(await h.service.deleteById("svc"));
-            assert.equal(unwrap(await h.service.queryById({ id: "svc" })), null);
+            assert.equal(unwrap(await h.service.queryById("svc")), null);
         } finally {
             await h.close();
         }

@@ -7,12 +7,26 @@ import {  Number  } from "../../src/api/common/util/number.js";
 import {  Text  } from "../../src/api/common/util/text.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
+/**
+ * 编译规则的标识已从 ruleId 字符串改为 smart_sort_rule.id 数字（自增主键迁移）。
+ * 测试用 label 仅作可读断言：这里把 label 映射成稳定数字编号，断言经 idOf 换算。
+ */
+const RULE_IDS = new Map<string, number>();
+function idOf(label: string): number {
+    let id = RULE_IDS.get(label);
+    if (id === undefined) {
+        id = RULE_IDS.size + 1;
+        RULE_IDS.set(label, id);
+    }
+    return id;
+}
+
 function compile(
     ruleId: string,
     pattern: string,
     flags = "",
 ): CompiledSmartSortRule {
-    return { ruleId, name: ruleId, regex: new RegExp(pattern, flags), captureKind: "smart" };
+    return { id: idOf(ruleId), name: ruleId, regex: new RegExp(pattern, flags), captureKind: "smart" };
 }
 
 /** fixed 档编译 helper（D13）：无捕获组 pattern 合法，哨兵元组优先。 */
@@ -21,7 +35,7 @@ function compileFixed(
     pattern: string,
     captureKind: "fixed_min" | "fixed_max",
 ): CompiledSmartSortRule {
-    return { ruleId, name: ruleId, regex: new RegExp(pattern), captureKind };
+    return { id: idOf(ruleId), name: ruleId, regex: new RegExp(pattern), captureKind };
 }
 
 /** Decorate-sort-undecorate: pre-extract one key per basename (D5). */
@@ -220,10 +234,10 @@ describe("extractSortKey (T-SS3)", () => {
         const finale = compileFixed("t-finale", "^(终章|尾声|后记)", "fixed_max");
         // 无捕获组 pattern：fixed 档照常命中（捕获组被忽略，语义固定元组优先）。
         const detailMin = SmartSort.extractSortKeyDetail("序章 起源.txt", [prologue]);
-        assert.equal(detailMin?.ruleId, "t-prologue");
+        assert.equal(detailMin?.id, idOf("t-prologue"));
         assert.equal(detailMin?.nums[0], -Infinity);
         const detailMax = SmartSort.extractSortKeyDetail("终章 大结局.txt", [finale]);
-        assert.equal(detailMax?.ruleId, "t-finale");
+        assert.equal(detailMax?.id, idOf("t-finale"));
         assert.equal(detailMax?.nums[0], Infinity);
         // 捕获组与 fixed 档共存：捕获组存在但被忽略（仍哨兵元组）。
         const withGroups = {
@@ -384,13 +398,13 @@ describe("builtin rule set, appendix A verbatim (T-SS5)", () => {
 
     it("D13 fixed 三条：序章类哨兵排最前、终章/番外类沉底", () => {
         const prologue = SmartSort.extractSortKeyDetail("楔子 起源", builtinRules);
-        assert.equal(prologue?.ruleId, "builtin-zh-prologue");
+        assert.equal(prologue?.id, idOf("builtin-zh-prologue"));
         assert.equal(prologue?.nums[0], -Infinity);
         const finale = SmartSort.extractSortKeyDetail("终章 大结局", builtinRules);
-        assert.equal(finale?.ruleId, "builtin-zh-finale");
+        assert.equal(finale?.id, idOf("builtin-zh-finale"));
         assert.equal(finale?.nums[0], Infinity);
         const extra = SmartSort.extractSortKeyDetail("番外一 日常", builtinRules);
-        assert.equal(extra?.ruleId, "builtin-zh-extra");
+        assert.equal(extra?.id, idOf("builtin-zh-extra"));
         assert.equal(extra?.nums[0], Infinity);
         // 序章类不在开头不命中（pattern 锚定 ^）：退回数字规则。
         assert.deepEqual(SmartSort.extractSortKeyDetail("非番外 第一章", builtinRules)?.nums ?? null, [1]);

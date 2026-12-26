@@ -1,5 +1,6 @@
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+// 容器行抛出的错误是包侧血缘（harness 装配），身份断言必须用同血缘的 AppErrorOps，同 mcp-manager 修复。
+import { AppErrorOps } from "@novel-master/core/common";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";

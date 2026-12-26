@@ -131,8 +131,8 @@ describe("批量文件导入与版本层对齐", () => {
         ] }));
         const entry = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).queryByPath(`${root}/chap/pinned.md`))!;
 
-        // 锚点行写 record_hash、payload 记 workplace 相对路径 + 全局版本号。
-        unwrap(await new SqliteMessageCheckpointRepository(new TdbcTemplate(conn)).insertCheckpoint({
+        // 锚点行写 record_hash、payload 记 workplace 相对路径 + 全局版本号（insertCheckpoint 已收编为 insert，入参形态不变）。
+        unwrap(await new SqliteMessageCheckpointRepository(new TdbcTemplate(conn)).insert({
             sessionId: session.id,
             messageId,
             createdAtMs: Date.now(),

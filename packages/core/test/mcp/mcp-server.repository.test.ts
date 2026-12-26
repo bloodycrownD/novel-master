@@ -1,5 +1,10 @@
 /**
- * `mcp_server` 仓储测试：增删改查、JSON 列拆合、secret_ref 清空与备份三件。
+ * `mcp_server` 仓储测试：增删改查、JSON 列拆合、secret_ref 清空。
+ *
+ * 备份三件（dumpBackupRows / scrubBackupRows / restoreBackupRows）已从本仓储
+ * 退役：mcp_server 的备份语句登记在通用备份注册表
+ * （internal/domain/repository/backup/impl/backup-table.registry.ts），
+ * 往返与未知列丢弃由 test/db-backup/provider-table-backup.manager.test.ts 覆盖。
  *
  * @module test/mcp/mcp-server.repository.test
  */
@@ -31,14 +36,16 @@ function server(id: string, createdAtMs = 1_000, overrides?: { enabled?: boolean
 }
 
 describe("McpServerRepository", () => {
-    it("insert → queryById 往返：JSON 列拆成 settings / tools，缺失列回 null", async () => {
+    it("insert → queryById 往返：JSON 列拆成 settings / tools，缺失行回 null", async () => {
         const { conn, repo } = await openRepo();
         try {
             const tools = { read: { status: "enabled" as const }, write: { status: "disabled" as const } };
-            const serverRow = new McpServer("zhiyu", "智语", true, "sse", "https://zhiyu.example.com/mcp", "bearer", "mcp/zhiyu/bearer", { timeoutMs: 45000 }, tools, 111, 222);
+            // 传输只剩 http（sse/stdio 已退役：McpTransportType = "http"）。
+            const serverRow = new McpServer("zhiyu", "智语", true, "http", "https://zhiyu.example.com/mcp", "bearer", "mcp/zhiyu/bearer", { timeoutMs: 45000 }, tools, 111, 222);
             unwrap(await repo.insert(serverRow));
-            assert.deepEqual(unwrap(await repo.queryById({ id: "zhiyu" })), serverRow);
-            assert.equal(unwrap(await repo.queryById({ id: "missing" })), null);
+            // queryById 现收裸 id 字符串（不再是 { id } 参数对象）。
+            assert.deepEqual(unwrap(await repo.queryById("zhiyu")), serverRow);
+            assert.equal(unwrap(await repo.queryById("missing")), null);
         } finally {
             await conn.close();
         }
@@ -52,7 +59,8 @@ describe("McpServerRepository", () => {
             unwrap(await repo.insert(server("middle", 200)));
             assert.deepEqual(unwrap(await repo.queryByParams({})).map((row) => row.id), ["disabled", "middle", "late"]);
             assert.deepEqual(unwrap(await repo.queryByParams({ enabled: true })).map((row) => row.id), ["middle", "late"]);
-            assert.deepEqual(unwrap(await repo.queryByParams({ id: "middle" })).map((row) => row.id), ["middle"]);
+            // queryByParams 现只认 ids / enabled（单 id 条件已退役，走 ids 单元素）。
+            assert.deepEqual(unwrap(await repo.queryByParams({ ids: ["middle"] })).map((row) => row.id), ["middle"]);
             assert.deepEqual(unwrap(await repo.queryByParams({ ids: ["late", "disabled"] })).map((row) => row.id), ["disabled", "late"]);
             assert.deepEqual(unwrap(await repo.queryByParams({ ids: [] })), []);
         } finally {
@@ -67,7 +75,7 @@ describe("McpServerRepository", () => {
             const duplicated = unwrapErr(await repo.insert(server("zhiyu")));
             assert.ok(AppErrorOps.is(duplicated, "INFRA_VALIDATION_FAILED"));
             assert.equal(duplicated.message, "MCP ID 已存在: zhiyu");
-            assert.equal(unwrap(await repo.queryById({ id: "zhiyu" }))?.description, "zhiyu description", "撞名不覆盖已有行");
+            assert.equal(unwrap(await repo.queryById("zhiyu"))?.description, "zhiyu description", "撞名不覆盖已有行");
 
             await conn.execute("CREATE TRIGGER fail_mcp_insert BEFORE INSERT ON mcp_server WHEN NEW.id = 'boom' BEGIN SELECT RAISE(ABORT, 'inject-insert'); END;");
             const failure = unwrapErr(await repo.insert(server("boom")));
@@ -84,7 +92,7 @@ describe("McpServerRepository", () => {
             unwrap(await repo.insert(server("zhiyu", 100, { authType: "bearer", secretRef: "mcp/zhiyu/bearer" })));
             const changed = unwrap(await repo.updateByParams({ id: "zhiyu", description: "改过", settings: { timeoutMs: 5000 }, tools: { write: { status: "disabled" } }, updatedAtMs: 500 }));
             assert.equal(changed, 1);
-            const afterFirst = unwrap(await repo.queryById({ id: "zhiyu" }));
+            const afterFirst = unwrap(await repo.queryById("zhiyu"));
             assert.equal(afterFirst?.description, "改过");
             assert.equal(afterFirst?.enabled, true);
             assert.equal(afterFirst?.url, "https://zhiyu.example.com/mcp");
@@ -96,7 +104,7 @@ describe("McpServerRepository", () => {
 
             const cleared = unwrap(await repo.updateByParams({ id: "zhiyu", authType: "none", secretRef: null, updatedAtMs: 600 }));
             assert.equal(cleared, 1);
-            const afterClear = unwrap(await repo.queryById({ id: "zhiyu" }));
+            const afterClear = unwrap(await repo.queryById("zhiyu"));
             assert.equal(afterClear?.authType, "none");
             assert.equal(afterClear?.secretRef, null);
             assert.equal(afterClear?.description, "改过", "没传的列保持不变");
@@ -130,28 +138,8 @@ describe("McpServerRepository", () => {
         }
     });
 
-    it("备份三件：dumpBackupRows / scrubBackupRows / restoreBackupRows 往返，未知列丢弃", async () => {
-        const { conn, repo } = await openRepo();
-        try {
-            unwrap(await repo.insert(server("zhiyu", 100, { authType: "bearer", secretRef: "mcp/zhiyu/bearer", tools: { write: { status: "disabled" } } })));
-            const dumped = unwrap(await repo.dumpBackupRows());
-            assert.equal(dumped.length, 1);
-            assert.equal(dumped[0]!.id, "zhiyu");
-            assert.equal(dumped[0]!.secret_ref, "mcp/zhiyu/bearer");
-            assert.equal(dumped[0]!.tools_json, '{"write":{"status":"disabled"}}');
-
-            unwrap(await repo.scrubBackupRows());
-            assert.deepEqual(unwrap(await repo.queryByParams({})), []);
-
-            const rowWithUnknownColumn = { ...dumped[0]!, future_column: "unknown" };
-            unwrap(await repo.restoreBackupRows([rowWithUnknownColumn]));
-            const restored = unwrap(await repo.queryById({ id: "zhiyu" }));
-            assert.equal(restored?.description, "zhiyu description");
-            assert.equal(restored?.authType, "bearer");
-            assert.equal(restored?.secretRef, "mcp/zhiyu/bearer");
-            assert.deepEqual(restored?.tools, { write: { status: "disabled" } });
-        } finally {
-            await conn.close();
-        }
-    });
+    // 备份三件用例已退役：dumpBackupRows / scrubBackupRows / restoreBackupRows
+    // 从 McpServerRepository 移除，mcp_server 备份语句登记在通用备份注册表
+    // （backup-table.registry.ts），往返与未知列丢弃由
+    // test/db-backup/provider-table-backup.manager.test.ts 覆盖。
 });

@@ -11,7 +11,8 @@
 
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+// 容器行抛出的错误是包侧血缘（harness 装配），身份断言必须用同血缘的 AppErrorOps，同 mcp-manager 修复。
+import { AppErrorOps } from "@novel-master/core/common";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
 import type { VfsImportFileEntry } from "../../src/api/model/vfs/vfs-io.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";

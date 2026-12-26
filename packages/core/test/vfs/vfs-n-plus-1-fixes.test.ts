@@ -16,7 +16,8 @@ import {  SqliteVfsContentRepository  } from "../../src/internal/domain/reposito
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+// 容器行抛出的错误是包侧血缘（harness 装配），身份断言必须用同血缘的 AppErrorOps，同 mcp-manager 修复。
+import { AppErrorOps } from "@novel-master/core/common";
 
 /** 带 SQL 计数的测试上下文：conn 是装饰过的，counter 和它一对一。 */
 type CountedCtx = Awaited<ReturnType<typeof openSqlCountingNovelMasterTestConnection>>;

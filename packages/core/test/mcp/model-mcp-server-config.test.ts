@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { McpConfigParser } from "../../src/internal/domain/component/mcp/mcp-config.parser.js";
+import { McpConfigValidator } from "../../src/internal/domain/component/mcp/mcp-config.validator.js";
 import { McpServer } from "../../src/api/model/mcp/mcp-server.js";
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerRules } from "../../src/api/model/mcp/mcp-server-rules.js";
-import { McpFailureOps } from "../../src/internal/domain/model/mcp/mcp-failure.js";
+import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS } from "../../src/api/model/mcp/mcp-server-constants.js";
+import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 
 describe("parse-mcp-server-config", () => {
-    it("T-M1: 六种 type 写法归一（http / streamableHttp / streamable-http / streamable_http / stdio / sse）", () => {
+    it("T-M1: type 写法归一——http 系四种拼法与大小写不敏感都归一 http；stdio 原样归一；sse 别名退役、条目跳过", () => {
         const configs = McpConfigParser.parse([
             {id: "a", type: "http", url: "https://a.example/mcp"},
             {id: "b", type: "streamableHttp", url: "https://b.example/mcp"},
@@ -16,11 +17,12 @@ describe("parse-mcp-server-config", () => {
             {id: "e", type: "stdio", command: "npx"},
             {id: "f", type: "sse", url: "https://f.example/sse"},
         ]);
-        assert.equal(configs.length, 6);
+        // sse 不再被认出：条目跳过（新模型传输类型只有 http，stdio 只是迁移输入形态）。
+        assert.equal(configs.length, 5);
         const byId = new Map(configs.map((config) => [config.id, config]));
         for (const id of ["a", "b", "c", "d"]) assert.equal(byId.get(id)?.transport.type, "http", `id=${id}`);
         assert.equal(byId.get("e")?.transport.type, "stdio");
-        assert.equal(byId.get("f")?.transport.type, "sse");
+        assert.equal(byId.has("f"), false);
         // 大小写不敏感
         const [mixed] = McpConfigParser.parse([{id: "m", type: "StreamableHTTP", url: "https://m.example/mcp"}]);
         assert.equal(mixed?.transport.type, "http");
@@ -54,18 +56,12 @@ describe("parse-mcp-server-config", () => {
         for (const leaked of ["npx", "fs-mcp", "TOKEN", "/tmp"]) assert.equal(serialized.includes(leaked), false, `不应残留 stdio 细节：${leaked}`);
     });
 
-    it("T-M11a/T-M11b(纯函数半): 旧解析保留 stdio 条目；新模型里只有 http 可用，sse 与旧 stdio 失败形态可读出", () => {
+    it("T-M11a(输入半): 旧解析保留 stdio 条目（迁移输入侧按原顺序收进来）", () => {
         const configs = McpConfigParser.parse([{id: "local", command: "npx"}, {id: "remote", url: "https://remote.example/mcp"}]);
         assert.deepEqual(configs.map((config) => config.id), ["local", "remote"]);
-        const httpServer = new McpServer("remote", "", true, "http", "https://remote.example/mcp", "none", null, {timeoutMs: 120_000});
-        const sseServer = new McpServer("sse", "", true, "sse", "https://sse.example/mcp", "none", null, {timeoutMs: 120_000});
-        assert.equal(McpServerRules.isTransportSupported(httpServer), true);
-        assert.equal(McpServerRules.isTransportSupported(sseServer), false);
-        const stdio = configs.find((config) => config.id === "local")!;
-        const failure = McpFailureOps.unsupportedTransport(stdio.transport.type);
-        assert.equal(failure.kind, "server");
-        assert.equal(failure.action, "fix-config");
-        assert.ok(failure.detail.includes("暂不支持 stdio"));
+        // McpServerRules.isTransportSupported / McpFailureOps.unsupportedTransport 的断言已删：
+        // 传输类型收敛成只有 http，sse 从解析器别名表退役，stdio 在 mcp-v1 迁移里跳过记日志，
+        // 运行期不再有「不支持的传输」失败形态可断言。
     });
 
     it("description 取条目 description（字符串原样、缺省 / 非字符串回空串），不再从名称推导", () => {
@@ -96,22 +92,25 @@ describe("parse-mcp-server-config", () => {
     });
 });
 
-describe("McpServerRules.isValidId", () => {
+describe("McpConfigValidator.validateServer 的 ID 规则（原 McpServerRules.isValidId 迁移至此）", () => {
+    /** 地址恒给合法值，让用例只考 ID 规则。 */
+    const serverWithId = (id: string): McpServer => new McpServer(id, "", true, "http", "https://x.example/mcp", "none", null, {timeoutMs: 120_000});
+
     it("合法：英文字母 / 数字，单个下划线分隔", () => {
         for (const id of ["a", "Z", "notes_db", "Acme2_kb", "a1_b2_C3"]) {
-            assert.equal(McpServerRules.isValidId(id), true, `id=${id}`);
+            assert.ok(unwrap(McpConfigValidator.validateServer(serverWithId(id))) === undefined, `id=${id}`);
         }
     });
 
     it("非法：空串 / 连字符 / 空格 / 中文 / 点 / 其它符号", () => {
         for (const id of ["", "a-b", "a b", "知识库", "a.b", "mcp:abc", "a/b", "a+b"]) {
-            assert.equal(McpServerRules.isValidId(id), false, `id=${id}`);
+            assert.equal(unwrapErr(McpConfigValidator.validateServer(serverWithId(id))).key, "INFRA_VALIDATION_FAILED", `id=${id}`);
         }
     });
 
     it("非法：连续下划线或首尾下划线（`__` 是工具名里 ID 与工具名的分隔符，ID 里不能出现）", () => {
         for (const id of ["_", "a__b", "_a", "a_", "__"]) {
-            assert.equal(McpServerRules.isValidId(id), false, `id=${id}`);
+            assert.equal(unwrapErr(McpConfigValidator.validateServer(serverWithId(id))).key, "INFRA_VALIDATION_FAILED", `id=${id}`);
         }
     });
 });

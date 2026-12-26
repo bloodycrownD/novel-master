@@ -357,9 +357,9 @@ describe("数据库维护（infra/db-maintenance）", () => {
         await conn.execute(
             "INSERT INTO chat_session (id, project_id, created_at_ms, updated_at_ms) VALUES ('dm6-live-s1', 'dm6-live', 1, 1)"
         );
-        // 软删会话的消息（content + raw 两段都计入）与会话键值。
+        // 软删会话的消息（content_json 计入；raw_json 列已随 legacy 清理退役）与会话键值。
         await conn.execute(
-            "INSERT INTO chat_message (id, session_id, seq, role, content_json, raw_json, created_at_ms) VALUES ('dm6-m1', 'dm6-del-s1', 1, 'user', 'dm6-content', 'dm6-raw', 1)"
+            "INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms) VALUES ('dm6-m1', 'dm6-del-s1', 1, 'user', 'dm6-content', 1)"
         );
         await conn.execute(
             "INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES ('dm6-del-s1', 'rule_snapshot', 'full:/dm6.md', 'dm6-kkv-value')"
@@ -403,9 +403,9 @@ describe("数据库维护（infra/db-maintenance）", () => {
         );
 
         const stats = unwrap(await maintenance.getStorageStats());
-        // 计入 = 消息正文(11) + raw(7) + 会话键值(13) + blob A(111) + vfs blob D(44)；
-        // blob B/C 与 blob E 被独占判定排除。
-        assert.equal(stats.softDeletedBytes, baseline + 11 + 7 + 13 + 111 + 44);
+        // 计入 = 消息正文(11) + 会话键值(13) + blob A(111) + vfs blob D(44)；
+        // blob B/C 与 blob E 被独占判定排除。raw_json 列已退役，正文只计 content_json。
+        assert.equal(stats.softDeletedBytes, baseline + 11 + 13 + 111 + 44);
         // reclaimableBytes = 空闲页字节 + 已软删估算（口径见 port 注释）。
         const fl = await conn.query<{ freelist_count: number }>("PRAGMA freelist_count");
         const ps = await conn.query<{ page_size: number }>("PRAGMA page_size");

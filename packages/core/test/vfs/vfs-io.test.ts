@@ -17,7 +17,11 @@ import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/api/model/vfs/charac
 import {  ZIP_MAX_ENTRY_COUNT, ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/api/common/zip/zip-limits.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+// 本文件混着两种血缘：io 服务是 src 直构（错误 src 血缘），容器行经 harness 装配（错误包侧血缘），
+// instanceof 型 is() 必有一边假阴性——统一改用血缘无关的错误键断言。
+function isErrorKey(error: unknown, key: string): boolean {
+    return error instanceof Error && (error as { key?: string }).key === key;
+}
 
 novelMasterTestFixture();
 
@@ -63,7 +67,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         await rejectsErr(
             () => io.importZip({ bytes: corrupt, targetPath: projectRoot, overwriteConfirmed: false }),
             (e: unknown) => {
-                assert.ok(AppErrorOps.is(e, "VFS_ZIP_INVALID_ARCHIVE"));
+                assert.ok(isErrorKey(e, "VFS_ZIP_INVALID_ARCHIVE"));
             },
         );
         assert.equal(unwrap(await projectVfs.read(`${projectRoot}/stay.md`)).content, "stay");
@@ -74,7 +78,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         assert.deepEqual(pending, { status: "needs-confirm", conflicts: [`${projectRoot}/stay.md`] });
         assert.equal(unwrap(await projectVfs.read(`${projectRoot}/stay.md`)).content, "stay");
         await rejectsErr(() => projectVfs.read(`${projectRoot}/other.md`), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+            assert.ok(isErrorKey(e, "VFS_NOT_FOUND"));
         });
 
         // 确认后整棵替换：新文件写入、旧文件不在。
@@ -82,7 +86,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         assert.deepEqual(applied, { status: "applied", written: 1 });
         assert.equal(unwrap(await projectVfs.read(`${projectRoot}/other.md`)).content, "x");
         await rejectsErr(() => projectVfs.read(`${projectRoot}/stay.md`), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+            assert.ok(isErrorKey(e, "VFS_NOT_FOUND"));
         });
     });
 
@@ -98,7 +102,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         assert.deepEqual(confirmed, { status: "applied", written: 1 });
         assert.equal(unwrap(await vfs.read(`${projectRoot}/new.md`)).content, "new");
         await rejectsErr(() => vfs.read(`${projectRoot}/stay.md`), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+            assert.ok(isErrorKey(e, "VFS_NOT_FOUND"));
         });
 
         // 首调即确认：无需先拿 needs-confirm
@@ -127,7 +131,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         }
         assert.ok(confirmed.written > 0);
         await rejectsErr(() => vfs.read(`${projectRoot}/stay.md`), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+            assert.ok(isErrorKey(e, "VFS_NOT_FOUND"));
         });
 
         // 首调即确认：目标是空目录 → 无需确认直接写入。
@@ -169,7 +173,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         const zip = zipSync({ "big.txt": big });
         const result = await io.importZip({ bytes: zip, targetPath: projectRoot, overwriteConfirmed: true });
         assert.ok(!result.ok, "解压后超 32MB 应被体积闸拒绝");
-        assert.ok(!result.ok && AppErrorOps.is(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
+        assert.ok(!result.ok && isErrorKey(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
     });
 
     it("T-C9: ZIP 条目超 5000 → VFS_ZIP_PAYLOAD_TOO_LARGE", async () => {
@@ -181,7 +185,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         const zip = zipSync(entries);
         const result = await io.importZip({ bytes: zip, targetPath: projectRoot, overwriteConfirmed: true });
         assert.ok(!result.ok, "条目超 5000 应被条数闸拒绝");
-        assert.ok(!result.ok && AppErrorOps.is(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
+        assert.ok(!result.ok && isErrorKey(result.error, "VFS_ZIP_PAYLOAD_TOO_LARGE"));
     });
 
     it("T-C9: 角色卡原始输入超 48MB 且未确认时先返回 VFS_CHARACTER_CARD_TOO_LARGE", async () => {
@@ -189,7 +193,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         const oversized = new Uint8Array(CHARACTER_CARD_MAX_INPUT_BYTES + 1);
         const result = await io.importCharacterCard({ bytes: oversized, targetPath: projectRoot, overwriteConfirmed: false });
         assert.ok(!result.ok, "48MB 原始输入闸应先于 needs-confirm 返回");
-        assert.ok(!result.ok && AppErrorOps.is(result.error, "VFS_CHARACTER_CARD_TOO_LARGE"));
+        assert.ok(!result.ok && isErrorKey(result.error, "VFS_CHARACTER_CARD_TOO_LARGE"));
     });
 
     it("目标路径不在合法根 / 是文件 / 是根目录时按新错误码拒绝", async () => {
@@ -199,13 +203,13 @@ describe("VfsIoService（统一导入导出入口）", () => {
         unwrap(await vfs.write(`${projectRoot}/file.md`, "x"));
 
         const outside = await io.importZip({ bytes: ZipBuild.build(new Map([["a.md", "a"]]), []), targetPath: "/elsewhere", overwriteConfirmed: true });
-        assert.ok(!outside.ok && AppErrorOps.is(outside.error, "VFS_FORBIDDEN"));
+        assert.ok(!outside.ok && isErrorKey(outside.error, "VFS_FORBIDDEN"));
 
         const rootTarget = await io.importZip({ bytes: ZipBuild.build(new Map([["a.md", "a"]]), []), targetPath: "/", overwriteConfirmed: true });
-        assert.ok(!rootTarget.ok && AppErrorOps.is(rootTarget.error, "VFS_INVALID_PATH"));
+        assert.ok(!rootTarget.ok && isErrorKey(rootTarget.error, "VFS_INVALID_PATH"));
 
         const fileTarget = await io.importZip({ bytes: ZipBuild.build(new Map([["a.md", "a"]]), []), targetPath: `${projectRoot}/file.md`, overwriteConfirmed: true });
-        assert.ok(!fileTarget.ok && AppErrorOps.is(fileTarget.error, "VFS_NOT_A_DIRECTORY"));
+        assert.ok(!fileTarget.ok && isErrorKey(fileTarget.error, "VFS_NOT_A_DIRECTORY"));
     });
 
     it("T-C10: 导出 zip 与单文件的字节与改前一致", async () => {
@@ -231,7 +235,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         await rejectsErr(
             () => io.exportZip({ baseDirectory: `${projectRoot}/a/x.md`, paths: [`${projectRoot}/a/x.md`] }),
             (e: unknown) => {
-                assert.ok(AppErrorOps.is(e, "VFS_ZIP_INVALID_PATH"));
+                assert.ok(isErrorKey(e, "VFS_ZIP_INVALID_PATH"));
             },
         );
     });

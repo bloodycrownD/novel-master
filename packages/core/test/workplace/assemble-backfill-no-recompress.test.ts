@@ -54,18 +54,29 @@ const { FileCacheCodec } = await import(
 const {
     WorkplaceDisplayAssembler,
 } = await import("../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js");
-const { freshCore, getInternalRow } = await import(
+const { freshCore, getInternalRow, registerInternalRow } = await import(
     "../helpers/fresh-core.js"
 );
+const { SqliteSessionKkvRepository } = await import(
+    "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js"
+);
+const { TdbcTemplate } = await import("../../src/internal/infra/tdbc/logic/tdbc-template.js");
 const { FileCache } = await import(
     "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js"
 );
 const { openNovelMasterTestConnection } = await import("../helpers/novel-master.js");
 
-/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+/**
+ * di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer。
+ * 容器默认装的 sessionKkv 行是包侧血缘仓储，而本文件的 codec spy 登记在 src 侧模块上
+ * （src/dist 双血缘，包侧仓储走的是自己那份 codec，spy 拦不到）——这里补登记一个
+ * src 血缘的仓储实例盖掉同名行，让直调与经 CoreContainer 取行的管理器都走 spy。
+ */
 function testSessionKkv(conn: TdbcConnection) {
     freshCore(conn);
-    return getInternalRow("sessionKkv");
+    const srcRepo = new SqliteSessionKkvRepository(new TdbcTemplate(conn));
+    registerInternalRow("sessionKkv", srcRepo);
+    return srcRepo;
 }
 
 
@@ -96,8 +107,9 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
                 before,
                 "blob 已存在时不得再压缩（免重压缩优化在后台化后仍生效）"
             );
+            // get 的返回形态已改为整行信封（SessionKkvEntry），载荷在 .value 字段。
             assert.equal(
-                unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md")),
+                unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md"))?.value,
                 value,
                 "免压缩路径仍要逐字节还原"
             );

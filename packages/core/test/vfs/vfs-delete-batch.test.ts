@@ -17,7 +17,8 @@ import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-count
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+// 容器行抛出的错误是包侧血缘（harness 装配），身份断言必须用同血缘的 AppErrorOps，同 mcp-manager 修复。
+import { AppErrorOps } from "@novel-master/core/common";
 
 type CountingCtx = NovelMasterTestContext & {
     readonly counter: import("../helpers/sql-counting-connection.js").SqlCounter;

@@ -17,6 +17,7 @@ import {  TextBlocks  } from "../../src/api/model/message/text-blocks.js";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { SqliteSessionKkvRepository } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 // di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
@@ -211,7 +212,8 @@ describe("assembleWorkplaceDisplay", () => {
         const cacheKey = FileCacheCodec.fileCacheKey("full", `${root}/again.md`);
         assert.notEqual(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null, "首次组装后 file_cache 有一行");
 
-        unwrap(await getInternalRow("repositoryManager").get(SqliteSessionKkvRepository).clearSession(session.id));
+        // repositoryManager 行已退役（两步取件形态没了）：clearSession 挂在仓储本体，直构 src 侧仓储接同一库。
+        unwrap(await new SqliteSessionKkvRepository(new TdbcTemplate(ctx.conn)).clearSession(session.id));
         assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null);
 
         await vfs.write(`${root}/again.md`, "v2-after-clear");

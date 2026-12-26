@@ -98,12 +98,13 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         assert.deepEqual(first, [`${rootPath}/r/序章.md`, `${rootPath}/r/第5章.md`], "smart 排序：序章（fixed_min 哨兵）排在第5章（序号 5）前");
         assert.equal(calls.queryByPrefix, LOADS_PER_MISS, "首次评估缓存未命中，全量加载");
 
-        // 改智能规则：禁用 builtin-zh-prologue（整行 update，行数不变）
+        // 改智能规则：禁用序章哨兵规则（旧 builtin-zh-prologue，自增迁移后固定编号 1；整行 update，行数不变）。
+        // listRules / setEnabled 已收编为 queryByParams / setEnabledByParams，ruleId:string 改为固定整数 id。
         const smartSortRuleManager = getInternalRow("smartSortRuleManager");
-        const prologue = unwrap(await smartSortRuleManager.listRules()).find((r) => r.ruleId === "builtin-zh-prologue");
-        assert.ok(prologue != null, "seed 应含 builtin-zh-prologue");
+        const prologue = unwrap(await smartSortRuleManager.queryByParams({})).find((r) => r.id === 1);
+        assert.ok(prologue != null, "seed 应含序章哨兵规则（id 1）");
         assert.equal(prologue.enabled, true, "内置规则 seed 默认启用");
-        unwrap(await smartSortRuleManager.setEnabled(prologue.ruleId, false));
+        unwrap(await smartSortRuleManager.setEnabledByParams({ ids: [prologue.id], enabled: false }));
 
         // 再评：签名 miss 重算——「序章」失去哨兵元组退化为无序号，而「第5章」
         // 仍命中 zh-chapter 提取 [5]；比较全序第 1 条（有序号者在前）序反转

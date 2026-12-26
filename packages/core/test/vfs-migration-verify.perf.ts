@@ -31,7 +31,7 @@ import { freshCore } from "./helpers/fresh-core.js";
 import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
-import { SkillFrontMatterParser } from "@/internal/domain/component/skills/skill-front-matter.parser.js";
+import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
 import { AgentYamlCodec } from "@/api/model/agent/agent-yaml-codec.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { agentDefinitionSchema } from "@/api/model/agent/agent-definition.schema.js";

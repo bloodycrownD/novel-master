@@ -25,7 +25,8 @@ import {  ZlibCodec  } from "../../src/internal/domain/component/common/zlib-cod
 import {  LegacyPackCodec  } from "../../src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 import {  encodeFossilChainPack, encodeZlibConcatPack  } from "../helpers/pack-fixtures.js";
 import type { Result } from "../../src/api/common/errors/result.js";
-import { LogFactory } from "@novel-master/core/common";
+// 告警来自 src 侧加速器，LogFactory 的 sink 注册在各血缘模块实例上——捕获必须用 src 侧同一实例。
+import { LogFactory } from "../../src/api/common/log/log-factory.js";
 
 /** 纯 logic 的 Result 解包：成功取 value，失败直接让用例红。 */
 function unwrapResult<T, E>(result: Result<T, E>): T {

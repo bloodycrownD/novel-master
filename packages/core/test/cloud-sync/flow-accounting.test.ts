@@ -22,7 +22,11 @@ import { AbortError } from "../../src/api/common/errors/abort-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { CloudSyncCoordinatorDeps } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { CloudSyncConfigManager } from "../../src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
-import {  registerInternalRow  } from "../helpers/fresh-core.js";
+import {  ensureCoreContainerBound, registerInternalRow  } from "../helpers/fresh-core.js";
+
+// 补绑 src 侧 CoreContainer 取件口（fresh-core 的 import 副作用只绑包侧槽，src 侧管理器取件会抛未绑定）；
+// 只绑不 install，与上面的 mock.module 桩不冲突。
+ensureCoreContainerBound();
 
 // di 改道（对象装配拍板②）：CloudSyncFlowManager 零参构造，config manager 经内部行
 // cloudSyncConfigManager 取值属性取。登记表绑定随 fresh-core 的 import 完成（core-services

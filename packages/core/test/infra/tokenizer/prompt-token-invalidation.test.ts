@@ -7,7 +7,7 @@
  * 覆盖挂点：
  * - message.service：delete / updateContent / hideRange /
  *   showRange / truncateAfter（append 不失效，见首条用例）
- * - session.service：setSessionAgentConfig（会话级切 Agent / 切模型）
+ * - session.service：会话级切 Agent 的失效挂点已随 setSessionAgentConfig 退役删除
  * - message-checkpoint：rollbackToMessage（回滚）
  * - message-transcript-effects：setMessageFloorAtMessage（置位）
  * - persistent-state：setCurrentModelId（切模型 / 切 Agent）
@@ -237,45 +237,9 @@ describe("prompt 占用失效挂点", () => {
         await assertRowGone(ctx.sessionKkv, session.id);
     });
 
-    it("切 Agent（sessions.setSessionAgentConfig）后 KKV 行被清", async () => {
-        const { ctx, session } = await makeSession();
-        const before = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
-        await seedRow(ctx.sessionKkv, session.id);
-
-        // agentId 变更时 savedModelId 指纹不变，读口没有任何 agent 指纹可作第二道
-        // 防线：正确性完全依赖这一个失效挂点，所以它必须被本用例钉住。
-        const after = unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "other-agent",
-        }));
-        assert.notEqual(after.agentId, before.agentId);
-        await assertRowGone(ctx.sessionKkv, session.id);
-    });
-
-    it("setSessionAgentConfig 传与当前相同的配置 → KKV 行保留（收窄口径）", async () => {
-        const { ctx, session } = await makeSession();
-        const current = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
-        await seedRow(ctx.sessionKkv, session.id);
-
-        // overlay 语义下 patch 常常带与当前相同的值（前端表单整体回传 / CLI 重放
-        // 同配置）。这类无效写不该清缓存，否则收窄白写、还多一次 KKV 写。
-        const after = unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: current.agentId,
-            ...(current.modelId != null ? { modelId: current.modelId } : {}),
-        }));
-        assert.deepEqual(after, current);
-
-        const raw = unwrap(await ctx.sessionKkv.get(
-            session.id,
-            SESSION_KKV_DOMAIN_PROMPT_TOKENS,
-            PROMPT_TOKENS_LAST_USAGE_KEY
-        ));
-        assert.notEqual(raw, null, "配置未变时不应清掉 prompt_tokens 行");
-        assert.equal(
-            sessionApiPromptTokenCache.get(session.id)?.promptTokens,
-            4321,
-            "热层也应保留"
-        );
-    });
+    // 会话级 setSessionAgentConfig / getSessionAgentConfig 已整体退役（现行写口是
+    // updateByParams(agentConfig)，其上不再挂 prompt_tokens 失效钩子），原「切 Agent
+    // 清行 / 同配置保留」两用例随挂点删除；其余挂点的失效回归仍由本文件覆盖。
 
     it("导入对齐（clearSessionPromptCaches）后 KKV 行被清，pending 域保留", async () => {
         const { ctx, session } = await makeSession();

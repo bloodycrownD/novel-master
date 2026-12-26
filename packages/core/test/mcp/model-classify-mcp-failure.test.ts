@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 
 import { Encoding } from "../../src/api/common/util/encoding.js";
 import { McpFailureClassifier } from "../../src/internal/domain/component/mcp/mcp-failure-classifier.js";
-import { McpFailureOps } from "../../src/internal/domain/model/mcp/mcp-failure.js";
 
 describe("classify-mcp-failure", () => {
     it("T-M5: 智谱式 200 + {code:401} 业务码 → auth / reauthorize，detail 含原文", () => {
@@ -94,13 +93,7 @@ describe("classify-mcp-failure", () => {
         assert.ok(unknown.detail.includes("nothing matches"));
     });
 
-    it("McpFailureOps.unsupportedTransport：stdio / sse 的固定失败形态（T-M11a 状态半共用）", () => {
-        for (const [type, fragment] of [["stdio", "暂不支持 stdio"], ["sse", "暂不支持 SSE"]] as const) {
-            const failure = McpFailureOps.unsupportedTransport(type);
-            assert.equal(failure.kind, "server");
-            assert.equal(failure.action, "fix-config");
-            assert.ok(failure.detail.includes(fragment));
-            assert.ok(failure.detail.includes("请改用 HTTP 传输"));
-        }
-    });
+    // McpFailureOps.unsupportedTransport 用例已删：McpFailureOps 随旧模型移除，传输类型收敛成
+    // 只有 http（sse 别名从解析器退役、stdio 只在 mcp-v1 迁移里跳过记日志），运行期不再有
+    // 「不支持的传输」失败形态可断言。
 });
