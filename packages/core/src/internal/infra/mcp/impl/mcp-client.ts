@@ -13,6 +13,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Completed, Failed, type Outcome } from "@/api/common/errors/outcome.js";
 import type { HttpRawResponse } from "@/api/common/net/http-util.js";
+import { HttpRequest } from "@/api/common/net/http-request.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
@@ -154,7 +155,7 @@ export class McpClient implements McpClientPort {
                     }
                     const session: McpSession = { sessionId: reply.sessionId, protocolVersion };
                     const headers = McpRequestHeaders.build({ authToken: server.authToken, sessionId: session.sessionId, protocolVersion: session.protocolVersion });
-                    const notifying = this.http.startFetchRaw({ url: server.url, headers, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }), timeoutMs: server.settings.timeoutMs });
+                    const notifying = this.http.startFetchRaw(new HttpRequest(server.url, JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }), headers), server.settings.timeoutMs);
                     active = notifying;
                     const notified = await notifying.result;
                     if (notified.kind === "completed") {
@@ -191,7 +192,7 @@ export class McpClient implements McpClientPort {
     private request(server: McpServerDto, session: McpSession | null, method: string, params: unknown): InFlightRequest<McpRpcReply> {
         const headers = McpRequestHeaders.build({ authToken: server.authToken, sessionId: session?.sessionId ?? null, protocolVersion: session?.protocolVersion ?? null });
         const body = JSON.stringify({ jsonrpc: "2.0", id: REQUEST_ID, method, ...(params === undefined ? {} : { params }) });
-        const request = this.http.startFetchRaw({ url: server.url, headers, body, timeoutMs: server.settings.timeoutMs });
+        const request = this.http.startFetchRaw(new HttpRequest(server.url, body, headers), server.settings.timeoutMs);
         return {
             result: request.result.then((fetched): Outcome<McpRpcReply> => {
                 if (fetched.kind === "completed") {

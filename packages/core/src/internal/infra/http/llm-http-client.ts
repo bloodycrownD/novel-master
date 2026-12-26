@@ -11,6 +11,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import type { HttpRequest } from "@/api/common/net/http-request.js";
 import type { HttpRawResponse } from "@/api/common/net/http-util.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "@/api/common/errors/outcome.js";
@@ -23,11 +24,11 @@ const GET_JSON_TIMEOUT_MS = 60_000;
 
 /** 协议适配用的 HTTP 客户端。方法名带 start：一调用请求就发出去了，返回的是在途句柄（结果与中止从句柄上取），不是等响应回来。 */
 export interface LlmHttpClient {
-    startGetJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>>;
-    startPostJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>>;
-    startPostSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>>;
+    startGetJson(request: HttpRequest): InFlightRequest<Result<unknown, AppError>>;
+    startPostJson(request: HttpRequest): InFlightRequest<Result<unknown, AppError>>;
+    startPostSse(request: HttpRequest, onChunk: (chunk: string) => void): InFlightRequest<Result<void, AppError>>;
     /** 发 POST 并返回原始响应（状态码、响应头、响应体原文，不判 2xx）。可选超时。 */
-    startFetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>>;
+    startFetchRaw(request: HttpRequest, timeoutMs?: number): InFlightRequest<Result<HttpRawResponse, AppError>>;
 }
 
 function cancelledReason(error: unknown, reason: AbortReason | null): AbortReason | null {
@@ -40,11 +41,11 @@ function cancelledReason(error: unknown, reason: AbortReason | null): AbortReaso
 
 /** 默认 HTTP 客户端：非流式走 HttpUtil（取登记的传输 fetch，未登记回落全局 fetch），流式走 postSse。 */
 export class DefaultLlmHttpClient implements LlmHttpClient {
-    startGetJson(p: { url: string; headers: Readonly<Record<string, string>> }): InFlightRequest<Result<unknown, AppError>> {
+    startGetJson(request: HttpRequest): InFlightRequest<Result<unknown, AppError>> {
         const scope = AbortScopeFactory.create({ timeoutMs: GET_JSON_TIMEOUT_MS });
         const run = async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
-                const fetched = await HttpUtil.fetchJson(p.url, { method: "GET", headers: p.headers, signal: scope.signal });
+                const fetched = await HttpUtil.fetchJson(request.url, { method: "GET", headers: request.headers, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
             } catch (error) {
                 const reason = cancelledReason(error, scope.reason);
@@ -57,11 +58,11 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    startPostJson(p: { url: string; headers: Readonly<Record<string, string>>; body: string }): InFlightRequest<Result<unknown, AppError>> {
+    startPostJson(request: HttpRequest): InFlightRequest<Result<unknown, AppError>> {
         const scope = AbortScopeFactory.create();
         const run = async (): Promise<Outcome<Result<unknown, AppError>>> => {
             try {
-                const fetched = await HttpUtil.fetchJson(p.url, { method: "POST", headers: p.headers, body: p.body, signal: scope.signal });
+                const fetched = await HttpUtil.fetchJson(request.url, { method: "POST", headers: request.headers, body: request.body, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(fetched);
             } catch (error) {
                 const reason = cancelledReason(error, scope.reason);
@@ -74,7 +75,7 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    startPostSse(p: { url: string; headers: Readonly<Record<string, string>>; body: string; onChunk: (chunk: string) => void; providerId: string }): InFlightRequest<Result<void, AppError>> {
+    startPostSse(request: HttpRequest, onChunk: (chunk: string) => void): InFlightRequest<Result<void, AppError>> {
         const scope = AbortScopeFactory.create();
         const run = async (): Promise<Outcome<Result<void, AppError>>> => {
             try {
@@ -84,10 +85,9 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
                     return failure;
                 }
                 await transport.postSse({
-                    url: p.url,
-                    init: { method: "POST", headers: p.headers, body: p.body, signal: scope.signal },
-                    onChunk: p.onChunk,
-                    providerId: p.providerId === "" ? undefined : p.providerId,
+                    url: request.url,
+                    init: { method: "POST", headers: request.headers, body: request.body, signal: scope.signal },
+                    onChunk,
                     signal: scope.signal,
                 });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(Result.ok(undefined));
@@ -102,22 +102,22 @@ export class DefaultLlmHttpClient implements LlmHttpClient {
         return { result, abort: () => scope.abort() };
     }
 
-    startFetchRaw(p: { url: string; headers: Readonly<Record<string, string>>; body: string; timeoutMs?: number }): InFlightRequest<Result<HttpRawResponse, AppError>> {
+    startFetchRaw(request: HttpRequest, timeoutMs?: number): InFlightRequest<Result<HttpRawResponse, AppError>> {
         const scope = AbortScopeFactory.create();
         let timedOut = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        if (p.timeoutMs !== undefined) {
+        if (timeoutMs !== undefined) {
             timer = setTimeout(() => {
                 timedOut = true;
                 scope.abort();
-            }, p.timeoutMs);
+            }, timeoutMs);
         }
         const run = async (): Promise<Outcome<Result<HttpRawResponse, AppError>>> => {
             try {
-                const fetched = await HttpUtil.fetchRaw(p.url, { method: "POST", headers: p.headers, body: p.body, signal: scope.signal });
+                const fetched = await HttpUtil.fetchRaw(request.url, { method: "POST", headers: request.headers, body: request.body, signal: scope.signal });
                 return scope.reason != null ? new Cancelled(scope.reason) : new Completed(Result.ok(fetched));
             } catch (error) {
-                const cause = timedOut ? new Error(`请求超时（${p.timeoutMs}ms）`) : error;
+                const cause = timedOut ? new Error(`请求超时（${timeoutMs}ms）`) : error;
                 const reason = timedOut ? null : cancelledReason(cause, scope.reason);
                 return reason != null ? new Cancelled(reason) : new Completed(Result.err(AppErrorOps.fromUnknown(cause)));
             } finally {

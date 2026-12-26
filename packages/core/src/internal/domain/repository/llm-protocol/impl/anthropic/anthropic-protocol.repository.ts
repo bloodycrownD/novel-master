@@ -8,6 +8,7 @@ import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import { HttpRequest } from "@/api/common/net/http-request.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { EndStreamEvent, LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
@@ -15,13 +16,13 @@ import { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
-import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
-import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
-import { UsageParser } from "../../../../component/llm/usage.parser.js";
-import { AnthropicChatRequestBody } from "./anthropic-chat-request-body.js";
-import { AnthropicMapper } from "./anthropic-content-mapper.js";
-import { AnthropicReplyAccumulator } from "./anthropic-reply-accumulator.js";
-import { AnthropicReplyState } from "./anthropic-reply-state.js";
+import type { AnthropicToolNameWire } from "@/internal/domain/model/llm/anthropic-chat-message.js";
+import { LlmProtocolOutcomeMapper } from "@/internal/domain/component/llm/llm-protocol.outcome.mapper.js";
+import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
+import { AnthropicChatRequestBody } from "@/internal/domain/model/llm/anthropic-chat-request-body.js";
+import { AnthropicMapper } from "@/internal/domain/component/llm/anthropic/anthropic-content-mapper.js";
+import { AnthropicReplyAccumulator } from "@/internal/domain/component/llm/anthropic/anthropic-reply.coalescer.js";
+import { AnthropicReplyState } from "@/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.js";
 
 const ANTHROPIC_API_VERSION = "2023-06-01";
 /** 部分 Anthropic 兼容网关（DeepSeek、一些代理）只接受这个范围内的工具名。 */
@@ -63,7 +64,7 @@ function resolveToolNameWire(req: LlmChatRequest): AnthropicToolNameWire | undef
 }
 
 /** 发给服务商的一次请求：地址、请求头、已序列化的请求体，以及响应里回译工具名用的映射。 */
-type AnthropicRequestTarget = { url: string; headers: Readonly<Record<string, string>>; body: string; toolNames: AnthropicToolNameWire | undefined };
+type AnthropicRequestTarget = { request: HttpRequest; toolNames: AnthropicToolNameWire | undefined };
 
 export class AnthropicProtocolRepository implements LlmProtocolPort {
     readonly kind = "anthropic" as const;
@@ -71,8 +72,8 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
     constructor(private readonly http: LlmHttpClient) {}
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
-        const headers = { "x-api-key": endpoint.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, ...endpoint.extraHeaders };
-        const request = this.http.startGetJson({ url: HttpUtil.joinUrl(endpoint.baseUrl, "/v1/models"), headers });
+        const url = HttpUtil.joinUrl(endpoint.baseUrl, "/v1/models");
+        const request = this.http.startGetJson(new HttpRequest(url).header("x-api-key", endpoint.apiKey).header("anthropic-version", ANTHROPIC_API_VERSION).extraHeaders(endpoint.extraHeaders));
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const models: { vendorModelId: string; displayName?: string }[] = [];
             if (Guards.isRecord(raw) && Array.isArray(raw.data)) {
@@ -94,12 +95,9 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         const toolNames = resolveToolNameWire(req);
         const messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
-        const target: AnthropicRequestTarget = {
-            url: HttpUtil.joinUrl(req.baseUrl, "/v1/messages"),
-            headers: { "x-api-key": req.apiKey, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json", ...req.extraHeaders },
-            body: JSON.stringify(new AnthropicChatRequestBody(req, messages, toolNames)),
-            toolNames,
-        };
+        const url = HttpUtil.joinUrl(req.baseUrl, "/v1/messages");
+        const request = new HttpRequest(url, JSON.stringify(new AnthropicChatRequestBody(req, messages, toolNames))).header("x-api-key", req.apiKey).header("anthropic-version", ANTHROPIC_API_VERSION).json().extraHeaders(req.extraHeaders);
+        const target: AnthropicRequestTarget = { request, toolNames };
         if (req.stream === true) {
             return this.chatStream(req, target);
         }
@@ -109,7 +107,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
     // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
     private chatStream(req: LlmChatRequest, target: AnthropicRequestTarget): InFlightRequest<LlmChatResult> {
         const state = new AnthropicReplyState();
-        const request = this.http.startPostSse({ url: target.url, headers: target.headers, body: target.body, onChunk: (chunk) => AnthropicReplyAccumulator.absorb(state, chunk, req.onStream, target.toolNames), providerId: "" });
+        const request = this.http.startPostSse(target.request, (chunk) => AnthropicReplyAccumulator.absorb(state, chunk, req.onStream, target.toolNames));
         return LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
@@ -136,7 +134,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
 
     // nm-style: keep-local — 非流式是一条独立的请求管线，chat 只负责路由
     private chatJson(target: AnthropicRequestTarget): InFlightRequest<LlmChatResult> {
-        const request = this.http.startPostJson({ url: target.url, headers: target.headers, body: target.body });
+        const request = this.http.startPostJson(target.request);
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const record = Guards.isRecord(raw) ? raw : undefined;
             const blocks = record != null && Array.isArray(record.content) ? AnthropicMapper.contentToBlocks(record.content, target.toolNames) : [];

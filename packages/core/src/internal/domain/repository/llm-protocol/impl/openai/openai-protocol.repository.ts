@@ -10,6 +10,7 @@ import { Failed } from "@/api/common/errors/outcome.js";
 import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import { HttpRequest } from "@/api/common/net/http-request.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
@@ -19,17 +20,14 @@ import { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
-import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
-import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
-import { UsageParser } from "../../../../component/llm/usage.parser.js";
-import { OpenaiSystemMessage } from "./openai-chat-message.js";
-import { OpenaiChatRequestBody } from "./openai-chat-request-body.js";
-import { OpenaiContentMapper } from "./openai-content-mapper.js";
-import { OpenaiReplyAccumulator } from "./openai-reply-accumulator.js";
-import { OpenaiReplyState } from "./openai-reply-state.js";
-
-/** 发给服务商的一次请求：地址、请求头、已序列化的请求体。 */
-type OpenaiRequestTarget = { url: string; headers: Readonly<Record<string, string>>; body: string };
+import { LlmProtocolOutcomeMapper } from "@/internal/domain/component/llm/llm-protocol.outcome.mapper.js";
+import { StreamPartialBlocksBuilder } from "@/internal/domain/component/llm/stream-partial-blocks.builder.js";
+import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
+import { OpenaiSystemMessage } from "@/internal/domain/model/llm/openai-chat-message.js";
+import { OpenaiChatRequestBody } from "@/internal/domain/model/llm/openai-chat-request-body.js";
+import { OpenaiContentMapper } from "@/internal/domain/component/llm/openai/openai-content-mapper.js";
+import { OpenaiReplyAccumulator } from "@/internal/domain/component/llm/openai/openai-reply.coalescer.js";
+import { OpenaiReplyState } from "@/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
     readonly kind = "openai" as const;
@@ -38,7 +36,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = HttpUtil.joinUrl(endpoint.baseUrl, "/models");
-        const request = this.http.startGetJson({ url, headers: { Authorization: `Bearer ${endpoint.apiKey}`, ...endpoint.extraHeaders } });
+        const request = this.http.startGetJson(new HttpRequest(url).header("Authorization", `Bearer ${endpoint.apiKey}`).extraHeaders(endpoint.extraHeaders));
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const models: { vendorModelId: string; displayName?: string }[] = [];
             if (Guards.isRecord(raw) && Array.isArray(raw.data)) {
@@ -62,7 +60,8 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
         if (req.system != null && req.system !== "") {
             messages.unshift(new OpenaiSystemMessage(req.system));
         }
-        const target = { url: HttpUtil.joinUrl(req.baseUrl, "/chat/completions"), headers: { Authorization: `Bearer ${req.apiKey}`, "Content-Type": "application/json", ...req.extraHeaders }, body: JSON.stringify(new OpenaiChatRequestBody(req, messages)) };
+        const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
+        const target = new HttpRequest(url, JSON.stringify(new OpenaiChatRequestBody(req, messages))).header("Authorization", `Bearer ${req.apiKey}`).json().extraHeaders(req.extraHeaders);
         if (req.stream === true) {
             return this.chatStream(req, target);
         }
@@ -70,9 +69,9 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     }
 
     // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
-    private chatStream(req: LlmChatRequest, target: OpenaiRequestTarget): InFlightRequest<LlmChatResult> {
+    private chatStream(req: LlmChatRequest, target: HttpRequest): InFlightRequest<LlmChatResult> {
         const state = new OpenaiReplyState();
-        const request = this.http.startPostSse({ ...target, onChunk: (chunk) => OpenaiReplyAccumulator.absorb(state, chunk, req.onStream), providerId: "" });
+        const request = this.http.startPostSse(target, (chunk) => OpenaiReplyAccumulator.absorb(state, chunk, req.onStream));
         return LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
@@ -109,7 +108,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     }
 
     // nm-style: keep-local — 非流式是一条独立的请求管线，chat 只负责路由
-    private chatJson(target: OpenaiRequestTarget): InFlightRequest<LlmChatResult> {
+    private chatJson(target: HttpRequest): InFlightRequest<LlmChatResult> {
         const request = this.http.startPostJson(target);
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const blocks: ContentBlock[] = [];

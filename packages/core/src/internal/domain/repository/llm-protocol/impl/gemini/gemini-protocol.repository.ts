@@ -10,6 +10,7 @@ import { Failed } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/result.js";
 import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
+import { HttpRequest } from "@/api/common/net/http-request.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
@@ -17,17 +18,17 @@ import { ContentBlock, TextBlock, ThinkingBlock } from "@/api/model/message/cont
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
-import { LlmProtocolOutcomeMapper } from "../../../../component/llm/llm-protocol.outcome.mapper.js";
-import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
-import { UsageParser } from "../../../../component/llm/usage.parser.js";
-import { GeminiChatRequestBody } from "./gemini-chat-request-body.js";
-import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
-import { GeminiMapper } from "./gemini-content-mapper.js";
-import { GeminiReplyAccumulator } from "./gemini-reply-accumulator.js";
-import { GeminiReplyState } from "./gemini-reply-state.js";
+import { LlmProtocolOutcomeMapper } from "@/internal/domain/component/llm/llm-protocol.outcome.mapper.js";
+import { StreamPartialBlocksBuilder } from "@/internal/domain/component/llm/stream-partial-blocks.builder.js";
+import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
+import { GeminiChatRequestBody } from "@/internal/domain/model/llm/gemini-chat-request-body.js";
+import { GeminiExtraMapper } from "@/internal/domain/component/llm/gemini/gemini-extra.mapper.js";
+import { GeminiMapper } from "@/internal/domain/component/llm/gemini/gemini-content-mapper.js";
+import { GeminiReplyAccumulator } from "@/internal/domain/component/llm/gemini/gemini-reply.coalescer.js";
+import { GeminiReplyState } from "@/internal/domain/component/llm/gemini/gemini-reply-state.tracker.js";
 
 /** 发给服务商的一次请求：地址、请求头、已序列化的请求体。 */
-type GeminiRequestTarget = { url: string; headers: Readonly<Record<string, string>>; body: string };
+
 
 export class GeminiProtocolRepository implements LlmProtocolPort {
     readonly kind = "gemini" as const;
@@ -36,7 +37,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = `${HttpUtil.joinUrl(endpoint.baseUrl, "/models")}?key=${encodeURIComponent(endpoint.apiKey)}`;
-        const request = this.http.startGetJson({ url, headers: { ...endpoint.extraHeaders } });
+        const request = this.http.startGetJson(new HttpRequest(url).extraHeaders(endpoint.extraHeaders));
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             const models: { vendorModelId: string; displayName?: string }[] = [];
             if (Guards.isRecord(raw) && Array.isArray(raw.models)) {
@@ -68,8 +69,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
         const stream = req.stream === true;
         const action = stream ? "streamGenerateContent" : "generateContent";
         const url = `${HttpUtil.joinUrl(req.baseUrl, `/models/${encodeURIComponent(req.vendorModelId)}:${action}`)}?key=${encodeURIComponent(req.apiKey)}${stream ? "&alt=sse" : ""}`;
-        const headers = { "Content-Type": "application/json", ...req.extraHeaders };
-        const target = { url, headers, body: JSON.stringify(new GeminiChatRequestBody(req, contents)) };
+        const target = new HttpRequest(url, JSON.stringify(new GeminiChatRequestBody(req, contents))).json().extraHeaders(req.extraHeaders);
         if (stream) {
             return this.chatStream(req, target);
         }
@@ -77,9 +77,9 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     }
 
     // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
-    private chatStream(req: LlmChatRequest, target: GeminiRequestTarget): InFlightRequest<LlmChatResult> {
+    private chatStream(req: LlmChatRequest, target: HttpRequest): InFlightRequest<LlmChatResult> {
         const state = new GeminiReplyState();
-        const request = this.http.startPostSse({ ...target, onChunk: (chunk) => GeminiReplyAccumulator.absorb(state, chunk, req.onStream), providerId: "" });
+        const request = this.http.startPostSse(target, (chunk) => GeminiReplyAccumulator.absorb(state, chunk, req.onStream));
         return LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
@@ -114,7 +114,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     }
 
     // nm-style: keep-local — 非流式是一条独立的请求管线，chat 只负责路由
-    private chatJson(target: GeminiRequestTarget): InFlightRequest<LlmChatResult> {
+    private chatJson(target: HttpRequest): InFlightRequest<LlmChatResult> {
         const request = this.http.startPostJson(target);
         return LlmProtocolOutcomeMapper.fromClient(request, (raw) => {
             // 第一个候选者没有 parts 数组按空回复处理
