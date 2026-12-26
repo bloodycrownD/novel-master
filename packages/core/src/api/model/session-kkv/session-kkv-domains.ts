@@ -26,24 +26,6 @@ export const SESSION_KKV_DOMAIN_STREAM_METRICS = "stream_metrics" as const;
 export const STREAM_METRICS_FINAL_RATE_KEY = "finalRate" as const;
 
 /**
- * prompt_tokens 域：最近一次 completed run 的 API prompt 占用（JSON，见
- * `domain/repo/tokenizer/impl/session-api-prompt-token-store`）。
- *
- * 治本点：API 口径的 `promptTokens` 若只存进程内 Map 则重启即丢——
- * 同一读口（`resolveCurrentPromptTokens`）重启前报 API 值（无 `~`）、
- * 重启后跌回本地估算（带 `~`），显示与压缩判定双双跳口径。落 session KKV
- * 后重启仍读到同一份 API 值。
- *
- * 失效口径：凡改变「当前可见 prompt」或模型绑定、且应丢弃陈旧 API 占用的
- * 路径，成功后必须调 `SessionApiPromptTokenEntry.invalidate`（进程内层 +
- * 本域行双删）。会话/项目删除走 `clearSession` 整表清。
- */
-export const SESSION_KKV_DOMAIN_PROMPT_TOKENS = "prompt_tokens" as const;
-
-/** prompt_tokens 域单键：最近一次 completed run 的 prompt 占用（JSON）。 */
-export const PROMPT_TOKENS_LAST_USAGE_KEY = "lastPromptUsage" as const;
-
-/**
  * token_chunks 域：token 计数缓存族的持久化产物（JSON）——L2 块平面缓存
  * 整表（`domain/repo/tokenizer/token-chunk-cache`）与 L1 整串缓存近期条目
  * （`domain/repo/tokenizer/prompt-whole-cache`）。
@@ -59,25 +41,6 @@ export const SESSION_KKV_DOMAIN_TOKEN_CHUNKS = "token_chunks" as const;
 
 /** token_chunks 域单键：当前代块计数整表（紧凑 JSON）。 */
 export const TOKEN_CHUNKS_CACHE_KEY = "chunkCache" as const;
-
-/**
- * usage_stats 域：用量详情弹窗的会话级展示派生缓存。
- *
- * `toolUseCount` 键：会话内 assistant 消息 tool_use 块总数（含 hidden 行）。
- * 读口（usage-stats getSessionUsageDetail）miss 时现算（解压 assistant 行
- * 数块）并回填；失效口径：**新增含 tool_use 的消息 / 编辑消息 / 删除消息 /
- * 回滚截断 / 会话导入清缓存**（message.service 与 rollback/import 的既有
- * 失效挂点旁路）；hide/show 不失效（含 hidden 口径下可见性变化不改变计数）。
- * **失效写法是哨兵空串 `""` 而非 delete**：读口
- * 回填前复核「原值是否仍等于 miss 时所见」，防现算期间失效被陈旧回写
- * 覆盖；`Number.parseInt("")` = NaN 天然当 miss。纯加速数据：行丢失只
- * 退化性能（下次现算），残留不造成错误读数的责任在失效挂点。会话删除
- * 走 `clearSession` 整表清。
- */
-export const SESSION_KKV_DOMAIN_USAGE_STATS = "usage_stats" as const;
-
-/** usage_stats 域单键：会话工具调用总数（十进制字符串）。 */
-export const USAGE_STATS_TOOL_USE_COUNT_KEY = "toolUseCount" as const;
 
 /**
  * token_chunks 域单键：L1 整串计数近期条目（紧凑 JSON，最多 16 条）。

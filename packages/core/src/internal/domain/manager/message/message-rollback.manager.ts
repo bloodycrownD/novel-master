@@ -1,8 +1,7 @@
 /**
  * Message rollback manager.
  *
- * 回滚状态机：plan 解析、乐观锁重试、事务内 VFS reconcile、tail 截断，以及提交后的
- * prompt 占用与工具调用数缓存失效。
+ * 回滚状态机：plan 解析、乐观锁重试、事务内 VFS reconcile、tail 截断。
  *
  * @module domain/manager/message/message-rollback.manager
  */
@@ -15,13 +14,11 @@ import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { assert } from "@/api/common/util/assert.js";
 import { Path } from "@/api/common/util/path.js";
-import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { RollbackAnchor } from "@/internal/domain/component/message/rollback-anchor-resolver.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SessionFilesManager } from "./session-files.manager.js";
 
@@ -93,25 +90,15 @@ export class MessageRollbackManager extends BaseManager {
     private get vfsManager() { return this.container.get("vfsManager"); }
     private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
-    private get sessionKkv() { return this.container.get("sessionKkv"); }
     private get sessionFsOptions() { return this.container.get("sessionFsOptions"); }
 
-    /** 回滚到锚点消息，事务内完成状态机，提交后失效 prompt 占用与工具调用数缓存。 */
+    /** 回滚到锚点消息，事务内完成状态机。 */
  // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async rollbackToMessage(sessionId: string, projectId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
         this.probeIfEnabled("rollback.begin", { sessionId });
         const applied = await this.applyRollback(sessionId, projectId, anchorMessageId, options);
         if (!applied.ok) {
             return Result.err(applied.error);
-        }
-        await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, sessionId);
-        try {
-            const saved = await this.sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
-            if (!saved.ok) {
-                log.warn(`工具调用数缓存失效失败（下次读数将现算）：${saved.error instanceof Error ? saved.error.message : String(saved.error)}`);
-            }
-        } catch (error) {
-            log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }
         this.probeIfEnabled("rollback.done", { sessionId });
         return Result.ok(undefined);

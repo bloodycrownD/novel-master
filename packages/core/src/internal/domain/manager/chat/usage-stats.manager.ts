@@ -1,28 +1,22 @@
 /**
  * Usage stats 聚合规则（usage-stats.service 的统计读口收口）。
  *
- * 区间换算、桶稠密化、模型归并、会话工具调用缓存的读/现算/回填都在这层；
- * SQL 封装在 repo/usage-stats（usage_stats.mapper 唯一消费方）。
- * 会话 KKV 直造仓储（「工厂 bind 直通等价」先例）：
- * get 处解包 `?.value ?? null`、set 直通，与 createSessionKkvService 逐字节等价
- * （session-kkv 存储出厂已撤公开桶，装配直调 internal 落点）。
+ * 区间换算、桶稠密化、模型归并都在这层；SQL 封装在 repo/usage-stats
+ * （usage_stats.mapper 唯一消费方）。会话维度详情不在这层聚合——明细读口
+ * （UsageStatsService.getSessionUsageDetail）并发取 UsageRecordManager 与
+ * SessionUsageManager 直接算，无缓存；queryStats 的 sessionDetail 分支同样
+ * 直取这两个管理器。
  *
  * @module domain/manager/chat/usage-stats
  */
 
 import type { Row } from "@/api/driver/tdbc.js";
 import { DateTime } from "@/api/common/util/datetime.js";
-import type { ContentBlock } from "@/api/model/message/content-block.js";
-import { Json } from "@/api/common/util/json.js";
-import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { LogFactory } from "@/api/common/log/log-factory.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { UsageStatsAggregateParams, UsageStatsRequestPageParams } from "@/internal/domain/repository/usage-stats/port/usage-stats.port.js";
 import type {
-    SessionUsageDetail,
-    SessionUsageLastRequest,
     UsageStatsBucket,
     UsageStatsFilter,
     UsageStatsModelRow,
@@ -38,8 +32,6 @@ import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
-
-const log = LogFactory.create("chat.usage-stats");
 
 /** 中断 → Outcome 四分支的短路形态（completed / failed 不在这里产生；manual-compaction.manager 同款）。 */
 function statsInterrupted(hit: Interrupt): Outcome<never> {
@@ -62,10 +54,11 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
     return Result.ok({ year, month, day });
 }
 
-/** Usage stats 聚合器：8 类统计读口的聚合与缓存编排。 */
+/** Usage stats 聚合器：统计读口的聚合编排。 */
 export class UsageStatsAggregator {
     private get usageStatsRepository() { return CoreContainer.get("usageStatsRepository"); }
-    private get sessionKkvRepository() { return CoreContainer.get("sessionKkvRepository"); }
+    private get usageRecordManager() { return CoreContainer.get("usageRecordManager"); }
+    private get sessionUsageManager() { return CoreContainer.get("sessionUsageManager"); }
 
     /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
     private readonly registry = new AbortRegistry();
@@ -262,95 +255,6 @@ export class UsageStatsAggregator {
         return this.usageStatsRepository.listModels();
     }
 
-    async getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>> {
-        if (typeof sessionId !== "string" || sessionId.length === 0) {
-            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.usage.session_id_required", params: { value: String(sessionId) } } }));
-        }
-        // 最近行 + 可见计数两条 SQL 与会话 KKV 缓存读并行。最近行改打账本
-        // （usage_record，按 created_at_ms 倒序取首行）——消息被删除/回滚后
-        // 账本行仍在，「最近一次请求」不再随内容消失；可见数 SQL 数行
-        // （hidden 列判定，只剔 hidden 不筛角色），
-        // 它属内容侧读数（随会话删），仍打 chat_message。
-        // 工具调用数走会话 KKV `usage_stats.toolUseCount` 缓存（实时算 + 缓存，
-        // 失效挂 run/编辑/删除；缓存跟随会话生命周期，
-        // fork 新会话天然 miss 重算）；miss 时解压 assistant 行现算并回填——
-        // 大会话这笔现算数百毫秒量级，由失效挂点保证只在「真的变了之后」付
-        // 一次。会话累计输入/输出已移除（含 hidden 的累计对用户无意义）。
-        const [lastResult, visibleResult, cachedRaw] = await Promise.all([this.usageStatsRepository.lastRequest(sessionId), this.usageStatsRepository.visibleMessageCount(sessionId), this.sessionKkvRepository.get(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY)]);
-        if (!lastResult.ok) {
-            return Result.err(lastResult.error);
-        }
-        if (!visibleResult.ok) {
-            return Result.err(visibleResult.error);
-        }
-        if (!cachedRaw.ok) {
-            return Result.err(cachedRaw.error);
-        }
-        const lastRow = lastResult.value;
-        const visibleMessageCount = visibleResult.value;
-        const cachedToolUseCount = cachedRaw.value?.value ?? null;
-        let last: SessionUsageLastRequest | null = null;
-        if (lastRow != null) {
-            last = {
-                // 账本行自带消息 seq 快照；异常缺省按 0（展示层不消费 seq）。
-                seq: Number(lastRow.message_seq ?? 0),
-                modelName: lastRow.model_name == null ? null : String(lastRow.model_name),
-                provider: lastRow.provider == null ? null : String(lastRow.provider),
-                promptTokens: Number(lastRow.prompt_tokens ?? 0),
-                completionTokens: Number(lastRow.completion_tokens ?? 0),
-                cacheReadTokens: lastRow.cache_read_tokens == null ? null : Number(lastRow.cache_read_tokens),
-                cacheCreationTokens: lastRow.cache_creation_tokens == null ? null : Number(lastRow.cache_creation_tokens),
-                atMs: Number(lastRow.created_at_ms),
-            };
-        }
-        const cached = cachedToolUseCount != null ? Number.parseInt(cachedToolUseCount, 10) : NaN;
-        if (Number.isFinite(cached)) {
-            return Result.ok({ last, visibleMessageCount, toolUseCount: cached });
-        }
-        // 缓存 miss：现算 assistant 行（含 hidden 行——累计口径；user 侧
-        // tool_result 不计）。只投影 content 列。
-        // 坏行（parse 失败）按 0 计并 warn：计数是统计读数，单条历史坏行
-        // 不该让整个弹窗报错。
-        const assistantRows = await this.usageStatsRepository.listAssistantMessageContents(sessionId);
-        if (!assistantRows.ok) {
-            return Result.err(assistantRows.error);
-        }
-        let toolUseCount = 0;
-        // 无 keyword 语义，无粗筛面：全量 parse 为固有成本
-        for (const row of assistantRows.value) {
-            const parsed = Json.parseObject(String(row.content_json));
-            if (!parsed.ok || !Array.isArray(parsed.value.blocks)) {
-                log.warn(`工具调用现算遇坏行（按 0 计）：${parsed.ok ? "content_json 缺少 blocks 数组" : parsed.error.message}`);
-                continue;
-            }
-            for (const block of parsed.value.blocks as ContentBlock[]) {
-                if (block.type === "tool_use") {
-                    toolUseCount += 1;
-                }
-            }
-        }
-        // 回填前复核：现算的数百毫秒里若发生失效
-        // （写哨兵空串），miss 时所见原值已变——放弃回填（本次返回值已出，
-        // 下次读重算），防止陈旧值覆盖失效结果。已知残余（接受）：
-        // miss 时原值本就是哨兵、现算期间再失效（哨兵幂等不可分辨）→ 复核
-        // 通过回填陈旧值，窗口延续到下次失效自愈——两次失效夹一次现算的低
-        // 概率场景，不引入版本化哨兵。回填 best-effort，失败只影响下次读数。
-        try {
-            const currentResult = await this.sessionKkvRepository.get(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY);
-            if (!currentResult.ok) {
-                log.warn(`工具调用缓存回填失败（不影响本次读数）：${currentResult.error.message}`);
-            } else if ((currentResult.value?.value ?? null) === cachedToolUseCount) {
-                const backfilled = await this.sessionKkvRepository.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, String(toolUseCount));
-                if (!backfilled.ok) {
-                    log.warn(`工具调用缓存回填失败（不影响本次读数）：${backfilled.error.message}`);
-                }
-            }
-        } catch (error) {
-            log.warn(`工具调用缓存回填失败（不影响本次读数）：${error instanceof Error ? error.message : String(error)}`);
-        }
-        return Result.ok({ last, visibleMessageCount, toolUseCount });
-    }
-
     /**
    * 六 kind 统计查询编排（desktop usage-stats handler 下沉，§二取消定案）：
    * scope 创建、`ABORT_KEY.usageStats(runId)` 登记（`runId` 缺省只建 scope +
@@ -442,12 +346,25 @@ export class UsageStatsAggregator {
                     return page.ok ? new Completed(page.value) : new Failed(page.error);
                 }
                 case "sessionDetail": {
-                    const detail = await this.getSessionUsageDetail(params.sessionId ?? "");
-                    const hit = abortScope.checkpoint();
-                    if (hit != null) {
-                        return statsInterrupted(hit);
+                    // 明细直算（无缓存）：最近请求打账本（UsageRecordManager），
+                    // 会话累计打 SessionUsageManager——与服务层 getSessionUsageDetail
+                    // 同一套数据源；这里的编排多一层 abort scope 的检查点语义。
+                    const sessionId = params.sessionId ?? "";
+                    if (typeof sessionId === "string" && sessionId.length !== 0) {
+                        const [lastResult, summaryResult] = await Promise.all([this.usageRecordManager.lastRequest(sessionId), this.sessionUsageManager.sessionSummary(sessionId)]);
+                        const hit = abortScope.checkpoint();
+                        if (hit != null) {
+                            return statsInterrupted(hit);
+                        }
+                        if (!lastResult.ok) {
+                            return new Failed(lastResult.error);
+                        }
+                        if (!summaryResult.ok) {
+                            return new Failed(summaryResult.error);
+                        }
+                        return new Completed({ last: lastResult.value, ...summaryResult.value });
                     }
-                    return detail.ok ? new Completed(detail.value) : new Failed(detail.error);
+                    return new Failed(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.usage.session_id_required", params: { value: String(sessionId) } } }));
                 }
             }
             // 穷尽性兜底：kind 联合全覆盖，到达即联合扩员未同步（编程错误形态，不入业务失败语义）。

@@ -4,6 +4,7 @@
  * @module domain/repo/usage/usage-record.port
  */
 
+import type { Row } from "@/api/driver/tdbc.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
@@ -16,4 +17,7 @@ import type { UsageRecordInsert } from "../../../model/usage/usage-record.js";
 export interface UsageRecordPort {
     /** 追加一行账本记录（单语句 INSERT，天然原子）。 */
     insert(record: UsageRecordInsert): Promise<Result<void, AppError>>;
+
+    /** 会话最新一条账本行（created_at_ms 倒序取首行）；该会话还没有账本行返回 null。 */
+    queryLatestBySessionId(sessionId: string): Promise<Result<Row | null, AppError>>;
 }

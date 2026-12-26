@@ -14,7 +14,6 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 
 /** 消息置位操作结果。 */
@@ -30,7 +29,7 @@ export class MessageFloorOps {
 
     private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
 
-    /** 置位楼层：锚点之前 hide、锚点起 show，随同清 file_cache，成功后失效 API prompt 占用。 */
+    /** 置位楼层：锚点之前 hide、锚点起 show，随同清 file_cache。 */
     async apply(params: { readonly sessionId: string; readonly messageId: string }): Promise<Result<SetMessageFloorResult, AppError>> {
         const { sessionId, messageId } = params;
         const messages = this.messages;
@@ -114,9 +113,6 @@ export class MessageFloorOps {
         });
         const ran = await write.run();
         if (!ran.ok) { return Result.err(ran.error); }
-        // 置位后上下文范围变了：API 占用双删（进程内热层 + session KKV 行），
-        // 否则重启后从 KKV 读回旧值，与置位后的可见 prompt 不符。
-        await SessionApiPromptTokenEntry.invalidate(sessionKkv, sessionId);
 
         return Result.ok({ hiddenCount, shownCount });
     }

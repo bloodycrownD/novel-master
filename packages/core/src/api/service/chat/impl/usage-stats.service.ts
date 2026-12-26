@@ -1,7 +1,8 @@
 /**
  * Default usage stats service：编排层——装配 manager/chat 的 UsageStatsAggregator
  * （SQL 封装在 repo/usage-stats，聚合规则在 manager），方法面沿
- * UsageStatsService 端口契约转发。
+ * UsageStatsService 端口契约转发；会话维度详情不经聚合器，直接并发取
+ * UsageRecordManager 与 SessionUsageManager 现算拼装（无缓存）。
  *
  * @module service/chat/impl/usage-stats.service
  */
@@ -10,8 +11,8 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { SessionUsageDetail } from "@/internal/domain/model/chat/usage-stats.js";
 import type {
-    SessionUsageDetail,
     UsageStatsBucket,
     UsageStatsFilter,
     UsageStatsModelRow,
@@ -26,6 +27,8 @@ import type {
 /** TDBC-backed 默认统计服务（编排 manager，业务规则在 UsageStatsAggregator）。 */
 export class DefaultUsageStatsService implements UsageStatsService {
     private get aggregator() { return CoreContainer.get("usageStatsAggregator"); }
+    private get usageRecordManager() { return CoreContainer.get("usageRecordManager"); }
+    private get sessionUsageManager() { return CoreContainer.get("sessionUsageManager"); }
 
     getSummary(filter: UsageStatsFilter): Promise<Result<UsageStatsSummary, AppError>> {
         return this.aggregator.getSummary(filter);
@@ -47,8 +50,19 @@ export class DefaultUsageStatsService implements UsageStatsService {
         return this.aggregator.listRequestUsage(filter, page);
     }
 
-    getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>> {
-        return this.aggregator.getSessionUsageDetail(sessionId);
+    /** 会话维度详情：最近请求（账本）与会话累计（可见数/工具数/占用）并发直算。 */
+    async getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>> {
+        if (typeof sessionId === "string" && sessionId.length !== 0) {
+            const [lastResult, summaryResult] = await Promise.all([this.usageRecordManager.lastRequest(sessionId), this.sessionUsageManager.sessionSummary(sessionId)]);
+            if (!lastResult.ok) {
+                return Result.err(lastResult.error);
+            }
+            if (!summaryResult.ok) {
+                return Result.err(summaryResult.error);
+            }
+            return Result.ok({ last: lastResult.value, ...summaryResult.value });
+        }
+        return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.usage.session_id_required", params: { value: String(sessionId) } } }));
     }
 
     /** 六 kind 统计查询编排（desktop usage-stats handler 下沉）：转调聚合器。 */

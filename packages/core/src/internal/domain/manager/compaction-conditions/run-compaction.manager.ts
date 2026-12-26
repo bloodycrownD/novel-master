@@ -1,8 +1,8 @@
 /**
- * 压缩执行器本体：直调化的 hide-message + token cache 失效。
+ * 压缩执行器本体：直调化的 hide-message。
  *
- * agent-runner / 手动压缩直调本模块（hide-message + kkv 清理 + token cache
- * 失效收拢在一个入口），不经事件编排器。api 门面
+ * agent-runner / 手动压缩直调本模块（hide-message + kkv 清理收拢在一个入口），
+ * 不经事件编排器。api 门面
  * `service/compaction-conditions/impl/run-compaction.service` 的 Compaction
  * namespace 与 CompactionRunService 端口签名不变（§8.2 B1-2 ②，desktop 每次
  * 现拼调端口零改动）；压缩运行时元组（sessionKkv + messages）在
@@ -11,8 +11,7 @@
  *
  * 行为口径：
  * 1. 按 `hideStartDepth` 构造 open-ended depth slice，调用 hide-message；
- * 2. 失效该会话的 prompt token 进程内缓存（可见 prompt 变了，API 占用必须丢）；
- * 3. `trigger: "manual"` 时额外清 `file_cache` 域。
+ * 2. `trigger: "manual"` 时额外清 `file_cache` 域。
  *
  * **自动压缩（`trigger` 缺省 / `"auto"`）不清该域**：file_cache 按内容寻址、
  * 与消息可见性正交；更重要的是自动压缩发生在 agent 回合**中段**，回合快照
@@ -36,7 +35,6 @@ import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/comp
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -79,7 +77,7 @@ export interface RunCompactionParams {
     /**
    * 长任务注入钩子（可选）：入口与 hide 前各一个同步检查点。
    *
-   * `hide → token cache 失效 → KKV 清理` 是不可中断尾段：中途取消会留下
+   * `hide → KKV 清理` 是不可中断尾段：中途取消会留下
    * 「消息已隐藏、缓存未清」的半应用态，因此 hide 开始后不再看 checkpoint。
    */
     readonly hooks?: LongTaskHooks;
@@ -114,7 +112,7 @@ export class CompactionOps {
     private get messages(): RunCompactionMessages { return CoreContainer.get("messageRuntimeService"); }
 
     /**
-   * 执行一次压缩：hide-message → 失效 prompt token cache →（仅 `trigger:"manual"`）
+   * 执行一次压缩：hide-message →（仅 `trigger:"manual"`）
    * 清 `file_cache` 域（见模块头注释）。
    *
    * hide-message 抛异常时返回 `{ ok: false }`，不向上传播——与旧编排器
@@ -156,8 +154,8 @@ export class CompactionOps {
                 const mergedVisible = visible.map((m) => fullById.get(m.id) ?? m);
                 const range = HideMessageRange.resolve(mergedVisible, slice, ids.value);
                 if (range != null) {
-                    // hide 前最后一个检查点：从这里开始进入不可中断尾段（hide → token cache
-                    // 失效 → KKV 清理），中途抛错会留下半应用态。
+                    // hide 前最后一个检查点：从这里开始进入不可中断尾段（hide →
+                    // KKV 清理），中途抛错会留下半应用态。
                     const hideCancelled = cancelledResult(params.hooks);
                     if (hideCancelled != null) {
                         return hideCancelled;
@@ -169,12 +167,6 @@ export class CompactionOps {
         } catch {
             return { ok: false };
         }
-
-        // 压缩后可见 prompt 变了：API 占用双删（进程内热层 + session KKV 行）。
-        // 落库值若残留，重启后会按 api 口径参与阈值判定（跳掉 heuristic 安全
-        // 系数），陈旧值会放大误判，所以这里必须连 KKV 行一起清。
-        // file_cache 自动压缩不清、仅 manual 清——见模块头注释。
-        await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, params.sessionId);
 
         // 手动压缩：清 workplace 文件缓存，让下一次拼提示词时按当前工作区完整刷新
         // （新文件进清单、正文重读）。失败只吞错 + warn——file_cache 是纯加速层，

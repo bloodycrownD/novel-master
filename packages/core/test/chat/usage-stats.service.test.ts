@@ -60,10 +60,6 @@ beforeEach(async () => {
     await ctx.conn.execute("DELETE FROM chat_message");
     await ctx.conn.execute("DELETE FROM llm_saved_model");
     await ctx.conn.execute("DELETE FROM llm_provider");
-    // 工具调用数缓存域随用例清（共享库隔离；缓存语义用例必须从 miss 起步）。
-    await ctx.conn.execute(
-        "DELETE FROM session_kkv_entry WHERE domain = 'usage_stats'"
-    );
 });
 
 /** 仓储构造只收 SQL 模板对象：取当代登记表里绑着 ctx.conn 的那一个。 */
@@ -1359,7 +1355,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(detail.last!.modelName, "claude-x");
     });
 
-    it("T-MD2: 空会话 → last 为 null、visibleMessageCount=0、toolUseCount=0（miss 现算 0 并落缓存）", async () => {
+    it("T-MD2: 空会话（没有记录）→ last 为 null、visibleMessageCount=0、toolUseCount=0、占用为启发式档", async () => {
         const { ctx, project } = await seedSession();
         const empty = unwrap(await ctx.sessions.create(project.id, { title: "md-empty" }));
         const svc = new DefaultUsageStatsService();
@@ -1367,98 +1363,13 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(detail.last, null);
         assert.equal(detail.visibleMessageCount, 0);
         assert.equal(detail.toolUseCount, 0);
-        const cached = await ctx.conn.query<{ n: number }>(
-            `SELECT COUNT(*) AS n
-    FROM session_kkv_entry
-    WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
-            [empty.id]
-        );
-        assert.equal(Number(cached[0]?.n ?? 0), 1);
+        // 会话未配模型：占用走启发式档、无窗口（SessionUsageManager 的档位口径）。
+        assert.equal(detail.contextUsage.source, "heuristic");
+        assert.equal(detail.contextUsage.contextWindow, null);
+        assert.ok(detail.contextUsage.tokenCount >= 1, "空会话也应有正的占用估算");
     });
 
-    it("T-MD3: 工具调用数走会话 KKV 缓存——miss 现算（含 hidden/明文直插行）→ 命中直读 → 失效重算", async () => {
-        const { ctx, session } = await seedSession();
-        const now = Date.now();
-        // repository 正常写入的 assistant 行带 2 个 tool_use。
-        await seedMsg(ctx, session.id, 1, {
-            createdAtMs: now - 3000,
-            blocks: [
-                { type: "text", text: "call" },
-                toolUseBlock("t1"),
-                toolUseBlock("t2"),
-            ],
-            usage: { prompt: 10, completion: 4, total: 14 },
-        });
-        // 明文直插行（e2e fixture 形态）：content_json 带 1 个 tool_use。
-        await ctx.conn.execute(
-            `INSERT INTO chat_message ( id, session_id, seq, role, content_json, created_at_ms, hidden )
-    VALUES (?, ?, 2, 'assistant', ?, ?, 0)`,
-            [
-                randomUUID(),
-                session.id,
-                JSON.stringify({
-                    blocks: [
-                        { type: "text", text: "legacy" },
-                        {
-                            type: "tool_use",
-                            id: "tu-l1",
-                            name: "write",
-                            input: { path: "/a.md", content: "x" },
-                        },
-                    ],
-                }),
-                now,
-            ]
-        );
-
-        const svc = new DefaultUsageStatsService();
-        // ① miss：现算 2（repo 行）+ 1（明文直插行）= 3，并回填缓存。
-        const first = unwrap(await svc.getSessionUsageDetail(session.id));
-        assert.equal(first.toolUseCount, 3);
-        assert.equal(first.visibleMessageCount, 2);
-        const cacheRows = await ctx.conn.query<{ value: string }>(
-            `SELECT value
-    FROM session_kkv_entry
-    WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
-            [session.id]
-        );
-        assert.equal(cacheRows[0]?.value, "3");
-
-        // ② 命中：绕过失效直接删一条消息行，读数仍走缓存（陈旧是缓存语义的
-        // 一部分，失效责任在挂点——本用例锁定「命中不再现算」）。
-        await ctx.conn.execute(
-            `DELETE FROM chat_message WHERE session_id = ? AND seq = 2`,
-            [session.id]
-        );
-        const second = unwrap(await svc.getSessionUsageDetail(session.id));
-        assert.equal(second.toolUseCount, 3);
-
-        // ③ 失效：service.append 落一条含 tool_use 的 assistant 行 → 缓存删 →
-        // 下次读 miss 现算出新值。追加 2 个 tool_use（现算 2 + 2 = 4，异于陈旧
-        // 缓存 3——值可区分，断言有牙）。
-        const messages = freshCore(ctx.conn).get("messageRuntimeService");
-        unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([
-                { type: "text", text: "more" },
-                toolUseBlock("t9"),
-                toolUseBlock("t10"),
-            ]).build()));
-        const third = unwrap(await svc.getSessionUsageDetail(session.id));
-        assert.equal(third.toolUseCount, 4);
-
-        // ④ 纯文本追加（无 tool_use）不失效：追加后立刻查缓存行仍在（若被
-        // 失效此刻应为 0 行；下次读数若走 miss 会回填同值，值断言无法区分，
-        // 故以「行存在性」为观测面）。
-        unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "plain" }]).build()));
-        const afterPlain = await ctx.conn.query<{ n: number }>(
-            `SELECT COUNT(*) AS n
-    FROM session_kkv_entry
-    WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
-            [session.id]
-        );
-        assert.equal(Number(afterPlain[0]?.n ?? 0), 1);
-    });
-
-    it("T-MD2: 可见消息数剔 hidden（不筛角色）；工具计数只数 assistant 的 tool_use 块且含 hidden 行", async () => {
+    it("T-MD2: 可见消息数剔 hidden（不筛角色）；工具计数现算可见消息里的 tool_use 块", async () => {
         const { ctx, session } = await seedSession();
         const now = Date.now();
         // user 文本行（计入可见数）。
@@ -1490,7 +1401,8 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
                 },
             ],
         });
-        // hidden 的 assistant 带 1 个 tool_use：不计可见数、计入工具调用数。
+        // hidden 的 assistant 带 1 个 tool_use：不计可见数、也不计工具调用数
+        // （现算口径改可见消息——SessionUsageManager 的累计读型）。
         await seedMsg(ctx, session.id, 4, {
             createdAtMs: now - 2000,
             hidden: true,
@@ -1502,8 +1414,35 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const detail = unwrap(await svc.getSessionUsageDetail(session.id));
         // 可见数：4 条里 hidden 1 条 → 3（user 行照计——只剔 hidden 不筛角色）。
         assert.equal(detail.visibleMessageCount, 3);
-        // 工具计数：2（可见 assistant）+ 1（hidden assistant）= 3；tool_result 不数。
-        assert.equal(detail.toolUseCount, 3);
+        // 工具计数：只数可见 assistant 的 tool_use → 2；tool_result 不数。
+        assert.equal(detail.toolUseCount, 2);
+    });
+
+    it("记录与可见消息来自不同轮次：last 停在账本最后一行，计数跟随当前可见消息", async () => {
+        const { ctx, session } = await seedSession();
+        const now = Date.now();
+        // 第一轮：seq1 assistant 带 usage（唯一入账本的行）。
+        await seedMsg(ctx, session.id, 1, {
+            createdAtMs: now - 3000,
+            provider: "anthropic",
+            modelName: "claude-x",
+            usage: { prompt: 100, completion: 40, total: 140, cacheRead: 20 },
+        });
+        // 第二轮：两条无 usage 的可见消息（不入账本——记账点在 agent-runner）。
+        await seedMsg(ctx, session.id, 2, { createdAtMs: now - 2000 });
+        await seedMsg(ctx, session.id, 3, { createdAtMs: now - 1000 });
+
+        const svc = new DefaultUsageStatsService();
+        const detail = unwrap(await svc.getSessionUsageDetail(session.id));
+        // last 停在第一轮的账本行（不随第二轮的可见消息前移）。
+        assert.equal(detail.last?.seq, 1);
+        assert.equal(detail.last?.promptTokens, 100);
+        assert.equal(detail.last?.completionTokens, 40);
+        assert.equal(detail.last?.cacheReadTokens, 20);
+        assert.equal(detail.last?.cacheCreationTokens, null);
+        // 计数走当前可见消息：三条全计入。
+        assert.equal(detail.visibleMessageCount, 3);
+        assert.equal(detail.toolUseCount, 0);
     });
 
     it("空 sessionId 抛 CHAT_INVALID_ARGUMENT（不触达 SQL）", async () => {
@@ -1513,175 +1452,6 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             () => svc.getSessionUsageDetail(""),
             isChatInvalidArgument
         );
-    });
-
-    it("失效矩阵：delete/updateContent/truncateAfter 失效、hideRange/showRange 不失效（cr-fix-spec-r2 s3/G-2）", async () => {
-        const { ctx, session } = await seedSession();
-        const messages = freshCore(ctx.conn).get("messageRuntimeService");
-        const svc = new DefaultUsageStatsService();
-        const now = Date.now();
-
-        // 布局：seq1 assistant 带 2 个 tool_use、seq2 assistant 带 1 个、
-        // seq3 assistant 纯文本（后作 updateContent 的对象）。
-        const seq1 = await seedMsg(ctx, session.id, 1, {
-            createdAtMs: now - 3000,
-            blocks: [{ type: "text", text: "a" }, toolUseBlock("t1"), toolUseBlock("t2")],
-        });
-        const seq2 = await seedMsg(ctx, session.id, 2, {
-            createdAtMs: now - 2000,
-            blocks: [{ type: "text", text: "b" }, toolUseBlock("t3")],
-        });
-        const seq3 = await seedMsg(ctx, session.id, 3, {
-            createdAtMs: now - 1000,
-            blocks: [{ type: "text", text: "plain" }],
-        });
-
-        // 预热缓存（miss 现算 3 → 回填）。
-        assert.equal((unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount, 3);
-
-        // hideRange/showRange：可见性变化不改含 hidden 口径的计数 → 缓存不失效
-        //（读数仍是缓存值；若失效会触发现算——值相同无法区分，故以「缓存行值
-        // 不变」+ 下一步 delete 的对照来锁）。
-        unwrap(await messages.updateHiddenRange(session.id, 2, 2, true));
-        unwrap(await messages.updateHiddenRange(session.id, 2, 2, false));
-        const afterVisibility = await ctx.conn.query<{ value: string }>(
-            `SELECT value
-    FROM session_kkv_entry
-    WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
-            [session.id]
-        );
-        assert.equal(afterVisibility[0]?.value, "3", "hideRange/showRange 不得失效缓存");
-
-        // delete：删掉 seq2（1 个 tool_use）→ 失效 → 重算 2。
-        unwrap(await messages.delete(seq2));
-        assert.equal(
-            (unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount,
-            2,
-            "delete 后应失效重算"
-        );
-
-        // updateContent：把 seq3 改成带 1 个 tool_use → 失效 → 重算 3。
-        unwrap(await messages.updateContent(seq3, [{ type: "text", text: "edited" }, toolUseBlock("t9")]));
-        assert.equal(
-            (unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount,
-            3,
-            "updateContent 后应失效重算"
-        );
-
-        // truncateAfter：截掉 seq3（含 1 个 tool_use）→ 失效 → 重算 2。
-        // 锚 seq1（seq2 已被本用例前段删除，不能再当锚）。
-        unwrap(await freshCore(ctx.conn).get("messageRuntimeService").truncateAfter(session.id, seq1));
-        assert.equal(
-            (unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount,
-            2,
-            "truncateAfter 后应失效重算"
-        );
-    });
-
-    it("坏行按 0 计不抛：content_json 非法的 assistant 行现算按 0 计；KKV 脏值（非数字）当 miss 重算回填（cr-fix-spec-r2 s3/G-2）", async () => {
-        const { ctx, session } = await seedSession();
-        const now = Date.now();
-        // 明文行 1 个 tool_use + 坏行（content_json 非法 JSON，按 0 计不抛）。
-        await seedMsg(ctx, session.id, 1, {
-            createdAtMs: now - 1000,
-            blocks: [{ type: "text", text: "a" }, toolUseBlock("t1")],
-        });
-        await ctx.conn.execute(
-            `INSERT INTO chat_message ( id, session_id, seq, role, content_json, created_at_ms, hidden )
-    VALUES (?, ?, 2, 'assistant', ?, ?, 0)`,
-            [randomUUID(), session.id, "{not-json", now]
-        );
-
-        const svc = new DefaultUsageStatsService();
-        const detail = unwrap(await svc.getSessionUsageDetail(session.id));
-        // 明文行 1；坏行按 0 计（不抛——弹窗不该被单条历史坏行打挂）。
-        assert.equal(detail.toolUseCount, 1);
-
-        // 脏缓存值（非数字串）：当 miss 重算并覆盖回填。
-        await ctx.conn.execute(
-            `INSERT OR REPLACE INTO session_kkv_entry (session_id, domain, key, value)
-    VALUES (?, 'usage_stats', 'toolUseCount', 'abc')`,
-            [session.id]
-        );
-        const dirty = unwrap(await svc.getSessionUsageDetail(session.id));
-        assert.equal(dirty.toolUseCount, 1, "脏值当 miss 重算");
-        const after = await ctx.conn.query<{ value: string }>(
-            `SELECT value
-    FROM session_kkv_entry
-    WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
-            [session.id]
-        );
-        assert.equal(after[0]?.value, "1", "重算值应覆盖脏值");
-    });
-
-    it("回填前复核（s3/B-1）：现算期间发生失效（哨兵）→ 放弃回填，下次读重算回填", async () => {
-        const { ctx, session } = await seedSession();
-        const now = Date.now();
-        // 布局：seq1/seq2 各带 1 个 tool_use（现算结果 2）。
-        await seedMsg(ctx, session.id, 1, {
-            createdAtMs: now - 2000,
-            blocks: [{ type: "text", text: "a" }, toolUseBlock("t1")],
-        });
-        await seedMsg(ctx, session.id, 2, {
-            createdAtMs: now - 1000,
-            blocks: [{ type: "text", text: "b" }, toolUseBlock("t2")],
-        });
-        const svc = new DefaultUsageStatsService();
-
-        // 拦截 assistant 投影 SELECT（现算起点），返回后立刻写哨兵——模拟
-        // 现算的数百毫秒里另一路径发生失效（此时 miss 所见原值是 null）。
-        const originalQuery = ctx.conn.query.bind(ctx.conn) as typeof ctx.conn.query;
-        const originalExecute = ctx.conn.execute.bind(ctx.conn);
-        let armed = true;
-        (ctx.conn as unknown as { query: typeof ctx.conn.query }).query = async <T extends Row = Row>(sql: string, params?: readonly unknown[]): Promise<T[]> => {
-            const rows = await originalQuery<T>(sql, params);
-            if (
-                armed &&
-                typeof sql === "string" &&
-                sql.includes("role = 'assistant'")
-            ) {
-                armed = false;
-                await originalExecute(
-                    `INSERT OR REPLACE INTO session_kkv_entry (session_id, domain, key, value)
-    VALUES (?, 'usage_stats', 'toolUseCount', '')`,
-                    [session.id]
-                );
-            }
-            return rows;
-        };
-
-        try {
-            const first = unwrap(await svc.getSessionUsageDetail(session.id));
-            // 本次返回值已出：现算结果 2，不受回填拦截影响。
-            assert.equal(first.toolUseCount, 2);
-            const cacheAfter = await originalQuery<{ value: string }>(
-                `SELECT value
-    FROM session_kkv_entry
-    WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
-                [session.id]
-            );
-            assert.equal(
-                cacheAfter[0]?.value,
-                "",
-                "回填被复核拦截，缓存仍是哨兵（未被陈旧值覆盖）"
-            );
-
-            // 下次读：哨兵当 miss 重算（原值=哨兵、无人再动 → 复核通过）正常
-            // 回填——终轮抽检 B 裁决的无死循环回归锁。
-            const second = unwrap(await svc.getSessionUsageDetail(session.id));
-            assert.equal(second.toolUseCount, 2);
-            const cacheFinal = await originalQuery<{ value: string }>(
-                `SELECT value
-    FROM session_kkv_entry
-    WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
-                [session.id]
-            );
-            assert.equal(cacheFinal[0]?.value, "2", "哨兵场景正常回填不循环");
-        } finally {
-            // 共享连接：用完还原 query 包装，不带伤传给后续用例。
-            (ctx.conn as unknown as { query: typeof ctx.conn.query }).query =
-                originalQuery;
-        }
     });
 
     it("账本回归（核心）：删除会话（物理硬删消息）后 summary/daily/modelBreakdown/流水数字逐字段不变", async () => {
@@ -1943,5 +1713,45 @@ describe("usage stats service 动态筛选 `<if>` 片段（R4 迁移回归）", 
         // hourly 的 24 桶按本地钟点构造边界：D 在次日凌晨，当日各桶不含它。
         const hourly = unwrap(await svc.getHourlyBuckets(fmtLocalDay(today0), { model: undefined, providerId: undefined }));
         assert.equal(hourly.reduce((sum, b) => sum + b.calls, 0), 4, "hourly 当日桶不含次日界外行");
+    });
+});
+
+describe("usageRecordManager.lastRequest（账本最近请求读口）", () => {
+    it("有账本行：返回落库时刻最新一条的字段映射（seq/model/provider/cache 列快照）", async () => {
+        const { ctx, session } = await seedSession();
+        const now = Date.now();
+        // 两行账本：旧行在前、新行在后，读口必须取新行（created_at_ms 倒序）。
+        await seedMsg(ctx, session.id, 1, {
+            createdAtMs: now - 2000,
+            provider: "openai",
+            modelName: "gpt-old",
+            usage: { prompt: 10, completion: 2, total: 12 },
+        });
+        await seedMsg(ctx, session.id, 2, {
+            createdAtMs: now,
+            provider: "anthropic",
+            modelName: "claude-new",
+            usage: { prompt: 100, completion: 40, total: 140, cacheRead: 20, cacheCreation: 5 },
+        });
+        const manager = getInternalRow("usageRecordManager");
+        const last = unwrap(await manager.lastRequest(session.id));
+        assert.ok(last != null);
+        assert.equal(last.seq, 2);
+        assert.equal(last.modelName, "claude-new");
+        assert.equal(last.provider, "anthropic");
+        assert.equal(last.promptTokens, 100);
+        assert.equal(last.completionTokens, 40);
+        assert.equal(last.cacheReadTokens, 20);
+        assert.equal(last.cacheCreationTokens, 5);
+        assert.equal(last.atMs, now);
+    });
+
+    it("没有账本行：回 null（新会话 / 只有无 usage 消息的会话）", async () => {
+        const { ctx, session } = await seedSession();
+        // 只有不含 token 真值的行（不入账本）。
+        await seedMsg(ctx, session.id, 1, { createdAtMs: Date.now() });
+        const manager = getInternalRow("usageRecordManager");
+        const last = unwrap(await manager.lastRequest(session.id));
+        assert.equal(last, null);
     });
 });

@@ -60,9 +60,8 @@ export interface UsageStatsService {
     ): Promise<Result<UsageStatsRequestPage, AppError>>;
 
     /**
-   * 会话维度用量详情（metric-detail-sheet 弹窗）：最近一条 usage 行 +
-   * 可见消息数 + 工具调用数（会话 KKV 缓存优先，miss 现算回填）。会话
-   * 累计输入/输出已移除（2026-09-29 拍板，含 hidden 的累计对用户无意义）。
+   * 会话维度用量详情（metric-detail-sheet 弹窗）：最近一条账本行 +
+   * 会话累计（可见消息数、工具调用数现算、上下文占用），并发直算、无缓存。
    * 不进 `UsageStatsFilter`——filter 服务统计页时间轴语义，会话详情是
    * 独立读型（spec 拍板）。
    */

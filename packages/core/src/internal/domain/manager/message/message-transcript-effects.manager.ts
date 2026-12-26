@@ -8,14 +8,13 @@
 import { Result } from "@/api/common/errors/result.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import type { SetMessageFloorResult } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
 
 /** 消息 tail 截断 / 置位的统一副作用管理器。 */
 export class MessageTranscriptEffectsManager extends BaseManager {
     protected readonly row = "messageTranscriptEffectsManager";
 
-    /** tail 截断：事务内 truncate + prompt 占用双删失效。 */
+    /** tail 截断：事务内 truncate。 */
     // nm-style: keep-public — MessageTranscriptEffectsService 端口方法，服务逐方法转调；事务边界无法内联进服务层。
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
         // 截断只删消息与检查点锚点，版本行与孤儿记录留待手动「数据清理」回收。
@@ -30,9 +29,6 @@ export class MessageTranscriptEffectsManager extends BaseManager {
             // nm-throw: keep — 方法签名承诺 void（服务逐方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
             throw out.error;
         }
-        // 与 MessageManager.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用
-        // 双删（进程内热层 + session KKV 行），否则陈旧占用会继续参与阈值判定。
-        await SessionApiPromptTokenEntry.invalidate(this.container.get("sessionKkv"), sessionId);
     }
 
     /** hide 前缀 + show 后缀；不 truncate；不 capture worktree 块。 */

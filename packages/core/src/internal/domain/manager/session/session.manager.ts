@@ -18,7 +18,6 @@ import type { SessionChanges } from "@/internal/domain/repository/session/port/s
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 
@@ -32,7 +31,6 @@ export class SessionManager extends BaseManager {
     private get projectRepository() { return this.container.get("projectRepository"); }
     private get persistentStateRepository() { return this.container.get("persistentStateRepository"); }
     private get agentManager() { return this.container.get("agentManager"); }
-    private get sessionKkv() { return this.container.get("sessionKkv"); }
     /** 消息仓储行（带 yieldFn 可选条目，大会话读序号时让出线程）。 */
     private get messageRepository() { return this.container.get("messageRepository"); }
     /** 目标会话目录行保证（拷贝前建会话根、搬完补 workplace 根）。 */
@@ -139,7 +137,7 @@ export class SessionManager extends BaseManager {
         return Result.ok(session);
     }
 
-    /** 改会话行上的列：给了哪个字段就改哪个。智能体或模型真换了才清掉这个会话的提示词占用缓存。 */
+    /** 改会话行上的列：给了哪个字段就改哪个。 */
     async updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>> {
         const { id, title, composerDraftJson, agentConfig } = changes;
         const row: SessionChanges = {};
@@ -156,7 +154,6 @@ export class SessionManager extends BaseManager {
         if (agentConfig != null) {
             row.agentConfigJson = JSON.stringify(agentConfig);
             row.updatedAtMs = Date.now();
-            await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, id);
         }
         const updated = await this.sessionRepository.updateById(id, row, { deleted: false });
         if (!updated.ok) {

@@ -12,20 +12,14 @@ import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
-import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
 
-import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
-
-const log = LogFactory.create("chat.message");
 
 /** {@link MessageManager.complete} 的收口列：给了才写。 */
 export type MessageCompleteChanges = {
@@ -52,7 +46,6 @@ export class MessageManager extends BaseManager {
     private get messageDeletionChain() { return this.container.get("messageDeletionChain"); }
     private get messageForkOps() { return this.container.get("messageForkOps"); }
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
-    private get sessionKkv() { return this.container.get("sessionKkv"); }
     private get agentRunShared() { return this.container.get("agentRunShared"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get modelRepository() { return this.container.get("modelRepository"); }
@@ -87,41 +80,6 @@ export class MessageManager extends BaseManager {
             return null;
         }
         return { provider: provider.value.protocol, modelName: savedModel.value.vendorModelId };
-    }
-
-    /**
-     * 失效该会话的 API prompt 占用（进程内热层 + session KKV 行双删）。
-     *
-     * 走内部行 sessionKkv（无状态、只是仓储包装），与 message-transcript-effects /
-     * run-compaction 的失效口径一致。所有调用点
-     * 都在 `conn.transaction` 块外，KKV 删除已 await（失败只吞 warn，不冒泡）。
-     */
-    private async invalidatePromptTokens(sessionId: string): Promise<void> {
-        await SessionApiPromptTokenEntry.invalidate(this.sessionKkv, sessionId);
-    }
-
-    /**
-     * 失效该会话的工具调用数缓存（usage_stats.toolUseCount，纯加速数据：
-     * 失败只影响下次读数现算，best-effort 不冒泡）。
-     *
-     * 失效口径（见 session-kkv-domains 的 usage_stats 域注释）：新增含
-     * tool_use 的消息 / 编辑 / 删除 / 回滚截断。可见性变化（updateHiddenRange）
-     * 不失效——计数含 hidden 行，可见性变化不改计数。纯文本追加不失效（不触发无谓重算）。
-     *
-     * 失效写法是**哨兵空串**而非 delete：读口
-     * 「现算回填」与失效存在竞态——SELECT 快照与回填 set 之间隔数百毫秒
-     * 解压循环，delete 先落、陈旧 set 后写会让失效被覆盖且不自愈；哨兵让
-     * 读口回填前能复核「原值是否仍等于 miss 时所见」，不等即放弃回填。
-     */
-    private async invalidateToolUseCount(sessionId: string): Promise<void> {
-        try {
-            const saved = await this.sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
-            if (!saved.ok) {
-                log.warn(`工具调用数缓存失效失败（下次读数将现算）：${saved.error instanceof Error ? saved.error.message : String(saved.error)}`);
-            }
-        } catch (error) {
-            log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
-        }
     }
 
     queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>> {
@@ -164,18 +122,6 @@ export class MessageManager extends BaseManager {
             return Result.ok(undefined);
         });
         if (!appended.ok) { return Result.err(appended.error); }
-        // 消息「增」不再失效 API 占用（统计优先口径）：
-        // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
-        // 同款），失效反而会让 run 起步的压缩评估与 chip 首帧跌回估算档（评估
-        // 已 preferEstimate 廉价即回，真正多付的是 UI 刷新路径的后台精确计数）。
-        // 删除/改写/隐藏类路径（delete/updateContent/updateHiddenRange/
-        // truncateAfter）的失效保留——增量表达不了内容消失。
-        // 工具调用数缓存：仅含 tool_use 块的追加失效（run 的工具步在此失效、
-        // 纯文本追加不动缓存——避免 run 内每步无谓重算）。
-        const hasToolUse = ChatMessageClassifier.toolUseCount(stored) > 0;
-        if (stored.role === "assistant" && hasToolUse) {
-            await this.invalidateToolUseCount(sessionId);
-        }
         return Result.ok(stored);
     }
 
@@ -237,8 +183,6 @@ export class MessageManager extends BaseManager {
                 snapshot = await this.resolveAssistantModelSnapshot(foundSession.value);
             }
         }
-        let invalidatedSessionId: string | null = null;
-        let shouldInvalidateToolUseCount = false;
         const completed = await this.transactional(async (self) => {
             const foundInTx = await self.messageRepository.queryById(messageId);
             if (!foundInTx.ok) {
@@ -259,22 +203,16 @@ export class MessageManager extends BaseManager {
                 if (!updated.value) {
                     return Result.ok(false);
                 }
-                const merged = NovelMasterChatMessage.builder().merge(existing).content(changes.content).usage(changes.usage).extra(changes.extra).build();
                 const touched = await self.sessionRepository.updateById(existing.sessionId, { updatedAtMs: Date.now() });
                 if (!touched.ok) {
                     return Result.err(touched.error);
                 }
-                invalidatedSessionId = existing.sessionId;
-                shouldInvalidateToolUseCount = existing.role === "assistant" && ChatMessageClassifier.toolUseCount(merged) > 0;
                 return Result.ok(true);
             }
             return Result.ok(false);
         });
         if (!completed.ok) {
             return Result.err(completed.error);
-        }
-        if (completed.value && invalidatedSessionId != null && shouldInvalidateToolUseCount) {
-            await this.invalidateToolUseCount(invalidatedSessionId);
         }
         return Result.ok(completed.value);
     }
@@ -305,8 +243,6 @@ export class MessageManager extends BaseManager {
 
         const deleted = await this.transactional(async (self) => self.messageDeletionChain.delete({ sessionId: message.sessionId, messageId: id }));
         if (!deleted.ok) { return deleted; }
-        await this.invalidatePromptTokens(message.sessionId);
-        await this.invalidateToolUseCount(message.sessionId);
         return Result.ok(undefined);
     }
 
@@ -325,8 +261,6 @@ export class MessageManager extends BaseManager {
         if (updatedMessage.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
         }
-        await this.invalidatePromptTokens(updatedMessage.value.sessionId);
-        await this.invalidateToolUseCount(updatedMessage.value.sessionId);
         return Result.ok(updatedMessage.value);
     }
 
@@ -345,9 +279,6 @@ export class MessageManager extends BaseManager {
         const updated = await this.messageRepository.updateHiddenBySeqRange(sessionId, { fromSeq, toSeq, hidden, prevHidden: !hidden });
         if (!updated.ok) {
             return Result.err(updated.error);
-        }
-        if (updated.value > 0) {
-            await this.invalidatePromptTokens(sessionId);
         }
         return Result.ok(updated.value);
     }
@@ -384,8 +315,6 @@ export class MessageManager extends BaseManager {
                 return Result.ok(undefined);
             });
             if (!cleared.ok) { return cleared; }
-            await this.invalidatePromptTokens(sessionId);
-            await this.invalidateToolUseCount(sessionId);
             return Result.ok(undefined);
         }
 
@@ -409,8 +338,6 @@ export class MessageManager extends BaseManager {
             return Result.ok(undefined);
         });
         if (!truncated.ok) { return truncated; }
-        await this.invalidatePromptTokens(sessionId);
-        await this.invalidateToolUseCount(sessionId);
         return Result.ok(undefined);
     }
 }

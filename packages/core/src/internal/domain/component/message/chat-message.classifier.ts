@@ -46,13 +46,4 @@ export const ChatMessageClassifier = {
         }
         return false;
     },
-
-    /** 数 content blocks 里的 tool_use 块数。 */
-    toolUseCount(message: NovelMasterChatMessage): number {
-        let count = 0;
-        for (const block of message.content) {
-            if (block.type === "tool_use") count += 1;
-        }
-        return count;
-    },
 } as const;
