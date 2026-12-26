@@ -521,3 +521,24 @@ test 有什么问题吗？为什么不提交呢？
 迁移文件确认是子代理越界改的，先按约束还原，结果启动相关测试立刻多红两条：还没有 `attachments_json` 列的老库在迁移里直接查该列，抛 `no such column` 并中断整个启动事务。说明那处改动修的是真 bug（子代理还配了 `chat-message-attachments-prune-migration.test.ts`），于是恢复，并把探测语句从内联 SQL 换成生成的 `BootstrapProbeSql.probeTableColumns`（列对齐那边就是这么用的）。启动相关 116 条全绿，内联 SQL 守卫随之转绿。提交为单独一条修复。
 
 教训：子代理越过约束改的源码，不能只凭「越界」就还原，先看它的测试为什么绿。
+
+---
+
+## user
+
+`MessageContent` 只有一个 `blocks` 属性，用起来还得取属性，改成 `type MessageContent = readonly ContentBlock[]`。另外消息仓储的 `queryByParams` 返回存储行、`queryById` 返回消息，两种都合理但不统一。
+
+## assistant
+
+两件都做了，源码已改、未提交。
+
+`MessageContent` 改成块数组别名。替换不能靠正则（`{ blocks }` 和 `.blocks` 在别处有别的含义），写了一个基于 TypeScript 编译器的工具按类型判断，核心包 397 处、桌面端 13 处、手机端 3 处。落盘形状没动：`content_json` 仍是 `{"blocks":[...]}`，包装收在边界上——`NovelMasterChatMessage.fromRow` 读出时取 `.blocks`，`MessageRepository` 写入时重新包 `{ blocks: message.content }`，所以不需要迁移。`TextBlocks` 原是只为「实现接口」而存在的类，改成了工厂 `TextBlocks.fromText`。
+
+`queryByParams` 统一成返回消息。全仓 9 个调用点只有一处（压缩前的编号清点）不想要消息，其余都要，管理器原本拿到行后自己逐行 `fromRow`。文件头曾写着「`queryByParams` 返回原始 Row，不做模型解析」是旧决定，这次反过来。要看存储行的只有测试，改走 SQL 直查。
+
+测试侧的坑：没标类型的测试辅助函数是工具的盲区，核心包 129 条红基本都是它（`content: { blocks }`、`fromText(x).blocks`、按旧包装解析 JSON 的辅助函数），手机端还有冒号后不加空格和多行两种写法。另外上一轮改对等性测试时弄丢了一个逗号并已提交，这次 lint 才抓到，已补。
+
+两端有和本次无关的既有阻塞：桌面端测试垫片导出的 `DefaultAgentDefinition` 已在智能体重构里改名 `AgentDefault`（8 个测试文件加载即失败）；手机端垫片是一串断链（`either.js`、`workplace-eval.js`）。这两处没动。
+
+教训：类型检查过了不等于运行时对了——没标类型的测试代码不会被类型系统覆盖，每次改形状后要专门 grep 一遍字面量写法。lint 要在提交前跑，不能只看测试。
+
