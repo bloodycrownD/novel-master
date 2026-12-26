@@ -27,9 +27,11 @@ import type { ModelThinkingParams } from "@/internal/domain/model/provider/model
 import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import { TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
+import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 
 import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
-import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage-selector.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
@@ -136,21 +138,10 @@ export interface AgentRunnerPreferences {
     getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
 }
 
-/** prompt token 用量写口窄切片（PromptTokenUsage 两写口，签名照抄 domain/manager/tokenizer/prompt-usage.manager）。 */
-export interface AgentRunnerPromptTokenUsage {
-    recordUsage(sessionId: string, usage: { promptTokens: number; atMs: number; savedModelId?: string; anchorSeq?: number }): void;
-    invalidate(sessionId: string): Promise<void>;
-}
-
-/** 每 run 终值用量回锚读口窄切片（LastPromptUsage.pick，签名照抄 service/tokenizer/impl/last-prompt-usage.service）。 */
-export interface AgentRunnerLastPromptUsage {
-    pick(rounds: readonly ModelRoundSummary[]): number | undefined;
-}
-
 /**
  * Executes agent loops: conditions → LLM → tools → repeat up to maxSteps.
  *
- * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（eventBus / sessionKkv / promptTokenUsage / skills / preferences /
+ * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（eventBus / sessionKkv / tokenEstimatorStateManager / skills / preferences /
  * messageCheckpoint / compactionConditions / toolRunner）一律类内取值属性经
  * CoreContainer 行间取；每 run 数据（session / toolNames / toolCtx /
  * includeCompactionOrchestrator）是调用那一刻才知道的值，收成 run 方法的参数
@@ -179,8 +170,8 @@ export class DefaultAgentRunner {
     /** 会话 KKV（内部行 sessionKkv）。 */
     private get sessionKkv(): SessionKkvPort { return CoreContainer.get("sessionKkv"); }
 
-    /** prompt token 用量写口（内部行 promptTokenUsage，常驻行）。 */
-    private get promptTokenUsage(): AgentRunnerPromptTokenUsage { return CoreContainer.get("promptUsageManager"); }
+    /** token 估算累加器写口（管理器行，登记由读取链落）：每轮成功返回后观测一次。 */
+    private get tokenEstimatorStateManager(): TokenEstimatorStateManager { return CoreContainer.get("tokenEstimatorStateManager"); }
 
     /** skillAttach 附件 hydrate（`$技能` 首次引用附 SKILL.md 全文）的技能服务；与 toolCtx.skills 同一 SkillService 实例，但不随 D4（skill 被 policy deny）置空——显式引用不受工具禁用影响。 */
     private get skillManager(): AgentRunnerSkills { return CoreContainer.get("skillManager"); }
@@ -345,7 +336,6 @@ export class DefaultAgentRunner {
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stopReason, vfsMutated: vfsMutatedInRun });
                 }
-                void this.promptTokenUsage.invalidate(sessionId);
                 return Result.ok({ stepsExecuted, finished, stopReason, rounds });
             }
             const runError = e instanceof Error ? e.message : String(e);
@@ -353,10 +343,6 @@ export class DefaultAgentRunner {
             // 两端输入框守卫改读「上一次运行是否失败」，不再靠尾部 assistant 解锁。
             await stopStreamingRowOnStop?.();
             stopStreamingRowOnStop = null;
-            // FAILED / 非 Abort throw 不到达 FINISHED：必清 API 占用（进程内热层 +
-            // session KKV 行双删），避免重启后从 KKV 读回旧值。
-            // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void this.promptTokenUsage.invalidate(sessionId);
             if (publishRunLifecycle) {
                 bus.publish(EVENT_AGENT_RUN_FAILED, {
                     sessionId,
@@ -373,9 +359,6 @@ export class DefaultAgentRunner {
             // nm-throw: keep — 主收尾出口的未知异常按转码矩阵保持 reject（Result 的 E 只装业务失败，不谎报），由 IPC 入口壳收口。
             throw e;
         };
-
-        // 每 step usage 回锚的镜像：「最后一次写入携带的锚点」（含 undefined），run 收尾终值写沿用；写入点必须在本 step 全部消息落库之后（见 anchorStepUsage 注释）。
-        let lastAnchorSeq: number | undefined;
 
         // STARTED 下移落点：紧贴主 try 之前，与主 try 的 FAILED /
         // FINISHED 构成「要么都发、要么都不发」的配对（细因见上方 runId 生成
@@ -486,10 +469,6 @@ export class DefaultAgentRunner {
                     break;
                 }
 
-                // API 占用增量锚点：本 step 请求的提示词以这批可见消息为尾，usage
-                // 回锚时记下末条 seq，读口据此把「此后追加的消息」折成增量估算。
-                const stepAnchorSeq = visible.length > 0 ? visible[visible.length - 1]!.seq : undefined;
-
                 // skill load seen 共享（方向 A）：把本请求可见窗口内 `$` 引用过的
                 // 技能名回填进 skills 闭包，load 工具据此返回短提示（与 $ 附件
                 // 同一可见窗口口径；压缩隐藏后自动重置，下次 load 重新附全文）。
@@ -581,6 +560,12 @@ export class DefaultAgentRunner {
                     requestThinkingEnabled,
                 });
                 const llmMessages = CoreContainer.get("orphanToolResults").normalizeForLlm(strippedMessages);
+
+                // 拟合视图：本 step 实际发出的逻辑请求（history + system + tools，
+                // 非 cliText 投影——cliText 缺工具定义、思考块与每条消息开销，拿它
+                // 拟合会让权重随工具数漂移）。attempt 之间请求相同，构造一次；
+                // usage 到达后按它提取特征观测。
+                const estimateView = TokenFeatureBuckets.requestView({ system: llmInput.system, history: llmMessages, tools: tools.length > 0 ? tools : undefined });
 
                 // 流式 semi-row：首个内容增量到达时插 assistant 行，之后节流写进同一行；一步结束前 settle。
                 const streamRow = new AgentStreamRowCoalescer(session, { sessionId, projectId }, () => { assistantAppendedInRun = true; }, protocol);
@@ -748,6 +733,16 @@ export class DefaultAgentRunner {
                     await handleAbort("post_model");
                 }
 
+                // 拟合观测（T-RN3 口径）：每个成功的 API 返回恰好一次——失败、中止、
+                // 空回复、无 usage 都不观测；persistMessages=false 的 overlay run 同样
+                // 贡献样本。写入是旁路（best-effort），await 但失败不抛、不影响运行。
+                if (!aborted && meaningful && result.usage != null) {
+                    const inputTokens = TokenEstimatorSolver.normalizeInputTokens(protocol, result.usage);
+                    if (inputTokens != null) {
+                        await this.tokenEstimatorStateManager.observe(savedModel, estimateView, inputTokens);
+                    }
+                }
+
                 stepsExecuted += 1;
 
                 let assistantMessageId: string | undefined;
@@ -868,9 +863,6 @@ export class DefaultAgentRunner {
                 const toolUses = result.blocks.filter((b): b is ToolUseBlock => b.type === "tool_use");
 
                 if (toolUses.length === 0) {
-                    // chokepoint ①：完成/空回复路径的全部落库已结束，回锚本 step 的
-                    // usage（下一步评估与 chip 刷新命中 api 档；见 anchorStepUsage 注释）。
-                    lastAnchorSeq = this.anchorStepUsage({persistMessages, sessionId, savedModelId: options.savedModelId, usage: result.usage, anchorSeq: stepAnchorSeq, prevAnchorSeq: lastAnchorSeq});
                     finished = true;
                     stopReason = "completed";
                     rounds.push({
@@ -954,10 +946,6 @@ export class DefaultAgentRunner {
                 }
                 const appendedResults = await session.append(NovelMasterChatMessage.builder().role("user").content(toolResults).build());
                 if (!appendedResults.ok) { return finishRunFailure(appendedResults.error); }
-                // chokepoint ②：tool_results 落库后回锚本 step 的 usage（锚点与
-                // usage 对齐到同一批可见消息——纯追加不失效基线，下一步评估走
-                // api 档零计数、锚点后增量由读口覆盖）。
-                lastAnchorSeq = this.anchorStepUsage({persistMessages, sessionId, savedModelId: options.savedModelId, usage: result.usage, anchorSeq: stepAnchorSeq, prevAnchorSeq: lastAnchorSeq});
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_STEP_COMMITTED, {
                         sessionId,
@@ -996,56 +984,12 @@ export class DefaultAgentRunner {
             });
         }
 
-        // 仅 completed ∧ pick 有值（含合法 0）写缓存；FINISHED 旁路其他一律失效。
-        // 写侧落 session KKV（进程内热层 + KKV 双写）：重启后仍读到同一份 API
-        // 口径的占用，不再出现「重启前报 API、重启后跌本地估算」的跳表。
-        // anchorSeq 沿用本 run 最后一次回锚的锚点（picked 与锚点同源同 step；
-        // 终 step usage 缺 promptTokens 而 picked 取自前步时，锚点也是前步的）。
-        // persistMessages=false（overlay run）的终值同样不落——锚点口径属持久
-        // 会话，与 anchorStepUsage / 失败消息落库同一条豁免，走 else 连旧值失效。
-        const picked = LastPromptUsage.pick(rounds);
-        if (persistMessages && stopReason === "completed" && picked !== undefined) {
-            const usageRecord = {promptTokens: picked, atMs: Date.now(), savedModelId: options.savedModelId, ...(lastAnchorSeq != null ? {anchorSeq: lastAnchorSeq} : {})};
-            this.promptTokenUsage.recordUsage(sessionId, usageRecord);
-        } else {
-            // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void this.promptTokenUsage.invalidate(sessionId);
-        }
-
         return Result.ok({
             stepsExecuted,
             finished,
             stopReason,
             rounds,
         });
-    }
-
-    /**
-   * 每 step usage 回锚（统计优先口径）：请求完成的 usage 带着精确 promptTokens，落进热层/KKV 后，
-   * 下一步的压缩评估与 chip 刷新直接命中 api 档——run 内不再为读数付
-   * 本地整串计数。
-   *
-   * 写入点必须在**本 step 全部消息落库之后**（完成/空回复分支与
-   * tool_results 落库后，共两个 chokepoint）：`anchorSeq` 是提示词末条
-   * 消息的 seq，必须与 usage 对应**同一批可见消息**——锚点后追加的消息
-   * 由读口的增量估算覆盖（纯追加不失效基线），锚定
-   * 早了会把已计入基线的消息再算一遍增量。返回值是「本次写入携带的锚点」
-   * 镜像，调用点写回 `lastAnchorSeq`；无效 usage / overlay 会话返回 prev
-   * 原值（镜像保持上一次写入的锚点）——picked 与锚点出自同一步，不会错位。
-   */
-    private anchorStepUsage(args: {persistMessages: boolean; sessionId: string; savedModelId?: string; usage?: {promptTokens?: number}; anchorSeq?: number; prevAnchorSeq?: number}): number | undefined {
-        // overlay 内存会话（persistMessages=false）的 usage 不落持久层：
-        // append 不落库也不触发失效，写进 KKV 会与 overlay 语义错位。
-        if (!args.persistMessages) {
-            return args.prevAnchorSeq;
-        }
-        const promptTokens = args.usage?.promptTokens;
-        if (typeof promptTokens !== "number" || !Number.isFinite(promptTokens)) {
-            return args.prevAnchorSeq;
-        }
-        const usageRecord = {promptTokens, atMs: Date.now(), savedModelId: args.savedModelId, ...(args.anchorSeq != null ? {anchorSeq: args.anchorSeq} : {})};
-        this.promptTokenUsage.recordUsage(args.sessionId, usageRecord);
-        return args.anchorSeq;
     }
 }
 

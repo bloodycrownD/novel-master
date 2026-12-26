@@ -63,7 +63,7 @@ const MOCK_SESSION_ID = "test-session";
  * 与原 runnerDeps 逐键对应：modelRequests / eventBus / skills / preferences 是测试可替换的假件
  * （分别登记进 llmProtocolManager / eventBus / skillManager / persistentPreferences 行），
  * sessionKkv 默认登记内存假件（原 runnerDeps 同款），savedModels 经 modelRepository 行取
- * ModelPort 的 noop 假件，promptTokenUsage / workplace / messageCheckpoint 走登记表真件
+ * ModelPort 的 noop 假件，workplace / messageCheckpoint 走登记表真件
  * （与原缺省填充一致）。
  */
 function makeRunner(options: {

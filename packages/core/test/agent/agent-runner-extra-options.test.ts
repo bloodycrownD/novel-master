@@ -51,7 +51,7 @@ function createRunner(session: RecordingSession, llmResult: LlmChatResult, onReq
     freshCore({} as TdbcConnection);
     const modelSettings = {
         schemaVersion: 2 as const,
-        internal: { contextWindowTokens: 8192, tokenCounterMode: "auto" as const },
+        internal: { contextWindowTokens: 8192 },
         generation: { sampling: { enabled: false }, thinkingLevel: "off" as const },
     };
     const model = new Model("model-1", "provider-1", "vendor-model", "测试模型", modelSettings, true, 0, 0);
@@ -70,7 +70,8 @@ function createRunner(session: RecordingSession, llmResult: LlmChatResult, onReq
     registerInternalRow("promptAssembler", { prepare: async (visible: readonly NovelMasterChatMessage[]) => Result.ok(visible) } as unknown as CoreSet["promptAssembler"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv() as unknown as CoreSet["sessionKkv"]);
     registerInternalRow("persistentPreferences", { getThinkingContextEnabled: async () => Result.ok(false) } as unknown as CoreSet["persistentPreferences"]);
-    registerInternalRow("promptUsageManager", { recordUsage: () => {}, invalidate: async () => {} } as unknown as CoreSet["promptUsageManager"]);
+    // token 估算累加器写口 no-op 假件：观测是 best-effort，本文件不关心观测副作用。
+    registerInternalRow("tokenEstimatorStateManager", { rates: async () => ({}), observe: async () => {} } as unknown as CoreSet["tokenEstimatorStateManager"]);
     registerInternalRow("skillManager", {} as unknown as CoreSet["skillManager"]);
     registerInternalRow("workplaceManager", {} as unknown as CoreSet["workplaceManager"]);
     return new DefaultAgentRunner();

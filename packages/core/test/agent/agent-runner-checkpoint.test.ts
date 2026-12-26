@@ -44,7 +44,7 @@ import type { MessageCheckpointManager } from "../../src/internal/domain/manager
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
  * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 ModelPort 的
- * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
+ * noop 假件、其余转投真 repos；workplace / messageCheckpoint
  * 走登记表真件（与原缺省填充一致）。
  */
 function registerRunnerDeps(options: {
