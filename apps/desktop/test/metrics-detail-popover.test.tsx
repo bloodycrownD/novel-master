@@ -9,8 +9,8 @@
  * - MetricsDetailPanel 两段渲染：最近请求（模型/输入/输出/cache 拆分/命中率
  *   — 态——cache_creation 缺失显示「—」）+ 会话累计（可见消息数/工具调用，
  *   累计输入/输出已移除）+ 口径脚注；
- * - 「上下文占用」行与 chip 读数同源：渲染值 === 传入 contextUsageLabel
- *   （端侧复用不取新数，P0-2）；
+ * - 「上下文占用」行读 DTO 的 contextUsage：两档记号（服务商 = / 启发式 ≈）
+ *   按 source 拼，窗口已知带 ` / cw (pct%)`，缺读取数出「—」；
  * - 空态：last 为 null 时出占位行。
  *
  * portal 外壳（createPortal + 定位 + 外点关闭）不在本套件：node:test 无
@@ -85,6 +85,8 @@ const DETAIL_FIXTURE = {
     },
     visibleMessageCount: 11,
     toolUseCount: 4,
+    // 有窗口：`服务商 = 24k / 128k (19%)`（pct = round(24000/128000·100) = 19）。
+    contextUsage: { tokenCount: 24_000, contextWindow: 128_000, source: "provider" },
 };
 
 describe("AgentStreamMetricsBar button 化（T-MD4）", () => {
@@ -182,7 +184,6 @@ describe("MetricsDetailPanel 两段渲染（T-MD4 + T-MD2 同源断言）", () =
         detail?: unknown;
         loading?: boolean;
         error?: string | null;
-        contextUsageLabel?: string | null;
     }): ReactTestRenderer {
         let renderer: ReactTestRenderer;
         act(() => {
@@ -191,11 +192,6 @@ describe("MetricsDetailPanel 两段渲染（T-MD4 + T-MD2 同源断言）", () =
                     detail={(props?.detail ?? DETAIL_FIXTURE) as never}
                     loading={props?.loading ?? false}
                     error={props?.error ?? null}
-                    contextUsageLabel={
-                        props?.contextUsageLabel === undefined
-                            ? "~1.2k / 200k"
-                            : props.contextUsageLabel
-                    }
                 />
             );
         });
@@ -238,19 +234,29 @@ describe("MetricsDetailPanel 两段渲染（T-MD4 + T-MD2 同源断言）", () =
         assert.ok(!text.includes("累计输出"));
     });
 
-    it("「上下文占用」行渲染值 === 传入读数（与 chip 同源，不取新数）", () => {
-        const renderer = mountPanel({ contextUsageLabel: "~3.1k / 200k" });
-        assert.ok(rowText(renderer, "context-usage").includes("~3.1k / 200k"));
+    it("「上下文占用」行读 DTO：provider 档「服务商 =」+ 窗口占比（与 core 标签口径一致）", () => {
+        const renderer = mountPanel();
+        assert.ok(rowText(renderer, "context-usage").includes("服务商 = 24k / 128k (19%)"));
     });
 
-    it("空态：last 为 null 时出占位行，上下文占用缺读取数出「—」", () => {
+    it("「上下文占用」行 heuristic 档「启发式 ≈」，无窗口退化为纯计数 tokens", () => {
+        const renderer = mountPanel({
+            detail: {
+                ...DETAIL_FIXTURE,
+                contextUsage: { tokenCount: 2_300, contextWindow: null, source: "heuristic" },
+            },
+        });
+        assert.ok(rowText(renderer, "context-usage").includes("启发式 ≈ 2.3k tokens"));
+    });
+
+    it("空态：last 为 null 时出占位行，contextUsage 缺读取数出「—」", () => {
         const renderer = mountPanel({
             detail: {
                 last: null,
                 visibleMessageCount: 0,
                 toolUseCount: 0,
+                contextUsage: null,
             },
-            contextUsageLabel: null,
         });
         assert.ok(rowText(renderer, "last-empty").includes("暂无请求记录"));
         assert.ok(rowText(renderer, "context-usage").includes("—"));

@@ -1,74 +1,77 @@
 /**
- * Desktop chat-prompt-tokens T-T9：source===api ⇒ estimated:false, counterKind:api。
+ * Desktop chat-prompt-tokens（单相读口）测试。
  *
- * stream-metrics-native ④：补一条「无模型早退」用例，钉住这条早退路径的读数已经是
- * 真 cl100k 计数（而不是 `ceil(chars / 3.35)` 字符折算）。
- *
- * 分词器收敛 Step 6（T-T10）：service 层只面对 manager / service（core 家族注册
- * 中心契约），模块图不含驱动包引用——原「兜底 registry 显式转发」形态护栏随
- * withRealFallbackCounter 退役，改为 services 目录零驱动 import 的守卫。
- *
- * message-token-cache Step 4 / T-TC6：读口已加 300ms trailing debounce + 同参
- * 在途合并。扩展用例验证：rapid 双触发合并一次底层计算；并发 5 触发在途合并
- * 一次；trailing 语义（窗口内不执行、窗口过后必有最终一次、不吞任何一击）。
- *
- * token-source-label T-TL3：label 已由 main 的 buildTokenStats 经 core
- * formatTokenSourceBadge/formatContextUsageLabel 拼好随 stats 下发
- * （PromptChatTokenStatsResponse.label），deprecated 的
- * formatChatTokenStatsLabel/loadChatPromptTokenLabelResilient 链已删除；
- * renderer 纯渲染 stats.label（X1 清零 + 无 `~` 拼装残留）。
+ * - source 两档：无基线 ⇒ heuristic（记号「启发式 ≈」）；有带 usage 的助手基线
+ *   消息 ⇒ provider（记号「服务商 =」，读数 ≥ 基线归一输入 token）；
+ * - label 由 main 的 buildTokenStats 经 core TokenFormat 单源拼装，与重算一致；
+ *   rates 九桶权重随响应下发（renderer 流式增量估算的输入）；
+ * - T-DS3：一次读口一次返回（无暖机、无二次推送）；run 终态后仍推一拍，恰好一次；
+ * - T-T10：主进程源码零驱动包引用（注册入口随分词器退役，services 目录一并守）；
+ * - T-TL3：renderer 纯渲染 stats.label——X1 清零、无 ~ 拼装残留、UI 渲染口径一致。
  */
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
-import { after, before, beforeEach, describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import type { WebContents } from "electron";
 import { TokenFormat } from "@novel-master/core/common";
-import { promptWholeCache, sessionApiPromptTokenCache } from "./core-shim.js";
 import {
     IPC_CHANNELS,
     type PromptChatTokenStatsResponse,
     type PromptChatTokenUpdatedPayload,
+    type PromptScopeRequest,
 } from "../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
+import { Prompt } from "../src/main/ipc/handlers/prompt.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { Providers } from "../src/main/ipc/handlers/providers.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { PromptChatTokenUpdatedForwarder } from "../src/main/ipc/forward-prompt-chat-token-updated.js";
 import { ChatPromptTokensService } from "../src/main/services/chat-prompt-tokens.service.js";
-import { createBlankAgent, upsertAgentDefinition } from "./agent-blank-fixture.js";
+import { createBlankAgent } from "./agent-blank-fixture.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
 
+/** 九桶名单（与 core/镜像件一致；rates 键集断言用）。 */
+const BUCKETS = ["han", "latin", "digit", "hangul", "cyrillic", "emoji", "other", "message", "image"] as const;
+
 /**
  * 错误通道迁移四期：读口已知失败沿 `Result` 上行，本套件只走成功路径——
- * err 直接炸出（红即修复信号），value 的 null 哨兵（抑制/弃权）交由各用例自判。
+ * err 直接炸出（红即修复信号），value 的 null 哨兵（弃权）交由各用例自判。
  */
 async function loadStatsOrThrow(
     ...args: Parameters<typeof ChatPromptTokensService.load>
 ): Promise<PromptChatTokenStatsResponse> {
     const stats = await ChatPromptTokensService.load(...args);
     if (!stats.ok) throw stats.error;
-    if (stats.value == null) throw new Error("期望非 null stats（本套件不走抑制/弃权路径）");
+    if (stats.value == null) throw new Error("期望非 null stats（本套件不走弃权路径）");
     return stats.value;
 }
 
-describe("chat-prompt-tokens.service", () => {
+/** 直接落一条带 usage 的助手消息（服务商基线；role/hidden/model_name/prompt_tokens 是基线查询的判据列）。 */
+async function insertUsageAnchor(rt: DesktopNovelMasterRuntime, sessionId: string, vendorModelId: string, seq: number, promptTokens: number): Promise<void> {
+    await rt.conn.query(
+        "INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, NULL, ?, 0, ?, NULL, NULL, ?, NULL, NULL, NULL)",
+        [`anchor-${sessionId}-${seq}`, sessionId, seq, "assistant", JSON.stringify([{ type: "text", text: "anchor" }]), Date.now(), promptTokens, promptTokens, vendorModelId],
+    );
+}
+
+describe("chat-prompt-tokens.service（单相读口）", () => {
     let tempDir: string;
     let projectId: string;
     let sessionId: string;
     /** workspace 当前模型 id：清掉会话覆盖后要原样还原，别把用例间的状态串起来。 */
     let savedModelId: string;
-    /** `before` 里建的空白 agent id：T-T9c 要改它的系统提示词。 */
-    let agentId: string;
-    /** 第二相推送（main → renderer）的捕获：main.ts 的窗口解析器在测试里换成假 webContents。 */
+    /** workspace 当前模型的 vendorModelId：基线行的 model_name 判据值。 */
+    let vendorModelId: string;
+    /** run 终态推送（main → renderer）的捕获：main.ts 的窗口解析器在测试里换成假 webContents。 */
     const pushed: PromptChatTokenUpdatedPayload[] = [];
 
-    /** 等某会话的第二相推送（带超时，避免用例悬挂）。 */
+    /** 等某会话的终态推送（带超时，避免用例悬挂）。 */
     async function waitForPush(
         targetSessionId: string,
         timeoutMs = 4000,
@@ -107,7 +110,6 @@ describe("chat-prompt-tokens.service", () => {
 
         // 新 core 下会话始终独立持有 agentId + modelId：create 会从 workspace 当前指针复制，
         // 这里先注册空白 agent、保存模型并都设为 workspace 当前，保证 create 能把两者落进 session 配置。
-        // 后端版 createBlank 已随「新建空白智能体改为前端草稿」移除，造数走测试侧夹具。
         const agent = await createBlankAgent();
         assert.equal(agent.ok, true);
         if (!agent.ok) {
@@ -118,7 +120,6 @@ describe("chat-prompt-tokens.service", () => {
         if (!setAgent.ok) {
             return;
         }
-        agentId = agent.data.agentId;
 
         // 新 core 下 models.save 会校验 provider 存在，先注册一个 openai 协议网关，
         // 再拿它返回的 providerId 去保存模型并设为 workspace 当前模型。
@@ -144,6 +145,7 @@ describe("chat-prompt-tokens.service", () => {
         if (!saved.ok) throw saved.error;
         await rt.state.setCurrentModelId(saved.value.id);
         savedModelId = saved.value.id;
+        vendorModelId = saved.value.vendorModelId;
 
         const session = await Sessions.create({
             projectId,
@@ -157,413 +159,108 @@ describe("chat-prompt-tokens.service", () => {
     });
 
     after(async () => {
-        sessionApiPromptTokenCache().clearAll();
-        ChatPromptTokensService.resetDebounceForTests();
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("T-T9: source===api ⇒ estimated:false && counterKind:api（label 记号「远程 =」）", async () => {
-        sessionApiPromptTokenCache().set(sessionId, {
-            promptTokens: 24_000,
-            updatedAt: Date.now(),
+    it("无基线 ⇒ 单相启发式估算（source=heuristic、label 记号「启发式 ≈」、rates 九桶随响应下发）", async () => {
+        const appended = await Messages.append({
+            sessionId,
+            role: "user",
+            text: "他把伞收了，窗外的雨顺着玻璃往下淌，街灯在水洼里碎成一片橙。".repeat(6),
         });
+        assert.equal(appended.ok, true, appended.ok ? "" : appended.error.message);
 
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const stats = await loadStatsOrThrow(rt, {
-            projectId,
-            sessionId,
-        });
+        const stats = await loadStatsOrThrow(rt, { projectId, sessionId });
 
-        assert.equal(stats.estimated, false);
-        assert.equal(stats.counterKind, "api");
-        assert.equal(stats.tokenCount, 24_000);
-        assert.equal(stats.source, "api");
+        // 单相：一次读口一次返回，读数即终值（无 estimated/counterKind 维度）。
+        assert.equal(stats.source, "heuristic");
+        assert.ok(stats.tokenCount > 0);
+        assert.equal(Object.keys(stats.rates).sort(), [...BUCKETS].sort());
+        for (const bucket of BUCKETS) {
+            assert.ok(Number.isFinite(stats.rates[bucket]), `rates.${bucket} 应是有限数`);
+        }
 
         // T-TL3 对拍：main 下发的 label 与 core 单源（badge + 拼装）重算完全一致。
-        const expected = TokenFormat.contextUsageLabel(
-            stats.tokenCount,
-            stats.contextWindow,
-            TokenFormat.sourceBadge(stats.source, stats.counterKind, stats.estimated),
-        );
+        const expected = TokenFormat.contextUsageLabel(stats.tokenCount, stats.contextWindow, TokenFormat.sourceBadge(stats.source));
         assert.equal(stats.label, expected);
-        // api 真值 → 远程 =（无 ~，无「上次请求」旧后缀）。
-        assert.match(stats.label, /^远程 = 24k \/ 128k \(\d+%\)$/);
+        assert.match(stats.label, /^启发式 ≈ /);
     });
 
-    it("T-T9b: 无 API 占用 ⇒ 两阶段：首帧估算（L1 冷）→ 后台暖机 → 主动推送精确读数", async () => {
-        sessionApiPromptTokenCache().clearAll();
-        // L1 清空：本用例要锁「首帧估算」态，前序用例/其它内容的整串条目
-        // 虽按内容指纹寻址，清掉最稳（fresh 库无 KKV 种子，无跨重启残留）。
-        promptWholeCache().clearForTests();
+    it("IPC handler 一跳：chatTokenLabel 直达读口（一次返回，无二次推送）", async () => {
         pushed.length = 0;
+        const scope: PromptScopeRequest = { projectId, sessionId };
+        const res = await Prompt.chatTokenLabel(scope);
+        assert.equal(res.ok, true);
+        if (!res.ok) {
+            return;
+        }
+        assert.ok(res.data != null, "无 run 在途、无弃权 ⇒ 读数非 null");
+        assert.equal(res.data.source, "heuristic");
+        // 读口本身不推送（推送只挂 run 终态钩子）。
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        assert.equal(pushed.length, 0, "常规读口不该触发推送（单相，无暖机升级）");
+    });
 
+    it("有服务商基线 ⇒ source=provider（读数 ≥ 基线归一输入 token，label 记号「服务商 =」）", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        // 首帧：preferEstimate 且 L1 冷 → 廉价估算即回（gpt ≈），服务侧安排
-        // 后台暖机（家族真分词器 + L1 写入）。
-        const first = await loadStatsOrThrow(rt, {
-            projectId,
-            sessionId,
-        });
-        assert.equal(first.source, "local");
-        assert.equal(first.counterKind, "heuristic");
-        assert.equal(first.estimated, true);
-        assert.match(first.label, /^gpt ≈ \S+ \/ 128k \(\d+%\)$/);
+        // 基线：seq 高于现有可见消息的助手行，带 24k 归一输入 token、model_name 匹配当前模型。
+        await insertUsageAnchor(rt, sessionId, vendorModelId, 1000, 24_000);
 
-        // 第二相必须**主动送达**（手动压缩/置位/回滚这类一次性动作之后没有
-        // 「下一次触发」再让 renderer 自己去问，只暖 L1 会让 chip 停在估算档
-        // `gpt ≈`——用户实报「手动压缩后分词器变成 gpt 兜底」）。推送恒为精确档。
-        const pushedStats = await waitForPush(sessionId);
-        assert.ok(pushedStats != null, "暖机完成后应推送精确读数（第二相投递）");
-        assert.equal(pushedStats.stats.estimated, false);
-        assert.equal(pushedStats.stats.source, "local");
-        assert.equal(pushedStats.stats.counterKind, "tiktoken");
-        assert.match(pushedStats.stats.label, /^gpt = \S+ \/ 128k \(\d+%\)$/);
+        const stats = await loadStatsOrThrow(rt, { projectId, sessionId });
+        assert.equal(stats.source, "provider");
+        assert.ok(stats.tokenCount >= 24_000, `服务商档读数应 ≥ 基线输入 token（实际 ${stats.tokenCount}）`);
 
-        // 且 L1 已暖：renderer 若自己再问一次（消息/step 事件触发的常规刷新）
-        // 同样直读精确档，两条路径不打架。
-        const second = await loadStatsOrThrow(rt, {
-            projectId,
-            sessionId,
-        });
-        assert.equal(second.counterKind, "tiktoken");
-        assert.equal(second.estimated, false);
-        assert.match(second.label, /^gpt = \S+ \/ 128k \(\d+%\)$/);
-        const expected = TokenFormat.contextUsageLabel(
-            second.tokenCount,
-            second.contextWindow,
-            TokenFormat.sourceBadge(second.source, second.counterKind, second.estimated),
-        );
-        assert.equal(second.label, expected);
+        const expected = TokenFormat.contextUsageLabel(stats.tokenCount, stats.contextWindow, TokenFormat.sourceBadge(stats.source));
+        assert.equal(stats.label, expected);
+        assert.match(stats.label, /^服务商 = /);
     });
 
-    /**
-   * r3-cache-3：第二相投递**不许重跑 build**（build 调用 0 次），但「暖机期间
-   * 模型已变」时仍要补读一次。
-   *
-   * 探针选 `runtime.messages.queryByParams`：`buildSessionPromptInput` 每跑一次
-   * 恰好取一次可见消息（与 T-DA1/T-CW2 同款口径），而「拉全部可见消息 + assemble
-   * workplace + hydrate skill 全文 + 渲染整串提示词」正是要消灭的那趟秒级重活。
-   * 改前投递前的补读会再跑一次 build（计数 2），改后只有首帧那一次（计数 1）。
-   *
-   * 用例各自新建会话（与 T-CW 同款理由）：L1 整串条目按内容指纹寻址、且精确档
-   * 会落进该会话的 KKV，复用 `sessionId` 会让「首帧估算」这个前提直接不成立
-   * （T-T9b 已经把那条精确档写进 KKV，`clearForTests` 只清内存不清盘）。
-   */
-    describe("T-T9b-x: 第二相投递不重跑 build（r3-cache-3）", () => {
-        /** 新建一个带正文的冷会话（内容各不相同 → 内容指纹也各不相同）。 */
-        async function createColdSession(
-            name: string,
-            text: string,
-        ): Promise<string> {
-            const project = await Projects.create({ name });
-            assert.equal(project.ok, true);
-            if (!project.ok) {
-                throw new Error("创建项目失败");
-            }
-            const session = await Sessions.create({
-                projectId: project.data.id,
-                title: name,
-            });
-            assert.equal(session.ok, true);
-            if (!session.ok) {
-                throw new Error("创建会话失败");
-            }
-            await Messages.append({
-                sessionId: session.data.id,
-                role: "user",
-                text,
-            });
-            return session.data.id;
-        }
-
-        /** 数 build 次数的探针（R15 前是 runtime Proxy 包装，现改属性替换缝）。 */
-        function probeBuildCount(runtime: DesktopNovelMasterRuntime): {
-            /** 还原被替换的 queryByParams（用例结束前必须调用，见函数体注）。 */
-            restore(): void;
-            readonly listCalls: () => number;
-        } {
-            // R15 后 build 单源在核心 estimateSession，调用链经 SessionPromptInputManager
-            // 的 getter 现取 messageRuntimeService 行——与 runtime.messages 是同一
-            // 个行实例（本文件无 install/条目替换）⇒ 探针仍走属性替换缝：在
-            // 该实例上替换 queryByParams（c902836ec 前叫 listBySession），调用方
-            // 负责在用例结束前 restore，避免污染同文件其他用例。
-            let listCalls = 0;
-            const messagesHost = runtime.messages as { queryByParams: typeof runtime.messages.queryByParams };
-            const originalQueryByParams = messagesHost.queryByParams.bind(messagesHost);
-            messagesHost.queryByParams = async (...args: Parameters<typeof originalQueryByParams>) => {
-                listCalls += 1;
-                return originalQueryByParams(...args);
-            };
-            return {
-                restore: () => {
-                    messagesHost.queryByParams = originalQueryByParams;
-                },
-                listCalls: () => listCalls,
-            };
-        }
-
-        beforeEach(() => {
-            sessionApiPromptTokenCache().clearAll();
-            ChatPromptTokensService.resetDebounceForTests();
-            pushed.length = 0;
+    it("T-DS3: run 终态后补推一拍，恰好一次", async () => {
+        pushed.length = 0;
+        // 补推只认 desktop 登记过的主 run（子 run 终态过滤），先把 run 登记进来。
+        Agent.registerTrackedRunForTests(sessionId, "run-finished-tokens");
+        Agent.onCoreRunFinished({
+            sessionId,
+            projectId,
+            runId: "run-finished-tokens",
+            stopReason: "completed",
         });
 
-        it("T-T9b2: 补推送路径不重跑 build（首帧之后 buildSessionPromptInput 调用 0 次）", async () => {
-            const rtR = await DesktopRuntimeSingleton.get();
-            if (!rtR.ok) throw rtR.error;
-            const rt = rtR.value;
-            const coldSessionId = await createColdSession(
-                "cache3-nobuild",
-                "他把伞收了，窗外的雨顺着玻璃往下淌，街灯在水洼里碎成一片橙。".repeat(7),
-            );
-            const probe = probeBuildCount(rt);
-            const scope = { projectId: projectId, sessionId: coldSessionId };
-            try {
-                // 冷会话 ⇒ 首帧走廉价估算档（gpt ≈），并顺带排一次后台暖机。
-                const first = await loadStatsOrThrow(rt, scope);
-                assert.equal(first.estimated, true, "冷会话首帧应仍是估算档（前提）");
-                assert.equal(probe.listCalls(), 1, "首帧恰好跑一次 build（前提）");
+        const hit = await waitForPush(sessionId);
+        assert.ok(hit != null, "run 终态后应补推一拍现值");
+        assert.equal(hit.stats.source, "heuristic");
+        assert.ok(typeof hit.stats.label === "string" && hit.stats.label.length > 0);
+        // 恰好一次：再等一拍，不该冒出第二轮（无暖机、无升级轮）。
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        assert.equal(pushed.filter((p) => p.sessionId === sessionId).length, 1, "终态只补一拍");
+    });
 
-                // 暖机跑完 → 第二相投递：直接推手里那份精确档，**不再 build**。
-                const pushedStats = await waitForPush(coldSessionId);
-                assert.ok(pushedStats != null, "暖机完成后应推送精确读数（第二相投递）");
-                assert.equal(pushedStats.stats.estimated, false);
-                assert.equal(pushedStats.stats.source, "local");
-                assert.equal(pushedStats.stats.counterKind, "tiktoken");
-                assert.match(pushedStats.stats.label, /^gpt = \S+ \/ 128k \(\d+%\)$/);
-                assert.equal(
-                    probe.listCalls(),
-                    1,
-                    "补推送路径重跑了 build（buildSessionPromptInput 应只在首帧跑 1 次）",
-                );
-
-                // 反面对照：后续自己再问一口仍是精确档（说明「少跑的那趟」没把读数搞丢），
-                // 而这一次读口自己那一趟 build 照跑 —— 探针确实在数。
-                const second = await loadStatsOrThrow(rt, scope);
-                assert.equal(second.estimated, false);
-                assert.equal(second.counterKind, "tiktoken");
-                assert.equal(probe.listCalls(), 2, "后续这次读口应恰好再跑一次 build");
-            } finally {
-                probe.restore();
-            }
-        });
-
-        it("T-T9b3: 暖机期间换了模型 ⇒ 补读一次（不让旧模型的精确档闪进 UI）", async () => {
-            const rtR = await DesktopRuntimeSingleton.get();
-            if (!rtR.ok) throw rtR.error;
-            const rt = rtR.value;
-            const coldSessionId = await createColdSession(
-                "cache3-modelswitch",
-                "雨还没停。屋里暖气烘着，玻璃上那层水雾被指尖抹开一条缝。".repeat(7),
-            );
-
-            // 第二个探针：卡住「模型是否已变」那一次判活读会话配置的轻查询。
-            //
-            // 卡 `sessions.queryById` 而不是别的：判活是「先读会话配置、再读
-            // agent 定义、比 savedModelId」，**要卡在读会话配置那一刻**——卡晚了
-            // 就等于拿切换前的旧值去比，测不出东西。
-            // 调用序（R15 后）：① 首帧 estimateSession ③ 段读会话配置 ② 投递判活
-            // 读会话配置。build 的 resolve 改走内部 sessionManager 行、不再经过
-            // rt.sessions（旧调用序里的第①次已消失），所以从第 2 次起卡：① 放行，
-            // 判活卡住。
-            //
-            // 真实时序下「暖机跑完」与「用户切模型」之间的窗口极窄，靠自然撞出来
-            // 等于没有牙齿，所以把它撑开：卡住判活 → 切模型 → 放行。
-            let configReads = 0;
-            let releaseJudge!: () => void;
-            // 超时兜底与主流程放行 race：前提断言一旦提前失败，后台暖机链还卡在
-            // 门控上，没有这条 race 它的 pending promise 会拖死测试进程。
-            const judgeGate = Promise.race([
-                new Promise<void>((resolve) => {
-                    releaseJudge = resolve;
-                }),
-                new Promise<void>((resolve) => setTimeout(resolve, 8000)),
-            ]);
-            // 判活读（chat-prompt-tokens.service）与首帧 ③ 段读（核心 estimateSession
-            // 装配闭包经 getter 现取行）拿到的都是 runtime 上这个 sessions 实例
-            // （本文件无 install/条目替换，行缓存同对象）⇒ 门控与 build 探针同款：
-            // 在该实例上替换 queryById 属性，finally 恢复。
-            const sessionsHost = rt.sessions as { queryById: typeof rt.sessions.queryById };
-            const originalQueryById = sessionsHost.queryById.bind(sessionsHost);
-            sessionsHost.queryById = async (...args: Parameters<typeof originalQueryById>) => {
-                configReads += 1;
-                if (configReads >= 2) {
-                    await judgeGate;
+    it("T-T10: 主进程源码零驱动包引用（注册入口随分词器退役）", async () => {
+        // 分词器已整体退役：src/main 任何文件（含 runtime 装配层）都不得 import 驱动包。
+        const mainDir = new URL("../src/main/", import.meta.url);
+        const files: string[] = [];
+        async function walk(dir: URL): Promise<void> {
+            for (const entry of await readdir(dir, { withFileTypes: true })) {
+                if (entry.isDirectory()) {
+                    await walk(new URL(`${entry.name}/`, dir));
+                } else if (entry.isFile() && entry.name.endsWith(".ts")) {
+                    files.push(entry.name);
+                    const src = await readFile(new URL(entry.name, dir), "utf8");
+                    assert.equal(
+                        src.includes("@novel-master/tokenizer-driver-node"),
+                        false,
+                        `${entry.name} 不得 import 驱动包（分词器已退役）`,
+                    );
                 }
-                return originalQueryById(...args);
-            };
-            const probe = probeBuildCount(rt);
-
-            const scope = { projectId: projectId, sessionId: coldSessionId };
-            try {
-                const first = await loadStatsOrThrow(rt, scope);
-                assert.equal(first.estimated, true, "冷会话首帧应仍是估算档（前提）");
-                assert.ok(
-                    configReads >= 1,
-                    "首帧读口应读过会话配置（前提）",
-                );
-
-            // 等判活那一次真的卡住（若投递路径改版导致判活不再读会话配置，
-            // 这里会超时，随后「补读发生过」那条断言照样会红）。
-            const judgeDeadline = Date.now() + 4000;
-            while (configReads < 2 && Date.now() < judgeDeadline) {
-                await new Promise((resolve) => setTimeout(resolve, 10));
-            }
-            assert.ok(configReads >= 2, "第二相投递的模型判活未发生（前提不成立）");
-
-            // 此刻清掉会话级模型覆盖：解析链上 agent 也无 pin ⇒ 当下 savedModelId
-            // 变空，与暖机用的那个比对不上 ⇒ 必须走补读，不能直接推旧模型的档。
-            // 直接写行而不走 Sessions.setModelOverride：handler 会先经
-            // rt.sessions.queryById 读回当前绑定，那次读会撞进上面关着的门——
-            // 本用例在等它返回、它在等放行，死锁到 8s 兜底。落库形状与 handler
-            // 一致（updateByParams 对 agentConfig 整段 JSON 替换，modelId 置空
-            // 即清除覆盖），handler 包装本身由 sessions-agent-binding-handlers
-            // 覆盖。
-            const cleared = await rt.sessions.updateByParams({
-                id: coldSessionId,
-                agentConfig: { agentId, modelId: undefined },
-            });
-            assert.ok(cleared.ok, cleared.ok ? "" : cleared.error.message);
-            releaseJudge();
-
-            // 补读发生 ⇒ build 又跑了一次（首帧 1 + 补读 1）。
-            const readDeadline = Date.now() + 4000;
-            while (probe.listCalls() < 2 && Date.now() < readDeadline) {
-                await new Promise((resolve) => setTimeout(resolve, 25));
-            }
-            assert.equal(
-                probe.listCalls(),
-                2,
-                "暖机期间换模型后必须补读一次（首帧 1 + 补读 1）",
-            );
-            // 补读落到「无模型早退」档（heuristic + estimated）⇒ 按闸如实不推，
-            // chip 停在旧读数，不会被启发式档盖掉。
-            await new Promise((resolve) => setTimeout(resolve, 200));
-            assert.equal(
-                pushed.length,
-                0,
-                "补读只拿到估算档时不该推（否则会用 gpt ≈ 盖掉精确标签）",
-            );
-            } finally {
-                sessionsHost.queryById = originalQueryById;
-                probe.restore();
-            }
-        });
-    });
-
-    it("T-T9c: 无模型早退 ⇒ 真 cl100k 计数，而非 ceil(chars/3.35) 折算", async () => {
-        sessionApiPromptTokenCache().clearAll();
-
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
-        // 空白 agent 的系统提示词是空的，早退分支会数出 0——那样这条用例就什么也
-        // 证不了。先给它塞一段中文正文（也就是最吃亏于字符折算的那类文本）。
-        const chinese = "他把伞收了，窗外的雨顺着玻璃往下淌，街灯在水洼里碎成一片橙。".repeat(
-            20,
-        );
-
-        // 先取同一 session 的**精确档**读数（gpt-4o → tiktoken 家族）作为参照：
-        // 早退档与它编的是同一段序列化文本，差别只在「真分词器 vs 字符折算」。
-        // 两阶段下首次调用是估算档（gpt ≈）并安排后台暖机——参照必须取暖机
-        // 完成后的二次读（L1 命中精确档；cr-fix-spec-r2 s2/G-1），否则拿到的是
-        // 估算值、「精确档参照」失真。
-        const upserted = await upsertAgentDefinition(rt, agentId, {
-            name: "token-stats-agent",
-            runtime: { maxSteps: 20 },
-            prompts: { system: chinese, persist: [], dynamic: [] },
-        });
-        assert.equal(upserted.ok, true, upserted.ok ? "" : upserted.error.message);
-        await loadStatsOrThrow(rt, {
-            projectId,
-            sessionId,
-        });
-        let precise: Awaited<ReturnType<typeof loadStatsOrThrow>> | null =
-            null;
-        for (let i = 0; i < 20 && precise == null; i++) {
-            await new Promise((resolve) => setTimeout(resolve, 50));
-            const next = await loadStatsOrThrow(rt, {
-                projectId,
-                sessionId,
-            });
-            if (next.counterKind === "tiktoken") {
-                precise = next;
             }
         }
-        assert.ok(precise != null, "暖机后应命中 L1 精确档作为参照");
-
-        // 清掉会话级模型覆盖 + agent 无 model pin ⇒ 模型解析返回空
-        // ⇒ 走「无模型早退」分支。
-        const cleared = await Sessions.setModelOverride({
-            sessionId,
-            modelId: null,
-        });
-        assert.equal(cleared.ok, true);
-
-        try {
-            const stats = await loadStatsOrThrow(rt, {
-                projectId,
-                sessionId,
-            });
-
-            // 语义与 UI 文案不变：仍然是「本地计数 + heuristic 兜底档」→ 记号 gpt ≈。
-            assert.equal(stats.source, "local");
-            assert.equal(stats.counterKind, "heuristic");
-            assert.equal(stats.estimated, true);
-            assert.equal(stats.contextWindow, undefined);
-            assert.match(stats.label, /^gpt ≈ \S+ tokens$/);
-            assert.ok(stats.tokenCount > 0);
-
-            // 读数本身已换成真分词器：同一段文本，真 cl100k 计数与精确档同量级（约 1:1）；
-            // 字符折算对中文正文会压到 1/5 左右（cl100k 约 1.64 token/字符，即
-            // ≈0.61 字符/token；折算用的 3.35 是英文口径），所以 2 倍这条线足以把两者
-            // 分开——若有人把早退路径改回 `heuristic.countText`，本断言立刻红。
-            assert.ok(
-                stats.tokenCount > precise.tokenCount / 2,
-                `早退读数 ${stats.tokenCount} 相对精确档 ${precise.tokenCount} 偏低，像是仍在字符折算`,
-            );
-        } finally {
-            // 还原 agent 定义与会话模型覆盖，别把状态泄漏给其它用例。
-            // 注意两点：① 不能拿 `get` 返回的 raw wire 直接回灌（那是带元信息的存储
-            // 形态，upsert 会拒）；② `prompts.system` 要么不写、要么给非空串。
-            const restoredAgent = await upsertAgentDefinition(rt, agentId, {
-                name: "token-stats-agent",
-                runtime: { maxSteps: 20 },
-                prompts: { persist: [], dynamic: [] },
-            });
-            assert.equal(
-                restoredAgent.ok,
-                true,
-                restoredAgent.ok ? "" : restoredAgent.error.message,
-            );
-            const restored = await Sessions.setModelOverride({
-                sessionId,
-                modelId: savedModelId,
-            });
-            assert.equal(restored.ok, true);
-        }
-    });
-
-    it("T-T10: services 层模块图零驱动包引用（只面对 manager / service 契约）", async () => {
-        // 分词器收敛 Step 6 守卫：app 的 service 层不再 import 驱动包（EncodingCache
-        // 等内部件随旧口退役；计数一律走 runtime.tokenCounters 的注册中心契约）。
-        // 注册入口（TokenizerNodeRegister）只允许住在 runtime/connection 装配层，
-        // 不在 services 目录的守卫范围内出现——直接整个目录禁掉。
-        const servicesDir = new URL("../src/main/services/", import.meta.url);
-        const files = (await readdir(servicesDir)).filter((f) => f.endsWith(".ts"));
-        assert.ok(files.length > 0, "夹具自检：services 目录必须扫到源文件");
-        for (const file of files) {
-            const src = await readFile(new URL(file, servicesDir), "utf8");
-            assert.equal(
-                src.includes("@novel-master/tokenizer-driver-node"),
-                false,
-                `${file} 不得 import 驱动包（service 层只面对 manager / service 契约）`,
-            );
-        }
+        await walk(mainDir);
+        assert.ok(files.length > 0, "夹具自检：src/main 目录必须扫到源文件");
     });
 
     it("T-TL3: renderer 纯渲染 stats.label——X1 清零、无 ~ 拼装残留、UI 渲染口径一致", async () => {
@@ -599,89 +296,4 @@ describe("chat-prompt-tokens.service", () => {
         );
     });
 
-    describe("T-TC6: 读口防抖（300ms trailing + 在途合并）", () => {
-        const sleep = (ms: number) =>
-            new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-        beforeEach(() => {
-            sessionApiPromptTokenCache().clearAll();
-            ChatPromptTokensService.resetDebounceForTests();
-        });
-
-        it("rapid 双触发（<300ms 窗口内）合并为一次底层计算", async () => {
-            const rtR = await DesktopRuntimeSingleton.get();
-            if (!rtR.ok) throw rtR.error;
-            const rt = rtR.value;
-            const scope = { projectId, sessionId };
-
-            // 两个请求同帧连发（间隔远小于 300ms）：共享 trailing 窗口的同一次执行。
-            const [a, b] = await Promise.all([
-                loadStatsOrThrow(rt, scope),
-                loadStatsOrThrow(rt, scope),
-            ]);
-
-            assert.equal(
-                ChatPromptTokensService.debounceExecCountForTests(sessionId),
-                1,
-                "双触发应合并为一次底层计算",
-            );
-            // 合并的 caller 拿到同一份结果（读数一致，不出现两个口径）。
-            assert.deepEqual(a, b);
-            assert.equal(a.source, "local");
-        });
-
-        it("并发 5 触发在途合并为一次底层计算", async () => {
-            const rtR = await DesktopRuntimeSingleton.get();
-            if (!rtR.ok) throw rtR.error;
-            const rt = rtR.value;
-            const scope = { projectId, sessionId };
-
-            const results = await Promise.all(
-                Array.from({ length: 5 }, () => loadStatsOrThrow(rt, scope)),
-            );
-
-            assert.equal(
-                ChatPromptTokensService.debounceExecCountForTests(sessionId),
-                1,
-                "并发 5 触发应合并为一次底层计算",
-            );
-            for (const stats of results) {
-                assert.deepEqual(stats, results[0]);
-            }
-        });
-
-        it("trailing：窗口内不执行，窗口过后必有最终一次计算，且不吞任何一击", async () => {
-            const rtR = await DesktopRuntimeSingleton.get();
-            if (!rtR.ok) throw rtR.error;
-            const rt = rtR.value;
-            const scope = { projectId, sessionId };
-
-            // 单次触发：防抖是 trailing 而非 leading——窗口内（<300ms）不执行。
-            const first = loadStatsOrThrow(rt, scope);
-            await sleep(150);
-            assert.equal(
-                ChatPromptTokensService.debounceExecCountForTests(sessionId),
-                0,
-                "300ms 窗口内不应有底层计算（非 leading）",
-            );
-            // 窗口过后必须有最终一次计算（最终一致性：触发不悬挂）。
-            const stats = await first;
-            assert.equal(
-                ChatPromptTokensService.debounceExecCountForTests(sessionId),
-                1,
-                "trailing 到期后必产生一次底层计算",
-            );
-            assert.equal(stats.source, "local");
-
-            // 空闲后的再次触发不被吞：又产生一次计算（每一击最终都有计算）。
-            await loadStatsOrThrow(rt, scope);
-            assert.equal(
-                ChatPromptTokensService.debounceExecCountForTests(sessionId),
-                2,
-                "第二次触发也必须产生一次底层计算",
-            );
-        });
-    });
-
 });
-

@@ -136,6 +136,11 @@ const SESSION_DETAIL = {
     },
     visibleMessageCount: 9,
     toolUseCount: 3,
+    contextUsage: {
+        tokenCount: 24_576,
+        contextWindow: 131_072,
+        source: "provider",
+    },
 };
 
 interface RecordedCall {
@@ -595,8 +600,8 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         ]);
     });
 
-    it("kind=sessionDetail 空态 last null 透传（cache 列缺失协议出「—」的原料）", async () => {
-        const calls = installStubRuntime(undefined, undefined, { last: null, visibleMessageCount: 0, toolUseCount: 0 });
+    it("kind=sessionDetail 空态 last null 透传，contextUsage 为启发式估算（cache 列缺失协议出「—」的原料）", async () => {
+        const calls = installStubRuntime(undefined, undefined, { last: null, visibleMessageCount: 0, toolUseCount: 0, contextUsage: { tokenCount: 12, contextWindow: null, source: "heuristic" } });
         const res = await UsageStats.handleQuery({
             kind: "sessionDetail",
             filter: {},
@@ -610,9 +615,32 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
             last: null,
             visibleMessageCount: 0,
             toolUseCount: 0,
+            contextUsage: { tokenCount: 12, contextWindow: null, source: "heuristic" },
         });
         assert.deepEqual(calls, [
             { method: "queryStats", args: [expectParams("sessionDetail", {}, { sessionId: "empty" })] },
+        ]);
+    });
+
+    it("kind=sessionDetail contextUsage null 透传（核心给不出占用读数时原样到达展示层）", async () => {
+        const calls = installStubRuntime(undefined, undefined, { last: null, visibleMessageCount: 0, toolUseCount: 0, contextUsage: null });
+        const res = await UsageStats.handleQuery({
+            kind: "sessionDetail",
+            filter: {},
+            sessionId: "no-usage",
+        });
+        assert.equal(res.ok, true);
+        if (!res.ok) {
+            return;
+        }
+        assert.deepEqual(res.data, {
+            last: null,
+            visibleMessageCount: 0,
+            toolUseCount: 0,
+            contextUsage: null,
+        });
+        assert.deepEqual(calls, [
+            { method: "queryStats", args: [expectParams("sessionDetail", {}, { sessionId: "no-usage" })] },
         ]);
     });
 

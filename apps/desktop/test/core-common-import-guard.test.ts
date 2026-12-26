@@ -1,7 +1,7 @@
 /**
  * G-B 桌面半件守卫（service-rules spec §六 G-B）：src/main + shared + renderer 三面
  * 对 `@novel-master/core/common` 的具名取用限定在留任清单（横向工具 ∪ TokenFormat ∪
- * UpdateCheck ∪ tokenizer 四件 ∪ 取消三件 ∪ 错误/日志/i18n 面）。
+ * UpdateCheck ∪ 分词器退役后留任三件与 token-estimate 估算段 ∪ 取消三件 ∪ 错误/日志/i18n 面）。
  *
  * 真源单一（与手机端 chat-sessions-static-guard 的 G-B 半件同一口径）：允许集从 core
  * 桶 `packages/core/src/api/common/index.ts` 的 export 行**动态生成**——桶里还转出谁，
@@ -76,6 +76,10 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export type { KkvService } from \"../model/kkv/kkv.js\";",
     "export type { SessionKkvPort } from \"../model/session-kkv/session-kkv.js\";",
     "export { TokenFormat } from \"./tokenizer/token-format.js\";",
+    // 启发式 token 估算段（波次一算法库）：九桶分类、特征提取与无状态估算；
+    // 桌面渲染层经 shared/logic/token-estimate.ts 镜像消费，core 桶面照常钉样。
+    "export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS } from \"./token-estimate/token-feature-buckets.js\";",
+    "export type { TokenEstimateBucket, TokenEstimateRates, TokenFeatureVector, TokenEstimateToolView, TokenEstimateRequestView } from \"./token-estimate/token-feature-buckets.js\";",
     "export { FrontMatter } from \"./util/front-matter.js\";",
     "export { assert, AssertionError } from \"./util/assert.js\";",
     "export { SimpleEventBus } from \"./events/simple-event-bus.js\";",
@@ -89,17 +93,12 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { TdbcOpen, type ParsedTdbcUrl } from \"./tdbc/tdbc-open.js\";",
     "export { LazyRegistry } from \"./registry/lazy-registry.js\";",
     "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
-    "export { ChunkCount } from \"./tokenizer/chunk-count.js\";",
-    "export { OpenAiStyleMessageCount } from \"./tokenizer/open-ai-style-message-count.js\";",
+    // 分词器退役后桶面只留三件：TokenFormat（标签单源）与增量计数器/速率滑窗
+    // （流式指标条）；ChunkCount / OpenAiStyleMessageCount / TokenizerTextCount /
+    // CHARACTERS_PER_TOKEN_RATIO / HeuristicTokenCounter / EncodingRegistry /
+    // TokenizerFamilyResolver 七行随模块删除（启发式估算改走 token-estimate 段）。
     "export { IncrementalTokenCounter } from \"./tokenizer/incremental-token-counter.js\";",
     "export { SlidingTokenRate } from \"./tokenizer/sliding-token-rate.js\";",
-    // 驱动系统整改：promptUsage 对驱动收窄成 TokenizerPromptUsage 后，驱动未装配兜底
-    // 取本件（驱动不取服务登记表），桶面新增的这行转出按钉样纪律显式留痕。
-    "export { TokenizerTextCount } from \"./tokenizer/tokenizer-text-count.js\";",
-    "export { CHARACTERS_PER_TOKEN_RATIO } from \"./tokenizer/heuristic-token-count.js\";",
-    "export { HeuristicTokenCounter } from \"./tokenizer/heuristic-token-counter.js\";",
-    "export { EncodingRegistry, type EncodingHandle } from \"./tokenizer/encoding-registry.js\";",
-    "export { TokenizerFamilyResolver } from \"./tokenizer/tokenizer-family-resolver.js\";",
     "export { HttpUtil } from \"./net/http-util.js\";",
     "export { DebugFetch } from \"./net/debug-fetch.js\";",
     "export { SseDispatch } from \"./net/sse-dispatch.js\";",

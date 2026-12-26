@@ -1,11 +1,8 @@
 /**
  * Agent 流式生成计时与输出 token 统计（不含 tool 参数计数）。
  *
- * token 口径（stream-metrics-tokens / stream-metrics-native ①，与 mobile unit
- * 语义一致）：
- * - 读值 = `max(0, 基线 + 增量估算)`；未收到 usage 时基线为 0，退化成纯估算
- *   （未注入 token 估算器时即 `ceil(totalChars / CHARACTERS_PER_TOKEN_RATIO)`，
- *   与 HeuristicTokenCounter.countText 单次全量计数严格一致）；
+ * token 口径（与 mobile 同语义）：
+ * - 读值 = `max(0, 基线 + 增量估算)`；未收到 usage 时基线为 0，退化成纯估算；
  * - usage 校正：run 级累计真值（EVENT_AGENT_STREAM_USAGE 经 useAgentStream
  *   的 ~250ms 尾随节流到达）到达时把真值设为**基线**（`base = 真值 − 当前
  *   增量估算`）、source 翻转为 usage——此后每个 delta 的增量继续叠在真值上，
@@ -13,13 +10,16 @@
  *   openai 流中零事件段由估算撑显示，step done 补发的终值到达时重锚校正，
  *   节流在途的 pending 由 useAgentStream 在 RUN_FINISHED / RUN_FAILED 前同步
  *   冲刷，收尾冻结读到的即校正当刻的读值。
- * - 可选注入 token 估算器（②）：注入后增量估算升级为真 BPE 尾窗计数
- *   （正文/思考各一条），不注入保持启发式——**未收到 usage 前**与旧口径严格
- *   一致；usage 到达后按 ①「基线 + 增量」口径。
+ * - 增量估算（②）：`createDesktopStreamTokenEstimator(rates)` 建尾窗计数器
+ *   （正文/思考各一条），encode 为九桶权重估算（`estimateRaw`）。权重由主进程
+ *   随统计响应下发（`PromptChatTokenStatsResponse.rates`），每个 run 起手用
+ *   当时的权重建一套；权重还没到位（首个会话首轮、读口未回）时本轮增量记 0，
+ *   usage 到达照常重锚，下一个 run 起手即用上新权重。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SlidingTokenRate, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounterInstance, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
-import { CHARACTERS_PER_TOKEN_RATIO } from "@shared/logic/provider";
+import type { TokenEstimateRates } from "@shared/logic/token-estimate";
+import { createDesktopStreamTokenEstimator } from "@/hooks/stream-token-estimator";
 
 /**
  * token 计数来源：usage=基线来自事件真值（run 级累计）；heuristic=尚无真值，
@@ -27,9 +27,6 @@ import { CHARACTERS_PER_TOKEN_RATIO } from "@shared/logic/provider";
  * session_run_state 行模型同一份声明），不再本地重写字面量联合（C-3）。
  */
 type AgentStreamTokenSource = StreamTokenSource;
-
-/** 实时 token 估算器工厂（不注入 = 启发式；返回 null = 回退启发式）。 */
-type AgentStreamEstimatorFactory = () => IncrementalTokenCounterInstance | null;
 
 type AgentStreamMetricsSnapshot = {
     readonly elapsedMs: number;
@@ -58,16 +55,6 @@ type MetricsAcc = {
     startedAtMs: number;
 };
 
-/**
- * 估算器工厂失败的一次性告警标志（模块级，跨 run 累积）。
- *
- * 构造失败是「每次 run 都会再犯」的同一件事（编码表加载失败、运行环境缺
- * 依赖等），不设去重的话每个 run 都会刷一条同样的 warn。去重后只在首次留下
- * 信号——「桌面端指标条一直是启发式数字」这件事此前完全静默（mobile 侧同名
- * 分支有 `console.warn`，双端不对称），真机上零线索。
- */
-const estimatorWarnState = { warned: false };
-
 function snapshotFromAcc(acc: MetricsAcc, elapsedMs: number): AgentStreamMetricsSnapshot {
     return {
         elapsedMs,
@@ -91,11 +78,6 @@ function emptyAcc(): MetricsAcc {
         baseTokens: 0,
         startedAtMs: 0,
     };
-}
-
-/** heuristic 折算：对累计字符长度取 ceil（全量计数口径）。 */
-function heuristicTokens(totalChars: number): number {
-    return Math.ceil(totalChars / CHARACTERS_PER_TOKEN_RATIO);
 }
 
 /**
@@ -129,11 +111,10 @@ type LastRunSnapshot = {
  * 身份变化与 running 上升沿一样触发重 seed（对齐 mobile unit 的 `begin()`
  * 先例）。缺省不传时退化为纯 running 边沿语义。
  *
- * `tokenEstimatorFactory`（可选，②）：给本 hook 注入实时 token 估算器
- * （真 BPE 尾窗计数）。**不注入 = 启发式**（`ceil(chars/3.35)`），**未收到 usage
- * 前**与旧口径严格一致；usage 到达后按 ①「基线 + 增量」口径。工厂返回 null
- * （如编码表构造失败）同样回退启发式。每个 run 起手建一套
- * （正文/思考各一条），与指标累积器同批重置。
+ * `rates`（②）：主进程随统计响应下发的九桶权重。每个 run 起手用当刻的权重
+ * 建一套增量估算器（正文/思考各一条）；还没到位（null / undefined）时本轮
+ * 增量记 0，usage 到达照常重锚——run 途中权重到达不重建（重建会丢已累计的
+ * 尾窗），下一个 run 起手即用上。
  */
 // nm-style: keep-local — React hook 本身是状态边界（acc/估算器/采样序列的 ref 生命周期与 250ms tick），use-agent-stream-metrics-hook.test.tsx 动态 import 渲染验证；内联进组件会拆散状态机并破坏测试锁名。
 /** hook 的返回契约：metrics 视图 + 三个 delta/usage 记账入口（提名后签名可单行，prettier 对对象字面量返回类型会强拆参数）。 */
@@ -144,12 +125,12 @@ type AgentStreamMetricsHook = {
     readonly noteUsage: (completionTokens: number) => void;
 };
 
-export function useAgentStreamMetrics(running: boolean, runKey?: string | null, tokenEstimatorFactory?: AgentStreamEstimatorFactory): AgentStreamMetricsHook {
+export function useAgentStreamMetrics(running: boolean, runKey?: string | null, rates?: TokenEstimateRates | null): AgentStreamMetricsHook {
     const accRef = useRef<MetricsAcc>(emptyAcc());
-    /** 工厂可能每次渲染换引用：用 ref 取最新值，避免 effect 依赖抖动。 */
-    const estimatorFactoryRef = useRef(tokenEstimatorFactory);
-    estimatorFactoryRef.current = tokenEstimatorFactory;
-    /** 实时 token 估算器（正文/思考各一条；未注入/构造失败为 null）。 */
+    /** 权重可能随统计响应晚到：用 ref 取最新值，run 起手现读，不进 effect 依赖。 */
+    const ratesRef = useRef<TokenEstimateRates | null | undefined>(rates);
+    ratesRef.current = rates;
+    /** 实时 token 估算器（正文/思考各一条；权重未到位为 null，本轮增量记 0）。 */
     const textEstimatorRef = useRef<IncrementalTokenCounterInstance | null>(null);
     const thinkingEstimatorRef = useRef<IncrementalTokenCounterInstance | null>(null);
     /**
@@ -171,55 +152,29 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
     const [lastRun, setLastRun] = useState<LastRunSnapshot | null>(null);
     const [tick, setTick] = useState(0);
 
-    /** 当前增量估算（不含基线）：注入估算器时=正文+思考尾窗估算，否则启发式。 */
+    /** 当前增量估算（不含基线）：正文+思考尾窗估算之和；权重未到位为 0。 */
     const estimateIncrementTokens = useCallback((): number => {
         const text = textEstimatorRef.current;
         const thinking = thinkingEstimatorRef.current;
         if (text != null && thinking != null) {
             return text.tokens + thinking.tokens;
         }
-        const acc = accRef.current;
-        return heuristicTokens(acc.textChars + acc.thinkingChars);
+        return 0;
     }, []);
 
     /** 重算 `completionTokens = max(0, 基线 + 增量估算)`（delta 归账后调用）。 */
     const recomputeCompletionTokens = useCallback((): void => {
         const acc = accRef.current;
-        const inc = estimateIncrementTokens();
-        acc.completionTokens = StreamTokenAnchor.composeTokens(acc.baseTokens, inc);
+        acc.completionTokens = StreamTokenAnchor.composeTokens(acc.baseTokens, estimateIncrementTokens());
     }, [estimateIncrementTokens]);
 
     useEffect(() => {
         if (running) {
             accRef.current = { ...emptyAcc(), startedAtMs: Date.now() };
-            // 新 run：估算器与采样序列一起重 seed（防跨 run 差分污染首个窗口）。
-            const factory = estimatorFactoryRef.current;
-            let text: IncrementalTokenCounterInstance | null = null;
-            let thinking: IncrementalTokenCounterInstance | null = null;
-            if (factory != null) {
-                try {
-                    const created = factory();
-                    const createdSecond = created == null ? null : factory();
-                    if (created != null && createdSecond != null) {
-                        text = created;
-                        thinking = createdSecond;
-                    }
-                } catch (err) {
-                    // 估算器构造失败：回退启发式（不阻断指标条）。首次打一条中文告警
-                    // （与 mobile 侧 `getOrCreateEncoding` 失败分支对齐），后续同类失败
-                    // 静默——回退行为本身不变。
-                    if (!estimatorWarnState.warned) {
-                        estimatorWarnState.warned = true;
-                        console.warn("[novel-master/use-agent-stream-metrics] 估算器构造失败，回退启发式（不阻断指标条）", err);
-                    }
-                    text = null;
-                    thinking = null;
-                }
-            }
-            textEstimatorRef.current = text;
-            thinkingEstimatorRef.current = thinking;
-            text?.reset();
-            thinking?.reset();
+            // 新 run：用当刻权重建估算器、采样序列一起重 seed（防跨 run 差分污染首个窗口）。
+            const currentRates = ratesRef.current;
+            textEstimatorRef.current = currentRates == null ? null : createDesktopStreamTokenEstimator(currentRates);
+            thinkingEstimatorRef.current = currentRates == null ? null : createDesktopStreamTokenEstimator(currentRates);
             rateSampler.reset();
             setLastRun(null);
             const id = setInterval(() => setTick((t) => t + 1), 250);

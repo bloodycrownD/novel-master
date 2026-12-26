@@ -4,9 +4,10 @@
  * 外壳 MetricsDetailPopover：锚定指标条按钮（Tooltip 先例——
  * getBoundingClientRect 定位 + createPortal 挂 body + 外点关闭）；
  * 打开时经 ipcUsageStatsQuery({kind:"sessionDetail"}) 自取会话维度
- * 详情 + 加载态。「上下文占用」行不做新取数——直接渲染父层传入的
- * contextUsageLabel（drawer 同通道 ipcPromptChatTokenLabel 返回的
- * stats.label，main 侧 core formatContextUsageLabel 单源拼好，X1）。
+ * 详情 + 加载态。「上下文占用」行读 DTO 的 contextUsage（与指标条读数
+ * 同源：SessionUsageManager 单次计算），界面不再另行取数；标签两档
+ * （服务商 = / 启发式 ≈）在本层按 source 拼（core TokenFormat.contextUsageLabel
+ * 同口径：小写 k/m、窗口已知带 ` / cw (pct%)`）。
  *
  * 内容拆出纯渲染组件 MetricsDetailPanel 与自取 hook
  * useSessionUsageDetail（node:test 无 DOM，react-test-renderer 渲不了
@@ -23,6 +24,11 @@ import type { SessionUsageDetailDto } from "@shared/ipc-types";
 
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 8;
+
+/** 标签内计数：大写 K/M 压成小写（与 core TokenFormat 的标签口径一致，如 `7.1k`）。 */
+function labelCount(n: number): string {
+    return formatTokenCount(n).replace(/[KM]$/, (unit) => unit.toLowerCase());
+}
 
 /** 单行计费口径输入（与 core BILLED_INPUT_SUM_SQL 的单行版一致）。 */
 function lastRowBilledInput(last: NonNullable<SessionUsageDetailDto["last"]>): number {
@@ -114,13 +120,10 @@ export function MetricsDetailPanel({
     detail,
     loading,
     error,
-    contextUsageLabel,
 }: {
     detail: SessionUsageDetailDto | null;
     loading: boolean;
     error: string | null;
-    /** 与 drawer/chip 同源的上下文占用现成读数（不新增取数，P0-2 拍板）。 */
-    contextUsageLabel: string | null;
 }) {
     if (loading) {
         return (
@@ -137,6 +140,19 @@ export function MetricsDetailPanel({
         );
     }
     const last = detail?.last ?? null;
+    // 占用行读 DTO 的 contextUsage：两档记号（服务商 = / 启发式 ≈）按 source 拼，
+    // 拼装口径与 core TokenFormat.contextUsageLabel 一致（小写 k/m、窗口已知带占比）。
+    const usage = detail?.contextUsage ?? null;
+    let contextUsageText = "—";
+    if (usage != null) {
+        const badge = usage.source === "provider" ? "服务商 =" : "启发式 ≈";
+        if (usage.contextWindow == null || usage.contextWindow <= 0) {
+            contextUsageText = `${badge} ${labelCount(usage.tokenCount)} tokens`;
+        } else {
+            const pct = Math.min(999, Math.round((usage.tokenCount / usage.contextWindow) * 100));
+            contextUsageText = `${badge} ${labelCount(usage.tokenCount)} / ${labelCount(usage.contextWindow)} (${pct}%)`;
+        }
+    }
     return (
         <div className="metrics-detail-popover__content" data-state="ready">
             <div className="metrics-detail-popover__title">{coreT({key: "ui.stats.detail_title"})}</div>
@@ -203,7 +219,7 @@ export function MetricsDetailPanel({
             <Row
                 testKey="context-usage"
                 label={coreT({key: "ui.session.context_usage"})}
-                value={contextUsageLabel ?? "—"}
+                value={contextUsageText}
             />
             <div className="metrics-detail-popover__footnote">
                 {coreT({key: "ui.stats.footnote_visible"})}
@@ -218,12 +234,10 @@ export function MetricsDetailPanel({
 export function MetricsDetailPopover({
     anchorEl,
     sessionId,
-    contextUsageLabel,
     onClose,
 }: {
     anchorEl: HTMLElement;
     sessionId: string;
-    contextUsageLabel: string | null;
     onClose: () => void;
 }) {
     const panelRef = useRef<HTMLDivElement | null>(null);
@@ -281,7 +295,6 @@ export function MetricsDetailPopover({
                 detail={detail}
                 loading={loading}
                 error={error}
-                contextUsageLabel={contextUsageLabel}
             />
         </div>,
         document.body

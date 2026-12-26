@@ -1,46 +1,24 @@
 /**
  * desktop renderer 的实时 token 估算器绑定（stream-metrics-native ②）。
  *
- * - 编码表：v1 **固定 cl100k_base**——renderer 是纯 web（sandbox/
- *   contextIsolation），js-tiktoken 纯 JS 可直接用；按会话模型解析
- *   o200k/cl100k 需要读会话/模型仓储（异步、且 renderer 侧暂无 IPC 面），
- *   留给后续迭代。o200k 模型（gpt-4o/o1/o3/gpt-5）用 cl100k 估算的偏差是
- *   有界的既有近似（Chinese 端约 ±10% 量级），且 usage 真值到达即重锚基线，
- *   误差不累积。
- * - 编码表缓存：经 core `encoding-registry` 收口（`@shared/logic/encoding` 再
- *   导出，X1 门禁禁止 renderer 直连 core）——renderer 进程内单键单例（键
- *   `enc:cl100k_base`），与 node/RN 端共用同一段生命周期实现；构造器在本
- *   文件注入（`new Tiktoken(cl100kRanks)`，js-tiktoken/lite，先例即本文件）。
- *   每张编码表构造要解析全量 ranks（实测 cl100k 约 180–250ms、o200k 约
- *   420ms），不能每次 run 重建；构造失败（缺 ranks / 环境异常）由 registry
- *   缓存 null（TTL 5 分钟后允许重试），调用方回退启发式。
+ * 增量估算 = 九桶特征 × 权重（`@shared/logic/token-estimate` 的 `estimateRaw`，
+ * 与 core 同名同义的镜像件——X1 门禁禁止 renderer 直连 core）。权重由主进程
+ * 随统计响应下发（`PromptChatTokenStatsResponse.rates`，模型累加器解出、
+ * 没观测过时是 gpt 起点权重），本层不定权重；`js-tiktoken` 随旧编码表路线删除。
+ *
+ * `IncrementalTokenCounter`（尾窗增量计数，`@shared/logic/format` 再导出）不变：
+ * 语义仍是「基线 + 增量、下限为零、usage 到达重锚」，只是 encode 换实现。
  *
  * @module renderer/hooks/stream-token-estimator
  */
 import { IncrementalTokenCounter, type IncrementalTokenCounterInstance } from "@shared/logic/format";
-import { EncodingRegistry, type EncodingHandle } from "@shared/logic/encoding";
-import { Tiktoken } from "js-tiktoken/lite";
-import cl100kRanks from "js-tiktoken/ranks/cl100k_base";
+import { estimateRaw, type TokenEstimateRates } from "@shared/logic/token-estimate";
 
 /**
- * cl100k_base 编码表取用口：registry 单键单例，构造器只在缓存 miss 时被
- * 调一次；失败缓存 null（try/catch 与告警在 registry 内部，TTL 5 分钟后
- * 允许重试）。返回共享句柄，不得 `free()`。
+ * 建一条实时 token 估算器（尾窗增量计数）：encode 按九桶权重逐段估。
+ * `estimateRaw` 是纯计算，不会失败、不返回 null——调用方（
+ * `useAgentStreamMetrics`）不再有「估算器建不出来回退启发式」的分支。
  */
-function getCl100kEncoding(): EncodingHandle | null {
-    return EncodingRegistry.get("cl100k_base", () => new Tiktoken(cl100kRanks));
-}
-
-/**
- * 建一条实时 token 估算器（尾窗增量计数）；编码表不可用时返回 null，
- * 调用方（`useAgentStreamMetrics`）回退启发式。
- */
-export function createDesktopStreamTokenEstimator(): IncrementalTokenCounterInstance | null {
-    const encoding = getCl100kEncoding();
-    if (encoding == null) {
-        return null;
-    }
-    return IncrementalTokenCounter.create({
-        encode: text => encoding.encode(text).length,
-    });
+export function createDesktopStreamTokenEstimator(rates: TokenEstimateRates): IncrementalTokenCounterInstance {
+    return IncrementalTokenCounter.create({ encode: (text) => estimateRaw(text, rates) });
 }

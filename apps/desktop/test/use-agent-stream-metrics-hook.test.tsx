@@ -12,15 +12,19 @@
  * 时钟与节拍：hook 内所有时刻取 Date.now()，用例替换成可控递增值；250ms 渲染
  * tick 的 setInterval 也在本文件内置换成不调度的桩（tick 只影响展示节拍，与
  * 断言无关），重渲染改由 renderer.update 显式驱动。
+ *
+ * 增量估算口径（九桶权重）：hook 每个 run 起手用当刻权重建尾窗估算器
+ * （encode = estimateRaw）。用例注入受控权重，让「1 个非空白字符 = n token」
+ * 可精确断言；旧 BPE 路线的注入工厂 / 工厂抛错回退 / encode 抛错固化三套
+ * 场景随估算器改纯函数一并退役（estimateRaw 不会失败，hook 无降级分支）。
  */
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
-import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/common";
 import type { AgentStreamMetricsView } from "@/hooks/useAgentStreamMetrics";
 import type { UseAgentStreamCallbacks } from "@/hooks/useAgentStream";
-import { IncrementalTokenCounter, type IncrementalTokenCounterInstance } from "@shared/logic/format";
+import type { TokenEstimateRates } from "@shared/logic/token-estimate";
 import type { ReactTestRenderer } from "react-test-renderer";
 
 // 见文件头：先注册解析钩子，再动态导入 react 家族与 hook（整棵依赖树统一根副本）。
@@ -80,26 +84,27 @@ type MetricsHookApi = {
     readonly noteUsage: (completionTokens: number) => void;
 };
 
+/** 受控权重：七个字符桶全为 n（文本增量 = 非空白字符数 × n）；message/image 与文本无关恒 0。 */
+function perCharRates(n: number): TokenEstimateRates {
+    return { han: n, latin: n, digit: n, hangul: n, cyrillic: n, emoji: n, other: n, message: 0, image: 0 };
+}
+
 type MetricsHostProps = {
     readonly box: { api: MetricsHookApi | null };
     readonly running: boolean;
     readonly runKey: string;
     /** 帧号：note* 不发 state，读新累计值要靠显式 update 触发重渲染。 */
     readonly frame: number;
-    /** 可选实时 token 估算器工厂（②；缺省 = 启发式路径）。 */
-    readonly estimatorFactory?:
-        | (() => IncrementalTokenCounterInstance | null)
-        | undefined;
+    /** 注入的九桶权重（②；缺省/null = 权重未到位，本轮增量记 0）。 */
+    readonly rates?: TokenEstimateRates | null | undefined;
 };
 
-function MetricsHost({ box, running, runKey, estimatorFactory }: MetricsHostProps) {
-    box.api = useAgentStreamMetrics(running, runKey, estimatorFactory);
+function MetricsHost({ box, running, runKey, rates }: MetricsHostProps) {
+    box.api = useAgentStreamMetrics(running, runKey, rates);
     return null;
 }
 
-function createMetricsHarness(
-    estimatorFactory?: () => IncrementalTokenCounterInstance | null,
-) {
+function createMetricsHarness(rates?: TokenEstimateRates | null) {
     const box: { api: MetricsHookApi | null } = { api: null };
     let renderer: ReactTestRenderer | undefined;
     const element = (running: boolean, runKey: string, frame: number) => (
@@ -108,7 +113,7 @@ function createMetricsHarness(
             running={running}
             runKey={runKey}
             frame={frame}
-            estimatorFactory={estimatorFactory}
+            rates={rates}
         />
     );
     return {
@@ -136,18 +141,18 @@ function createMetricsHarness(
 
 describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
     it("收尾冻结速率=末值窗口，不随停顿衰减", async () => {
-        const h = createMetricsHarness();
+        const h = createMetricsHarness(perCharRates(1));
         try {
             await h.render(true, "s1:r1");
             const api = h.api();
-            // 每 100 字符 ≈ ceil(100/3.35)=30 token，1s 一读 → 30 tok/s
+            // 每 100 个非空白字符 = 100 token，1s 一读 → 100 tok/s
             api.noteTextDelta("字".repeat(100));
             advance(1_000);
             api.noteTextDelta("字".repeat(100));
             advance(1_000);
             api.noteTextDelta("字".repeat(100));
             await h.refresh(true, "s1:r1", 1);
-            assert.equal(h.api().metrics?.tokensPerSecond, 30);
+            assert.equal(h.api().metrics?.tokensPerSecond, 100);
 
             // 停顿 3s 后收尾：live 读数会衰减，冻结值必须是末段稳态速率
             advance(3_000);
@@ -155,27 +160,27 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
             const frozen = h.api().metrics;
             assert.ok(frozen != null);
             assert.equal(frozen.running, false);
-            assert.equal(frozen.completionTokens, 90);
+            assert.equal(frozen.completionTokens, 300);
             assert.equal(frozen.tokenSource, "heuristic");
-            assert.equal(frozen.tokensPerSecond, 30);
+            assert.equal(frozen.tokensPerSecond, 100);
 
             // 冻结快照不随时间变化（不衰减）
             advance(60_000);
             await h.refresh(false, "s1:r1", 3);
-            assert.equal(h.api().metrics?.tokensPerSecond, 30);
+            assert.equal(h.api().metrics?.tokensPerSecond, 100);
         } finally {
             await h.unmount();
         }
     });
 
     it("noteUsage 重锚基线并翻转 source，后续 delta 的增量继续叠加", async () => {
-        const h = createMetricsHarness();
+        const h = createMetricsHarness(perCharRates(1));
         try {
             await h.render(true, "s1:r1");
             const api = h.api();
-            api.noteTextDelta("字".repeat(335)); // ceil(335/3.35)=100
+            api.noteTextDelta("字".repeat(335)); // 335 字符 × 1 = 335 tok
             await h.refresh(true, "s1:r1", 1);
-            assert.equal(h.api().metrics?.completionTokens, 100);
+            assert.equal(h.api().metrics?.completionTokens, 335);
             assert.equal(h.api().metrics?.tokenSource, "heuristic");
 
             api.noteUsage(777);
@@ -183,16 +188,13 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
             assert.equal(h.api().metrics?.completionTokens, 777);
             assert.equal(h.api().metrics?.tokenSource, "usage");
 
-            // 真值成为基线（777 − 100 = 677）：字符继续累计，增量继续叠加而不是
-            // 冻结在真值上（677 + ceil(670/3.35)=200 → 877）。
+            // 真值成为基线（777 − 335 = 442）：字符继续累计，增量继续叠加而不是
+            // 冻结在真值上（442 + 670 = 1112）。
             api.noteTextDelta("字".repeat(335));
             await h.refresh(true, "s1:r1", 3);
             const metrics = h.api().metrics;
             assert.ok(metrics != null);
-            assert.equal(
-                metrics.completionTokens,
-                777 + (Math.ceil(670 / CHARACTERS_PER_TOKEN_RATIO) - 100),
-            );
+            assert.equal(metrics.completionTokens, 1_112);
             assert.equal(metrics.tokenSource, "usage");
             assert.equal(metrics.textChars, 670);
         } finally {
@@ -201,11 +203,11 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
     });
 
     it("多步 run：工具 step 静默后第二步文本流 token 继续增长、终态速率段不消失", async () => {
-        const h = createMetricsHarness();
+        const h = createMetricsHarness(perCharRates(1));
         try {
             await h.render(true, "s1:r1");
             const api = h.api();
-            // step 1：每 1s 一条 100 字符 delta（≈30 tok/s），四条。
+            // step 1：每 1s 一条 100 字符 delta（=100 tok），四条。
             for (let i = 0; i < 4; i += 1) {
                 api.noteTextDelta("字".repeat(100));
                 advance(1_000);
@@ -255,30 +257,13 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
         }
     });
 
-    it("注入估算器（②）：token 由估算器给出，usage 重锚后增量继续叠加", async () => {
-        // 假估算器：1 字符 = 1 token（与 ceil(chars/3.35) 可区分）。
-        const h = createMetricsHarness(() => {
-            let text = "";
-            return {
-                push(delta: string) {
-                    text += delta;
-                },
-                get tokens() {
-                    return text.length;
-                },
-                // 接口的必填诊断字段（core B-1 改法 #6）：假计数器不真的计数。
-                get unencodableChars() {
-                    return 0;
-                },
-                reset() {
-                    text = "";
-                },
-            };
-        });
+    it("注入权重（②）：增量按九桶权重估算，usage 重锚后增量继续叠加", async () => {
+        // latin 权重 1：1 非空白字符 = 1 token（正文/思考各一条计数器）。
+        const h = createMetricsHarness(perCharRates(1));
         try {
             await h.render(true, "s1:r1");
             const api = h.api();
-            api.noteTextDelta("abcd"); // 估算 4 tok（启发式会是 2 tok）
+            api.noteTextDelta("abcd"); // 估算 4 tok
             await h.refresh(true, "s1:r1", 1);
             assert.equal(h.api().metrics?.completionTokens, 4);
             assert.equal(h.api().metrics?.tokenSource, "heuristic");
@@ -299,149 +284,63 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
         }
     });
 
-    // ↓ 以下三条的**声明顺序有依赖**：工厂抛错的告警去重标志是模块级的
-    // （`useAgentStreamMetrics.ts` 的 `warnedEstimatorFactoryFailure`，跨 run
-    // 累积）。「工厂失败留告警」那条必须排在任何别的「抛错工厂」用例之前，
-    // 否则它看到的是已被前序用例消耗掉的标志位、断言必然红。调换顺序请一并
-    // 调整这里的顺序。
-    it("工厂抛错：首次 console.warn 一次并带 err，后续同类失败不再打（去重）", async () => {
-        const warnings: unknown[][] = [];
-        const originalWarn = console.warn;
-        console.warn = (...args: unknown[]): void => {
-            warnings.push(args);
-        };
-        try {
-            // 每次调用都抛错（模拟编码表构造失败）。
-            const h = createMetricsHarness(() => {
-                throw new Error("js-tiktoken init failed");
-            });
-            try {
-                await h.render(true, "s1:r1");
-                // 回退行为不变：仍然出指标条，只是走启发式口径。
-                h.api().noteTextDelta("字".repeat(335));
-                await h.refresh(true, "s1:r1", 1);
-                assert.equal(h.api().metrics?.completionTokens, 100);
-
-                // 首次失败留痕：中文文案 + err 附参（此前该分支是空 catch，真机上
-                // 「指标条一直是启发式数字」零信号，与 mobile 侧不对称）。
-                assert.equal(warnings.length, 1);
-                assert.match(String(warnings[0]?.[0]), /回退启发式/);
-                assert.ok(warnings[0]?.[1] instanceof Error);
-
-                // 第二个 run 再失败：去重，不再刷屏。
-                await h.refresh(false, "s1:r1", 2);
-                await h.refresh(true, "s1:r2", 3);
-                h.api().noteTextDelta("字".repeat(335));
-                await h.refresh(true, "s1:r2", 4);
-                assert.equal(h.api().metrics?.completionTokens, 100);
-                assert.equal(
-                    warnings.length,
-                    1,
-                    "同类失败只告警一次（去重标志跨 run 生效）",
-                );
-            } finally {
-                await h.unmount();
-            }
-        } finally {
-            console.warn = originalWarn;
-        }
-    });
-
-    it("工厂返回 null 与工厂抛错：两条降级路径都整条回退启发式（②未注入口径）", async () => {
-        // 前半：工厂返回 null（= 不可用，不抛错）。
-        const nullFactory = createMetricsHarness(() => null);
-        try {
-            await nullFactory.render(true, "s1:r1");
-            nullFactory.api().noteTextDelta("字".repeat(335));
-            await nullFactory.refresh(true, "s1:r1", 1);
-            assert.equal(
-                nullFactory.api().metrics?.completionTokens,
-                Math.ceil(335 / CHARACTERS_PER_TOKEN_RATIO),
-                "工厂返回 null：回退启发式折算",
-            );
-            assert.equal(nullFactory.api().metrics?.tokenSource, "heuristic");
-        } finally {
-            await nullFactory.unmount();
-        }
-
-        // 后半：工厂抛错（已由上一条用例消耗掉一次性告警，这里只关心读值口径）。
-        const throwingFactory = createMetricsHarness(() => {
-            throw new Error("js-tiktoken init failed");
-        });
-        try {
-            await throwingFactory.render(true, "s1:r1");
-            throwingFactory.api().noteTextDelta("字".repeat(335));
-            await throwingFactory.refresh(true, "s1:r1", 1);
-            assert.equal(
-                throwingFactory.api().metrics?.completionTokens,
-                Math.ceil(335 / CHARACTERS_PER_TOKEN_RATIO),
-                "工厂抛错：回退启发式折算（同样不阻断指标条）",
-            );
-            assert.equal(throwingFactory.api().metrics?.tokenSource, "heuristic");
-        } finally {
-            await throwingFactory.unmount();
-        }
-    });
-
-    it("注入真计数器且 encode 对特殊段抛错：completionTokens 单调不减（B-1 端到端）", async () => {
-        // 注入 core 真计数器（不是手写假实现），encode 对含 "!" 的段抛错——
-        // 对应真机上 js-tiktoken 遇特殊 token 文本（disallowedSpecial="all"）。
-        // 计数器跨过固化阈值时该段进入固化路径。
-        const h = createMetricsHarness(() =>
-            IncrementalTokenCounter.create({
-                encode: text => {
-                    if (text.includes("!")) {
-                        throw new Error("special token text");
-                    }
-                    return text.length;
-                },
-            }),
-        );
+    it("权重分桶生效：不同桶各按自己的权重累加（浮点加权和精确断言）", async () => {
+        // han=0.5、latin=0.25（2 的负幂，浮点精确）：汉字 10 个 = 5、拉丁 10 个 = 2.5。
+        const h = createMetricsHarness({ han: 0.5, latin: 0.25, digit: 0, hangul: 0, cyrillic: 0, emoji: 0, other: 0, message: 0, image: 0 });
         try {
             await h.render(true, "s1:r1");
             const api = h.api();
-            const observed: number[] = [];
-            // 默认 tailChars 24 + commitStepChars 64 = 88 触发固化；这里推入
-            // 足够长的段落，确保跨越固化阈值。
-            const segments = [
-                "!".repeat(30),
-                "a".repeat(60),
-                "!".repeat(60),
-                "b".repeat(60),
-                "c".repeat(40),
-            ];
-            for (let i = 0; i < segments.length; i += 1) {
-                api.noteTextDelta(segments[i]!);
-                await h.refresh(true, "s1:r1", i + 1);
-                observed.push(h.api().metrics?.completionTokens ?? -1);
-            }
-            // 逐段单调不减：固化段 encode 失败时按 1:1 兜底计入，读值不得倒退。
-            for (let i = 1; i < observed.length; i += 1) {
-                assert.ok(
-                    observed[i]! >= observed[i - 1]!,
-                    `completionTokens 不得回退：第 ${i} 段 ${observed[i]} < ${observed[i - 1]}`,
-                );
-            }
-            // 末值等于累计字符数（1 字符 = 1 token，失败段 1:1 兜底 → 不丢段）。
-            const totalChars = segments.reduce((sum, s) => sum + s.length, 0);
-            assert.equal(observed[observed.length - 1], totalChars);
+            api.noteTextDelta("字".repeat(10));
+            await h.refresh(true, "s1:r1", 1);
+            assert.equal(h.api().metrics?.completionTokens, 5);
+            api.noteTextDelta("a".repeat(10));
+            await h.refresh(true, "s1:r1", 2);
+            assert.equal(h.api().metrics?.completionTokens, 7.5);
+            // 空白不进桶：10 个字符全空白不加增量。
+            api.noteTextDelta(" ".repeat(10));
+            await h.refresh(true, "s1:r1", 3);
+            assert.equal(h.api().metrics?.completionTokens, 7.5);
+            api.noteThinkingDelta("字".repeat(10));
+            await h.refresh(true, "s1:r1", 4);
+            assert.equal(h.api().metrics?.completionTokens, 12.5);
+        } finally {
+            await h.unmount();
+        }
+    });
+
+    it("权重未到位（null）：本轮增量记 0，usage 到达照常重锚", async () => {
+        // 首个会话首轮的窗口：统计读口还没回来，hook 没有 rates 可建估算器。
+        const h = createMetricsHarness(null);
+        try {
+            await h.render(true, "s1:r1");
+            const api = h.api();
+            api.noteTextDelta("字".repeat(335));
+            await h.refresh(true, "s1:r1", 1);
+            assert.equal(h.api().metrics?.completionTokens, 0);
+            assert.equal(h.api().metrics?.tokenSource, "heuristic");
+
+            // usage 到达照常重锚（增量 0 → 基线 = 真值），读值不被卡在 0。
+            api.noteUsage(777);
+            await h.refresh(true, "s1:r1", 2);
+            assert.equal(h.api().metrics?.completionTokens, 777);
+            assert.equal(h.api().metrics?.tokenSource, "usage");
         } finally {
             await h.unmount();
         }
     });
 
     it("新 run 身份不参与上一轮样本，重置后首读为 0/null", async () => {
-        const h = createMetricsHarness();
+        const h = createMetricsHarness(perCharRates(1));
         try {
             await h.render(true, "s1:r1");
             const api = h.api();
-            api.noteTextDelta("字".repeat(100)); // 30 @T0
+            api.noteTextDelta("字".repeat(100)); // 100 @T0
             advance(1_000);
-            api.noteTextDelta("字".repeat(100)); // 60 @T0+1s
+            api.noteTextDelta("字".repeat(100)); // 200 @T0+1s
             advance(1_000);
-            api.noteTextDelta("字".repeat(100)); // 90 @T0+2s
+            api.noteTextDelta("字".repeat(100)); // 300 @T0+2s
             await h.refresh(true, "s1:r1", 1);
-            assert.equal(h.api().metrics?.tokensPerSecond, 30);
+            assert.equal(h.api().metrics?.tokensPerSecond, 100);
 
             // 同会话第二个 run：running 一路保持 true，只靠 run 身份变化触发重 seed
             setNow(T0 + 2_500);
@@ -454,12 +353,12 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
             assert.equal(reset.tokenSource, "heuristic");
             assert.equal(reset.tokensPerSecond, null); // 不是上一轮残留
 
-            // 新 run 自建窗口：30 tok/s（若旧样本混入，同刻差分会被压成 0）
-            api.noteTextDelta("字".repeat(100)); // 30 @T0+2.5s
+            // 新 run 自建窗口：100 tok/s（若旧样本混入，同刻差分会被压成 0）
+            api.noteTextDelta("字".repeat(100)); // 100 @T0+2.5s
             advance(1_000);
-            api.noteTextDelta("字".repeat(100)); // 60 @T0+3.5s
+            api.noteTextDelta("字".repeat(100)); // 200 @T0+3.5s
             await h.refresh(true, "s1:r2", 4);
-            assert.equal(h.api().metrics?.tokensPerSecond, 30);
+            assert.equal(h.api().metrics?.tokensPerSecond, 100);
 
             // 再收尾一次：冻结值取本轮末值，且采样序列随收尾一并清掉
             setNow(T0 + 4_000);
@@ -467,8 +366,8 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
             const settled = h.api().metrics;
             assert.ok(settled != null);
             assert.equal(settled.running, false);
-            assert.equal(settled.completionTokens, 60);
-            assert.equal(settled.tokensPerSecond, 30);
+            assert.equal(settled.completionTokens, 200);
+            assert.equal(settled.tokensPerSecond, 100);
 
             setNow(T0 + 5_000);
             await h.refresh(true, "s1:r3", 6);
@@ -478,35 +377,6 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
             assert.equal(third.running, true);
             assert.equal(third.completionTokens, 0);
             assert.equal(third.tokensPerSecond, null);
-        } finally {
-            await h.unmount();
-        }
-    });
-
-    it("heuristic 折算严格等于 ceil(累计字符 / 3.35)", async () => {
-        // 公式锚点：core 常量变更时必须在这里显式同步，防静默漂移
-        assert.equal(CHARACTERS_PER_TOKEN_RATIO, 3.35);
-        const h = createMetricsHarness();
-        try {
-            await h.render(true, "s1:r1");
-            const api = h.api();
-            api.noteTextDelta("a".repeat(100)); // 100/3.35=29.85 → 30
-            await h.refresh(true, "s1:r1", 1);
-            assert.equal(h.api().metrics?.completionTokens, 30);
-            assert.equal(
-                h.api().metrics?.completionTokens,
-                Math.ceil(100 / CHARACTERS_PER_TOKEN_RATIO),
-            );
-
-            // 思考 delta 一并计入累计字符
-            api.noteThinkingDelta("b".repeat(31)); // 131/3.35=39.10 → 40
-            await h.refresh(true, "s1:r1", 2);
-            assert.equal(h.api().metrics?.completionTokens, 40);
-            assert.equal(
-                h.api().metrics?.completionTokens,
-                Math.ceil(131 / CHARACTERS_PER_TOKEN_RATIO),
-            );
-            assert.equal(h.api().metrics?.thinkingChars, 31);
         } finally {
             await h.unmount();
         }

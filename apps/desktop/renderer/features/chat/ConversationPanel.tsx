@@ -4,6 +4,7 @@ import {
     type RollbackMode,
 } from '@shared/logic/chat';
 import { coreT } from '@shared/logic/core-i18n';
+import type { TokenEstimateRates } from '@shared/logic/token-estimate';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessageDto, MessageAttachmentDto } from '@shared/ipc-types';
 import type {
@@ -16,7 +17,6 @@ import { useAgentStream, type UseAgentStreamCallbacks } from '@/hooks/useAgentSt
 import { useAgentRunLifecycle, DefaultAgentRunLifecycleService } from '@/hooks/useAgentRunLifecycle';
 import { useChatMessagesScrollFollow } from '@/hooks/useChatMessagesScrollFollow';
 import { useAgentStreamMetrics } from '@/hooks/useAgentStreamMetrics';
-import { createDesktopStreamTokenEstimator } from '@/hooks/stream-token-estimator';
 import { useDesktopAgentActive } from '@/hooks/useDesktopAgentActive';
 import {
     ipcAppUiGet,
@@ -192,12 +192,28 @@ export function ConversationPanel({
     // run 身份（sessionId + activeRunId）随 run 变化驱动采样序列重 seed：
     // 同一会话连续 run 时只靠 running 边沿可能在真值抵达前就复用上一轮样本。
     const metricsRunKey = `${sessionId}:${activeRunId ?? ''}`;
+    // 流式增量估算的九桶权重（主进程随统计响应下发）：会话切换拉一拍读口，
+    // run 终态推送再更新（同通道）；run 起手用当刻权重建估算器（见 hook 注释）。
+    const [streamRates, setStreamRates] = useState<TokenEstimateRates | null>(null);
+    useEffect(() => {
+        let cancelled = false;
+        void ipcPromptChatTokenLabel({ projectId, sessionId })
+            .then((res) => {
+                if (!cancelled && res.ok && res.data != null) {
+                    setStreamRates(res.data.rates);
+                }
+            })
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, sessionId]);
     const {
         metrics: streamMetrics,
         noteTextDelta: noteMetricsTextDelta,
         noteThinkingDelta: noteMetricsThinkingDelta,
         noteUsage: noteMetricsUsage,
-    } = useAgentStreamMetrics(running, metricsRunKey, createDesktopStreamTokenEstimator);
+    } = useAgentStreamMetrics(running, metricsRunKey, streamRates);
     const [composerError, setComposerError] = useState<string | undefined>();
     const [lastRunFailed, setLastRunFailed] = useState(false);
     const [composerText, setComposerText] = useState('');
@@ -225,56 +241,25 @@ export function ConversationPanel({
     const [confirmState, setConfirmState] = useState<ConfirmState>(null);
 
     // ===== metric-detail-sheet：指标条用量详情弹窗状态 =====
-    // 弹窗独立于流式采样（打开只取一次，不随 250ms 级 tick 重渲）。
+    // 弹窗数据全部自取（mount 即查 sessionDetail，占用行读 DTO 的 contextUsage）。
     const metricsBarButtonRef = useRef<HTMLButtonElement | null>(null);
     const [metricsDetailOpen, setMetricsDetailOpen] = useState(false);
-    // 「上下文占用」行现成读数：打开时经 drawer 同通道（ipcPromptChatTokenLabel）
-    // 取一次并格式化，弹窗内只渲染不取数（P0-2 拍板，与 chip 同源）。
-    const [metricsContextUsageLabel, setMetricsContextUsageLabel] = useState<
-        string | null
-    >(null);
-
-    const openMetricsDetail = useCallback(() => {
-        void ipcPromptChatTokenLabel({ projectId, sessionId })
-            .then(res => {
-                // stats.label 由 main 侧 core formatContextUsageLabel 单源拼好
-                // （tl 后 drawer/chip 同源），renderer 纯透传（X1）。
-                //
-                // data 为 null = 读口本轮被抑制（run 在途）/ 中途弃权（r3-dt-align）：
-                // 与抽屉 chip 同口径——不写 state，弹窗里已有的读数原样留着，不退化成
-                // 占位/空值。main 会在 run 结束后补跑一拍并推送精确档。
-                if (res.ok && res.data != null) {
-                    setMetricsContextUsageLabel(res.data.label);
-                }
-            })
-            .catch(() => {
-                setMetricsContextUsageLabel(null);
-            })
-            .finally(() => {
-                setMetricsDetailOpen(true);
-            });
-    }, [projectId, sessionId]);
 
     // 切换会话即关弹窗：锚点与数据都按会话归属，跨会话残留会显示错读数。
     useEffect(() => {
         setMetricsDetailOpen(false);
-        setMetricsContextUsageLabel(null);
     }, [sessionId]);
 
-    // 两阶段读数的第二相（与 SessionDetailDrawer 同源通道）：弹窗打开期间 main
-    // 后台精确计数完成 → 把「上下文占用」行从估算档（`gpt ≈`）升级为家族记号。
-    // 推送恒为精确档，弹窗不做「不回退」判断（它自己那次取数可能落后于推送）。
+    // run 终态推送（读口单相后仍保留的通道）：同会话读数到达即采纳——
+    // 权重换新，供下一个 run 的流式增量估算用；占用读数由弹层/抽屉各自
+    // 自取或按 sessionId 过滤后自渲染，面板不再转发 label。
     useEffect(() => {
-        if (!metricsDetailOpen || sessionId == null) {
-            return;
-        }
         return onPromptChatTokenUpdated((payload) => {
-            if (payload.sessionId !== sessionId || payload.stats.estimated) {
-                return;
+            if (payload.sessionId === sessionId) {
+                setStreamRates(payload.stats.rates);
             }
-            setMetricsContextUsageLabel(payload.stats.label);
         });
-    }, [metricsDetailOpen, sessionId]);
+    }, [sessionId]);
 
     const reloadMessages = useCallback(async () => {
         const result = await ipcMessagesList({ sessionId });
@@ -979,14 +964,13 @@ export function ConversationPanel({
                     <AgentStreamMetricsBar
                         metrics={streamMetrics}
                         buttonRef={metricsBarButtonRef}
-                        onClick={openMetricsDetail}
+                        onClick={() => setMetricsDetailOpen(true)}
                     />
                 ) : null}
                 {metricsDetailOpen && metricsBarButtonRef.current != null ? (
                     <MetricsDetailPopover
                         anchorEl={metricsBarButtonRef.current}
                         sessionId={sessionId}
-                        contextUsageLabel={metricsContextUsageLabel}
                         onClose={() => setMetricsDetailOpen(false)}
                     />
                 ) : null}

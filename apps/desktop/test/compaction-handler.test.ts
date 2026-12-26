@@ -21,20 +21,14 @@
  * handleCompactionManual（内部走 runCompaction）仍返回 data.ok=true 并触发 composer 广播——
  * 覆盖了 T-IPC1R（预置了 kkv）未验证的维度，即 runCompaction 对空 kkv 的容错。
  *
- * T-IPC2（2026-10-07 反转）：手动压缩 IPC 成功返回**不依赖也不触发**显式暖机
- * ——与置位同路径（handleMessagesSetFloor），核心操作落库即返回，token 读数
- * 交给 renderer chip 的常规两阶段刷新（估算首帧 + 后台精确升级）自然跟进。
- * 旧实现（IPC 返回前 await 显式精确暖机）在 v1.5.39 手动压缩
- * 清 rule_snapshot + file_cache 两域后变成全量冷组装、挡在 IPC 前造成卡顿，
- * 故删除（跳变口径由用户重新拍板放宽）。用例钉住：IPC 返回 ok 且没有任何
- * warm 相关推送，读数仍走常规刷新路径升级到精确档。
+ * T-IPC2（2026-10-07 反转，启发式单相后沿用）：手动压缩 IPC 成功返回**不触发**
+ * token 推送——核心操作落库即返回，token 读数交给 renderer chip 的常规读口
+ * （单相九桶公式）自然跟进。压缩是界面动作不是 run 终态，不占 token-updated
+ * 推送通道。用例钉住：IPC 返回 ok 且没有任何推送，常规读口如实回落估算档
+ * （压缩隐藏消息后无服务商基线 ⇒ heuristic）。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import {
-    promptWholeCache,
-    sessionApiPromptTokenCache,
-} from "./core-shim.js";
 // session kkv 两域（file_cache / user_vfs_pending）的读写口随
 // service-rules 裁决②撤出 runtime 契约：测试按「测试一律直调装配落点」的口径
 // 经 conn 现造（形态对齐 core-shim 的 dist 深文件直连）。
@@ -375,10 +369,7 @@ describe("handleCompactionManual", () => {
             ),
         });
 
-        // L1 冷 + 无 API 基线：显式暖机若还在，它必须在这里写热 L1 并推送。
-        sessionApiPromptTokenCache().clearAll();
-        promptWholeCache().clearForTests();
-
+        // 无服务商基线：压缩路径若还留着「顺手推一拍读数」的旧通道，它会在这里推送。
         const pushed: PromptChatTokenUpdatedPayload[] = [];
         PromptChatTokenUpdatedForwarder.setTarget(
             () =>
@@ -396,45 +387,30 @@ describe("handleCompactionManual", () => {
             assert.equal(result.ok, true);
             assert.equal(result.data?.ok, true);
 
-            // 判据②a：IPC 返回那一刻没有任何推送（旧实现在这里必然已推送）。
+            // 判据②a：IPC 返回那一刻没有任何推送（压缩是界面动作，不占 token-updated 通道）。
             assert.equal(
                 pushed.length,
                 0,
-                "压缩 IPC 成功返回不该触发显式暖机（返回前推送即旧实现复活）",
+                "压缩 IPC 成功返回不该触发 token 推送（返回前推送即旧通道复活）",
             );
-            // 判据②b：一个完整防抖窗口之后再确认一次——顺带挡住 fire-and-forget
-            // 形态的暖机（它会在返回后偷偷补推）。
+            // 判据②b：450ms 之后再确认一次——挡住 fire-and-forget 形态的暗推。
             await new Promise((resolve) => setTimeout(resolve, 450));
             assert.equal(
                 pushed.length,
                 0,
-                "压缩 IPC 返回后也不该有暖机推送（fire-and-forget 形态同样不许）",
+                "压缩 IPC 返回后也不该有 token 推送（fire-and-forget 形态同样不许）",
             );
 
-            // 判据③：常规读口首帧如实回落估算档（L1 没被压缩路径写热）。
+            // 判据③：常规读口单相如实回落估算档（压缩隐藏消息后无服务商基线 ⇒ heuristic）。
             const firstFrame = await ChatPromptTokensService.load(rt, scope);
             if (!firstFrame.ok) throw firstFrame.error;
+            assert.ok(firstFrame.value != null, "压缩后常规读口应给出读数");
             assert.equal(
-                firstFrame.value?.estimated,
-                true,
-                "压缩后常规读口首帧应回落估算档（压缩路径不该预写 L1）",
+                firstFrame.value.source,
+                "heuristic",
+                "压缩后常规读口应回落估算档（无服务商基线）",
             );
-
-            // 随后由读口自己的后台暖机自然升级到精确档（读数不时间敏感，晚一拍可接受）。
-            const deadline = Date.now() + 4000;
-            let upgraded: PromptChatTokenUpdatedPayload | undefined;
-            while (upgraded == null && Date.now() < deadline) {
-                upgraded = pushed.find((p) => p.sessionId === scope.sessionId);
-                if (upgraded == null) {
-                    await new Promise((resolve) => setTimeout(resolve, 25));
-                }
-            }
-            assert.ok(
-                upgraded != null,
-                "常规读口应自然升级到精确档（后台暖机推送）",
-            );
-            assert.equal(upgraded.stats.estimated, false);
-            assert.equal(upgraded.stats.counterKind, "tiktoken");
+            assert.ok(firstFrame.value.tokenCount > 0);
         } finally {
             PromptChatTokenUpdatedForwarder.setTarget(() => undefined);
         }

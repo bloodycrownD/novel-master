@@ -12,19 +12,18 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { AgentDefault } from "@novel-master/core/model/agent";
 import { NovelMasterChatMessage, TextBlocks } from "@novel-master/core/model/message";
 import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
-// DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
-import { DefaultAgentDefinition } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { createBlankAgent, upsertAgentDefinition } from "./agent-blank-fixture.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
-// 组装链单源在核心 SessionPromptInputManager（R7）：desktop 壳 buildAdapter 是
-// 一行转调——本套件直测管理器。对象装配拍板②后管理器零参构造、依赖在类内经
-// 取值属性按代取（CoreContainer），替身改挂同一登记表（见 makeManager 注）。
+// 组装链单源在核心 SessionPromptInputManager（R7）——本套件直测管理器。对象装配
+// 拍板②后管理器零参构造、依赖在类内经取值属性按代取（CoreContainer），替身改挂
+// 同一登记表（见 makeManager 注）。
 import { SessionPromptInputManager } from "../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { CoreServices } from "@novel-master/core/registry";
 import type { MessageRuntimeService } from "@novel-master/core/service/message";
@@ -164,7 +163,7 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const base = DefaultAgentDefinition.build("extra-info-agent");
+        const base = AgentDefault.build("extra-info-agent");
         // 与 domain prompts.customAttach 对齐；wrap 阶段在 </user-ops> 后注入 <extra-info>。
         // AgentDefinition 全字段 readonly，定制走展开构造而不是属性赋值。
         const definition = {
@@ -361,7 +360,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
     // 定义带空的 workplace 块（空白 agent 没有这个块，assemble 会在第一步之前直接
     // 返回空结果，workplace 足迹无从计数）；工作区本身没有文件，assemble / prepare
     // 的五段结构不变。
-    const blank = DefaultAgentDefinition.build("build-bail");
+    const blank = AgentDefault.build("build-bail");
     const definition = { ...blank, prompts: { ...blank.prompts, workplace: "【工作区】" } };
 
     it("检查点①（解析 agent 之后）翻真：取消息一步都不许跑", async () => {
@@ -472,7 +471,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         // （不再改写 runtime 对象）。
         let readCalls = 0;
         const realVfsManager = CoreServices.get("vfsManager");
-        const base = DefaultAgentDefinition.build("wp-bail");
+        const base = AgentDefault.build("wp-bail");
         const definition = {
             ...base,
             prompts: { ...base.prompts, persist: [], dynamic: [], workplace: "【工作区】" },

@@ -2,11 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
 import {
     THINKING_LEVEL_SELECT_OPTIONS,
-    TOKEN_COUNTER_MODE_SELECT_OPTIONS,
     type LlmProtocolKind,
     type ModelSamplingParams,
     type ThinkingLevel,
-    type TokenizerOverride,
 } from "@shared/logic/provider";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -35,7 +33,6 @@ type Nav = SettingsNavHandle;
 type ModelSettingsV2 = {
     readonly internal: {
         readonly contextWindowTokens: number;
-        readonly tokenCounterMode: TokenizerOverride;
     };
     readonly generation: {
         readonly sampling: {
@@ -71,7 +68,6 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
     const [params, setParams] = useState<ModelSamplingParams | undefined>();
     const [enabled, setEnabled] = useState(true);
     const [contextWindowTokens, setContextWindowTokens] = useState("");
-    const [tokenCounterMode, setTokenCounterMode] = useState<TokenizerOverride>("auto");
     const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("off");
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -101,7 +97,6 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
             const { settings } = saved as { settings: ModelSettingsV2 };
             const { internal, generation } = settings;
             setContextWindowTokens(String(internal.contextWindowTokens));
-            setTokenCounterMode(internal.tokenCounterMode);
             const stored = generation.sampling.enabled && generation.sampling.params != null ? generation.sampling.params : undefined;
             setParams(stored);
             setThinkingLevel(generation.thinkingLevel);
@@ -154,7 +149,6 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
             const res = await ipcModelsUpdateSettings({
                 savedModelId,
                 contextWindowTokens: contextWindow,
-                tokenCounterMode,
                 sampling,
                 thinkingLevel,
             });
@@ -243,18 +237,6 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
                             value={contextWindowTokens}
                             onChange={(e) => setContextWindowTokens(e.target.value)}
                         />
-                    </SettingsField>
-                    <SettingsField label={coreT({key: "ui.sampling.counting_method_label"})}>
-                        <select
-                            value={tokenCounterMode}
-                            onChange={(e) => setTokenCounterMode(e.target.value as TokenizerOverride)}
-                        >
-                            {TOKEN_COUNTER_MODE_SELECT_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                </option>
-                            ))}
-                        </select>
                     </SettingsField>
                 </div>
             </SettingsSection>
