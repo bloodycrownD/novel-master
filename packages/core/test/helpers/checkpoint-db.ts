@@ -109,7 +109,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
             return project;
         },
         async createSession(projectId: string, sessionId: string): Promise<Session> {
-            const session: Session = { id: sessionId, projectId, title: null, parentSessionId: null, createdAtMs: now, updatedAtMs: now, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null };
+            const session: Session = { id: sessionId, projectId, title: null, parentSessionId: null, createdAtMs: now, updatedAtMs: now, deletedAtMs: null, agentConfig: null };
             unwrap(await new SessionRepository(tdbcTemplate).insert(session));
             return session;
         },

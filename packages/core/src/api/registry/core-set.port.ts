@@ -54,7 +54,6 @@ import type { ForkCopySeeder } from "@/internal/domain/manager/message/fork-copy
 import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
 import type { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
 import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
@@ -287,14 +286,12 @@ export interface CoreContainerRows {
     readonly messageDeletionChain: MessageDeletionChain;
     /** 发送链区间扫描编排（原 ComposerSendScan 静态对象补成类）。 */
     readonly composerSendScan: ComposerSendScan;
-    /** fork / 异步复制共用播种入口（原 ForkCopySeeder 静态对象补成类）。 */
+    /** fork / 会话复制共用播种入口（原 ForkCopySeeder 静态对象补成类）。 */
     readonly forkCopySeeder: ForkCopySeeder;
     /** 用户消息附件拼装入口（原 PromptAssembler 静态对象补成类）。 */
     readonly promptAssembler: PromptAssembler;
     /** 预览思考上下文解析（原 PreviewThinkingContext 静态对象补成类）。 */
     readonly previewThinkingContext: PreviewThinkingContext;
-    /** 会话异步复制状态机（原 createSessionCopyOps 闭包工厂补成类；单飞槽一代一套）。 */
-    readonly sessionCopyOps: SessionCopyOps;
     // —— 以下为 manager/chat 域「取值属性只许取件」片新增：被别的文件用到的管理器类逐个登记，
     // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
     /** 消息管理器（messageRuntime 服务门面与 MessageFloorOps 共用）。 */

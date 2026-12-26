@@ -147,10 +147,6 @@ function ChatTabScreenContent() {
             if (projectId == null) {
                 return;
             }
-            // 复制中 / 失败的占位不可进入：提示后停在列表（spec 禁入条）。
-            if (!actions.openConversation(session)) {
-                return;
-            }
             void openSessionConversation(session, projectId, setCurrentSession, ctx);
         },
         [ctx, actions, setCurrentSession],

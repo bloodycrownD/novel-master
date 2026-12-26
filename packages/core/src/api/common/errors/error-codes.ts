@@ -150,9 +150,9 @@ export const ErrorCodes = {
     CHAT_NOT_FOUND: {code: 106003, desc: "chat entity not found", messageKey: "error.chat.not_found"},
     CHAT_CONFLICT: {code: 106004, desc: "chat conflict", messageKey: "error.chat.conflict"},
     PROJECT_BUSY: {code: 106005, desc: "project has a session still generating", messageKey: "error.chat.project_busy"},
-    // 106 CHAT 006-007：会话软删除 / 异步复制守卫（PROJECT_BUSY 的会话侧对应码）。
+    // 106 CHAT 006-008：会话软删除 / 同一会话复制在途时的防重 / 项目复制守卫。
     SESSION_BUSY: {code: 106006, desc: "session is still generating", messageKey: "error.chat.session_busy"},
-    SESSION_COPYING: {code: 106007, desc: "session is being copied asynchronously", messageKey: "error.chat.session_copying"},
+    SESSION_COPYING: {code: 106007, desc: "same session copy already in flight", messageKey: "error.chat.session_copying"},
     PROJECT_BUSY_COPYING: {code: 106008, desc: "project is being copied", messageKey: "error.chat.project_busy_copying"},
 
     // 107 SKILL 001-999：技能名、域参数、路径与内置保护。

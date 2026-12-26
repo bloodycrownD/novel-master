@@ -39,12 +39,9 @@ export class MessageForkOps extends BaseManager {
             return Result.err(sourceResult.error);
         }
         const source = sourceResult.value;
+        // nm-style: keep-branch — 来源不存在直接报 CHAT_NOT_FOUND，后续 fork 主体保持平铺。
         if (source == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        // 复制中 / 复制失败的会话不能作为 fork 来源（含半批数据）。
-        if (source.copyStatus != null) {
-            return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
         const foundUpTo = await this.messageRepository.queryById(upToMessageId);
         if (!foundUpTo.ok) {
@@ -77,17 +74,11 @@ export class MessageForkOps extends BaseManager {
             // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
             // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
             const toCopy: NovelMasterChatMessage[] = all;
-            const forked = new Session(source.projectId, forkTitle, null);
+            const forked = new Session(source.projectId, forkTitle, null, source.agentConfig);
             // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
             // 刻意不复制 composer_draft_json（维持现状）
-            // agent_config_json：继承源会话配置（与 copy 一致）。必须走 repo 层——
-            // NULL 静默跳过；会话没有绑定智能体配置时静默跳过。
-            const sourceRow = await txSessions.queryById(source.id);
-            if (!sourceRow.ok) {
-                return Result.err(sourceRow.error);
-            }
-            const agentConfigJson = sourceRow.value?.agentConfig == null ? null : JSON.stringify(sourceRow.value.agentConfig);
-            const inserted = await txSessions.insert(forked, agentConfigJson);
+            // agent_config_json：继承源会话配置（与 copy 一致）；会话没有绑定智能体配置时为 NULL。
+            const inserted = await txSessions.insert(forked);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
             }

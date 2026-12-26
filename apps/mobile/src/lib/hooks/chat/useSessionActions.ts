@@ -1,6 +1,6 @@
 /**
  * 会话操作的全部界面状态机：行尾菜单、重命名弹窗、删除确认（单个与批量共用）、
- * 批量选择，以及新建 / 复制 / 停止 / 点进拦截。service 的失败按错误码分支：
+ * 批量选择，以及新建 / 复制 / 停止。service 的失败按错误码分支：
  * `SESSION_BUSY` 用带会话名的守卫提示，其余走通用失败文案。
  */
 import {useCallback, useState} from 'react';
@@ -74,8 +74,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
 
     const cancelRename = useCallback(() => setRenamePrompt(undefined), []);
 
-    // 复制只落占位：成功即返回，占位经核心 SESSION:COPY 事件进列表（带「复制中」徽标）；
-    // 来源忙 / 复制中 / 重复点击的 SESSION_COPYING 与其余失败一并走通用失败文案。
+    // 复制同步完成：成功即提示副本名，失败走通用失败文案。
     const copySession = useCallback(
         async (sessionId: string) => {
             if (projectId == null) {
@@ -135,18 +134,6 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
         }
     }
 
-    /** 点进拦截：占位（复制中 / 失败）不可进入，提示后由调用方保持原视图。 */
-    const openConversation = useCallback(
-        (session: Session): boolean => {
-            if (session.copyStatus != null) {
-                showToast(coreT({key: 'ui.chat.session_not_ready'}));
-                return false;
-            }
-            return true;
-        },
-        [showToast],
-    );
-
     return {
         batch,
         menuSessionId,
@@ -163,6 +150,5 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
         createSession,
         copySession,
         stopSession,
-        openConversation,
     };
 }

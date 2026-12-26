@@ -124,11 +124,8 @@
     message_content_required: Message content cannot be empty
     compact_partial_failed: Compaction partially failed
     select_or_create_project: Create or select a project first
-    # Session copy/busy states: short badge labels and guard toasts (session_busy carries {name}; not_ready covers both copying and failed)
-    session_copying: Copying
-    session_copy_failed: Copy failed
+    # Session busy state: delete guard toast (session_busy carries {name})
     session_busy: "Delete failed: \"{name}\" is still generating"
-    session_not_ready: Session is not ready yet
   common:
     cancel: Cancel
     confirm: OK

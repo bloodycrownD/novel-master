@@ -33,12 +33,7 @@ export interface SessionService {
      */
     deleteByParams(params: SessionDeleteParams): Promise<Result<void, AppError>>;
 
-    /**
-     * 异步复制：校验来源（在用、非 copying/failed）后落一个 `copying` 占位会话
-     * （带来源 id 与 `MAX(seq)` 边界），**不复制任何数据**；实际复制由
-     * 复制状态机后台分批完成。来源为占位（含 failed 半成品）→
-     * `SESSION_COPYING`。
-     */
+    /** 同步复制：复制来源会话在边界内的消息、VFS、版本记录与智能体绑定；Promise 兑现时副本已完整可用，失败不留残留。 */
     copy(id: string): Promise<Result<Session, AppError>>;
 
 }

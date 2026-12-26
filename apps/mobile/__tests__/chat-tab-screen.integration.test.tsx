@@ -1039,7 +1039,7 @@ describe('ChatTabScreen integration', () => {
         });
         expect(mockRuntime.sessions.rename).toHaveBeenCalledWith('s1', 'S1 改名');
 
-        // copy：走 service.copy（只落占位，随后后台 resumeCopies）
+        // copy：走同步 service.copy
         mockRuntime.sessions.copy.mockClear();
         await act(async () => {
             panel.props.onCopySession('s1');
@@ -1055,34 +1055,6 @@ describe('ChatTabScreen integration', () => {
         expect(mockRuntime.sessions.delete).not.toHaveBeenCalled();
     });
 
-    it('T-M9：openConversation 对 copyStatus 非空的会话不切换子视图并提示', async () => {
-        mockRuntime.sessions.listByProject.mockImplementation(async () => ({
-            ok: true,
-            value: [
-                {id: 's1', title: 'S1', updatedAtMs: 1},
-                {id: 's2', title: 'S2', updatedAtMs: 2, copyStatus: 'copying'},
-            ],
-        }));
-        let tree: TestRenderer.ReactTestRenderer;
-        await act(async () => {
-            tree = mountScreen();
-        });
-        const panel = sessionListPanel(tree!.root);
-
-        // 占位行（复制中）进会话：提示 + 停在列表，不切子视图。
-        await act(async () => {
-            panel.props.onOpenConversation({id: 's2', title: 'S2', updatedAtMs: 2, copyStatus: 'copying'});
-        });
-        expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('尚未就绪'));
-        expect(mockBackHandlerState.chatSubview).toBe('sessions');
-
-        // 对照：正常会话照常进入。
-        await act(async () => {
-            panel.props.onOpenConversation({id: 's1', title: 'S1', updatedAtMs: 1});
-        });
-        expect(mockBackHandlerState.chatSubview).toBe('conversation');
-    });
 
     it('批量胶囊接线：进批量 → 底部操作胶囊替换主导航 → 批量删除停在确认弹窗，确认后整批标记并退出批选', async () => {
         let tree: TestRenderer.ReactTestRenderer;

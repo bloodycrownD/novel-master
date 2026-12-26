@@ -14,11 +14,8 @@ import { EVENT_SESSION_COPY, EVENT_SESSION_CREATE, EVENT_SESSION_DELETE, EVENT_S
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { LogFactory } from "@/api/common/log/log-factory.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { SessionRuntimeService } from "../port/runtime-slice.port.js";
-
-const log = LogFactory.create("session.service");
 
 /**
  * run 时段会话读口门面：SessionService 端口面 ∪ createSubSession。
@@ -61,19 +58,11 @@ export class DefaultSessionRuntimeService implements SessionRuntimeService {
         return deleted.map(() => undefined);
     }
 
-    /** 复制会话：落占位即返回；随后后台搬运这一个占位，搬运失败只记日志。 */
+    /** 同步复制会话：完成后发布 SESSION:COPY。 */
     async copy(id: string): Promise<Result<Session, AppError>> {
         const copied = await this.manager.copy(id);
         if (copied.ok) {
             this.eventBus.publish(EVENT_SESSION_COPY, { sessionId: copied.value.id, projectId: copied.value.projectId, sourceSessionId: id });
-            void CoreContainer.get("sessionCopyOps").run(copied.value.id).then(
-                (run) => {
-                    if (!run.ok) {
-                        log.warn("session copy failed", {error: run.error});
-                    }
-                },
-                (error: unknown) => log.warn("session copy failed", {error}),
-            );
         }
         return copied;
     }

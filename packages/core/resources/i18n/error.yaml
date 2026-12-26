@@ -51,7 +51,7 @@ zh-CN:
     not_found: 会话数据不存在：{kind} {id}
     project_busy: 删除失败，会话正在生成中
     session_busy: 会话正在生成中，请先停止生成再删除
-    session_copying: 会话正在复制中，请等待复制完成
+    session_copying: 这个会话正在复制，请等它复制完成
     project_busy_copying: 项目正在复制中，请等待复制完成
     invalid_argument: 会话参数不合法
     message_corrupt: 消息数据已损坏：{message_id}
@@ -403,7 +403,7 @@ en-US:
     not_found: "{kind} not found: {id}"
     project_busy: "Delete failed: a session is still generating"
     session_busy: "A session is still generating; stop it before deleting"
-    session_copying: "A session is being copied; wait for the copy to finish"
+    session_copying: "This session is already being copied; wait for that copy to finish"
     project_busy_copying: "A project is being copied; wait for the copy to finish"
     invalid_argument: Invalid chat argument.
     message_corrupt: "Message data is corrupted: {message_id}"

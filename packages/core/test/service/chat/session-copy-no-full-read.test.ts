@@ -6,12 +6,10 @@
  * 大会话上一次复制 = N 次 parse + N 次 stringify 全程独占连接写锁。
  * 同域的 `fork` 早已治过（读在 `conn.transaction` 之外），copy 是漏网的那个。
  *
- * Step 5（mobile-refactor-chat-sessions §总体方案 A）起 `copy` 只落 `copying` 占位行、
- * 不再复制数据；批量续做口 `resumeCopies` 随 326f5edf3 退役后，`SessionService.copy`
- * 落占位即返回、由服务层后台自动调 `sessionCopyOps.run` 分批小事务搬运。「事务外一次
- * 全量读、事务内只有写入面」的形状守卫对着这条后台链：边界内的全量读在 `run` 的事务外
- * 恰发一次（`queryByParams` 带 `toSeq`），每个批事务内的 chat_message 语句只有
- * insertBatch 的 INSERT；fork 的对称口径不变。
+ * 同步复制（后台状态机退役后）：「事务外一次全量读、事务内只有写入面」的形状守卫
+ * 对着 `SessionService.copy`：边界内的全量读在 `conn.transaction` 回调外恰发一次
+ * （`queryByParams` 不带边界），事务内的 chat_message 语句只有 insertBatch 的
+ * INSERT；fork 的对称口径不变。
  *
  * 三条验收（原始条款见 fix-spec/wave-c2.md §C2-3 验收表）：
  *  - **C1 事务内零全量读**：全量读的调用发生在 `conn.transaction` 回调**之外**；
@@ -53,26 +51,6 @@ before(async () => {
 after(async () => {
     await ctx.conn.close();
 });
-
-/**
- * 等 copy 触发的后台搬运跑完：`SessionService.copy` 落占位后即返回，搬运由服务层
- * fire-and-forget 地调 `sessionCopyOps.run`（resumeCopies 批量续做口已随 326f5edf3
- * 退役）。轮询 `copy_status` 直到不再是 `copying`——null 为转正、failed 为搬运失败。
- * 轮询查询与后台事务同走 conn 的 mutex，天然排在搬运之后，读到 settled 即搬运已结束。
- */
-async function waitCopySettled(sessionId: string): Promise<string | null> {
-    const deadline = Date.now() + 10_000;
-    for (;;) {
-        const rows = await ctx.conn.query<{ copy_status: string | null }>(
-            "SELECT copy_status FROM chat_session WHERE id = ?",
-            [sessionId],
-        );
-        const status = rows[0]?.copy_status ?? null;
-        if (status !== "copying") return status;
-        if (Date.now() >= deadline) return status;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-}
 
 // ---------------------------------------------------------------------------
 // 观测面 1：事务回调窗口标记 + 窗口内外语句清单。
@@ -175,7 +153,7 @@ interface ReadObservation {
 
 /**
  * 从 SQL 文本判定全量读口（现行方法名 `queryByParams`）：带 `toSeq` 边界时 WHERE
- * 有 `seq <=`（copy / fork 的边界读形态），不带则是会话全量读（mapper 生成文本，
+ * 有 `seq <=`（fork 的上界读形态），不带则是会话全量读（copy 用）（mapper 生成文本，
  * 空白不敏感）。非全量读（头投影、非消息表）返回 undefined。
  */
 function fullReadMouth(sql: string): ReadObservation["mouth"] | undefined {
@@ -277,20 +255,16 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
         );
     });
 
-    it("T-COPY-1: copy 后台搬运链的全量读恰一次且发生在事务回调之外", async () => {
+    it("T-COPY-1: copy 的全量读恰一次且发生在事务回调之外", async () => {
         const { sessionId } = await seedSession("c1");
-        const { result: copied, reads } = await observe(async () => {
-            const placeholder = unwrap(await ctx.sessions.copy(sessionId));
-            // copy 落占位即返回，搬运由服务层后台自动触发；等它跑完再撤探针。
-            assert.equal(await waitCopySettled(placeholder.id), null, "后台搬运应成功转正");
-            return placeholder;
-        });
+        const { result, reads } = await observe(() => ctx.sessions.copy(sessionId));
+        const copied = unwrap(result);
 
-        const listReads = reads.filter((r) => r.mouth === "queryByParamsToSeq");
+        const listReads = reads.filter((r) => r.mouth === "queryByParams");
         assert.equal(
             listReads.length,
             1,
-            `copy 链应恰好做一次边界内全量读，实际 ${JSON.stringify(reads)}`
+            `copy 应恰好做一次全量读，实际 ${JSON.stringify(reads)}`
         );
         assert.equal(
             listReads[0]!.inTx,
@@ -298,15 +272,11 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
             "全量读必须在 conn.transaction 回调之外（旧同步 copy 把读搬进写事务，那正是 CS-11 的病灶）"
         );
         assert.notEqual(copied.id, sessionId);
-        assert.equal((unwrap(await ctx.sessions.queryById(copied.id))).copyStatus, null, "链末占位转正");
     });
 
     it("T-COPY-2: 事务回调窗口内没有任何 chat_message 全列 SELECT", async () => {
         const { sessionId } = await seedSession("c2");
-        const { trace } = await observe(async () => {
-            const placeholder = unwrap(await ctx.sessions.copy(sessionId));
-            assert.equal(await waitCopySettled(placeholder.id), null);
-        });
+        const { trace } = await observe(() => ctx.sessions.copy(sessionId));
 
         const inTxFullReads = trace.filter(
             (t) => t.inTx && isFullMessageRead(t.sql)
@@ -344,13 +314,10 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
 // ---------------------------------------------------------------------------
 
 describe("C2-3 C2: copy 链与 fork 的读/写顺序形状一致", () => {
-    it("T-COPY-3: copy 后台搬运与 fork 都是「事务外读一次 → 事务内写」", async () => {
+    it("T-COPY-3: copy 与 fork 都是「事务外读一次 → 事务内写」", async () => {
         const copySeed = await seedSession("sym-copy");
-        const copyRun = await observe(async () => {
-            const placeholder = unwrap(await ctx.sessions.copy(copySeed.sessionId));
-            assert.equal(await waitCopySettled(placeholder.id), null);
-        });
-        const copyReads = copyRun.reads.filter((r) => r.mouth === "queryByParamsToSeq");
+        const copyRun = await observe(() => ctx.sessions.copy(copySeed.sessionId));
+        const copyReads = copyRun.reads.filter((r) => r.mouth === "queryByParams");
         assert.equal(copyReads.length, 1, "copy 链：全量读恰一次");
         assert.equal(copyReads[0]!.inTx, false, "copy 链：读在事务外");
 
@@ -421,7 +388,6 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         );
 
         const copied = unwrap(await ctx.sessions.copy(session.id));
-        assert.equal(await waitCopySettled(copied.id), null, "后台搬运应成功转正");
         const source = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const target = unwrap(await ctx.messages.queryByParams({ sessionId: copied.id }));
         assert.equal(target.length, 3, "三条一条不少");
@@ -478,25 +444,21 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         assert.equal(Number(sourceRows[0]!.hidden), 1, "源行保持原状（hidden 仍置）");
     });
 
-    it("T-COPY-5: 空会话 copy 不抛，后台搬运只发一次事务外读", async () => {
+    it("T-COPY-5: 空会话 copy 不抛，只发一次事务外读", async () => {
         const project = unwrap(await ctx.projects.create(`P-c3b-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const { result: copied, reads, trace } = await observe(async () => {
-            const placeholder = unwrap(await ctx.sessions.copy(session.id));
-            assert.equal(await waitCopySettled(placeholder.id), null);
-            return placeholder;
-        });
+        const { result, reads, trace } = await observe(() => ctx.sessions.copy(session.id));
+        const copied = unwrap(result);
         assert.ok(copied.id.length > 0);
         assert.deepEqual(
-            reads.filter((r) => r.mouth === "queryByParamsToSeq"),
-            [{ mouth: "queryByParamsToSeq", inTx: false }],
+            reads.filter((r) => r.mouth === "queryByParams"),
+            [{ mouth: "queryByParams", inTx: false }],
             "空会话也走一次事务外读（不得跳过读口直接开事务）"
         );
         assert.deepEqual(
             trace.filter((t) => t.inTx && isFullMessageRead(t.sql)),
             []
         );
-        assert.equal((unwrap(await ctx.sessions.queryById(copied.id))).copyStatus, null, "空边界复制完成，占位转正");
         assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: copied.id })), []);
     });
 });

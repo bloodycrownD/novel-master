@@ -212,9 +212,6 @@ export const Messages = {
                     createdAtMs: session.createdAtMs,
                     updatedAtMs: session.updatedAtMs,
                     deletedAtMs: session.deletedAtMs,
-                    copyStatus: session.copyStatus,
-                    copySourceSessionId: session.copySourceSessionId,
-                    copySourceSeq: session.copySourceSeq,
                 });
             }
             // nm-throw: keep — 本项目边界转码约定——core Result 失败解包上抛，依赖方 IpcResults.from 的 catch 统一收编转 IpcResult（五期 handler 既有形态）。

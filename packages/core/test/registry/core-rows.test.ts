@@ -171,7 +171,6 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             forkCopySeeder: true,
             promptAssembler: true,
             previewThinkingContext: true,
-            sessionCopyOps: true,
             messageManager: true,
             usageRecordManager: true,
             sessionManager: true,

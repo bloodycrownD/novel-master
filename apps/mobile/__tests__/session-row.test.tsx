@@ -1,6 +1,5 @@
 /**
- * T-M6（Step 11）：SessionRow 的占位行交互——复制中的行点击不触发 onPress、
- * 失败的行显示「删除」一键入口；普通行点击照常；批量态勾选不受占位限制。
+ * SessionRow 交互：普通行点击触发 onPress、行与菜单 testID 按 session id 命名。
  */
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
@@ -60,9 +59,6 @@ function makeSession(overrides: Partial<Session> = {}): Session {
         updatedAtMs: 2,
         deletedAtMs: null,
         agentConfig: null,
-        copyStatus: null,
-        copySourceSessionId: null,
-        copySourceSeq: null,
         ...overrides,
     };
 }
@@ -70,7 +66,6 @@ function makeSession(overrides: Partial<Session> = {}): Session {
 type RenderOverrides = {
     batchActive?: boolean;
     selected?: boolean;
-    onDelete?: () => void;
 };
 
 function renderRow(session: Session, overrides: RenderOverrides = {}) {
@@ -94,10 +89,8 @@ function renderRow(session: Session, overrides: RenderOverrides = {}) {
                 onMenu={onMenu}
                 menuVisible={false}
                 menuRunning={false}
-                menuCopyBlocked={session.copyStatus != null}
                 onMenuDismiss={onMenuDismiss}
                 onMenuSelect={onMenuSelect}
-                onDelete={overrides.onDelete}
             />,
         );
     });
@@ -110,40 +103,11 @@ function pressRow(renderer: TestRenderer.ReactTestRenderer) {
     renderer.root.find(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('session-row-') && node.props.onPress != null).props.onPress();
 }
 
-describe('SessionRow 占位行交互（T-M6）', () => {
-    it("copyStatus='copying' 的行点击不触发 onPress", () => {
-        const {renderer, onPress} = renderRow(makeSession({copyStatus: 'copying'}));
-        pressRow(renderer);
-        expect(onPress).not.toHaveBeenCalled();
-    });
-
-    it("copyStatus='failed' 的行点击同样不触发 onPress", () => {
-        const {renderer, onPress} = renderRow(makeSession({copyStatus: 'failed'}));
-        pressRow(renderer);
-        expect(onPress).not.toHaveBeenCalled();
-    });
-
+describe('SessionRow 基础交互', () => {
     it('普通行点击触发 onPress', () => {
         const {renderer, onPress} = renderRow(makeSession());
         pressRow(renderer);
         expect(onPress).toHaveBeenCalledTimes(1);
-    });
-
-    it('批量态下占位行点击触发 onPress（勾选删除占位是合法操作）', () => {
-        const {renderer, onPress} = renderRow(makeSession({copyStatus: 'copying'}), {batchActive: true});
-        pressRow(renderer);
-        expect(onPress).toHaveBeenCalledTimes(1);
-    });
-
-    it("failed 行显示「删除」一键入口，普通行不显示", () => {
-        const failedDelete = jest.fn();
-        const failed = renderRow(makeSession({id: 'sf', copyStatus: 'failed'}), {onDelete: failedDelete});
-        const deleteButton = failed.renderer.root.findByProps({testID: 'session-row-delete-sf'});
-        deleteButton.props.onPress();
-        expect(failedDelete).toHaveBeenCalledTimes(1);
-
-        const normal = renderRow(makeSession({id: 'sn'}));
-        expect(normal.renderer.root.findAllByProps({testID: 'session-row-delete-sn'})).toEqual([]);
     });
 
     it('行与菜单的 testID 按 session id 命名', () => {

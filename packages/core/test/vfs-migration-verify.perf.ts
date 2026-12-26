@@ -47,13 +47,12 @@ const ROLLBACK_ANCHORS_PER_SESSION = 5;
 const ROLLBACK_SESSIONS = 3;
 
 /**
- * fork/copy 派生会话判定（与生产写入链同源）：fork 会话由 message.service 写入
- * `{原标题}_ckpt_{n}` 标题且 parentSessionId=null（P2-13），copy 会话带
- * copy_source_session_id；`parent_session_id` 非空是 subagent 子会话（createSubSession
- * 链写入），不是 fork 派生——旧报告曾把它误标为 fork，此处以写入链为准。
+ * fork 派生会话判定（与生产写入链同源）：fork 会话由 message.service 写入
+ * `{原标题}_ckpt_{n}` 标题且 parentSessionId=null（P2-13）；`parent_session_id` 非空是
+ * subagent 子会话（createSubSession 链写入），不是 fork 派生。同步复制后的会话是普通
+ * 会话，已无 copy_source_session_id 标记可区分。
  */
-const derivedKind = (session: { title: string; copySource: string | null }): "fork" | "copy" | null => {
-    if (session.copySource != null) return "copy";
+const derivedKind = (session: { title: string }): "fork" | null => {
     if (/_ckpt_\d+$/.test(session.title)) return "fork";
     return null;
 };
@@ -113,7 +112,7 @@ interface Baseline {
     blobs: { contentHash: string; refCount: number }[];
     packMemberCount: number;
     sessionProjects: Map<string, string>;
-    sessions: Map<string, { pid: string; title: string; parentSid: string | null; copySource: string | null }>;
+    sessions: Map<string, { pid: string; title: string; parentSid: string | null }>;
     /** 消息 id → seq（回滚 mode 的 prior 锚点定位用）。 */
     messageSeq: Map<string, number>;
     sizeBefore: { main: number; wal: number; shm: number };
@@ -121,8 +120,8 @@ interface Baseline {
 
 async function exportBaseline(dbPath: string, conn: TdbcConnection): Promise<Baseline> {
     const uv = await q<{ user_version: number }>(conn, "PRAGMA user_version");
-    const sessionRows = await q<{ id: string; projectId: string; title: string; parentSid: string | null; copySource: string | null }>(
-        conn, "SELECT id, project_id AS projectId, title, parent_session_id AS parentSid, copy_source_session_id AS copySource FROM chat_session",
+    const sessionRows = await q<{ id: string; projectId: string; title: string; parentSid: string | null }>(
+        conn, "SELECT id, project_id AS projectId, title, parent_session_id AS parentSid FROM chat_session",
     );
     const sizeOf = (p: string): number => { try { return statSync(p).size; } catch { return 0; } };
     return {
@@ -145,7 +144,7 @@ async function exportBaseline(dbPath: string, conn: TdbcConnection): Promise<Bas
             .map((r) => ({ contentHash: String(r.contentHash), refCount: num(r.refCount) })),
         packMemberCount: num((await q<Row>(conn, "SELECT COUNT(*) AS n FROM vfs_content_pack_member"))[0]?.n),
         sessionProjects: new Map(sessionRows.map((r) => [r.id, r.projectId])),
-        sessions: new Map(sessionRows.map((r) => [r.id, { pid: r.projectId, title: r.title, parentSid: r.parentSid, copySource: r.copySource }])),
+        sessions: new Map(sessionRows.map((r) => [r.id, { pid: r.projectId, title: r.title, parentSid: r.parentSid }])),
         messageSeq: new Map((await q<Row>(conn, "SELECT id, seq FROM chat_message")).map((r) => [String(r.id), num(r.seq)])),
         sizeBefore: { main: sizeOf(dbPath), wal: sizeOf(`${dbPath}-wal`), shm: sizeOf(`${dbPath}-shm`) },
     };
@@ -810,14 +809,14 @@ async function rollbackProbe(conn: TdbcConnection, b: Baseline, exp: Expectation
         .filter(([sid, s]) => derivedKind(s) == null && (ptrsBySession.get(sid) ?? 0) > 20 && (anchorsBySession.get(sid) ?? 0) >= 3)
         .map(([sid, s]) => ({ sid, pid: s.pid, derived: null as null, ptrs: ptrsBySession.get(sid)! }))
         .sort((x, y) => y.ptrs - x.ptrs);
-    const chosen: { sid: string; pid: string; derived: "fork" | "copy" | null; ptrs: number }[] = [];
+    const chosen: { sid: string; pid: string; derived: "fork" | null; ptrs: number }[] = [];
     if (derivedCandidates[0] != null) chosen.push(derivedCandidates[0]!);
     for (const c of plainCandidates) {
         if (chosen.length >= ROLLBACK_SESSIONS) break;
         chosen.push(c);
     }
     const derivedTotal = [...b.sessions.values()].filter((s) => derivedKind(s) != null).length;
-    add("5.0 抽验会话挑选", chosen.length >= 2, `挑中 ${chosen.length} 个：${chosen.map((c) => `${c.sid.slice(0, 8)}（${c.derived ?? "普通"}，指针 ${c.ptrs}）`).join("，") || "无"}。fork/copy 派生判据 = 标题 _ckpt_N 后缀 / copy_source_session_id 非空（parent_session_id 非空是 subagent 子会话，非 fork 派生）；基准库派生会话 ${derivedTotal} 个，抽验以指针最多的普通会话承载，播种链在新号下的正确性由 checkpoint-seed-record / rollback-unified / fork-copy-parity 单测兜住`);
+    add("5.0 抽验会话挑选", chosen.length >= 2, `挑中 ${chosen.length} 个：${chosen.map((c) => `${c.sid.slice(0, 8)}（${c.derived ?? "普通"}，指针 ${c.ptrs}）`).join("，") || "无"}。fork 派生判据 = 标题 _ckpt_N 后缀（parent_session_id 非空是 subagent 子会话，非 fork 派生；同步复制会话无持久标记，按普通会话计）；基准库派生会话 ${derivedTotal} 个，抽验以指针最多的普通会话承载，播种链在新号下的正确性由 checkpoint-seed-record / rollback-unified / fork-copy-parity 单测兜住`);
 
     // 注入生产打点探针：reconcile 的 restored/deleted/skipped 与 truncate afterSeq 是
     // 「文件面是否生效」的链内证据，失败时直接给出回滚链的实际行为。

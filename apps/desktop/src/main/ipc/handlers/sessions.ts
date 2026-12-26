@@ -36,9 +36,6 @@ function toDto(session: {
     createdAtMs: number;
     updatedAtMs: number;
     deletedAtMs: number | null;
-    copyStatus: "copying" | "failed" | null;
-    copySourceSessionId: string | null;
-    copySourceSeq: number | null;
 }): SessionDto {
     return {
         id: session.id,
@@ -48,9 +45,6 @@ function toDto(session: {
         createdAtMs: session.createdAtMs,
         updatedAtMs: session.updatedAtMs,
         deletedAtMs: session.deletedAtMs,
-        copyStatus: session.copyStatus,
-        copySourceSessionId: session.copySourceSessionId,
-        copySourceSeq: session.copySourceSeq,
     };
 }
 

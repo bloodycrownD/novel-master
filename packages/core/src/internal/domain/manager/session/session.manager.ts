@@ -1,5 +1,5 @@
 /**
- * 会话管理器：会话的查询、新建、更新、删除，加全量复制的占位。
+ * 会话管理器：会话的查询、新建、更新、删除，加全量复制。
  *
  * 事务只经 BaseManager.transactional 开，回调里从事务实例的容器按行名取仓储（`self.container.get("sessionRepository")`），
  * 取到的仓储绑在事务连接上，所以方法签名里不带事务参数。本类没有实例字段，事务内外的实例行为一致。
@@ -18,10 +18,13 @@ import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-c
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repository/tokenizer/impl/session-api-prompt-token-store.repository.js";
-
-const sessionNotFound = (id: string): AppError => new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id });
+import { Random } from "@/api/common/util/random.js";
+import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 
 export class SessionManager extends BaseManager {
+    /** 复制在途的会话 id：同一会话在途时再复制返回 SESSION_COPYING，await 窗口内的重复点击不产生第二份副本。 */
+    private readonly copyingIds = new Set<string>();
+
     protected readonly row = "sessionManager";
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
@@ -88,8 +91,8 @@ export class SessionManager extends BaseManager {
                     return Result.err(listedSessions.error);
                 }
                 const titles = listedSessions.value.map((session) => session.title);
-                const session = new Session(projectId, options?.autoTitlePrefix != null ? NumberedTitle.next(titles, options.autoTitlePrefix, "", "") : options?.title ?? null, null);
-                const inserted = await sessionRepository.insert(session, JSON.stringify(binding));
+                const session = new Session(projectId, options?.autoTitlePrefix != null ? NumberedTitle.next(titles, options.autoTitlePrefix, "", "") : options?.title ?? null, null, binding);
+                const inserted = await sessionRepository.insert(session);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
                 }
@@ -111,7 +114,7 @@ export class SessionManager extends BaseManager {
         }
         const parent = foundParent.value;
         if (parent == null) {
-            return Result.err(sessionNotFound(parentSessionId));
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${parentSessionId}`, kind: "session", id: parentSessionId }));
         }
         if (parent.projectId !== projectId) {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `createSubSession: parent projectId ${parent.projectId} !== ${projectId}` }));
@@ -148,14 +151,14 @@ export class SessionManager extends BaseManager {
             return Result.err(updated.error);
         }
         if (!updated.value) {
-            return Result.err(sessionNotFound(id));
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
         }
         const after = await this.queryById(id);
         if (!after.ok) {
             return Result.err(after.error);
         }
         if (after.value == null) {
-            return Result.err(sessionNotFound(id));
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
         }
         return Result.ok(after.value);
     }
@@ -224,45 +227,60 @@ export class SessionManager extends BaseManager {
     }
 
     /**
-     * 异步复制：校验来源后落一个 `copying` 占位会话（记来源 id 与 `MAX(seq)` 边界），
-     * **不复制任何数据**——界面即刻可显示占位，实际复制由复制状态机后台分批完成。
+     * 同步复制：校验来源后在一个事务内复制新会话的消息、VFS 与版本记录。
      *
+     * 消息在事务外一次全量读出（读到多少复制多少），事务内只做写入面——任一步失败整体回滚，不留会话行或残留数据。
      * 不复制 `session_kkv_entry`（新会话侧首次拼装重建）和 composer_draft_json；agent_config_json 直接复制源会话的。
      */
     async copy(id: string): Promise<Result<Session, AppError>> {
-        const source = await this.queryById(id);
-        if (!source.ok) {
-            return Result.err(source.error);
+        if (this.copyingIds.has(id)) {
+            return Result.err(new AppError("SESSION_COPYING", { detail: `session copy already in flight: ${id}` }));
         }
-        if (source.value == null) {
-            return Result.err(sessionNotFound(id));
-        }
-        const src = source.value;
-        if (src.copyStatus == null) {
-            // 复制边界 = 来源当前 MAX(seq)：之后来源的新消息不带走（空会话为 0）。
-            const maxSeq = await this.messageRepository.maxSeqBySession(src.id);
-            if (!maxSeq.ok) {
-                return Result.err(maxSeq.error);
+        this.copyingIds.add(id);
+        try {
+            const source = await this.queryById(id);
+            if (!source.ok) {
+                return Result.err(source.error);
+            }
+            const src = source.value;
+            // nm-style: keep-branch — 来源不存在直接报 CHAT_NOT_FOUND，后续同步复制主体保持平铺。
+            if (src == null) {
+                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
             }
             const listedSessions = await this.queryByParams({ projectId: src.projectId, parentSessionId: null });
             if (!listedSessions.ok) {
                 return Result.err(listedSessions.error);
             }
             const titles = listedSessions.value.map((session) => session.title);
-            const placeholder = new Session(src.projectId, src.title == null ? null : NumberedTitle.next(titles, src.title), null, { copyStatus: "copying", copySourceSessionId: src.id, copySourceSeq: maxSeq.value });
+            const title = src.title == null ? null : NumberedTitle.next(titles, src.title);
+            const sourceRead = await this.messageRepository.queryByParams({ sessionId: src.id });
+            if (!sourceRead.ok) {
+                return Result.err(sourceRead.error);
+            }
             return this.transactional(async (self) => {
-                const scopedSessionRepository = self.container.get("sessionRepository");
-                const sourceRow = await scopedSessionRepository.queryById(src.id);
-                if (!sourceRow.ok) {
-                    return Result.err(sourceRow.error);
-                }
-                const inserted = await scopedSessionRepository.insert(placeholder, sourceRow.value?.agentConfig == null ? null : JSON.stringify(sourceRow.value.agentConfig));
+                const copied = new Session(src.projectId, title, null, src.agentConfig);
+                const inserted = await self.sessionRepository.insert(copied);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
                 }
-                return Result.ok(placeholder);
+                const vfsCopied = await self.container.get("vfsTreeManager").copy({ from: SessionFilesManager.workplaceRoot(src.projectId, src.id), to: SessionFilesManager.workplaceRoot(src.projectId, copied.id) });
+                if (!vfsCopied.ok) {
+                    return Result.err(vfsCopied.error);
+                }
+                const forkCopySeeder = self.container.get("forkCopySeeder");
+                const prepared = await forkCopySeeder.prepareTarget({ projectId: src.projectId, sourceSessionId: src.id, targetSessionId: copied.id });
+                if (!prepared.ok) {
+                    return Result.err(prepared.error);
+                }
+                const messages = sourceRead.value.map((message) => ({ ...message, id: Random.uuid(), sessionId: copied.id }));
+                const seeded = await forkCopySeeder.seedMessages({ projectId: src.projectId, targetSessionId: copied.id, messages });
+                if (!seeded.ok) {
+                    return Result.err(seeded.error);
+                }
+                return Result.ok(copied);
             });
+        } finally {
+            this.copyingIds.delete(id);
         }
-            return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${id}` }));
     }
 }

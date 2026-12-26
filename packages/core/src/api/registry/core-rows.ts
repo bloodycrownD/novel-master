@@ -101,7 +101,6 @@ import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-s
 import { ForkCopySeeder } from "@/internal/domain/manager/message/fork-copy-seeder.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-ops.manager.js";
 import { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
 import { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
@@ -238,7 +237,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "forkCopySeeder",
     "messageForkOps",
     "messageTranscriptEffectsManager",
-    "sessionCopyOps",
     "messageDeletionChain",
     "messageCheckpointManager",
     "messageRollbackManager",
@@ -395,7 +393,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     forkCopySeeder: () => new ForkCopySeeder(),
     promptAssembler: () => new PromptAssembler(),
     previewThinkingContext: () => new PreviewThinkingContext(),
-    sessionCopyOps: () => new SessionCopyOps(),
 
     // 内部行（manager/chat 域「取值属性只许取件」片新增）：被别的文件用到的管理器类逐个
     // 登记，行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState

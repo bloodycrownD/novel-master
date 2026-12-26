@@ -130,9 +130,6 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
             updatedAtMs: 0,
             deletedAtMs: null,
             agentConfig: null,
-            copyStatus: null,
-            copySourceSessionId: null,
-            copySourceSeq: null,
         };
         known.set(id, session);
         return session;
@@ -204,9 +201,6 @@ function childSession(
         updatedAtMs: 0,
         deletedAtMs: null,
         agentConfig: null,
-        copyStatus: null,
-        copySourceSessionId: null,
-        copySourceSeq: null,
         ...overrides,
     };
 }

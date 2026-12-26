@@ -68,12 +68,6 @@ export const SessionListPanel = React.memo(function Panel({
             const isRunning = activeIds.has(item.id);
             const isInterrupted = !isRunning && interruptedIds.has(item.id);
             const badges: SessionBadge[] = [];
-            if (item.copyStatus === 'copying') {
-                badges.push({key: 'copying', label: coreT({key: 'ui.chat.session_copying'}), tone: 'neutral', variant: 'soft'});
-            }
-            if (item.copyStatus === 'failed') {
-                badges.push({key: 'failed', label: coreT({key: 'ui.chat.session_copy_failed'}), tone: 'error', variant: 'soft'});
-            }
             if (isRunning) {
                 badges.push({key: 'running', label: coreT({key: 'label.stream_metrics.running'}), tone: 'primary', variant: 'soft'});
             }
@@ -105,7 +99,6 @@ export const SessionListPanel = React.memo(function Panel({
                     onLongPress={() => onBatchLongPress(item.id)}
                     menuVisible={menuSessionId === item.id}
                     menuRunning={isRunning}
-                    menuCopyBlocked={item.copyStatus != null}
                     onMenu={() => onOpenMenu(item.id)}
                     onMenuDismiss={onMenuDismiss}
                     onMenuSelect={action => {
@@ -120,7 +113,6 @@ export const SessionListPanel = React.memo(function Panel({
                             onDeleteRequest(item.id);
                         }
                     }}
-                    onDelete={item.copyStatus === 'failed' ? () => onDeleteRequest(item.id) : undefined}
                 />
             );
         },

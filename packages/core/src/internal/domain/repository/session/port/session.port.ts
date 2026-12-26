@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Session, SessionCopyStatus } from "@/api/model/session/session.js";
+import type { Session } from "@/api/model/session/session.js";
 
 /** 会话行查询条件：字段都可省略，传了才作为 WHERE 条件。 */
 export interface SessionQuery {
@@ -16,7 +16,6 @@ export interface SessionQuery {
     readonly projectIds?: readonly string[];
     /** null 只取顶层会话（parent_session_id IS NULL）；字符串取指定父会话的子会话；省略不筛。 */
     readonly parentSessionId?: string | null;
-    readonly copyStatus?: SessionCopyStatus;
     /** true 只看已标记删除的行；false 只看未标记删除的行；省略全部。 */
     readonly deleted?: boolean;
 }
@@ -29,8 +28,6 @@ export interface SessionChanges {
     title?: string;
     agentConfigJson?: string | null;
     composerDraftJson?: string | null;
-    /** null 清空复制态三列（copy_status / copy_source_session_id / copy_source_seq）。 */
-    copyStatus?: SessionCopyStatus | null;
     deletedAtMs?: number;
     updatedAtMs?: number;
 }
@@ -51,8 +48,8 @@ export interface SessionPort {
     /** 按条件计数。 */
     count(query: SessionQuery): Promise<Result<number, AppError>>;
 
-    /** 插入一行；agentConfigJson 给了就写进 agent_config_json 列。 */
-    insert(session: Session, agentConfigJson?: string | null): Promise<Result<void, AppError>>;
+    /** 插入一行；agentConfig 序列化后写进 agent_config_json 列。 */
+    insert(session: Session): Promise<Result<void, AppError>>;
 
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */
     updateById(id: string, changes: SessionChanges, filter?: SessionUpdateFilter): Promise<Result<boolean, AppError>>;

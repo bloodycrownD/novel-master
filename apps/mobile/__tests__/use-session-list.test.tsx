@@ -49,8 +49,8 @@ beforeEach(() => {
 });
 
 const sessions: Session[] = [
-    {id: 's1', projectId: 'p1', title: '会话一', parentSessionId: null, createdAtMs: 1, updatedAtMs: 2, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
-    {id: 's2', projectId: 'p1', title: '会话二', parentSessionId: null, createdAtMs: 3, updatedAtMs: 4, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
+    {id: 's1', projectId: 'p1', title: '会话一', parentSessionId: null, createdAtMs: 1, updatedAtMs: 2, deletedAtMs: null, agentConfig: null},
+    {id: 's2', projectId: 'p1', title: '会话二', parentSessionId: null, createdAtMs: 3, updatedAtMs: 4, deletedAtMs: null, agentConfig: null},
 ];
 
 function makeFakeService() {

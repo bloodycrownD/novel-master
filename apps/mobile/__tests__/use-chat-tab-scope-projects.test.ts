@@ -141,7 +141,7 @@ const p1Sessions = [
 
 /** 桩会话补全成 Session 全字段：桩只关心 id/title/updatedAtMs，其余按「在用态」补零值（断言面不读）。 */
 function fakeSession(partial: {id: string; title: string; updatedAtMs: number}): Session {
-    return {...partial, projectId: 'p1', parentSessionId: null, createdAtMs: 0, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null};
+    return {...partial, projectId: 'p1', parentSessionId: null, createdAtMs: 0, deletedAtMs: null, agentConfig: null};
 }
 
 const busyError = new AppError('PROJECT_BUSY');

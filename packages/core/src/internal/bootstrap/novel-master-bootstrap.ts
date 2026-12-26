@@ -71,9 +71,11 @@ const log = LogFactory.create("bootstrap");
  * - chat_message 的历史列 content_encoding / content_blob / raw_json / provider_id 由 chat-message-drop-legacy-columns-v1 删除；
  *   压缩列仍有非空行的老库不删那两列，列留着但不再读写。
  * - SQLite 的 CHECK 约束变更对已存在的表不生效，须配 migration rebuild（如规则表 sort_field 扩枚举）。
+ * - chat_session 的 copy_status / copy_source_session_id / copy_source_seq 三列由 chat-session-drop-copy-columns-v1 清理 copying 占位后删除；
+ *   同步复制不再有这些列。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 33;
+export const SCHEMA_BOOT_VERSION = 34;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [

@@ -23,7 +23,7 @@ interface Captured {
 
 function makeManager(): { readonly manager: MessageManager; readonly captured: Captured } {
     const captured: Captured = {};
-    const session = { id: "s1", projectId: "p1", copyStatus: null };
+    const session = { id: "s1", projectId: "p1" };
     const existing: NovelMasterChatMessage = {
         id: "m1",
         sessionId: "s1",

@@ -4,10 +4,9 @@
  * fork：`message.service.ts` 对每条消息走一次 `r.messages.insert` 曾是 M 条 INSERT，
  * 改成构造数组后一次 `batchInsert`（底层 `conn.batch`）压成 1 条。
  *
- * copy：Step 5 起 `sessions.copy` 只落 `copying` 占位行（不复制数据，spec
- * §总体方案 A），消息复制移到后台链 `sessionCopyOps.run` 的分批事务——批量化由
- * `ForkCopySeeder.seedMessages` 的 batchInsert 承担。占位阶段不发任何
- * chat_message 写；run 一个批事务恰好 1 条 INSERT。
+ * copy：`sessions.copy` 同步复制（单事务），消息批量写入同样由
+ * `ForkCopySeeder.seedMessages` 的 batchInsert 承担——一次 copy 只发 1 条
+ * chat_message INSERT。
  *
  * 这里给 fork 40 条消息和 copy 40 条消息各一个用例，断言各自 `INSERT INTO chat_message`
  * 只出现 1 次（且走 batch 路径），并顺手校验目标会话消息数正确——证明批量化没破坏正确性。
@@ -20,7 +19,6 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
 import { TextBlocks } from "@novel-master/core/model/message"
-import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -128,7 +126,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
         assertMessagesClone(sourceMsgs, forkedMsgs, "fork");
     });
 
-    it(`copy ${MSG_COUNT} 条消息：sessionCopyOps.run 的消息 INSERT 只发 1 条（batch）`, async () => {
+    it(`copy ${MSG_COUNT} 条消息：消息 INSERT 只发 1 条（batch）`, async () => {
         const c = getCtx();
         const project = unwrap(await c.projects.create(`P-fk2cp-${testIsolationSuffix()}`));
         const session = unwrap(await c.sessions.create(project.id));
@@ -141,14 +139,9 @@ describe("T-FK2 fork/copy 消息批量化", () => {
             ));
         }
 
-        // 占位先行：管理器层 copy 只落 copying 行，不写 chat_message（spec §总体方案 A），
-        // 也不触发服务层的自动后台搬运——SQL 统计段才能干净地只含 run 这一段。
-        const copied = unwrap(await getInternalRow("sessionManager").copy(session.id));
-        assert.equal(copied.copyStatus, "copying", "前置：占位先行");
-
-        // 清掉占位阶段的 SQL，只统计 run 这一段。40 条 < 200（一批），恰好一个批事务。
+        // 清掉准备阶段的 SQL，统计 copy 这一段（同步单事务）。
         c.counter.clear();
-        unwrap(await getInternalRow("sessionCopyOps").run(copied.id));
+        const copied = unwrap(await c.sessions.copy(session.id));
 
         const chatInserts = c.counter
             .all()
@@ -162,7 +155,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
         assert.equal(
             chatInserts.length,
             1,
-            `run 应只发 1 条 chat_message INSERT，实际 ${chatInserts.length}（改造前逐条 ${MSG_COUNT} 条）`,
+            `copy 应只发 1 条 chat_message INSERT，实际 ${chatInserts.length}（改造前逐条 ${MSG_COUNT} 条）`,
         );
         assert.equal(
             chatInserts[0]!.via,

@@ -345,10 +345,7 @@ export async function execFiveDomainLegacyDdl(conn: TdbcConnection): Promise<voi
       parent_session_id TEXT NULL,
       created_at_ms INTEGER NOT NULL,
       updated_at_ms INTEGER NOT NULL,
-      deleted_at_ms INTEGER NULL,
-      copy_status TEXT NULL,
-      copy_source_session_id TEXT NULL,
-      copy_source_seq INTEGER NULL
+      deleted_at_ms INTEGER NULL
     )
   `);
     await conn.execute(`

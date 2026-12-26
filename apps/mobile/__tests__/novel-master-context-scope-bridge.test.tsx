@@ -109,14 +109,11 @@ type SessionRow = {
     updatedAtMs: number;
     deletedAtMs: null;
     agentConfig: null;
-    copyStatus: 'copying' | 'failed' | null;
-    copySourceSessionId: string | null;
-    copySourceSeq: number | null;
 };
 
 const sessionRows: SessionRow[] = [
-    {id: 's-alive', projectId: 'p1', title: 'A', parentSessionId: null, createdAtMs: 1, updatedAtMs: 100, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
-    {id: 's-new', projectId: 'p1', title: 'B', parentSessionId: null, createdAtMs: 1, updatedAtMs: 300, deletedAtMs: null, agentConfig: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null},
+    {id: 's-alive', projectId: 'p1', title: 'A', parentSessionId: null, createdAtMs: 1, updatedAtMs: 100, deletedAtMs: null, agentConfig: null},
+    {id: 's-new', projectId: 'p1', title: 'B', parentSessionId: null, createdAtMs: 1, updatedAtMs: 300, deletedAtMs: null, agentConfig: null},
 ];
 
 let persistedSessionId: string | null = null;

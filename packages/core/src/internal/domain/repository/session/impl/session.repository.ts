@@ -27,10 +27,6 @@ function rowToSession(row: Row): Session {
         deletedAtMs: row.deleted_at_ms == null ? null : Number(row.deleted_at_ms),
         agentConfig: typeof agentConfigJson.agentId === "string" ? { agentId: agentConfigJson.agentId, ...(typeof agentConfigJson.modelId === "string" ? { modelId: agentConfigJson.modelId } : {}) } : null,
         composerDraftJson: Coerce.nullableText(row.composer_draft_json),
-        // 列值只有 NULL / 'copying' / 'failed'（写侧由 TS 类型约束），读侧断言收窄。
-        copyStatus: Coerce.nullableText(row.copy_status) as Session["copyStatus"],
-        copySourceSessionId: Coerce.nullableText(row.copy_source_session_id),
-        copySourceSeq: row.copy_source_seq == null ? null : Number(row.copy_source_seq),
     });
 }
 
@@ -41,13 +37,12 @@ function queryParams(query: SessionQuery): Record<string, unknown> {
         projectId: query.projectId,
         projectIds: query.projectIds,
         parentSessionId: query.parentSessionId,
-        copyStatus: query.copyStatus,
         deleted: query.deleted,
     };
 }
 
 function hasChanges(changes: SessionChanges): boolean {
-    return changes.title !== undefined || changes.agentConfigJson !== undefined || changes.composerDraftJson !== undefined || changes.copyStatus !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
+    return changes.title !== undefined || changes.agentConfigJson !== undefined || changes.composerDraftJson !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
 }
 
 function updateParams(id: string | undefined, ids: readonly string[] | undefined, changes: SessionChanges, filter?: SessionUpdateFilter): Record<string, unknown> {
@@ -57,7 +52,6 @@ function updateParams(id: string | undefined, ids: readonly string[] | undefined
         title: changes.title,
         agentConfigJson: changes.agentConfigJson,
         composerDraftJson: changes.composerDraftJson,
-        copyStatus: changes.copyStatus,
         deletedAtMs: changes.deletedAtMs,
         updatedAtMs: changes.updatedAtMs,
         deleted: filter?.deleted,
@@ -92,7 +86,7 @@ export class SessionRepository extends BaseRepository implements SessionPort {
         return Result.ok(0);
     }
 
-    async insert(session: Session, agentConfigJson?: string | null): Promise<Result<void, AppError>> {
+    async insert(session: Session): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(ChatSessionSql.insert, {
             id: session.id,
             projectId: session.projectId,
@@ -101,10 +95,7 @@ export class SessionRepository extends BaseRepository implements SessionPort {
             createdAtMs: session.createdAtMs,
             updatedAtMs: session.updatedAtMs,
             deletedAtMs: session.deletedAtMs,
-            copyStatus: session.copyStatus,
-            copySourceSessionId: session.copySourceSessionId,
-            copySourceSeq: session.copySourceSeq,
-            agentConfigJson: agentConfigJson ?? null,
+            agentConfigJson: session.agentConfig == null ? null : JSON.stringify(session.agentConfig),
             composerDraftJson: session.composerDraftJson,
         });
         return Result.ok(undefined);

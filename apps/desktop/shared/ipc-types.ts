@@ -313,12 +313,6 @@ export type SessionDto = {
     readonly updatedAtMs: number;
     /** 软删除标记；null = 在用。 */
     readonly deletedAtMs: number | null;
-    /** 异步复制状态；null = 普通会话。 */
-    readonly copyStatus: "copying" | "failed" | null;
-    /** 占位会话的来源会话 id；仅 copyStatus 非空时有意义。 */
-    readonly copySourceSessionId: string | null;
-    /** 复制边界：只复制来源 seq <= 该值的消息。 */
-    readonly copySourceSeq: number | null;
 };
 
 export type ScopeSnapshotDto = {

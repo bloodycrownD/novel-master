@@ -112,13 +112,8 @@ export class MessageManager extends BaseManager {
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
-        const session = foundSession.value;
-        if (session == null) {
+        if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        // 异步复制的占位（含 failed 的半成品）不可写入：生成入口在 core 层被挡住。
-        if (session.copyStatus != null) {
-            return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
@@ -169,12 +164,8 @@ export class MessageManager extends BaseManager {
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
         }
-        const session = foundSession.value;
-        if (session == null) {
+        if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        if (session.copyStatus != null) {
-            return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
         }
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);

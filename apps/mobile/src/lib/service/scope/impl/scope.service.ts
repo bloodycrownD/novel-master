@@ -12,13 +12,10 @@ import {Container} from '@/lib/container';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {ScopeService as ScopeServicePort} from '../port/scope.port';
 
-/** 回退落点：`updatedAtMs` 最大的在用会话；复制占位（`copyStatus` 非空）不作候选。 */
+/** 回退落点：`updatedAtMs` 最大的在用会话。 */
 function pickLatestSession(sessions: readonly Session[]): Session | undefined {
     let latest: Session | undefined;
     for (const session of sessions) {
-        if (session.copyStatus != null) {
-            continue;
-        }
         if (latest == null || session.updatedAtMs > latest.updatedAtMs) {
             latest = session;
         }

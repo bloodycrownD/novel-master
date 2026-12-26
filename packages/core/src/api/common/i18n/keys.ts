@@ -840,11 +840,8 @@ const UI_MESSAGE_KEYS = [
     "ui.chat.runtime_rebuilding",
     "ui.chat.session_generating_busy",
 
-    // chat：会话复制/忙态（徽标短标签 + 删除守卫/不可进入提示；session_busy 带会话名）
-    "ui.chat.session_copying",
-    "ui.chat.session_copy_failed",
+    // chat：会话忙态（删除守卫提示；session_busy 带会话名）
     "ui.chat.session_busy",
-    "ui.chat.session_not_ready",
 
     // chat：Agent 运行中守卫与消息操作失败提示（波 3-2a 补键；含 U 线保守清单第 7 条「该消息没有可复制的文本」「未知操作」）
     "ui.chat.agent_running_compact_blocked",

@@ -1,5 +1,5 @@
 /**
- * fork / 异步复制共用：全局发号播种目标会话版本行（prepareTarget）；
+ * fork / 会话复制共用：全局发号播种目标会话版本行（prepareTarget）；
  * 消息批量插入 + 同树 checkpoint 播种（seedMessages）。
  *
  * 统一路径 + 全局发号形态：fork/copy 的版本行唯一执行主体是 prepareTarget
@@ -11,12 +11,10 @@
  * **唯一入口**：workplace / checkpoints / revisions / entries 的 Sqlite 仓储仅经本类
  * 以事务取件口取件；message.service / session.service 的 reposFor 不得重复构造上述 repo。
  *
- * 异步复制的分界（spec mobile-refactor-chat-sessions §总体方案 A）：
- * - `prepareTarget` = 复制事务（会话级一次性）：revision 追加与 blob 校验只在这里做一次，
- *   重跑会重复计数。
- * - `seedMessages` = 消息批事务（可多批）：只做消息插入与 checkpoint 播种，
- *   **不得**重跑 revision 追加或 blob 校验；`listHeads` 按目标子树现读，
- *   各批拿到同一棵事务 1 已建好的树。
+ * fork / 会话复制的分界：
+ * - `prepareTarget` = 目标树落好后建版本行与校验 blob，只做一次，重跑会重复计数。
+ * - `seedMessages` = 消息插入与 checkpoint 播种；**不得**重跑 revision 追加或 blob 校验，
+ *   `listHeads` 按目标子树现读。
  *
  * @module domain/manager/message/fork-copy-seeder
  */
@@ -44,7 +42,7 @@ interface SeedMessagesInput {
     readonly messages: ReadonlyArray<NovelMasterChatMessage>;
 }
 
-/** fork / 异步复制共用的播种入口（原 ForkCopySeeder 静态对象补成类，登记内部行 forkCopySeeder）。 */
+/** fork / 会话复制共用的播种入口（原 ForkCopySeeder 静态对象补成类，登记内部行 forkCopySeeder）。 */
 export class ForkCopySeeder extends BaseManager {
     protected readonly row = "forkCopySeeder";
 

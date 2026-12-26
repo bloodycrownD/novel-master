@@ -7,7 +7,7 @@
 -->
 <mapper namespace="chat_session">
 
-  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq, agent_config_json, composer_draft_json</sql>
+  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json, composer_draft_json</sql>
 
   <!-- 条件都可省略：parentSessionId 传 null 只取顶层会话、传字符串取子会话；deleted 传 false 只取未删除行、true 只取已删除行；按 created_at_ms 排序。 -->
   <select id="queryByParams">
@@ -19,7 +19,6 @@
       <if test="projectId != null"> AND project_id = #{projectId}</if>
       <if test="projectIds != null and projectIds.length != 0"> AND project_id IN <foreach collection="projectIds" item="v" in="json"> </foreach></if>
       <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
-      <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
@@ -35,26 +34,24 @@
       <if test="projectId != null"> AND project_id = #{projectId}</if>
       <if test="projectIds != null and projectIds.length != 0"> AND project_id IN <foreach collection="projectIds" item="v" in="json"> </foreach></if>
       <if test="parentSessionId !== undefined"><choose><when test="parentSessionId == null"> AND parent_session_id IS NULL</when><otherwise> AND parent_session_id = #{parentSessionId}</otherwise></choose></if>
-      <if test="copyStatus != null"> AND copy_status = #{copyStatus}</if>
       <if test="deleted === false"> AND deleted_at_ms IS NULL</if>
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
   </select>
 
-  <!-- 12 个命名参数与 selectColumns 顺序一一对应。 -->
+  <!-- 9 个命名参数与 selectColumns 顺序一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_session (<include ref="selectColumns"/>)
-    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{copyStatus}, #{copySourceSessionId}, #{copySourceSeq}, #{agentConfigJson}, #{composerDraftJson})
+    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{agentConfigJson}, #{composerDraftJson})
   </insert>
 
-  <!-- 选择性更新：只改传了值的列；copyStatus 传 null 时清空复制态三列；deleted 为 false/true 时限定更新未删除/已删除行。 -->
+  <!-- 选择性更新：只改传了值的列；deleted 为 false/true 时限定更新未删除/已删除行。 -->
   <update id="updateById">
     UPDATE chat_session
     <trim prefix="SET " suffixOverrides=",">
       <if test="title !== undefined">title = #{title},</if>
       <if test="agentConfigJson !== undefined">agent_config_json = #{agentConfigJson},</if>
       <if test="composerDraftJson !== undefined">composer_draft_json = #{composerDraftJson},</if>
-      <if test="copyStatus !== undefined"><choose><when test="copyStatus == null">copy_status = NULL, copy_source_session_id = NULL, copy_source_seq = NULL,</when><otherwise>copy_status = #{copyStatus},</otherwise></choose></if>
       <if test="deletedAtMs !== undefined">deleted_at_ms = #{deletedAtMs},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
     </trim>
@@ -73,4 +70,11 @@
   <delete id="deleteByProject">
     DELETE FROM chat_session WHERE project_id = #{projectId}
   </delete>
+
+  <!-- chat-session-drop-copy-columns-v1 迁移专用：旧库中仍停在 copying 的占位会话（清理关联数据后随占位列一起退役）。 -->
+  <select id="listCopyingSessions">
+    SELECT id, project_id AS projectId
+    FROM chat_session
+    WHERE copy_status = 'copying'
+  </select>
 </mapper>

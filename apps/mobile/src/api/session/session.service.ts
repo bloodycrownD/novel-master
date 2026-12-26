@@ -1,6 +1,6 @@
 /**
- * 会话在手机端的服务：直接实现核心包的会话端口并薄转发，外加只有手机端才做的两件事——
- * 复制的在途拦截、会话的运行状态（停止 / 是否在生成 / 活动快照）。
+ * 会话在手机端的服务：直接实现核心包的会话端口并薄转发，外加只有手机端才做的
+ * 会话运行状态（停止 / 是否在生成 / 活动快照）。
  * 删除只标记：忙碌由核心包拒绝，标记成功后内存现场由流管理器订阅 SESSION:DELETE 收尾，这里不碰。
  *
  * @module api/session/session.service
@@ -34,9 +34,6 @@ export class SessionService implements CoreSessionPort {
         return Container.get('sessionStreamUnitManager');
     }
 
-    /** 复制在途的会话 id：await 窗口内的重复点击直接拦下，不产生第二个占位。 */
-    private readonly copyingIds = new Set<string>();
-
     queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
         return this.sessionCoreService.queryByParams(params);
     }
@@ -59,17 +56,9 @@ export class SessionService implements CoreSessionPort {
         return this.sessionCoreService.deleteByParams(params);
     }
 
-    /** 只落占位即返回；占位落库后由后台分批搬运，搬运失败只记日志。 */
-    async copy(id: string): Promise<Result<Session, AppError>> {
-        if (this.copyingIds.has(id)) {
-            return Result.err(new AppError('SESSION_COPYING'));
-        }
-        this.copyingIds.add(id);
-        try {
-            return await this.sessionCoreService.copy(id);
-        } finally {
-            this.copyingIds.delete(id);
-        }
+    /** 同步复制会话：Promise 兑现时副本已可用。 */
+    copy(id: string): Promise<Result<Session, AppError>> {
+        return this.sessionCoreService.copy(id);
     }
 
     stop(sessionId: string): Result<void, AppError> {

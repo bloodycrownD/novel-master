@@ -12,27 +12,6 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 
 novelMasterTestFixture();
 
-type TestCtx = ReturnType<typeof getNovelMasterTestContext>;
-
-/**
- * 等 copy 触发的后台搬运跑完：`SessionService.copy` 落占位后即返回，搬运由服务层
- * fire-and-forget 地调 `sessionCopyOps.run`（批量续做口 resumeCopies 已随 326f5edf3
- * 退役）。轮询 `copy_status` 直到不再是 `copying`——null 为转正、failed 为搬运失败。
- */
-async function waitCopySettled(ctx: TestCtx, sessionId: string): Promise<string | null> {
-    const deadline = Date.now() + 10_000;
-    for (;;) {
-        const rows = await ctx.conn.query<{ copy_status: string | null }>(
-            "SELECT copy_status FROM chat_session WHERE id = ?",
-            [sessionId],
-        );
-        const status = rows[0]?.copy_status ?? null;
-        if (status !== "copying") return status;
-        if (Date.now() >= deadline) return status;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-}
-
 // 删除说明（c902836ec「消息仓储收成条件增删改查」，20 个方法收成 8 个）：
 // listMessageHeadersBySession / listBySessionOffset / listBySessionTailOfRole 三个头投影读口
 // 随仓储收成整体移除（src 已无同名符号与等价投影参数），对应三条 SQL 形状守卫用例一并删除。
@@ -124,10 +103,7 @@ describe("Message visibility", () => {
 
         unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
 
-        // copy 落占位即返回，hidden 状态由服务层后台自动触发的 sessionCopyOps.run
-        // 搬运带过去（批量续做口 resumeCopies 已随 326f5edf3 退役）；等它跑完再断言。
         const copy = unwrap(await ctx.sessions.copy(session.id));
-        assert.equal(await waitCopySettled(ctx, copy.id), null, "后台搬运应成功转正");
         const copyMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: copy.id }));
 
         assert.equal(copyMsgs.length, 2);
