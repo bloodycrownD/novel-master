@@ -34,7 +34,7 @@ const FORBIDDEN_ROOTS = [join(SRC_ROOT, "internal"), join(SRC_ROOT, "api/service
 const ROOT_FILES = new Set(["index.ts"]);
 
 /** §1.3 允许目录（common 归位后：util / workplace / update-check / tdbc / events / errors / i18n 及原有 cancel / log / net / serialization / tokenizer / zip / registry；不递归锁目录外/内新文件由 PINNED_DIR_FILES 管）。 */
-const ROOT_DIRS = new Set(["cancel", "errors", "events", "i18n", "log", "net", "registry", "serialization", "tdbc", "tokenizer", "update-check", "util", "workplace", "zip"]);
+const ROOT_DIRS = new Set(["cancel", "errors", "events", "i18n", "log", "net", "registry", "serialization", "tdbc", "token-estimate", "tokenizer", "update-check", "util", "workplace", "zip"]);
 
 /**
  * §1.3 保留清单：允许目录内的逐文件钉样（键 = 目录名，值 = 目录内相对 posix 路径
@@ -51,6 +51,7 @@ const PINNED_DIR_FILES: Readonly<Record<string, ReadonlySet<string>>> = {
     registry: new Set(["lazy-registry.ts", "registry.port.ts"]),
     serialization: new Set(["serialization-decode.ts", "serialization-encode.ts", "serialization-parse-text.ts", "serialization-stringify-text.ts", "serialization-zod-to-json-schema.ts"]),
     tdbc: new Set(["tdbc-bindings.ts", "tdbc-open.ts"]),
+    "token-estimate": new Set(["token-feature-buckets.ts"]),
     tokenizer: new Set(["chat-token-count.ts", "chunk-count.ts", "chunk-splitter.ts", "encoding-registry.ts", "heuristic-token-count.ts", "heuristic-token-counter.ts", "incremental-token-counter.ts", "open-ai-style-message-count.ts", "sliding-token-rate.ts", "token-format.ts", "tokenizer-family-resolver.ts", "tokenizer-text-count.ts"]),
     "update-check": new Set(["release.ts", "update-check.ts"]),
     util: new Set(["arrays.ts", "assert.ts", "change-notifier.ts", "coerce.ts", "concurrency.ts", "datetime.ts", "encoding.ts", "front-matter.ts", "guards.ts", "hash.ts", "json.ts", "macro.ts", "number.ts", "path.ts", "random.ts", "text.ts", "xml.ts"]),
