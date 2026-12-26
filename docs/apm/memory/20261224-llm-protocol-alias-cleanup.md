@@ -429,3 +429,73 @@ tags: [llm-protocol, openai, anthropic, gemini, type-alias, 分层, 守卫]
 没带进提交的：之前遗留的 13 个未复核测试文件（\`test/agent/\` 7 个、\`test/service/agent/\` 6 个）原样留在工作区，它们不含旧名字，这轮没碰。
 
 原有欠账（未动）：\`gemini-partial-stream.test.ts\` 第 33 行 \`let inFlight\` 的 prefer-const（这几行这轮没改）；\`chat.services.test.ts\` 等的未使用导入警告。
+
+## user
+
+先这样吧，test 干到什么程度就什么程度。把前面要你优化 claude / gemini 的 class 那块干了，还有 model 迁移那个。
+
+## assistant
+
+两件事做完，源码已改、未提交。测试：全量 3665 条，失败 23 条，与动手前的基线逐条一致，这次没有带出新红。
+
+一、搬进 model。三家的 `*-chat-message.ts` 与 `*-chat-request-body.ts` 从 `domain/repository/llm-protocol/impl/<厂商>/` 搬到 `domain/model/llm/`（用 `git mv`，历史保留）。解析器、累加器、映射器按负责人的指示留在仓储目录，没动。
+
+二、补类。
+- Anthropic 新建 `anthropic-chat-message.ts`：`AnthropicTextContent` / `AnthropicThinkingContent` / `AnthropicRedactedThinkingContent` / `AnthropicToolUseContent` / `AnthropicToolResultContent`、`AnthropicUserMessage` / `AnthropicAssistantMessage`，`AnthropicToolDefinition` 与 `AnthropicToolNameWire` 一并从映射器挪进来。请求体的 `messages` 从 `unknown[]` 改成 `AnthropicMessage[]`。
+- Gemini 新建 `gemini-chat-message.ts`：`GeminiTextPart` / `GeminiThoughtPart` / `GeminiFunctionCallPart` / `GeminiFunctionResponsePart`、`GeminiContent`、`GeminiSystemInstruction`、`GeminiFunctionDeclaration` / `GeminiFunctionDeclarations`。请求体的 `contents`、`systemInstruction`、`tools` 都有了类型。
+- 两家解析器的片段从对象字面量改成类（照 OpenAI 的写法），字段名一个没改，所以累加器只在 import 上变了。Anthropic 的块开始也分四个类。
+- 映射器里「相邻 user 消息合并」原来靠改上一条的 `content` / `parts`，类的字段只读，改成合并后造一条新消息替换进去，发出的顺序不变。
+
+顺带清掉的：`GeminiMapper.toolsToFunctionDeclarations` 生产上没人用了（请求体自己造工具声明），删掉，对应的测试用例一并删。
+
+测试侧改了三处：都是「线上形状」的断言，原来拿普通对象和类实例做严格比较，改成比序列化后的 JSON；另有一个测试的 import 指着旧路径，跟着改。
+
+验证：核心包类型检查 0 错误；改动文件 eslint 干净；`nm-style check --changed` 剩一条 `OpenaiContentMapper.blocksToMessageContent` 生产单点调用（是之前改正文形状时留下的，这次没碰）。
+
+还红着的 23 条分三类：9 条是 OpenAI 出站正文改成零件数组后断言旧形状的用例；7 条是架构守卫，其中「impl 下只许 *.repository.ts」指着的就是留在仓储目录里的解析器那一批文件；其余 7 条是子代理没修完的行为测试。
+
+存疑、没动：`src/internal/bootstrap/schema-migrations/chat-message-attachments-prune-v1.ts` 有一处未提交改动（给迁移加了 `attachments_json` 列探测），修改时间落在子代理运行期间，但口吻像负责人自己的在途工作，没法确认是谁改的，留给负责人确认。
+
+## user
+
+仓储里 `const target = { url, headers, body }` 看着费力，想用 class 加 builder 优化，而且这像是 net 通用的网络请求类。另外 `onStream: onStream == null ? undefined : (ev) => {...}` 这个回调除了发事件还有别的作用吗？只是发事件的话没必要当参数，走事件总线就好，污染输入签名不好。
+
+## assistant
+
+一、新增 `api/common/net/http-request.ts` 的 `HttpRequest`：地址、请求体、请求头三个只读字段，构造函数 `new HttpRequest(url, body?, headers?)`，设置请求头的方法 `header(name, value)` / `extraHeaders(extra)` / `json()` 每次返回新实例，同名请求头后设的覆盖先设的。三家的聊天请求、拉模型列表、MCP 客户端的原始请求都改用它拼，`OpenaiRequestTarget` / `GeminiRequestTarget` 两个本地类型删掉。HTTP 客户端 `LlmHttpClient` 四个方法改成收 `HttpRequest`；流式那个的 `providerId` 三家一直传空串、客户端再转成 `undefined`，从没起过作用，删掉。请求头的覆盖顺序和原来一致（已知请求头在前，用户额外填的在后）。
+
+测试侧：11 个假客户端按新签名改（`(_request, onChunk) =>`）；新文件登记进 `test/architecture/common-surface.test.ts` 的 `net` 清单。
+
+二、`onStream` 没改，回答如下。这个回调不只是发事件，运行器（`agent-runner.manager.ts` 约 597–650 行）靠它在同一个调用栈里同步做四件事：从 `CHAT:END` 事件上取这一步的结果；记首个内容到达的时刻；把增量写进流式落库那一行；记「这一次尝试有没有给用户吐过字」来决定失败后要不要重试。事件总线是广播，和某一次尝试对不上号，也不保证在下一行代码执行前送达，这四件事都做不了。发总线这件事现在已经做了，是这个回调最里层的那一层（`wrapStreamForBus`）。
+
+验证：核心包类型检查 0 错误；全量 3665 条，失败回到 23 条，与基线一致。
+
+## user
+
+三家的解析器、回复状态、累加器、内容映射器是组件不是仓储，放 `component/llm-protocol/<厂商>` 是不是更好？（随后：做吧。）
+
+## assistant
+
+搬完了，源码已改、未提交。全量 3665 条，失败 23 条，与上一轮同一批。
+
+落点定为 `component/llm/<厂商>/`，没有新开 `component/llm-protocol` 主题，原因：`component/llm` 已经是现成的主题，里面放着三家共用的协议零件（用量解析、坏流跟踪、半截回复组装、结果映射）；方向守卫把 component 下每个子目录算一个主题，另开主题会让这些引用变成八条「跨主题」的假欠账，也违反「一个功能住一个目录」。
+
+每个厂商包四个文件：`<厂商>-content-mapper.ts`、`<厂商>-sse-parser.ts`、`<厂商>-reply-state.tracker.ts`（原 reply-state）、`<厂商>-reply.coalescer.ts`（原 reply-accumulator）。后两个改名是因为组件目录的文件名守卫要求功能后缀。Gemini 另有 `gemini-extra.mapper.ts` 一并搬过来——累加器引它，留在仓储目录就是组件向上引用仓储。类名没动。
+
+仓储目录 `repo/llm-protocol/impl/<厂商>/` 现在只剩 `<厂商>-protocol.repository.ts`。
+
+守卫的变化：「test import 目标必须存在」转绿；「impl 下只许 *.repository.ts」只剩 `backup/impl/backup-table.registry.ts` 一个与本次无关的文件；「方向欠账表」新登记四条跨主题引用（三家映射器引 component/tool 的工具结果格式化器、Gemini 映射器引 component/message 的正文格式化器），这些边原先从仓储发出不判层，收进 component 后显形，与已有的 message → tool 条同族；守卫自测的夹具换成名单里还在的条目。
+
+遗留：`nm-style` 报 `AnthropicSseParser.feed` 生产单点调用（搬家前就是这个结构）；lint 那条 `gemini-partial-stream` 的 prefer-const 是旧欠账。
+
+## user
+
+分批提交吧。
+
+## assistant
+
+协议线按四批提交（未推送）：`73e92edd9` 零件归位（消息类与请求体进 model、解析与映射进 component/llm）、`5e03f2fbc` HttpRequest 类、`42b8446e6` 协议线测试同步、`8c36b7393` 记忆文档。
+
+提交前顺手把 OpenAI 正文零件数组带来的 9 条旧形状断言改绿了（映射器 4 处、出站对等性 7 处期望体、服务商 2 处；工具结果消息的正文仍是字符串，没动）。协议线与服务商线现在只剩 7 条与本次无关的架构守卫。
+
+只提交了协议这条线。工作区里其余改动没动：子代理改的其它测试、两端负责人的在途工作、存疑的迁移文件。前两批单独检出时仓储编译不过，要和测试批一起才构成完整状态，提交说明里写明了。
