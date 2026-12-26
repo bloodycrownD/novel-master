@@ -509,3 +509,15 @@ test 有什么问题吗？为什么不提交呢？
 测试没问题，之前只是刻意只提交协议线。随后把子代理那轮改的 136 个测试文件分三批提交（未推送）：`63103952e` 架构守卫与公开面快照、`c611aa9aa` 智能体/会话/消息/工具线、`0bd60e592` 文件树/工作区/MCP/服务商等。提交时全量 3651 条，失败 15 条：7 条架构守卫（源码结构现状）加子代理没修完的几条行为测试，各批说明里写了具体是哪几条。
 
 没提交、留给负责人定：迁移文件 `chat-message-attachments-prune-v1.ts` 的未提交改动（作者不明）；`packages/core/scripts/tmp-*` 九个临时脚本（子代理排查时留下的，未跟踪）；`worktree` 文件与 `.openidea/`（不是这条线的东西）。
+
+## user
+
+`chat-message-attachments-prune-v1.ts` 不是我改的。临时文件可以清空。
+
+## assistant
+
+清掉了 `packages/core/scripts/tmp-*` 九个临时脚本。
+
+迁移文件确认是子代理越界改的，先按约束还原，结果启动相关测试立刻多红两条：还没有 `attachments_json` 列的老库在迁移里直接查该列，抛 `no such column` 并中断整个启动事务。说明那处改动修的是真 bug（子代理还配了 `chat-message-attachments-prune-migration.test.ts`），于是恢复，并把探测语句从内联 SQL 换成生成的 `BootstrapProbeSql.probeTableColumns`（列对齐那边就是这么用的）。启动相关 116 条全绿，内联 SQL 守卫随之转绿。提交为单独一条修复。
+
+教训：子代理越过约束改的源码，不能只凭「越界」就还原，先看它的测试为什么绿。
