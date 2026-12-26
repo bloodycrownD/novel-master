@@ -45,6 +45,24 @@ const TYPED_LEDGER = new Set<string>([
     // 2026-12-14 对账清账：其余 39 键已逐条对照源码核实归位（参数只剩取件口
     // repos/tx: TxRepositories、业务 DTO 与窄切片；component/compaction-conditions
     // 三件套整迁 api/service/compaction-conditions/impl 且新址归位），键已删。
+    // 2026-12-25 随 chat/session/message/compaction-conditions 服务化迁移与 agent 链
+    // 重构登记：查询/更新 DTO 经 Omit<Pick<RepoQuery,…>> 别名实参携带仓储树声明的行类型
+    // （SessionQuery 等住在 repository/<域>/port），参数按机械规则命中；类型归位欠账
+    // 由收口清偿（把查询 DTO 的声明真源搬出仓储树后删键）。
+    "api/service/chat/impl/session-runtime.service.ts",
+    "api/service/chat/port/runtime-slice.port.ts",
+    "api/service/compaction-conditions/impl/compaction-conditions.service.ts",
+    "api/service/compaction-conditions/port/conditions.service.port.ts",
+    "api/service/message/impl/message-runtime.service.ts",
+    "api/service/session/impl/session.service.ts",
+    "api/service/session/port/session.port.ts",
+    "internal/domain/manager/agent/agent-runner.manager.ts",
+    "internal/domain/manager/agent/chat-agent-session.manager.ts",
+    "internal/domain/manager/agent/ephemeral-overlay-agent-session.manager.ts",
+    "internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.ts",
+    "internal/domain/manager/message/message.manager.ts",
+    "internal/domain/manager/model/llm-protocol.manager.ts",
+    "internal/domain/manager/session/session.manager.ts",
 ]);
 
 /** 规则二的存量欠账：类型上还带着异步函数成员的纯逻辑层文件。 */
@@ -53,6 +71,9 @@ const ASYNC_MEMBER_LEDGER = new Set<string>([
     // 其余整迁登记在案（abort→api/common/cancel、kkv→api/common、persistent-state→
     // repo 端口、sksp→api/driver、vfs 历史绑定→service 端口、触发器→api/service/impl、
     // tool/kkv-reader/vfs/workplace 能力接口→manager、纯数据留 api/model），键已删。
+    // 2026-12-25 随 agent 流式半行合并器登记：coalescer 类型带 async 写会话成员
+    // （节流落库是 IO），归位欠账由收口清偿。
+    "internal/domain/component/agent/agent-stream-row.coalescer.ts",
 ]);
 
 /** 规则三的存量欠账：没写类型的解构参数里还收着仓储字段的文件。 */

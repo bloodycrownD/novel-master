@@ -1,7 +1,8 @@
 [
   "MCP_DEFAULT_TIMEOUT_MS",
+  "MCP_ID_PATTERN",
   "MCP_MIN_TIMEOUT_MS",
   "McpSecretRefs",
   "McpServer",
-  "McpServerRules"
+  "McpServerDto"
 ]

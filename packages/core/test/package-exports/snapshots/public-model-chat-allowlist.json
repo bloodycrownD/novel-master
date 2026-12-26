@@ -2,6 +2,5 @@
   "ComposerDraftSchema",
   "StreamFinalRate",
   "StreamMetricsLine",
-  "StreamTokenAnchor",
-  "TextBlocks"
+  "StreamTokenAnchor"
 ]

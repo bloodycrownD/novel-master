@@ -19,8 +19,9 @@ import { describe, it } from "node:test";
 
 const REGISTRY_ROOT = join(import.meta.dirname, "../../src/api/registry");
 
-/** 登记表出口根下允许的六个文件（di 方案 §最终项目结构 + 对象装配拍板⑤的内部取件口）。 */
-const REGISTRY_ROOT_FILES: readonly string[] = ["core-services.ts", "core-rows.ts", "core-set.port.ts", "sksp-startup.ts", "index.ts", "core-container.ts"];
+/** 登记表出口根下允许的六个文件（di 方案 §最终项目结构 + 对象装配拍板⑤的内部取件口）。
+ * sksp-startup.ts 已更名为 secret-cipher-startup.ts（src 侧改名）；旧条目按「不删已有条目」保留。 */
+const REGISTRY_ROOT_FILES: readonly string[] = ["core-services.ts", "core-rows.ts", "core-set.port.ts", "sksp-startup.ts", "secret-cipher-startup.ts", "index.ts", "core-container.ts"];
 
 /** 名单外 .ts 收集器：registry 目录一级（不递归）不在允许名单内的 .ts 文件名。 */
 function flatRootTsFiles(registryDir: string): string[] {

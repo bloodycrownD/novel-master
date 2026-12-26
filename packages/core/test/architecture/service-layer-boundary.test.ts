@@ -130,6 +130,10 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/session-fs/impl/session-fs.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
     "api/registry/core-rows.ts -> @/api/service/skills/impl/skills.service.js",
+    // 2026-12-26 对账登记：template / agent / skill 三个服务实现落进 core-rows 行表后的新装配边（账外即红，逐条登记；行号以扫描器为准）。
+    "api/registry/core-rows.ts -> @/api/service/template/impl/template.service.js",
+    "api/registry/core-rows.ts -> @/api/service/agent/impl/agent.service.js",
+    "api/registry/core-rows.ts -> @/api/service/skills/impl/skill.service.js",
     "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-parts.service.js",
     "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-rule.service.js",
     "api/registry/core-rows.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
@@ -182,6 +186,9 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/vfs/impl/vfs-io.service.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-meta.port.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs.port.js",
+    // 2026-12-26 对账登记：core-set.port 新引用的 agent.port / template.port 类型边（账外即红，逐条登记）。
+    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/template/port/template.port.js",
 ]);
 
 /** ② 的边收集：internal 全树与 api/registry 装配树扫 api/service、api/factory、api/registry 引用；
@@ -381,8 +388,16 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     // 对象装配（2026-12-12）：AgentStreamRegistryPort.register/unregister ×2 两键随
     // streamRegistry 字段改走 extras 的管理器句柄形态（AgentStreamRegistryHandle）
     // 清偿删账——键不再是服务形态调用；流登记表归核心内部持有（裁决②）的定性不变。
-    // 现存 11 个在途键（prompt-orchestration / run-agent-turn / compaction-conditions /
-    // session-fs 的服务互调）不进账：对象装配改造中逐个改取值属性/管理器取件清偿。
+    // 原注「现存 11 个在途键不进账」的窗口已结束：对象装配改造落地后扫描面复核只剩
+    // 4 个在途服务互调键（全部指向 MessageRuntimeService），2026-12-26 按「确属存量的
+    // 登记键并带理由」入账，后续随管理器取件/取值属性改造清偿，清一项删一项。
+    // - run-agent-turn 轮次编排经消息运行时服务读写消息（queryByParams 读、append 追加、
+    //   delete 删除）：消息读写门面改造期保留的服务形态调用，非 this 自调用亦非端口字段转调。
+    // - prompt-orchestration 上下文组装经 queryByParams 读消息：同为门面改造期在途键。
+    ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.queryByParams ×1", "轮次编排经消息运行时服务读消息（queryByParams）：消息读写门面改造期保留的服务形态调用，非 this 自调用亦非端口字段转调；随管理器取件改造清偿"],
+    ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.append ×1", "轮次编排经消息运行时服务追加消息（append）：同上，门面改造期在途键；随管理器取件改造清偿"],
+    ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.delete ×1", "轮次编排经消息运行时服务删除消息（delete）：同上，门面改造期在途键；随管理器取件改造清偿"],
+    ["api/service/prompt/impl/prompt-orchestration.service.ts -> MessageRuntimeService.queryByParams ×1", "上下文组装经消息运行时服务读消息（queryByParams）：门面改造期在途键；随管理器取件改造清偿"],
 ]);
 
 // —— 夹具 ——

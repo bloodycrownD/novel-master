@@ -47,6 +47,11 @@ const PKG = JSON.parse(readFileSync(join(CORE_ROOT, "package.json"), "utf8")) as
  *   定义体逐字搬入入口文件，新增 SkspDriver / SkspErrorCode；EnvSecretStoreLike 随录
  *   （端口真源自 api/model/sksp 归位到入口文件旁，定义体住入口文件即成入口导出——
  *   core-set.port 的 skspEnv 条目与 sksp-startup 的 createEnvSecretStore 消费）；
+ * - 2026-12-25 sksp → secret-cipher 更名一轮重录：入口 `./driver/sksp` 更名
+ *   `./driver/secret-cipher`（src/api/driver/sksp.ts → secret-cipher.ts），出口收为
+ *   SecretCipher / SecretCipherDriver / SecretCipherRegistry 三符号；SkspError /
+ *   SkspErrorCode / EnvSecretStoreLike / SecretStore / SkspCryptoStrategy 随更名从 src
+ *   移除（错误面改走 AppError 的 SECRET_* 键），驱动底座更名 `driver/driver-kit/secret-cipher-node`。
  * - `./driver/tdbc`：AsyncMutex / TdbcBindings / TdbcOpen 出驱动出口（A.5-3，进
  *   `api/common`），SqlValue/Row/ExecuteResult/BatchResult/OpenOptions/TdbcConnection/
  *   TdbcDriver 定义体落入口文件，新增 TdbcErrorCode；
@@ -67,14 +72,10 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
         "TdbcErrorCode",
         "TdbcRegistry",
     ],
-    "./driver/sksp": [
-        "EnvSecretStoreLike",
-        "SecretStore",
-        "SkspCryptoStrategy",
-        "SkspDriver",
-        "SkspError",
-        "SkspErrorCode",
-        "SkspRegistry",
+    "./driver/secret-cipher": [
+        "SecretCipher",
+        "SecretCipherDriver",
+        "SecretCipherRegistry",
     ],
     "./driver/transport": [
         "HttpTransport",
@@ -129,6 +130,9 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * WorkplaceLabels）、ChangeNotifier 与 zip 上限常量、Zip 解析件（ZipParse / ZipBuild /
  * ZipCentralDir / ZipFilenameDecode / ZipLimits / DEFAULT_ZIP_LIMITS）。
  * MessageCatalog 仍在清单里：两端 i18n 文案文件从本出口取它。
+ *
+ * 90 符号（2026-12-25 随录）：cancel/in-flight-request.ts 进公共层后随 barrel 出
+ * InFlightRequest（在途请求契约，MCP / 模型请求测试与生产共用）。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
@@ -165,6 +169,7 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "Guards",
         "HeuristicTokenCounter",
         "HttpUtil",
+        "InFlightRequest",
         "IncrementalTokenCounter",
         "Interrupt",
         "Kkv",

@@ -7,10 +7,9 @@ import * as coreMain from "@novel-master/core";
 // 工厂桶正/负向断言换登记表出口清单（原查什么：工厂 namespace 与 createKkvService 从
 // /factory 出；现在查什么：CoreServices 与 SecretCipherStartup 从 /registry 出，防泄漏断言原样保留）。
 import {  CoreServices, SecretCipherStartup  } from "@novel-master/core/registry";
-import { AgentProjectResolver } from "../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-// api/internal 重组：ResolvedAgentForProject 已随 /agent 桶收窄退出公开面（plan §3），
-// 类型契约改从源模块锁定（行为断言不变）。
-import type { ResolvedAgentForProject } from "../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+// AgentProjectResolver / ResolvedAgentForProject 的导出契约用例已删：项目智能体 v1
+// 退役后该管理器整体删除，resolve 语义由 AgentRunShared.resolveDefinitionForSession
+// 承接（其导出面契约见 package-exports/ 快照组）。
 // sessionAgentConfigSchema 与两个 type 不同源文件：schema 在 .schema.ts，类型在 .ts。
 // （本文件在 test/ 根、depth 1：源模块相对路径是一层 ../；plan §7 里的 ../../ 是按子目录层级笔误。）
 import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/session-agent-config.schema.js";
@@ -68,7 +67,10 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "service/agent", "service/chat", "service/compaction-conditions", "service/kkv",
             "service/message", "service/provider", "service/session-fs",
             "service/session-run-state", "service/skills",
-            "service/smart-sort-rule", "service/workplace", "service/tokenizer",
+            "service/smart-sort-rule", "service/tokenizer",
+            // service/workplace 桶已随 workplace 服务退役删除（src/dist 均无此桶）；
+            // 死桶「import 必须失败」的契约由 package-exports/exports-resolve-api 的
+            // removedKeys 守，本清单只扫活桶防装配符号泄漏。
             "service/vfs", "service/prompt", "service/mcp", "service/maintenance",
             "service/cloud-sync", "service/website", "service/persistent-state",
             "service/persistent-preferences",
@@ -77,10 +79,10 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "model/website", "model/session-kkv", "model/session-run-state", "model/settings",
             "model/skills", "model/smart-sort-rule", "model/tokenizer", "model/vfs",
             "model/workplace", "model/abort", "model/backup",
-            // driver-system 一轮：sksp-node 桶并进 driver/driver-kit/sksp-node、llm-protocol 桶随服务
-            // 归位退役（两桶「import 必须失败」由 package-exports/exports-resolve-api 的
-            // removedKeys 守），transport 为新桶——五个驱动桶与 public-subpath-allowlist 同源。
-            "driver/tdbc", "driver/nmtp", "driver/sksp", "driver/transport", "driver/cloud-sync",
+            // driver-system 一轮：sksp 桶并进 driver-kit 后退役（src/dist 均无 driver/sksp.js；
+            // 「import 必须失败」由 exports-resolve-api 的 removedKeys 守），llm-protocol 桶随
+            // 服务归位退役，transport 为新桶——四个在役驱动桶与 public-subpath-allowlist 同源。
+            "driver/tdbc", "driver/nmtp", "driver/transport", "driver/cloud-sync",
         ] as const;
         const assemblySymbols = [
             // 已退役工厂符号（防复辟）。
@@ -135,19 +137,6 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         void _cfg;
     });
 
-    it("从 @novel-master/core/service/agent 导出 AgentProjectResolver.resolve（sessionId 必填签名）", () => {
-        // Step 10 契约：sessionId 升级为必填后，函数仍从公开子入口导出。对象装配
-        // 把 AgentProjectResolver 对象字面量补成类：静态 (runtime, projectId, sessionId)
-        // 三参收窄为实例方法 (projectId, sessionId) 两参（runtime 依赖经登记表自取），
-        // 契约检查等价换形到原型方法。
-        assert.equal(typeof AgentProjectResolver.prototype.resolve, "function");
-        assert.equal(AgentProjectResolver.prototype.resolve.length, 2);
-        // 类型仅作 import 契约存在，锁定 ResolvedAgentForProject 两个 source 分支可达。
-        const _typeCheck: ResolvedAgentForProject = {
-            source: "session",
-            agentId: "x",
-            definition: { name: "n", prompts: { persist: [], dynamic: [] } },
-        };
-        void _typeCheck;
-    });
+    // 「从 @novel-master/core/service/agent 导出 AgentProjectResolver.resolve」用例已删
+    // （管理器随项目智能体 v1 退役整体删除，见文件头注释）。
 });

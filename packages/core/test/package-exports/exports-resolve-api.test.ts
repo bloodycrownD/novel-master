@@ -267,7 +267,10 @@ describe("exports 全键的 dist 解析守卫（X4，layer-exports 9 键 + drive
         const serviceDomains = readdirSync(`${CORE_ROOT}test/package-exports/snapshots`)
             .filter((f) => /^public-service-.+-allowlist\.json$/.test(f))
             .map((f) => f.replace(/^public-service-/, "").replace(/-allowlist\.json$/, ""));
-        assert.ok(serviceDomains.length >= 20, `service 域快照清单只有 ${serviceDomains.length} 个——扫描面失真时红，不静默空扫`);
+        // 阈值 19：llm-protocol / message-checkpoint 两个死域快照已随撤桶删除（在役域 19 个）。
+        //  tripwire 本意不变——快照文件再大面积丢失照样红。project / session / session-cache /
+        // session-kkv / template / model 六个新 service 目录尚无快照（覆盖缺口，另行补）。
+        assert.ok(serviceDomains.length >= 19, `service 域快照清单只有 ${serviceDomains.length} 个——扫描面失真时红，不静默空扫`);
         for (const domain of serviceDomains) {
             const mod = (await import(pathToFileURL(resolveViaNode(`@novel-master/core/service/${domain}`)).href)) as Record<string, unknown>;
             const named = Object.keys(mod).filter((k) => k !== "default");

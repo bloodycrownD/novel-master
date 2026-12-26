@@ -306,30 +306,34 @@ export const TdbcRegistry = { register() {}, get() { return undefined; } };`,
     });
 
     it("①③：登记表直引内部实现被 ③ 抓到，干净出口三面全零", () => {
+        // 2026-12-26 对账：夹具假 internal 模块原指 sksp-factory.manager（sksp 已随
+        // a7617f343 退役）。本文件同时被 test 树 import 存在性守卫扫描——模板串里的
+        // @/ 说明符必须能在真 src 解析到，故改指现存的 agent.manager 路径。夹具语义
+        // 不变：api/driver 面文件直引 internal 实现目录要被 ①③ 抓到。
         const { exit, face, platform } = withCollectors({
             "api/common/driver-registry.ts": "export function createDriverRegistry<T>(opts: { label: string }): { register(d: T): void; get(name: string): T | undefined } { return { register: () => {}, get: () => undefined }; }",
             "api/common/errors/app-error.ts": "export class AppError extends Error {}",
             "api/driver/tdbc.ts": "export type Row = Record<string, string>;",
             "api/model/cloud-sync/cloud-sync-config.ts": "export interface CloudSyncConfig { bucket: string }",
-            "internal/domain/manager/sksp/sksp-factory.manager.ts": "export const SkspManager = {};",
-            "api/driver/sksp.ts": `import { createDriverRegistry } from "@/api/common/driver-registry.js";
+            "internal/domain/manager/agent/agent.manager.ts": "export const AgentManagerImpl = {};",
+            "api/driver/agent-driver.ts": `import { createDriverRegistry } from "@/api/common/driver-registry.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { Row } from "@/api/driver/tdbc.js";
-import { SkspManager } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
+import { AgentManagerImpl } from "@/internal/domain/manager/agent/agent.manager.js";
 import type { CloudSyncConfig } from "@/api/model/cloud-sync/cloud-sync-config.js";
-export class SkspError extends Error {}
+export class AgentDriverError extends Error {}
 export interface SecretStore { get(ref: string): Promise<string | null> }
-export const SkspRegistry = createDriverRegistry<SecretStore & { name: string }>({ label: "SKSP" });`,
+export const AgentDriverRegistry = createDriverRegistry<SecretStore & { name: string }>({ label: "AGENT" });`,
         });
         assert.deepEqual(
             face,
-            ["api/driver/sksp.ts(4) -> @/internal/domain/manager/sksp/sksp-factory.manager.js（落 internal/domain/manager/sksp/sksp-factory.manager.ts）"],
+            ["api/driver/agent-driver.ts(4) -> @/internal/domain/manager/agent/agent.manager.js（落 internal/domain/manager/agent/agent.manager.ts）"],
             "api/driver 引 internal 实现要被 ③ 抓到；api/common、api/model、兄弟端口文件放行",
         );
-        assert.equal(exit.some((w) => w.includes("SkspError")), false, "错误类 extends Error 放行");
+        assert.equal(exit.some((w) => w.includes("AgentDriverError")), false, "错误类 extends Error 放行");
         assert.deepEqual(
             exit,
-            ["api/driver/sksp.ts(4) -> @/internal/domain/manager/sksp/sksp-factory.manager.js"],
+            ["api/driver/agent-driver.ts(4) -> @/internal/domain/manager/agent/agent.manager.js"],
             "引 manager 实现目录同时被 ①（引实现目录）抓到；类/接口/登记表零实现形态命中",
         );
         assert.deepEqual(platform, [], "无平台调用");

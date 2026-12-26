@@ -26,8 +26,11 @@ const DESKTOP_MAIN_ROOT = join(REPO_ROOT, "apps/desktop/src/main");
 const MOBILE_SRC_ROOT = join(REPO_ROOT, "apps/mobile/src");
 const DESKTOP_RUNTIME_DIR = join(DESKTOP_MAIN_ROOT, "runtime");
 const MOBILE_BOOTSTRAP_DIR = join(MOBILE_SRC_ROOT, "bootstrap");
-/** 装配目录内必须逐件在位的文件（少一件 = 扫描面失真，覆盖断言红）。 */
-const DESKTOP_ASSEMBLY_FILES = ["create-desktop-runtime.ts", "register-platform-drivers.ts", "resolve-app-icon.ts", "resolve-tokenizer-assets-root.ts", "setup-llm-fetch.ts"];
+/** 装配目录内必须逐件在位的文件（少一件 = 扫描面失真，覆盖断言红）。
+ * 2026-12-25 对齐 desktop 现状：register-platform-drivers.ts 已删（驱动注册并入
+ * create-desktop-runtime.ts，如 ObjectStorageRegistry.register）；desktop-secret-cipher.ts
+ * 为 sksp→secret-cipher 更名后的新装配文件（DesktopSecretCipher 实现）。 */
+const DESKTOP_ASSEMBLY_FILES = ["create-desktop-runtime.ts", "desktop-secret-cipher.ts", "resolve-app-icon.ts", "resolve-tokenizer-assets-root.ts", "setup-llm-fetch.ts"];
 
 /** 契约文件与契约接口名（spec §4.2：desktop singleton 与 mobile runtime.port 两份契约）。 */
 const CONTRACTS = [

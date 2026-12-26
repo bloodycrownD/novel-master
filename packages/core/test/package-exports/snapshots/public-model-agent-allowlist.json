@@ -1,5 +1,17 @@
 [
+  "AGENT_LIST_LABELS",
+  "Agent",
+  "AgentDefault",
+  "AgentDefinitionWire",
+  "AgentPaths",
+  "AgentPickerRows",
+  "AgentPromptLayoutValidator",
+  "AgentText",
+  "AgentYamlCodec",
   "DEFAULT_SUBAGENT_DEFINITION",
   "GENERAL_AGENT_ID",
-  "PENDING_RUN_ID"
+  "PENDING_RUN_ID",
+  "STORED_CONFIG_LABELS",
+  "StoredConfigLabels",
+  "agentDefinitionSchema"
 ]
