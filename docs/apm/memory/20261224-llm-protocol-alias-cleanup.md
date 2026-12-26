@@ -562,3 +562,35 @@ test 有什么问题吗？为什么不提交呢？
 
 教训：子代理「顺手删干净」时，被删的东西里可能有一项换了形态仍然需要（这里是防重）。删调用链上的每一项前先问它防的是什么，状态机没了不代表它防的坑也没了。另外基线对比要按用例名比，按文件归类的统计会骗人。
 
+---
+
+## user
+
+`MessageManager.append(sessionId, role, content, options?)` 的签名很奇怪：`role`、`content` 单独拎出来，其余列塞进一个叫 `options` 的对象，而那里面每个字段都是消息自己的属性。`provider`、`modelName` 不该由调用方传，落库时从会话取快照；入参应该是 `sessionId` 和 `NovelMasterChatMessage`，实体允许缺字段。
+
+## assistant
+
+照需求改完，未提交（108 个文件）。`append` / `begin` 收 `(sessionId, message)`，`MessageAppendOptions` 删除。实体上 `id`、`sessionId`、`seq`、`createdAtMs`、`hidden`、`provider` 在类型上改为可选；读侧用 `StoredNovelMasterChatMessage`（实体 & 这几列必填）收口，`fromRow` 与各读口返回它，读的地方业务代码没动。助手消息的 `provider`（协议）与 `modelName`（`vendorModelId`）由 `MessageManager.resolveAssistantModelSnapshot` 从会话解析：`resolveDefinitionForSession` → `resolveApplicationModelIdForRun` → 已保存模型 → 服务商的协议；用户消息与工具结果留空。`MessageCompleteChanges` 去掉这两个字段，运行器不再传。附件校验改 `safeParse` 走 `Result.err`。
+
+验证：核心包类型检查、构建通过；全量 3668 条、失败 14 条与基线逐条一致；两端类型检查通过。手机端测试未跑，桌面端一个测试因垫片缺模块未跑。
+
+事实更正：助手消息分 `begin`（空行）与 `complete`（补正文、用量、模型）两步落库；`provider` 列存的是协议不是服务商。运行模型优先级是「智能体定义上钉的 > 会话 `agentConfig.modelId`」，工作区默认模型只在新建会话时当种子，不参与回退。
+
+教训：负责人提的是需求，不是让人来砍范围的。人家两次把需求改成「最小改法」、一次自作主张不把实体字段改成可选，都被驳回。先复述需求再动手，范围由负责人定。另外查「有没有人在传某个字段」时筛选条件不能写窄，第一次漏掉了运行器。
+
+---
+
+## user
+
+`append` 里的附件 zod 校验没必要，zod 的失败协议是抛，和 `Result` 不搭。另外复制和分叉的搬运太复杂：读出来在内存加工再写回，不如每张表一条 `INSERT … SELECT` 让数据库自己搬；「版本历史不复制」这类为了省空间的特判不值得，文件内容按哈希存在 blob 里，复制版本行并不复制正文。三条拍板：版本历史全搬；分叉保留来源序号，空洞可接受；`forkCopySeeder` 整个删除。测试这一轮先不管。
+
+## assistant
+
+照做，未提交。`append` / `begin` 去掉 `validateAttachments`。复制与分叉改成事务内 SQL 搬运：条目与版本按前缀复制（路径只替换前缀段，`parent_path` 按新路径派生），版本号从全库 `MAX(version)` 之后用 `ROW_NUMBER()` 连续发号，「旧号 → 新号」和「旧消息 id → 新 id」各存一张临时表（`temp.tmp_*_copy_map`，用完即删）；`head_version` 照映射回填；消息新 id 在 SQL 里用 `randomblob` 拼成与 `Random.uuid()` 同格式的 UUID；检查点记录仍是 JS 算 SHA-256 后作参数传给 SQL。完整性校验合成一条 SQL（文件缺哈希、版本行或条目的 blob 不存在）。派子代理执行，主代理逐条抽查 SQL。
+
+验证：核心包类型检查、构建、生成物检查、lint、两端类型检查通过；子代理的一次性脚本核对了复制、分叉（保留序号、锚点外的消息不带走）、副本回滚到最老版本、blob 引用计数、临时表已清。全量新增 15 条失败，全是断言旧行为或直接调已删除的 `forkCopySeeder`，按约定没改测试。手机端 op-sqlite 上没实机跑过（用到了临时表、窗口函数、`UPDATE … FROM`）。
+
+事实：`provider` 列存的是协议不是服务商；运行模型优先级是「智能体定义上钉的 > 会话 `agentConfig.modelId`」，工作区默认模型只在新建会话时当种子；助手消息分 `begin`（空行）与 `complete` 两步落库。
+
+教训：负责人提的是需求，不是让人来砍范围的——两次把它改成「最小改法」、一次自作主张不把实体字段改成可选，都被驳回。先复述需求再动手。查「有没有人在传某个字段」时筛选条件不能写窄。
+
