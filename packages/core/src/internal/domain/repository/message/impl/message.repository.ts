@@ -79,6 +79,8 @@ export class MessageRepository extends BaseRepository implements MessagePort {
                 fromSeq: params.fromSeq,
                 toSeq: params.toSeq,
                 beforeSeq: params.beforeSeq,
+                modelName: params.modelName,
+                hasUsage: params.hasUsage,
                 limit: params.limit == null ? undefined : Math.max(1, Math.floor(params.limit)),
                 offset: params.offset == null ? undefined : Math.max(0, Math.floor(params.offset)),
                 descending: params.descending,
@@ -99,6 +101,12 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     async queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>> {
         const rows = await this.tdbcTemplate.query(ChatMessageSql.queryById, { id });
         return rows.length === 0 ? Result.ok(null) : NovelMasterChatMessage.fromRow(rows[0]!);
+    }
+
+    async queryLatestWithUsage(sessionId: string, modelName: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>> {
+        const rows = await this.queryByParams({ sessionId, modelName, role: "assistant", hidden: false, hasUsage: true, descending: true, limit: 1 });
+        if (!rows.ok) { return Result.err(rows.error); }
+        return Result.ok(rows.value[0] ?? null);
     }
 
     async maxSeqBySession(sessionId: string): Promise<Result<number, AppError>> {

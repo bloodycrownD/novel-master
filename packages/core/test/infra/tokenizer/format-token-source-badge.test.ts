@@ -1,13 +1,12 @@
 /**
- * token 占用来源记号（badge）与完整占用标签的单测（token-source-label T-TL1/T-TL2）。
+ * token 占用来源记号（badge）与完整占用标签的单测（T-LB1/T-LB2，两档版）。
  *
  * badge 映射此前散在 desktop main service、desktop renderer 的
  * SessionDetailDrawer、mobile service 三处各写一遍三元表达式，改一处忘另两处
  * 就会出现「主进程标签与 chip 打架」。本测试钉住 core 侧这份唯一事实来源。
  *
- * 注意输入域：`(source, counterKind, estimated)` 是驱动产物三元组——部分组合
- * （「家族+est=true」）在 fallback-caliber-align 修复后实际不可达，这里以直接
- * 构造 counterKind 值锁定映射行为（防御未来家族/资产失败回潮），不经驱动构造。
+ * 真分词器退役后来源只有两档（启发式估算重构拍板）：`服务商 =`（基线是服务商
+ * 返回的真实 usage）与 `启发式 ≈`（按九桶权重估，gpt 起点权重兜底、不单独成档）。
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -16,89 +15,17 @@ import {  TokenFormat  } from "../../../src/api/common/tokenizer/token-format.js
 // 公开子路径直出的同一个 namespace（p22 起从 @novel-master/core/common 出，单源直连）。
 import {  TokenFormat as TokenFormatViaProvider  } from "@novel-master/core/common";
 
-describe("formatTokenSourceBadge（T-TL1 映射表逐行）", () => {
-    it("source=api → 远程 =（api ⇒ est=false 恒成立，不看其余两参）", () => {
-        assert.deepEqual(TokenFormat.sourceBadge("api", "api", false), {
-            mark: "远程",
-            connector: "=",
-        });
-        // 防御：即使下游违背不变式送来 api+est=true，也按远程精确展示——
-        // source=api 的值本身就是 usage.prompt_tokens 真值。
-        assert.deepEqual(TokenFormat.sourceBadge("api", "api", true), {
-            mark: "远程",
+describe("TokenFormat.sourceBadge（T-LB1 两档映射）", () => {
+    it("source=provider → 服务商 =（服务商返回的真实 usage 基线）", () => {
+        assert.deepEqual(TokenFormat.sourceBadge("provider"), {
+            mark: "服务商",
             connector: "=",
         });
     });
 
-    it("counterKind=tiktoken 且 est=false → gpt =（共享 BPE 词表体系）", () => {
-        assert.deepEqual(TokenFormat.sourceBadge("local", "tiktoken", false), {
-            mark: "gpt",
-            connector: "=",
-        });
-    });
-
-    it("家族名 + est=false → 家族展示名 =（映射表：qwen2 去代次后缀，其余原样）", () => {
-        assert.deepEqual(TokenFormat.sourceBadge("local", "glm", false), {
-            mark: "glm",
-            connector: "=",
-        });
-        assert.deepEqual(TokenFormat.sourceBadge("local", "qwen2", false), {
-            mark: "qwen",
-            connector: "=",
-        });
-        assert.deepEqual(TokenFormat.sourceBadge("local", "claude", false), {
-            mark: "claude",
-            connector: "=",
-        });
-    });
-
-    it("家族名 + est=true → gpt ≈（防御：fa 修复后不可达，资产失败回潮时诚实标估算）", () => {
-        assert.deepEqual(TokenFormat.sourceBadge("local", "glm", true), {
-            mark: "gpt",
-            connector: "≈",
-        });
-        assert.deepEqual(TokenFormat.sourceBadge("local", "qwen2", true), {
-            mark: "gpt",
-            connector: "≈",
-        });
-    });
-
-    it("counterKind=heuristic → gpt ≈（一切兜底：cl100k 兜底与字符折算终极档同值合并）", () => {
-        assert.deepEqual(TokenFormat.sourceBadge("local", "heuristic", true), {
-            mark: "gpt",
-            connector: "≈",
-        });
-        // estimated 与 heuristic 档不一致时以 counterKind 为准（heuristic 恒估算）。
-        assert.deepEqual(TokenFormat.sourceBadge("local", "heuristic", false), {
-            mark: "gpt",
-            connector: "≈",
-        });
-    });
-
-    it("未知 counterKind → mark 原样透传（防御未来家族与历史库残留的已移除家族）", () => {
-        assert.deepEqual(TokenFormat.sourceBadge("local", "future-x", false), {
-            mark: "future-x",
-            connector: "=",
-        });
-        // 2026-12 收窄移除的家族：旧 KKV 缓存条目可能仍带这些 counterKind，透传即可。
-        assert.deepEqual(TokenFormat.sourceBadge("local", "llama3", false), {
-            mark: "llama3",
-            connector: "=",
-        });
-        // 未知家族 + 估算 → 落 est=true 防御行（gpt ≈）。
-        assert.deepEqual(TokenFormat.sourceBadge("local", "future-x", true), {
-            mark: "gpt",
-            connector: "≈",
-        });
-    });
-
-    it("source=undefined（旧调用方缺省）→ 非 api 一律走家族/兜底分支，不谎报远程", () => {
-        assert.deepEqual(TokenFormat.sourceBadge(undefined, "tiktoken", false), {
-            mark: "gpt",
-            connector: "=",
-        });
-        assert.deepEqual(TokenFormat.sourceBadge(undefined, "heuristic", true), {
-            mark: "gpt",
+    it("source=heuristic → 启发式 ≈（九桶权重估，gpt 起点权重兜底不单独成档）", () => {
+        assert.deepEqual(TokenFormat.sourceBadge("heuristic"), {
+            mark: "启发式",
             connector: "≈",
         });
     });
@@ -108,24 +35,24 @@ describe("formatTokenSourceBadge（T-TL1 映射表逐行）", () => {
     });
 });
 
-describe("formatContextUsageLabel（T-TL2 完整标签格式）", () => {
+describe("TokenFormat.contextUsageLabel（T-LB2 完整标签格式）", () => {
     it("有窗口：{mark} {connector} {cur} / {cw} ({pct}%)，单位小写 k/m（2026-09-29 拍板）", () => {
         // 55000/128000 = 42.97% → 43；55k / 128k (43%)。
         assert.equal(
             TokenFormat.contextUsageLabel(
                 55_000,
                 128_000,
-                TokenFormat.sourceBadge("api", "api", false),
+                TokenFormat.sourceBadge("provider"),
             ),
-            "远程 = 55k / 128k (43%)",
+            "服务商 = 55k / 128k (43%)",
         );
         assert.equal(
             TokenFormat.contextUsageLabel(
                 2_400_000,
                 128_000,
-                TokenFormat.sourceBadge("local", "glm", false),
+                TokenFormat.sourceBadge("heuristic"),
             ),
-            "glm = 2.4m / 128k (999%)",
+            "启发式 ≈ 2.4m / 128k (999%)",
         );
     });
 
@@ -134,9 +61,9 @@ describe("formatContextUsageLabel（T-TL2 完整标签格式）", () => {
             TokenFormat.contextUsageLabel(
                 2_000_000,
                 1_000,
-                TokenFormat.sourceBadge("local", "heuristic", true),
+                TokenFormat.sourceBadge("heuristic"),
             ),
-            "gpt ≈ 2m / 1k (999%)",
+            "启发式 ≈ 2m / 1k (999%)",
         );
     });
 
@@ -145,18 +72,18 @@ describe("formatContextUsageLabel（T-TL2 完整标签格式）", () => {
             TokenFormat.contextUsageLabel(
                 2_345,
                 undefined,
-                TokenFormat.sourceBadge("local", "heuristic", true),
+                TokenFormat.sourceBadge("heuristic"),
             ),
-            "gpt ≈ 2.3k tokens",
+            "启发式 ≈ 2.3k tokens",
         );
         // 窗口非法（<=0）按未知处理。
         assert.equal(
             TokenFormat.contextUsageLabel(
                 327,
                 0,
-                TokenFormat.sourceBadge("local", "qwen2", false),
+                TokenFormat.sourceBadge("provider"),
             ),
-            "qwen = 327 tokens",
+            "服务商 = 327 tokens",
         );
     });
 
@@ -171,9 +98,9 @@ describe("formatContextUsageLabel（T-TL2 完整标签格式）", () => {
             TokenFormat.contextUsageLabel(
                 -1,
                 undefined,
-                TokenFormat.sourceBadge("api", "api", false),
+                TokenFormat.sourceBadge("provider"),
             ),
-            "远程 = —",
+            "服务商 = —",
         );
         assert.equal(TokenFormat.count(Number.NaN), "—");
     });
@@ -181,10 +108,10 @@ describe("formatContextUsageLabel（T-TL2 完整标签格式）", () => {
     it("formatContextUsageLabel 传 badge 对象时输出前缀形态（无 ~ 前缀、无 estimated 参数）", () => {
         assert.equal(
             TokenFormat.contextUsageLabel(64_000, 128_000, {
-                mark: "远程",
+                mark: "服务商",
                 connector: "=",
             }),
-            "远程 = 64k / 128k (50%)",
+            "服务商 = 64k / 128k (50%)",
         );
     });
 });

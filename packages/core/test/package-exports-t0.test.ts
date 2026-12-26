@@ -81,8 +81,10 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "model/workplace", "model/abort", "model/backup",
             // driver-system 一轮：sksp 桶并进 driver-kit 后退役（src/dist 均无 driver/sksp.js；
             // 「import 必须失败」由 exports-resolve-api 的 removedKeys 守），llm-protocol 桶随
-            // 服务归位退役，transport 为新桶——四个在役驱动桶与 public-subpath-allowlist 同源。
-            "driver/tdbc", "driver/nmtp", "driver/transport", "driver/cloud-sync",
+            // 服务归位退役，transport 为新桶——在役驱动桶与 public-subpath-allowlist 同源。
+            // driver/nmtp 随真分词器契约退役（启发式 token 估算重构）：死桶契约同归
+            // removedKeys 守，本清单只扫活桶。
+            "driver/tdbc", "driver/transport", "driver/cloud-sync",
         ] as const;
         const assemblySymbols = [
             // 已退役工厂符号（防复辟）。

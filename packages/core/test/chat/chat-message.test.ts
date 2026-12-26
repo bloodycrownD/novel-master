@@ -42,16 +42,6 @@ describe("ChatMessageClassifier 查询函数（T-CB3）", () => {
         assert.equal(ChatMessageClassifier.isUserInput(msg), false);
     });
 
-    it("toolUseCount 只数 tool_use 块；新增 signature 不影响计数", () => {
-        const msg = makeMsg("assistant", [
-            { type: "text", text: "先看文件" },
-            { type: "tool_use", id: "tu1", name: "read", input: { path: "/a.md" } },
-            { type: "tool_use", id: "tu2", name: "grep", input: { pattern: "x" }, signature: "sig" },
-            { type: "tool_result", toolUseId: "tu1", tool: "read", result: { ok: true, value: "x" } },
-        ]);
-        assert.equal(ChatMessageClassifier.toolUseCount(msg), 2);
-    });
-
     it("MA-5: 部分非法附件下批注仍被识别 → isPlainUserText true", () => {
         // 宽容读法（逐条 safeParse 丢弃非法项）已退役为一次性迁移剪枝（chat-message-attachments-prune-v1），
         // 行读口 fromRow 对 attachments_json 是严格口径；这里直接钉分类器语义：含批注附件的 user 消息仍是 plain。
@@ -60,11 +50,7 @@ describe("ChatMessageClassifier 查询函数（T-CB3）", () => {
             { name: "__no_path__", source: "user_ops", type: "text", content: null, action: "annotate" },
         ] as unknown as NovelMasterChatMessage["attachments"];
         const msg = makeMsg("user", [{ type: "text", text: "" }], attachments);
-        assert.equal(
-            ChatMessageClassifier.isPlainUserText(msg),
-            true,
-            "只有批注的 user 消息仍应按 plain user 处理（连续 user 守卫依赖它）",
-        );
+        assert.equal(ChatMessageClassifier.isPlainUserText(msg), true, "只有批注的 user 消息仍应按 plain user 处理（连续 user 守卫依赖它）");
     });
 
     it("editableText 多 text 块以双换行拼接；纯 tool_result / 空白 text 返回 null", () => {

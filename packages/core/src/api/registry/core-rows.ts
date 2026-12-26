@@ -30,12 +30,6 @@ import { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
-import { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
-import { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
-import { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/session-api-prompt-token-cache.manager.js";
-import { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 import { DefaultAgentRunLifecycleServiceImpl } from "@/api/service/agent/impl/agent-run-lifecycle.service.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
@@ -102,6 +96,8 @@ import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
 import { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
+import { SessionUsageManager } from "@/internal/domain/manager/usage/session-usage.manager.js";
+import { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
@@ -184,7 +180,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "sessionFsOptions"] as const;
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionApiPromptTokenCache", "promptWholeCache", "tokenChunkCache", "chatTokenEstimateMemo"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -233,6 +229,8 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionManager",
     "messageManager",
     "usageRecordManager",
+    "sessionUsageManager",
+    "tokenEstimatorStateManager",
     "messageForkOps",
     "messageTranscriptEffectsManager",
     "messageDeletionChain",
@@ -396,6 +394,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 先例去除）。行体只剩 new；原来在取值属性里 / 服务实现字段里 new 出来的依赖改经行取。
     messageManager: () => new MessageManager(),
     usageRecordManager: () => new UsageRecordManager(),
+    // 会话累计读口（manager/usage 域，启发式 token 估算线）：可见消息数、工具调用数现算、上下文占用。
+    sessionUsageManager: () => new SessionUsageManager(),
+    // 按模型读写 token 估算累加器（写入线同波实现；读取链只消费 rates）。
+    tokenEstimatorStateManager: () => new TokenEstimatorStateManager(),
     sessionManager: () => new SessionManager(),
     messageTranscriptEffectsManager: () => new MessageTranscriptEffectsManager(),
     usageStatsAggregator: () => new UsageStatsAggregator(),
@@ -425,16 +427,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     llmExport: () => new LlmExport(),
     orphanToolResults: () => new OrphanToolResults(),
     promptBuilder: () => new PromptBuilder(),
-    chatTokenEstimateMemo: () => new ChatTokenEstimateMemo(),
-    promptLlmInputCount: () => new PromptLlmInputCount(),
-    promptUsageApprox: () => new PromptUsageApprox(),
-
-    // 内部行（manager/tokenizer 域，消息 token 缓存线：原 repo 缓存仓储归位成管理器）。
-    // L1 会话级整串 prompt 计数缓存、L2 块 token 平面缓存（进程内跨会话共享一份）、
-    // 会话级 API promptTokens 进程内缓存（按 sessionId 分桶）。行体只剩 new。
-    promptWholeCache: () => new PromptWholeCache(),
-    tokenChunkCache: () => new TokenChunkCache(),
-    sessionApiPromptTokenCache: () => new SessionApiPromptTokenCache(),
 
     // 来自 ChatServiceFactory.createMessageTranscriptEffects（api/factory/chat/chat-service-factory.ts）；
     // 行内装配（conn / 消息管理器现造 / sessionKkv 行间取）收进 MessageTranscriptEffectsManager
@@ -512,8 +504,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     agentActivityService: () => new AgentActivityService(),
 
     // 内部行（方案行表「内部行」）：AgentActivityTracker 与 PromptUsageManager——原模块级单例
-    // 改常驻内部行，行为与原进程级单例一致；agentActivity 行逐方法转调前者，promptOrchestration
-    // 行的 mountSessionDeps 挂到后者（消费方 compactionConditions / promptUsage 行间取同一实例）。
+    // 改常驻内部行，行为与原进程级单例一致；agentActivity 行逐方法转调前者，
+    // promptUsageManager 收窄为会话 token 读口编排壳（转调 sessionUsageManager）。
     agentActivityTracker: () => new AgentActivityTracker(),
     promptUsageManager: () => new PromptUsageManager(),
 
@@ -531,9 +523,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 来自 mountPromptOrchestration（api/factory/tokenizer/mount-prompt-orchestration.ts，
     // 工厂目录退役后先行内联进行体）：方案行表「promptOrchestration 行补成类
-    // PromptOrchestration：构造时完成挂载（挂到 prompt 行与内部行 promptTokenUsage 上），
-    // 仍是每代一行、取到即挂」，行体只剩 new；两个编排管理器现造与 mountSessionDeps
-    // 依赖切片（行间取）收进 PromptOrchestration 构造与类内取值属性（对象装配拍板②）。
+    // PromptOrchestration」，行体只剩 new；会话读口的依赖挂载随读口收窄退役
+    // （PromptUsageManager 的依赖改行间取，构造不再挂载）。
     // nm-style: keep-public — 桌面组装根唯一取行位 get('promptOrchestration')（create-desktop-runtime.ts；spec §两端组装根点名「这一行不填契约也没有行体消费它」，漏取要到运行期才红）；行体零消费 + 按名计数不可见。
     promptOrchestration: () => new PromptOrchestration(),
 

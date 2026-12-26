@@ -505,4 +505,59 @@ describe("schema 列对齐（T-B3）", () => {
             await conn.close();
         }
     });
+
+    it("A15：v34 存量库（llm_saved_model 无 token_estimator_json）bootstrap 后补列、旧行读出 null、版本升到位", async () => {
+        // 启发式 token 估算迭代：v34 存量库靠本轮 SCHEMA_BOOT_VERSION bump 走慢路径，
+        // 由 ALIGN 给 llm_saved_model 补 token_estimator_json 列；存量行新列为 NULL
+        // （没学过 → 估算走 gpt 起点权重），无回填。仓储读口对旧行返回 null。
+        const conn = await openInMemoryConnection();
+        try {
+            await NovelMasterBootstrap.init(conn);
+            // 补列前插入一行存量模型（无 token_estimator_json 的 v34 形态；外键先落服务商行）
+            const legacyProviderId = randomUUID();
+            const legacyModelId = randomUUID();
+            const now = 1_700_000_000_000;
+            await conn.execute(
+                `INSERT INTO llm_provider ( id, builtin_key, protocol, base_url, display_name, headers_json, body_params_json, is_builtin,
+    created_at_ms, updated_at_ms )
+    VALUES ( '${legacyProviderId}', NULL, 'openai', 'https://example.com/v1', 'v34-provider', '{}', '{}', 0, ${now}, ${now} )`
+            );
+            await conn.execute(
+                `INSERT INTO llm_saved_model ( id, provider_id, vendor_model_id, model_name, settings_json, enabled,
+    created_at_ms, updated_at_ms )
+    VALUES ( '${legacyModelId}', '${legacyProviderId}', 'gpt-legacy', 'GPT Legacy', '{}', 1, ${now}, ${now} )`
+            );
+            await conn.execute(
+                "ALTER TABLE llm_saved_model DROP COLUMN token_estimator_json"
+            );
+            await conn.execute("PRAGMA user_version = 34");
+
+            await NovelMasterBootstrap.init(conn);
+
+            const columns = await tableColumnNames(conn, "llm_saved_model");
+            assert.ok(
+                columns.has("token_estimator_json"),
+                "token_estimator_json 应被 ALIGN 补列"
+            );
+
+            // 旧行新列为 NULL；仓储读口同样读出 null。
+            const legacyRow = await conn.query<{ token_estimator_json: string | null }>(
+                `SELECT token_estimator_json FROM llm_saved_model WHERE id = '${legacyModelId}'`
+            );
+            assert.equal(legacyRow[0]?.token_estimator_json, null);
+
+            const { SqliteModelRepository } = await import(
+                "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js"
+            );
+            const repo = new SqliteModelRepository(new TdbcTemplate(conn));
+            assert.equal(unwrap(await repo.queryEstimatorById(legacyModelId)), null);
+
+            const versionRows = await conn.query<{ user_version: number }>(
+                "PRAGMA user_version"
+            );
+            assert.equal(versionRows[0]?.user_version, SCHEMA_BOOT_VERSION);
+        } finally {
+            await conn.close();
+        }
+    });
 });

@@ -17,35 +17,27 @@ describe("savedModelSettings schema", () => {
         const settings = readSettings({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false } });
         assert.equal(settings.schemaVersion, 2);
         assert.equal(settings.internal.contextWindowTokens, 128_000);
-        assert.equal(ModelSettings.tokenCounterMode(settings), "auto");
         assert.equal(ModelSettings.thinkingLevel(settings), "off");
     });
 
-    it("缺失 tokenCounterMode 时默认为 auto", () => {
-        const settings = readSettings({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false } });
-        assert.equal(ModelSettings.tokenCounterMode(settings), "auto");
+    it("带已移除旧键 tokenCounterMode 的存量设置仍读得出来（v1 顶层与 v2 internal 两形态）", () => {
+        // tokenCounterMode 已随启发式 token 估算重构删除：读入口剥掉旧键而不是拒绝——
+        // 拒绝（strict 报未知键）会让带旧键的存量 settings_json 整条读不出来。
+        const v1 = readSettings({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false }, tokenCounterMode: "tiktoken" });
+        assert.equal(v1.internal.contextWindowTokens, 128_000);
+        assert.equal(v1.generation.sampling.enabled, false);
+        const v2 = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "gemma" }, generation: { sampling: { enabled: false } } });
+        assert.equal(v2.internal.contextWindowTokens, 128_000);
+        assert.equal(v2.generation.thinkingLevel, "off");
+        const garbage = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "not-a-mode" }, generation: { sampling: { enabled: true } } });
+        assert.equal(garbage.generation.sampling.enabled, true);
     });
 
-    it("未知/已移除家族的 tokenCounterMode 读取时回退 auto 不抛错", () => {
-        // 2026-12 收窄移除九家族：读路径不再 refine 拒绝（拒绝会让旧库整条设置
-        // 读不出来），任何未知值经 parse 归一化 auto；写入侧由 service 的
-        // isValid 补丁校验兜住。
-        const v1Legacy = readSettings({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false }, tokenCounterMode: "llama3" });
-        assert.equal(ModelSettings.tokenCounterMode(v1Legacy), "auto");
-        const v2Removed = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "mistral" }, generation: { sampling: { enabled: false } } });
-        assert.equal(ModelSettings.tokenCounterMode(v2Removed), "auto");
-        const garbage = readSettings({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false }, tokenCounterMode: "not-a-mode" });
-        assert.equal(ModelSettings.tokenCounterMode(garbage), "auto");
-    });
-
-    it("v2 文档 round-trip tokenCounterMode", () => {
-        const defaults = ModelDefaultSettingsFactory.of("gpt-4o");
-        const settings = { ...defaults, internal: { ...defaults.internal, tokenCounterMode: "gemma" as const } };
-        const json = ModelSettingsJson.toJson(settings);
-        assert.equal(json.schemaVersion, 2);
-        assert.equal(json.internal.tokenCounterMode, "gemma");
-        const parsed = readSettings(json);
-        assert.equal(ModelSettings.tokenCounterMode(parsed), "gemma");
+    it("剥掉的旧键不回流写盘：round-trip 输出不再带 tokenCounterMode", () => {
+        const legacy = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "tiktoken" }, generation: { sampling: { enabled: false }, thinkingLevel: "high" } });
+        const json = ModelSettingsJson.toJson(legacy);
+        assert.equal("tokenCounterMode" in json.internal, false);
+        assert.equal(readSettings(json).internal.contextWindowTokens, 128_000);
     });
 
     it("写盘仅输出 v2，新建默认 thinkingLevel 为高", () => {
@@ -54,18 +46,19 @@ describe("savedModelSettings schema", () => {
         assert.ok("internal" in json);
         assert.ok("generation" in json);
         assert.equal(json.generation.thinkingLevel, "high");
+        assert.equal("tokenCounterMode" in json.internal, false);
     });
 
     it("v2 缺 thinkingLevel 时默认为 off", () => {
-        const settings = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "auto" }, generation: { sampling: { enabled: false } } });
+        const settings = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000 }, generation: { sampling: { enabled: false } } });
         assert.equal(ModelSettings.thinkingLevel(settings), "off");
     });
 
     it("dev-only：旧 thinking.enabled 映射为 thinkingLevel", () => {
-        const settings = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "auto" }, generation: { sampling: { enabled: false }, thinking: { enabled: true } } });
+        const settings = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000 }, generation: { sampling: { enabled: false }, thinking: { enabled: true } } });
         assert.equal(ModelSettings.thinkingLevel(settings), "medium");
 
-        const off = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "auto" }, generation: { sampling: { enabled: false }, thinking: { enabled: false } } });
+        const off = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000 }, generation: { sampling: { enabled: false }, thinking: { enabled: false } } });
         assert.equal(ModelSettings.thinkingLevel(off), "off");
     });
 

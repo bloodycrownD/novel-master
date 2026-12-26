@@ -52,7 +52,7 @@ const PINNED_DIR_FILES: Readonly<Record<string, ReadonlySet<string>>> = {
     serialization: new Set(["serialization-decode.ts", "serialization-encode.ts", "serialization-parse-text.ts", "serialization-stringify-text.ts", "serialization-zod-to-json-schema.ts"]),
     tdbc: new Set(["tdbc-bindings.ts", "tdbc-open.ts"]),
     "token-estimate": new Set(["token-feature-buckets.ts"]),
-    tokenizer: new Set(["chat-token-count.ts", "chunk-count.ts", "chunk-splitter.ts", "encoding-registry.ts", "heuristic-token-count.ts", "heuristic-token-counter.ts", "incremental-token-counter.ts", "open-ai-style-message-count.ts", "sliding-token-rate.ts", "token-format.ts", "tokenizer-family-resolver.ts", "tokenizer-text-count.ts"]),
+    tokenizer: new Set(["incremental-token-counter.ts", "sliding-token-rate.ts", "token-format.ts"]),
     "update-check": new Set(["release.ts", "update-check.ts"]),
     util: new Set(["arrays.ts", "assert.ts", "change-notifier.ts", "coerce.ts", "concurrency.ts", "datetime.ts", "encoding.ts", "front-matter.ts", "guards.ts", "hash.ts", "json.ts", "macro.ts", "number.ts", "path.ts", "random.ts", "text.ts", "xml.ts"]),
     workplace: new Set(["smart-sort.ts", "workplace-eval.ts", "workplace-labels.ts", "workplace-tree.ts"]),

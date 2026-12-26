@@ -17,6 +17,7 @@ export function noopModelRepository(): ModelPort {
     return {
         queryByParams: async () => Result.ok([stub("stub-model")]),
         queryById: async (params) => Result.ok(stub(params.id ?? "stub-model")),
+        queryEstimatorById: async () => Result.ok(null),
         insert: async () => Result.ok(undefined),
         updateByParams: async () => Result.ok(0),
         deleteByParams: async () => Result.ok(0),

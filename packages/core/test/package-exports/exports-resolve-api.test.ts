@@ -58,8 +58,8 @@ const WILDCARD_PROBES: Record<string, string[]> = {
     // presentation 文件粒度专用键（3 桶；rollback-confirm 撤键，import 必须失败）。
     "./model/chat/presentation/*": ["model/chat/presentation/tool-summary", "model/chat/presentation/attachment-chip", "model/chat/presentation/chip-keys"],
     // driver-system 一轮：sksp-node / llm-protocol 两实例随桶退役（撤桶探针见下方 removedKeys），
-    // transport 随网络传输驱动新增。
-    "./driver/*": ["driver/tdbc", "driver/nmtp", "driver/sksp", "driver/transport", "driver/cloud-sync"],
+    // transport 随网络传输驱动新增；nmtp 契约随分词器退役（撤桶探针见下方 removedKeys）。
+    "./driver/*": ["driver/tdbc", "driver/sksp", "driver/transport", "driver/cloud-sync"],
     // 驱动小包共用实现底座（A.2/A.5-2；2026-12-13 负责人把底座挪进 api/driver/driver-kit/，
     // 解析落 dist/api/driver/driver-kit/，仍在 dist/api 公共产物之下）。
     "./driver/driver-kit/*": ["driver/driver-kit/sksp", "driver/driver-kit/sksp-node"],
@@ -150,6 +150,8 @@ describe("exports 全键的 dist 解析守卫（X4，layer-exports 9 键 + drive
             // ./driver/llm-protocol 随服务归位退役——通配键仍能字符串展开，import 必须失败。
             "@novel-master/core/driver/sksp-node",
             "@novel-master/core/driver/llm-protocol",
+            // 启发式估算重构：./driver/nmtp 分词器契约随分词器整体退役——通配键仍能字符串展开，import 必须失败。
+            "@novel-master/core/driver/nmtp",
         ];
         for (const spec of removedKeys) {
             let threw = false;

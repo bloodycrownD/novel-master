@@ -58,12 +58,12 @@ const SUBPATHS = [
     "model/tokenizer",
     "model/vfs",
     "model/workplace",
-    // —— service/llm-protocol 与 driver/sksp、driver/driver-kit/sksp{,-node} 四子路径已随
-    // driver-system 撤桶退役（src/dist 均无产物，import 必失败），对应快照文件一并删除；
-    // 「撤桶后 import 必须失败」的契约由 exports-resolve-api 的 removedKeys 守。
-    // —— driver 层（4 文件；transport 桶随网络传输驱动新增）——
+    // —— service/llm-protocol 与 driver/sksp、driver/driver-kit/sksp{,-node}、driver/nmtp
+    // 子路径已随 driver-system 与启发式估算重构撤桶退役（src/dist 均无产物，import 必失败），
+    // 对应快照文件一并删除；「撤桶后 import 必须失败」的契约由 exports-resolve-api 的
+    // removedKeys 守。
+    // —— driver 层（3 文件；transport 桶随网络传输驱动新增）——
     "driver/tdbc",
-    "driver/nmtp",
     "driver/transport",
     "driver/cloud-sync",
 ] as const;

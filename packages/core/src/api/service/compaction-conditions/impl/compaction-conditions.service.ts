@@ -4,10 +4,8 @@
  * CompactionConditionEvaluator，agent-runner 装配直用本实例）。
  *
  * 触发器装配按当次 conditions 现造（TokenRatioConditionTrigger / VisibleFloorTrigger
- * 是本目录 impl/ 的触发器类，按调用数据现造不算违规）：压缩读口的
- * **具体接线**（models / promptTokenUsage 行间取；家族注册中心直用
- * TokenizerRegistry 登记表常量，行 tokenizerFamilyRegistry 已退役）
- * 住触发器本体，本类只按 conditions 值组装触发器清单。
+ * 是本目录 impl/ 的触发器类，按调用数据现造不算违规）：估算档触发的
+ * **具体接线**（会话占用读口间取）住触发器本体，本类只按 conditions 值组装触发器清单。
  *
  * @module api/service/compaction-conditions/impl/compaction-conditions.service
  */

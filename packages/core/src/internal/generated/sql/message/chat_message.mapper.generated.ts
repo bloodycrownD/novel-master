@@ -17,6 +17,8 @@ export const ChatMessageSql = {
       <if test="fromSeq != null"> AND seq >= #{fromSeq}</if>
       <if test="toSeq != null"> AND seq <= #{toSeq}</if>
       <if test="beforeSeq != null"> AND seq < #{beforeSeq}</if>
+      <if test="modelName != null"> AND model_name = #{modelName}</if>
+      <if test="hasUsage === true"> AND prompt_tokens IS NOT NULL</if>
     </where>
     ORDER BY seq <choose><when test="descending === true">DESC</when><otherwise>ASC</otherwise></choose>
     <if test="limit != null">LIMIT #{limit}</if>
@@ -108,7 +110,7 @@ export const ChatMessageSqlFragments = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const ChatMessageSqlParams = {
-    queryByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq", "limit", "offset"],
+    queryByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq", "modelName", "limit", "offset"],
     queryById: ["id"],
     maxSeqBySession: ["sessionId"],
     insert: ["id", "sessionId", "seq", "role", "contentJson", "provider", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs", "extraJson"],

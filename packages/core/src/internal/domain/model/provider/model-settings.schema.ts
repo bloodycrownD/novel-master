@@ -5,7 +5,6 @@
  */
 
 import { z } from "zod";
-import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import { modelSamplingParamsSchema } from "./model-sampling-params.schema.js";
 import { ModelPreprocess } from "./model-preprocess.js";
 import type { ModelSettings } from "@/api/model/provider/model-settings.js";
@@ -23,12 +22,7 @@ const savedModelGenerationObjectSchema = z.object({ sampling: savedModelSampling
 
 const savedModelGenerationSettingsSchema = z.preprocess(ModelPreprocess.migrateLegacyThinkingShape, savedModelGenerationObjectSchema);
 
-// 读取宽容：存量文档里已移除家族（llama3/mistral…）或任何未知值经 parse 归一化
-// 为 `auto`，不再走 refine 拒绝——拒绝会让旧库整条设置读不出来。写入侧由
-// model.service 的 isValid 补丁校验兜住。
-const tokenCounterModeSchema = z.string().default("auto").transform((raw) => TokenCounterModePref.parse(raw));
-
-const savedModelInternalSettingsSchema = z.object({ contextWindowTokens: z.number().int().positive(), tokenCounterMode: tokenCounterModeSchema }).strict();
+const savedModelInternalSettingsSchema = z.object({ contextWindowTokens: z.number().int().positive() }).strict();
 
 /** v2 canonical 文档形态（写盘输出）。 */
 export const savedModelSettingsV2DocumentSchema = z.object({ schemaVersion: z.literal(2), internal: savedModelInternalSettingsSchema, generation: savedModelGenerationSettingsSchema }).strict();
@@ -36,14 +30,13 @@ export const savedModelSettingsV2DocumentSchema = z.object({ schemaVersion: z.li
 export type ModelSettingsDocument = z.infer<typeof savedModelSettingsV2DocumentSchema>;
 
 /** v1 扁平文档 → v2 内存形态。 */
-const savedModelSettingsV1ObjectSchema = z.object({ schemaVersion: z.literal(1), contextWindowTokens: z.number().int().positive(), sampling: savedModelSamplingSettingsSchema, tokenCounterMode: tokenCounterModeSchema }).strict();
+const savedModelSettingsV1ObjectSchema = z.object({ schemaVersion: z.literal(1), contextWindowTokens: z.number().int().positive(), sampling: savedModelSamplingSettingsSchema }).strict();
 
 const savedModelSettingsV1DocumentSchema = savedModelSettingsV1ObjectSchema.transform(
     (doc): ModelSettings => ({
         schemaVersion: 2,
         internal: {
             contextWindowTokens: doc.contextWindowTokens,
-            tokenCounterMode: doc.tokenCounterMode,
         },
         generation: {
             sampling: doc.sampling,
@@ -60,5 +53,5 @@ const savedModelSettingsV2ToMemorySchema = savedModelSettingsV2DocumentSchema.tr
     })
 );
 
-/** 读盘：接受 v1 或 v2 文档，输出 v2 内存形态。 */
-export const savedModelSettingsSchema = z.union([savedModelSettingsV1DocumentSchema, savedModelSettingsV2ToMemorySchema]);
+/** 读盘：接受 v1 或 v2 文档，输出 v2 内存形态；已移除的 `tokenCounterMode` 旧键在入口剥离，带旧键的存量文档仍读得出来。 */
+export const savedModelSettingsSchema = z.preprocess(ModelPreprocess.stripLegacyTokenCounterMode, z.union([savedModelSettingsV1DocumentSchema, savedModelSettingsV2ToMemorySchema]));

@@ -37,7 +37,7 @@ function makeSaved(id: string, thinkingLevel: ThinkingLevel): Model {
         modelName: id,
         settings: {
             schemaVersion: 2,
-            internal: { contextWindowTokens: 8192, tokenCounterMode: "auto" },
+            internal: { contextWindowTokens: 8192 },
             generation: { sampling: { enabled: false }, thinkingLevel },
         },
         enabled: true,

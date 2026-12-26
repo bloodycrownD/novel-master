@@ -31,7 +31,6 @@ export const ModelSettingsJson = {
             schemaVersion: 2,
             internal: {
                 contextWindowTokens: settings.internal.contextWindowTokens,
-                tokenCounterMode: settings.internal.tokenCounterMode,
             },
             generation: {
                 sampling: settings.generation.sampling,

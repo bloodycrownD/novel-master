@@ -37,6 +37,13 @@ export class SqliteModelRepository extends BaseRepository implements ModelPort {
         return Result.ok(rows.value[0] ?? null);
     }
 
+    async queryEstimatorById(id: string): Promise<Result<string | null, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ token_estimator_json: string | null }>(LlmSavedModelSql.queryEstimatorById, { id });
+        const json = rows[0]?.token_estimator_json;
+        if (json == null) { return Result.ok(null); }
+        return Result.ok(String(json));
+    }
+
     async insert(model: Model): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(LlmSavedModelSql.insert, {
             id: model.id,
@@ -58,6 +65,7 @@ export class SqliteModelRepository extends BaseRepository implements ModelPort {
             settingsJson: changes.settings === undefined ? undefined : JSON.stringify(ModelSettingsJson.toJson(changes.settings)),
             enabled: changes.enabled === undefined ? undefined : Number(changes.enabled),
             updatedAtMs: changes.updatedAtMs,
+            tokenEstimatorJson: changes.tokenEstimatorJson,
         });
         return Result.ok(result.changes);
     }

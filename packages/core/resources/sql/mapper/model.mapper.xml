@@ -2,7 +2,10 @@
 <!-- llm_saved_model 表的 SQL mapper（schema 见 resources/sql/schema/provider.sql）。 -->
 <mapper namespace="llm_saved_model">
 
-  <sql id="selectColumns">id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms</sql>
+  <sql id="selectColumns">id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms, token_estimator_json</sql>
+
+  <!-- 写侧 8 列：新行不带累加器（token_estimator_json 留 NULL，由 updateByParams 按需写入）。 -->
+  <sql id="insertColumns">id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms</sql>
 
   <!-- 读查询：可选 id / ids / providerId / providerIds / enabled 条件，投影取全。 -->
   <select id="queryByParams">
@@ -19,8 +22,13 @@
     ORDER BY vendor_model_id, model_name
   </select>
 
+  <!-- 累加器点查：只取 token_estimator_json 一列；没有行或为 NULL 由调用方归一为 null。 -->
+  <select id="queryEstimatorById">
+    SELECT token_estimator_json FROM llm_saved_model WHERE id = #{id}
+  </select>
+
   <insert id="insert">
-    INSERT INTO llm_saved_model (<include ref="selectColumns"/>)
+    INSERT INTO llm_saved_model (<include ref="insertColumns"/>)
     VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{enabled}, #{createdAtMs}, #{updatedAtMs} )
   </insert>
 
@@ -32,6 +40,7 @@
       <if test="settingsJson !== undefined">settings_json = #{settingsJson},</if>
       <if test="enabled !== undefined">enabled = #{enabled},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+      <if test="tokenEstimatorJson !== undefined">token_estimator_json = #{tokenEstimatorJson},</if>
     </trim>
     WHERE id = #{id}
   </update>

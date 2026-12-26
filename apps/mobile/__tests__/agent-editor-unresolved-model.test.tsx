@@ -28,7 +28,7 @@ const baseWire = {
 
 const providerFixture: LlmProvider = {id: 'p1', builtinKey: null, protocol: 'openai', baseUrl: 'https://api.example.com', displayName: '网关', secretRef: null, headers: {}, bodyParams: {}, isBuiltin: false, createdAtMs: 0, updatedAtMs: 0};
 const providerListItemFixture: ProviderListItem = {...providerFixture, apiKeyStatus: 'set'};
-const savedModelSettingsFixture: ModelSettings = {schemaVersion: 2, internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}};
+const savedModelSettingsFixture: ModelSettings = {schemaVersion: 2, internal: {contextWindowTokens: 128000}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}};
 
 // 表单链已切 registry 取件（spec §10.4）：agentsService（清单/提交）、providerService（服务商行）、modelService（模型行）。
 // 旧 agentRegistry（getRawWire/upsert）与 agents 槽的 assessStoredConfig/validatePromptLayout/storedConfigLabels

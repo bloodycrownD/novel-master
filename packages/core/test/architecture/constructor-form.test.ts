@@ -91,7 +91,9 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
         // 解析器自检：行数、行体 new 的类数、管理器类数低于下限即解析失效红，不会静默空扫。
         assert.ok(rowCount >= 50, `行表至少应解析出 50 行（实际 ${rowCount}）——解析器失效时红`);
         assert.ok(rowNewClassCount >= 40, `行表行体至少应 new 出 40 个类（实际 ${rowNewClassCount}）——解析器失效时红`);
-        assert.ok(managerClassCount >= 90, `internal/domain/manager 至少应声明 90 个类（实际 ${managerClassCount}）——解析器失效时红`);
+        // 下限 85（2026-12-27 重校）：manager/tokenizer 六个管理器随真分词器退役删除，
+        // 实际类数 87；本断言只钉解析器不空扫，不是违规基线。
+        assert.ok(managerClassCount >= 85, `internal/domain/manager 至少应声明 85 个类（实际 ${managerClassCount}）——解析器失效时红`);
         assert.equal(
             violations.length,
             0,

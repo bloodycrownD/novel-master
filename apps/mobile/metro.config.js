@@ -23,8 +23,8 @@ const coreDistSmokeFiles = [
   'internal/domain/model/compaction-conditions/compaction-conditions.schema.js',
   'api/model/workplace/default-dir-rule.js',
   // core-common-merge：log 并入 api/common（api/common/log/index.js）。
+  // driver/nmtp 随真分词器契约退役（启发式 token 估算重构，2026-12-27），不再入清单。
   'api/common/log/index.js',
-  'api/driver/nmtp.js',
 ];
 for (const rel of coreDistSmokeFiles) {
   const abs = path.join(coreDistRoot, rel);
@@ -37,9 +37,11 @@ for (const rel of coreDistSmokeFiles) {
 }
 const coreChatJs = path.join(coreDistRoot, 'api/model/message/message.d.ts');
 const coreChatSource = fs.readFileSync(coreChatJs, 'utf8');
-if (!coreChatSource.includes('ChatMessageData')) {
+// 钉当前消息域契约名（StoredNovelMasterChatMessage；旧名 ChatMessageData 在消息域
+// 改块数组时就已退役，此断言一度钉死旧名导致新 dist 反被误判陈旧）。
+if (!coreChatSource.includes('StoredNovelMasterChatMessage')) {
   throw new Error(
-    '[metro] Stale @novel-master/core chat data contracts (missing ChatMessageData). ' +
+    '[metro] Stale @novel-master/core chat data contracts (missing StoredNovelMasterChatMessage). ' +
       'Run: npm run rebuild -w @novel-master/core',
   );
 }

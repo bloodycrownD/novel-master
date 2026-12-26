@@ -341,21 +341,21 @@ export const AgentDriverRegistry = createDriverRegistry<SecretStore & { name: st
 
     it("①：对象字面量实现常量与类表达式两种换写法被抓到，出口里 new 外部类被抓到，登记表常量的合法成员放行", () => {
         const { exit, face, platform } = withCollectors({
-            "api/common/tokenizer/heuristic-counter.ts": "export class HeuristicTokenCounter {}",
+            "api/common/tokenizer/heuristic-counter.ts": "export class HeuristicTokenCounter {}\nexport default HeuristicTokenCounter;",
             "api/driver/transport.ts": `export interface HttpTransport { readonly name: string; fetch: typeof globalThis.fetch; postSse(params: unknown): Promise<void> }
 export const RogueTransport = { name: "rogue", fetch: globalThis.fetch, async postSse() {} };`,
             "api/driver/tdbc.ts": "export const Impl = class Impl { open() {} };\nnew Impl();",
-            "api/driver/nmtp.ts": `import { HeuristicTokenCounter } from "@/api/common/tokenizer/heuristic-counter.js";
+            "api/driver/counter.ts": `import DefaultPiece from "@/api/common/tokenizer/heuristic-counter.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import * as Common from "@/api/common/index.js";
-import DefaultPiece from "@/api/common/tokenizer/heuristic-token-count.js";
 export interface TokenCounter { countText(text: string): number }
-export const TokenizerRegistry = {
-    approximation: new Common.HeuristicTokenCounter(),
+export const CounterRegistry = {
+    approximation: new Common.SimpleEventBus(),
     defaultPiece: new DefaultPiece(),
     slots: new Map<string, string>(),
     driverName: "",
     get override(): undefined { return undefined; },
-    mount(deps: unknown): void { void new HeuristicTokenCounter(); },
+    mount(deps: unknown): void { void new AppError("COUNTER_KEY"); },
 };`,
         });
         assert.deepEqual(
@@ -364,9 +364,9 @@ export const TokenizerRegistry = {
                 "api/driver/tdbc.ts: class Impl（错误类以外的类不许住驱动出口）",
                 "api/driver/transport.ts: const RogueTransport = { … }（fetch：捕获外部值（globalThis.fetch））",
                 "api/driver/transport.ts: const RogueTransport = { … }（postSse：async 函数成员）",
-                "api/driver/nmtp.ts: new HeuristicTokenCounter()",
-                "api/driver/nmtp.ts: new DefaultPiece()",
-                "api/driver/nmtp.ts: new Common.HeuristicTokenCounter()",
+                "api/driver/counter.ts: new AppError()",
+                "api/driver/counter.ts: new DefaultPiece()",
+                "api/driver/counter.ts: new Common.SimpleEventBus()",
             ].sort(),
             "类表达式（class 不经声明直接挂常量）与出口常量对象字面量的实现成员（外部值捕获、async 函数成员）都要被抓到；出口里 new import 进来的类（具名导入、默认导入、命名空间导入成员各一种）要被抓到；登记表常量的合法成员（new Map()、字面量数据、getter、同步方法）放行",
         );

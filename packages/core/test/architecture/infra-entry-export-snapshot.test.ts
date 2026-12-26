@@ -133,6 +133,14 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  *
  * 90 符号（2026-12-25 随录）：cancel/in-flight-request.ts 进公共层后随 barrel 出
  * InFlightRequest（在途请求契约，MCP / 模型请求测试与生产共用）。
+ *
+ * 89 符号（2026-12-27 启发式估算重构随录）：真分词器退役——ChunkCount /
+ * OpenAiStyleMessageCount / TokenizerTextCount / CHARACTERS_PER_TOKEN_RATIO /
+ * HeuristicTokenCounter / EncodingRegistry / EncodingHandle / TokenizerFamilyResolver
+ * 八件撤出（实现随分词器删除）；token-estimate 九桶估算件七符号并入
+ * （TokenFeatureBuckets / TOKEN_ESTIMATE_BUCKETS / TokenEstimateBucket /
+ * TokenEstimateRates / TokenFeatureVector / TokenEstimateToolView /
+ * TokenEstimateRequestView）。`./driver/nmtp` 收敛契约随之整体退役。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
@@ -142,11 +150,9 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "AppErrorOps",
         "AssertionError",
         "AsyncMutex",
-        "CHARACTERS_PER_TOKEN_RATIO",
         "CORE_CATALOGS",
         "Cancelled",
         "ChangeNotifier",
-        "ChunkCount",
         "Coerce",
         "Completed",
         "Concurrency",
@@ -155,8 +161,6 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "DateTime",
         "DebugFetch",
         "Encoding",
-        "EncodingHandle",
-        "EncodingRegistry",
         "ErrorCodes",
         "ErrorGuards",
         "ErrorKey",
@@ -167,7 +171,6 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "FetchFn",
         "FrontMatter",
         "Guards",
-        "HeuristicTokenCounter",
         "HttpUtil",
         "InFlightRequest",
         "IncrementalTokenCounter",
@@ -184,7 +187,6 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "MessageCatalog",
         "MessageLike",
         "Number",
-        "OpenAiStyleMessageCount",
         "Outcome",
         "ParsedTdbcUrl",
         "Path",
@@ -207,10 +209,15 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "StreamWatchdog",
         "TdbcBindings",
         "TdbcOpen",
+        "TOKEN_ESTIMATE_BUCKETS",
         "Text",
+        "TokenEstimateBucket",
+        "TokenEstimateRates",
+        "TokenEstimateRequestView",
+        "TokenEstimateToolView",
+        "TokenFeatureBuckets",
+        "TokenFeatureVector",
         "TokenFormat",
-        "TokenizerFamilyResolver",
-        "TokenizerTextCount",
         "ToolArguments",
         "UpdateCheck",
         "UpdateCheckData",
@@ -231,39 +238,6 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
 
 /** 第一步平移进 src/internal/ 的子树（package.json exports 的 dist 值未随步改，按此表回推 src 落点）。 */
 const MOVED_TREES = new Set(["domain", "infra", "bootstrap", "generated", "common", "errors", "i18n"]);
-
-/**
- * 分词器收敛拍板改面的入口（core spec `public/tokenizer`/`public/nmtp` 变更点）：基准是
- * 收敛后的契约快照，逐符号列死——再多导出或漏导出都红。driver-system 一轮重录（A.3）：
- * FamilyRegistryContainer 管理器类删除、由导出常量 TokenizerRegistry 取代（成员
- * driverName/mount/forFamily 逐字搬成常量成员；approximation 默认估算成员 2026-12-13 删除——估算是被复用的原子能力，归管理器层）；EncodingRegistry /
- * EncodingHandle / TokenizerFamilyResolver / CHARACTERS_PER_TOKEN_RATIO 出驱动出口
- * （进 `api/common`，字符折算比率 common 本就有一份）；新增 TokenCounterKind /
- * TokenCounterModelContext / MountTokenizerFamilyRegistryDeps 类型。驱动收口随录
- * （2026-12-13）：驱动不再取核心包服务登记表与模型层，计数消息契约 ChatTokenMessage
- * 与 promptUsage 窄口 TokenizerPromptUsage 自本入口转出。
- */
-const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
-    // 原 ./tokenizer + ./nmtp 两键的收敛契约，layer-exports 后计数契约与驱动注册面
-    // 并入 ./driver/nmtp（数据契约 3 型走 model/tokenizer、读口 6 件走 service/tokenizer、
-    // 增量计数器构造走 @novel-master/core/common 的 IncrementalTokenCounter.create
-    // 方法、类型走 model/tokenizer——那些出口的 runtime 面由 T-L9 快照守）。
-    "./driver/nmtp": [
-        "ChatTokenMessage",
-        "MountTokenizerFamilyRegistryDeps",
-        "TokenChunkCachePort",
-        "TokenCountCancelledError",
-        "TokenCountReading",
-        "TokenCounter",
-        "TokenCounterFactory",
-        "TokenCounterFactoryDeps",
-        "TokenCounterKind",
-        "TokenCounterModelContext",
-        "TokenizerFamily",
-        "TokenizerPromptUsage",
-        "TokenizerRegistry",
-    ],
-};
 
 const PRESENTATION_KEY = "./model/chat/presentation/*";
 /** presentation 通配入口的契约快照（文件清单 + 逐文件符号面；原 git 标签基准的替身）。
@@ -357,12 +331,9 @@ function exportedNames(src: EntrySource, pkgRel: string, seen = new Set<string>(
 function sorted(names: string[]): string[] { return [...names].sort(); }
 
 describe("exports 入口导出符号快照（T-L8）", () => {
-    it("driver 层入口与 common 单出口的导出符号与契约快照逐符号一致（4 个 driver 入口 + nmtp 收敛契约 + common 全面；llm-protocol/sksp-node 桶随 driver-system 退役）", () => {
+    it("driver 层入口与 common 单出口的导出符号与契约快照逐符号一致（4 个 driver 入口 + common 全面；llm-protocol/sksp-node 桶随 driver-system 退役，nmtp 契约随分词器退役）", () => {
         for (const [key, expected] of Object.entries(INFRA_ENTRY_PRE_CONTRACT)) {
             assert.deepEqual(sorted(currentEntryNames(key)), sorted(expected), `入口 ${key} 导出符号面与契约快照不一致（+当前 -快照）`);
-        }
-        for (const [key, expected] of Object.entries(INFRA_ENTRY_CONTRACT_SNAPSHOT)) {
-            assert.deepEqual(sorted(currentEntryNames(key)), sorted(expected), `入口 ${key} 导出符号面与收敛后契约快照不一致（+当前 -快照）`);
         }
         for (const [face, expected] of Object.entries(COMMON_FACE_CONTRACT)) {
             assert.deepEqual(sorted(exportedNames(fsSource(), face)), sorted(expected), `${face} 具名导出全集与契约快照不一致（+当前 -快照）`);

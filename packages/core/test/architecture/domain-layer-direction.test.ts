@@ -104,14 +104,6 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // 账上既有 manager:agent -> manager:chat 成对，同 tool↔agent 的编排对偶先例。
     "manager:chat -> manager:agent",
     "manager:chat -> manager:template",
-    // 分词器收敛（2026-12-06）：token-ratio 触发器改注入 resolvePromptUsage
-    // （读数类型 ResolvedPromptTokens 落 model/tokenizer），不再引用 manager/tokenizer
-    // ——原 R3 登记「manager:compaction-conditions -> manager:tokenizer」随之删除。
-    // 审查收口（R1-04）：service/prompt 四件归位 manager/prompt、component/prompt
-    // 后，token 计数 parity 取值点（serialize-prompt-llm-input = PromptBuilder.cliText）
-    // 随实现同居 manager/prompt，manager/tokenizer 的计数链（count-prompt-llm-input /
-    // resolve-current-prompt-tokens）直引它——token 计数与提示词序列化必须逐字节同源。
-    "manager:tokenizer -> manager:prompt",
     // render-prompt 迁 manager/prompt 后组装链复用 manager/tool 的内置工具定义与工具结果块
     // （结果格式化住 component/tool，component 落点撞 R2 跨主题）。
     "manager:prompt -> manager:tool",

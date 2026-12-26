@@ -6,13 +6,14 @@
  * 类型上）。di 登记表落地后工厂层退役（api/factory 目录并存期冻结、Step 6 删除），行体
  * 返回的是实例、类型由 CoreSet 约束，旧检查对象随工厂消失。
  * 现在查什么：守卫改盯 CoreSet 本身——CoreEntries 与 CoreRows 各成员的类型标注（含
- * chatBundle 这类嵌套成员）命中「存储类名单（9 个）」即红；CoreContainerRows 内部行应用取不到，不在判定范围。这是对照表指定的替换牙口，
- * 强度不减：装配集合交付的只许服务端口/门面/数据类型，九个核心内部存储类型一个不许上表。
+ * chatBundle 这类嵌套成员）命中「存储类名单（8 个）」即红；CoreContainerRows 内部行应用取不到，不在判定范围。这是对照表指定的替换牙口，
+ * 强度不减：装配集合交付的只许服务端口/门面/数据类型，核心内部存储类型一个不许上表。
  *
- * denylist 9 名（spec §六 G-E 行逐名，与 store-not-exposed.test.ts 的 STORE_DENYLIST
+ * denylist 8 名（spec §六 G-E 行逐名，与 store-not-exposed.test.ts 的 STORE_DENYLIST
  * 同源双守卫）：SearchConfigStore / McpConfigStore / CompactionConditionsStore /
- * AgentAbortRegistry / AgentStreamRegistry / AbortRegistry / TokenizerFamilyRegistry /
- * ChatAnnotateDraftStore / SessionKkvService。按完整标识符精确比对——`AgentStreamRegistryPort`
+ * AgentAbortRegistry / AgentStreamRegistry / AbortRegistry /
+ * ChatAnnotateDraftStore / SessionKkvService（TokenizerFamilyRegistry 随分词器退役除名）。
+ * 按完整标识符精确比对——`AgentStreamRegistryPort`
  * 这类 Port 后缀端口面与名单名是两回事，不命中。
  *
  * 收集器先剥注释（等长空格替换保行号），再逐成员行抽类型标注里的标识符比名单；
@@ -26,8 +27,8 @@ import { describe, it } from "node:test";
 
 const CORE_SET_PORT_PATH = join(import.meta.dirname, "../../src/api/registry/core-set.port.ts");
 
-/** 存储类名单 9 名（spec §六 G-E 行逐名；与 store-not-exposed.test.ts 的 STORE_DENYLIST 同源）。 */
-const STORE_DENYLIST = new Set(["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "TokenizerFamilyRegistry", "ChatAnnotateDraftStore", "SessionKkvService"]);
+/** 存储类名单 8 名（spec §六 G-E 行逐名；与 store-not-exposed.test.ts 的 STORE_DENYLIST 同源）。 */
+const STORE_DENYLIST = new Set(["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "ChatAnnotateDraftStore", "SessionKkvService"]);
 
 interface MemberHit { member: string; typeName: string; line: number }
 

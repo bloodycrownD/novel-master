@@ -55,7 +55,7 @@ function relPosix(rootDir: string, file: string): string {
  * 自带的全局 fetch，兜底写在取件里、不做任何计算）；④ `this.container.get("行名")`，只许出现在
  * 继承 BaseManager 的类里（事务范围容器一轮：基类的 container 默认是核心容器，事务内实例换成
  * 事务范围容器——同样是取件，取件口跟着实例走）。 */
-const DRIVER_REGISTRY_NAMES = new Set(["TransportRegistry", "ObjectStorageRegistry", "TokenizerRegistry", "TdbcRegistry", "SkspRegistry"]);
+const DRIVER_REGISTRY_NAMES = new Set(["TransportRegistry", "ObjectStorageRegistry", "TdbcRegistry", "SkspRegistry"]);
 
 /** 管理器基类名：它的子类可以用 this.container 取件（见形态④）。 */
 const MANAGER_BASE_NAME = "BaseManager";

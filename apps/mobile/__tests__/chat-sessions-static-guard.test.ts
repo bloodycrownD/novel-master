@@ -1462,6 +1462,10 @@ const GB_COMMON_BARREL_FROM = /from\s*['"]@novel-master\/core\/common['"]/;
  *  一行都先红，合法的公开面变更改一行钉样即显式留痕（与 G-A 文件钉样同纪律）。 */
 // 2026-12-18 common 归位（common 归位线）：api/common 散文件并入子目录、errors/either→errors/result、
 // Outcome 数据类导出落地，桶面按现状重钉（排序后逐行一致）。
+// 2026-12-27 启发式 token 估算重构（收口落共享文件）：真分词器退役，摘 tokenizer 七行
+// （CHARACTERS_PER_TOKEN_RATIO / ChunkCount / EncodingRegistry / HeuristicTokenCounter /
+// OpenAiStyleMessageCount / TokenizerFamilyResolver / TokenizerTextCount），补 token-estimate
+// 两行（TokenFeatureBuckets + TOKEN_ESTIMATE_BUCKETS 值行与五类型 type 行）。
 const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export type { EventSubscription } from \"../model/events/event-subscription.js\";",
     "export type { InFlightRequest } from \"./cancel/in-flight-request.js\";",
@@ -1469,34 +1473,30 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export type { Logger, LogFileEntry, LogLevel, LogRecord } from \"./log/index.js\";",
     "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
     "export type { SessionKkvPort } from \"../model/session-kkv/session-kkv.js\";",
+    "export type { TokenEstimateBucket, TokenEstimateRates, TokenFeatureVector, TokenEstimateToolView, TokenEstimateRequestView } from \"./token-estimate/token-feature-buckets.js\";",
     "export { AbortError } from \"./errors/abort-error.js\";",
     "export { AbortScopeFactory } from \"./cancel/abort-scope-factory.js\";",
     "export { AppError, AppErrorOps } from \"./errors/app-error.js\";",
     "export { AsyncMutex } from \"./util/concurrency.js\";",
-    "export { CHARACTERS_PER_TOKEN_RATIO } from \"./tokenizer/heuristic-token-count.js\";",
     "export { CORE_CATALOGS } from \"./i18n/index.js\";",
     "export { ChangeNotifier } from \"./util/change-notifier.js\";",
-    "export { ChunkCount } from \"./tokenizer/chunk-count.js\";",
     "export { Coerce } from \"./util/coerce.js\";",
     "export { Concurrency } from \"./util/concurrency.js\";",
     "export { DateTime } from \"./util/datetime.js\";",
     "export { DebugFetch } from \"./net/debug-fetch.js\";",
     "export { Encoding } from \"./util/encoding.js\";",
-    "export { EncodingRegistry, type EncodingHandle } from \"./tokenizer/encoding-registry.js\";",
     "export { ErrorCodes, type ErrorKey } from \"./errors/error-codes.js\";",
     "export { ErrorGuards } from \"./errors/error-guards.js\";",
     "export { ErrorMessage } from \"./i18n/index.js\";",
     "export { Errors } from \"./errors/index.js\";",
     "export { FrontMatter } from \"./util/front-matter.js\";",
     "export { Guards } from \"./util/guards.js\";",
-    "export { HeuristicTokenCounter } from \"./tokenizer/heuristic-token-counter.js\";",
     "export { HttpUtil } from \"./net/http-util.js\";",
     "export { IncrementalTokenCounter } from \"./tokenizer/incremental-token-counter.js\";",
     "export { Kkv } from \"../model/kkv/kkv.js\";",
     "export { LazyRegistry } from \"./registry/lazy-registry.js\";",
     "export { LogFactory, LogFilePolicy } from \"./log/index.js\";",
     "export { Number, STORAGE_BYTES } from \"./util/number.js\";",
-    "export { OpenAiStyleMessageCount } from \"./tokenizer/open-ai-style-message-count.js\";",
     "export { Outcome, Completed, Failed, Cancelled, Replaced, type Interrupt } from \"./errors/outcome.js\";",
     "export { Path } from \"./util/path.js\";",
     "export { RequestAbort } from \"./cancel/request-abort.js\";",
@@ -1513,9 +1513,8 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { TdbcBindings } from \"./tdbc/tdbc-bindings.js\";",
     "export { TdbcOpen, type ParsedTdbcUrl } from \"./tdbc/tdbc-open.js\";",
     "export { Text } from \"./util/text.js\";",
+    "export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS } from \"./token-estimate/token-feature-buckets.js\";",
     "export { TokenFormat } from \"./tokenizer/token-format.js\";",
-    "export { TokenizerFamilyResolver } from \"./tokenizer/tokenizer-family-resolver.js\";",
-    "export { TokenizerTextCount } from \"./tokenizer/tokenizer-text-count.js\";",
     "export { ToolArguments } from \"./net/tool-arguments.js\";",
     "export { UpdateCheck, type FetchFn, type UpdateCheckData } from \"./update-check/update-check.js\";",
     "export { WorkplaceEval } from \"./workplace/workplace-eval.js\";",

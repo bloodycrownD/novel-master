@@ -49,7 +49,7 @@ async function seedSavedModel(
         `display-${tag}-${suffix}`,
         {
             schemaVersion: 2,
-            internal: { contextWindowTokens: 8192, tokenCounterMode: "auto" },
+            internal: { contextWindowTokens: 8192 },
             generation: { sampling: { enabled: false }, thinkingLevel: "off" },
         },
         true,

@@ -1,29 +1,11 @@
 /**
- * 提示词编排挂载：把会话提示词输入、会话、模型设置、消息与工作区模型指针挂到会话 token 用量管理器。
+ * 提示词编排宿主行：会话读口的依赖挂载已随 PromptUsageManager 收窄退役
+ * （core-rows promptOrchestration 行注），行体只剩 new，桌面组装根取行只触构造。
  *
  * @module service/prompt/impl/prompt-orchestration
  */
 
-import { CoreContainer } from "@/api/registry/core-container.js";
-
 export class PromptOrchestration {
-    private get sessions() { return CoreContainer.get("sessionRuntimeService"); }
-    private get messages() { return CoreContainer.get("messageRuntimeService"); }
-    private get modelManager() { return CoreContainer.get("modelManager"); }
-    private get persistentState() { return CoreContainer.get("persistentStateRepository"); }
-    private get promptTokenUsage() { return CoreContainer.get("promptUsageManager"); }
-
-    /** 行值对外形状：桌面组装根取行只触挂载，不读成员。 */
+    /** 行值对外形状：桌面组装根取行只触构造，不读成员。 */
     readonly mounted = true as const;
-
-    constructor() {
-        const sessionPromptInput = CoreContainer.get("sessionPromptInputManager");
-        this.promptTokenUsage.mountSessionDeps({
-            sessionPromptInput: { build: (scope, definition, options) => sessionPromptInput.build(scope, definition, options) },
-            sessions: { queryById: (id) => this.sessions.queryById(id) },
-            models: { queryById: (savedModelId) => this.modelManager.queryById(savedModelId) },
-            messages: { queryByParams: (params) => this.messages.queryByParams(params) },
-            workspaceModel: { getCurrentModelId: () => this.persistentState.getCurrentModelId() },
-        });
-    }
 }

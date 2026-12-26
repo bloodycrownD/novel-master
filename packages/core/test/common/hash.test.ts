@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Hash  } from "../../src/api/common/util/hash.js";
-import {  TokenChunkCache  } from "../../src/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
 
 describe("common/hash · Hash.fnv1aHex16", () => {
     it("恒 16 位小写 hex，确定性", () => {
@@ -15,11 +14,5 @@ describe("common/hash · Hash.fnv1aHex16", () => {
     it("不同文本输出不同指纹（短中英文抽样）", () => {
         const hashes = new Set(["甲句正文", "乙句正文", "abc", "abd", "同一前缀很长很长很长很长很长很长X", "同一前缀很长很长很长很长很长很长Y"].map((s) => Hash.fnv1aHex16(s)));
         assert.equal(hashes.size, 6);
-    });
-
-    it("chunkHash16 与 Hash.fnv1aHex16 逐字节一致（上提后键值域不变）", () => {
-        for (const sample of ["", "块一", "块二", "a".repeat(10_000), "落霞与孤鹜齐飞，秋水共长天一色。"]) {
-            assert.equal(TokenChunkCache.chunkHash16(sample), Hash.fnv1aHex16(sample));
-        }
     });
 });

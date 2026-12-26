@@ -25,7 +25,7 @@ import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/w
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import { FileCacheCodec } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreContainer，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
 function testSessionKkv(conn: TdbcConnection) {
@@ -218,33 +218,6 @@ describe("template pull", () => {
         await pullSessionTemplate(session.id);
 
         assert.equal(unwrap(await kkv.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null, "拉取后 file_cache 域应被清空");
-    });
-    it("T-P2: 模板拉取后 usage_stats.toolUseCount 被写哨兵空串", async () => {
-        const ctx = getNovelMasterTestContext();
-        const suffix = testIsolationSuffix();
-        const project = unwrap(await ctx.projects.create(`P-${suffix}`));
-        const proot = projectWorkplaceRoot(project.id);
-        await ctx.projectVfs(project.id).write(`${proot}/a.md`, `A-${suffix}`);
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const kkv = testSessionKkv(ctx.conn);
-        unwrap(await kkv.set(
-            session.id,
-            SESSION_KKV_DOMAIN_USAGE_STATS,
-            USAGE_STATS_TOOL_USE_COUNT_KEY,
-            "42"
-        ));
-
-        await pullSessionTemplate(session.id);
-
-        assert.equal(
-            unwrap(await kkv.get(
-                session.id,
-                SESSION_KKV_DOMAIN_USAGE_STATS,
-                USAGE_STATS_TOOL_USE_COUNT_KEY,
-            )),
-            "",
-            "拉取后 toolUseCount 应被写哨兵空串（失效协议是哨兵而非 delete）",
-        );
     });
 
     it("T-P3: 同路径内容变更后拉取，workplace 前缀不再命中陈旧 file_cache", async () => {

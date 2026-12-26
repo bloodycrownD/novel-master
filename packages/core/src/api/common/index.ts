@@ -56,22 +56,10 @@ export { TdbcOpen, type ParsedTdbcUrl } from "./tdbc/tdbc-open.js";
 export { LazyRegistry } from "./registry/lazy-registry.js";
 export type { RegistryAccessor, RegistryRow } from "./registry/registry.port.js";
 
-// —— tokenizer 段（service-rules spec §1.1 裁决③留任：tokenizer 机制件，消费方
-// 为核心内部 + 两个 tokenizer 驱动包，驱动包必须能从公开面取用；定义体平移进
-// 本目录 tokenizer/，对 internal 的边清零）：
-export { ChunkCount } from "./tokenizer/chunk-count.js";
-export { OpenAiStyleMessageCount } from "./tokenizer/open-ai-style-message-count.js";
+// —— tokenizer 机制段（流式指标条的增量计数器与速率滑窗；真分词器退役后
+// 计数走 TokenFeatureBuckets 的类别权重估算）：
 export { IncrementalTokenCounter } from "./tokenizer/incremental-token-counter.js";
 export { SlidingTokenRate } from "./tokenizer/sliding-token-rate.js";
-// 驱动系统整改：promptUsage 服务对驱动收窄成 TokenizerPromptUsage 两方法后，驱动的
-// 未装配兜底（与 core promptUsage 行同源零件）要取本件（驱动系统收口：驱动不取服务登记表）。
-export { TokenizerTextCount } from "./tokenizer/tokenizer-text-count.js";
-// 驱动系统整改：编码表注册中心、家族解析、启发式估算计数器与折算比是驱动小包
-// 与三端共用的通用件，自驱动出口 @novel-master/core/driver/nmtp 移到本出口。
-export { CHARACTERS_PER_TOKEN_RATIO } from "./tokenizer/heuristic-token-count.js";
-export { HeuristicTokenCounter } from "./tokenizer/heuristic-token-counter.js";
-export { EncodingRegistry, type EncodingHandle } from "./tokenizer/encoding-registry.js";
-export { TokenizerFamilyResolver } from "./tokenizer/tokenizer-family-resolver.js";
 
 // —— 网络传输零件段（driver-system spec A.3）：原 internal/infra/llm-protocol/logic
 // 里平台无关的纯函数平移进本目录 net/；核心包协议解析与两端传输实现（fetch 版、

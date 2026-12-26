@@ -98,7 +98,7 @@ describe("ModelManager updateByParams 四种用法", () => {
         assert.equal(unwrap(await manager.queryById(saved.id))?.enabled, true);
     });
 
-    it("改设置：settings patch 合并并持久化（窗口 / 计数模式 / 思考档位 / 采样）", async () => {
+    it("改设置：settings patch 合并并持久化（窗口 / 思考档位 / 采样）", async () => {
         const { manager, providers } = setup();
         const provider = await createProvider(providers);
         const saved = await createModel(manager, provider.id, unique("vendor"), "Settings Model");
@@ -111,13 +111,11 @@ describe("ModelManager updateByParams 四种用法", () => {
             savedModelId: saved.id,
             settings: {
                 contextWindowTokens: 50_000,
-                tokenCounterMode: "tiktoken",
                 thinkingLevel: "low",
                 sampling,
             },
         }));
         assert.equal(ModelSettings.contextWindowTokens(updated.settings), 50_000);
-        assert.equal(ModelSettings.tokenCounterMode(updated.settings), "tiktoken");
         assert.equal(ModelSettings.thinkingLevel(updated.settings), "low");
         assert.deepEqual(ModelSettings.sampling(updated.settings), sampling);
 
@@ -167,7 +165,7 @@ describe("ModelManager updateByParams 报错", () => {
         assert.equal(error.details?.modelId, saved.id);
     });
 
-    it("非法上下文窗口 / 计数模式 → PROVIDER_INVALID_ARGUMENT", async () => {
+    it("非法上下文窗口 → PROVIDER_INVALID_ARGUMENT", async () => {
         const { manager, providers } = setup();
         const provider = await createProvider(providers);
         const saved = await createModel(manager, provider.id, unique("vendor"), "Invalid Settings");
@@ -181,14 +179,6 @@ describe("ModelManager updateByParams 报错", () => {
             assert.equal(error.details?.modelId, saved.id);
             assert.equal(error.details?.providerId, provider.id);
         }
-
-        const error = unwrapErr(await manager.updateByParams({
-            savedModelId: saved.id,
-            settings: { tokenCounterMode: "not-a-mode" as never },
-        }));
-        assert.equal(error.key, "PROVIDER_INVALID_ARGUMENT");
-        assert.equal(error.details?.modelId, saved.id);
-        assert.equal(error.details?.providerId, provider.id);
 
         // 失败不改已有行
         const refetched = unwrap(await manager.queryById(saved.id));

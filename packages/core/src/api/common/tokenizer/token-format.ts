@@ -3,8 +3,8 @@
  *
  * 大数值会用 K / M 后缀压缩（例如 2500 → "2.5K"），避免 UI 上挤一长串数字。
  * `TokenFormat.contextUsageLabel` 在已知 context window 时会输出「记号 =/≈ 计数
- * 占比」形式（`glm = 78k / 128k (78%)`），未知时退回纯计数
- * （`gpt ≈ 2.3k tokens`）。
+ * 占比」形式（`服务商 = 78k / 128k (78%)`），未知时退回纯计数
+ * （`启发式 ≈ 2.3k tokens`）。
  *
  * `TokenFormat.sourceBadge`（占用来源 → 记号 + 连接符）是这套标签的唯一事实
  * 来源：实现放在本文件（common）是为了让 mobile 在整体 mock `core/provider`
@@ -26,18 +26,6 @@ export interface TokenSourceBadge {
     readonly mark: string;
     readonly connector: "=" | "≈";
 }
-
-/**
- * 家族展示名映射：counterKind → 标签上的记号。
- *
- * tiktoken 家族在标签上记作 gpt（共享 BPE 词表体系）；qwen2 去掉代次后缀；
- * 其余家族原样。未知 counterKind（含历史库残留的已移除家族）不在此表内，
- * 落 `?? counterKind` 原样透传。
- */
-const TOKENIZER_FAMILY_DISPLAY_NAMES: Readonly<Record<string, string>> = {
-    tiktoken: "gpt",
-    qwen2: "qwen",
-};
 
 /**
  * 上下文占用标签专用的紧凑计数：与 {@link TokenFormat.count} 同算法，但单位
@@ -100,27 +88,15 @@ export const TokenFormat = {
     },
 
     /**
-     * 占用来源（source）+ 分词器档位（counterKind/estimated）→ 标签记号映射：
+     * 占用来源档位 → 标签记号映射（两档）：
      *
-     * - `source=api` → `远程 =`（上次 completed run 的 `usage.prompt_tokens` 真值；
-     *   不变式：api ⇒ estimated:false 且 counterKind:api）。
-     * - `counterKind=heuristic` → `gpt ≈`——一切兜底档同显此行：cl100k 兜底与字符
-     *   折算终极档合并（三元组无法区分两者，区分收益低）。
-     * - 家族名 + est=false → `家族展示名 =`（精确档）。
-     * - 家族名 + est=true → `gpt ≈`（防御：fallback-caliber-align 修复后该态消失，
-     *   资产失败回潮时诚实标注估算而非谎报家族精确）。
-     * - 未知 counterKind → mark 原样透传（防御未来家族），est=false 仍按精确 `=`。
+     * - `provider` → `服务商 =`：基线是服务商返回的真实 usage（消息表最新带
+     *   usage 的助手消息归一输入 token）。
+     * - `heuristic` → `启发式 ≈`：按九桶权重估（权重从模型累加器解出，没学过
+     *   即 gpt 起点权重；gpt 不单独成档）。
      */
-    sourceBadge: (source: "api" | "local" | undefined, counterKind: string, estimated: boolean): TokenSourceBadge => {
-        if (source === "api") {
-            return {mark: "远程", connector: "="};
-        }
-        if (counterKind === "heuristic" || estimated) {
-            return {mark: "gpt", connector: "≈"};
-        }
-        const display = TOKENIZER_FAMILY_DISPLAY_NAMES[counterKind];
-        return {mark: display ?? counterKind, connector: "="};
-    },
+    sourceBadge: (source: "provider" | "heuristic"): TokenSourceBadge =>
+        source === "provider" ? {mark: "服务商", connector: "="} : {mark: "启发式", connector: "≈"},
 
     /** 请求流水时间：MM-DD HH:mm（本地时区）。 */
     requestTime: (ms: number): string => {

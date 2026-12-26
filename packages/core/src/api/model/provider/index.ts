@@ -15,5 +15,4 @@ export type { ThinkingLevel, ModelSettingsPatch } from "./model-settings.js";
 export { ModelSettings } from "./model-settings.js";
 export { ModelDisplayName } from "./format-model-display-name.js";
 export { THINKING_LEVEL_SELECT_OPTIONS } from "./thinking-level-options.js";
-export { TOKEN_COUNTER_MODE_SELECT_OPTIONS } from "./token-counter-mode-options.js";
 export type { FetchedModel } from "./fetched-model.js";

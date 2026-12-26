@@ -11,7 +11,6 @@ import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ErrorMessage } from "@/api/common/i18n/error-message.js";
-import { LogFactory } from "@/api/common/log/log-factory.js";
 import { assert } from "@/api/common/util/assert.js";
 import { Path } from "@/api/common/util/path.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -21,8 +20,6 @@ import { CheckpointPayload } from "@/internal/domain/component/message/checkpoin
 import { RollbackAnchor } from "@/internal/domain/component/message/rollback-anchor-resolver.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SessionFilesManager } from "./session-files.manager.js";
-
-const log = LogFactory.create("message-checkpoint.rollback");
 
 /** 回滚可选参数。 */
 export type RollbackOptions = {

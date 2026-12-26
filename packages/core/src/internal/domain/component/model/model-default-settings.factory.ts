@@ -58,7 +58,6 @@ export const ModelDefaultSettingsFactory = {
             schemaVersion: 2,
             internal: {
                 contextWindowTokens: matched?.tokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS,
-                tokenCounterMode: "auto",
             },
             generation: {
                 sampling: { enabled: false },

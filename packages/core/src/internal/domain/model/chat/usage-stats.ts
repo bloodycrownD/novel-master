@@ -161,23 +161,43 @@ export interface SessionUsageLastRequest {
 }
 
 /**
- * 会话维度用量详情（metric-detail-sheet 弹窗数据）。**不含 contextUsage**
- * ——`resolveCurrentPromptTokens` 的 params 组装链只存在于双端 app 层，core
- * 装配注入不了；弹窗的「当前上下文占用」由端侧直接复用 chip 现有读数。
- * **不含会话累计输入/输出**（含 hidden 的累计求和对用户无意义）。空会话返回
- * `{last: null, visibleMessageCount: 0, toolUseCount: 0}`。
+ * 上下文占用读数的来源档位：
+ * - `provider`：消息表里查到该模型最新一条带 usage 的可见助手消息作基线，
+ *   基线取服务商返回的真实归一输入 token，其后追加的消息按权重估增量；
+ * - `heuristic`：没有可用基线，对整个可见上下文按权重估。
+ */
+export type ContextUsageSource = "provider" | "heuristic";
+
+/** 上下文占用读数（弹窗占用行、指标条与压缩阈值判定共用的同一份计算）。 */
+export interface ContextUsage {
+    readonly tokenCount: number;
+    /** 模型上下文窗口；没有模型或未设置（≤0）为 null（展示「无窗口」、压缩不触发）。 */
+    readonly contextWindow: number | null;
+    readonly source: ContextUsageSource;
+}
+
+/** 会话累计读数（SessionUsageManager.sessionSummary 的返回体）。 */
+export interface SessionUsageSummary {
+    /** 可见口径消息数（hidden 剔除，不筛角色）。 */
+    readonly visibleMessageCount: number;
+    /** 可见消息里的 `tool_use` 块总数（现算，不走缓存）。 */
+    readonly toolUseCount: number;
+    readonly contextUsage: ContextUsage;
+}
+
+/**
+ * 会话维度用量详情（metric-detail-sheet 弹窗数据）：最近一次请求 + 会话累计
+ * （可见消息数、工具调用数、上下文占用）。占用行与指标条出自同一份计算
+ * （SessionUsageManager）。空会话返回
+ * `{last: null, visibleMessageCount: 0, toolUseCount: 0, contextUsage: 估算档}`。
  */
 export interface SessionUsageDetail {
     readonly last: SessionUsageLastRequest | null;
     /** 可见口径消息数（hidden 剔除，不筛角色）。 */
     readonly visibleMessageCount: number;
-    /**
-   * 会话内 assistant 消息 `tool_use` 块总数（含 hidden 行——累计口径）。
-   * 会话 KKV `usage_stats.toolUseCount` 缓存优先（跟随会话生命周期）；
-   * miss 时解压 assistant 行现算并回填缓存。失效挂点见
-   * `session-kkv-domains` 的 usage_stats 域注释。
-   */
+    /** 可见消息里的 `tool_use` 块总数（现算，不走缓存）。 */
     readonly toolUseCount: number;
+    readonly contextUsage: ContextUsage;
 }
 
 /** 统计查询 kind（与两端 IPC 契约 `UsageStatsQueryRequest.kind` 一一对应）。 */

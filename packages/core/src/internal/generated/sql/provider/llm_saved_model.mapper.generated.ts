@@ -6,7 +6,7 @@
  */
 
 export const LlmSavedModelSql = {
-    queryByParams: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms
+    queryByParams: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms, token_estimator_json
     FROM llm_saved_model
     <where>
       <if test="id != null"> AND id = #{id}</if>
@@ -18,6 +18,8 @@ export const LlmSavedModelSql = {
     </where>
     ORDER BY vendor_model_id, model_name
 `,
+    queryEstimatorById: `SELECT token_estimator_json FROM llm_saved_model WHERE id = #{id}
+`,
     insert: `INSERT INTO llm_saved_model (id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms)
     VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{enabled}, #{createdAtMs}, #{updatedAtMs} )
 `,
@@ -27,6 +29,7 @@ export const LlmSavedModelSql = {
       <if test="settingsJson !== undefined">settings_json = #{settingsJson},</if>
       <if test="enabled !== undefined">enabled = #{enabled},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
+      <if test="tokenEstimatorJson !== undefined">token_estimator_json = #{tokenEstimatorJson},</if>
     </trim>
     WHERE id = #{id}
 `,
@@ -42,14 +45,17 @@ export const LlmSavedModelSql = {
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const LlmSavedModelSqlFragments = {
-    selectColumns: `id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms
+    selectColumns: `id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms, token_estimator_json
+`,
+    insertColumns: `id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms
 `,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const LlmSavedModelSqlParams = {
     queryByParams: ["id", "providerId", "enabled", "modelName"],
+    queryEstimatorById: ["id"],
     insert: ["id", "providerId", "vendorModelId", "modelName", "settingsJson", "enabled", "createdAtMs", "updatedAtMs"],
-    updateByParams: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
+    updateByParams: ["modelName", "settingsJson", "enabled", "updatedAtMs", "tokenEstimatorJson", "id"],
     deleteByParams: ["id", "providerId"],
 } as const;

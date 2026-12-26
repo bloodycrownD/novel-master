@@ -1,88 +1,57 @@
 /**
- * Token-ratio compaction condition (v3; uses persisted context window).
+ * Token-ratio compaction condition。
  *
- * 读数来源经行间取（models / promptTokenUsage；家族注册中心直用驱动出口
- * 的 TokenizerRegistry 登记表常量，行 tokenizerFamilyRegistry 退役，
- * 对象装配拍板②：原装配点注入的两个 resolve 回调改成类内取值属性）；安全系数只认
- * 读数的 `estimated` 标记，不做 counterKind 字符串比对。
- *
- * 归位记录（repo-as-parameter 账本归位，2026-12-13）：原住
- * manager/compaction-conditions/token-ratio-trigger.manager.ts，构造参数整改一轮迁
- * component/compaction-conditions；规则二补牙判定纯逻辑层类型上不许声明返回 Promise
- * 的函数成员（会话窄切片与 provider 读口切片都是），规则一补牙判定评估入参不许携带
- * 仓储（sessionKkv 撤出入参——读口经内部行 sessionKkv 自取），而本触发器经行间取做
- * 读数编排、构造只收每次现造的数据参数（构造守卫④不许生产代码 new 管理器类）——落点
- * 收敛到 api/service/compaction-conditions/impl/，与契约（CompactionConditionTrigger，
- * 住同目录 composite-trigger.ts）及组合器同居服务实现旁。类名、构造与成员逐字不变。
+ * 读数经 sessionUsageManager 行间取（`SessionUsageManager.contextUsage`——
+ * 与弹窗占用行、指标条出自同一份计算）；请求视图取评估上下文的
+ * `promptInput + tools`（本轮实际要发的逻辑请求，含 tools 段时与 API 口径
+ * 可比）。安全系数只认来源档位：`heuristic` 档读数可能低估，阈值乘一个
+ * < 1 的系数让压缩更早触发；`provider` 档是服务商真值基线，不打折。
  *
  * @module api/service/compaction-conditions/impl/token-ratio-trigger
  */
 
-import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
-import { ModelSettings } from "@/api/model/provider/model-settings.js";
-import type { Model } from "@/api/model/provider/model.js";
+import { TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { TokenizerRegistry } from "@/api/driver/nmtp.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { SessionUsageManager } from "@/internal/domain/manager/usage/session-usage.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type { CompactionConditionTrigger, CompactionTriggerSession } from "./composite-trigger.js";
 
 export interface TokenRatioTriggerOptions {
     readonly tokenRatio: number;
     /**
-   * 当计数走估算档（estimated:true）时，effective 阈值再乘这个系数（< 1）。
-   * 估算读数容易低估真实 token 数，所以把阈值压低、让压缩更早触发，
-   * 避免因计数不准而冲破上下文窗口。默认 {@link DEFAULT_HEURISTIC_SAFETY_FACTOR}。
+   * heuristic 档的保守系数（< 1）：阈值乘它让压缩比真值读数更早发生。
+   * 默认 {@link DEFAULT_HEURISTIC_SAFETY_FACTOR}。
    */
     readonly heuristicSafetyFactor?: number;
 }
 
 /**
- * 估算档的默认保守系数：阈值打到精确档的 85%，
- * 留出 15% 的缓冲吸收估算误差。仅当读数 `estimated === true` 时生效。
+ * heuristic 档的默认保守系数：阈值打到 provider 档的 85%，
+ * 留出 15% 的缓冲吸收估算误差。
  */
 const DEFAULT_HEURISTIC_SAFETY_FACTOR = 0.85;
 
-/** provider 读口窄切片（行 models 的成员投影；不直引 api/service 的端口类型，RunCompactionMessages 同款）。 */
-interface ModelCompactionReads {
-    queryById(savedModelId: string): Promise<Result<Model | null, AppError>>;
-}
-
 /** Fires when full prompt tokens exceed `floor(contextWindow * tokenRatio)`. */
 export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
-    /** 依赖构造参数改取值属性（对象装配拍板②）：provider 读口经 models 行间取（窄切片投影）。 */
-    private get models(): ModelCompactionReads { return CoreContainer.get("modelService"); }
+    /** 会话累计读口（内部行 sessionUsageManager；占用读数的唯一来源）。 */
+    private get sessionUsageManager(): SessionUsageManager { return CoreContainer.get("sessionUsageManager"); }
 
     constructor(private readonly options: TokenRatioTriggerOptions) {}
 
     async shouldTrigger(_session: CompactionTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
-        const saved = await this.models.queryById(evaluation.modelContext.savedModelId);
-        if (!saved.ok) return Result.err(saved.error);
-        if (saved.value == null) {
-            return Result.ok(false);
+        const usage = await this.sessionUsageManager.contextUsage(evaluation.sessionId, evaluation.modelContext.savedModelId, TokenFeatureBuckets.requestView({ system: evaluation.promptInput.system, history: evaluation.promptInput.messages, tools: evaluation.tools }));
+        if (!usage.ok) {
+            return Result.err(usage.error);
         }
-        const contextWindow = ModelSettings.contextWindowTokens(saved.value.settings);
-
-        // 用量读口：override 解析与 PromptTokenUsage.resolve 参数组装（原装配点注入回调的接线逐字同源）。
-        // 压缩评估路径必传 tools：本地估算含 tools 段后与 API 口径可比；会话 KKV 由读口经内部行
-        // sessionKkv 自取（跨重启的 API 值恢复，仓储不当参数传）。
-        // preferEstimate：无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run；估算档自动乘保守系数，方向安全。
-        const tokenRead: Outcome<ResolvedPromptTokens> = await CoreContainer.get("promptUsageManager").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: TokenizerRegistry, tokenizerOverride: ModelSettings.tokenCounterMode(saved.value.settings), ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { preferEstimate: true });
-        if (tokenRead.kind !== "completed") {
-            // 中途弃权沿返回值到达（错误通道迁移二期；本触发器不透传 shouldBail，
-            // 恒不到）：不触发压缩，绝不为阈值判定阻塞 run。
-            return Result.ok(false);
+        const { tokenCount, contextWindow, source } = usage.value;
+        if (contextWindow != null) {
+            const safetyFactor = source === "heuristic" ? this.options.heuristicSafetyFactor ?? DEFAULT_HEURISTIC_SAFETY_FACTOR : 1;
+            const effective = Math.floor(contextWindow * this.options.tokenRatio * safetyFactor);
+            return Result.ok(tokenCount > effective);
         }
-        const { tokenCount, estimated } = tokenRead.value;
-
-        // 非精确计数（估算档——preferEstimate 的 heuristic+CJK 下限估算，或家族
-        // 计数器的降级估读）不精确、可能低估，触发保守阈值：把比例阈值再乘一个
-        // < 1 的安全系数，让压缩比精确计数更早发生。只认 estimated 标记（D5），
-        // 不比对 counterKind 字符串。
-        const safetyFactor = estimated ? this.options.heuristicSafetyFactor ?? DEFAULT_HEURISTIC_SAFETY_FACTOR : 1;
-        const effective = Math.floor(contextWindow * this.options.tokenRatio * safetyFactor);
-        return Result.ok(tokenCount > effective);
+        // 没有模型或未设置上下文窗口：比例阈值无从算起，不触发。
+        return Result.ok(false);
     }
 }

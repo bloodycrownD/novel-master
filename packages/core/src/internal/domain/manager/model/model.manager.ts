@@ -1,7 +1,6 @@
 /**
  * 已保存模型管理器：模型行增删改、开关与按服务商查询，外加每个模型的设置（上下文窗口、
- * 计数方式、采样参数）和模型下拉选项框的行、默认模型指针。
- * 计数方式、采样参数）和模型选择器（选择器行装配、默认模型指针）。
+ * 采样参数）和模型选择器（选择器行装配、默认模型指针）。
  *
  * @module domain/manager/model/model.manager
  */
@@ -19,7 +18,6 @@ import { ModelIdCodec } from "@/internal/domain/component/model/model-id.codec.j
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { ModelPickerRow } from "@/internal/domain/model/model/model-picker.js";
 import { ModelSettingsJson } from "@/internal/domain/model/provider/model-settings-from-json.js";
-import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
 
@@ -121,11 +119,6 @@ export class ModelManager extends BaseManager {
             const windowTokens = patch.contextWindowTokens;
             if (windowTokens != null && (!Number.isInteger(windowTokens) || windowTokens <= 0)) {
                 const failure: Result<Model, AppError> = Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: "contextWindowTokens must be a positive integer", modelId: savedModelId, providerId: existing.providerId }));
-                return failure;
-            }
-            const counterMode = patch.tokenCounterMode;
-            if (counterMode != null && !TokenCounterModePref.isValid(counterMode)) {
-                const failure: Result<Model, AppError> = Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: `Invalid tokenCounterMode: ${counterMode}`, modelId: savedModelId, providerId: existing.providerId }));
                 return failure;
             }
             const merged = ModelSettings.applyPatch(existing.settings, patch);

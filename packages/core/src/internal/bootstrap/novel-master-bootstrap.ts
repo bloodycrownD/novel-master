@@ -75,7 +75,7 @@ const log = LogFactory.create("bootstrap");
  *   同步复制不再有这些列。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 34;
+export const SCHEMA_BOOT_VERSION = 35;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [

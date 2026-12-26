@@ -159,6 +159,13 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "enabled",
         addColumnSql: "ALTER TABLE llm_saved_model ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))",
     },
+    // llm_saved_model.token_estimator_json：按模型持久化的 token 估算累加器（启发式估算）。
+    // 纯加列 NULL：存量行读出 null 即「没学过」，估算走 gpt 起点权重，无回填。
+    {
+        table: "llm_saved_model",
+        column: "token_estimator_json",
+        addColumnSql: "ALTER TABLE llm_saved_model ADD COLUMN token_estimator_json TEXT NULL",
+    },
     // session_run_state token 加列（指标条 token 化）。
     // 旧库 align 后新列取缺省（0 / 'heuristic'），水合按 0 t 起算兜底。
     {

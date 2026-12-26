@@ -121,30 +121,13 @@ describe("ModelService settings", () => {
         );
     });
 
-    it("new saved model defaults tokenCounterMode to auto and thinkingLevel to high", async () => {
+    it("new saved model defaults thinkingLevel to high", async () => {
         const { models } = modelServiceOf();
         const saved = unwrap(await models.insert({
             providerId: BUILTIN_PROVIDER_UUID_OPENAI,
             vendorModelId: uniqueVendor("gpt-4o"),
         }));
-        assert.equal(ModelSettings.tokenCounterMode(saved.settings), "auto");
         assert.equal(ModelSettings.thinkingLevel(saved.settings), "high");
-    });
-
-    it("updateByParams persists tokenCounterMode round-trip", async () => {
-        const { models } = modelServiceOf();
-        const saved = unwrap(await models.insert({
-            providerId: BUILTIN_PROVIDER_UUID_OPENAI,
-            vendorModelId: uniqueVendor("gpt-4o"),
-        }));
-        const updated = unwrap(await models.updateByParams({
-            savedModelId: saved.id,
-            settings: { tokenCounterMode: "tiktoken" },
-        }));
-        assert.equal(ModelSettings.tokenCounterMode(updated.settings), "tiktoken");
-        const refetched = unwrap(await models.queryById(saved.id));
-        assert.ok(refetched != null);
-        assert.equal(ModelSettings.tokenCounterMode(refetched.settings), "tiktoken");
     });
 
     it("queryById returns null for unknown saved model id", async () => {
@@ -152,21 +135,6 @@ describe("ModelService settings", () => {
         assert.equal(
             unwrap(await models.queryById("00000000-0000-4000-8000-000000000000")),
             null,
-        );
-    });
-
-    it("updateByParams rejects invalid tokenCounterMode", async () => {
-        const { models } = modelServiceOf();
-        const saved = unwrap(await models.insert({
-            providerId: BUILTIN_PROVIDER_UUID_OPENAI,
-            vendorModelId: uniqueVendor("gpt-4o"),
-        }));
-        await rejectsErr(
-            () => models.updateByParams({
-                savedModelId: saved.id,
-                settings: { tokenCounterMode: "not-a-mode" as "auto" },
-            }),
-            (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_INVALID_ARGUMENT")),
         );
     });
 

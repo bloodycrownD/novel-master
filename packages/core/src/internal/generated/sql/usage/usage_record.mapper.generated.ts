@@ -12,9 +12,17 @@ export const UsageRecordSql = {
     VALUES ( #{sessionId}, #{messageSeq}, #{provider}, #{providerId}, #{modelName}, #{promptTokens}, #{completionTokens},
     #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{firstTokenMs}, #{durationMs}, #{createdAtMs} )
 `,
+    queryLatestBySessionId: `SELECT message_seq, model_name, provider, prompt_tokens, completion_tokens, cache_read_tokens, cache_creation_tokens,
+    created_at_ms
+    FROM usage_record
+    WHERE (prompt_tokens IS NOT NULL OR completion_tokens IS NOT NULL) AND session_id = #{sessionId}
+    ORDER BY created_at_ms DESC, id DESC
+    LIMIT 1
+`,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const UsageRecordSqlParams = {
     insert: ["sessionId", "messageSeq", "provider", "providerId", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "createdAtMs"],
+    queryLatestBySessionId: ["sessionId"],
 } as const;

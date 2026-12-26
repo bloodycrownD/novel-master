@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS llm_saved_model (
   enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
   created_at_ms INTEGER NOT NULL,
   updated_at_ms INTEGER NOT NULL,
+  token_estimator_json TEXT NULL,
   FOREIGN KEY (provider_id) REFERENCES llm_provider(id) ON DELETE CASCADE
 );
 

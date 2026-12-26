@@ -32,7 +32,7 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
 
 const provider = {id: 'p1', displayName: '网关', protocol: 'openai', baseUrl: 'https://api.example.com/v1', headers: {}, bodyParams: {}, isBuiltin: false};
-const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
+const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
 const mockGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockList = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockSavedList = jest.fn<(...args: unknown[]) => Promise<unknown>>();

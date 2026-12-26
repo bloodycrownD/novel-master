@@ -1,11 +1,11 @@
 /**
  * 存储暴露守卫（G-E，service-rules spec §六）：存储与登记表收回核心包内部后
- * （rules §二，负责人裁决②），九个核心内部存储类型名不许再从公开面出厂——
+ * （rules §二，负责人裁决②），核心内部存储类型名不许再从公开面出厂——
  * 三扫描面零命中，无任何豁免条目（裁决⑨）。
  *
  * denylist（spec §六 G-E 行逐名）：SearchConfigStore / McpConfigStore /
  * CompactionConditionsStore / AgentAbortRegistry / AgentStreamRegistry / AbortRegistry /
- * TokenizerFamilyRegistry / ChatAnnotateDraftStore / SessionKkvService。
+ * ChatAnnotateDraftStore / SessionKkvService（TokenizerFamilyRegistry 随分词器退役除名）。
  * SecretStore / TdbcConnection 等平台驱动端口型不在名单——它们是装配输入（应用只传
  * 平台端口），SkspFactory 的接缝出口天然合规，不需要任何豁免条款。
  *
@@ -37,8 +37,8 @@ const REGISTRY_ROOT = join(REPO_ROOT, "packages/core/src/api/registry");
 const CONTRACTS = [join(REPO_ROOT, "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts"), join(REPO_ROOT, "apps/mobile/src/lib/manager/runtime.port.ts")];
 const APP_FACE_ROOTS = [join(REPO_ROOT, "apps/desktop/src"), join(REPO_ROOT, "apps/desktop/shared"), join(REPO_ROOT, "apps/desktop/renderer"), join(REPO_ROOT, "apps/mobile/src")];
 
-/** denylist：九个核心内部存储类型名（spec §六 G-E 行逐名；无豁免条目——裁决⑨）。 */
-const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "TokenizerFamilyRegistry", "ChatAnnotateDraftStore", "SessionKkvService"] as const;
+/** denylist：八个核心内部存储类型名（spec §六 G-E 行逐名；无豁免条目——裁决⑨）。 */
+const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "ChatAnnotateDraftStore", "SessionKkvService"] as const;
 
 /** 面④专用 denylist：有状态连接管理器（升级裁决 2026-12-11，两端一律经服务成员触达）。 */
 const APP_FACE_DENYLIST = ["McpConnectionManager"] as const;
@@ -312,7 +312,7 @@ describe("存储暴露守卫（G-E：denylist 三扫描面零命中，无豁免�
         assert.deepEqual(hits(`interface RuntimeBundle {\n    readonly sessionKkv: SessionKkvService;\n}\nexport function build(): RuntimeBundle {\n    return { sessionKkv: undefined as unknown as SessionKkvService };\n}\n`), ["delivered-field"], "交付产物接口（返回位置引用的本文件 type 块）字段必须红");
         assert.deepEqual(hits(`import type { SessionKkvService } from "@/internal/domain/repository/session-kkv/port/session-kkv.port.js";\n`), [], "import 行放行——出现违规的是使用位置");
         assert.deepEqual(hits(`import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";\nexport const CompactionFactory = {\n    createRunService(): CompactionRunService {\n        return new DefaultCompactionRunServiceImpl({ registry: new AbortRegistry() });\n    },\n} as const;\n`), [], "核心组合工厂内部值构造（裁决②）放行");
-        assert.deepEqual(hits(`import type { TokenizerFamilyRegistry } from "@/internal/domain/repository/tokenizer/port/tokenizer-family-registry.port.js";\ninterface CreateCompactionServiceDeps {\n    readonly tokenCounters: TokenizerFamilyRegistry;\n}\nexport const CompactionFactory = {\n    createConditionsStore({ tokenCounters }: CreateCompactionServiceDeps): CompactionConditionsService {\n        return new DefaultCompactionConditionsService(tokenCounters);\n    },\n} as const;\n`), [], "装配实参（deps 接口字段，§4.2 家族 mount 定案）放行——deps 不在返回类型位置");
+        assert.deepEqual(hits(`import type { AgentAbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";\ninterface CreateCompactionServiceDeps {\n    readonly abortRegistry: AgentAbortRegistry;\n}\nexport const CompactionFactory = {\n    createConditionsStore({ abortRegistry }: CreateCompactionServiceDeps): CompactionConditionsService {\n        return new DefaultCompactionConditionsService(abortRegistry);\n    },\n} as const;\n`), [], "装配实参（deps 接口字段，§4.2 装配实参定案）放行——deps 不在返回类型位置");
         assert.deepEqual(hits(`import type { SessionKkvService } from "@/internal/domain/repository/session-kkv/port/session-kkv.port.js";\nexport const VfsRuntimeFactory = {\n    createIoService({ conn, sessionKkv }: { readonly conn: string; readonly sessionKkv?: SessionKkvService }): VfsIoService {\n        return new DefaultVfsIoService(conn, sessionKkv);\n    },\n} as const;\n`), [], "参数位置（可选参数标注）放行");
     });
 

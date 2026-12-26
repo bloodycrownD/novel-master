@@ -476,25 +476,19 @@ describe("VfsIoService（zip 导入导出）", () => {
         assert.equal((unwrap(await vfs.read(`${root}/b/sib.txt`))).content, "sib");
     });
 
-    it("T-IC3: 导入后不自动清缓存——session KKV 与 token cache 均不动（清缓存由应用层调 clearPromptCaches）", async () => {
+    it("T-IC3: 导入后不自动清缓存——session KKV 不动（清缓存由应用层调 clearPromptCaches）", async () => {
         const ctx = getNovelMasterTestContext();
-        const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
         const project = unwrap(await ctx.projects.create(`P-tic3z-${testIsolationSuffix()}`));
-        // session 仅用来埋脏数据；导入走全局 workplace（非会话目标，三件套不触发）
+        // session 仅用来埋脏数据；导入走全局 workplace（非会话目标，清场不触发）
         const session = unwrap(await ctx.sessions.create(project.id));
 
         unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a"));
-        sessionApiPromptTokenCache.set(session.id, {
-            promptTokens: 12,
-            updatedAt: Date.now(),
-        });
 
         const zipSvc = io();
         unwrap(await zipSvc.importZip({ bytes: ZipBuild.build(new Map([["readme.md", "global-r"]])), targetPath: GLOBAL_ROOT, overwriteConfirmed: true }));
 
         assert.equal(unwrap(await ctx.globalVfs().read(`${GLOBAL_ROOT}/readme.md`)).content, "global-r");
         assert.equal(unwrap(await ctx.sessionKkv.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")), "a");
-        assert.ok(sessionApiPromptTokenCache.get(session.id) != null);
     });
 
     it("T-I2: ZIP 导入后前缀下全部目录（显式 directories 与隐式父链、深嵌套）带默认目录规则并参与裁剪", async () => {

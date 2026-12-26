@@ -4,7 +4,6 @@
  * @module domain/model/provider/model-settings
  */
 
-import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { ModelSamplingParams } from "./model-sampling-params.js";
 
 /** 思考强度档位：关 / 低 / 中 / 高。 */
@@ -19,7 +18,6 @@ export interface ModelSamplingSettings {
 /** 内部预算：不直接映射 HTTP 生成 body。 */
 interface ModelInternalSettings {
     readonly contextWindowTokens: number;
-    readonly tokenCounterMode: TokenizerOverride;
 }
 
 /** 生成参数：采样与思考强度档位。 */
@@ -39,7 +37,6 @@ export interface ModelSettings {
 export interface ModelSettingsPatch {
     readonly contextWindowTokens?: number;
     readonly sampling?: ModelSamplingSettings;
-    readonly tokenCounterMode?: TokenizerOverride;
     readonly thinkingLevel?: ThinkingLevel;
 }
 
@@ -47,11 +44,6 @@ export const ModelSettings = {
     /** 读取上下文窗口 token 上限。 */
     contextWindowTokens(settings: ModelSettings): number {
         return settings.internal.contextWindowTokens;
-    },
-
-    /** 读取 token 计数器模式。 */
-    tokenCounterMode(settings: ModelSettings): TokenizerOverride {
-        return settings.internal.tokenCounterMode;
     },
 
     /** 读取生成采样小节。 */
@@ -75,7 +67,6 @@ export const ModelSettings = {
             schemaVersion: 2,
             internal: {
                 contextWindowTokens: patch.contextWindowTokens ?? settings.internal.contextWindowTokens,
-                tokenCounterMode: patch.tokenCounterMode ?? settings.internal.tokenCounterMode,
             },
             generation: {
                 sampling: patch.sampling ?? settings.generation.sampling,

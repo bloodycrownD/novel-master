@@ -25,6 +25,8 @@ export interface ModelChanges {
     readonly settings?: ModelSettings;
     readonly enabled?: boolean;
     readonly updatedAtMs?: number;
+    /** 按模型持久化的 token 估算累加器 JSON 原文；不进 {@link Model} 实体。 */
+    readonly tokenEstimatorJson?: string;
 }
 
 export interface ModelPort {
@@ -33,6 +35,9 @@ export interface ModelPort {
 
     /** 条件同 queryByParams，取排在第一的行；没有返回 null。 */
     queryById(params: ModelQueryParams): Promise<Result<Model | null, AppError>>;
+
+    /** 按 id 点查 token 估算累加器 JSON 原文；没有行或为 NULL 返回 null。 */
+    queryEstimatorById(id: string): Promise<Result<string | null, AppError>>;
 
     insert(model: Model): Promise<Result<void, AppError>>;
 

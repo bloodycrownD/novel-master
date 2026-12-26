@@ -55,6 +55,8 @@ import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/pro
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
 import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
+import type { SessionUsageManager } from "@/internal/domain/manager/usage/session-usage.manager.js";
+import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
@@ -76,12 +78,6 @@ import type { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/ex
 import type { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import type { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import type { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
-import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
-import type { PromptWholeCache } from "@/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js";
-import type { TokenChunkCache } from "@/internal/domain/manager/tokenizer/token-chunk-cache.manager.js";
-import type { SessionApiPromptTokenCache } from "@/internal/domain/manager/tokenizer/session-api-prompt-token-cache.manager.js";
 import type { TruncateTailManager } from "@/internal/domain/manager/message/truncate-tail.manager.js";
 import type { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
@@ -252,7 +248,7 @@ export interface CoreContainerRows {
     readonly compactionRunService: CompactionRunService;
     /** Agent 运行活动计数 tracker（常驻内部行：引用计数与订阅者集合跨 install 换代保留；agentActivity 行与 maintenance 守卫经它取同一实例）。 */
     readonly agentActivityTracker: AgentActivityTracker;
-    /** 会话 prompt token 用量编排（常驻内部行：原模块级单例 PromptTokenUsage；promptOrchestration 行的 mountSessionDeps 挂载目标）。 */
+    /** 会话 token 读口编排壳（常驻内部行：收窄为 estimateSession，转调 sessionUsageManager）。 */
     readonly promptUsageManager: PromptUsageManager;
     /** 项目事务与复制链（原 ProjectLifecycle 静态对象补成类 ProjectManager）。 */
     readonly projectManager: ProjectManager;
@@ -295,6 +291,10 @@ export interface CoreContainerRows {
     readonly messageManager: MessageManager;
     /** 用量账本写口（运行循环在模型消息落库后记一行账本）。 */
     readonly usageRecordManager: UsageRecordManager;
+    /** 会话累计读口（可见消息数、工具调用数现算、上下文占用；弹窗 / 指标条 / 压缩阈值共用）。 */
+    readonly sessionUsageManager: SessionUsageManager;
+    /** 按模型读写 token 估算累加器（写入线实现宿主；读取链经 rates 取权重）。 */
+    readonly tokenEstimatorStateManager: TokenEstimatorStateManager;
     /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentManager 共用）。 */
     readonly sessionManager: SessionManager;
     /** 消息 tail 截断 / 置位的统一副作用管理器（messageTranscriptEffects 行薄转调的本体）。 */
@@ -340,18 +340,6 @@ export interface CoreContainerRows {
     readonly orphanToolResults: OrphanToolResults;
     /** 提示词组装绑定面（原 PromptBuilder 对象字面量补成类，方法转调同文件模块级本体函数）。 */
     readonly promptBuilder: PromptBuilder;
-    /** chip token 读数的进程内记忆（原 ChatTokenEstimateMemo 对象字面量补成类；memo 模块级 holder 跨 install 换代保留，与原进程级缓存一致）。 */
-    readonly chatTokenEstimateMemo: ChatTokenEstimateMemo;
-    /** prompt token 计数编排（原 PromptLlmInputCount 对象字面量补成类）。 */
-    readonly promptLlmInputCount: PromptLlmInputCount;
-    /** token 读口近似链（原 PromptUsageApprox 对象字面量补成类）。 */
-    readonly promptUsageApprox: PromptUsageApprox;
-    /** L1 会话级整串 prompt 计数缓存（message-token-cache 第一层；自 repo 缓存仓储归位成管理器）。 */
-    readonly promptWholeCache: PromptWholeCache;
-    /** L2 块 token 平面缓存（message-token-cache 第二层，进程内跨会话共享一份）。 */
-    readonly tokenChunkCache: TokenChunkCache;
-    /** 会话级 API promptTokens 进程内缓存（按 sessionId 分桶；自 repo 缓存仓储归位成管理器）。 */
-    readonly sessionApiPromptTokenCache: SessionApiPromptTokenCache;
     // —— manager/message 域内部行 ——
     /** 共享 tail 截断事务体。 */
     readonly truncateTailManager: TruncateTailManager;

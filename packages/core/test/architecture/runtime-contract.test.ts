@@ -30,7 +30,7 @@ const MOBILE_BOOTSTRAP_DIR = join(MOBILE_SRC_ROOT, "bootstrap");
  * 2026-12-25 对齐 desktop 现状：register-platform-drivers.ts 已删（驱动注册并入
  * create-desktop-runtime.ts，如 ObjectStorageRegistry.register）；desktop-secret-cipher.ts
  * 为 sksp→secret-cipher 更名后的新装配文件（DesktopSecretCipher 实现）。 */
-const DESKTOP_ASSEMBLY_FILES = ["create-desktop-runtime.ts", "desktop-secret-cipher.ts", "resolve-app-icon.ts", "resolve-tokenizer-assets-root.ts", "setup-llm-fetch.ts"];
+const DESKTOP_ASSEMBLY_FILES = ["create-desktop-runtime.ts", "desktop-secret-cipher.ts", "resolve-app-icon.ts", "setup-llm-fetch.ts"];
 
 /** 契约文件与契约接口名（spec §4.2：desktop singleton 与 mobile runtime.port 两份契约）。 */
 const CONTRACTS = [
@@ -39,7 +39,7 @@ const CONTRACTS = [
 ];
 
 /** 存储 denylist（与 store-not-exposed.test.ts 的 STORE_DENYLIST 同源——G-G① 与 G-E 面③双守卫）。 */
-const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "TokenizerFamilyRegistry", "ChatAnnotateDraftStore", "SessionKkvService"] as const;
+const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "ChatAnnotateDraftStore", "SessionKkvService"] as const;
 
 /** 装配目录禁引的值 import 三形态（static named / side-effect / export from；type-only 豁免）。 */
 const INTERNAL_VALUE_IMPORT_FORMS = [
