@@ -13,6 +13,7 @@ import { LogFactory } from "@/api/common/log/log-factory.js";
 import { messageAttachmentSchema } from "@/api/model/message/message-attachment.schema.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
+import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import type { SchemaMigration } from "./schema-migration.js";
 
 const log = LogFactory.create("bootstrap.migration.chat-message-attachments-prune-v1");
@@ -23,22 +24,27 @@ export const ChatMessageAttachmentsPruneV1: SchemaMigration = {
     id: "chat-message-attachments-prune-v1",
     async up(tx: TdbcConnection): Promise<void> {
         const tdbcTemplate = new TdbcTemplate(tx);
-        const rows: AttachmentRow[] = await tdbcTemplate.query<AttachmentRow>(ChatMessageSql.listAttachmentRows, {});
-        let rewrittenRows = 0;
-        for (const row of rows) {
-            let items: unknown;
-            try {
-                items = JSON.parse(String(row.attachments_json));
-            } catch {
-                items = null;
+        // attachments_json 列由列对齐补出，而对齐跑在迁移之后：还没这一列的旧库尚未进入
+        // 附件时代，没有附件可剪。不探测就查会拿裸 no-such-column 炸掉整个启动事务。
+        const columns = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTableColumns, { tableName: "chat_message" });
+        if (columns.some((column) => column.name === "attachments_json")) {
+            const rows: AttachmentRow[] = await tdbcTemplate.query<AttachmentRow>(ChatMessageSql.listAttachmentRows, {});
+            let rewrittenRows = 0;
+            for (const row of rows) {
+                let items: unknown;
+                try {
+                    items = JSON.parse(String(row.attachments_json));
+                } catch {
+                    items = null;
+                }
+                const kept = Array.isArray(items) ? items.filter((item) => messageAttachmentSchema.safeParse(item).success) : [];
+                if (Array.isArray(items) && kept.length === items.length) {
+                    continue;
+                }
+                await tdbcTemplate.execute(ChatMessageSql.updateByParams, { id: row.id, attachmentsJson: kept.length === 0 ? null : JSON.stringify(kept) });
+                rewrittenRows += 1;
             }
-            const kept = Array.isArray(items) ? items.filter((item) => messageAttachmentSchema.safeParse(item).success) : [];
-            if (Array.isArray(items) && kept.length === items.length) {
-                continue;
-            }
-            await tdbcTemplate.execute(ChatMessageSql.updateByParams, { id: row.id, attachmentsJson: kept.length === 0 ? null : JSON.stringify(kept) });
-            rewrittenRows += 1;
+            log.info(`migration pruned attachments on ${rewrittenRows} chat_message row(s)`);
         }
-        log.info(`migration pruned attachments on ${rewrittenRows} chat_message row(s)`);
     },
 };
