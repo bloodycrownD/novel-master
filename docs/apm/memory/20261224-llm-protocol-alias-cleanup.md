@@ -542,3 +542,23 @@ test 有什么问题吗？为什么不提交呢？
 
 教训：类型检查过了不等于运行时对了——没标类型的测试代码不会被类型系统覆盖，每次改形状后要专门 grep 一遍字面量写法。lint 要在提交前跑，不能只看测试。
 
+---
+
+## user
+
+`sessionNotFound` 这种只有一行 `new AppError(...)` 的小工厂直接内联，有什么好抽象复用的。另外会话复制为什么要做成后台的？数据库连接本来就是异步的，界面根本不会被阻塞，事件系统也是异步的，调用方从来不需要「等」。
+
+## assistant
+
+内联了 `session.manager.ts` 里那 4 处调用点，删掉小工厂（准则本来就写着只有一句错误构造的工厂不再包一层，没有「用了多次就留」的例外）。
+
+后台复制整套删掉，`SessionManager.copy` 改成同步：事务外读边界内消息，事务内建会话行、复制工作区、复制消息，任一步失败整体回滚。Promise 兑现时副本已可用，`SESSION:COPY` 在完成后发。派了子代理执行，主代理抽查。
+
+删掉的：`SessionCopyOps` 类及容器登记、`copyStatus` / `copySourceSessionId` / `copySourceSeq` 三个字段和三列、`append` 与分叉里的复制写入锁、手机端列表的复制中/失败展示与占位行禁入、`ui.chat.session_copying` / `session_copy_failed` / `session_not_ready` 三个文案键。迁移 `chat-session-drop-copy-columns-v1`（启动版本 33 → 34）：硬删 `copying` 占位行及其消息、检查点、VFS、版本并回收无引用 blob，`failed` 行保留成普通会话，再按仓库先例 `DROP COLUMN`（已有 `chat-message-drop-legacy-columns-v1` 等先例，依赖 SQLite 3.35+）。
+
+子代理漏了一处：把手机端「同一会话复制在途」的防重也删了，而同步复制现在要等，连点会出两份。照项目复制的先例把拦截放回核心包 `SessionManager.copy`（内存 `copyingIds`），`SESSION_COPYING` 错误码与文案跟着恢复。
+
+验证：核心包 3661 条、失败 14 条。比之前的 13 条多 1 条，是架构守卫「repo/*/impl 下只许 *.repository.ts」报 `backup/impl/backup-table.registry.ts`（12-20 提交的文件，未触碰，单跑稳定失败）。三端类型检查、改动文件 lint、生成物检查通过。手机端 7 个相关测试里 4 个因垫片断链没跑成。
+
+教训：子代理「顺手删干净」时，被删的东西里可能有一项换了形态仍然需要（这里是防重）。删调用链上的每一项前先问它防的是什么，状态机没了不代表它防的坑也没了。另外基线对比要按用例名比，按文件归类的统计会骗人。
+
