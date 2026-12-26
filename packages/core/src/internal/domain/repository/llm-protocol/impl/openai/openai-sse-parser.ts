@@ -11,15 +11,55 @@ import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { SseDataLine } from "@/api/common/net/sse-data-line.js";
 import { UsageParser } from "../../../../component/llm/usage.parser.js";
 
-/** 解析器从一条 `data:` 事件里认出的一项内容。`tool_call` 的 `id` / `name` / `arguments` 缺省为空串。 */
-export type OpenaiStreamPiece =
-    | { kind: "malformed_line"; payload: string }
-    | { kind: "usage"; usage: MessageUsage | undefined; raw: Record<string, unknown> }
-    | { kind: "finish_reason"; reason: string }
-    | { kind: "refusal"; text: string }
-    | { kind: "text"; text: string }
-    | { kind: "thinking"; text: string }
-    | { kind: "tool_call"; index: number; id: string; name: string; arguments: string };
+/** 解析器从一条 `data:` 事件里认出的一项内容。 */
+export class OpenaiMalformedLinePiece {
+    readonly kind = "malformed_line" as const;
+    constructor(readonly payload: string) {}
+}
+
+export class OpenaiUsagePiece {
+    readonly kind = "usage" as const;
+    constructor(readonly usage: MessageUsage | undefined, readonly raw: Record<string, unknown>) {}
+}
+
+export class OpenaiFinishReasonPiece {
+    readonly kind = "finish_reason" as const;
+    constructor(readonly reason: string) {}
+}
+
+export class OpenaiRefusalPiece {
+    readonly kind = "refusal" as const;
+    constructor(readonly text: string) {}
+}
+
+export class OpenaiTextPiece {
+    readonly kind = "text" as const;
+    constructor(readonly text: string) {}
+}
+
+export class OpenaiThinkingPiece {
+    readonly kind = "thinking" as const;
+    constructor(readonly text: string) {}
+}
+
+/** 一次工具调用增量。线上缺 `index` 记 0，缺 `id` / `name` / `arguments` 记空串。 */
+export class OpenaiToolCallPiece {
+    readonly kind = "tool_call" as const;
+    readonly index: number;
+    readonly id: string;
+    readonly name: string;
+    readonly arguments: string;
+
+    constructor(tc: Record<string, unknown>) {
+        const fn = Guards.isRecord(tc.function) ? tc.function : {};
+        this.index = typeof tc.index === "number" ? tc.index : 0;
+        this.id = typeof tc.id === "string" ? tc.id : "";
+        this.name = typeof fn.name === "string" ? fn.name : "";
+        this.arguments = typeof fn.arguments === "string" ? fn.arguments : "";
+    }
+}
+
+export type OpenaiStreamPiece = OpenaiMalformedLinePiece | OpenaiUsagePiece | OpenaiFinishReasonPiece | OpenaiRefusalPiece | OpenaiTextPiece | OpenaiThinkingPiece | OpenaiToolCallPiece;
 
 export const OpenaiSseParser = {
     /**
@@ -40,42 +80,41 @@ export const OpenaiSseParser = {
             try {
                 event = JSON.parse(payload) as Record<string, unknown>;
             } catch {
-                pieces.push({ kind: "malformed_line", payload });
+                pieces.push(new OpenaiMalformedLinePiece(payload));
                 continue;
             }
             // 一条事件按「用量、结束原因、拒答、正文、思考、工具调用」的顺序拆成片段
             if (Guards.isRecord(event.usage)) {
-                pieces.push({ kind: "usage", usage: UsageParser.parse("openai", event), raw: event.usage });
+                pieces.push(new OpenaiUsagePiece(UsageParser.parse("openai", event), event.usage));
             }
             const choices = event.choices;
             if (Array.isArray(choices) && Guards.isRecord(choices[0])) {
                 const first = choices[0];
                 if (typeof first.finish_reason === "string") {
-                    pieces.push({ kind: "finish_reason", reason: first.finish_reason });
+                    pieces.push(new OpenaiFinishReasonPiece(first.finish_reason));
                 }
                 const delta = first.delta;
                 if (Guards.isRecord(delta)) {
                     if (typeof delta.refusal === "string" && delta.refusal !== "") {
-                        pieces.push({ kind: "refusal", text: delta.refusal });
+                        pieces.push(new OpenaiRefusalPiece(delta.refusal));
                     }
                     const content = delta.content;
                     if (typeof content === "string" && content !== "") {
-                        pieces.push({ kind: "text", text: content });
+                        pieces.push(new OpenaiTextPiece(content));
                     } else if (Array.isArray(content)) {
                         for (const part of content) {
                             if (Guards.isRecord(part) && part.type === "text" && typeof part.text === "string" && part.text !== "") {
-                                pieces.push({ kind: "text", text: part.text });
+                                pieces.push(new OpenaiTextPiece(part.text));
                             }
                         }
                     }
                     if (typeof delta.reasoning_content === "string" && delta.reasoning_content !== "") {
-                        pieces.push({ kind: "thinking", text: delta.reasoning_content });
+                        pieces.push(new OpenaiThinkingPiece(delta.reasoning_content));
                     }
                     if (Array.isArray(delta.tool_calls)) {
                         for (const tc of delta.tool_calls) {
                             if (Guards.isRecord(tc)) {
-                                const fn = Guards.isRecord(tc.function) ? tc.function : {};
-                                pieces.push({ kind: "tool_call", index: typeof tc.index === "number" ? tc.index : 0, id: typeof tc.id === "string" ? tc.id : "", name: typeof fn.name === "string" ? fn.name : "", arguments: typeof fn.arguments === "string" ? fn.arguments : "" });
+                                pieces.push(new OpenaiToolCallPiece(tc));
                             }
                         }
                     }
