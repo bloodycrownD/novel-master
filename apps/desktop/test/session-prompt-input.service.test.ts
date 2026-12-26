@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { NovelMasterChatMessage, TextBlocks } from "@novel-master/core/model/message";
 import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import { DefaultAgentDefinition } from "./core-shim.js";
@@ -153,7 +153,7 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        await rt.messages.append(sessionId, "user", TextBlocks.fromText("你好，请记住附加信息"));
+        await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("你好，请记住附加信息")).build());
     });
 
     after(async () => {
@@ -256,17 +256,15 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
         HUGE_PATH = `/projects/${projectId}/sessions/${sessionId}/workplace/huge.md`;
         await rt.vfs().write(HUGE_PATH, OVER_BUDGET_BODY);
         // content: null ⇒ prepare 不走「已是 action XML」旁路，预算判据真的生效。
-        await rt.messages.append(sessionId, "user", TextBlocks.fromText("帮我看看这个附件"), {
-            attachments: [
-                {
-                    name: HUGE_PATH,
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    path: HUGE_PATH,
-                },
-            ],
-        });
+        await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("帮我看看这个附件")).attachments([
+            {
+                name: HUGE_PATH,
+                source: "attach",
+                type: "text",
+                content: null,
+                path: HUGE_PATH,
+            },
+        ]).build());
     });
 
     after(async () => {
@@ -341,7 +339,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        await rt.messages.append(sessionId, "user", TextBlocks.fromText("他把伞收了"));
+        await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("他把伞收了")).build());
     });
 
     after(async () => {

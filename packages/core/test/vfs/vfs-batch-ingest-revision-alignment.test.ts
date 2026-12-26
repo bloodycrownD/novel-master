@@ -23,6 +23,7 @@ import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import type { VfsImportFileEntry } from "../../src/api/model/vfs/vfs-io.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 function enc(s: string): Uint8Array {
     return new TextEncoder().encode(s);
@@ -124,7 +125,7 @@ describe("批量文件导入与版本层对齐", () => {
         const project = unwrap(await ctx.projects.create(`P-d3-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
         const session = unwrap(await ctx.sessions.create(project.id));
-        const messageId = unwrap(await ctx.messages.append(session.id, "user", [{ type: "text", text: "hi" }])).id;
+        const messageId = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([{ type: "text", text: "hi" }]).build())).id;
 
         unwrap(await io.importFiles({ targetDir: `${root}/chap`, overwriteConfirmed: false, entries: [
             { kind: "file", relativePath: "pinned.md", bytes: enc("pinned-body") },

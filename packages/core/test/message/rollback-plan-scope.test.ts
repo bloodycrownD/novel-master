@@ -14,7 +14,7 @@ import { Result } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -28,15 +28,15 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
 
         // 锚点之前的历史（不参与 plan，但必须原样保留）。
-        const user0 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("旧对话")));
-        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "旧回复" }]));
+        const user0 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("旧对话")).build()));
+        const assistant0 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "旧回复" }]).build()));
 
         // 触发消息：带 tool_use 的 assistant（锚点应前向配对到其后的 tool_result）。
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "tool_use", id: "tu-1", name: "read", input: {} }]));
-        const toolResults = unwrap(await ctx.messages.append(session.id, "user", [
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "tool_use", id: "tu-1", name: "read", input: {} }]).build()));
+        const toolResults = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([
                 { type: "tool_result", toolUseId: "tu-1", tool: "read", result: Result.ok("ok") },
-            ]));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "总结" }]));
+            ]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "总结" }]).build()));
 
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
@@ -62,10 +62,10 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr1b-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const user0 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("保留")));
-        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "ok" }]));
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("锚点")));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "被截" }]));
+        const user0 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("保留")).build()));
+        const assistant0 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "ok" }]).build()));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("锚点")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "被截" }]).build()));
 
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, user1.id, {
@@ -83,10 +83,10 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr1c-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("a")));
-        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "b" }]));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("c")));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "d" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("a")).build()));
+        const assistant0 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "b" }]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("c")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "d" }]).build()));
 
         ctx.counter.clear();
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");

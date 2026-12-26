@@ -19,7 +19,7 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 /** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
  * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
@@ -152,7 +152,7 @@ async function seedWorkplaceKkv(
 describe("AgentRunner template blocks", () => {
     it("T-WT16: history 含 worktree 双消息 + 会话 user", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const definition: AgentDefinition = {
             name: "ctx-agent",
@@ -206,7 +206,7 @@ describe("AgentRunner template blocks", () => {
 
     it("T-WT16 R3: 多步 history 均含 worktree 双消息", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const definition: AgentDefinition = {
             name: "ctx-agent",

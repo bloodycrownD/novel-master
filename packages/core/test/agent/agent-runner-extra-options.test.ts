@@ -13,7 +13,6 @@ import { describe, it } from "node:test";
 import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
-import type { NovelMasterChatMessage, MessageContent } from "../../src/api/model/message/message.js";
 import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
 import { Model } from "../../src/api/model/provider/model.js";
@@ -27,15 +26,16 @@ import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-cha
 import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import { createMemorySessionKkv } from "../helpers/prompt-layout-test-helpers.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 /** 记录传给 append / complete 的选项；其余行为委托真实 InMemoryAgentSession。 */
 class RecordingSession extends InMemoryAgentSession {
-    readonly appendCalls: Array<{ readonly role: string; readonly options?: Record<string, unknown> }> = [];
+    readonly appendCalls: Array<{ readonly message: NovelMasterChatMessage }> = [];
     readonly completeChanges: Array<Record<string, unknown>> = [];
 
-    override async append(role: string, content: MessageContent, options?: Record<string, unknown>) {
-        this.appendCalls.push({ role, options });
-        return super.append(role, content, options as never);
+    override async append(message: NovelMasterChatMessage) {
+        this.appendCalls.push({ message });
+        return super.append(message);
     }
 
     override async complete(messageId: string, changes: Record<string, unknown>) {
@@ -96,19 +96,19 @@ function runArgs(session: RecordingSession, overrides?: Partial<Parameters<Defau
 describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
     it("空回复占位 append：options 带 result.extra", async () => {
         const session = new RecordingSession("s1");
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
         const runner = createRunner(session, { blocks: [], extra });
 
         const result = await runner.run(runArgs(session));
 
         assert.equal(result.ok, true);
-        const assistant = session.appendCalls.find((call) => call.role === "assistant");
-        assert.deepEqual(assistant?.options?.extra, extra);
+        const assistant = session.appendCalls.find((call) => call.message.role === "assistant");
+        assert.deepEqual(assistant?.message.extra, extra);
     });
 
     it("流式空回复占位 complete：changes 带 result.extra", async () => {
         const session = new RecordingSession("s1");
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
         const runner = createRunner(session, { blocks: [{ type: "text", text: "   " }], extra }, (request) => {
             request.onStream?.({ type: "CHAT:TEXT_DELTA", text: "   " });
         });
@@ -122,7 +122,7 @@ describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
 
     it("abort 时 partial assistant 落库：options 带 result.extra", async () => {
         const session = new RecordingSession("s1");
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
         const controller = new AbortController();
         const runner = createRunner(session, { blocks: [{ type: "text", text: "partial" }], extra }, () => {
             controller.abort();
@@ -132,7 +132,7 @@ describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
 
         assert.equal(result.ok, true);
         assert.equal(result.ok ? result.value.stopReason : "", "cancelled");
-        const assistant = session.appendCalls.find((call) => call.role === "assistant");
-        assert.deepEqual(assistant?.options?.extra, extra);
+        const assistant = session.appendCalls.find((call) => call.message.role === "assistant");
+        assert.deepEqual(assistant?.message.extra, extra);
     });
 });

@@ -21,7 +21,7 @@ import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runn
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
@@ -189,7 +189,7 @@ function savedModelFixture(overrides: Partial<Model> = {}): Model {
 describe("agent-runner usage passthrough (T-S2)", () => {
     it("LLM 响应带 usage → assistant append 携带 usage", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const usage = { promptTokens: 10, completionTokens: 20, totalTokens: 30 };
         const model = createMockModel([
@@ -229,7 +229,7 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
     it("LLM 响应无 usage（undefined）→ assistant usage 仅含耗时字段（兼容）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model = createMockModel([
             {
@@ -265,7 +265,7 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
     it("多 round tool-call 每条 assistant 各自带 usage", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const firstUsage = { promptTokens: 11, completionTokens: 22, totalTokens: 33 };
         const secondUsage = { promptTokens: 44, completionTokens: 55, totalTokens: 99 };
@@ -343,7 +343,7 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
 
     it("多 step：流中 step 口径换算 run 级累计、每 step 请求 done 后补发一条 run 级终值事件", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
         const bus = new SimpleEventBus();
         const usagePayloads: Array<{
             sessionId: string;
@@ -407,7 +407,7 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
 
     it("step done 无 usage（三方网关不给）→ 不并入不补发，全程零 usage 事件", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
         const bus = new SimpleEventBus();
         const usagePayloads: unknown[] = [];
         bus.subscribe(EVENT_AGENT_STREAM_USAGE, (p) => usagePayloads.push(p));
@@ -444,10 +444,10 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
     });
 });
 
-describe("agent-runner provider/modelName 落库（T-S3）", () => {
-    it("assistant append 携带 provider=推断协议、modelName=vendorModelId", async () => {
+describe("agent-runner 不再向 session 传 provider/modelName（T-S3）", () => {
+    it("assistant append 不带 provider/modelName；来源快照由 MessageManager 落库时按会话解析", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model = createMockModel([
             {
@@ -477,16 +477,17 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         const msgs = await session.list();
         const assistant = msgs.find((m) => m.role === "assistant");
         assert.ok(assistant, "应 append 一条 assistant message");
-        // provider 记协议而非服务商；modelName 记厂商模型 id。
-        assert.equal(assistant!.provider, "openai");
-        assert.equal(assistant!.modelName, "gpt-5.2");
+        // 旧口径 runner 自己推断协议与 vendorModelId 传给 append；现在由
+        // MessageManager 落库时从会话解析，runner 只给消息实体本身。
+        assert.equal(assistant!.provider, null);
+        assert.equal(assistant!.modelName, undefined);
     });
 
     it("saved model 查不到 → run 前奏 fail-fast PROVIDER_MODEL_UNAVAILABLE，无回落", async () => {
         // 旧口径「查不到降级 append 不带 model_name 继续跑」已被前奏收紧取代
         // （模型启用开关运行时检查）：悬空引用在发任何请求前直接失败。
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const requestCalls = mock.fn(() =>
             modelRequest(() => Result.ok({ blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),
@@ -515,7 +516,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
 
     it("saved model 已关闭 → run 前奏 fail-fast PROVIDER_MODEL_UNAVAILABLE（与悬空同码）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const requestCalls = mock.fn(() =>
             modelRequest(() => Result.ok({ blocks: [{ type: "text" as const, text: "hi" }], raw: {} })),

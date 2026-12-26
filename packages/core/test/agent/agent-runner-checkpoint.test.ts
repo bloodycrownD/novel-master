@@ -26,7 +26,7 @@ import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/t
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 /** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
@@ -156,7 +156,7 @@ function mutatingToolRoundModel(): ModelRequestStub {
 describe("AgentRunner message checkpoint", () => {
     it("capture 失败时抛错且不 append tool_results", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const captureError = new AppError("TOOL_FAILED", { toolName: "write", detail: "capture failed" });
         const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {
@@ -199,7 +199,7 @@ describe("AgentRunner message checkpoint", () => {
 
     it("capture 成功时正常 append tool_results", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const capture = mock.fn(async () => Result.ok(undefined));
         const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {

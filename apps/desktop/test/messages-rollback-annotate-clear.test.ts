@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { NovelMasterChatMessage, TextBlocks } from "@novel-master/core/model/message";
 import { CoreServices } from "@novel-master/core/registry";
 
 // 对象装配改道：原模块级单例 annotateDraftService 出口已删（方案「行名」表），行名 annotateDraft（常驻行），经登记表取。
@@ -71,20 +71,16 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         // 错误通道迁移二期后 messages.append 走 Result，解包取消息。
         const appended = await rt.messages.append(
             sessionId,
-            "user",
-            TextBlocks.fromText("请看看"),
-            {
-                attachments: [
-                    {
-                        name: "/a.md",
-                        source: "user_ops",
-                        type: "text",
-                        content: annotateActionXml,
-                        path: "/a.md",
-                        action: "annotate",
-                    },
-                ],
-            }
+            NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("请看看")).attachments([
+                {
+                    name: "/a.md",
+                    source: "user_ops",
+                    type: "text",
+                    content: annotateActionXml,
+                    path: "/a.md",
+                    action: "annotate",
+                },
+            ]).build(),
         );
         if (!appended.ok) throw appended.error;
         const msg = appended.value;
@@ -144,13 +140,11 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         const rt = rtR.value;
         const userMsg = await rt.messages.append(
             sessionId,
-            "user",
-            TextBlocks.fromText("问一下")
+            NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("问一下")).build()
         );
         const assistantAppend = await rt.messages.append(
             sessionId,
-            "assistant",
-            TextBlocks.fromText("答一下")
+            NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("答一下")).build()
         );
         if (!assistantAppend.ok) throw assistantAppend.error;
         const assistant = assistantAppend.value;

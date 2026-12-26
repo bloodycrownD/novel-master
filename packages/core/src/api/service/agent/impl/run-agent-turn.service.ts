@@ -39,6 +39,7 @@ import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
 import {Result} from "@/api/common/errors/result.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {TextBlocks} from "@/api/model/message/text-blocks.js";
+import {NovelMasterChatMessage} from "@/api/model/message/message.js";
 
 import {
     EVENT_AGENT_RUN_FAILED,
@@ -562,13 +563,15 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 纯空白串（" "），若只按 prompt 判空，这条 user 消息连同已物化的 fileAttachment
         // 会一起不落库——task 却照常「正常」返回，附件静默蒸发、模型毫不知情。
         if ((opts.prompt != null && opts.prompt.trim().length > 0) || (opts.attachments != null && opts.attachments.length > 0)) {
-            const appendOptions = {
+            const childMessage = NovelMasterChatMessage.builder()
+                .role("user")
+                .content(TextBlocks.fromText(opts.prompt ?? ""))
                 // fileAttachment 预算内物化的附件（spec G5）：与主会话附件同链路——
                 // `content:null` 落库、view-time hydrate、alreadyReferenced 去重都复用既有
                 // prepare 链，子代理开箱即得全文，省掉自己 read 一遍。
-                ...(opts.attachments != null && opts.attachments.length > 0 ? {attachments: opts.attachments} : {}),
-            };
-            const appended = await session.append("user", TextBlocks.fromText(opts.prompt ?? ""), appendOptions);
+                .attachments(opts.attachments)
+                .build();
+            const appended = await session.append(childMessage);
             // prompt / 附件落库失败必须中断子 run：静默返回会让附件蒸发、模型毫不知情。
             // 沿 Result 交回 task 工具，经 ToolRunner.call 的 normalizeToolFailure 同一
             // 出口收编（与改前异常通道同口），finally 反注册照跑。
@@ -1009,7 +1012,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 coordinatedWrite.register({
                     name: "append-user-message",
                     execute: async () => {
-                        const appended = await this.messages.append(scope.sessionId, "user", TextBlocks.fromText(trimmed), mergedAttachments.length > 0 ? {attachments: mergedAttachments} : undefined);
+                        const userMessage = NovelMasterChatMessage.builder()
+                            .role("user")
+                            .content(TextBlocks.fromText(trimmed))
+                            .attachments(mergedAttachments)
+                            .build();
+                        const appended = await this.messages.append(scope.sessionId, userMessage);
                         // 每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时
                         // undo_send 仍有可回滚点。若仅在 user_ops 附件非空时才 capture，
                         // 普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。

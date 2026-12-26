@@ -14,6 +14,7 @@ import {  UserMessageFormatter  } from "../../../src/internal/domain/component/c
 import {  AttachmentXmlCodec  } from "../../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {  messageAttachmentSchema, type MessageAttachment  } from "../../../src/api/model/message/message-attachment.schema.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import type { AnnotateDraft } from "../../../src/api/model/chat/annotate-draft.schema.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具。
@@ -66,9 +67,7 @@ async function makeRuntime(overrides: {
     >;
     readonly append?: (
         sessionId: string,
-        role: string,
-        content: unknown,
-        opts?: { attachments?: readonly MessageAttachment[] },
+        message: NovelMasterChatMessage,
     ) => Promise<{ id: string }>;
     readonly delete?: (id: string) => Promise<void>;
     readonly sessionVfs?: () => {
@@ -173,8 +172,8 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
             delete: async (id) => {
                 deleted.push(id);
             },
-            append: async (_s, _r, _c, opts) => {
-                appended.push({ attachments: opts?.attachments });
+            append: async (_s, message) => {
+                appended.push({ attachments: message.attachments });
                 return { id: "u-new" };
             },
         });
@@ -217,8 +216,8 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         let appendedAtts: readonly MessageAttachment[] | undefined;
         let callbackCount = 0;
         const runtime = await makeRuntime({
-            append: async (_s, _r, _c, opts) => {
-                appendedAtts = opts?.attachments;
+            append: async (_s, message) => {
+                appendedAtts = message.attachments;
                 return { id: "u1" };
             },
         });
@@ -292,8 +291,8 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 打穿 runAgentTurn append：同 path 两条不得被 path 去重丢掉
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
-            append: async (_s, _r, _c, opts) => {
-                appendedAtts = opts?.attachments;
+            append: async (_s, message) => {
+                appendedAtts = message.attachments;
                 return { id: "u-an6" };
             },
         });
@@ -395,8 +394,8 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         const source = "L1\nL2\nfind-me\nL4\nL5\n";
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
-            append: async (_s, _r, _c, opts) => {
-                appendedAtts = opts?.attachments;
+            append: async (_s, message) => {
+                appendedAtts = message.attachments;
                 return { id: "u-lin1" };
             },
             sessionVfs: () => ({
@@ -435,8 +434,8 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
     it("草稿缺 startLine、VFS 拿不到源文本（read 招错） → 静默跳过，不写行号也不报错", async () => {
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
-            append: async (_s, _r, _c, opts) => {
-                appendedAtts = opts?.attachments;
+            append: async (_s, message) => {
+                appendedAtts = message.attachments;
                 return { id: "u-lin2" };
             },
             sessionVfs: () => ({
@@ -477,8 +476,8 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         const source = "aaa\nbbb\nccc\n";
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
-            append: async (_s, _r, _c, opts) => {
-                appendedAtts = opts?.attachments;
+            append: async (_s, message) => {
+                appendedAtts = message.attachments;
                 return { id: "u-lin3" };
             },
             sessionVfs: () => ({
@@ -514,8 +513,8 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
     it("草稿已带 startLine/endLine → 不覆盖，原样物化", async () => {
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
-            append: async (_s, _r, _c, opts) => {
-                appendedAtts = opts?.attachments;
+            append: async (_s, message) => {
+                appendedAtts = message.attachments;
                 return { id: "u-lin4" };
             },
             sessionVfs: () => ({

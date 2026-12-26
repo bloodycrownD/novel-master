@@ -7,7 +7,7 @@
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { NovelMasterChatMessage, MessageAttachment, MessageContent } from "@/api/model/message/message.js";
+import type { StoredNovelMasterChatMessage, MessageAttachment, MessageContent } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 
@@ -49,15 +49,17 @@ export interface MessageDeleteQuery {
  */
 export interface MessagePort {
     /** 按条件查存储行（全列）；`descending: true` 按 seq 降序，否则升序。ids 传空数组返回空列表。 */
-    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>>;
 
     /** 按 id 取一行；不存在返回 null。 */
-    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
+    queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>>;
 
     /** 会话内最大 seq；空会话返回 0（发号由调用方 +1）。 */
     maxSeqBySession(sessionId: string): Promise<Result<number, AppError>>;
 
-    insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>>;
+    insert(message: StoredNovelMasterChatMessage): Promise<Result<void, AppError>>;
+
+    insertBatch(messages: readonly StoredNovelMasterChatMessage[]): Promise<Result<void, AppError>>;
 
     insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>>;
 

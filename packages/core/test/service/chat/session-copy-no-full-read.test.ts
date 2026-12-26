@@ -26,7 +26,7 @@
  * ⚠ C3 对正文列的口径：`content_encoding` / `content_blob` 两列已随
  * chat-message-drop-legacy-columns-v1 迁移从表里 drop（provider_id / raw_json
  * 同批退役），全库单形态明文读——副本比对只钉 content_json 明文列与现行
- * MessageAppendOptions 字段（provider / modelName / attachments / usage）。
+ * 消息实体字段（provider / modelName / attachments / usage）。
  *
  * @module test/service/chat/session-copy-no-full-read
  */
@@ -40,6 +40,7 @@ import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-templa
 import {  openSqlCountingNovelMasterTestConnection  } from "../../helpers/sql-counting-connection.js";
 import {  testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import type { Row, TdbcConnection } from "../../../src/api/driver/tdbc.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 type Ctx = Awaited<ReturnType<typeof openSqlCountingNovelMasterTestConnection>>;
 
@@ -223,11 +224,7 @@ async function seedSession(prefix: string): Promise<{
     const session = unwrap(await ctx.sessions.create(project.id, { title: `S-${testIsolationSuffix()}` }));
     let lastMessageId = "";
     for (let i = 0; i < MSG_COUNT; i++) {
-        const m = unwrap(await ctx.messages.append(
-            session.id,
-            i % 2 === 0 ? "user" : "assistant",
-            TextBlocks.fromText(`${prefix}-m${i}`),
-        ));
+        const m = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role(i % 2 === 0 ? "user" : "assistant").content(TextBlocks.fromText(`${prefix}-m${i}`)).build()));
         lastMessageId = m.id;
     }
     return { projectId: project.id, sessionId: session.id, lastMessageId };
@@ -352,7 +349,7 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         const session = unwrap(await ctx.sessions.create(project.id, { title: `S-${testIsolationSuffix()}` }));
 
         // ① user + attachments
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("第一条"), {
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第一条")).merge({
             attachments: [
                 {
                     name: "/notes/a.md",
@@ -362,15 +359,11 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
                     path: "/notes/a.md",
                 },
             ],
-        }));
+        }).build()));
         // ② assistant + usage + provider / modelName。
         // （providerId / raw 两字段已随 chat-message-drop-legacy-columns-v1 迁移退役：
-        // provider_id / raw_json 列被 drop，MessageAppendOptions 不再有这两项。）
-        unwrap(await ctx.messages.append(
-            session.id,
-            "assistant",
-            TextBlocks.fromText("第二条"),
-            {
+        // provider_id / raw_json 列被 drop，消息实体不再有这两项。）
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("第二条")).merge({
                 provider: "anthropic",
                 modelName: "claude-x",
                 usage: {
@@ -378,10 +371,9 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
                     completionTokens: 22,
                     totalTokens: 33,
                 },
-            }
-        ));
+            }).build()));
         // ③ hidden 行（明文；V1' 后全库单形态明文读，布局内不再造压缩行）。
-        const m3 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("第三条")));
+        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第三条")).build()));
         await ctx.conn.execute(
             `UPDATE chat_message SET hidden = 1 WHERE id = ?`,
             [m3.id]

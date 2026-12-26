@@ -27,13 +27,13 @@ import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/reposit
 import {  SessionFilesManager  } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import type {  VfsContentPort  } from "../../src/internal/domain/repository/vfs/port/vfs-content.port.js";
-import type {  NovelMasterChatMessage  } from "@/api/model/message/message.js";
 import type {  Project  } from "@/api/model/project/project.js";
 import type {  Session  } from "@/api/model/session/session.js";
 import type {  TdbcConnection  } from "../../src/api/driver/tdbc.js";
 import {  Random  } from "../../src/api/common/util/random.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  CheckpointPayload  } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 export type CheckpointDb = {
     readonly conn: TdbcConnection;
@@ -114,7 +114,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
             return session;
         },
         async appendMessage(sessionId: string, role: string, text: string): Promise<NovelMasterChatMessage> {
-            const appended = await messages.append(sessionId, role, [{ type: "text", text }]);
+            const appended = await messages.append(sessionId, NovelMasterChatMessage.builder().role(role).content([{ type: "text", text }]).build());
             if (!appended.ok) throw appended.error;
             return appended.value;
         },

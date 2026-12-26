@@ -22,6 +22,7 @@ import { TextBlocks } from "@novel-master/core/model/message"
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 type CountingCtx = NovelMasterTestContext & {
     readonly counter: import("../helpers/sql-counting-connection.js").SqlCounter;
@@ -84,11 +85,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
         // 准备阶段：append 40 条消息。这段 SQL 不计入统计。
         let lastId = "";
         for (let i = 0; i < MSG_COUNT; i++) {
-            const m = unwrap(await c.messages.append(
-                session.id,
-                i % 2 === 0 ? "user" : "assistant",
-                TextBlocks.fromText(`m${i}`),
-            ));
+            const m = unwrap(await c.messages.append(session.id, NovelMasterChatMessage.builder().role(i % 2 === 0 ? "user" : "assistant").content(TextBlocks.fromText(`m${i}`)).build()));
             lastId = m.id;
         }
 
@@ -132,11 +129,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
         const session = unwrap(await c.sessions.create(project.id));
 
         for (let i = 0; i < MSG_COUNT; i++) {
-            unwrap(await c.messages.append(
-                session.id,
-                i % 2 === 0 ? "user" : "assistant",
-                TextBlocks.fromText(`c${i}`),
-            ));
+            unwrap(await c.messages.append(session.id, NovelMasterChatMessage.builder().role(i % 2 === 0 ? "user" : "assistant").content(TextBlocks.fromText(`c${i}`)).build()));
         }
 
         // 清掉准备阶段的 SQL，统计 copy 这一段（同步单事务）。

@@ -17,7 +17,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { NovelMasterChatMessage, TextBlocks } from "@novel-master/core/model/message";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { createBlankAgent } from "./agent-blank-fixture.js";
@@ -102,8 +102,8 @@ describe("messages 列表 DTO 恒为明文（T-MP-P0b）", () => {
         const secondBody = `第二条正文 · ${"逐字节等值校验。".repeat(40)}`;
 
         // 两条明文行：走生产写路径（append）。
-        await rt.messages.append(sessionId, "user", TextBlocks.fromText(firstBody));
-        await rt.messages.append(sessionId, "assistant", TextBlocks.fromText(secondBody));
+        await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(firstBody)).build());
+        await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText(secondBody)).build());
 
         const res = await Messages.list({ sessionId });
         assert.equal(

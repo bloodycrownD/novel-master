@@ -3,7 +3,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { TextBlock, ThinkingBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock, MessageContent } from "@/api/model/message/content-block.js";
-import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("agent.stream-row");
@@ -19,7 +19,7 @@ const FLUSH_INTERVAL_MS = 500;
  */
 /** 这一步的会话落库口：插 assistant 行、改它的正文。 */
 export interface AgentStreamRowSession {
-    begin(role: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
+    begin(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
     updateByParams(id: string, changes: { content: MessageContent }): Promise<Result<boolean, AppError>>;
 }
 
@@ -95,7 +95,7 @@ export class AgentStreamRowCoalescer {
 
     private async beginRow(): Promise<void> {
         try {
-            const begun = await this.session.begin("assistant", this.content());
+            const begun = await this.session.begin(NovelMasterChatMessage.builder().role("assistant").content(this.content()).build());
             if (!begun.ok) {
                 this.beginFailed = true;
                 log.error("stream_row_begin_failed", { stage: "stream_row_begin", ...this.logContext, error: begun.error });

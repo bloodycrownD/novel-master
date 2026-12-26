@@ -19,7 +19,6 @@ import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-templa
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 import type { TdbcConnection } from "../../../src/api/driver/tdbc.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
-import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import type { MessageExtra } from "../../../src/api/model/message/message-extra.js";
 import { Session } from "../../../src/api/model/session/session.js";
 import { TextBlocks } from "../../../src/api/model/message/text-blocks.js";
@@ -28,6 +27,7 @@ import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master
 import { unwrap } from "../../helpers/result-unwrap.js";
 import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
 import { userMessage } from "../../helpers/user-message.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 afterEach(() => TransportRegistry.clear());
 
@@ -409,7 +409,7 @@ describe("extra_json 持久化（T-EX3）", () => {
             unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
             const chatSession = new ChatAgentSession(session.id);
             const extra: MessageExtra = { stopReason: "tool_use", stopRaw: "tool_calls", refusal: "拒绝", reasoningTokens: 4, cacheHitTokens: 2, cacheMissTokens: 1 };
-            const appended = unwrap(await chatSession.append("assistant", TextBlocks.fromText("hi"), { provider: "openai", extra }));
+            const appended = unwrap(await chatSession.append(NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ provider: "openai", extra }).build()));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             const read = unwrap(await getInternalRow("messageManager").queryById(appended.id));
             assert.deepEqual({ ...read?.extra }, { ...extra });
@@ -428,11 +428,11 @@ describe("extra_json 持久化（T-EX3）", () => {
             unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
             const messageManager = getInternalRow("messageManager");
             const extra: MessageExtra = { stopReason: "stop", stopRaw: "end_turn" };
-            const appended = unwrap(await messageManager.append(session.id, "assistant", TextBlocks.fromText("hi"), { provider: "anthropic", extra }));
+            const appended = unwrap(await messageManager.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ provider: "anthropic", extra }).build()));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             assert.deepEqual({ ...unwrap(await messageManager.queryById(appended.id))?.extra }, { ...extra });
 
-            const begun = unwrap(await messageManager.begin(session.id, "assistant", TextBlocks.fromText("stream")));
+            const begun = unwrap(await messageManager.begin(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream")).build()));
             const begunRead = unwrap(await messageManager.queryById(begun.id));
             assert.ok(begunRead);
             assert.equal("extra" in begunRead, false);

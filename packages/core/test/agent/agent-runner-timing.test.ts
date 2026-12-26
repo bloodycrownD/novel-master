@@ -27,7 +27,7 @@ import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences
 import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -175,7 +175,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", TextBlocks.fromText("go"));
+            await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
             const model: ModelRequestStub = {
                 request: (req: LlmChatRequest) => {
@@ -225,7 +225,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", TextBlocks.fromText("go"));
+            await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
             const model: ModelRequestStub = {
                 request: () => {
@@ -265,7 +265,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", TextBlocks.fromText("go"));
+            await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
             const controller = new AbortController();
             const model: ModelRequestStub = {

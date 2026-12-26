@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -34,13 +34,13 @@ describe("rollback version restore（(path, version) 寻址形态）", () => {
         const stablePath = `/projects/${project.id}/sessions/${session.id}/workplace/stable.md`;
 
         await svfs.write(stablePath, "keep-me");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("u1")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "a1" }]));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("u1")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "a1" }]).build()));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         const headVersion = unwrap(await svfs.read(stablePath)).version;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("u2")));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "a2" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("u2")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "a2" }]).build()));
 
         assert.equal(unwrap(await svfs.read(stablePath)).version, headVersion);
 

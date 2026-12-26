@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
-import type { NovelMasterChatMessage, MessageContent } from "../../src/api/model/message/message.js";
+import type { MessageContent } from "../../src/api/model/message/message.js";
 import { TextBlock, ThinkingBlock } from "../../src/api/model/message/content-block.js";
 import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
@@ -23,14 +23,15 @@ import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/
 import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import { createMemorySessionKkv } from "../helpers/prompt-layout-test-helpers.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 describe("T-CB5 块打 protocol", () => {
     it("流式 begin 的行里所有块都带当次 protocol", async () => {
         const begins: MessageContent[] = [];
         const updates: MessageContent[] = [];
         const sessionStub = {
-            begin: async (_role: string, content: MessageContent) => {
-                begins.push(content);
+            begin: async (message: NovelMasterChatMessage) => {
+                begins.push(message.content);
                 return Result.ok({ id: "m1" } as NovelMasterChatMessage);
             },
             updateByParams: async (_id: string, changes: { content: MessageContent }) => {
@@ -92,7 +93,7 @@ describe("T-CB5 块打 protocol", () => {
         registerInternalRow("workplaceManager", {} as unknown as CoreSet["workplaceManager"]);
 
         const session = new InMemoryAgentSession("s1");
-        await session.append("user", TextBlocks.fromText("读一下"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("读一下")).build());
         const definition: AgentDefinition = { name: "test", prompts: { persist: [], dynamic: [] } };
         const result = await new DefaultAgentRunner().run({
             definition,

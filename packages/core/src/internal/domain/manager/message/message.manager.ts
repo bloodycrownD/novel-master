@@ -10,11 +10,10 @@
 
 import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
-import { NovelMasterChatMessage, type MessageAttachment } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import type { Session } from "@/api/model/session/session.js";
-import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -28,26 +27,17 @@ import type { MessageChanges } from "@/internal/domain/repository/message/port/m
 
 const log = LogFactory.create("chat.message");
 
-/** {@link MessageManager.append} 的可选列。 */
-export type MessageAppendOptions = {
-    provider?: string | null;
-    /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
-    modelName?: string | null;
-    /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
-    attachments?: readonly MessageAttachment[];
-    /** LLM token usage（assistant message 持久化）。 */
-    usage?: MessageUsage;
-    /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
-    extra?: MessageExtra;
-};
-
 /** {@link MessageManager.complete} 的收口列：给了才写。 */
 export type MessageCompleteChanges = {
     content?: MessageContent;
     usage?: MessageUsage;
     extra?: MessageExtra;
-    provider?: string | null;
-    modelName?: string | null;
+};
+
+/** 助手消息从会话解析出的协议与厂商模型 id。 */
+type AssistantModelSnapshot = {
+    readonly provider: string;
+    readonly modelName: string;
 };
 
 /**
@@ -63,6 +53,41 @@ export class MessageManager extends BaseManager {
     private get messageForkOps() { return this.container.get("messageForkOps"); }
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
     private get sessionKkv() { return this.container.get("sessionKkv"); }
+    private get agentRunShared() { return this.container.get("agentRunShared"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    private get modelRepository() { return this.container.get("modelRepository"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    private get providerManager() { return this.container.get("providerManager"); }
+
+    /**
+     * 助手消息的来源快照：按会话 agentConfig 解析定义（项目层优先、其次全局层），
+     * 再走 run 的模型解析链（智能体 pin 优先、其次会话 modelId；工作区默认模型不参与），
+     * 最后取已保存模型的协议（provider 列）与 vendorModelId（model_name 列）。
+     * 解析不到（未配模型 / 旧会话无 agentConfig 等）返回 null，由调用方落空列。
+     */
+    private async resolveAssistantModelSnapshot(session: Session): Promise<AssistantModelSnapshot | null> {
+        const definition = await this.agentRunShared.resolveDefinitionForSession(session.projectId, session.id);
+        // nm-style: keep-branch — 解析链多步任一步失败都回落 null（不阻断消息落库），保持从上往下读。
+        if (!definition.ok) {
+            return null;
+        }
+        const modelId = await this.agentRunShared.resolveApplicationModelIdForRun(definition.value.definition, session.id);
+        // nm-style: keep-branch — 解析链多步任一步失败都回落 null（不阻断消息落库），保持从上往下读。
+        if (!modelId.ok) {
+            return null;
+        }
+        const savedModel = await this.modelRepository.queryById({ id: modelId.value.savedModelId });
+        // nm-style: keep-branch — 解析链多步任一步失败都回落 null（不阻断消息落库），保持从上往下读。
+        if (!savedModel.ok || savedModel.value == null) {
+            return null;
+        }
+        const provider = await this.providerManager.queryById(savedModel.value.providerId);
+        // nm-style: keep-branch — 解析链多步任一步失败都回落 null（不阻断消息落库），保持从上往下读。
+        if (!provider.ok || provider.value == null) {
+            return null;
+        }
+        return { provider: provider.value.protocol, modelName: savedModel.value.vendorModelId };
+    }
 
     /**
      * 失效该会话的 API prompt 占用（进程内热层 + session KKV 行双删）。
@@ -99,15 +124,15 @@ export class MessageManager extends BaseManager {
         }
     }
 
-    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
+    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>> {
         return this.messageRepository.queryByParams(params);
     }
 
-    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
+    queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>> {
         return this.messageRepository.queryById(id);
     }
 
-    async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
+    async append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
@@ -115,24 +140,24 @@ export class MessageManager extends BaseManager {
         if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
         if (!maxSeq.ok) {
             return Result.err(maxSeq.error);
         }
         const seq = maxSeq.value + 1;
         const createdAtMs = Date.now();
-        // New messages are visible by default
-        const message = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(seq).role(role).content(content).provider(options?.provider ?? null).modelName(options?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
-            .attachments(attachments).usage(options?.usage).extra(options?.extra).build();
+        const snapshot = message.role === "assistant" ? await this.resolveAssistantModelSnapshot(foundSession.value) : null;
+        // New messages are visible by default；管理器补齐的列无条件覆盖入参里的同名字段。
+        const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(seq).role(message.role).content(message.content).provider(snapshot?.provider ?? null).modelName(snapshot?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
+            .attachments(message.attachments?.length ? message.attachments : undefined).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
         // 事务内必须经回调给的实例取仓储（绑事务连接）：在事务持有连接互斥锁期间
         // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
         const appended = await this.transactional(async (self) => {
-            const inserted = await self.messageRepository.insert(message);
+            const inserted = await self.messageRepository.insert(stored);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
             }
-            const touched = await self.sessionRepository.updateById(message.sessionId, { updatedAtMs: message.createdAtMs });
+            const touched = await self.sessionRepository.updateById(sessionId, { updatedAtMs: createdAtMs });
             if (!touched.ok) {
                 return Result.err(touched.error);
             }
@@ -147,19 +172,18 @@ export class MessageManager extends BaseManager {
         // truncateAfter）的失效保留——增量表达不了内容消失。
         // 工具调用数缓存：仅含 tool_use 块的追加失效（run 的工具步在此失效、
         // 纯文本追加不动缓存——避免 run 内每步无谓重算）。
-        const hasToolUse = ChatMessageClassifier.toolUseCount(message) > 0;
-        if (role === "assistant" && hasToolUse) {
+        const hasToolUse = ChatMessageClassifier.toolUseCount(stored) > 0;
+        if (stored.role === "assistant" && hasToolUse) {
             await this.invalidateToolUseCount(sessionId);
         }
-        return Result.ok(message);
+        return Result.ok(stored);
     }
 
-    /**
     /**
      * 流式 assistant 插行：和 {@link append} 同款前置校验、解析、发号与 id，
      * 事务内只 insert + touch 会话 updated_at_ms。
      */
-    async begin(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
+    async begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
@@ -167,20 +191,20 @@ export class MessageManager extends BaseManager {
         if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
         if (!maxSeq.ok) {
             return Result.err(maxSeq.error);
         }
         const createdAtMs = Date.now();
-        const message = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(role).content(content).provider(options?.provider ?? null).modelName(options?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
-            .attachments(attachments).usage(options?.usage).extra(options?.extra).build();
+        const snapshot = message.role === "assistant" ? await this.resolveAssistantModelSnapshot(foundSession.value) : null;
+        const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(message.role).content(message.content).provider(snapshot?.provider ?? null).modelName(snapshot?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
+            .attachments(message.attachments?.length ? message.attachments : undefined).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
         const inserted = await this.transactional(async (self) => {
-            const result = await self.messageRepository.insert(message);
+            const result = await self.messageRepository.insert(stored);
             if (!result.ok) {
                 return Result.err(result.error);
             }
-            const touched = await self.sessionRepository.updateById(message.sessionId, { updatedAtMs: message.createdAtMs });
+            const touched = await self.sessionRepository.updateById(sessionId, { updatedAtMs: createdAtMs });
             if (!touched.ok) {
                 return Result.err(touched.error);
             }
@@ -189,26 +213,44 @@ export class MessageManager extends BaseManager {
         if (!inserted.ok) {
             return Result.err(inserted.error);
         }
-        return Result.ok(message);
+        return Result.ok(stored);
     }
 
-    /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行。 */
+    /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行；助手行同步管理员从会话算出的来源快照。 */
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
+        const found = await this.messageRepository.queryById(messageId);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        const existingBefore = found.value;
+        // nm-style: keep-branch — 行不存在直接返回 false；存在时收口主体较长，保持在主线外短路。
+        if (existingBefore == null) {
+            return Result.ok(false);
+        }
+        let snapshot: AssistantModelSnapshot | null = null;
+        if (existingBefore.role === "assistant") {
+            const foundSession = await this.sessionRepository.queryById(existingBefore.sessionId);
+            if (!foundSession.ok) {
+                return Result.err(foundSession.error);
+            }
+            if (foundSession.value != null) {
+                snapshot = await this.resolveAssistantModelSnapshot(foundSession.value);
+            }
+        }
         let invalidatedSessionId: string | null = null;
         let shouldInvalidateToolUseCount = false;
         const completed = await this.transactional(async (self) => {
-            const found = await self.messageRepository.queryById(messageId);
-            if (!found.ok) {
-                return Result.err(found.error);
+            const foundInTx = await self.messageRepository.queryById(messageId);
+            if (!foundInTx.ok) {
+                return Result.err(foundInTx.error);
             }
-            const existing = found.value;
+            const existing = foundInTx.value;
             if (existing != null) {
                 const row: MessageChanges = {
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
                     ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
-                    ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
-                    ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
+                    ...(existing.role === "assistant" ? { provider: snapshot?.provider ?? null, modelName: snapshot?.modelName ?? null } : {}),
                 };
                 const updated = await self.messageRepository.updateByParams(messageId, row);
                 if (!updated.ok) {
@@ -217,7 +259,7 @@ export class MessageManager extends BaseManager {
                 if (!updated.value) {
                     return Result.ok(false);
                 }
-                const merged = NovelMasterChatMessage.builder().merge(existing).content(changes.content).provider(changes.provider).modelName(changes.modelName).usage(changes.usage).extra(changes.extra).build();
+                const merged = NovelMasterChatMessage.builder().merge(existing).content(changes.content).usage(changes.usage).extra(changes.extra).build();
                 const touched = await self.sessionRepository.updateById(existing.sessionId, { updatedAtMs: Date.now() });
                 if (!touched.ok) {
                     return Result.err(touched.error);
@@ -268,7 +310,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(undefined);
     }
 
-    async updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>> {
+    async updateContent(messageId: string, content: MessageContent): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
         // 序列化与压缩编码下沉到 repository（port 签名为 MessageContent 对象）；
         // 单条 UPDATE 自身原子，没改到行即消息不存在。
         const updated = await this.messageRepository.updateByParams(messageId, { content });

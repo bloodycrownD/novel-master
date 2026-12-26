@@ -10,7 +10,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  freshCore  } from "../helpers/fresh-core.js";
 import type { MessageRollbackServiceOptions, RollbackProbe } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -45,11 +45,11 @@ describe("rollback chain probe (T-R0)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("hi")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "bye" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "bye" }]).build()));
         await svfs.write("/tr0.md", "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("tail")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("tail")).build()));
 
         const collector = collectProbe();
         const core = freshCore(ctx.conn);
@@ -101,9 +101,9 @@ describe("rollback chain probe (T-R0)", () => {
         ));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("a")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "b" }]));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("c")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("a")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "b" }]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("c")).build()));
 
         // 不传 options（desktop/cli 形态）——不应抛错、行为与既有一致。
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");

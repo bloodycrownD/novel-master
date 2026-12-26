@@ -13,7 +13,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
@@ -52,12 +52,8 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const svc = freshCore(ctx.conn).get("sessionRunStateService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
-        const m2 = unwrap(await ctx.messages.append(
-            session.id,
-            "assistant",
-            TextBlocks.fromText("2")
-        ));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("2")).build()));
 
         const row = makeRunningRow(session.id, project.id);
         unwrap(await svc.upsert(row));
@@ -79,7 +75,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const svc = freshCore(ctx.conn).get("sessionRunStateService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("u")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("u")).build()));
 
         const row = makeRunningRow(session.id, project.id);
         unwrap(await svc.upsert(row));
@@ -97,12 +93,8 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const anchor = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("锚点")
-        ));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("a")));
+        const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("锚点")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("a")).build()));
 
         const row = makeRunningRow(session.id, project.id);
         unwrap(await svc.upsert(row));
@@ -118,9 +110,9 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("2")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("3")));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("2")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3")).build()));
 
         const row = makeRunningRow(session.id, project.id);
         unwrap(await svc.upsert(row));

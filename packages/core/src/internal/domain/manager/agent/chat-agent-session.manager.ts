@@ -4,11 +4,7 @@
  * @module domain/manager/agent/chat-agent-session
  */
 
-import type { MessageContent } from "@/api/model/message/message.js";
-import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { MessageExtra } from "@/api/model/message/message-extra.js";
-import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
+import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
@@ -20,54 +16,13 @@ import type { InMemoryAgentSession } from "@/internal/domain/component/agent/age
 
 /** 本类消费的消息服务窄切片（签名照抄 MessageRuntimeService；manager 层不引 service）。 */
 export interface ChatAgentSessionMessages {
-    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
-    append(
-        sessionId: string,
-        role: string,
-        content: MessageContent,
-        options?: {
-            provider?: string | null;
-            /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
-            modelName?: string | null;
-            /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
-            attachments?: readonly MessageAttachment[];
-            /** LLM token usage（assistant message 持久化）。 */
-            usage?: MessageUsage;
-            /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
-            extra?: MessageExtra;
-        }
-    ): Promise<Result<NovelMasterChatMessage, AppError>>;
-    begin(
-        sessionId: string,
-        role: string,
-        content: MessageContent,
-        options?: {
-            provider?: string | null;
-            /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
-            modelName?: string | null;
-            /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
-            attachments?: readonly MessageAttachment[];
-            /** LLM token usage（assistant message 持久化）。 */
-            usage?: MessageUsage;
-            /** 厂商响应里跟着消息走的非内容字段（assistant message 持久化）。 */
-            extra?: MessageExtra;
-        }
-    ): Promise<Result<NovelMasterChatMessage, AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>>;
+    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
+    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
-}
-
-/** {@link ChatAgentSession.append} 的消息选项（透传 `MessageRuntimeService.append`）。 */
-interface ChatAgentSessionAppendOptions {
-    provider?: string | null;
-    modelName?: string | null;
-    usage?: MessageUsage;
-    /** 结构化附件：透传给 `MessageRuntimeService.append`（写 `attachments_json`）。 */
-    attachments?: readonly MessageAttachment[];
-    /** 厂商响应里跟着消息走的非内容字段：透传 `MessageRuntimeService.append`（写 `extra_json`）。 */
-    extra?: MessageExtra;
 }
 
 /**
@@ -89,7 +44,7 @@ export class ChatAgentSession {
 
     constructor(readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
 
-    async list(): Promise<readonly NovelMasterChatMessage[]> {
+    async list(): Promise<readonly StoredNovelMasterChatMessage[]> {
         // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文），返回集合
         // 与「全量 + JS filter(!hidden)」逐条等价（含顺序）。本方法被 agent-runner
         // 每 step 调一次，而压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条
@@ -100,14 +55,14 @@ export class ChatAgentSession {
         return read.value;
     }
 
-    async append(role: string, content: MessageContent, options?: ChatAgentSessionAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
+    async append(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
         // 已知失败沿返回值接力（五期门⑦）：消息仓储 `Result` 原样透传，由 agent
         // turn loop 框架级统一收口。
-        return this.messages.append(this.sessionId, role, content, options);
+        return this.messages.append(this.sessionId, message);
     }
 
-    async begin(role: string, content: MessageContent, options?: ChatAgentSessionAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
-        return this.messages.begin(this.sessionId, role, content, options);
+    async begin(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+        return this.messages.begin(this.sessionId, message);
     }
 
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {

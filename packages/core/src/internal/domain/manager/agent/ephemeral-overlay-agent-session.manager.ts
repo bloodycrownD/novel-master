@@ -8,37 +8,16 @@
 
 import type { AgentSession } from "./chat-agent-session.manager.js";
 import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/agent-session-message.builder.js";
-import type { NovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
-import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
+import type { NovelMasterChatMessage, StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-
-/** {@link EphemeralOverlayAgentSession.append} 的消息选项（overlay 不落库，但保留附件透传）。 */
-interface EphemeralAppendOptions {
-    provider?: string | null;
-    modelName?: string | null;
-    usage?: MessageUsage;
-    /**
-   * 结构化附件：overlay 虽然不落 SQLite，但附件必须带上——
-   * event 触发的 agent run 若挂附件，静默丢弃会让提示词链路少掉整份
-   * 文件正文（hydrate 读的就是 message.attachments）。
-   */
-    attachments?: readonly MessageAttachment[];
-}
-
-interface EphemeralCompleteChanges {
-    content?: MessageContent;
-    usage?: MessageUsage;
-    provider?: string | null;
-    modelName?: string | null;
-}
+import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 
 /**
  * {@link AgentSession} that lists base + overlay messages; {@link append} never hits SQLite.
  */
 export class EphemeralOverlayAgentSession {
-    private readonly overlay: NovelMasterChatMessage[] = [];
+    private readonly overlay: StoredNovelMasterChatMessage[] = [];
     private nextSeq = 1_000_000_000;
 
     /** 工作区 / KKV 归属透传 base——overlay 不改变归属，构造期绑定（base 的归属 id 是构造固定的 readonly 字段，值恒等）。 */
@@ -50,51 +29,49 @@ export class EphemeralOverlayAgentSession {
         this.kkvScopeSessionId = base.kkvScopeSessionId;
     }
 
-    async list(): Promise<readonly NovelMasterChatMessage[]> {
+    async list(): Promise<readonly StoredNovelMasterChatMessage[]> {
         const base = await this.base.list();
         return [...base, ...this.overlay];
     }
 
-    async append(role: string, content: MessageContent, options?: EphemeralAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
+    async append(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
         const seq = this.nextSeq++;
-        const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
-        this.overlay.push(message);
-        return Result.ok(message);
+        const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, message });
+        this.overlay.push(stored);
+        return Result.ok(stored);
     }
 
-    async begin(role: string, content: MessageContent, options?: EphemeralAppendOptions): Promise<Result<NovelMasterChatMessage, AppError>> {
+    async begin(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
         const seq = this.nextSeq++;
-        const message = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
-        this.overlay.push(message);
-        return Result.ok(message);
+        const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, message });
+        this.overlay.push(stored);
+        return Result.ok(stored);
     }
 
-    async complete(messageId: string, changes: EphemeralCompleteChanges): Promise<Result<boolean, AppError>> {
+    async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
         const idx = this.overlay.findIndex((m) => m.id === messageId);
         if (idx >= 0) {
             const existing = this.overlay[idx]!;
             this.overlay[idx] = {
                 ...existing,
                 ...(changes.content !== undefined ? { content: changes.content } : {}),
-                ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
-                ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                 ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+                ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
             };
             return Result.ok(true);
         }
         return Result.ok(false);
     }
 
-    async updateByParams(messageId: string, changes: EphemeralCompleteChanges): Promise<Result<boolean, AppError>> {
+    async updateByParams(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
         const idx = this.overlay.findIndex((m) => m.id === messageId);
         if (idx >= 0) {
             const existing = this.overlay[idx]!;
             this.overlay[idx] = {
                 ...existing,
                 ...(changes.content !== undefined ? { content: changes.content } : {}),
-                ...(changes.provider !== undefined ? { provider: changes.provider } : {}),
-                ...(changes.modelName !== undefined ? { modelName: changes.modelName } : {}),
                 ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
+                ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
             };
             return Result.ok(true);
         }

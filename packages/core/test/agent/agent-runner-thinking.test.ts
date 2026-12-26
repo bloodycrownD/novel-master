@@ -29,7 +29,7 @@ import type { LlmProtocolManager } from "../../src/internal/domain/manager/model
 import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
 import { DefaultAgentRunner, type AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import { InMemoryAgentSession } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -134,7 +134,7 @@ function buildSettings(vendorModelId: string, thinkingLevel: ThinkingLevel): Mod
 /** 通用装配：预置 user 消息 + 指定 settings/vendorModelId 的已保存模型行，捕获下发的请求。 */
 async function setupRun(settings: ModelSettings, vendorModelId: string) {
     const session = new InMemoryAgentSession();
-    unwrap(await session.append("user", TextBlocks.fromText("go")));
+    unwrap(await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build()));
     let captured: LlmChatRequest | undefined;
     const model = new Model(RUN_MODEL_ID, "stub-provider", vendorModelId, vendorModelId, settings, true, 0, 0);
     const registry = mountToolRegistry();

@@ -19,7 +19,7 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 /** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
  * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
 type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
@@ -129,7 +129,7 @@ import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
 describe("AgentRunner dynamic 区 once 语义", () => {
     it("R1: dynamic block only on step 0 history", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const definition: AgentDefinition = {
             name: "kick-agent",
@@ -245,7 +245,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
 
         // 第一轮 run：step0 注入、step1 跳过
         const session1 = new InMemoryAgentSession();
-        await session1.append("user", TextBlocks.fromText("go"));
+        await session1.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
         await makeRunner(session1).run({
             definition,
             sessionId: SESSION_ID,
@@ -261,7 +261,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         );
 
         // 第二轮新 run（同一 session 续接）：step0 重新注入
-        await session1.append("user", TextBlocks.fromText("go again"));
+        await session1.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go again")).build());
         await makeRunner(session1).run({
             definition,
             sessionId: SESSION_ID,
@@ -282,7 +282,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
 
     it("R3: system 来自 layout.system 字段", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const definition: AgentDefinition = {
             name: "sys-agent",

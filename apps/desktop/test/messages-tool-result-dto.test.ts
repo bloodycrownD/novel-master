@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { AppError, Result } from "@novel-master/core/common";
-import type { ContentBlock, ToolResultBlock } from "@novel-master/core/model/message";
+import { NovelMasterChatMessage, type ContentBlock, type ToolResultBlock } from "@novel-master/core/model/message";
 import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
@@ -64,10 +64,10 @@ describe("messages 列表 DTO 的 tool_result 与 redacted_thinking（T-UI1）",
             { type: "tool_result", toolUseId: "tu-cancel", tool: "read", result: Result.err(new AppError("TOOL_CANCELLED", { toolName: "read" })) },
             { type: "tool_result", toolUseId: "tu-stop", tool: "task", result: { ok: true, value: stoppedValue } },
         ];
-        const assistant = await rt.messages.append(sessionId, "assistant", assistantBlocks);
+        const assistant = await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(assistantBlocks).build());
         assert.equal(assistant.ok, true);
         if (!assistant.ok) return;
-        const resultMessage = await rt.messages.append(sessionId, "user", toolResults);
+        const resultMessage = await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(toolResults).build());
         assert.equal(resultMessage.ok, true);
         if (!resultMessage.ok) return;
 
@@ -123,19 +123,19 @@ describe("messages 列表 DTO 的 tool_result 与 redacted_thinking（T-UI1）",
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) throw built.error;
         const rt = built.value;
-        const assistant = await rt.messages.append(sessionId, "assistant", [
+        const assistant = await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content([
             { type: "tool_use", id: "tu-skill", name: "skill", input: { name: "demo" } },
-        ]);
+        ]).build());
         assert.equal(assistant.ok, true);
         if (!assistant.ok) return;
-        const resultMessage = await rt.messages.append(sessionId, "user", [
+        const resultMessage = await rt.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content([
             {
                 type: "tool_result",
                 toolUseId: "tu-skill",
                 tool: "skill",
                 result: { ok: true, value: { action: "load", domain: "project", projectId: "p1", name: "demo", path: "SKILL.md", content: "技能正文", version: 1, truncated: false } },
             },
-        ]);
+        ]).build());
         assert.equal(resultMessage.ok, true);
         if (!resultMessage.ok) return;
 

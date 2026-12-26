@@ -1,26 +1,15 @@
 /**
  * Agent session 消息组装共享规则。
  *
- * InMemoryAgentSession.append 与 EphemeralOverlayAgentSession.append 的逐字段
- * 同构组装收敛为一份：provider/modelName/raw 缺省 null、createdAtMs 取当下、
- * hidden 恒 false、usage / attachments 条件展开完全一致。id 与 seq 由调用方
- * 各自产生（in-memory 用 Random.uuid() + 自增 seq；ephemeral-overlay 用
- * `ephemeral-${seq}` + 1e9 起 nextSeq），本函数只负责组装。
+ * InMemoryAgentSession.append / begin 与 EphemeralOverlayAgentSession.append / begin
+ * 的逐字段同构组装收敛为一份：由内存会话补齐 id / sessionId / seq / createdAtMs /
+ * hidden，provider / modelName 缺省 null（真实落库由 MessageManager 从会话解析），
+ * usage / attachments / extra 原样跟随传入实体，附件空数组按未给处理。
  *
  * @module domain/component/agent/agent-session-message.builder
  */
 
-import type { NovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
-import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
-
-/** {@link AgentSessionMessageBuilder.build} 的消息选项（两成员 append 的 options 同形）。 */
-interface AgentSessionMessageOptions {
-    provider?: string | null;
-    modelName?: string | null;
-    usage?: MessageUsage;
-    attachments?: readonly MessageAttachment[];
-}
+import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 
 /** {@link AgentSessionMessageBuilder.build} 的入参。 */
 interface AgentSessionMessageBuildArgs {
@@ -30,28 +19,26 @@ interface AgentSessionMessageBuildArgs {
     id: string;
     /** 消息序号（由调用方产生：in-memory 自增，ephemeral 1e9 起 nextSeq）。 */
     seq: number;
-    role: string;
-    content: MessageContent;
-    options?: AgentSessionMessageOptions;
+    /** 调用方构造的消息实体（只带它知道的字段）。 */
+    message: NovelMasterChatMessage;
 }
 
-/** Agent session 消息组装规则（两个内存型 session append 的同构组装唯一实现）。 */
+/** Agent session 消息组装规则（两个内存型 session 的同构组装唯一实现）。 */
 export const AgentSessionMessageBuilder = {
-    build(args: AgentSessionMessageBuildArgs): NovelMasterChatMessage {
-        return {
-            id: args.id,
-            sessionId: args.sessionId,
-            seq: args.seq,
-            role: args.role,
-            content: args.content,
-            provider: args.options?.provider ?? null,
-            modelName: args.options?.modelName ?? null,
-            createdAtMs: Date.now(),
-            hidden: false,
-            ...(args.options?.usage != null ? { usage: args.options.usage } : {}),
-            ...(args.options?.attachments != null && args.options.attachments.length > 0
-                ? { attachments: args.options.attachments }
-                : {}),
-        };
+    build(args: AgentSessionMessageBuildArgs): StoredNovelMasterChatMessage {
+        return NovelMasterChatMessage.builder()
+            .id(args.id)
+            .sessionId(args.sessionId)
+            .seq(args.seq)
+            .role(args.message.role)
+            .content(args.message.content)
+            .provider(null)
+            .modelName(null)
+            .createdAtMs(Date.now())
+            .hidden(false)
+            .attachments(args.message.attachments != null && args.message.attachments.length > 0 ? args.message.attachments : undefined)
+            .usage(args.message.usage)
+            .extra(args.message.extra)
+            .build() as StoredNovelMasterChatMessage;
     },
 } as const;

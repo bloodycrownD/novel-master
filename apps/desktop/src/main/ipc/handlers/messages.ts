@@ -7,7 +7,7 @@
 import { AppError, Result } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 import { ToolResultViews } from "@novel-master/core/model/chat/presentation/tool-result-view";
-import { TextBlocks, type NovelMasterChatMessage, type ContentBlock } from '@novel-master/core/model/message';
+import { NovelMasterChatMessage, TextBlocks, type StoredNovelMasterChatMessage, type ContentBlock } from '@novel-master/core/model/message';
 import type { RollbackConfirmDescriptor } from '@novel-master/core/model/message'
 import type { ChatLinkRoute } from '@novel-master/core/model/chat';
 import type { ChatMessageDto, ContentBlockDto, IpcResult, MessagesAppendRequest, MessagesBodyTextRequest, MessagesComposerQueryRequest, MessagesComposerReplaceRequest, MessagesDeleteRequest, MessagesEditRequest, MessagesFormatTokenRequest, MessagesForkRequest, MessagesHideRequest, MessagesHideRangeRequest, MessagesLinkRouteRequest, MessagesListRequest, MessagesPartitionChipsRequest, MessagesRollbackConfirmRequest, MessagesScanForSendRequest, MessagesScanForSendResult, MessagesSendIntentRequest, MessagesSetFloorPayload, MessagesSetFloorResult, MessagesShowRequest, MessagesShowRangeRequest, MessagesSkillToolRefsRequest, MessagesTokensFromPickerRequest, MessagesToolCardPathRequest, MessagesTruncateAfterRequest, SessionDto, SessionFsRollbackRequest } from "../../../../shared/ipc-types.js";
@@ -20,7 +20,7 @@ import { ComposerStatusRefresh } from '../../services/notify-composer-status-aft
 const ChatParts = CoreServices.get("chatPartsService");
 const ChatAttachmentScanService = CoreServices.get("chatAttachmentScanService");
 
-function toDto(msg: NovelMasterChatMessage): ChatMessageDto {
+function toDto(msg: StoredNovelMasterChatMessage): ChatMessageDto {
     return {
         id: msg.id,
         sessionId: msg.sessionId,
@@ -78,7 +78,7 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const msg = await rt.messages.append(req.sessionId, req.role, TextBlocks.fromText(req.text));
+            const msg = await rt.messages.append(req.sessionId, NovelMasterChatMessage.builder().role(req.role).content(TextBlocks.fromText(req.text)).build());
             return msg.map(toDto);
         });
     },

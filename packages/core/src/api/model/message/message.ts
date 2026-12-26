@@ -35,20 +35,20 @@ type NovelMasterChatMessageFields = {
 
 /** A single message in a session, ordered by `seq` (持久化/IPC 的纯数据形状). */
 export class NovelMasterChatMessage {
-    readonly id: string;
-    readonly sessionId: string;
-    readonly seq: number;
+    readonly id?: string;
+    readonly sessionId?: string;
+    readonly seq?: number;
     readonly role: string;
     readonly content: MessageContent;
-    readonly provider: string | null;
+    readonly provider?: string | null;
     /**
      * 产生本条 assistant 消息的厂商模型 id（`llm_saved_model.vendor_model_id`，
      * 映射 `chat_message.model_name` 列）。老消息缺列/NULL → `null`。
      */
     declare readonly modelName?: string | null;
-    readonly createdAtMs: number;
+    readonly createdAtMs?: number;
     /** Whether this message is hidden from LLM prompt rendering. */
-    readonly hidden: boolean;
+    readonly hidden?: boolean;
     /**
      * 结构化附件（与 `attachments_json` 双向映射）。
      * 缺列/NULL → `undefined`；`content_json` 永不写 wrap XML。
@@ -93,7 +93,7 @@ export class NovelMasterChatMessage {
     }
 
     /** 存储行 → 消息；正文不是带 `blocks` 数组的 JSON 对象归 `CHAT_MESSAGE_CORRUPT`。 */
-    static fromRow(row: Row): Result<NovelMasterChatMessage, AppError> {
+    static fromRow(row: Row): Result<StoredNovelMasterChatMessage, AppError> {
         const messageId = String(row.id);
         const parsed = Json.parseText(String(row.content_json));
         if (!parsed.ok) {
@@ -125,9 +125,22 @@ export class NovelMasterChatMessage {
             .usage(MessageUsage.fromRow(row))
             .extra(MessageExtra.fromJson(row.extra_json))
             .build();
-        return Result.ok(message);
+        return Result.ok(message as StoredNovelMasterChatMessage);
     }
 }
+
+/**
+ * 存储读出且管理器补齐后的消息：这几个由管理器/存储保证非空的字段在类型上收窄为必填。
+ * 读口（fromRow / 仓储 / 管理器）返回本类型，消费方无需逐处判 undefined。
+ */
+export type StoredNovelMasterChatMessage = NovelMasterChatMessage & {
+    readonly id: string;
+    readonly sessionId: string;
+    readonly seq: number;
+    readonly provider: string | null;
+    readonly createdAtMs: number;
+    readonly hidden: boolean;
+};
 
 /** 逐步给字段，`build()` 出消息；可选字段给了 `undefined` 等于没给。 */
 class NovelMasterChatMessageBuilder {

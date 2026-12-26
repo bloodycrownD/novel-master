@@ -33,6 +33,7 @@ import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 novelMasterTestFixture();
 
@@ -61,7 +62,7 @@ async function appendMany(
     // 改类内取值属性经 messages 行间取），deps 形参退役。
     const session = new ChatAgentSession(sessionId);
     for (const role of roles) {
-        unwrap(await session.append(role, TextBlocks.fromText(`${role}-${Math.random()}`)));
+        unwrap(await session.append(NovelMasterChatMessage.builder().role(role).content(TextBlocks.fromText(`${role}-${Math.random()}`)).build()));
     }
 }
 

@@ -4,7 +4,7 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -19,13 +19,13 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("poem")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "here" }]));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("poem")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "here" }]).build()));
         await svfs.write(`${wp}/poem.md`, "roses");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
-        const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("more")).build()));
+        const assistant2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "later" }]).build()));
         await svfs.write(`${wp}/poem.md`, "violets");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
@@ -50,12 +50,12 @@ describe("MessageRollbackService (revision model)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/anchor.md`, "at-send");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("anchor")));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("anchor")).build()));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
 
         await svfs.write(`${wp}/anchor.md`, "after-send");
         await svfs.write(`${wp}/later.md`, "new file");
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "later" }]).build()));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
 
@@ -74,12 +74,12 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("write poem")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "ok" }]));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("write poem")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "ok" }]).build()));
         await svfs.write(`${wp}/poem.md`, "draft");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("nice")));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "thanks" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("nice")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "thanks" }]).build()));
 
         // S-13 护栏：user1 是首条 plain user，prior 与 anchor 都没有 baseline 快照，
         // targetTree 为空——直接 reconcile 会把 /poem.md 当「需删除」清掉。护栏
@@ -99,9 +99,9 @@ describe("MessageRollbackService (revision model)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await svfs.write(`${wp}/keep.md`, "stable");
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("hi")));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "hello" }]));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("bye")));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "hello" }]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("bye")).build()));
 
         // S-13 护栏：没有任何 baseline checkpoint，targetTree 为空，拒绝 reconcile。
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
@@ -119,14 +119,14 @@ describe("MessageRollbackService (revision model)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/state.md`, "baseline");
-        const priorAsst = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "setup" }]));
+        const priorAsst = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "setup" }]).build()));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, priorAsst.id));
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("prompt")));
-        const asst1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "reply" }]));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("prompt")).build()));
+        const asst1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "reply" }]).build()));
         await svfs.write(`${wp}/state.md`, "after-user1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, asst1.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("follow-up")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("follow-up")).build()));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
 
@@ -144,8 +144,8 @@ describe("MessageRollbackService (revision model)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/solo.md`, "only");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("first")));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "hi" }]));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("first")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "hi" }]).build()));
 
         // S-13 护栏：首条 plain user、无 baseline，targetTree 为空 → 拒绝删除。
         const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
@@ -162,14 +162,14 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const priorAsst = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "prior" }]));
+        const priorAsst = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "prior" }]).build()));
         await svfs.write(`${wp}/file.md`, "prior-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, priorAsst.id));
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("send")));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("send")).build()));
         await svfs.write(`${wp}/file.md`, "at-user-checkpoint");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "later" }]).build()));
         await svfs.write(`${wp}/file.md`, "after");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
@@ -191,15 +191,11 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const vfsUser = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("<user_vfs_action>write /a.md</user_vfs_action>"),
-        ));
+        const vfsUser = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("<user_vfs_action>write /a.md</user_vfs_action>")).build()));
         await svfs.write(`${wp}/a.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, vfsUser.id));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "done" }]));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("tail")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "done" }]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("tail")).build()));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, vfsUser.id);
 
@@ -213,8 +209,8 @@ describe("MessageRollbackService (revision model)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const toolUser = unwrap(await ctx.messages.append(session.id, "user", [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") }]));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
+        const toolUser = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") }]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "later" }]).build()));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, toolUser.id);
 
@@ -230,8 +226,8 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("go")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "nested" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "nested" }]).build()));
         await svfs.write(`${wp}/deep/nested/file.md`, "content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
@@ -251,13 +247,13 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("go")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "nested" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "nested" }]).build()));
         await svfs.write(`${wp}/dir/file.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
-        const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "update" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("more")).build()));
+        const assistant2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "update" }]).build()));
         await svfs.write(`${wp}/dir/file.md`, "v2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
@@ -276,11 +272,11 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "mutate" }]));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "mutate" }]).build()));
         await svfs.write(`${wp}/state.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        const textOnly = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "no tools" }]));
+        const textOnly = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "no tools" }]).build()));
         await svfs.write(`${wp}/state.md`, "v2");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, textOnly.id);
@@ -296,8 +292,8 @@ describe("MessageRollbackService (revision model)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "legacy" }]));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("tail")));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "legacy" }]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("tail")).build()));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant.id);
 
@@ -316,10 +312,10 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "hello" }]));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "hello" }]).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("more")).build()));
 
-        const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
+        const assistant2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "write" }]).build()));
         await svfs.write(`${wp}/created.md`, "new file");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
@@ -356,17 +352,17 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("read file")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("read file")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([
                 { type: "text", text: "reading" },
                 { type: "tool_use", id: "tu1", name: "read", input: { path: "/a.md" } },
-            ]));
+            ]).build()));
         await svfs.write(`${wp}/a.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
-        unwrap(await ctx.messages.append(session.id, "user", [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") }]).build()));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
-        const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("more")).build()));
+        const assistant2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "later" }]).build()));
         await svfs.write(`${wp}/a.md`, "v2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 

@@ -33,7 +33,7 @@ import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, type AgentRunFailedPayload, type  AgentRunFinishedPayload } from "@novel-master/core/model/events";
@@ -165,7 +165,7 @@ novelMasterTestFixture();
 describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
     it("请求抛错：FAILED 事件仍发（含原始错误信息）、原错误仍抛出、不落假消息（行为已变更，见断言处注记）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => {
@@ -226,7 +226,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("abort 路径（catch 命中 AbortError）：不落错误消息，保持 partial 语义", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const controller = new AbortController();
         const model: ModelRequestStub = {
@@ -264,7 +264,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("persistMessages=false（EphemeralOverlay）：失败不落库", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => {
@@ -299,7 +299,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("T-T5: 流中断超时（idle）不重试——发 FAILED 事件、原错误上抛、不落 [生成失败] 占位（行为已变更）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         let calls = 0;
         const model: ModelRequestStub = {
@@ -353,7 +353,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("幂等防御：多步 run 已有 assistant 落库后再失败，不追加错误消息", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         // step1 成功返回 tool_use（assistant 落库 + tool_results 回传），step2 抛错
         const responses: LlmChatResult[] = [
@@ -408,7 +408,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）", () => {
     it("成功但 blocks 为空：占位消息落库（不带 usage/raw）、FINISHED 照发（completed）、尾部解锁", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
@@ -457,7 +457,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("成功但 blocks 仅空白文本：同样落占位（hasMeaningfulAssistantBlocks 判空口径）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({
@@ -489,7 +489,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("幂等防御：多步 run 已有 assistant 落库后再遇空回复，不追加占位", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         // step1 返回 tool_use（assistant 落库 + tool_results 回传），step2 空回复
         const responses: LlmChatResult[] = [
@@ -534,7 +534,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("persistMessages=false（EphemeralOverlay）：成功空回复不落占位", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
@@ -564,7 +564,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("不回归：正常成功（meaningful text）照常落原样 assistant，不出现占位文案", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({
@@ -599,7 +599,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("不回归：post-model abort 且空 blocks：cancelled 收尾、不落占位（保留 abort 语义）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("go"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
 
         const controller = new AbortController();
         const model: ModelRequestStub = {

@@ -8,11 +8,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Result } from "../../src/api/common/errors/result.js";
-import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
+import { AppError } from "../../src/api/common/errors/app-error.js";
 import type { ContentBlock, MessageContent } from "../../src/api/model/message/content-block.js";
 import { MessageManager } from "../../src/internal/domain/manager/message/message.manager.js";
 import { freshCore } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 freshCore({} as TdbcConnection);
 
@@ -52,6 +53,10 @@ function makeManager(): { readonly manager: MessageManager; readonly captured: C
             queryById: async () => Result.ok(existing),
         },
         usageRecordRepository: { insert: async () => Result.ok(true) },
+        agentRunShared: {
+            resolveDefinitionForSession: async () => Result.err(new AppError("CHAT_NOT_FOUND", { detail: "stub" })),
+            resolveApplicationModelIdForRun: async () => Result.err(new AppError("AGENT_MODEL_NOT_SET")),
+        },
         sessionKkv: {
             set: async () => Result.ok(undefined),
             delete: async () => Result.ok(undefined),
@@ -76,7 +81,7 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
     it("append: 正文与块引用原样保留、块对象未被改动", async () => {
         const { manager, captured } = makeManager();
         const { content, blocks, before } = sampleContent();
-        const appended = await manager.append("s1", "assistant", content);
+        const appended = await manager.append("s1", NovelMasterChatMessage.builder().role("assistant").content(content).build());
         assert.ok(appended.ok);
         assert.equal(appended.value.content, content);
         assert.equal(appended.value.content, blocks);
@@ -88,7 +93,7 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
     it("begin: 流式插行同样原样引用、块对象未被改动", async () => {
         const { manager, captured } = makeManager();
         const { content, blocks, before } = sampleContent();
-        const begun = await manager.begin("s1", "assistant", content);
+        const begun = await manager.begin("s1", NovelMasterChatMessage.builder().role("assistant").content(content).build());
         assert.ok(begun.ok);
         assert.equal(begun.value.content, content);
         assert.equal(begun.value.content, blocks);

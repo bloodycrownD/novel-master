@@ -12,7 +12,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
@@ -44,7 +44,7 @@ describe("tool_use session round-trip（协议仓储 → 落库）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("find foo")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("find foo")).build()));
 
         const history = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => !m.hidden,
@@ -58,7 +58,7 @@ describe("tool_use session round-trip（协议仓储 → 落库）", () => {
             history,
         }).result);
 
-        const saved = unwrap(await ctx.messages.append(session.id, "assistant", result.blocks));
+        const saved = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(result.blocks).build()));
         const reloaded = unwrap(await ctx.messages.queryById(saved.id));
         const toolUse = reloaded.content.find((b) => b.type === "tool_use");
         assert.ok(toolUse);

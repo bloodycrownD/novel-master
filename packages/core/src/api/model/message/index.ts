@@ -7,7 +7,8 @@
  * @module api/model/message
  */
 
-export type { NovelMasterChatMessage, MessageAttachment, MessageContent } from "./message.js";
+export { NovelMasterChatMessage } from "./message.js";
+export type { StoredNovelMasterChatMessage, MessageAttachment, MessageContent } from "./message.js";
 export type { MessageExtra } from "./message-extra.js";
 export type { MessageUsage } from "./message-usage.js";
 export type { ContentBlock, ToolUseBlock, ToolResultBlock } from "./content-block.js";

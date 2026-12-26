@@ -16,7 +16,7 @@ import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  SessionRepository  } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
 import { getInternalRow } from "../../helpers/fresh-core.js";
 
@@ -137,8 +137,8 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         ));
 
         // 给子 / 孙 各写一条消息，验证级联清消息。
-        unwrap(await ctx.messages.append(child.id, "user", TextBlocks.fromText("子消息")));
-        unwrap(await ctx.messages.append(grandchild.id, "assistant", TextBlocks.fromText("孙消息")));
+        unwrap(await ctx.messages.append(child.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("子消息")).build()));
+        unwrap(await ctx.messages.append(grandchild.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("孙消息")).build()));
 
         // 软删：delete 整树标记（行保留、数据不动），purge 才真删。
         unwrap(await ctx.sessions.deleteByParams({ ids: [parent.id] }));
@@ -198,7 +198,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
             project.id,
             "c",
         ));
-        unwrap(await ctx.messages.append(child.id, "user", TextBlocks.fromText("子消息")));
+        unwrap(await ctx.messages.append(child.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("子消息")).build()));
 
         await deleteAndPurge(project.id);
 
@@ -238,8 +238,8 @@ describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系"
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, { title: "父" }));
         unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id, "子"));
-        const m1 = unwrap(await ctx.messages.append(parent.id, "user", TextBlocks.fromText("1")));
-        unwrap(await ctx.messages.append(parent.id, "assistant", TextBlocks.fromText("2")));
+        const m1 = unwrap(await ctx.messages.append(parent.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        unwrap(await ctx.messages.append(parent.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("2")).build()));
 
         const forked = unwrap(await ctx.messages.fork(parent.id, m1.id));
 

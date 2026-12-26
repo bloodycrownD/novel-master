@@ -7,7 +7,7 @@
 import { assert } from "@/api/common/util/assert.js";
 import { Text } from "@/api/common/util/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { NovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage, type StoredNovelMasterChatMessage, type MessageContent } from "@/api/model/message/message.js";
 import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
@@ -39,14 +39,11 @@ import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
-import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
-import type { MessageAppendOptions, MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
+import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { AgentStreamRowCoalescer } from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
-import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { Session } from "@/api/model/session/session.js";
 import {
     EVENT_AGENT_RUN_FAILED,
@@ -121,13 +118,13 @@ export interface AgentRunnerSkills {
 
 /** 压缩执行所需的消息服务切片（MessageRuntimeService 全部成员，签名照抄）。 */
 export interface AgentRunnerMessages {
-    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
-    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
-    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<NovelMasterChatMessage, AppError>>;
-    begin(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage; extra?: MessageExtra }): Promise<Result<NovelMasterChatMessage, AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>>;
+    queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>>;
+    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
+    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
-    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
+    updateContent(messageId: string, content: MessageContent): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
     fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
@@ -765,34 +762,32 @@ export class DefaultAgentRunner {
                             if (block.type === "tool_use") return new ToolUseBlock(block.id, block.name, block.input, { protocol, signature: block.signature, invalidArguments: block.invalidArguments });
                             return block;
                         })
-                    // 统计页协议分桶依据：provider 记协议（anthropic/openai/gemini），
-                    // 与 saved model 的服务商解耦。
-                    const assistantAppendOptions = {
-                        provider: protocol,
-                        modelName: savedModel.vendorModelId,
-                        // 耗时随 usage 一并落库；result.usage 缺失时仅含两个耗时字段，
-                        // token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
-                        usage: { ...result.usage, firstTokenMs, durationMs },
-                        extra: result.extra,
-                    };
+                    // 来源快照（provider/modelName）不再由运行器传：MessageManager 在
+                    // append / begin / complete 落库时按会话自己解析。运行器只带正文、
+                    // 用量与 extra。耗时随 usage 一并落库；result.usage 缺失时仅含两个
+                    // 耗时字段，token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
                     // 取消时的半截内容：complete 已插行、不带用量。
-                    let finalAppendOptions: MessageAppendOptions = assistantAppendOptions;
-                    if (aborted) {
-                        finalAppendOptions = {
-                            provider: protocol,
-                            modelName: savedModel.vendorModelId,
-                            extra: result.extra,
-                        };
-                    }
+                    const assistantUsage = aborted ? undefined : { ...result.usage, firstTokenMs, durationMs };
+                    const completeChanges: MessageCompleteChanges = {
+                        content: assistantContent,
+                        ...(assistantUsage !== undefined ? { usage: assistantUsage } : {}),
+                        ...(result.extra !== undefined ? { extra: result.extra } : {}),
+                    };
                     if (streamRow.id != null) {
-                        const completed = await session.complete(streamRow.id, { content: assistantContent, ...finalAppendOptions });
+                        const completed = await session.complete(streamRow.id, completeChanges);
                         if (!completed.ok) { return finishRunFailure(completed.error); }
                         if (completed.value) {
                             assistantMessageId = streamRow.id;
                         }
                     }
                     if (assistantMessageId == null) {
-                        const appended = await session.append("assistant", assistantContent, finalAppendOptions);
+                        const assistantMessage = NovelMasterChatMessage.builder()
+                            .role("assistant")
+                            .content(assistantContent)
+                            .usage(assistantUsage)
+                            .extra(result.extra)
+                            .build();
+                        const appended = await session.append(assistantMessage);
                         if (!appended.ok) { return finishRunFailure(appended.error); }
                         assistantMessageId = appended.value.id;
                     }
@@ -850,7 +845,11 @@ export class DefaultAgentRunner {
                 // 能走到这里且未置位，本 step 必无 tool_use，后继必然 finished。
                 if (persistMessages && !assistantAppendedInRun) {
                     try {
-                        const appended = await session.append("assistant", [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], { extra: result.extra });
+                        const appended = await session.append(NovelMasterChatMessage.builder()
+                            .role("assistant")
+                            .content([new TextBlock("（本次生成无内容输出）", { protocol: protocol })])
+                            .extra(result.extra)
+                            .build());
                         // nm-throw: keep — 占位落库失败不把成功 run 翻成 FAILED：喂同函数本地
                         // catch 记日志后照常收尾（接住后唯一效果就是下方 catch 的 log.error）。
                         if (!appended.ok) { throw appended.error; }
@@ -953,7 +952,7 @@ export class DefaultAgentRunner {
                     await handleAbort("after_tool_checkpoint");
                     break;
                 }
-                const appendedResults = await session.append("user", toolResults);
+                const appendedResults = await session.append(NovelMasterChatMessage.builder().role("user").content(toolResults).build());
                 if (!appendedResults.ok) { return finishRunFailure(appendedResults.error); }
                 // chokepoint ②：tool_results 落库后回锚本 step 的 usage（锚点与
                 // usage 对齐到同一批可见消息——纯追加不失效基线，下一步评估走

@@ -26,6 +26,7 @@ import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/chat/clear-session-prompt-caches.manager.js";
 import type { SessionKkvPort } from "../../../src/api/model/session-kkv/session-kkv.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 novelMasterTestFixture();
 
@@ -91,7 +92,7 @@ describe("prompt 占用失效挂点", () => {
         const { ctx, session } = await makeSession();
         await seedRow(ctx.sessionKkv, session.id);
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("new turn")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("new turn")).build()));
         const raw = unwrap(await ctx.sessionKkv.get(
             session.id,
             SESSION_KKV_DOMAIN_PROMPT_TOKENS,
@@ -107,11 +108,7 @@ describe("prompt 占用失效挂点", () => {
 
     it("message.delete 后 KKV 行被清", async () => {
         const { ctx, session } = await makeSession();
-        const message = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("hi")
-        ));
+        const message = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
         await seedRow(ctx.sessionKkv, session.id);
 
         unwrap(await ctx.messages.delete(message.id));
@@ -120,11 +117,7 @@ describe("prompt 占用失效挂点", () => {
 
     it("message.updateContent 后 KKV 行被清", async () => {
         const { ctx, session } = await makeSession();
-        const message = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("before")
-        ));
+        const message = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("before")).build()));
         await seedRow(ctx.sessionKkv, session.id);
 
         unwrap(await ctx.messages.updateContent(message.id, TextBlocks.fromText("after")));
@@ -133,11 +126,7 @@ describe("prompt 占用失效挂点", () => {
 
     it("message.hideRange 后 KKV 行被清", async () => {
         const { ctx, session } = await makeSession();
-        const message = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("hide range")
-        ));
+        const message = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hide range")).build()));
         await seedRow(ctx.sessionKkv, session.id);
 
         const count = unwrap(await ctx.messages.updateHiddenRange(session.id, message.seq, message.seq, true));
@@ -147,11 +136,7 @@ describe("prompt 占用失效挂点", () => {
 
     it("message.showRange 后 KKV 行被清", async () => {
         const { ctx, session } = await makeSession();
-        const message = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("show range")
-        ));
+        const message = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("show range")).build()));
         unwrap(await ctx.messages.updateHiddenRange(session.id, message.seq, message.seq, true));
         await seedRow(ctx.sessionKkv, session.id);
 
@@ -162,12 +147,8 @@ describe("prompt 占用失效挂点", () => {
 
     it("message.truncateAfter 后 KKV 行被清", async () => {
         const { ctx, session } = await makeSession();
-        const first = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("keep")
-        ));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("tail")));
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("keep")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("tail")).build()));
         await seedRow(ctx.sessionKkv, session.id);
 
         unwrap(await freshCore(ctx.conn).get("messageRuntimeService").truncateAfter(session.id, first.id));
@@ -177,21 +158,13 @@ describe("prompt 占用失效挂点", () => {
     it("回滚（sessionFs.rollbackFilesToMessage）后 KKV 行被清", async () => {
         const { ctx, project, session } = await makeSession();
         const svfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("poem")));
-        const assistant1 = unwrap(await ctx.messages.append(
-            session.id,
-            "assistant",
-            TextBlocks.fromText("here")
-        ));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("poem")).build()));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("here")).build()));
         await svfs.write("/rb.md", "anchor-body");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
-        const assistant2 = unwrap(await ctx.messages.append(
-            session.id,
-            "assistant",
-            TextBlocks.fromText("later")
-        ));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("more")).build()));
+        const assistant2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("later")).build()));
         await svfs.write("/rb.md", "later-body");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
@@ -206,12 +179,8 @@ describe("prompt 占用失效挂点", () => {
 
     it("置位（setMessageFloorAtMessage）后 KKV 行被清", async () => {
         const { ctx, project, session } = await makeSession();
-        const anchor = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("anchor")
-        ));
-        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("reply")));
+        const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("anchor")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("reply")).build()));
         await seedRow(ctx.sessionKkv, session.id);
 
         const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");

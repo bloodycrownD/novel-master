@@ -51,6 +51,13 @@ export interface MessageCheckpointInsertInput {
     readonly record: CheckpointPayloadRecord;
 }
 
+/** 按会话整批写检查点锚点的参数：目标会话、记录时间与同一树记录。 */
+export interface MessageCheckpointSessionInsert {
+    readonly sessionId: string;
+    readonly createdAtMs: number;
+    readonly record: CheckpointPayloadRecord;
+}
+
 /**
  * Persistence for `message_checkpoint` anchors and `checkpoint_record` rows.
  */
@@ -63,6 +70,9 @@ export interface MessageCheckpointPort {
 
     /** 批量播种锚点：所有输入共享同一记录时可只写一份记录，空数组为无操作。 */
     insertBatch(inputs: ReadonlyArray<MessageCheckpointInsertInput>): Promise<Result<void, AppError>>;
+
+    /** 给会话当前全部消息写同一检查点：先 INSERT OR IGNORE 记录行，再按会话消息插锚点行。 */
+    insertBySession(input: MessageCheckpointSessionInsert): Promise<Result<void, AppError>>;
 
     /** 条件查询记录行；空 recordHashes 返回空结果。 */
     queryRecordsByParams(params: MessageCheckpointRecordQuery): Promise<Result<MessageCheckpointRecordRow[], AppError>>;

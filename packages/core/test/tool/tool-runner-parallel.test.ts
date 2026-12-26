@@ -14,6 +14,7 @@ import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import type { VfsService } from "../../src/api/service/vfs/port/vfs.port.js";
+import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 novelMasterTestFixture();
 
@@ -59,7 +60,7 @@ describe("ToolRunner.runParallel", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write three" }]));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "write three" }]).build()));
 
         mountToolRegistry();
         BuiltinTools.ensure();
@@ -93,7 +94,7 @@ describe("ToolRunner.runParallel", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "race" }]));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "race" }]).build()));
 
         mountToolRegistry();
         BuiltinTools.ensure();

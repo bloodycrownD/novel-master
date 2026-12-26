@@ -4,7 +4,7 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  isSessionFsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -20,13 +20,13 @@ async function setupR1Scenario() {
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-    const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("poem")));
-    const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "here" }]));
+    const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("poem")).build()));
+    const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "here" }]).build()));
     await svfs.write(`${wp}/poem.md`, "roses");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-    unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
-    const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
+    unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("more")).build()));
+    const assistant2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "later" }]).build()));
     await svfs.write(`${wp}/poem.md`, "violets");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
@@ -120,11 +120,11 @@ describe("MessageRollbackService (degraded fallback)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "mutate" }]));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "mutate" }]).build()));
         await svfs.write(`${wp}/state.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        const textOnly = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "no tools" }]));
+        const textOnly = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "no tools" }]).build()));
         await svfs.write(`${wp}/state.md`, "v2");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, textOnly.id);
@@ -192,8 +192,8 @@ describe("MessageRollbackService (degraded fallback)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/keep.md`, "stable");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("anchor")));
-        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "reply" }]));
+        const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("anchor")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "reply" }]).build()));
         await svfs.write(`${wp}/keep.md`, "mutated");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id, {

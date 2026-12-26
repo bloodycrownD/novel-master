@@ -20,7 +20,7 @@ import type { ProviderManager } from "../../../src/internal/domain/manager/provi
 import type { LlmProtocolManager } from "../../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmChatRequest } from "../../../src/internal/domain/model/llm/llm-chat-request.js";
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../../helpers/split-tool-registry.js";
@@ -149,7 +149,7 @@ novelMasterTestFixture();
 describe("AgentRunner workplace assemble (retire capture)", () => {
     it("T-WEC9: Agent run 内 VFS write 可 upsert file_cache", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", TextBlocks.fromText("write file"));
+        await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("write file")).build());
 
         // 规则快照域 rule_snapshot 已随「规则并入条目」退役，run 内不再读它。
         const sessionKkv = createMemorySessionKkv();

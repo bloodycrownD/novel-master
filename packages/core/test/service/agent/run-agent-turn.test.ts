@@ -9,6 +9,7 @@ import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "../../../src/api/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "../../../src/api/model/message/message-attachment.schema.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：turnService 用 freshCore 装新一代登记表、假件逐行登记，
 // 服务实现类内经 CoreContainer 取值——definition 经真 agentService 种子（在则 update、
@@ -98,9 +99,7 @@ async function makeRuntime(overrides: {
     >;
     readonly append?: (
         sessionId: string,
-        role: string,
-        content: unknown,
-        opts?: { attachments?: readonly MessageAttachment[] },
+        message: NovelMasterChatMessage,
     ) => Promise<{ id: string }>;
     readonly delete?: (id: string) => Promise<void>;
     /** 覆盖 messageCheckpoint.capture（默认 no-op）；抛错会原样传给调用方。 */
@@ -277,9 +276,9 @@ describe("runAgentTurn", () => {
         let appendedContent: unknown;
         let appendedOptions: { attachments?: readonly { path?: string; source?: string }[] } | undefined;
         const runtime = await makeRuntime({
-            append: async (_sid, _role, content, opts) => {
-                appendedContent = content;
-                appendedOptions = opts;
+            append: async (_sid, message) => {
+                appendedContent = message.content;
+                appendedOptions = message;
                 return { id: "m-at5" };
             },
         });
@@ -305,8 +304,8 @@ describe("runAgentTurn", () => {
     it("T-AT6: chips 与手输同一 @path 发送时按 path 去重", async () => {
         let appendedOptions: { attachments?: readonly { path?: string }[] } | undefined;
         const runtime = await makeRuntime({
-            append: async (_sid, _role, _content, opts) => {
-                appendedOptions = opts;
+            append: async (_sid, message) => {
+                appendedOptions = message;
                 return { id: "m-at6" };
             },
         });
@@ -345,8 +344,8 @@ describe("runAgentTurn", () => {
                 }
             | undefined;
         const runtime = await makeRuntime({
-            append: async (_sid, _role, _content, opts) => {
-                appendedOptions = opts;
+            append: async (_sid, message) => {
+                appendedOptions = message;
                 return { id: "m-ca9" };
             },
         });
@@ -386,8 +385,8 @@ describe("runAgentTurn", () => {
                 }
             | undefined;
         const runtime = await makeRuntime({
-            append: async (_sid, _role, _content, opts) => {
-                appendedOptions = opts;
+            append: async (_sid, message) => {
+                appendedOptions = message;
                 return { id: "m-ca9-path" };
             },
         });
@@ -457,8 +456,8 @@ describe("runAgentTurn", () => {
                 }
             | undefined;
         const runtime = await makeRuntime({
-            append: async (_sid, _role, _content, opts) => {
-                appendedOpts = opts;
+            append: async (_sid, message) => {
+                appendedOpts = message;
                 return { id: "m-sr1" };
             },
         });

@@ -11,7 +11,7 @@ import { loadRecordTree, hasCheckpoint } from "../helpers/checkpoint-db.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -29,11 +29,11 @@ describe("TruncateTail.truncate", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const notePath = `/projects/${project.id}/sessions/${session.id}/workplace/a.md`;
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "2" }]));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "2" }]).build()));
         await svfs.write(notePath, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("3")));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3")).build()));
 
         await Transactional.execute(async (tx) => {
             return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });
@@ -76,8 +76,8 @@ describe("TruncateTail.truncate", () => {
             "value",
         );
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
-        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("2")));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
 
         await Transactional.execute(async (tx) => {
             return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });
@@ -117,7 +117,7 @@ describe("TruncateTail.truncate", () => {
             '{"body":"x","mtimeMs":1}',
         );
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("only")));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("only")).build()));
 
         await Transactional.execute(async (tx) => {
             return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });

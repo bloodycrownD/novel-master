@@ -8,7 +8,7 @@ import { Result } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  ChatMessageClassifier  } from "../../src/internal/domain/component/message/chat-message.classifier.js";
@@ -23,7 +23,6 @@ const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
 import {  DirAttachTreeFormatter  } from "../../src/internal/domain/component/chat/attachment/dir-attach-tree.formatter.js";
-import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
@@ -86,11 +85,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const stored = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("继续"),
-        ));
+        const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).build()));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare([stored], {
             sessionId: session.id,
@@ -119,12 +114,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 action: "annotate",
             },
         ];
-        const stored = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("继续"),
-            { attachments },
-        ));
+        const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).merge({ attachments }).build()));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare([stored], {
             sessionId: session.id,
@@ -156,21 +146,9 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const first = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("第一条"),
-        ));
-        const second = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("第二条"),
-        ));
-        const third = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("第三条"),
-        ));
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第一条")).build()));
+        const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第二条")).build()));
+        const third = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第三条")).build()));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare(
             [first, second, third],
@@ -198,16 +176,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const first = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("第一条"),
-        ));
-        const second = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("第二条"),
-        ));
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第一条")).build()));
+        const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第二条")).build()));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare(
             [first, second],
@@ -227,16 +197,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const visible1 = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("可见一"),
-        ));
-        const visible2 = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("可见二"),
-        ));
+        const visible1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("可见一")).build()));
+        const visible2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("可见二")).build()));
         // hidden user 出现在最后，但不该被当作「最新一条」。
         // messages.append 不支持 hidden 参数，用内存对象构造（对齐 T-HD1 做法）。
         const hiddenMsg = userMsg("隐藏消息", {
@@ -286,12 +248,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 action: "annotate",
             },
         ];
-        const stored = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("继续"),
-            { attachments },
-        ));
+        const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).merge({ attachments }).build()));
         assert.equal(MessageBodyText.fromBlocks(stored.content), "继续");
         assert.equal(MessageBodyText.fromBlocks(stored.content).includes("<attachment>"), false);
 
@@ -459,12 +416,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 path: "/w.md",
             },
         ];
-        const stored = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("你好"),
-            { attachments },
-        ));
+        const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("你好")).merge({ attachments }).build()));
         assert.equal(MessageBodyText.fromBlocks(stored.content), "你好");
         assert.equal(ChatMessageClassifier.editableText(stored), "你好");
         assert.deepEqual(stored.attachments, attachments);
@@ -479,11 +431,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         await vfs.write("/w.md", "workplace-body");
         const sk = testSessionKkv(ctx.conn);
 
-        const stored = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("你好"),
-            {
+        const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("你好")).merge({
                 attachments: [
                     {
                         name: "/w.md",
@@ -493,8 +441,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                         path: "/w.md",
                     },
                 ],
-            },
-        ));
+            }).build()));
         const prepared = unwrap(await promptAssembler.prepare([stored], {
             sessionId: session.id,
             sessionKkv: sk,
@@ -562,11 +509,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
 
         const annotateXml =
             '<action name="annotate">\n{"path":"/ops.md","note":"批注"}\n</action>';
-        const stored = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.fromText("继续"),
-            {
+        const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).merge({
                 attachments: [
                     {
                         name: "/wp.md",
@@ -591,8 +534,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                         path: "/wp.md",
                     },
                 ],
-            },
-        ));
+            }).build()));
 
         const prepareRuntime = {
             sessionId: session.id,

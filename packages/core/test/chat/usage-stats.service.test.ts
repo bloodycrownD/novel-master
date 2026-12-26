@@ -20,9 +20,14 @@ import { Result } from "../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
-import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
+import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
+import { Agent } from "../../src/api/model/agent/agent.js";
+import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
+import { LlmProvider } from "../../src/api/model/provider/provider.js";
+import { Model } from "../../src/api/model/provider/model.js";
+import { SqliteProviderRepository } from "../../src/internal/domain/repository/provider/impl/sqlite-provider.repository.js";
+import { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
 import {  UsageRecord  } from "../../src/internal/domain/component/usage/usage-record-builder.js";
 import {  DefaultUsageStatsService  } from "../../src/api/service/chat/impl/usage-stats.service.js";
@@ -1432,18 +1437,18 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // 下次读 miss 现算出新值。追加 2 个 tool_use（现算 2 + 2 = 4，异于陈旧
         // 缓存 3——值可区分，断言有牙）。
         const messages = freshCore(ctx.conn).get("messageRuntimeService");
-        unwrap(await messages.append(session.id, "assistant", [
+        unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([
                 { type: "text", text: "more" },
                 toolUseBlock("t9"),
                 toolUseBlock("t10"),
-            ]));
+            ]).build()));
         const third = unwrap(await svc.getSessionUsageDetail(session.id));
         assert.equal(third.toolUseCount, 4);
 
         // ④ 纯文本追加（无 tool_use）不失效：追加后立刻查缓存行仍在（若被
         // 失效此刻应为 0 行；下次读数若走 miss 会回填同值，值断言无法区分，
         // 故以「行存在性」为观测面）。
-        unwrap(await messages.append(session.id, "assistant", [{ type: "text", text: "plain" }]));
+        unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "plain" }]).build()));
         const afterPlain = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n
     FROM session_kkv_entry
@@ -1783,24 +1788,44 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
     it("记账点写入：append 带 token 真值的 assistant 消息 → usage_record 出一行（快照列 + 与消息同 seq/时刻）", async () => {
         const { ctx, session } = await seedSession();
         const messages = freshCore(ctx.conn).get("messageRuntimeService");
-        const appended = unwrap(await messages.append(
-            session.id,
-            "assistant",
-            TextBlocks.fromText("hello"),
+        // 来源快照（provider=协议 / modelName=vendorModelId）由 MessageManager 从会话解析：
+        // 播种服务商（anthropic）+ 已保存模型（vendorModelId=claude-sonnet-4）并绑定会话。
+        const suffix = testIsolationSuffix();
+        const template = new TdbcTemplate(ctx.conn);
+        const provider = new LlmProvider("anthropic", "https://api.example.com", `provider-usage-${suffix}`, {}, {});
+        unwrap(await new SqliteProviderRepository(template).insert(provider));
+        const snapshotModel = new Model(
+            `usage-model-${suffix}`,
+            provider.id,
+            "claude-sonnet-4",
+            `usage-model-${suffix}`,
             {
-                provider: "anthropic",
-                modelName: "claude-sonnet-4",
-                usage: {
-                    promptTokens: 100,
-                    completionTokens: 50,
-                    totalTokens: 150,
-                    cacheReadTokens: 30,
-                    cacheCreationTokens: 10,
-                    firstTokenMs: 120,
-                    durationMs: 900,
-                },
-            }
-        ));
+                schemaVersion: 2,
+                internal: { contextWindowTokens: 8192, tokenCounterMode: "auto" },
+                generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            },
+            true,
+            0,
+            0,
+        );
+        unwrap(await new SqliteModelRepository(template).insert(snapshotModel));
+        const snapshotAgentId = `usage-agent-${suffix}`;
+        const snapshotDefinition: AgentDefinition = {
+            name: snapshotAgentId,
+            prompts: { persist: [], dynamic: [] },
+        };
+        unwrap(await ctx.agentService.insert(new Agent(snapshotAgentId, "global", null, 0, "", Result.ok(snapshotDefinition))));
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentConfig: { agentId: snapshotAgentId, modelId: snapshotModel.id } }));
+
+        const appended = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hello")).usage({
+            promptTokens: 100,
+            completionTokens: 50,
+            totalTokens: 150,
+            cacheReadTokens: 30,
+            cacheCreationTokens: 10,
+            firstTokenMs: 120,
+            durationMs: 900,
+        }).build()));
 
         // 记账点已上移 agent-runner（agent-runner.manager 落库后 usageRecords.record）：
         // append 只落消息行统计列，不直接写账本。
@@ -1842,13 +1867,13 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(Number(msgRow[0]?.prompt_tokens), 100);
 
         // 不入账本的三类：无 usage 的 assistant、带 usage 的 user、只有耗时无 token 真值。
-        const noUsage = unwrap(await messages.append(session.id, "assistant", TextBlocks.fromText("no usage")));
-        const userWithUsage = unwrap(await messages.append(session.id, "user", TextBlocks.fromText("user with usage"), {
+        const noUsage = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("no usage")).build()));
+        const userWithUsage = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("user with usage")).merge({
             usage: { promptTokens: 7, completionTokens: 3 },
-        }));
-        const timingOnly = unwrap(await messages.append(session.id, "assistant", TextBlocks.fromText("timing only"), {
+        }).build()));
+        const timingOnly = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("timing only")).merge({
             usage: { firstTokenMs: 5, durationMs: 10 },
-        }));
+        }).build()));
         const usageRecords = getInternalRow("usageRecordManager");
         unwrap(await usageRecords.record(noUsage.id, "prov-1"));
         unwrap(await usageRecords.record(userWithUsage.id, "prov-1"));
