@@ -6,8 +6,8 @@ import { Completed } from "../../../src/api/common/errors/outcome.js";
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import { TextBlock } from "../../../src/api/model/message/content-block.js";
-import {  OpenaiContentMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
-import { OpenaiAssistantMessage } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-chat-message.js";
+import {  OpenaiContentMapper  } from "../../../src/internal/domain/component/llm/openai/openai-content-mapper.js";
+import { OpenaiAssistantMessage, OpenaiTextPart } from "../../../src/internal/domain/model/llm/openai-chat-message.js";
 import { userMessage } from "../../helpers/user-message.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
@@ -67,7 +67,7 @@ describe("openai-content-mapper", () => {
         const out = chatMessagesToOpenAi(messages);
         assert.equal(out.length, 1);
         assert.equal(out[0]!.role, "assistant");
-        assert.equal(out[0]!.content, "I'll read the file.");
+        assert.deepEqual(out[0]!.content, [new OpenaiTextPart("I'll read the file.")]);
         const toolCalls = out[0]!.tool_calls as Array<{
             id: string;
             type: string;
@@ -247,7 +247,7 @@ describe("openai-content-mapper", () => {
         const out = chatMessagesToOpenAi(messages);
         assert.equal(out.length, 1);
         assert.equal(out[0]!.role, "user");
-        assert.equal(out[0]!.content, "hi");
+        assert.deepEqual(out[0]!.content, [new OpenaiTextPart("hi")]);
     });
 
     // T-PM3：OpenAI 出站不做相邻 user 合并（零改动锁定）
@@ -291,7 +291,7 @@ describe("openai-content-mapper", () => {
         assert.equal(out[0]!.role, "tool");
         assert.equal(out[0]!.tool_call_id, "call_abc");
         assert.equal(out[1]!.role, "user");
-        assert.equal(out[1]!.content, "换个话题");
+        assert.deepEqual(out[1]!.content, [new OpenaiTextPart("换个话题")]);
     });
 
     it("RC1: assistant thinking 块以 reasoning_content 回传，正文进 content", () => {
@@ -317,7 +317,7 @@ describe("openai-content-mapper", () => {
         assert.equal(out.length, 1);
         assert.equal(out[0]!.role, "assistant");
         assert.equal(reasoningOf(out[0]!), "先分析一下…");
-        assert.equal(out[0]!.content, "回答");
+        assert.deepEqual(out[0]!.content, [new OpenaiTextPart("回答")]);
     });
 
     it("RC2: 多个 thinking 块拼接为一条 reasoning_content；redacted_thinking 丢弃不进任何字段", () => {

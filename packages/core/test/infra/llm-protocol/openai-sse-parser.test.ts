@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import type { HttpRequest } from "../../../src/api/common/net/http-request.js";
 import { describe, it } from "node:test";
 import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
-import { OpenaiReplyAccumulator } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-reply-accumulator.js";
-import { OpenaiReplyState } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-reply-state.js";
+import { OpenaiReplyAccumulator } from "../../../src/internal/domain/component/llm/openai/openai-reply.coalescer.js";
+import { OpenaiReplyState } from "../../../src/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 
 /**
@@ -21,8 +22,8 @@ async function driveOpenaiStream(
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
-        startPostSse: (p: { onChunk: (chunk: string) => void }) => {
-            emitChunk = p.onChunk;
+        startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
+            emitChunk = onChunk;
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };

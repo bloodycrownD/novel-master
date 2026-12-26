@@ -42,12 +42,12 @@ const ROOT_DIRS = new Set(["cancel", "errors", "events", "i18n", "log", "net", "
  * 公开面变更的显式留痕点，业务文件藏进 errors/ 等目录内部同样红。
  */
 const PINNED_DIR_FILES: Readonly<Record<string, ReadonlySet<string>>> = {
-    cancel: new Set(["abort-scope-factory.ts", "abort-scope.ts", "request-abort.ts"]),
+    cancel: new Set(["abort-scope-factory.ts", "abort-scope.ts", "in-flight-request.ts", "request-abort.ts"]),
     errors: new Set(["abort-error.ts", "app-error.ts", "error-codes.ts", "error-domain.ts", "error-guards.ts", "errors.ts", "index.ts", "outcome.ts", "result.ts"]),
     events: new Set(["simple-event-bus.ts"]),
     i18n: new Set(["catalog.ts", "catalog/chat.ts", "catalog/settings.ts", "error-message.ts", "generated-catalog.ts", "generated-chat-catalog.ts", "generated-settings-catalog.ts", "index.ts", "keys.ts", "localized-message.ts", "translator.ts"]),
     log: new Set(["index.ts", "log-factory.ts", "log-file-policy.ts", "log-record.ts", "log-sanitize.ts"]),
-    net: new Set(["debug-fetch.ts", "http-util.ts", "sse-chunk-emitter.ts", "sse-data-line.ts", "sse-dispatch.ts", "sse-line-buffer.ts", "stream-watchdog.ts", "tool-arguments.ts"]),
+    net: new Set(["debug-fetch.ts", "http-request.ts", "http-util.ts", "sse-chunk-emitter.ts", "sse-data-line.ts", "sse-dispatch.ts", "sse-line-buffer.ts", "stream-watchdog.ts", "tool-arguments.ts"]),
     registry: new Set(["lazy-registry.ts", "registry.port.ts"]),
     serialization: new Set(["serialization-decode.ts", "serialization-encode.ts", "serialization-parse-text.ts", "serialization-stringify-text.ts", "serialization-zod-to-json-schema.ts"]),
     tdbc: new Set(["tdbc-bindings.ts", "tdbc-open.ts"]),

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import type { HttpRequest } from "../../../src/api/common/net/http-request.js";
 import { describe, it } from "node:test";
 import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import { AnthropicProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
-import { AnthropicReplyAccumulator } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-reply-accumulator.js";
-import { AnthropicReplyState } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-reply-state.js";
+import { AnthropicReplyAccumulator } from "../../../src/internal/domain/component/llm/anthropic/anthropic-reply.coalescer.js";
+import { AnthropicReplyState } from "../../../src/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 
 /**
@@ -22,8 +23,8 @@ async function driveAnthropicStream(
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
-        startPostSse: (p: { onChunk: (chunk: string) => void }) => {
-            emitChunk = p.onChunk;
+        startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
+            emitChunk = onChunk;
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };

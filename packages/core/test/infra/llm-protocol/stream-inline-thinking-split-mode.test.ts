@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
+import type { HttpRequest } from "../../../src/api/common/net/http-request.js";
 import { describe, it } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
-import { OpenaiReplyAccumulator } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-reply-accumulator.js";
-import { OpenaiReplyState } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-reply-state.js";
+import { OpenaiReplyAccumulator } from "../../../src/internal/domain/component/llm/openai/openai-reply.coalescer.js";
+import { OpenaiReplyState } from "../../../src/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
 
 /** 一片 SSE 线上格式数据：把 delta 包成解析器认的 data 行。 */
 function deltaChunk(delta: Record<string, unknown>): string {
@@ -18,8 +19,8 @@ async function finishBlocks(chunks: readonly string[]): Promise<ContentBlock[]> 
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
-        startPostSse: (p: { onChunk: (chunk: string) => void }) => {
-            emitChunk = p.onChunk;
+        startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
+            emitChunk = onChunk;
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };

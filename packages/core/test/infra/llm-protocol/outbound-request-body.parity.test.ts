@@ -4,9 +4,9 @@ import { AppError } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
-import { AnthropicMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
-import { GeminiMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
-import { OpenaiContentMapper } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-content-mapper.js";
+import { AnthropicMapper } from "../../../src/internal/domain/component/llm/anthropic/anthropic-content-mapper.js";
+import { GeminiMapper } from "../../../src/internal/domain/component/llm/gemini/gemini-content-mapper.js";
+import { OpenaiContentMapper } from "../../../src/internal/domain/component/llm/openai/openai-content-mapper.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 
 /**
@@ -80,15 +80,21 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
     "openai": [
       {
         "role": "user",
-        "content": "你好"
+        "content": [
+          { "type": "text", "text": "你好" }
+        ]
       },
       {
         "role": "assistant",
-        "content": "你好呀"
+        "content": [
+          { "type": "text", "text": "你好呀" }
+        ]
       },
       {
         "role": "user",
-        "content": "再说一遍"
+        "content": [
+          { "type": "text", "text": "再说一遍" }
+        ]
       }
     ],
     "gemini": [
@@ -165,11 +171,15 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
     "openai": [
       {
         "role": "user",
-        "content": "读取 a.txt"
+        "content": [
+          { "type": "text", "text": "读取 a.txt" }
+        ]
       },
       {
         "role": "assistant",
-        "content": "我来读一下。",
+        "content": [
+          { "type": "text", "text": "我来读一下。" }
+        ]
         "tool_calls": [
           {
             "id": "call_1",
@@ -420,11 +430,15 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
     "openai": [
       {
         "role": "user",
-        "content": "继续"
+        "content": [
+          { "type": "text", "text": "继续" }
+        ]
       },
       {
         "role": "assistant",
-        "content": "好的。"
+        "content": [
+          { "type": "text", "text": "好的。" }
+        ]
       }
     ],
     "gemini": [

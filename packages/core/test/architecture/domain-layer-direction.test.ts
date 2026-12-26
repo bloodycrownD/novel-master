@@ -141,6 +141,19 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:template -> manager:chat",
     // 加载或回填 file_cache 管理器住 workplace 主题，读文件树经 vfs 管理器（VfsManager 现为单树服务行体），按需登记。
     "manager:workplace -> manager:vfs",
+    // —— 2026-12-26 对账登记：message 主题归置后目录迁移显形的跨管理器编排边（文件从
+    //    manager/message-checkpoint/ 等搬入 manager/message/，主题键随目录变化）——
+    // agent-runner / chat-agent-session 读写消息行与检查点回填（上方 message-checkpoint
+    // 旧键对应的文件已搬 manager/message/，主题对随新目录登记；旧条目留在表里不碍事）。
+    "manager:agent -> manager:message",
+    // runner 每步把 token 用量记入 usage 台账（编排真实依赖）。
+    "manager:agent -> manager:usage",
+    // session-copy-ops 复制会话时复用 message 主题的文件操作（编排真实依赖）。
+    "manager:chat -> manager:message",
+    // MCP 服务器 OAuth 状态搬迁复用 oauth 管理器（OAuth 归位后的真实依赖）。
+    "manager:mcp -> manager:oauth",
+    // website OAuth 复用 oauth 管理器的通用 OAuth 件（真实依赖）。
+    "manager:website -> manager:oauth",
 ]);
 
 /** R2 配套细则：component 层的公共主题（共用纯件清单 + common），可被同层任意主题引用。 */
@@ -356,6 +369,18 @@ const MIGRATION_DEBT = new Map<string, string>([
     ["internal/domain/component/tool/tool-path-policy.ts -> @/internal/domain/component/vfs/vfs-path-scope.policy.js", "R2 跨主题：工具路径策略收进 component/tool 后消费 vfs 路径范围策略（原住 manager 不判层），拍板 3 主题合并/下沉调整时清偿，暂记"],
     ["internal/domain/component/tool/tool-result.formatter.ts -> @/internal/domain/component/vfs/vfs-llm-error-formatter.js", "R2 跨主题：工具结果错误文案随 tool-result.formatter 收进 component/tool，解包 VFS 域错误复用 vfs 的 VfsErrorForLlm；拍板 3 主题合并/下沉调整时清偿，暂记"],
     // zip 校验器 vfs-zip-validate 已随导入导出重写删除，该条边不复存在，键随之删。
+    // —— 2026-12-26 对账登记：message 主题归位后显形的 R2 跨主题与向上引用（清一项删一项）——
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts -> @/internal/domain/component/message/message-body-text-formatter.js", "R2 跨主题：视图构建器消费 component/message 的正文文本格式化器（与上面 builder 两条同族，拍板 3 主题合并候选），暂记"],
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.builder.ts -> ../../message/attachment-path-calculator.js", "R2 跨主题：同上族（附件路径计算随 message 主题归位后成跨主题边），暂记"],
+    // —— 2026-12-26 对账登记：三家协议的映射器从 repo/llm-protocol/impl 收进 component/llm 后显形的 R2 跨主题
+    //    （清一项删一项）。这些边原先从 repo 发出、不判层；映射器要把工具结果块转成给模型看的文本，
+    //    而 ToolResultFormatter / MessageBodyText 住在 component/tool、component/message（同族先例见上面
+    //    message-body-text-formatter 条），拍板 3 主题合并或工具结果文本下沉时清偿，暂记 ——
+    ["internal/domain/component/llm/openai/openai-content-mapper.ts -> @/internal/domain/component/tool/tool-result.formatter.js", "R2 跨主题：OpenAI 出站映射器消费 component/tool 的工具结果文本，随映射器收进 component 显形，暂记"],
+    ["internal/domain/component/llm/anthropic/anthropic-content-mapper.ts -> @/internal/domain/component/tool/tool-result.formatter.js", "R2 跨主题：同上（Anthropic），暂记"],
+    ["internal/domain/component/llm/gemini/gemini-content-mapper.ts -> @/internal/domain/component/tool/tool-result.formatter.js", "R2 跨主题：同上（Gemini），暂记"],
+    ["internal/domain/component/llm/gemini/gemini-content-mapper.ts -> @/internal/domain/component/message/message-body-text-formatter.js", "R2 跨主题：Gemini 映射器把孤立的工具结果块退化成纯文本，消费 component/message 的正文文本格式化器（与上面 message → tool 条同族），暂记"],
+    ["internal/domain/model/session/session.ts -> @/internal/domain/repository/session/port/session.port.js", "向上引用：Session 模型引 repo/session port 的类型（结构性既有张力），待类型下沉 model 或抽窄读口后清偿，暂记"],
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {
@@ -552,16 +577,10 @@ const SERVICE_IMPL_COMPANION_FILES = new Set([
     "llm-protocol/impl/text-only-content.ts",
     "llm-protocol/impl/usage-parser.ts",
     // —— llm-protocol：OpenAI 家伴生件（请求体映射 + 流解析）——
-    "llm-protocol/impl/openai/openai-content-mapper.ts",
-    "llm-protocol/impl/openai/openai-sse-parser.ts",
     // —— llm-protocol：Anthropic 家伴生件（+两家专用的 api-version / tool-names，A.3）——
     "llm-protocol/impl/anthropic/anthropic-api-version.ts",
-    "llm-protocol/impl/anthropic/anthropic-content-mapper.ts",
-    "llm-protocol/impl/anthropic/anthropic-sse-parser.ts",
     "llm-protocol/impl/anthropic/anthropic-tool-names.ts",
     // —— llm-protocol：Gemini 家伴生件 ——
-    "llm-protocol/impl/gemini/gemini-content-mapper.ts",
-    "llm-protocol/impl/gemini/gemini-sse-parser.ts",
     // —— compaction-conditions：三个压缩条件触发器（契约随异步成员归位，与触发器类同居
     //    服务实现旁；repo-as-parameter 账本归位 2026-12-13 定稿落点）——
     "compaction-conditions/impl/composite-trigger.ts",
@@ -653,7 +672,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
         const root = fixtureRoot({
             "api/service/alpha/impl/alpha.service.ts": "export class AlphaService {}",
             "api/service/alpha/impl/rogue-helper.ts": "export const rogue = 1;",
-            "api/service/llm-protocol/impl/openai/openai-sse-parser.ts": "export const pinned = 1;",
+            "api/service/llm-protocol/impl/usage-parser.ts": "export const pinned = 1;",
             "api/service/llm-protocol/impl/llm-protocol.service.ts": "export class LlmProtocolService2 {}",
         });
         try {
@@ -808,11 +827,12 @@ describe("生成物专区守卫（generated/）", () => {
 });
 
 /**
- * 密钥保管（sksp）归位守卫（用户 2026-12-06 拍板：sksp 是有自有表的功能，不是
- * 基础设施）。sksp 按四层落 domain：契约 model/sksp、纯逻辑 component/sksp、
- * 表访问 repo/sksp、工厂编排 manager/sksp；Node 平台加密件（SkspNodeFactory 与
- * 其加密件 AesGcm，依赖 node:crypto，2026-12-14 起同住 api/driver/driver-kit/）只经
- * `./sksp-node` 入口暴露。
+ * 密钥保管归位守卫。原 sksp 四层落位守卫（用户 2026-12-06 拍板：sksp 是有自有表的
+ * 功能，不是基础设施）已随 sksp 整体退役删除——a7617f343（2026-12-19，密钥改存主库
+ * secret 表，由密钥管理器统一读写）后 `internal/domain/<layer>/sksp` 四目录不复存在，
+ * src 全树搜不到 sksp 符号。继任者的归位语义由下方闭包守卫承接：driver 契约入口
+ * `api/driver/secret-cipher.ts`（SecretCipher 端口）闭包零 node: 内置模块，
+ * Node 加密件只许住 `api/driver/driver-kit/secret-cipher-node.ts`。
  */
 
 /** 从入口文件出发递归收集仓库内 import 闭包（`./` `../` `@/`，相对 SRC_ROOT posix）。 */
@@ -833,21 +853,17 @@ function collectImportClosure(entryRel: string): Set<string> {
     return seen;
 }
 
-describe("密钥保管（sksp）归位守卫", () => {
-    it("sksp 四层落位：domain/{model,component,repo,manager}/sksp 四目录齐全", () => {
-        const missing = ["model", "component", "repository", "manager"]
-            .filter((layer) => !existsSync(join(SRC_ROOT, "internal/domain", layer, "sksp")))
-            .map((layer) => `internal/domain/${layer}/sksp`);
-        assert.deepEqual(missing, [], "密钥保管是 domain 功能，四层目录必须齐全（infra 下不留 sksp）");
-    });
-
-    it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 driver/driver-kit/sksp-node）", () => {
-        const closure = collectImportClosure("api/driver/sksp.ts");
+describe("密钥保管归位守卫", () => {
+    // 2026-12-26 对账：sksp 已随 a7617f343（2026-12-19，密钥改存主库 secret 表）整体退役，
+    // driver 契约入口现为 api/driver/secret-cipher.ts（SecretCipher 端口），Node 加密件现为
+    // driver-kit/secret-cipher-node.ts。检查语义不变：入口闭包仍须零 node: 内置模块。
+    it("./secret-cipher 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 driver/driver-kit/secret-cipher-node）", () => {
+        const closure = collectImportClosure("api/driver/secret-cipher.ts");
         const offenders = [...closure].filter((rel) => /from\s+["'](?:node:[\w/]+|(?:fs|path|crypto|zlib|url|util|os|stream|events|http|https|net|child_process|async_hooks|worker_threads))["']/.test(readFileSync(join(SRC_ROOT, rel), "utf8")));
         assert.deepEqual(
             offenders,
             [],
-            `./driver/sksp 入口（@novel-master/core/driver/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/driver/driver-kit/sksp-node 暴露（driver-system A.2，原 ./driver/sksp-node 出口已退役）：\n${offenders.join("\n")}`,
+            `./driver/secret-cipher 入口（@novel-master/core/driver/secret-cipher）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SecretCipherNodeFactory）只能经 @novel-master/core/driver/driver-kit/secret-cipher-node 暴露（driver-system A.2 口径随改名延续）：\n${offenders.join("\n")}`,
         );
     });
 

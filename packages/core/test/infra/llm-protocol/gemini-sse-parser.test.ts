@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import type { HttpRequest } from "../../../src/api/common/net/http-request.js";
 import { describe, it } from "node:test";
 import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import { GeminiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
-import { GeminiReplyAccumulator } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-reply-accumulator.js";
-import { GeminiReplyState } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-reply-state.js";
+import { GeminiReplyAccumulator } from "../../../src/internal/domain/component/llm/gemini/gemini-reply.coalescer.js";
+import { GeminiReplyState } from "../../../src/internal/domain/component/llm/gemini/gemini-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 
 /** 一块带候选 parts 的 Gemini SSE 数据；`extra` 用来附 usageMetadata 等同级事件字段。 */
@@ -26,8 +27,8 @@ async function driveGeminiStream(
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
-        startPostSse: (p: { onChunk: (chunk: string) => void }) => {
-            emitChunk = p.onChunk;
+        startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
+            emitChunk = onChunk;
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };

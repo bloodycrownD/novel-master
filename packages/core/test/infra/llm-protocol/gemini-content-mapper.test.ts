@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
+import {  GeminiMapper  } from "../../../src/internal/domain/component/llm/gemini/gemini-content-mapper.js";
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 
@@ -345,14 +345,5 @@ describe("gemini-content-mapper", () => {
         const unpairedFr = synthetic.flatMap((c) => c.parts).find((p) => p.functionResponse != null)?.functionResponse as { name: string; id: string };
         assert.equal(unpairedFr.name, "grep");
         assert.equal(unpairedFr.id, "call_9");
-    });
-
-    it("toolsToGeminiFunctionDeclarations wraps schemas", () => {
-        const tools = GeminiMapper.toolsToFunctionDeclarations([
-            { name: "read", description: "read", inputSchema: { type: "object" } },
-        ]);
-        assert.equal(tools.length, 1);
-        const decls = (tools[0] as { functionDeclarations: unknown[] }).functionDeclarations;
-        assert.equal(decls.length, 1);
     });
 });

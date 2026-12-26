@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AnthropicMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-content-mapper.js";
+import {  AnthropicMapper  } from "../../../src/internal/domain/component/llm/anthropic/anthropic-content-mapper.js";
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 
@@ -66,7 +66,7 @@ describe("anthropic thinking signature", () => {
             assert.equal(blocks[0].data, "opaque-blob-xyz");
         }
         const api = AnthropicMapper.blocksToContent(blocks);
-        assert.deepEqual(api, wire);
+        assert.deepEqual(JSON.parse(JSON.stringify(api)), wire);
     });
 
     it("chatMessagesToAnthropic preserves thinking before tool_use with signature", () => {

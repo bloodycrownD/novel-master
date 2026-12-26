@@ -6,11 +6,12 @@
  * 携带最后一次调用的参数（工具调用静默丢失 + 参数串味）。
  */
 import assert from "node:assert/strict";
+import type { HttpRequest } from "../../../src/api/common/net/http-request.js";
 import {  describe, it  } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import {  GeminiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
-import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
+import {  GeminiMapper  } from "../../../src/internal/domain/component/llm/gemini/gemini-content-mapper.js";
 import type { ToolUseBlock } from "../../../src/api/model/message/content-block.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 
@@ -28,8 +29,8 @@ async function driveGeminiStream(chunks: readonly string[]): Promise<Outcome<Llm
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
-        startPostSse: (p: { onChunk: (chunk: string) => void }) => {
-            emitChunk = p.onChunk;
+        startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
+            emitChunk = onChunk;
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };

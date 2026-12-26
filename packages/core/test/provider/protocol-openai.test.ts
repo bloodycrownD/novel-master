@@ -321,7 +321,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         };
         assert.equal(parsed.messages?.length, 1);
         assert.equal(parsed.messages?.[0]?.role, "user");
-        assert.equal(parsed.messages?.[0]?.content, "ping");
+        assert.deepEqual(parsed.messages?.[0]?.content, [{ type: "text", text: "ping" }]);
         assert.equal(MessageBodyText.fromBlocks(result.blocks), "pong");
     });
 
@@ -400,7 +400,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
             }>;
         };
         const assistant = parsed.messages?.find((m) => m.role === "assistant");
-        assert.equal(assistant?.content, "visible reply");
+        assert.deepEqual(assistant?.content, [{ type: "text", text: "visible reply" }]);
         // openai 出站以 reasoning_content 回传思考（容量 1 剥离后的保留集合）
         assert.equal(assistant?.reasoning_content, "internal reasoning");
     });

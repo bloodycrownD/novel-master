@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiMapper  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-content-mapper.js";
+import {  GeminiMapper  } from "../../../src/internal/domain/component/llm/gemini/gemini-content-mapper.js";
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 
