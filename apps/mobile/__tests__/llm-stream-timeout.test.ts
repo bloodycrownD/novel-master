@@ -548,7 +548,7 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
-            history: [ChatMessageData.builder().id("u1").sessionId("s1").seq(1).role("user").content(new TextBlocks("hi")).provider(null).createdAtMs(0).hidden(false).build()],
+            history: [ChatMessageData.builder().id("u1").sessionId("s1").seq(1).role("user").content(TextBlocks.fromText("hi")).provider(null).createdAtMs(0).hidden(false).build()],
             stream: true,
         });
         await settleAsync();

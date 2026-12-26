@@ -227,7 +227,7 @@ describe("T-RB3: 截断点语义", () => {
         const seeder = getInternalRow("forkCopySeeder");
         const prepared = await seeder.prepareTarget({ projectId, sourceSessionId: srcSid, targetSessionId: tgtSid });
         if (!prepared.ok) throw prepared.error;
-        const forkMessage = { id: `${tgtSid}-m1`, sessionId: tgtSid, seq: 1, role: "user", content: { blocks: [{ type: "text" as const, text: "m1" }] }, provider: null, modelName: null, providerId: null, raw: null, createdAtMs: Date.now(), hidden: false };
+        const forkMessage = { id: `${tgtSid}-m1`, sessionId: tgtSid, seq: 1, role: "user", content: [{ type: "text" as const, text: "m1" }], provider: null, modelName: null, providerId: null, raw: null, createdAtMs: Date.now(), hidden: false };
         const seededMessages = await seeder.seedMessages({ projectId, targetSessionId: tgtSid, messages: [forkMessage] });
         if (!seededMessages.ok) throw seededMessages.error;
 

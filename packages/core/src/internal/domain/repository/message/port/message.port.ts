@@ -4,7 +4,6 @@
  * @module domain/repo/chat/message.port
  */
 
-import type { Row } from "@/api/driver/tdbc.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -50,7 +49,7 @@ export interface MessageDeleteQuery {
  */
 export interface MessagePort {
     /** 按条件查存储行（全列）；`descending: true` 按 seq 降序，否则升序。ids 传空数组返回空列表。 */
-    queryByParams(params: MessageQuery): Promise<Result<Row[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
 
     /** 按 id 取一行；不存在返回 null。 */
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;

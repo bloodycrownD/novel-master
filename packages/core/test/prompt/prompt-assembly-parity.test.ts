@@ -25,7 +25,7 @@ function message(role: string, content: string, seq: number): NovelMasterChatMes
         sessionId: "s1",
         seq,
         role,
-        content: new TextBlocks(content),
+        content: TextBlocks.fromText(content),
         provider: null,
         raw: null,
         createdAtMs: seq,

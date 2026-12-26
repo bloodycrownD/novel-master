@@ -61,7 +61,7 @@ async function appendMany(
     // 改类内取值属性经 messages 行间取），deps 形参退役。
     const session = new ChatAgentSession(sessionId);
     for (const role of roles) {
-        unwrap(await session.append(role, new TextBlocks(`${role}-${Math.random()}`)));
+        unwrap(await session.append(role, TextBlocks.fromText(`${role}-${Math.random()}`)));
     }
 }
 

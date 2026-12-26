@@ -109,7 +109,7 @@ describe("NovelMasterChatMessage.fromRow", () => {
             sessionId: "s1",
             seq: 3,
             role: "assistant",
-            content: { blocks: [{ type: "text", text: "hi" }] },
+            content: [{ type: "text", text: "hi" }],
             provider: "openai",
             modelName: "gpt-5.2",
             createdAtMs: 1700000000000,

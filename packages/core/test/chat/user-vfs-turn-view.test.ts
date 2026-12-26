@@ -8,13 +8,13 @@ import type { NovelMasterChatMessage } from "../../src/api/model/message/message
 /** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
 const wrapActions = (actionsXml: string): string => `<system-message>\n${actionsXml.trim()}\n</system-message>`;
 
-function msg(id: string, seq: number, role: NovelMasterChatMessage["role"], blocks: NovelMasterChatMessage["content"]["blocks"]): NovelMasterChatMessage {
+function msg(id: string, seq: number, role: NovelMasterChatMessage["role"], blocks: NovelMasterChatMessage["content"]): NovelMasterChatMessage {
     return {
         id,
         sessionId: "s1",
         seq,
         role,
-        content: { blocks },
+        content: blocks,
         provider: null,
         createdAtMs: seq,
         hidden: false,

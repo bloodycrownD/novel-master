@@ -9,7 +9,7 @@ import {  RollbackAnchor  } from "../../src/internal/domain/component/message/ro
 function msg(
     id: string,
     role: string,
-    blocks: NovelMasterChatMessage["content"]["blocks"],
+    blocks: NovelMasterChatMessage["content"],
     seq: number,
 ): NovelMasterChatMessage {
     return {
@@ -17,7 +17,7 @@ function msg(
         sessionId: "s1",
         seq,
         role,
-        content: { blocks },
+        content: blocks,
         provider: null,
         createdAtMs: seq,
         hidden: false,

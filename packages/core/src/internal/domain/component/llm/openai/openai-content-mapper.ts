@@ -49,7 +49,7 @@ export const OpenaiContentMapper = {
             const toolUses: Extract<ContentBlock, { type: "tool_use" }>[] = [];
             const thinkingParts: string[] = [];
             const others: ContentBlock[] = [];
-            for (const block of msg.content.blocks) {
+            for (const block of msg.content) {
                 if (block.type === "tool_result") {
                     toolMessages.push(new OpenaiToolMessage(block.toolUseId, ToolResultFormatter.forLlm(block)));
                 } else if (block.type === "tool_use") {

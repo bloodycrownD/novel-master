@@ -582,7 +582,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         assert.ok(childUserMessages.length >= 1, "子 session 应至少含 task prompt 作为首条 user 消息");
         // 如果子 agent mock 返回的半成品被 append，验证它含预期文本。
         if (childAssistantTexts.length > 0) {
-            const lastChildText = childAssistantTexts[childAssistantTexts.length - 1]!.content.blocks.filter((b): b is { type: "text"; text: string } => b.type === "text")
+            const lastChildText = childAssistantTexts[childAssistantTexts.length - 1]!.content.filter((b): b is { type: "text"; text: string } => b.type === "text")
                 .map((b) => b.text)
                 .join("");
             assert.equal(lastChildText, "子代理被中断前的半成品", "子 agent 末条 assistant 应为 mock 返回的半成品文本");

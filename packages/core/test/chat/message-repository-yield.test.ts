@@ -32,7 +32,7 @@ function bulkMessages(sessionId: string, count: number, prefix: string): NovelMa
         sessionId,
         seq: i + 1,
         role: "user",
-        content: new TextBlocks(`m${i}`),
+        content: TextBlocks.fromText(`m${i}`),
         provider: null,
         modelName: null,
         createdAtMs: 1,
@@ -158,7 +158,7 @@ describe("message repository insertBatch 分片让步（T-R2）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr2c-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         for (let i = 0; i < 60; i++) {
-            unwrap(await ctx.messages.append(session.id, "user", new TextBlocks(`行 ${i}`)));
+            unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText(`行 ${i}`)));
         }
 
         // desktop/cli 形态：构造缺省不传 yieldFn。现行 queryByParams 无解析与

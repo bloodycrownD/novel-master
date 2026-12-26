@@ -28,8 +28,8 @@ function toDto(msg: NovelMasterChatMessage): ChatMessageDto {
         hidden: msg.hidden,
         seq: msg.seq,
         createdAtMs: msg.createdAtMs,
-        bodyText: ChatParts.fromBlocks(msg.content.blocks),
-        contentBlocks: (msg.content.blocks ?? []).map((block): ContentBlockDto | null => {
+        bodyText: ChatParts.fromBlocks(msg.content),
+        contentBlocks: (msg.content ?? []).map((block): ContentBlockDto | null => {
             switch (block.type) {
                 case 'text':
                     return { type: 'text', text: block.text };
@@ -78,7 +78,7 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const msg = await rt.messages.append(req.sessionId, req.role, new TextBlocks(req.text));
+            const msg = await rt.messages.append(req.sessionId, req.role, TextBlocks.fromText(req.text));
             return msg.map(toDto);
         });
     },
@@ -95,7 +95,7 @@ export const Messages = {
             // 在首个 text 块处合并编辑文本；thinking / tool_use 顺序原样保留（首个之后的 text 块丢弃）。
             const merged: ContentBlock[] = [];
             let textReplaced = false;
-            for (const block of existing.value.content.blocks ?? []) {
+            for (const block of existing.value.content ?? []) {
                 if (block.type === 'text') {
                     if (!textReplaced) {
                         merged.push({ type: 'text', text: req.text });
@@ -105,7 +105,7 @@ export const Messages = {
                     merged.push(block);
                 }
             }
-            return (await rt.messages.updateContent(req.messageId, { blocks: merged })).map(toDto);
+            return (await rt.messages.updateContent(req.messageId, merged)).map(toDto);
         });
     },
 

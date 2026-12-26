@@ -73,7 +73,7 @@ const sampleMessage = (): ChatMessageData => ({
     sessionId: 's1',
     seq: 2,
     role: 'user',
-    content: {blocks: [{type: 'text', text: 'hi'}]},
+    content: [{type: 'text', text: 'hi'}],
     provider: null,
     raw: null,
     createdAtMs: 1,

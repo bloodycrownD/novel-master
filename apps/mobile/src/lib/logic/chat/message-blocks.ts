@@ -14,7 +14,7 @@ import type {BuildChatListItemsOptions} from '@/lib/model/chat/message-blocks';
 export type {ToolCallView, ChatListItem, BuildChatListItemsOptions} from '@/lib/model/chat/message-blocks';
 
 function blocksForMessage(message: NovelMasterChatMessage): readonly ContentBlock[] {
-    return message.content.blocks ?? [];
+    return message.content ?? [];
 }
 
 export const MessageBlocks = {
@@ -36,7 +36,7 @@ export const MessageBlocks = {
         if (message.role !== 'user') {
             return false;
         }
-        const blocks = message.content?.blocks;
+        const blocks = message.content;
         if (blocks == null || blocks.length === 0) {
             return false;
         }

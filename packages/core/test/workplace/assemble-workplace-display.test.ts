@@ -408,7 +408,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
           sessionId: session.id,
           seq: 1,
           role: "user",
-          content: new TextBlocks("看设定"),
+          content: TextBlocks.fromText("看设定"),
           provider: null,
           raw: null,
           createdAtMs: 0,
@@ -432,7 +432,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
         workplaceSeenPaths: out.visiblePaths,
       }
     ));
-    const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+    const body = MessageBodyText.fromBlocks(prepared[0]!.content);
     assert.match(body, /<action name="userAttach">/);
     assert.match(body, /"display": "full"/);
     assert.match(body, /1\|HEADER-BODY/, "header 档路径的 attach 必须拿到全文");

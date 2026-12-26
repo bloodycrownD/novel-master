@@ -157,7 +157,7 @@ async function makeRuntime(overrides: {
             append:
                 overrides.append != null
                     ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as unknown as AgentTurnDeps["messages"]["append"]
-                    : (async () => Result.ok({ id: "m1", role: "user", content: { blocks: [] } })) as unknown as AgentTurnDeps["messages"]["append"],
+                    : (async () => Result.ok({ id: "m1", role: "user", content: [] })) as unknown as AgentTurnDeps["messages"]["append"],
             delete: (async (...args: Parameters<NonNullable<typeof overrides.delete>>) => {
                 if (overrides.delete != null) await overrides.delete(...args);
                 return Result.ok(undefined);
@@ -227,9 +227,9 @@ describe("runAgentTurn", () => {
         const runtime = await makeRuntime({
             listBySession: async () => {
                 fullListCalls += 1;
-                return [{ role: "user", content: { blocks: [] } }];
+                return [{ role: "user", content: [] }];
             },
-            listBySessionTail: async () => [{ role: "user", content: { blocks: [] } }],
+            listBySessionTail: async () => [{ role: "user", content: [] }],
             append: async () => {
                 appended = true;
                 return { id: "m-new" };
@@ -259,7 +259,7 @@ describe("runAgentTurn", () => {
         await rejectsErr(
             turnService(await makeRuntime({
                 listBySessionTail: async () => [
-                    { role: "assistant", content: { blocks: [] } },
+                    { role: "assistant", content: [] },
                 ],
             })).run(
                 { projectId: "p", sessionId: "s" },
@@ -291,9 +291,9 @@ describe("runAgentTurn", () => {
         } catch {
             // runner deps stubbed
         }
-        // 现行生产代码用 TextBlocks/TextBlock 类实例构造 content（类实例与 plain object 不
-        // strict-deepEqual，元素级同样撞原型），逐字段断言 blocks。
-        const blocks = (appendedContent as { blocks: readonly { type?: string; text?: string }[] }).blocks;
+        // 生产代码用 TextBlocks/TextBlock 类实例构造 content（类实例与 plain object 不
+        // strict-deepEqual），逐字段断言块。
+        const blocks = appendedContent as readonly { type?: string; text?: string }[];
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0].type, "text");
         assert.equal(blocks[0].text, "请看 @notes/a.md");
@@ -539,7 +539,7 @@ describe("runAgentTurn", () => {
             {
                 id: "a1",
                 role: "assistant" as const,
-                content: { blocks: [{ type: "text" as const, text: "模型回复" }] },
+                content: [{ type: "text" as const, text: "模型回复" }],
             },
         ];
         let appendCount = 0;

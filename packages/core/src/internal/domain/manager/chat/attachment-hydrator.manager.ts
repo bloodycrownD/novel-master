@@ -193,10 +193,10 @@ export class AttachmentHydrator {
             hydrated[i] = await this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath, round);
         }
 
-        const plainText = MessageBodyText.fromBlocks(message.content.blocks);
+        const plainText = MessageBodyText.fromBlocks(message.content);
         return {
             ...message,
-            content: new TextBlocks(UserMessageFormatter.wrapForLlm(plainText, hydrated, effectiveExtraInfo)),
+            content: TextBlocks.fromText(UserMessageFormatter.wrapForLlm(plainText, hydrated, effectiveExtraInfo)),
             attachments: hydrated,
         };
     }

@@ -18,17 +18,13 @@ async function setupR1Scenario() {
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-    const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("poem")));
-    const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-        blocks: [{ type: "text", text: "here" }],
-    }));
+    const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("poem")));
+    const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "here" }]));
     await svfs.write(`${wp}/poem.md`, "roses");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-    unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-    const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
-        blocks: [{ type: "text", text: "later" }],
-    }));
+    unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+    const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
     await svfs.write(`${wp}/poem.md`, "violets");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
@@ -60,18 +56,14 @@ async function setupMultiFilePartialScenario() {
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-    const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
-    const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-        blocks: [{ type: "text", text: "write" }],
-    }));
+    const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("go")));
+    const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
     await svfs.write(`${wp}/a.md`, "anchor-a");
     await svfs.write(`${wp}/b.md`, "anchor-b");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-    unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-    const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
-        blocks: [{ type: "text", text: "later" }],
-    }));
+    unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+    const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
     await svfs.write(`${wp}/a.md`, "tail-a");
     await svfs.write(`${wp}/b.md`, "tail-b");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
@@ -104,17 +96,13 @@ describe("MessageRollbackService (revision missing)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("go")));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
         await svfs.write(`${wp}/gone2.md`, "anchor-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "later" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
         unwrap(await svfs.rm(`${wp}/gone2.md`));
 
         // entry 已删但 anchor revision 行在 → 不算缺失，不需要降级。

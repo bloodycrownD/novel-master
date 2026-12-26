@@ -105,7 +105,7 @@ async function makeRuntime(overrides: {
             append:
                 overrides.append != null
                     ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as unknown as AgentTurnDeps["messages"]["append"]
-                    : (async () => Result.ok({ id: "m1", role: "user", content: { blocks: [] } })) as unknown as AgentTurnDeps["messages"]["append"],
+                    : (async () => Result.ok({ id: "m1", role: "user", content: [] })) as unknown as AgentTurnDeps["messages"]["append"],
             delete: (async (...args: Parameters<NonNullable<typeof overrides.delete>>) => {
                 await overrides.delete!(...args);
                 return Result.ok(undefined);
@@ -168,7 +168,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         const trailingId = "u-trailing";
         const runtime = await makeRuntime({
             listBySession: async () => [
-                { id: trailingId, role: "user", content: { blocks: [] } },
+                { id: trailingId, role: "user", content: [] },
             ],
             delete: async (id) => {
                 deleted.push(id);

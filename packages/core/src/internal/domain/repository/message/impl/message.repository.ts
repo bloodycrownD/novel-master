@@ -4,7 +4,6 @@
  * @module domain/repo/message/message.repository
  */
 
-import type { Row } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -24,7 +23,7 @@ function toParams(message: NovelMasterChatMessage): Record<string, unknown> {
         sessionId: message.sessionId,
         seq: message.seq,
         role: message.role,
-        contentJson: JSON.stringify(message.content),
+        contentJson: JSON.stringify({ blocks: message.content }),
         provider: message.provider,
         createdAtMs: message.createdAtMs,
         hidden: message.hidden ? 1 : 0,
@@ -67,7 +66,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         this.yieldFn = yieldFn;
     }
 
-    async queryByParams(params: MessageQuery): Promise<Result<Row[], AppError>> {
+    async queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
         if (params.ids == null || params.ids.length > 0) {
             const rows = await this.tdbcTemplate.query(ChatMessageSql.queryByParams, {
                 sessionId: params.sessionId,
@@ -81,7 +80,15 @@ export class MessageRepository extends BaseRepository implements MessagePort {
                 offset: params.offset == null ? undefined : Math.max(0, Math.floor(params.offset)),
                 descending: params.descending,
             });
-            return Result.ok(rows);
+            const messages: NovelMasterChatMessage[] = [];
+            for (const row of rows) {
+                const message = NovelMasterChatMessage.fromRow(row);
+                if (!message.ok) {
+                    return Result.err(message.error);
+                }
+                messages.push(message.value);
+            }
+            return Result.ok(messages);
         }
         return Result.ok([]);
     }
@@ -106,7 +113,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         if (Object.values(changes).some((value) => value !== undefined)) {
             let contentJson: string | undefined;
             if (changes.content !== undefined) {
-                contentJson = JSON.stringify(changes.content);
+                contentJson = JSON.stringify({ blocks: changes.content });
             }
             let hidden: number | undefined;
             if (changes.hidden !== undefined) {

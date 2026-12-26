@@ -30,7 +30,7 @@ describe("LLM content mapper 出站只输出线格式字段（T-M1 / P1-8）", (
             hidden: false,
             provider: null,
             createdAtMs: 0,
-            content: { blocks: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("hello") }] },
+            content: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("hello") }],
         },
     ];
 

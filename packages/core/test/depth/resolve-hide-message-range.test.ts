@@ -29,7 +29,7 @@ function makeMsg(id: string, seq: number, role: string, blocks?: readonly Conten
         sessionId: "s1",
         seq,
         role,
-        content: { blocks: blocks ?? [{ type: "text", text: id }] },
+        content: blocks ?? [{ type: "text", text: id }],
         provider: null,
         createdAtMs: seq,
         hidden: false,

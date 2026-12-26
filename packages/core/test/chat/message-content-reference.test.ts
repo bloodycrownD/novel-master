@@ -29,7 +29,7 @@ function makeManager(): { readonly manager: MessageManager; readonly captured: C
         sessionId: "s1",
         seq: 1,
         role: "user",
-        content: { blocks: [] },
+        content: [],
         provider: null,
         createdAtMs: 0,
         hidden: false,
@@ -69,7 +69,7 @@ function sampleContent(): { readonly content: MessageContent; readonly blocks: r
         { type: "tool_use", protocol: "gemini", id: "tu1", name: "read", input: { path: "/a.md" }, signature: "sig-2" },
         { type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok({ version: 1 }) },
     ];
-    return { content: { blocks }, blocks, before: JSON.stringify({ blocks }) };
+    return { content: blocks, blocks, before: JSON.stringify(blocks) };
 }
 
 describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
@@ -79,8 +79,8 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
         const appended = await manager.append("s1", "assistant", content);
         assert.ok(appended.ok);
         assert.equal(appended.value.content, content);
-        assert.equal(appended.value.content.blocks, blocks);
-        assert.equal(appended.value.content.blocks[0], blocks[0]);
+        assert.equal(appended.value.content, blocks);
+        assert.equal(appended.value.content[0], blocks[0]);
         assert.equal(captured.inserted?.content, content);
         assert.equal(JSON.stringify(content), before);
     });
@@ -91,8 +91,8 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
         const begun = await manager.begin("s1", "assistant", content);
         assert.ok(begun.ok);
         assert.equal(begun.value.content, content);
-        assert.equal(begun.value.content.blocks, blocks);
-        assert.equal(begun.value.content.blocks[0], blocks[0]);
+        assert.equal(begun.value.content, blocks);
+        assert.equal(begun.value.content[0], blocks[0]);
         assert.equal(captured.inserted?.content, content);
         assert.equal(JSON.stringify(content), before);
     });
@@ -103,8 +103,8 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
         const updated = await manager.updateContent("m1", content);
         assert.ok(updated.ok);
         assert.equal(captured.updatedContent, content);
-        assert.equal(captured.updatedContent?.blocks, blocks);
-        assert.equal(captured.updatedContent?.blocks[0], blocks[0]);
+        assert.equal(captured.updatedContent, blocks);
+        assert.equal(captured.updatedContent[0], blocks[0]);
         assert.equal(JSON.stringify(content), before);
     });
 });

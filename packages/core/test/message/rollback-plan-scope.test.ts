@@ -28,23 +28,15 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
 
         // 锚点之前的历史（不参与 plan，但必须原样保留）。
-        const user0 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("旧对话")));
-        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "旧回复" }],
-        }));
+        const user0 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("旧对话")));
+        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "旧回复" }]));
 
         // 触发消息：带 tool_use 的 assistant（锚点应前向配对到其后的 tool_result）。
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "tool_use", id: "tu-1", name: "read", input: {} }],
-        }));
-        const toolResults = unwrap(await ctx.messages.append(session.id, "user", {
-            blocks: [
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "tool_use", id: "tu-1", name: "read", input: {} }]));
+        const toolResults = unwrap(await ctx.messages.append(session.id, "user", [
                 { type: "tool_result", toolUseId: "tu-1", tool: "read", result: Result.ok("ok") },
-            ],
-        }));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "总结" }],
-        }));
+            ]));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "总结" }]));
 
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
@@ -70,14 +62,10 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr1b-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const user0 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("保留")));
-        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "ok" }],
-        }));
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("锚点")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "被截" }],
-        }));
+        const user0 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("保留")));
+        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "ok" }]));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("锚点")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "被截" }]));
 
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");
         await rollback.rollbackToMessage(session.id, project.id, user1.id, {
@@ -95,14 +83,10 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr1c-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("a")));
-        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "b" }],
-        }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("c")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "d" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("a")));
+        const assistant0 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "b" }]));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("c")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "d" }]));
 
         ctx.counter.clear();
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");

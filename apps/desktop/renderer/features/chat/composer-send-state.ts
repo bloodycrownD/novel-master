@@ -39,11 +39,9 @@ export function chatMessageFromDto(dto: ChatMessageDto): NovelMasterChatMessage 
         hidden: dto.hidden,
         createdAtMs: dto.createdAtMs,
         provider: null,
-        content: {
-            blocks: dto.contentBlocks
+        content: dto.contentBlocks
                 .map(blockFromDto)
                 .filter((b): b is ContentBlock => b != null),
-        },
         ...(dto.attachments != null && dto.attachments.length > 0
             ? { attachments: dto.attachments }
             : {}),

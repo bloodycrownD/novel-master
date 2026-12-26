@@ -49,9 +49,7 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         await seedFiles(svfs, FILE_COUNT);
 
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "capture" }],
-        }));
+        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "capture" }]));
 
         const durations: number[] = [];
         for (let run = 0; run < SAMPLE_RUNS; run++) {
@@ -78,9 +76,7 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             const prefix = `file-${run}`;
             await seedFiles(svfs, FILE_COUNT, prefix);
 
-            const anchorAssistant = unwrap(await ctx.messages.append(session.id, "assistant", {
-                blocks: [{ type: "text", text: "anchor" }],
-            }));
+            const anchorAssistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "anchor" }]));
             await ctx.messageCheckpoint.capture(
                 session.id,
                 project.id,
@@ -88,15 +84,13 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             );
 
             for (let i = 0; i < 50; i++) {
-                unwrap(await ctx.messages.append(session.id, "user", new TextBlocks(`msg ${i}`)));
+                unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText(`msg ${i}`)));
             }
 
             for (let i = 0; i < FILE_COUNT; i++) {
                 await svfs.write(`/${prefix}-${i}.txt`, `mutated-${run}-${i}`);
             }
-            const tailAssistant = unwrap(await ctx.messages.append(session.id, "assistant", {
-                blocks: [{ type: "text", text: "tail" }],
-            }));
+            const tailAssistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "tail" }]));
             await ctx.messageCheckpoint.capture(
                 session.id,
                 project.id,

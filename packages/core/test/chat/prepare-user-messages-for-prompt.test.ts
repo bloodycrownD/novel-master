@@ -47,7 +47,7 @@ function userMsg(
         sessionId: options?.sessionId ?? "s1",
         seq: 1,
         role: "user",
-        content: new TextBlocks(text),
+        content: TextBlocks.fromText(text),
         provider: null,
         createdAtMs: 0,
         hidden: options?.hidden ?? false,
@@ -89,7 +89,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("继续"),
+            TextBlocks.fromText("继续"),
         ));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare([stored], {
@@ -98,7 +98,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             vfs: ctx.sessionVfs(project.id, session.id),
             extraInfo: "当前目录结构",
         }));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<extra-info>/);
         assert.match(body, /当前目录结构/);
         assert.match(body, /<user-input>\n继续\n<\/user-input>/);
@@ -122,7 +122,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("继续"),
+            TextBlocks.fromText("继续"),
             { attachments },
         ));
         const sk = testSessionKkv(ctx.conn);
@@ -132,7 +132,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             vfs: ctx.sessionVfs(project.id, session.id),
             extraInfo: "备注信息",
         }));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         // 顺序：user-ops 先闭合 → extra-info 嵌在 attachment 内 → attachment 闭合 → user-input
         const expected = [
             "<attachment>",
@@ -159,17 +159,17 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const first = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("第一条"),
+            TextBlocks.fromText("第一条"),
         ));
         const second = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("第二条"),
+            TextBlocks.fromText("第二条"),
         ));
         const third = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("第三条"),
+            TextBlocks.fromText("第三条"),
         ));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare(
@@ -181,9 +181,9 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 extraInfo: "背景说明",
             },
         ));
-        const body1 = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
-        const body3 = MessageBodyText.fromBlocks(prepared[2]!.content.blocks);
+        const body1 = MessageBodyText.fromBlocks(prepared[0]!.content);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
+        const body3 = MessageBodyText.fromBlocks(prepared[2]!.content);
         // 只有最新（第三条）含 <extra-info>
         assert.doesNotMatch(body1, /<extra-info>/);
         assert.doesNotMatch(body2, /<extra-info>/);
@@ -201,12 +201,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const first = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("第一条"),
+            TextBlocks.fromText("第一条"),
         ));
         const second = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("第二条"),
+            TextBlocks.fromText("第二条"),
         ));
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare(
@@ -219,8 +219,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 extraInfo: "   ",
             },
         ));
-        assert.doesNotMatch(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), /<extra-info>/);
-        assert.doesNotMatch(MessageBodyText.fromBlocks(prepared[1]!.content.blocks), /<extra-info>/);
+        assert.doesNotMatch(MessageBodyText.fromBlocks(prepared[0]!.content), /<extra-info>/);
+        assert.doesNotMatch(MessageBodyText.fromBlocks(prepared[1]!.content), /<extra-info>/);
     });
 
     it("T-EA4: hidden user 不影响「最新一条」判定，hidden 原样进输出但不注入", async () => {
@@ -230,12 +230,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const visible1 = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("可见一"),
+            TextBlocks.fromText("可见一"),
         ));
         const visible2 = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("可见二"),
+            TextBlocks.fromText("可见二"),
         ));
         // hidden user 出现在最后，但不该被当作「最新一条」。
         // messages.append 不支持 hidden 参数，用内存对象构造（对齐 T-HD1 做法）。
@@ -254,13 +254,13 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             },
         ));
         // hidden 透传但未 wrap（原文恒等）
-        const bodyHidden = MessageBodyText.fromBlocks(prepared[2]!.content.blocks);
+        const bodyHidden = MessageBodyText.fromBlocks(prepared[2]!.content);
         assert.equal(bodyHidden, "隐藏消息");
         assert.doesNotMatch(bodyHidden, /<extra-info>/);
         // 最新一条非隐藏 user（visible2）才注入
-        assert.doesNotMatch(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), /<extra-info>/);
-        assert.match(MessageBodyText.fromBlocks(prepared[1]!.content.blocks), /<extra-info>/);
-        assert.match(MessageBodyText.fromBlocks(prepared[1]!.content.blocks), /背景说明/);
+        assert.doesNotMatch(MessageBodyText.fromBlocks(prepared[0]!.content), /<extra-info>/);
+        assert.match(MessageBodyText.fromBlocks(prepared[1]!.content), /<extra-info>/);
+        assert.match(MessageBodyText.fromBlocks(prepared[1]!.content), /背景说明/);
     });
 
     it("T-AT2 / T-UO1: user_ops 手改(write)附件不进 prompt，annotate 附件仍进；库内仍为原文", async () => {
@@ -289,11 +289,11 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("继续"),
+            TextBlocks.fromText("继续"),
             { attachments },
         ));
-        assert.equal(MessageBodyText.fromBlocks(stored.content.blocks), "继续");
-        assert.equal(MessageBodyText.fromBlocks(stored.content.blocks).includes("<attachment>"), false);
+        assert.equal(MessageBodyText.fromBlocks(stored.content), "继续");
+        assert.equal(MessageBodyText.fromBlocks(stored.content).includes("<attachment>"), false);
 
         const sk = testSessionKkv(ctx.conn);
         const prepared = unwrap(await promptAssembler.prepare([stored], {
@@ -301,7 +301,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
         }));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         // D2：user_ops 仅 annotate 进 <user-ops>；write 手改附件被过滤
         assert.match(body, /<user-ops>/);
         assert.doesNotMatch(body, /<action name="write">/);
@@ -310,7 +310,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.ok((prepared[0]!.attachments?.length ?? 0) > 0);
 
         const reloaded = unwrap(await ctx.messages.queryById(stored.id));
-        assert.equal(MessageBodyText.fromBlocks(reloaded.content.blocks), "继续");
+        assert.equal(MessageBodyText.fromBlocks(reloaded.content), "继续");
     });
 
     it("T-AT3: dir attach → <dir path>+$filetree ASCII depth=1，无深层/正文/file_cache", async () => {
@@ -373,7 +373,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             sessionKkv: sk,
             vfs,
         }));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<user-ops>/);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /"kind": "dirTree"/);
@@ -462,13 +462,13 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("你好"),
+            TextBlocks.fromText("你好"),
             { attachments },
         ));
-        assert.equal(MessageBodyText.fromBlocks(stored.content.blocks), "你好");
+        assert.equal(MessageBodyText.fromBlocks(stored.content), "你好");
         assert.equal(ChatMessageClassifier.editableText(stored), "你好");
         assert.deepEqual(stored.attachments, attachments);
-        assert.equal(MessageBodyText.fromBlocks(stored.content.blocks).includes("<user-input>"), false);
+        assert.equal(MessageBodyText.fromBlocks(stored.content).includes("<user-input>"), false);
     });
 
     it("T-TX3/T-CR8: prepare 后提示词段含 attachment wrap 与原文（历史 workplace 重放）", async () => {
@@ -482,7 +482,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("你好"),
+            TextBlocks.fromText("你好"),
             {
                 attachments: [
                     {
@@ -500,7 +500,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             sessionKkv: sk,
             vfs,
         }));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<attachment>/);
         assert.match(body, /<user-ops>/);
         assert.match(body, /<action name="workplaceChange">/);
@@ -538,8 +538,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             sessionKkv: sk,
             vfs,
         }));
-        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), "隐藏");
-        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content.blocks).includes("<attachment>"), false);
+        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content), "隐藏");
+        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content).includes("<attachment>"), false);
         assert.equal(
             unwrap(await sk.get(
                 session.id,
@@ -565,7 +565,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("继续"),
+            TextBlocks.fromText("继续"),
             {
                 attachments: [
                     {
@@ -605,7 +605,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             [stored],
             prepareRuntime,
         ));
-        const agentUserWrap = MessageBodyText.fromBlocks(agentPrepared[0]!.content.blocks);
+        const agentUserWrap = MessageBodyText.fromBlocks(agentPrepared[0]!.content);
 
         // RealPrompt / buildSessionPromptInput 同源：重新 list → prepare → layout
         const listed = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
@@ -626,7 +626,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         }));
         const realPromptUser = input.messages.find((m) => m.id === stored.id);
         assert.ok(realPromptUser, "layout 须含原 user 消息");
-        const realPromptUserWrap = MessageBodyText.fromBlocks(realPromptUser.content.blocks);
+        const realPromptUserWrap = MessageBodyText.fromBlocks(realPromptUser.content);
 
         // 同 path：attach 优先，workplace 不进；二者同源；单一 <user-ops>
         assert.match(agentUserWrap, /<user-ops>/);
@@ -677,7 +677,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /"display": "full"/);
         assert.match(body, /1\|FULL-BODY-A/);
@@ -726,7 +726,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
         assert.match(body2, /<action name="userAttach">/);
         assert.match(body2, /"alreadyReferenced": true/);
         assert.equal(body2.includes("FULL-BODY-A"), false);
@@ -766,7 +766,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                 seenPaths: ["/pref.md"],
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /"path": "\/pref\.md"/);
         assert.match(body, /"alreadyReferenced": true/);
@@ -806,7 +806,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<user-ops>/);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /SAME-BODY/);
@@ -877,9 +877,9 @@ describe("promptAssembler path degrade (T-PD*)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const b1 = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
-        const b2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
-        const b3 = MessageBodyText.fromBlocks(prepared[2]!.content.blocks);
+        const b1 = MessageBodyText.fromBlocks(prepared[0]!.content);
+        const b2 = MessageBodyText.fromBlocks(prepared[1]!.content);
+        const b3 = MessageBodyText.fromBlocks(prepared[2]!.content);
         assert.match(b1, /"kind": "dirTree"/);
         assert.match(b2, /"kind": "dirTree"/);
         assert.equal(b1.includes(PROMPT_FILE_SEEN_SHORT_TIP), false);
@@ -927,7 +927,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
         assert.match(body2, /<action name="userAttach">/);
         assert.match(body2, /"display": "filename"/);
         // R2：attach 侧 filename 档正文改 BINARY_ATTACH_NOTE（原 1|basename）
@@ -969,7 +969,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                 vfs,
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<user-ops>/);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /"path": "\/legacy\.md"/);
@@ -1031,7 +1031,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                 seenPaths: ["/gone.md"],
             },
         ));
-        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), plain);
+        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content), plain);
     });
 });
 
@@ -1075,7 +1075,7 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
                 workplaceSeenPaths: ["/hdr.md"],
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /"display": "full"/);
         assert.match(body, /1\|HEADER-BODY/, "header 档路径的 attach 必须拿到全文");
@@ -1113,7 +1113,7 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
                 workplaceSeenPaths: ["/full.md"],
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /"alreadyReferenced": true/);
         assert.equal(body.includes("FULL-BODY"), false);
     });
@@ -1243,9 +1243,9 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         ));
         // workplaceSeen 只在 workplace 判定里被读——绝不能写进共享 seen，
         // 否则第二条 attach 会被误判 alreadyReferenced（这正是本用例的牙齿）。
-        assert.match(MessageBodyText.fromBlocks(prepared[1]!.content.blocks), /1\|HEADER-BODY/);
+        assert.match(MessageBodyText.fromBlocks(prepared[1]!.content), /1\|HEADER-BODY/);
         assert.equal(
-            MessageBodyText.fromBlocks(prepared[1]!.content.blocks).includes("alreadyReferenced"),
+            MessageBodyText.fromBlocks(prepared[1]!.content).includes("alreadyReferenced"),
             false
         );
     });
@@ -1263,8 +1263,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             sessionId: session.id,
             seq: 1,
             role: "user",
-            content: {
-                blocks: [
+            content: [
                     {
                         type: "tool_result",
                         toolUseId: "tu_1",
@@ -1272,7 +1271,6 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
                         result: Result.ok("result text"),
                     },
                 ],
-            },
             provider: null,
             createdAtMs: 0,
             hidden: false,
@@ -1284,9 +1282,9 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             extraInfo: "自定义附加信息",
         }));
         assert.equal(prepared.length, 1);
-        assert.equal(prepared[0]!.content.blocks[0]!.type, "tool_result");
+        assert.equal(prepared[0]!.content[0]!.type, "tool_result");
         assert.equal(
-            (prepared[0]!.content.blocks[0] as { toolUseId: string }).toolUseId,
+            (prepared[0]!.content[0] as { toolUseId: string }).toolUseId,
             "tu_1",
         );
     });
@@ -1301,8 +1299,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             sessionId: session.id,
             seq: 1,
             role: "user",
-            content: {
-                blocks: [
+            content: [
                     {
                         type: "tool_result",
                         toolUseId: "tu_2",
@@ -1310,7 +1307,6 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
                         result: Result.ok("result text"),
                     },
                 ],
-            },
             provider: null,
             createdAtMs: 0,
             hidden: false,
@@ -1321,7 +1317,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             vfs: ctx.sessionVfs(project.id, session.id),
         }));
         assert.equal(prepared.length, 1);
-        assert.equal(prepared[0]!.content.blocks[0]!.type, "tool_result");
+        assert.equal(prepared[0]!.content[0]!.type, "tool_result");
     });
 });
 
@@ -1354,7 +1350,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         // 预算内项仍 full（行号正文）
         assert.match(body, /1\|S{50}/);
         assert.match(body, /"display": "full"/);
@@ -1388,7 +1384,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.equal(body.includes("文件过长"), false);
         assert.match(body, /1\|AAAA/);
         assert.match(body, /"display": "full"/);
@@ -1419,7 +1415,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /二进制文件，不提供正文/);
         assert.equal(body.includes("1|blob.bin"), false);
         assert.match(body, /"display": "filename"/);
@@ -1462,9 +1458,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
             { sessionId: session.id, sessionKkv: sk, vfs, seenPaths: [], workplaceRootPath: rootPath },
         ));
         // attach 侧确实被降级（预算生效）
-        assert.match(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), /文件过长，可用 read/);
+        assert.match(MessageBodyText.fromBlocks(prepared[0]!.content), /文件过长，可用 read/);
         // workplace 侧豁免：仍是 1|basename，且没有二进制/超限文案
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
         assert.match(body2, /1\|fn\.md/);
         assert.equal(body2.includes("文件过长"), false);
         assert.equal(body2.includes("不提供正文"), false);
@@ -1508,11 +1504,11 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         ));
         // 前提自查：前置附件确实恰好吃满、未被降级（降了就说明 used 没被填满）
         assert.equal(
-            MessageBodyText.fromBlocks(prepared[0]!.content.blocks).includes("文件过长"),
+            MessageBodyText.fromBlocks(prepared[0]!.content).includes("文件过长"),
             false,
             "前置应恰好吃满预算而不降级"
         );
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
         assert.match(body2, /1\|WORKPLACE-FULL/);
         assert.equal(body2.includes("文件过长"), false);
     });
@@ -1541,9 +1537,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body1 = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body1 = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body1, /文件过长，可用 read/);
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
         assert.match(body2, /"alreadyReferenced": true/);
         assert.match(body2, /"path": "\/huge\.md"/);
         assert.equal(body2.includes("文件过长"), false);
@@ -1576,7 +1572,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         // 主牙齿：原样带过 ⇒ **无 display 键**。走 fileRefAction 重排必然带上
         // `display`，所以这条断言直接钉死「有没有被重排」，比断言文案有力得多。
         assert.equal(body.includes('"display"'), false);
@@ -1617,7 +1613,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
             ],
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.equal(body.includes("文件过长"), false);
         assert.equal(body.includes('"display"'), false);
         // 原样带过 ⇒ 正文一个不少（无行号前缀：本就未经 fileRefAction 重排）
@@ -1641,12 +1637,12 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
       { sessionId: session.id, sessionKkv: sk, vfs },
     ));
     // m1 恰好吃满、不降级（前提自查）
-    const body1 = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+    const body1 = MessageBodyText.fromBlocks(prepared[0]!.content);
     assert.equal(body1.includes("文件过长"), false);
     assert.match(body1, /1\|AAAA/);
     // m2 的 1000 字符没有预算了 → 降级。累加器作用域在 promptAssembler
     // 函数体、与 seen 同级：把累加器改成「每条消息一份」本用例立刻红。
-    const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+    const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
     assert.match(body2, /文件过长，可用 read/);
     assert.equal(body2.includes("1|BBBB"), false);
   });
@@ -1690,7 +1686,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
       { sessionId: session.id, sessionKkv: sk, vfs },
     ));
     // 前提自查：前置吃掉 99_980，剩 20 额度恰等于明文 20。
-    const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+    const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
     assert.equal(body2.includes("文件过长"), false, "按明文计量 → 20 字符在预算内，不降级");
     assert.match(body2, /1\|AAAAAAAAAA/);
     assert.match(body2, /2\|BBBBBBBBBB/);

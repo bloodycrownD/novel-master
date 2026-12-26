@@ -46,7 +46,7 @@ export class DefaultChatPartsService implements ChatPartsService {
     applyTextEdit(message: NovelMasterChatMessage, editedText: string): Result<NovelMasterChatMessage, AppError> {
         const blocks: ContentBlock[] = [];
         let textReplaced = false;
-        for (const block of message.content.blocks) {
+        for (const block of message.content) {
             if (block.type === "text") {
                 if (!textReplaced) {
                     blocks.push(new TextBlock(editedText));
@@ -56,7 +56,7 @@ export class DefaultChatPartsService implements ChatPartsService {
                 blocks.push(block);
             }
         }
-        return Result.ok({ ...message, content: { blocks } });
+        return Result.ok({ ...message, content: blocks });
     }
 
     formatToken(path: string, isDir: boolean) {

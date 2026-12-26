@@ -96,7 +96,7 @@ function runArgs(session: RecordingSession, overrides?: Partial<Parameters<Defau
 describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
     it("空回复占位 append：options 带 result.extra", async () => {
         const session = new RecordingSession("s1");
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
         const runner = createRunner(session, { blocks: [], extra });
 
         const result = await runner.run(runArgs(session));
@@ -108,7 +108,7 @@ describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
 
     it("流式空回复占位 complete：changes 带 result.extra", async () => {
         const session = new RecordingSession("s1");
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
         const runner = createRunner(session, { blocks: [{ type: "text", text: "   " }], extra }, (request) => {
             request.onStream?.({ type: "CHAT:TEXT_DELTA", text: "   " });
         });
@@ -122,7 +122,7 @@ describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
 
     it("abort 时 partial assistant 落库：options 带 result.extra", async () => {
         const session = new RecordingSession("s1");
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
         const controller = new AbortController();
         const runner = createRunner(session, { blocks: [{ type: "text", text: "partial" }], extra }, () => {
             controller.abort();

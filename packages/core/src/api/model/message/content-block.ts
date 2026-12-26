@@ -115,7 +115,5 @@ export class ToolResultBlock {
     }
 }
 
-/** 消息正文：只存 `{ blocks: ContentBlock[] }`。 */
-export interface MessageContent {
-    readonly blocks: readonly ContentBlock[];
-}
+/** 消息正文：一组内容块。落盘时外面包一层 `{ blocks }`，见仓储与 `fromRow`。 */
+export type MessageContent = readonly ContentBlock[];

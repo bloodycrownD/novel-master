@@ -96,8 +96,8 @@ export const GeminiMapper = {
         const out: GeminiContent[] = [];
 
         for (const msg of messages) {
-            const toolResults = msg.content.blocks.filter((b): b is ToolResultBlock => b.type === "tool_result");
-            const other = msg.content.blocks.filter((b) => b.type !== "tool_result");
+            const toolResults = msg.content.filter((b): b is ToolResultBlock => b.type === "tool_result");
+            const other = msg.content.filter((b) => b.type !== "tool_result");
 
             const resolvable = toolResults.filter((b) => b.tool !== "" && b.toolUseId.trim() !== "");
             const orphaned = toolResults.filter((b) => b.tool === "" || b.toolUseId.trim() === "");

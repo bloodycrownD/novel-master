@@ -64,10 +64,10 @@ describe("messages 列表 DTO 的 tool_result 与 redacted_thinking（T-UI1）",
             { type: "tool_result", toolUseId: "tu-cancel", tool: "read", result: Result.err(new AppError("TOOL_CANCELLED", { toolName: "read" })) },
             { type: "tool_result", toolUseId: "tu-stop", tool: "task", result: { ok: true, value: stoppedValue } },
         ];
-        const assistant = await rt.messages.append(sessionId, "assistant", { blocks: assistantBlocks });
+        const assistant = await rt.messages.append(sessionId, "assistant", assistantBlocks);
         assert.equal(assistant.ok, true);
         if (!assistant.ok) return;
-        const resultMessage = await rt.messages.append(sessionId, "user", { blocks: toolResults });
+        const resultMessage = await rt.messages.append(sessionId, "user", toolResults);
         assert.equal(resultMessage.ok, true);
         if (!resultMessage.ok) return;
 
@@ -123,19 +123,19 @@ describe("messages 列表 DTO 的 tool_result 与 redacted_thinking（T-UI1）",
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) throw built.error;
         const rt = built.value;
-        const assistant = await rt.messages.append(sessionId, "assistant", { blocks: [
+        const assistant = await rt.messages.append(sessionId, "assistant", [
             { type: "tool_use", id: "tu-skill", name: "skill", input: { name: "demo" } },
-        ]});
+        ]);
         assert.equal(assistant.ok, true);
         if (!assistant.ok) return;
-        const resultMessage = await rt.messages.append(sessionId, "user", { blocks: [
+        const resultMessage = await rt.messages.append(sessionId, "user", [
             {
                 type: "tool_result",
                 toolUseId: "tu-skill",
                 tool: "skill",
                 result: { ok: true, value: { action: "load", domain: "project", projectId: "p1", name: "demo", path: "SKILL.md", content: "技能正文", version: 1, truncated: false } },
             },
-        ]});
+        ]);
         assert.equal(resultMessage.ok, true);
         if (!resultMessage.ok) return;
 

@@ -21,7 +21,7 @@ function message(role: string, content: string, seq: number): NovelMasterChatMes
         sessionId: "s1",
         seq,
         role,
-        content: new TextBlocks(content),
+        content: TextBlocks.fromText(content),
         provider: null,
         raw: null,
         createdAtMs: seq,
@@ -97,7 +97,7 @@ describe("T-SK9: 技能索引段（两套遍历）", () => {
         ]);
         const segment = segments.find((s) => s.id === "prompt-skills")!;
         const synthetic = input.messages.find((m) => m.id === "prompt:skills")!;
-        assert.equal(MessageBodyText.fromBlocks(synthetic.content.blocks), segment.body);
+        assert.equal(MessageBodyText.fromBlocks(synthetic.content), segment.body);
     });
 
     it("空清单 / 缺省不产生技能索引段", async () => {

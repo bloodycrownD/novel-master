@@ -11,8 +11,8 @@ freshCore({} as TdbcConnection);
 const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults");
 
 /** 构造一条完整 NovelMasterChatMessage 夹具（只关心 role 与 blocks）。 */
-function message(role: string, blocks: NovelMasterChatMessage["content"]["blocks"]): NovelMasterChatMessage {
-    return { id: "m-1", sessionId: "s-1", seq: 0, role, content: { blocks }, provider: null, createdAtMs: 0, hidden: false };
+function message(role: string, blocks: NovelMasterChatMessage["content"]): NovelMasterChatMessage {
+    return { id: "m-1", sessionId: "s-1", seq: 0, role, content: blocks, provider: null, createdAtMs: 0, hidden: false };
 }
 
 describe("normalizeOrphanToolResultsForLlm", () => {
@@ -30,11 +30,11 @@ describe("normalizeOrphanToolResultsForLlm", () => {
 
         const out = orphanToolResults.normalizeForLlm(messages);
         assert.equal(out.length, 1);
-        assert.equal(out[0]?.content.blocks.length, 1);
-        assert.equal(out[0]?.content.blocks[0]?.type, "text");
-        if (out[0]?.content.blocks[0]?.type === "text") {
-            assert.match(out[0].content.blocks[0].text, /\[tool_result id=call_1\]/);
-            assert.match(out[0].content.blocks[0].text, /file body/);
+        assert.equal(out[0]?.content.length, 1);
+        assert.equal(out[0]?.content[0]?.type, "text");
+        if (out[0]?.content[0]?.type === "text") {
+            assert.match(out[0].content[0].text, /\[tool_result id=call_1\]/);
+            assert.match(out[0].content[0].text, /file body/);
         }
     });
 
@@ -59,6 +59,6 @@ describe("normalizeOrphanToolResultsForLlm", () => {
         ];
 
         const out = orphanToolResults.normalizeForLlm(messages);
-        assert.equal(out[1]?.content.blocks[0]?.type, "tool_result");
+        assert.equal(out[1]?.content[0]?.type, "tool_result");
     });
 });

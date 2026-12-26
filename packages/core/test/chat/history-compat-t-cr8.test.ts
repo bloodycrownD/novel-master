@@ -40,7 +40,7 @@ function userMsg(
         sessionId,
         seq: 1,
         role: "user",
-        content: new TextBlocks(text),
+        content: TextBlocks.fromText(text),
         provider: null,
         raw: null,
         createdAtMs: 0,
@@ -103,7 +103,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
             { sessionId: session.id, sessionKkv: sk, vfs },
         ));
 
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<action name="workplaceChange">/);
         assert.match(body, /hist-body/);
         assert.ok(!body.includes("<workplace>"));

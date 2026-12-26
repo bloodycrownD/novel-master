@@ -23,7 +23,7 @@ function message(role: string, content: string, seq: number): NovelMasterChatMes
         sessionId: "s1",
         seq,
         role,
-        content: new TextBlocks(content),
+        content: TextBlocks.fromText(content),
         provider: null,
         raw: null,
         createdAtMs: seq,
@@ -103,7 +103,7 @@ describe("buildPromptLlmInputFromLayout assembly order", () => {
         ));
         assert.equal(renderFileTree.mock.callCount(), 1);
         assert.equal(renderFileTree.mock.calls[0]!.arguments[0], "/session/workspace");
-        assert.match(MessageBodyText.fromBlocks(input.messages[0]!.content.blocks), /x\.md 全部加载/);
+        assert.match(MessageBodyText.fromBlocks(input.messages[0]!.content), /x\.md 全部加载/);
     });
 });
 

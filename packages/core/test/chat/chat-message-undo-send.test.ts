@@ -23,35 +23,35 @@ describe("extractEditableTextFromMessage (T-CB3)", () => {
     it("T-C2: 多 text 块以双换行拼接", () => {
         const message = stubMessage({
             role: "user",
-            content: { blocks: [{ type: "text", text: "  hello  " }, { type: "text", text: "world" }] },
+            content: [{ type: "text", text: "  hello  " }, { type: "text", text: "world" }],
         });
         assert.equal(ChatMessageClassifier.editableText(message), "hello\n\nworld");
     });
 
     it("纯 tool_result user 不可提取文本", () => {
-        const message = stubMessage({ role: "user", content: { blocks: [toolResultBlock] } });
+        const message = stubMessage({ role: "user", content: [toolResultBlock] });
         assert.equal(ChatMessageClassifier.editableText(message), null);
     });
 
     it("空白 text 块返回 null", () => {
-        const message = stubMessage({ role: "user", content: { blocks: [{ type: "text", text: "   " }] } });
+        const message = stubMessage({ role: "user", content: [{ type: "text", text: "   " }] });
         assert.equal(ChatMessageClassifier.editableText(message), null);
     });
 });
 
 describe("isPlainUserUndoSendEligible (T-CB3)", () => {
     it("T-C3: 纯 tool_result user 不可 Undo Send", () => {
-        const message = stubMessage({ role: "user", content: { blocks: [toolResultBlock] } });
+        const message = stubMessage({ role: "user", content: [toolResultBlock] });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), false);
     });
 
     it("plain user 文本 eligible", () => {
-        const message = stubMessage({ role: "user", content: new TextBlocks("prompt") });
+        const message = stubMessage({ role: "user", content: TextBlocks.fromText("prompt") });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), true);
     });
 
     it("assistant 不可 Undo Send", () => {
-        const message = stubMessage({ role: "assistant", content: new TextBlocks("reply") });
+        const message = stubMessage({ role: "assistant", content: TextBlocks.fromText("reply") });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), false);
     });
 });
@@ -63,40 +63,40 @@ function annotateAttachment(path = "/x.md"): MessageAttachment {
 
 describe("Bug3: 批注附件补判 plain user 资格 (T-CB3)", () => {
     it("T-B3-01: 只有批注附件（无 text 块）→ isPlainUserText 返回 true", () => {
-        const message = stubMessage({ role: "user", content: { blocks: [] }, attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "user", content: [], attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.isPlainUserText(message), true);
     });
 
     it("T-B3-02: 只有批注附件 → isUndoSendEligible 返回 true", () => {
-        const message = stubMessage({ role: "user", content: { blocks: [] }, attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "user", content: [], attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), true);
     });
 
     it("T-B3-03: 只有批注附件 → editableText 返回 null（不改）", () => {
-        const message = stubMessage({ role: "user", content: { blocks: [] }, attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "user", content: [], attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.editableText(message), null);
     });
 
     it("T-B3-04: 既有正文又有批注 → isUndoSendEligible 返回 true（不回归）", () => {
-        const message = stubMessage({ role: "user", content: new TextBlocks("正文"), attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "user", content: TextBlocks.fromText("正文"), attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), true);
     });
 
     it("T-B3-05: assistant 消息含批注 → isPlainUserText 返回 false（role 守卫不回归）", () => {
-        const message = stubMessage({ role: "assistant", content: new TextBlocks("reply"), attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "assistant", content: TextBlocks.fromText("reply"), attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.isPlainUserText(message), false);
     });
 
     it("T-B3-06: user 消息含 tool_result + 批注 → isPlainUserText 返回 false（hasToolResult 守卫不回归）", () => {
-        const message = stubMessage({ role: "user", content: { blocks: [toolResultBlock] }, attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "user", content: [toolResultBlock], attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.isPlainUserText(message), false);
     });
 
     it("T-B3-08: attachments 为空数组或 undefined 且无正文 → plain/Undo Send 均 false", () => {
-        const emptyArray = stubMessage({ role: "user", content: { blocks: [] }, attachments: [] });
+        const emptyArray = stubMessage({ role: "user", content: [], attachments: [] });
         assert.equal(ChatMessageClassifier.isPlainUserText(emptyArray), false);
         assert.equal(ChatMessageClassifier.isUndoSendEligible(emptyArray), false);
-        const noField = stubMessage({ role: "user", content: { blocks: [] } });
+        const noField = stubMessage({ role: "user", content: [] });
         assert.equal(ChatMessageClassifier.isPlainUserText(noField), false);
         assert.equal(ChatMessageClassifier.isUndoSendEligible(noField), false);
     });

@@ -18,7 +18,7 @@ function msg(
         sessionId: 's1',
         seq: 1,
         role,
-        content: {blocks},
+        content: blocks,
         provider: null,
         raw: null,
         createdAtMs: 1,
@@ -69,7 +69,7 @@ describe('message-edit', () => {
         const merged = chat.applyTextEdit(original, 'new body');
         expect(merged.ok).toBe(true);
         if (merged.ok) {
-            expect(merged.value.content.blocks).toEqual([
+            expect(merged.value.content).toEqual([
                 {type: 'thinking', text: 'hmm'},
                 {type: 'text', text: 'new body'},
                 {type: 'tool_use', id: 't1', name: 'vfs.read', input: {path: '/a'}},

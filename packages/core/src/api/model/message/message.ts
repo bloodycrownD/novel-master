@@ -102,7 +102,7 @@ export class NovelMasterChatMessage {
         if (!Guards.isRecord(parsed.value) || !Array.isArray(parsed.value.blocks)) {
             return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${messageId} content_json 缺少 blocks 数组`, messageId, field: "content_json" }));
         }
-        const blocks: MessageContent["blocks"] = parsed.value.blocks;
+        const blocks: MessageContent = parsed.value.blocks;
         let attachments: MessageAttachment[] | undefined;
         if (row.attachments_json != null && row.attachments_json !== "") {
             const parsedAttachments = Json.parseArray(String(row.attachments_json));
@@ -116,7 +116,7 @@ export class NovelMasterChatMessage {
             .sessionId(String(row.session_id))
             .seq(Number(row.seq))
             .role(String(row.role))
-            .content({ blocks })
+            .content(blocks)
             .provider(Coerce.nullableText(row.provider))
             .modelName(Coerce.nullableText(row.model_name))
             .createdAtMs(Number(row.created_at_ms))
@@ -136,7 +136,7 @@ class NovelMasterChatMessageBuilder {
         sessionId: "",
         seq: 0,
         role: "",
-        content: { blocks: [] },
+        content: [],
         provider: null,
         createdAtMs: 0,
         hidden: false,

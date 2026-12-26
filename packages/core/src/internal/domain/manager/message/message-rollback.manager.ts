@@ -264,7 +264,7 @@ export class MessageRollbackManager extends BaseManager {
         if (probe != null) {
             let contentBytes = 0;
             for (const message of messagesFromClicked) {
-                contentBytes += JSON.stringify(message.content).length;
+                contentBytes += JSON.stringify({ blocks: message.content }).length;
             }
             this.probeIfEnabled("rollback.plan.messages", {
                 rows: messagesFromClicked.length,

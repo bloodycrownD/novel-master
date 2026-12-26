@@ -39,7 +39,7 @@ export class LlmExport {
 
     /** 消息是否仅含 text 块（无 tool / thinking）。 */
     isPlainTextOnly(message: NovelMasterChatMessage): boolean {
-        const blocks = message.content.blocks ?? [];
+        const blocks = message.content ?? [];
         return blocks.every((b) => b.type === "text");
     }
 
@@ -65,13 +65,13 @@ export class LlmExport {
                 const currentZone = this.resolveZone(i, messages.length, zones);
                 const canMerge = bufferZone === currentZone && buffer.role === current.role && this.isPlainTextOnly(buffer) && this.isPlainTextOnly(current) && !this.hasNonEmptyAttachments(buffer) && !this.hasNonEmptyAttachments(current);
                 if (canMerge) {
-                    const leftText = MessageBodyText.fromBlocks(buffer.content.blocks);
-                    const rightText = MessageBodyText.fromBlocks(current.content.blocks);
+                    const leftText = MessageBodyText.fromBlocks(buffer.content);
+                    const rightText = MessageBodyText.fromBlocks(current.content);
                     let combined = leftText;
                     if (rightText !== "") {
                         combined = combined === "" ? rightText : `${combined}\n\n${rightText}`;
                     }
-                    buffer = { ...buffer, content: new TextBlocks(combined) };
+                    buffer = { ...buffer, content: TextBlocks.fromText(combined) };
                     continue;
                 }
                 merged.push(buffer);

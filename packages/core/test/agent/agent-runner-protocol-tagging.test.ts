@@ -42,13 +42,11 @@ describe("T-CB5 块打 protocol", () => {
         coalescer.push("text", "先答");
         coalescer.push("thinking", "再想");
         await coalescer.settle(true);
-        assert.deepEqual(begins[0], { blocks: [new TextBlock("先答", { protocol: "gemini" })] });
-        assert.deepEqual(updates.at(-1), {
-            blocks: [
+        assert.deepEqual(begins[0], [new TextBlock("先答", { protocol: "gemini" })]);
+        assert.deepEqual(updates.at(-1), [
                 new ThinkingBlock("再想", { protocol: "gemini" }),
                 new TextBlock("先答", { protocol: "gemini" }),
-            ],
-        });
+            ]);
     });
 
     it("assistant 行落库前每个块都打上当次 protocol，工具结果行不打", async () => {
@@ -94,7 +92,7 @@ describe("T-CB5 块打 protocol", () => {
         registerInternalRow("workplaceManager", {} as unknown as CoreSet["workplaceManager"]);
 
         const session = new InMemoryAgentSession("s1");
-        await session.append("user", new TextBlocks("读一下"));
+        await session.append("user", TextBlocks.fromText("读一下"));
         const definition: AgentDefinition = { name: "test", prompts: { persist: [], dynamic: [] } };
         const result = await new DefaultAgentRunner().run({
             definition,
@@ -113,14 +111,14 @@ describe("T-CB5 块打 protocol", () => {
         assert.equal(seenProtocol, "anthropic");
         const messages = session.allMessages();
         const assistant = messages.find((m) => m.role === "assistant")!;
-        assert.deepEqual(assistant.content.blocks.map((block) => ({ type: block.type, protocol: "protocol" in block ? block.protocol : undefined })), [
+        assert.deepEqual(assistant.content.map((block) => ({ type: block.type, protocol: "protocol" in block ? block.protocol : undefined })), [
             { type: "thinking", protocol: "anthropic" },
             { type: "redacted_thinking", protocol: "anthropic" },
             { type: "text", protocol: "anthropic" },
             { type: "tool_use", protocol: "anthropic" },
         ]);
         const toolResults = messages.find((m) => m.role === "user" && m.id !== messages[0]!.id)!;
-        const [toolResult] = toolResults.content.blocks;
+        const [toolResult] = toolResults.content;
         assert.equal(toolResult?.type, "tool_result");
         assert.equal(toolResult != null && "protocol" in toolResult, false);
     });

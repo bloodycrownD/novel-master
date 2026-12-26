@@ -59,9 +59,7 @@ describe("ToolRunner.runParallel", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write three" }],
-        }));
+        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write three" }]));
 
         mountToolRegistry();
         BuiltinTools.ensure();
@@ -95,9 +93,7 @@ describe("ToolRunner.runParallel", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "race" }],
-        }));
+        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "race" }]));
 
         mountToolRegistry();
         BuiltinTools.ensure();

@@ -45,13 +45,11 @@ describe("rollback chain probe (T-R0)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "bye" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("hi")));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "bye" }]));
         await svfs.write("/tr0.md", "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("tail")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("tail")));
 
         const collector = collectProbe();
         const core = freshCore(ctx.conn);
@@ -103,11 +101,9 @@ describe("rollback chain probe (T-R0)", () => {
         ));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("a")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "b" }],
-        }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("c")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("a")));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "b" }]));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("c")));
 
         // 不传 options（desktop/cli 形态）——不应抛错、行为与既有一致。
         const rollback = freshCore(ctx.conn).get("messageRollbackManager");

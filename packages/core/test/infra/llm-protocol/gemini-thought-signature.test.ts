@@ -89,8 +89,7 @@ describe("gemini thought_signature", () => {
 
     it("chatMessagesToGeminiContents preserves thought_signature on model turn", () => {
         const messages: NovelMasterChatMessage[] = [
-            msg("assistant", {
-                blocks: [
+            msg("assistant", [
                     {
                         type: "thinking",
                         text: "plan",
@@ -102,8 +101,7 @@ describe("gemini thought_signature", () => {
                         name: "read",
                         input: { path: "/a" },
                     },
-                ],
-            }),
+                ]),
         ];
         const contents = unwrap(GeminiMapper.chatMessagesToContents(messages));
         const modelTurn = contents.find((c) => c.role === "model");

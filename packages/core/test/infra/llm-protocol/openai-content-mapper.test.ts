@@ -47,8 +47,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "assistant",
-                content: {
-                    blocks: [
+                content: [
                         { type: "text", text: "I'll read the file." },
                         {
                             type: "tool_use",
@@ -57,7 +56,6 @@ describe("openai-content-mapper", () => {
                             input: { path: "/tmp/a.txt" },
                         },
                     ],
-                },
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -115,8 +113,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "user",
-                content: {
-                    blocks: [
+                content: [
                         {
                             type: "tool_result",
                             toolUseId: "call_abc",
@@ -124,7 +121,6 @@ describe("openai-content-mapper", () => {
                             result: Result.ok("file contents here"),
                         },
                     ],
-                },
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -145,8 +141,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "user",
-                content: {
-                    blocks: [
+                content: [
                         {
                             type: "tool_result",
                             toolUseId: "call_abc",
@@ -154,7 +149,6 @@ describe("openai-content-mapper", () => {
                             result: Result.ok("file contents here"),
                         },
                     ],
-                },
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -227,7 +221,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 0,
                 role: "user",
-                content: { blocks: [{ type: "text", text: "" }] },
+                content: [{ type: "text", text: "" }],
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -237,7 +231,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "user",
-                content: { blocks: [{ type: "text", text: "hi" }] },
+                content: [{ type: "text", text: "hi" }],
                 provider: null,
                 createdAtMs: 1,
                 hidden: false,
@@ -258,8 +252,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "user",
-                content: {
-                    blocks: [
+                content: [
                         {
                             type: "tool_result",
                             toolUseId: "call_abc",
@@ -267,7 +260,6 @@ describe("openai-content-mapper", () => {
                             result: Result.ok("file contents here"),
                         },
                     ],
-                },
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -277,9 +269,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 2,
                 role: "user",
-                content: {
-                    blocks: [{ type: "text", text: "换个话题" }],
-                },
+                content: [{ type: "text", text: "换个话题" }],
                 provider: null,
                 createdAtMs: 1,
                 hidden: false,
@@ -301,12 +291,10 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "assistant",
-                content: {
-                    blocks: [
+                content: [
                         { type: "thinking", text: "先分析一下…" },
                         { type: "text", text: "回答" },
                     ],
-                },
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -327,14 +315,12 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "assistant",
-                content: {
-                    blocks: [
+                content: [
                         { type: "thinking", text: "第一段。" },
                         { type: "redacted_thinking", data: "opaque" },
                         { type: "thinking", text: "第二段。" },
                         { type: "tool_use", id: "call_1", name: "read", input: {} },
                     ],
-                },
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -355,7 +341,7 @@ describe("openai-content-mapper", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "assistant",
-                content: { blocks: [{ type: "thinking", text: "只有思考" }] },
+                content: [{ type: "thinking", text: "只有思考" }],
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,
@@ -375,12 +361,10 @@ describe("openai-content-mapper", () => {
             sessionId: "s1",
             seq: 1,
             role: "assistant",
-            content: {
-                blocks: [
+            content: [
                     { type: "thinking", text: thinking },
                     { type: "text", text: "回答" },
                 ],
-            },
             provider: null,
             createdAtMs: 0,
             hidden: false,
@@ -390,7 +374,7 @@ describe("openai-content-mapper", () => {
             sessionId: "s1",
             seq: 1,
             role: "user",
-            content: { blocks: [{ type: "text", text: "问" }] },
+            content: [{ type: "text", text: "问" }],
             provider: null,
             createdAtMs: 0,
             hidden: false,

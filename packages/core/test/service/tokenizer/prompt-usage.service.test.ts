@@ -292,7 +292,7 @@ describe("LastPromptUsage.pick / promptUsageManager.resolve", () => {
 
         // 模拟重启：热层清空，KKV 留存——读口仍走 api 分支并加锚点增量。
         sessionApiPromptTokenCache.clearAll();
-        const appended: NovelMasterChatMessage = { id: "m-10", sessionId: SESSION_ID, seq: 10, role: "user", content: { blocks: [{ type: "text", text: "追加的一条" }] }, provider: null, raw: null, createdAtMs: 0, hidden: false };
+        const appended: NovelMasterChatMessage = { id: "m-10", sessionId: SESSION_ID, seq: 10, role: "user", content: [{ type: "text", text: "追加的一条" }], provider: null, raw: null, createdAtMs: 0, hidden: false };
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [appended] },
@@ -374,7 +374,7 @@ describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族
             sessionId: SESSION_ID,
             seq,
             role,
-            content: { blocks: [{ type: "text", text }] },
+            content: [{ type: "text", text }],
             provider: null,
             raw: null,
             createdAtMs: 0,

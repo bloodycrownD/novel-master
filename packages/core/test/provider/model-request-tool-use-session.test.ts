@@ -44,7 +44,7 @@ describe("tool_use session round-trip（协议仓储 → 落库）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("find foo")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("find foo")));
 
         const history = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => !m.hidden,
@@ -58,16 +58,14 @@ describe("tool_use session round-trip（协议仓储 → 落库）", () => {
             history,
         }).result);
 
-        const saved = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: result.blocks,
-        }));
+        const saved = unwrap(await ctx.messages.append(session.id, "assistant", result.blocks));
         const reloaded = unwrap(await ctx.messages.queryById(saved.id));
-        const toolUse = reloaded.content.blocks.find((b) => b.type === "tool_use");
+        const toolUse = reloaded.content.find((b) => b.type === "tool_use");
         assert.ok(toolUse);
         assert.equal(toolUse.type === "tool_use" && toolUse.id, "tu_1");
         assert.equal(toolUse.type === "tool_use" && toolUse.name, "grep");
         assert.ok(
-            !reloaded.content.blocks.some(
+            !reloaded.content.some(
                 (b) => b.type === "text" && b.text === "",
             ),
         );

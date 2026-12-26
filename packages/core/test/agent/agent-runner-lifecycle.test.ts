@@ -129,7 +129,7 @@ import {  noopModelRepository  } from "../helpers/noop-model-repo.js";
 describe("AgentRunner dynamic 区 once 语义", () => {
     it("R1: dynamic block only on step 0 history", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const definition: AgentDefinition = {
             name: "kick-agent",
@@ -245,7 +245,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
 
         // 第一轮 run：step0 注入、step1 跳过
         const session1 = new InMemoryAgentSession();
-        await session1.append("user", new TextBlocks("go"));
+        await session1.append("user", TextBlocks.fromText("go"));
         await makeRunner(session1).run({
             definition,
             sessionId: SESSION_ID,
@@ -261,7 +261,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         );
 
         // 第二轮新 run（同一 session 续接）：step0 重新注入
-        await session1.append("user", new TextBlocks("go again"));
+        await session1.append("user", TextBlocks.fromText("go again"));
         await makeRunner(session1).run({
             definition,
             sessionId: SESSION_ID,
@@ -282,7 +282,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
 
     it("R3: system 来自 layout.system 字段", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const definition: AgentDefinition = {
             name: "sys-agent",

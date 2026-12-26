@@ -48,7 +48,7 @@ describe("子代理 VFS 可见性（T-T9 / P0-4）", () => {
         const messages = {
             // 错误通道迁移八期后 task 工具读口：queryByParams（sessionId/role/limit/descending）。
             queryByParams: async (params: { sessionId?: string; role?: string; limit?: number; descending?: boolean }) => {
-                let rows = [{ role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as NovelMasterChatMessage];
+                let rows = [{ role: "assistant", content: [{ type: "text", text: "ok" }] } as unknown as NovelMasterChatMessage];
                 if (params.role != null) {
                     rows = rows.filter((m) => m.role === params.role);
                 }

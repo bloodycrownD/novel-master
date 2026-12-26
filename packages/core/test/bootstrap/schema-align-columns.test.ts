@@ -122,9 +122,8 @@ describe("schema 列对齐（T-B3）", () => {
         const messages = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, messageId);
-        // 存储行的 hidden 是 0/1（行解析在管理器层，仓储只出存储行）；对齐补列
-        // DEFAULT 0，缺列的 legacy 行 bootstrap 后读回 0（未隐藏）。
-        assert.equal(messages[0]!.hidden, 0);
+        // 对齐补列 DEFAULT 0，缺列的 legacy 行 bootstrap 后读回未隐藏。
+        assert.equal(messages[0]!.hidden, false);
 
         await conn.close();
     });
@@ -346,7 +345,7 @@ describe("schema 列对齐（T-B3）", () => {
             sessionId,
             seq: 2,
             role: "assistant" as const,
-            content: new TextBlocks("timed"),
+            content: TextBlocks.fromText("timed"),
             provider: "openai",
             modelName: null,
             raw: null,

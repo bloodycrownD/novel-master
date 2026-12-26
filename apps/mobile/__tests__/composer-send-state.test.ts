@@ -55,7 +55,7 @@ function message(
         sessionId: 's1',
         seq: 1,
         role,
-        content: {blocks},
+        content: blocks,
         provider: null,
         raw: null,
         createdAtMs: 1,

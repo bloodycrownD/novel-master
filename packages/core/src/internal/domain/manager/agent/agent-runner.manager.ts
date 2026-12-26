@@ -758,15 +758,13 @@ export class DefaultAgentRunner {
                     // 落库前先停掉节流定时器、等在途写落地，最终内容以 result.blocks 为准。
                     await streamRow.settle(false);
                     stopStreamingRowOnStop = null;
-                    const assistantContent: MessageContent = {
-                        blocks: result.blocks.map((block) => {
+                    const assistantContent: MessageContent = result.blocks.map((block) => {
                             if (block.type === "text") return new TextBlock(block.text, { protocol });
                             if (block.type === "thinking") return new ThinkingBlock(block.text, { protocol, signature: block.signature });
                             if (block.type === "redacted_thinking") return new RedactedThinkingBlock(block.data, { protocol });
                             if (block.type === "tool_use") return new ToolUseBlock(block.id, block.name, block.input, { protocol, signature: block.signature, invalidArguments: block.invalidArguments });
                             return block;
-                        }),
-                    }
+                        })
                     // 统计页协议分桶依据：provider 记协议（anthropic/openai/gemini），
                     // 与 saved model 的服务商解耦。
                     const assistantAppendOptions = {
@@ -820,7 +818,7 @@ export class DefaultAgentRunner {
                     await streamRow.settle(false);
                     stopStreamingRowOnStop = null;
                     if (!aborted && persistMessages && streamRow.id != null) {
-                        const completed = await session.complete(streamRow.id, { content: { blocks: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })] }, extra: result.extra });
+                        const completed = await session.complete(streamRow.id, { content: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], extra: result.extra });
                         if (!completed.ok) {
                             log.error("empty_reply_placeholder_complete_failed", {
                                 stage: "empty_reply_placeholder_complete",
@@ -852,7 +850,7 @@ export class DefaultAgentRunner {
                 // 能走到这里且未置位，本 step 必无 tool_use，后继必然 finished。
                 if (persistMessages && !assistantAppendedInRun) {
                     try {
-                        const appended = await session.append("assistant", { blocks: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })] }, { extra: result.extra });
+                        const appended = await session.append("assistant", [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], { extra: result.extra });
                         // nm-throw: keep — 占位落库失败不把成功 run 翻成 FAILED：喂同函数本地
                         // catch 记日志后照常收尾（接住后唯一效果就是下方 catch 的 log.error）。
                         if (!appended.ok) { throw appended.error; }
@@ -955,7 +953,7 @@ export class DefaultAgentRunner {
                     await handleAbort("after_tool_checkpoint");
                     break;
                 }
-                const appendedResults = await session.append("user", { blocks: toolResults });
+                const appendedResults = await session.append("user", toolResults);
                 if (!appendedResults.ok) { return finishRunFailure(appendedResults.error); }
                 // chokepoint ②：tool_results 落库后回锚本 step 的 usage（锚点与
                 // usage 对齐到同一批可见消息——纯追加不失效基线，下一步评估走

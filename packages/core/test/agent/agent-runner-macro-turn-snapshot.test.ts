@@ -146,7 +146,7 @@ function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
 describe("AgentRunner macro turn snapshot", () => {
     it("T-SNAP2: renderFileTree 只调一次且 dynamic 块仅 step0 注入（展开值取自回合快照）", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const definition: AgentDefinition = {
             name: "snap-agent",
@@ -235,7 +235,7 @@ describe("AgentRunner macro turn snapshot", () => {
             const hit = (opts.history ?? []).find((m) => m.id === "prompt:ctx");
             if (index === 0) {
                 assert.notEqual(hit, undefined, "step0 应注入 dynamic 合成消息");
-                dynamicBodies.push(MessageBodyText.fromBlocks(hit!.content.blocks));
+                dynamicBodies.push(MessageBodyText.fromBlocks(hit!.content));
             } else {
                 assert.equal(hit, undefined, "step≥1 不应重复注入 dynamic 块");
             }
@@ -246,7 +246,7 @@ describe("AgentRunner macro turn snapshot", () => {
 
     it("T-SNAP3: 文本不含 $filetree 时不预取（renderFileTree 零调用）", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const definition: AgentDefinition = {
             name: "snap-agent",
@@ -314,6 +314,6 @@ describe("AgentRunner macro turn snapshot", () => {
             (m) => m.role === "user" && m.id !== "prompt:ctx",
         );
         assert.notEqual(userInput, undefined);
-        assert.match(MessageBodyText.fromBlocks(userInput!.content.blocks), /<extra-info>/);
+        assert.match(MessageBodyText.fromBlocks(userInput!.content), /<extra-info>/);
     });
 });

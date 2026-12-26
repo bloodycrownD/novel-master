@@ -62,7 +62,7 @@ export const ThinkingContextFilter = {
                 if (message.role !== "assistant") {
                     continue;
                 }
-                retainIndex = (message.content.blocks ?? []).some((block) => block.type === "tool_use") ? i : -1;
+                retainIndex = (message.content ?? []).some((block) => block.type === "tool_use") ? i : -1;
                 break;
             }
         }
@@ -71,12 +71,12 @@ export const ThinkingContextFilter = {
             if (message.role !== "assistant" || index === retainIndex) {
                 return message;
             }
-            const hasThinking = (message.content.blocks ?? []).some((block) => block.type === "thinking" || block.type === "redacted_thinking");
+            const hasThinking = (message.content ?? []).some((block) => block.type === "thinking" || block.type === "redacted_thinking");
             if (!hasThinking) {
                 return message;
             }
-            const blocks = (message.content.blocks ?? []).filter((block) => block.type !== "thinking" && block.type !== "redacted_thinking");
-            return { ...message, content: { blocks } };
+            const blocks = (message.content ?? []).filter((block) => block.type !== "thinking" && block.type !== "redacted_thinking");
+            return { ...message, content: blocks };
         });
     },
 } as const;

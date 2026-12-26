@@ -73,7 +73,7 @@ function plainUserMessage(text: string): ChatMessageData {
         sessionId: 's1',
         seq: 2,
         role: 'user',
-        content: {blocks: [{type: 'text', text}]},
+        content: [{type: 'text', text}],
         provider: null,
         raw: null,
         createdAtMs: 1,

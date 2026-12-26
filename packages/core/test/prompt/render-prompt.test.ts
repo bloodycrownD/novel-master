@@ -21,7 +21,7 @@ function message(role: string, content: string, seq: number): NovelMasterChatMes
         sessionId: "s1",
         seq,
         role,
-        content: new TextBlocks(content),
+        content: TextBlocks.fromText(content),
         provider: null,
         raw: null,
         createdAtMs: seq,
@@ -48,7 +48,7 @@ describe("buildPromptLlmInputFromLayout", () => {
         assert.equal(input.messages.length, 2);
         assert.equal(input.messages[0]!.id, "prompt:u");
         assert.equal(input.messages[1]!.id, "m1");
-        assert.equal(MessageBodyText.fromBlocks(input.messages[0]!.content.blocks), "ask");
+        assert.equal(MessageBodyText.fromBlocks(input.messages[0]!.content), "ask");
     });
 
     it("T-WT4: worktree 块注入 user 树 + assistant done 双消息", async () => {
@@ -68,10 +68,10 @@ describe("buildPromptLlmInputFromLayout", () => {
         assert.equal(input.messages.length, 4);
         assert.equal(input.messages[0]!.id, "prompt:workplace");
         assert.equal(input.messages[0]!.role, "user");
-        assert.equal(MessageBodyText.fromBlocks(input.messages[0]!.content.blocks), "WT");
+        assert.equal(MessageBodyText.fromBlocks(input.messages[0]!.content), "WT");
         assert.equal(input.messages[1]!.id, "prompt:workplace:done");
         assert.equal(input.messages[1]!.role, "assistant");
-        assert.equal(MessageBodyText.fromBlocks(input.messages[1]!.content.blocks), "【done】");
+        assert.equal(MessageBodyText.fromBlocks(input.messages[1]!.content), "【done】");
     });
 
     it("T-WT5: 无 worktree 块时不注入双消息", async () => {
@@ -204,13 +204,11 @@ describe("formatPromptLlmInputForCliFromLayout", () => {
 describe("includeThinkingBlocks 预览（T-PV1）", () => {
     const thinkingMessage: NovelMasterChatMessage = {
         ...message("assistant", "", 1),
-        content: {
-            blocks: [
+        content: [
                 { type: "thinking", text: "让我想想" },
                 { type: "redacted_thinking", data: "opaque" },
                 { type: "text", text: "回答" },
             ],
-        },
     };
 
     it("includeThinkingBlocks true 时产出 role:thinking 段，redacted 用占位，块序保持在消息内位置", async () => {
@@ -260,7 +258,7 @@ describe("buildPromptAssemblyFromLayout", () => {
                 sessionId: "s1",
                 seq: 10,
                 role: "user",
-                content: new TextBlocks(wrapped),
+                content: TextBlocks.fromText(wrapped),
                 provider: null,
                 raw: { metadata: { kind: "user_vfs_action" } },
                 createdAtMs: 10,
@@ -271,7 +269,7 @@ describe("buildPromptAssemblyFromLayout", () => {
                 sessionId: "s1",
                 seq: 11,
                 role: "assistant",
-                content: new TextBlocks("收到通知"),
+                content: TextBlocks.fromText("收到通知"),
                 provider: null,
                 raw: { metadata: { kind: "user_vfs_ack" } },
                 createdAtMs: 11,
@@ -409,7 +407,7 @@ describe("persistEnabled / dynamicEnabled 开关", () => {
         const input = unwrap(await promptBuilder.llmInput(layout, ctx));
         assert.equal(input.messages[0]!.role, "user");
         assert.equal(input.messages[1]!.role, "assistant");
-        assert.equal(MessageBodyText.fromBlocks(input.messages[1]!.content.blocks), "【done】");
+        assert.equal(MessageBodyText.fromBlocks(input.messages[1]!.content), "【done】");
 
         const segments = unwrap(await promptBuilder.assemble(layout, ctx));
         const wt = segments.find((s) => s.id === "prompt-workplace");

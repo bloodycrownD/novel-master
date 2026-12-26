@@ -21,7 +21,7 @@ describe("message attachments round-trip (Step 5)", () => {
         const plain = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("hello"),
+            TextBlocks.fromText("hello"),
         ));
         assert.equal(plain.attachments, undefined);
 
@@ -43,13 +43,13 @@ describe("message attachments round-trip (Step 5)", () => {
         const withAtt = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("你好"),
+            TextBlocks.fromText("你好"),
             { attachments },
         ));
-        assert.equal(withAtt.content.blocks[0]?.type, "text");
-        if (withAtt.content.blocks[0]?.type === "text") {
-            assert.equal(withAtt.content.blocks[0].text, "你好");
-            assert.equal(withAtt.content.blocks[0].text.includes("<attachment>"), false);
+        assert.equal(withAtt.content[0]?.type, "text");
+        if (withAtt.content[0]?.type === "text") {
+            assert.equal(withAtt.content[0].text, "你好");
+            assert.equal(withAtt.content[0].text.includes("<attachment>"), false);
         }
         assert.deepEqual(withAtt.attachments, attachments);
 
@@ -58,8 +58,8 @@ describe("message attachments round-trip (Step 5)", () => {
         assert.ok(reloaded);
         assert.deepEqual(reloaded!.attachments, attachments);
         assert.equal(
-            reloaded!.content.blocks[0]?.type === "text"
-                ? reloaded!.content.blocks[0].text
+            reloaded!.content[0]?.type === "text"
+                ? reloaded!.content[0].text
                 : "",
             "你好",
         );
@@ -84,7 +84,7 @@ describe("message attachments round-trip (Step 5)", () => {
         const msg = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("body"),
+            TextBlocks.fromText("body"),
             { attachments },
         ));
         const forked = unwrap(await ctx.messages.fork(session.id, msg.id));
@@ -109,16 +109,16 @@ describe("message attachments round-trip (Step 5)", () => {
         const msg = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("old"),
+            TextBlocks.fromText("old"),
             { attachments },
         ));
         const updated = unwrap(await ctx.messages.updateContent(
             msg.id,
-            new TextBlocks("new"),
+            TextBlocks.fromText("new"),
         ));
         assert.equal(
-            updated.content.blocks[0]?.type === "text"
-                ? updated.content.blocks[0].text
+            updated.content[0]?.type === "text"
+                ? updated.content[0].text
                 : "",
             "new",
         );
@@ -143,7 +143,7 @@ describe("message attachments round-trip (Step 5)", () => {
         const msg = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("正文"),
+            TextBlocks.fromText("正文"),
             { attachments: legal },
         ));
 

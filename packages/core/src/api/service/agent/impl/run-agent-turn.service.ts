@@ -568,7 +568,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // prepare 链，子代理开箱即得全文，省掉自己 read 一遍。
                 ...(opts.attachments != null && opts.attachments.length > 0 ? {attachments: opts.attachments} : {}),
             };
-            const appended = await session.append("user", new TextBlocks(opts.prompt ?? ""), appendOptions);
+            const appended = await session.append("user", TextBlocks.fromText(opts.prompt ?? ""), appendOptions);
             // prompt / 附件落库失败必须中断子 run：静默返回会让附件蒸发、模型毫不知情。
             // 沿 Result 交回 task 工具，经 ToolRunner.call 的 normalizeToolFailure 同一
             // 出口收编（与改前异常通道同口），finally 反注册照跑。
@@ -1009,7 +1009,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 coordinatedWrite.register({
                     name: "append-user-message",
                     execute: async () => {
-                        const appended = await this.messages.append(scope.sessionId, "user", new TextBlocks(trimmed), mergedAttachments.length > 0 ? {attachments: mergedAttachments} : undefined);
+                        const appended = await this.messages.append(scope.sessionId, "user", TextBlocks.fromText(trimmed), mergedAttachments.length > 0 ? {attachments: mergedAttachments} : undefined);
                         // 每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时
                         // undo_send 仍有可回滚点。若仅在 user_ops 附件非空时才 capture，
                         // 普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。

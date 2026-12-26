@@ -155,7 +155,7 @@ function sampleMessage(id: string, seq: number): ChatMessageData {
         sessionId: 's1',
         seq,
         role: 'user',
-        content: {blocks: [{type: 'text', text: `msg-${id}`}]},
+        content: [{type: 'text', text: `msg-${id}`}],
         provider: null,
         raw: null,
         createdAtMs: seq,
@@ -1373,7 +1373,7 @@ describe('ChatConversationWebView · 流式 wire（T-SP4 / T-SP5 / T-SP6 / T-SP2
         return {
             ...sampleMessage(id, seq),
             role: 'assistant',
-            content: {blocks: [{type: 'text', text}]},
+            content: [{type: 'text', text}],
         };
     }
 
@@ -2260,9 +2260,7 @@ describe('ChatConversationWebView · 开屏快照与增量判路', () => {
             sessionId: 's1',
             seq: 2,
             role: 'user',
-            content: {
-                blocks: [{type: 'tool_result', toolUseId: 'call-1', tool: 'read', result: {ok: true, value: 'ok'}}],
-            },
+            content: [{type: 'tool_result', toolUseId: 'call-1', tool: 'read', result: {ok: true, value: 'ok'}}],
             provider: null,
             raw: null,
             createdAtMs: 2,
@@ -2501,7 +2499,7 @@ describe('ChatConversationWebView · 快照流式片（T-SP2 / T-SP3）', () => 
         const assistant = {
             ...sampleMessage('db-a1', 1),
             role: 'assistant',
-            content: {blocks: [{type: 'text', text: '落库正文'}]},
+            content: [{type: 'text', text: '落库正文'}],
         } as ChatMessageData;
         await mountReady({
             messages: [assistant],
@@ -2784,7 +2782,7 @@ describe('ChatConversationWebView · CR1 host-webview 组', () => {
         return {
             ...sampleMessage(id, seq),
             role: 'assistant',
-            content: {blocks: [{type: 'text', text}]},
+            content: [{type: 'text', text}],
         };
     }
 

@@ -86,8 +86,8 @@ export const AnthropicMapper = {
         const out: AnthropicMessage[] = [];
 
         for (const msg of messages) {
-            const toolResults = msg.content.blocks.filter((b) => b.type === "tool_result");
-            const other = msg.content.blocks.filter((b) => b.type !== "tool_result");
+            const toolResults = msg.content.filter((b) => b.type === "tool_result");
+            const other = msg.content.filter((b) => b.type !== "tool_result");
 
             if (toolResults.length > 0) {
                 out.push(new AnthropicUserMessage(AnthropicMapper.blocksToContent(toolResults, toolNames)));

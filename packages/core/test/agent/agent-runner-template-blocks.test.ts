@@ -152,7 +152,7 @@ async function seedWorkplaceKkv(
 describe("AgentRunner template blocks", () => {
     it("T-WT16: history 含 worktree 双消息 + 会话 user", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const definition: AgentDefinition = {
             name: "ctx-agent",
@@ -198,15 +198,15 @@ describe("AgentRunner template blocks", () => {
         const history = captured.options?.history ?? [];
         assert.equal(history.length, 3);
         assert.equal(history[0]!.id, "prompt:workplace");
-        assert.match(MessageBodyText.fromBlocks(history[0]!.content.blocks), new RegExp(SNAPSHOT_BODY));
+        assert.match(MessageBodyText.fromBlocks(history[0]!.content), new RegExp(SNAPSHOT_BODY));
         assert.equal(history[1]!.id, "prompt:workplace:done");
-        assert.equal(MessageBodyText.fromBlocks(history[1]!.content.blocks), "【done】");
+        assert.equal(MessageBodyText.fromBlocks(history[1]!.content), "【done】");
         assert.equal(history[2]!.role, "user");
     });
 
     it("T-WT16 R3: 多步 history 均含 worktree 双消息", async () => {
         const session = new InMemoryAgentSession(SESSION_ID);
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const definition: AgentDefinition = {
             name: "ctx-agent",
@@ -283,11 +283,11 @@ describe("AgentRunner template blocks", () => {
                 (m) => m.id === "prompt:workplace:done",
             );
             assert.match(
-                ctxMsg != null ? MessageBodyText.fromBlocks(ctxMsg.content.blocks) : "",
+                ctxMsg != null ? MessageBodyText.fromBlocks(ctxMsg.content) : "",
                 new RegExp(SNAPSHOT_BODY),
             );
             assert.equal(
-                doneMsg != null ? MessageBodyText.fromBlocks(doneMsg.content.blocks) : "",
+                doneMsg != null ? MessageBodyText.fromBlocks(doneMsg.content) : "",
                 "【done】",
             );
         }

@@ -10,13 +10,13 @@ import type { NovelMasterChatMessage } from "../../src/api/model/message/message
 import { Result } from "../../src/api/common/errors/result.js";
 import { TextBlocks } from "@novel-master/core/model/message";
 
-function makeMsg(role: string, blocks: NovelMasterChatMessage["content"]["blocks"], attachments?: NovelMasterChatMessage["attachments"]): NovelMasterChatMessage {
+function makeMsg(role: string, blocks: NovelMasterChatMessage["content"], attachments?: NovelMasterChatMessage["attachments"]): NovelMasterChatMessage {
     return {
         id: "m1",
         sessionId: "s1",
         seq: 1,
         role,
-        content: { blocks },
+        content: blocks,
         ...(attachments != null ? { attachments } : {}),
         provider: null,
         createdAtMs: 0,
@@ -94,12 +94,12 @@ describe("ChatPartsService.applyTextEdit（T-CB3）", () => {
         ]);
         const edited = chatParts.applyTextEdit(message, "新正文");
         assert.ok(edited.ok);
-        assert.equal(edited.value.content.blocks.length, 3);
+        assert.equal(edited.value.content.length, 3);
         // 返回块是 TextBlock 类实例，deepStrictEqual 会比原型；按字段钉住内容即可。
-        assert.equal(edited.value.content.blocks[0]?.type, "text");
-        assert.equal(edited.value.content.blocks[0]?.text, "新正文");
-        assert.equal(edited.value.content.blocks[1], toolUse, "非文本块引用原样保留");
-        assert.equal(edited.value.content.blocks[2], toolResult, "非文本块引用原样保留");
+        assert.equal(edited.value.content[0]?.type, "text");
+        assert.equal(edited.value.content[0]?.text, "新正文");
+        assert.equal(edited.value.content[1], toolUse, "非文本块引用原样保留");
+        assert.equal(edited.value.content[2], toolResult, "非文本块引用原样保留");
         assert.equal(edited.value.id, message.id);
         assert.equal(edited.value.role, message.role);
     });
@@ -109,8 +109,8 @@ describe("ChatPartsService.applyTextEdit（T-CB3）", () => {
         const message = makeMsg("assistant", [toolUse]);
         const edited = chatParts.applyTextEdit(message, "新正文");
         assert.ok(edited.ok);
-        assert.deepEqual(edited.value.content.blocks, [toolUse]);
-        assert.equal(edited.value.content.blocks[0], toolUse);
+        assert.deepEqual(edited.value.content, [toolUse]);
+        assert.equal(edited.value.content[0], toolUse);
     });
 
     it("原消息对象与块数组不被改动", () => {
@@ -119,15 +119,15 @@ describe("ChatPartsService.applyTextEdit（T-CB3）", () => {
         const edited = chatParts.applyTextEdit(message, "新正文");
         assert.ok(edited.ok);
         assert.equal(blocks[0]?.text, "旧正文");
-        assert.notEqual(edited.value.content.blocks, blocks);
+        assert.notEqual(edited.value.content, blocks);
     });
 
     it("TextBlocks.of 的正文可被替换并保持 role", () => {
-        const message = makeMsg("user", new TextBlocks("你好").blocks);
+        const message = makeMsg("user", TextBlocks.fromText("你好"));
         const edited = chatParts.applyTextEdit(message, "你好呀");
         assert.ok(edited.ok);
-        assert.equal(edited.value.content.blocks.length, 1);
-        assert.equal(edited.value.content.blocks[0]?.type, "text");
-        assert.equal(edited.value.content.blocks[0]?.text, "你好呀");
+        assert.equal(edited.value.content.length, 1);
+        assert.equal(edited.value.content[0]?.type, "text");
+        assert.equal(edited.value.content[0]?.text, "你好呀");
     });
 });

@@ -13,13 +13,13 @@ const session = unwrap(await ctx.sessions.create(project.id));
 const svfs = ctx.sessionVfs(project.id, session.id);
 const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", { blocks: [{ type: "text", text: "write" }] }));
+const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
 await svfs.write(`${wp}/docs/a.md`, "alpha");
 await svfs.write(`${wp}/docs/b.md`, "beta");
 await svfs.write(`${wp}/docs/sub/c.md`, "gamma");
 unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
+unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
 
 const rmRes = await svfs.rm(`${wp}/docs`, { recursive: true });
 console.log("RM result:", rmRes.ok, rmRes.ok ? "" : AppErrorOps.is((rmRes as { error: unknown }).error, "VFS_NOT_FOUND"));

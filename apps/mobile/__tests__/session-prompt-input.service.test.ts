@@ -59,16 +59,15 @@ bindCoreContainer(fakeRegistry);
 // 转 mock 前缀 holder，供各用例设置返回值并承接「workplace 段执行/未执行」观察点。
 const mockEvaluateRuleView = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
-/** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */
+/** 从消息 content（块数组）里拼出纯文本，供断言关键字。 */
 function bodyText(content: unknown): string {
     if (
         content == null ||
-        typeof content !== 'object' ||
-        !Array.isArray((content as {blocks?: unknown}).blocks)
+        !Array.isArray(content)
     ) {
         return '';
     }
-    return (content as {blocks: unknown[]}).blocks
+    return (content as unknown[])
         .map(block =>
             block != null &&
             typeof block === 'object' &&
@@ -143,7 +142,7 @@ function makeStubDeps(options?: {
             id: 'm1',
             sessionId: 's1',
             role: 'user',
-            content: new TextBlocks('你好，请记住附加信息'),
+            content: TextBlocks.fromText('你好，请记住附加信息'),
             attachments: [],
             hidden: false,
         },
@@ -423,7 +422,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
                     id: 'm1',
                     sessionId: 's1',
                     role: 'user',
-                    content: new TextBlocks('帮我看看这个附件'),
+                    content: TextBlocks.fromText('帮我看看这个附件'),
                     hidden: false,
                     // content: null ⇒ prepare 走 file_cache miss → 读 vfs 的首次全文路径。
                     attachments: [
@@ -477,7 +476,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
                     id: 'wp1',
                     sessionId: 's1',
                     role: 'user',
-                    content: new TextBlocks('历史 workplace 附件'),
+                    content: TextBlocks.fromText('历史 workplace 附件'),
                     hidden: false,
                     attachments: [
                         {
@@ -493,7 +492,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
                     id: 'at1',
                     sessionId: 's1',
                     role: 'user',
-                    content: new TextBlocks('再引一次'),
+                    content: TextBlocks.fromText('再引一次'),
                     hidden: false,
                     attachments: [
                         {

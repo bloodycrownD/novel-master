@@ -9,7 +9,7 @@ import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 export const ChatMessageClassifier = {
     /** 消息是否含 `tool_result` 块。 */
     hasToolResult(message: NovelMasterChatMessage): boolean {
-        return (message.content.blocks ?? []).some((block) => block.type === "tool_result");
+        return (message.content ?? []).some((block) => block.type === "tool_result");
     },
 
     /** 是否为用户在输入框里输入的消息（排除工具结果回传）。 */
@@ -20,7 +20,7 @@ export const ChatMessageClassifier = {
     /** 是否为 plain user 文本（含「只有批注、无正文」）。 */
     isPlainUserText(message: NovelMasterChatMessage): boolean {
         if (message.role === "user" && !ChatMessageClassifier.hasToolResult(message)) {
-            const hasText = (message.content.blocks ?? []).some((block) => block.type === "text" && block.text.trim().length > 0);
+            const hasText = (message.content ?? []).some((block) => block.type === "text" && block.text.trim().length > 0);
             const hasAnnotate = (message.attachments ?? []).some((attachment) => attachment.action === "annotate");
             return hasText || hasAnnotate;
         }
@@ -30,7 +30,7 @@ export const ChatMessageClassifier = {
     /** 提取可编辑正文（仅 text 块；多段以双换行拼接）。 */
     editableText(message: NovelMasterChatMessage): string | null {
         const parts: string[] = [];
-        for (const block of message.content.blocks ?? []) {
+        for (const block of message.content ?? []) {
             if (block.type !== "text") continue;
             const text = block.text.trim();
             if (text !== "") parts.push(text);
@@ -50,7 +50,7 @@ export const ChatMessageClassifier = {
     /** 数 content blocks 里的 tool_use 块数。 */
     toolUseCount(message: NovelMasterChatMessage): number {
         let count = 0;
-        for (const block of message.content.blocks) {
+        for (const block of message.content) {
             if (block.type === "tool_use") count += 1;
         }
         return count;

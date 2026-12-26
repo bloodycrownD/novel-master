@@ -67,7 +67,7 @@ function makeStubDeps(): void {
                     id: 'm1',
                     sessionId: 's1',
                     role: 'user',
-                    content: new TextBlocks('你好'),
+                    content: TextBlocks.fromText('你好'),
                     attachments: [],
                     hidden: false,
                 },

@@ -18,7 +18,7 @@ export const RollbackAnchor = {
             return undefined;
         }
         if (anchor.role === "assistant") {
-            const required = new Set((anchor.content.blocks ?? []).filter((b): b is ToolUseBlock => b.type === "tool_use").map((b) => b.id));
+            const required = new Set((anchor.content ?? []).filter((b): b is ToolUseBlock => b.type === "tool_use").map((b) => b.id));
             if (required.size === 0) {
                 return anchor;
             }
@@ -28,7 +28,7 @@ export const RollbackAnchor = {
                     continue;
                 }
                 const resultIds = new Set<string>();
-                for (const block of message.content.blocks ?? []) {
+                for (const block of message.content ?? []) {
                     if (block.type === "tool_result") {
                         resultIds.add(block.toolUseId);
                     }

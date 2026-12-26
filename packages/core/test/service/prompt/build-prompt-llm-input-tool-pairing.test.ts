@@ -22,8 +22,7 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "assistant",
-                content: {
-                    blocks: [
+                content: [
                         {
                             type: "tool_use",
                             id: "call_1",
@@ -31,7 +30,6 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
                             input: { path: "/a" },
                         },
                     ],
-                },
                 provider: null,
                 raw: null,
                 createdAtMs: 1,
@@ -42,8 +40,7 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
                 sessionId: "s1",
                 seq: 2,
                 role: "user",
-                content: {
-                    blocks: [
+                content: [
                         {
                             type: "tool_result",
                             toolUseId: "call_1",
@@ -51,7 +48,6 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
                             result: Result.ok("file body"),
                         },
                     ],
-                },
                 provider: null,
                 raw: null,
                 createdAtMs: 2,
@@ -73,6 +69,6 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
         const normalized = orphanToolResults.normalizeForLlm(input.messages);
         assert.equal(normalized.length, 3);
         assert.equal(normalized[0]!.id, "prompt:ctx");
-        assert.equal(normalized[2]!.content.blocks[0]?.type, "tool_result");
+        assert.equal(normalized[2]!.content[0]?.type, "tool_result");
     });
 });

@@ -20,7 +20,7 @@ function msg(
         sessionId: 's1',
         seq,
         role,
-        content: {blocks},
+        content: blocks,
         provider: null,
         raw,
         createdAtMs: seq,

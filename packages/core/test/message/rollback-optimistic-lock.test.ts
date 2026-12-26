@@ -87,11 +87,9 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
 
         // 锡点消息：使其有 checkpoint 可回滚，避免被 S-13 护栏拦下。
         await svfs.write(`${wp}/a.md`, "at-anchor");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("hi")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("hi")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "ok" }],
-        }));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "ok" }]));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // 事务开始前持续注入子树写入——多于重试上限，最后一次重试仍冲突并向上抛。
@@ -137,12 +135,10 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/a.md`, "v1");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u1")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("u1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         await svfs.write(`${wp}/a.md`, "v2");
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "a1" }],
-        }));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "a1" }]));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // 只注入 1 次：第一次事务冲突 → 重试；第二次重试时子树 MAX(version) 快照
@@ -177,12 +173,10 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         await svfs.write(`${wp}/a.md`, "v1");
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("u1")));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("u1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         await svfs.write(`${wp}/a.md`, "v2");
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "a1" }],
-        }));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "a1" }]));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // 走默认的 ctx.sessionFs（未包装 conn，没有任何注入）。

@@ -23,7 +23,7 @@ function message(
         sessionId: 's1',
         seq,
         role: 'user',
-        content: {blocks: [{type: 'text', text: `msg-${id}`}]},
+        content: [{type: 'text', text: `msg-${id}`}],
         provider: null,
         raw: null,
         createdAtMs: seq,
@@ -305,9 +305,7 @@ describe('planMessagesUpdate（纯函数 · 分支优先级）', () => {
     it('M7: grew + uiRunning + tool_results-only → force-snapshot', () => {
         const prev = [message('m1', 1)];
         const toolResult = message('tr1', 2, {
-            content: {
-                blocks: [{type: 'tool_result', toolUseId: 'c1', tool: 'read', result: {ok: true, value: 'ok'}}],
-            },
+            content: [{type: 'tool_result', toolUseId: 'c1', tool: 'read', result: {ok: true, value: 'ok'}}],
         });
         const plan = ChatConversationUpdatePlan.planMessagesUpdate(
             updateInput({
@@ -325,9 +323,7 @@ describe('planMessagesUpdate（纯函数 · 分支优先级）', () => {
         const prev = [message('m1', 1)];
         const plain = message('u2', 2);
         const toolResult = message('tr1', 3, {
-            content: {
-                blocks: [{type: 'tool_result', toolUseId: 'c1', tool: 'read', result: {ok: true, value: 'ok'}}],
-            },
+            content: [{type: 'tool_result', toolUseId: 'c1', tool: 'read', result: {ok: true, value: 'ok'}}],
         });
         const plan = ChatConversationUpdatePlan.planMessagesUpdate(
             updateInput({
@@ -345,9 +341,7 @@ describe('planMessagesUpdate（纯函数 · 分支优先级）', () => {
         const prev = [message('m1', 1)];
         const toolUse = message('a1', 2, {
             role: 'assistant',
-            content: {
-                blocks: [{type: 'tool_use', id: 'c1', name: 'read', input: {}}],
-            },
+            content: [{type: 'tool_use', id: 'c1', name: 'read', input: {}}],
         });
         const plan = ChatConversationUpdatePlan.planMessagesUpdate(
             updateInput({
@@ -365,9 +359,7 @@ describe('planMessagesUpdate（纯函数 · 分支优先级）', () => {
         const prev = [message('m1', 1)];
         const toolUse = message('a1', 2, {
             role: 'assistant',
-            content: {
-                blocks: [{type: 'tool_use', id: 'c1', name: 'read', input: {}}],
-            },
+            content: [{type: 'tool_use', id: 'c1', name: 'read', input: {}}],
         });
         const plain = message('u2', 3);
         const plan = ChatConversationUpdatePlan.planMessagesUpdate(
@@ -453,7 +445,7 @@ describe('planMessagesUpdate（纯函数 · 分支优先级）', () => {
             updateInput({
                 messages: [
                     message('m1', 1, {
-                        content: {blocks: [{type: 'text', text: 'edited'}]},
+                        content: [{type: 'text', text: 'edited'}],
                     }),
                     message('m2', 2),
                 ],

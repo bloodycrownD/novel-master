@@ -109,7 +109,7 @@ function sampleMessage(id: string, seq: number): ChatMessageData {
         sessionId: 's1',
         seq,
         role: 'user',
-        content: {blocks: [{type: 'text', text: `msg-${id}`}]},
+        content: [{type: 'text', text: `msg-${id}`}],
         provider: null,
         raw: null,
         createdAtMs: seq,

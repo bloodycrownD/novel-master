@@ -40,10 +40,8 @@ describe("rollback-restore-deleted-entry", () => {
         const entries = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("go")));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
         // anchor：/dup.md = "old-content"（entryA）
         await svfs.write(`${wp}/dup.md`, "old-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
@@ -52,10 +50,8 @@ describe("rollback-restore-deleted-entry", () => {
         assert.ok(entryA != null);
 
         // tail：删除 → 同路径重建（entryB 新内容）
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "later" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
         unwrap(await svfs.rm(`${wp}/dup.md`));
         await svfs.write(`${wp}/dup.md`, "new-content");
         const entryB = unwrap(await entries.queryByPath(`${wp}/dup.md`));
@@ -111,19 +107,15 @@ describe("rollback-restore-deleted-entry", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const user1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("go")));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write" }],
-        }));
+        const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("go")));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
         await svfs.write(`${wp}/docs/a.md`, "alpha");
         await svfs.write(`${wp}/docs/b.md`, "beta");
         await svfs.write(`${wp}/docs/sub/c.md`, "gamma");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "later" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
         // 递归删除整棵 docs 子树（entry 行被物理删除）。
         unwrap(await svfs.rm(`${wp}/docs`, { recursive: true }));
         {
@@ -153,15 +145,13 @@ describe("rollback-restore-deleted-entry", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write" }],
-        }));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
         // anchor 时点文件在 /origin.md。
         await svfs.write(`${wp}/origin.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // tail 期 rename（旧路径历史保留在旧 path 下、新路径发 rename 版本行）。
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
         unwrap(await svfs.mv(`${wp}/origin.md`, `${wp}/renamed.md`));
 
         await ctx.sessionFs.rollbackFilesToMessage(
@@ -188,19 +178,15 @@ describe("rollback-restore-deleted-entry", () => {
         const entries = new SqliteVfsEntryRepository(new TdbcTemplate(ctx.conn));
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write" }],
-        }));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
         // anchor：/dup2.md 写两次 → capture 记下当前这一版。
         await svfs.write(`${wp}/dup2.md`, "old-v1");
         await svfs.write(`${wp}/dup2.md`, "old-v2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // tail：删除 → 同路径重建一次（checkpoint 仍指 anchor 那一版）。
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "later" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
         unwrap(await svfs.rm(`${wp}/dup2.md`));
         await svfs.write(`${wp}/dup2.md`, "new-content");
         const entryB = unwrap(await entries.queryByPath(`${wp}/dup2.md`));
@@ -225,9 +211,7 @@ describe("rollback-restore-deleted-entry", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write" }],
-        }));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
         // anchor 写两次：capture 记 (路径, anchorVersion)。
         await svfs.write(`${wp}/dup2.md`, "old-v1");
         await svfs.write(`${wp}/dup2.md`, "old-v2");
@@ -235,10 +219,8 @@ describe("rollback-restore-deleted-entry", () => {
         const anchorVersion = unwrap(await svfs.read(`${wp}/dup2.md`)).version;
 
         // tail：删除 → 同路径重建也写两次（live head 越过 anchor）。
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "later" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
         unwrap(await svfs.rm(`${wp}/dup2.md`));
         await svfs.write(`${wp}/dup2.md`, "new-v1");
         await svfs.write(`${wp}/dup2.md`, "new-v2");
@@ -263,17 +245,13 @@ describe("rollback-restore-deleted-entry", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "write" }],
-        }));
+        const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "write" }]));
         await svfs.write(`${wp}/gone3.md`, "anchor-gone");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         const anchorVersion = unwrap(await svfs.read(`${wp}/gone3.md`)).version;
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
-        unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "later" }],
-        }));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
+        unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "later" }]));
         // 常规删除（entry 行物理删除）+ 手工删 anchor revision 行：entry 与
         // revision 都真缺。
         unwrap(await svfs.rm(`${wp}/gone3.md`));

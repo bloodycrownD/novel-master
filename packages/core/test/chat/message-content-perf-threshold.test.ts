@@ -59,10 +59,10 @@ function roleAt(index: number): NovelMasterChatMessage["role"] {
 }
 
 /** 计时一次 tail 加载（返回消息条数与耗时，供调用方断言内容与耗时）。 */
-/** tail 读口径：queryByParams 降序取最近 ROWS 条，翻转回升序并逐行 fromRow（仓储已无 listBySessionTail 专口，读路径 = 查行 + 逐行解码）。 */
+/** tail 读口径：queryByParams 降序取最近 ROWS 条，仓储内逐行解析成消息，这里翻转回升序（仓储已无 listBySessionTail 专口码）。 */
 async function tailOf(repo: MessageRepository, sessionId: string): Promise<NovelMasterChatMessage[]> {
     const rows = unwrap(await repo.queryByParams({ sessionId, limit: ROWS, descending: true }));
-    return [...rows].reverse().map((row) => unwrap(NovelMasterChatMessage.fromRow(row)));
+    return [...rows].reverse();
 }
 
 async function timeTail(
@@ -93,7 +93,7 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
                 sessionId: plainSession.id,
                 seq: i,
                 role: roleAt(i),
-                content: new TextBlocks(body),
+                content: TextBlocks.fromText(body),
                 provider: null,
                 createdAtMs: Date.now() + i,
                 hidden: false,
@@ -109,7 +109,7 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
         // 纯对象，与写入口的 TextBlocks 实例不同原型，比到 blocks 层为止。
         const tail = await tailOf(repo, plainSession.id);
         assert.deepEqual(
-            tail.map((message) => message.content.blocks),
+            tail.map((message) => message.content),
             messages.map(() => [{ type: "text", text: body }])
         );
 

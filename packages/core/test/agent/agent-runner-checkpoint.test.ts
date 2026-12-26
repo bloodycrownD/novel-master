@@ -156,7 +156,7 @@ function mutatingToolRoundModel(): ModelRequestStub {
 describe("AgentRunner message checkpoint", () => {
     it("capture 失败时抛错且不 append tool_results", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const captureError = new AppError("TOOL_FAILED", { toolName: "write", detail: "capture failed" });
         const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {
@@ -192,14 +192,14 @@ describe("AgentRunner message checkpoint", () => {
         assert.equal(msgs.length, 2);
         assert.equal(msgs[1]!.role, "assistant");
         const hasToolResult = msgs.some((m) =>
-            m.content.blocks.some((b) => b.type === "tool_result"),
+            m.content.some((b) => b.type === "tool_result"),
         );
         assert.equal(hasToolResult, false);
     });
 
     it("capture 成功时正常 append tool_results", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const capture = mock.fn(async () => Result.ok(undefined));
         const messageCheckpoint: Pick<MessageCheckpointManager, "capture" | "release"> = {
@@ -231,7 +231,7 @@ describe("AgentRunner message checkpoint", () => {
         }));
 
         const toolResult = (await session.list())
-            .flatMap((m) => m.content.blocks)
+            .flatMap((m) => m.content)
             .find((b) => b.type === "tool_result");
         assert.ok(toolResult);
         assert.equal(capture.mock.callCount(), 1);

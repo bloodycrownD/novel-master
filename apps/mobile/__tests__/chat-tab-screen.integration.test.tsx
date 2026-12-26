@@ -27,18 +27,18 @@ import {
 } from '../test-utils/react-native-webview-mock';
 import {openPopoverMenu} from './helpers/ui-test-utils';
 
-// 消息体需带 content.blocks，deriveComposerSendState 会读 message.content.blocks。
+// 消息正文是块数组，deriveComposerSendState 会读 message.content。
 const mockTailMessage = {
     id: 'm2',
     seq: 2,
     role: 'assistant',
-    content: {blocks: [{type: 'text', text: 'hi'}]},
+    content: [{type: 'text', text: 'hi'}],
 };
 const mockOlderMessage = {
     id: 'm1',
     seq: 1,
     role: 'user',
-    content: {blocks: [{type: 'text', text: 'old'}]},
+    content: [{type: 'text', text: 'old'}],
 };
 const mockLoadTail = jest.fn(async (..._args: unknown[]) => [mockTailMessage]);
 const mockLoadPage = jest.fn(async (..._args: unknown[]) => [mockOlderMessage]);
@@ -159,7 +159,7 @@ const mockRuntime: any = {
         // 降序取回（最新在前）、调用方 reverse 成 seq 升序；tail 多取一条（页大小+1）判 hasMore。
         // 默认 tail 回单条、分页回 older-probe，个别用例按 beforeSeq 有无覆盖。
         queryByParams: jest.fn(async (params: {beforeSeq?: number}) => (params.beforeSeq != null
-            ? {ok: true as const, value: [{id: 'older-probe', seq: 1, role: 'user' as const, content: {blocks: [{type: 'text' as const, text: 'old'}]}}]}
+            ? {ok: true as const, value: [{id: 'older-probe', seq: 1, role: 'user' as const, content: [{type: 'text' as const, text: 'old'}]}]}
             : {ok: true as const, value: [mockTailMessage]})),
         hide: jest.fn(),
         show: jest.fn(),
@@ -302,7 +302,7 @@ jest.mock('react-native-paper', () => {
 // 都从这里 import，整模块替换会把它们抹成 undefined。
 jest.mock('@novel-master/core/model/chat', () => ({
     ...jest.requireActual<Record<string, unknown>>('@novel-master/core/model/chat'),
-    TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
+    TextBlocks: {fromText: (text: string) => [{type: 'text', text}]},
 }));
 
 // 树内取件全部走登记表（下方 registry mock + fake-services 槽）：RuntimeHolder
@@ -700,7 +700,7 @@ describe('ChatTabScreen integration', () => {
         // queryByParams 默认实现每用例重置（个别用例会覆盖成「多取一条」形态）。
         mockRuntime.messages.queryByParams.mockClear();
         mockRuntime.messages.queryByParams.mockImplementation(async (params: {beforeSeq?: number}) => (params.beforeSeq != null
-            ? {ok: true as const, value: [{id: 'older-probe', seq: 1, role: 'user' as const, content: {blocks: [{type: 'text' as const, text: 'old'}]}}]}
+            ? {ok: true as const, value: [{id: 'older-probe', seq: 1, role: 'user' as const, content: [{type: 'text' as const, text: 'old'}]}]}
             : {ok: true as const, value: [mockTailMessage]}));
         // 每用例重建 eventBus 与 manager（与 Provider retry 重建同形：先 dispose）。
         mockHarnessManager?.dispose();
@@ -741,7 +741,7 @@ describe('ChatTabScreen integration', () => {
                         id: `m-fill-${i}`,
                         seq: 41 - i,
                         role: 'assistant' as const,
-                        content: {blocks: [{type: 'text' as const, text: `fill-${i}`}]},
+                        content: [{type: 'text' as const, text: `fill-${i}`}],
                     })),
                     mockTailMessage,
                     mockOlderMessage,
@@ -788,7 +788,7 @@ describe('ChatTabScreen integration', () => {
                         id: `m-fill-${i}`,
                         seq: 41 - i,
                         role: 'assistant' as const,
-                        content: {blocks: [{type: 'text' as const, text: `fill-${i}`}]},
+                        content: [{type: 'text' as const, text: `fill-${i}`}],
                     })),
                     mockTailMessage,
                     mockOlderMessage,
@@ -1372,13 +1372,13 @@ describe('ChatTabScreen integration', () => {
             id: 'm-final-user',
             seq: 3,
             role: 'user',
-            content: {blocks: [{type: 'text', text: 'hi'}]},
+            content: [{type: 'text', text: 'hi'}],
         };
         const finalAssistantMessage = {
             id: 'm-final-assistant',
             seq: 4,
             role: 'assistant',
-            content: {blocks: [{type: 'text', text: '最终回复'}]},
+            content: [{type: 'text', text: '最终回复'}],
         };
 
         let tree: TestRenderer.ReactTestRenderer;

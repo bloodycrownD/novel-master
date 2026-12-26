@@ -149,9 +149,9 @@ describe("subagent-tool / task", () => {
             runResult: {
                 // 子 agent 中间有 tool_use，末条才是最终 assistant text。
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "tu1", name: "read", input: { path: "/o.md" } }] } } as unknown as NovelMasterChatMessage,
-                    { role: "user", content: { blocks: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("...") }] } } as unknown as NovelMasterChatMessage,
-                    { role: "assistant", content: { blocks: [{ type: "text", text: expectedText }] } } as unknown as NovelMasterChatMessage,
+                    { role: "assistant", content: [{ type: "tool_use", id: "tu1", name: "read", input: { path: "/o.md" } }] } as unknown as NovelMasterChatMessage,
+                    { role: "user", content: [{ type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("...") }] } as unknown as NovelMasterChatMessage,
+                    { role: "assistant", content: [{ type: "text", text: expectedText }] } as unknown as NovelMasterChatMessage,
                 ],
                 result: { stepsExecuted: 3, finished: true, stopReason: "completed", rounds: [] },
             },
@@ -170,7 +170,7 @@ describe("subagent-tool / task", () => {
         const { ctx, childSessions } = makeMockSubagent({
             runResult: {
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "text", text: "ok" }] } } as unknown as NovelMasterChatMessage,
+                    { role: "assistant", content: [{ type: "text", text: "ok" }] } as unknown as NovelMasterChatMessage,
                 ],
                 result: { stepsExecuted: 1, finished: true, stopReason: "completed", rounds: [] },
             },
@@ -256,7 +256,7 @@ describe("subagent-tool / task", () => {
             runResult: {
                 childMessages: [
                     // 子 agent 中途 max_steps 截断，无末条 assistant text
-                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "x", name: "read", input: {} }] } } as unknown as NovelMasterChatMessage,
+                    { role: "assistant", content: [{ type: "tool_use", id: "x", name: "read", input: {} }] } as unknown as NovelMasterChatMessage,
                 ],
                 result: { stepsExecuted: 10, finished: false, stopReason: "max_steps", rounds: [] },
             },
@@ -274,7 +274,7 @@ describe("subagent-tool / task", () => {
         const { ctx } = makeMockSubagent({
             runResult: {
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "text", text: lastText }] } } as unknown as NovelMasterChatMessage,
+                    { role: "assistant", content: [{ type: "text", text: lastText }] } as unknown as NovelMasterChatMessage,
                 ],
                 result: { stepsExecuted: 2, finished: false, stopReason: "cancelled", rounds: [] },
             },
@@ -298,7 +298,7 @@ describe("subagent-tool / task", () => {
             runResult: {
                 // 子 agent 还没来得及吐 assistant text 就被中断
                 childMessages: [
-                    { role: "assistant", content: { blocks: [{ type: "tool_use", id: "x", name: "read", input: {} }] } } as unknown as NovelMasterChatMessage,
+                    { role: "assistant", content: [{ type: "tool_use", id: "x", name: "read", input: {} }] } as unknown as NovelMasterChatMessage,
                 ],
                 result: { stepsExecuted: 1, finished: false, stopReason: "cancelled", rounds: [] },
             },

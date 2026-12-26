@@ -134,7 +134,7 @@ function buildSettings(vendorModelId: string, thinkingLevel: ThinkingLevel): Mod
 /** 通用装配：预置 user 消息 + 指定 settings/vendorModelId 的已保存模型行，捕获下发的请求。 */
 async function setupRun(settings: ModelSettings, vendorModelId: string) {
     const session = new InMemoryAgentSession();
-    unwrap(await session.append("user", new TextBlocks("go")));
+    unwrap(await session.append("user", TextBlocks.fromText("go")));
     let captured: LlmChatRequest | undefined;
     const model = new Model(RUN_MODEL_ID, "stub-provider", vendorModelId, vendorModelId, settings, true, 0, 0);
     const registry = mountToolRegistry();

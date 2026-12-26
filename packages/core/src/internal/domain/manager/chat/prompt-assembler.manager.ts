@@ -72,7 +72,7 @@ export class PromptAssembler {
         // load 的全文以 tool_result 留在可见历史，后续 `$` 引用走短提示。
         for (const message of messages) {
             if (message.role !== "assistant" || message.hidden) { continue; }
-            for (const block of message.content.blocks) {
+            for (const block of message.content) {
                 if (block.type !== "tool_use" || block.name !== SKILL_TOOL_NAME) { continue; }
                 if (block.input?.action === "load" && typeof block.input?.name === "string" && block.input.name !== "") {
                     seen.add(AttachmentScanner.skillKey(block.input.name));

@@ -132,7 +132,7 @@ describe("session create / workspace initialize (core 层)", () => {
         const assistant = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            new TextBlocks("wrote"),
+            TextBlocks.fromText("wrote"),
         ));
         unwrap(await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));

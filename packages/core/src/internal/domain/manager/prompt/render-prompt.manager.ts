@@ -73,7 +73,7 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
         sessionId: ctx.messages[0]?.sessionId ?? "",
         seq: 0,
         role,
-        content: new TextBlocks(body),
+        content: TextBlocks.fromText(body),
         provider: null,
         createdAtMs: 0,
         hidden: false,
@@ -297,7 +297,7 @@ function stripAttachmentContentLinePrefix(text: string): string {
  * 使「轮切分」与「块序合并」两个不变量耦合，且与 buildUserTurnCards 的双端口径分路对应。
  */
 function buildMessageCards(message: NovelMasterChatMessage, results: ReadonlyMap<string, ChatToolResultBlock>, includeThinking: boolean): PromptTurnCardData[] {
-  const blocks = message.content.blocks;
+  const blocks = message.content;
   const parallel = blocks.filter((block) => block.type === "tool_use").length > 1;
   const cards: PromptTurnCardData[] = [];
   let textBuffer: Array<{ index: number; text: string }> = [];
@@ -385,7 +385,7 @@ function buildMessageCards(message: NovelMasterChatMessage, results: ReadonlyMap
  * 与 buildMessageCards 的双端口径分路对应。
  */
 function buildUserTurnCards(message: NovelMasterChatMessage): PromptTurnCardData[] {
-  const blocks = message.content.blocks;
+  const blocks = message.content;
   const parts: Array<{ index: number; text: string }> = [];
   blocks.forEach((block, index) => {
     const text = blockTextForCard(block);
@@ -587,7 +587,7 @@ export class PromptBuilder {
       if (message.hidden) {
         continue;
       }
-      for (const block of message.content.blocks) {
+      for (const block of message.content) {
         if (block.type === "tool_result") {
           toolResults.set(block.toolUseId, block);
         }

@@ -114,7 +114,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
             return session;
         },
         async appendMessage(sessionId: string, role: string, text: string): Promise<NovelMasterChatMessage> {
-            const appended = await messages.append(sessionId, role, { blocks: [{ type: "text", text }] });
+            const appended = await messages.append(sessionId, role, [{ type: "text", text }]);
             if (!appended.ok) throw appended.error;
             return appended.value;
         },

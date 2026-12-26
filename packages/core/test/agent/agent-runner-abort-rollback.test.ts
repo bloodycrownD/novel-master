@@ -185,15 +185,15 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
     /**
    * 通用的「会话状态一致性」断言：abort 后 session 只剩 turn 起点的 user 消息。
    */
-    function assertSessionClean(msgs: readonly { role: string; content: { blocks: readonly { type: string }[] } }[]) {
+    function assertSessionClean(msgs: readonly { role: string; content: readonly { type: string }[] }[]) {
         assert.equal(msgs.length, 1, "session 应仅剩 turn 起点的 user 消息");
         assert.equal(msgs[0]!.role, "user");
         assert.ok(
-            !msgs.some((m) => m.content.blocks.some((b) => b.type === "tool_use")),
+            !msgs.some((m) => m.content.some((b) => b.type === "tool_use")),
             "不应残留 tool_use partial",
         );
         assert.ok(
-            !msgs.some((m) => m.content.blocks.some((b) => b.type === "tool_result")),
+            !msgs.some((m) => m.content.some((b) => b.type === "tool_result")),
             "不应残留 tool_results",
         );
         assert.ok(
@@ -210,7 +210,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
     it("检测点 1 loop_start：循环开头已 abort，session 干净", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const model = singleTextModel("x");
         const registry = mountToolRegistry();
@@ -239,7 +239,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
     it("检测点 2 after_session_list：session.list() 后 abort，session 干净", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         // 包一层 session，让 list() 解析后再 abort
         const wrappedSession: typeof session = {
@@ -276,7 +276,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
     it("检测点 6 after_compaction_eval：compaction 评估后 abort，session 干净", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const controller = new AbortController();
         const model = singleTextModel("x");
@@ -311,7 +311,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
     it("检测点 7 post_model：模型返回后 abort，未写入 partial（append 前退出）", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const controller = new AbortController();
         const model: ModelRequestStub & { callCount: () => number } = {
@@ -350,14 +350,14 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         assert.equal(msgs[0]!.role, "user");
         assert.equal(msgs[1]!.role, "assistant");
         assert.ok(
-            !msgs.some((m) => m.content.blocks.some((b) => b.type === "tool_result")),
+            !msgs.some((m) => m.content.some((b) => b.type === "tool_result")),
             "不应残留 tool_results",
         );
     });
 
     it("检测点 model_request_catch：模型 throw AbortError，session 干净", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const controller = new AbortController();
         const model: ModelRequestStub & { callCount: () => number } = {
@@ -393,7 +393,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
     it("检测点 8 before_tool_run：assistant 已写、tool 未跑前 abort，保留 partial", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const controller = new AbortController();
         const model = singleToolUseModel();
@@ -432,7 +432,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
     it("检测点 9 after_tool_checkpoint：tool 跑完、checkpoint 后 abort，保留 partial", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const controller = new AbortController();
         const model: ModelRequestStub & { callCount: () => number } = {
@@ -491,7 +491,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         // 用 ChatAgentSession 路径模拟：让 checkpoint.capture 抛 AbortError，
         // 此时 assistant 已写入；catch 应识别为 abort 并回滚到 turn 起点。
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const controller = new AbortController();
         const model: ModelRequestStub & { callCount: () => number } = {
@@ -553,7 +553,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
 
     it("catch 分支：非 AbortError 不回滚，错误向上抛", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
 
         const model: ModelRequestStub & { callCount: () => number } = {
             callCount: () => 1,

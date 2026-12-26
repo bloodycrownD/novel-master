@@ -71,8 +71,7 @@ describe("anthropic thinking signature", () => {
 
     it("chatMessagesToAnthropic preserves thinking before tool_use with signature", () => {
         const messages: NovelMasterChatMessage[] = [
-            msg("assistant", {
-                blocks: [
+            msg("assistant", [
                     {
                         type: "thinking",
                         text: "plan",
@@ -84,18 +83,15 @@ describe("anthropic thinking signature", () => {
                         name: "read",
                         input: { path: "/a" },
                     },
-                ],
-            }),
-            msg("user", {
-                blocks: [
+                ]),
+            msg("user", [
                     {
                         type: "tool_result",
                         toolUseId: "tu_1",
                         tool: "read",
                         result: Result.ok("ok"),
                     },
-                ],
-            }),
+                ]),
         ];
         const out = AnthropicMapper.chatMessagesTo(messages);
         const assistant = out.find((m) => m.role === "assistant");

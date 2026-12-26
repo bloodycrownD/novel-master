@@ -42,10 +42,10 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("4")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("2")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("3")));
+        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("4")));
 
         const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 2, 3, true));
         assert.equal(count, 2);
@@ -61,9 +61,9 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("visible-1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("hidden-1")));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("visible-2")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("visible-1")));
+        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("hidden-1")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("visible-2")));
         unwrap(await ctx.messages.updateHiddenRange(session.id, m2.seq, m2.seq, true));
 
         const visibleOnly = unwrap(await ctx.messages.queryByParams({ sessionId: session.id, hidden: false }));
@@ -84,8 +84,8 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("2")));
 
         unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
         unwrap(await ctx.messages.updateHiddenRange(session.id, m2.seq, m2.seq, true));
@@ -102,8 +102,8 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("2")));
 
         unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
 
@@ -119,8 +119,8 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("2")));
 
         unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
 
@@ -139,7 +139,7 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
 
         const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 5, 3, true));
         assert.equal(count, 0);
@@ -149,8 +149,8 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("2")));
 
         const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 10, true));
         assert.equal(count, 2); // Only 2 messages exist
@@ -160,8 +160,8 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("2")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("2")));
 
         const first = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, true));
         assert.equal(first, 2);
@@ -174,7 +174,7 @@ describe("Message visibility", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("msg1")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("msg1")));
 
         assert.equal(m1.hidden, false);
     });

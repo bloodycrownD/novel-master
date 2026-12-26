@@ -164,7 +164,7 @@ export class ChatTokenEstimateMemo {
         let lenSum = 0;
         let lastSeq = 0;
         for (const m of messages) {
-            lenSum += JSON.stringify(m.content).length;
+            lenSum += JSON.stringify({ blocks: m.content }).length;
             if (m.seq > lastSeq) {
                 lastSeq = m.seq;
             }

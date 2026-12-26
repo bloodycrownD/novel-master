@@ -22,10 +22,9 @@ interface ResultWireView {
 }
 
 function roundTrip(block: ToolResultBlock): ToolResultBlock {
-    const content: MessageContent = { blocks: [block] };
-    const parsed = Json.parseObject(JSON.stringify(content));
+    const parsed = Json.parseObject(JSON.stringify({ blocks: [block] }));
     assert.ok(parsed.ok);
-    return (parsed.value.blocks as unknown as MessageContent["blocks"])[0] as ToolResultBlock;
+    return (parsed.value.blocks as MessageContent)[0] as ToolResultBlock;
 }
 
 describe("tool_result 跳转信息从 result.value 取（T-TR6）", () => {

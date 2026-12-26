@@ -17,8 +17,7 @@
  *
  * 接口变更注记：旧三列直查（encoding/blob NULL 断言）随删列迁移退役；
  * 旧 findById / updateContent / batchInsert 读口并入 queryById /
- * updateByParams({ content }) / insertBatch；queryByParams 返回原始 Row[]
- * （不再做模型解析），消息等价比对经 NovelMasterNovelMasterChatMessage.fromRow 解码。
+ * updateByParams({ content }) / insertBatch；queryByParams 返回解析好的消息。
  *
  * @module test/chat/message-plaintext-write
  */
@@ -83,37 +82,37 @@ async function rawContentJson(id: string): Promise<string | null> {
 describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
     it("T-MP1：insert/insertBatch 写明文——content_json 直存 blocks JSON 明文", async () => {
         const { sessionId, repo } = await newSession();
-        const content = new TextBlocks("明文化写入的第一条");
+        const content = TextBlocks.fromText("明文化写入的第一条");
 
         // insert（单条写口）
         const single = messageFixture(sessionId, 1, content);
         unwrap(await repo.insert(single));
         assert.equal(
             await rawContentJson(single.id),
-            JSON.stringify(content),
+            JSON.stringify({ blocks: content }),
             "content_json 应直存 blocks JSON 明文"
         );
 
         // insertBatch（fork/copy 的全量写口）
         const batched = [
-            messageFixture(sessionId, 2, new TextBlocks("批量写入的第二条")),
-            messageFixture(sessionId, 3, new TextBlocks("批量写入的第三条")),
+            messageFixture(sessionId, 2, TextBlocks.fromText("批量写入的第二条")),
+            messageFixture(sessionId, 3, TextBlocks.fromText("批量写入的第三条")),
         ];
         unwrap(await repo.insertBatch(batched));
         for (const message of batched) {
-            assert.equal(await rawContentJson(message.id), JSON.stringify(message.content), "批量写入行 content_json 必须是明文 JSON");
+            assert.equal(await rawContentJson(message.id), JSON.stringify({ blocks: message.content }), "批量写入行 content_json 必须是明文 JSON");
         }
 
-        // 读回等价（queryByParams 返原始 Row，解码后比正文）。
+        // 读回等价。
         const rows = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.equal(rows.length, 3);
-        const first = unwrap(NovelMasterChatMessage.fromRow(rows[0]!));
+        const first = rows[0]!;
         assert.deepEqual(first.content, JSON.parse(JSON.stringify(content)));
     });
 
     it("T-MP1 反例：updateByParams 改写 content 后行上即明文（旧口径三列齐置随删列退役）", async () => {
         const { sessionId, repo } = await newSession();
-        const oldContent = new TextBlocks("编辑前的旧正文");
+        const oldContent = TextBlocks.fromText("编辑前的旧正文");
         const plain = messageFixture(sessionId, 1, oldContent);
         unwrap(await repo.insert(plain));
 
@@ -123,11 +122,11 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         assert.deepEqual(before!.content, JSON.parse(JSON.stringify(oldContent)));
 
         // 编辑：这条行走 updateByParams({ content })。
-        const newContent = new TextBlocks("编辑后的新正文，应覆盖旧正文");
+        const newContent = TextBlocks.fromText("编辑后的新正文，应覆盖旧正文");
         assert.equal(unwrap(await repo.updateByParams(plain.id, { content: newContent })), true);
 
         // 行上同步为明文。
-        assert.equal(await rawContentJson(plain.id), JSON.stringify(newContent));
+        assert.equal(await rawContentJson(plain.id), JSON.stringify({ blocks: newContent }));
 
         // 读回新正文：读路径只认 content_json，验证写入已生效。
         const after = unwrap(await repo.queryById(plain.id));
@@ -140,17 +139,16 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         // queryByParams 同款（读路径不止 queryById 一处）。
         const rows = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.equal(rows.length, 1);
-        const mapped = unwrap(NovelMasterChatMessage.fromRow(rows[0]!));
-        assert.deepEqual(mapped.content, JSON.parse(JSON.stringify(newContent)));
+        assert.deepEqual(rows[0]!.content, JSON.parse(JSON.stringify(newContent)));
     });
 
     it("insertBatch 嵌套在 conn.transaction 内（生产 fork/copy 形态）不抛 NESTED_TRANSACTION 且插入完整", async () => {
         const ctx = getNovelMasterTestContext();
         const { sessionId } = await newSession();
         const rows = [
-            messageFixture(sessionId, 1, new TextBlocks("事务内批量第一条")),
-            messageFixture(sessionId, 2, new TextBlocks("事务内批量第二条")),
-            messageFixture(sessionId, 3, new TextBlocks("事务内批量第三条")),
+            messageFixture(sessionId, 1, TextBlocks.fromText("事务内批量第一条")),
+            messageFixture(sessionId, 2, TextBlocks.fromText("事务内批量第二条")),
+            messageFixture(sessionId, 3, TextBlocks.fromText("事务内批量第三条")),
         ];
 
         // 生产路径形态：fork（message.service）与 copy（session.service）都在
@@ -173,7 +171,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
 
     it("T-MP6：无正文池环境下重复读结果一致", async () => {
         const { sessionId, repo } = await newSession();
-        const content = new TextBlocks(`重复读稳定性-${testIsolationSuffix()}`);
+        const content = TextBlocks.fromText(`重复读稳定性-${testIsolationSuffix()}`);
         const plain = messageFixture(sessionId, 1, content);
         unwrap(await repo.insert(plain));
 
@@ -190,6 +188,6 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
             );
         }
         const rows = unwrap(await repo.queryByParams({ sessionId: sessionId }));
-        assert.deepEqual(unwrap(NovelMasterChatMessage.fromRow(rows[0]!)).content, expected);
+        assert.deepEqual(rows[0]!.content, expected);
     });
 });

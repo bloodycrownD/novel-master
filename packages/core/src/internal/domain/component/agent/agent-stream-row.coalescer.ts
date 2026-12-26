@@ -76,7 +76,7 @@ export class AgentStreamRowCoalescer {
         if (this.text !== "") {
             blocks.push(new TextBlock(this.text, { protocol: this.protocol }));
         }
-        return { blocks };
+        return blocks;
     }
 
     private begin(): void {
@@ -134,7 +134,7 @@ export class AgentStreamRowCoalescer {
         this.dirty = false;
         this.lastFlushAtMs = Date.now();
         const content = this.content();
-        if (this.rowId == null || content.blocks.length === 0) {
+        if (this.rowId == null || content.length === 0) {
             return;
         }
         try {

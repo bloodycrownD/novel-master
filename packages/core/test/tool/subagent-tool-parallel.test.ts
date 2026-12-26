@@ -62,7 +62,7 @@ function setupParallel(opts: SetupOpts = {}): {
         const id = `child-${counter}`;
         createdSessions.push({ id, title: title ?? "" });
         childMsgs.set(id, [
-            { role: "assistant", content: { blocks: [{ type: "text", text: `子代理 ${id} 的回复` }] } } as unknown as NovelMasterChatMessage,
+            { role: "assistant", content: [{ type: "text", text: `子代理 ${id} 的回复` }] } as unknown as NovelMasterChatMessage,
         ]);
         return { id, parentSessionId: _parent, projectId: _proj };
     };

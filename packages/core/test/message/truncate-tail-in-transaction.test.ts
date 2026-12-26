@@ -29,13 +29,11 @@ describe("TruncateTail.truncate", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const notePath = `/projects/${project.id}/sessions/${session.id}/workplace/a.md`;
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "2" }],
-        }));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", [{ type: "text", text: "2" }]));
         await svfs.write(notePath, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("3")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("3")));
 
         await Transactional.execute(async (tx) => {
             return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });
@@ -78,8 +76,8 @@ describe("TruncateTail.truncate", () => {
             "value",
         );
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("1")));
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("2")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("1")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("2")));
 
         await Transactional.execute(async (tx) => {
             return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });
@@ -119,7 +117,7 @@ describe("TruncateTail.truncate", () => {
             '{"body":"x","mtimeMs":1}',
         );
 
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("only")));
+        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("only")));
 
         await Transactional.execute(async (tx) => {
             return tx.get("truncateTailManager").truncate({ sessionId: session.id, afterSeq: m1.seq });

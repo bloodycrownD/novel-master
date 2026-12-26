@@ -99,21 +99,8 @@ export class MessageManager extends BaseManager {
         }
     }
 
-    /** 列表读：仓储出存储行，这里逐行解析。 */
-    async queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
-        const read = await this.messageRepository.queryByParams(params);
-        if (!read.ok) {
-            return Result.err(read.error);
-        }
-        const messages: NovelMasterChatMessage[] = [];
-        for (const row of read.value) {
-            const message = NovelMasterChatMessage.fromRow(row);
-            if (!message.ok) {
-                return Result.err(message.error);
-            }
-            messages.push(message.value);
-        }
-        return Result.ok(messages);
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
+        return this.messageRepository.queryByParams(params);
     }
 
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
@@ -345,13 +332,12 @@ export class MessageManager extends BaseManager {
             // anchor 为 null → 清空整 session。读留在写事务内：读到编号集合之后新 append 的
             // 消息会被 deleteByParams 删掉、但它的 checkpoint 不在集合里 ⇒ 孤儿 checkpoint。
             // 产出的编号就是要删的写集合，按「产出写集合的读必须留在事务内」处理。
-            // 这里只要编号不解析正文，所以直取存储行。
             const cleared = await this.transactional(async (self) => {
                 const listed = await self.messageRepository.queryByParams({ sessionId });
                 if (!listed.ok) {
                     return Result.err(listed.error);
                 }
-                const ids = listed.value.map((row) => String(row.id));
+                const ids = listed.value.map((message) => message.id);
                 if (ids.length > 0) {
                     const checkpointsDeleted = await self.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: ids });
                     if (!checkpointsDeleted.ok) {

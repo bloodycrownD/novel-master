@@ -1,5 +1,5 @@
 /**
- * MessageManager.queryByParams：仓储出存储行，这里逐行解析成消息。
+ * MessageRepository.queryByParams：查到存储行后逐行解析成消息，读到坏行整次失败。
  *
  * @module test/chat/message-query.test
  */
@@ -7,10 +7,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Row } from "../../src/api/driver/tdbc.js";
-import { AppError } from "../../src/api/common/errors/app-error.js";
-import { Result } from "../../src/api/common/errors/result.js";
-import type { Pickup } from "../../src/api/registry/core-container.js";
-import { MessageManager } from "../../src/internal/domain/manager/message/message.manager.js";
+import { MessageRepository } from "../../src/internal/domain/repository/message/impl/message.repository.js";
+import type { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { MessageQuery } from "../../src/internal/domain/repository/message/port/message.port.js";
 
 function makeRow(index: number, overrides: Row = {}): Row {
@@ -40,22 +38,15 @@ function makeRows(count: number): Row[] {
     return Array.from({ length: count }, (_, index) => makeRow(index));
 }
 
-/** 只装 queryByParams 用到的条目：仓储。 */
-function makeManager(repo: { queryByParams(params: MessageQuery): Promise<Result<Row[], AppError>> }): MessageManager {
-    const manager = new MessageManager();
-    manager.bindContainer({
-        get(name: string) {
-            if (name === "messageRepository") return repo;
-            throw new Error(`意外取件：${name}`);
-        },
-    } as unknown as Pickup);
-    return manager;
+/** 真仓储配一个假 SQL 模板：只回应 queryByParams 发出的那一次查询，和真模板一样成功给行、失败抛错。 */
+function makeRepository(query: TdbcTemplate["query"]): MessageRepository {
+    return new MessageRepository({ query } as unknown as TdbcTemplate);
 }
 
-describe("MessageManager.queryByParams", () => {
+describe("MessageRepository.queryByParams", () => {
     it("T-Q1: 120 行正常完成，结果按序完整", async () => {
-        const manager = makeManager({ queryByParams: async () => Result.ok(makeRows(120)) });
-        const outcome = await manager.queryByParams({ sessionId: "s1" });
+        const repository = makeRepository(async () => makeRows(120));
+        const outcome = await repository.queryByParams({ sessionId: "s1" });
         assert.ok(outcome.ok);
         if (!outcome.ok) return;
         assert.equal(outcome.value.length, 120);
@@ -64,18 +55,17 @@ describe("MessageManager.queryByParams", () => {
     });
 
     it("T-Q5: 仓储读取失败落定为 Failed", async () => {
-        const manager = makeManager({
-            queryByParams: async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "读失败" })),
+        const repository = makeRepository(async () => {
+            throw new Error("读失败");
         });
-        const outcome = await manager.queryByParams({ sessionId: "s1" });
-        assert.equal(outcome.ok, false);
+        await assert.rejects(repository.queryByParams({ sessionId: "s1" }));
     });
 
     it("T-Q6: 读到坏行整次失败、不返回半份结果", async () => {
         const rows = makeRows(120);
         rows[60] = makeRow(60, { content_json: "{" });
-        const manager = makeManager({ queryByParams: async () => Result.ok(rows) });
-        const outcome = await manager.queryByParams({ sessionId: "s1" });
+        const repository = makeRepository(async () => rows);
+        const outcome = await repository.queryByParams({ sessionId: "s1" });
         assert.equal(outcome.ok, false);
         if (!outcome.ok) {
             assert.equal(outcome.error.key, "CHAT_MESSAGE_CORRUPT");

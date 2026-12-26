@@ -175,7 +175,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", new TextBlocks("go"));
+            await session.append("user", TextBlocks.fromText("go"));
 
             const model: ModelRequestStub = {
                 request: (req: LlmChatRequest) => {
@@ -225,7 +225,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", new TextBlocks("go"));
+            await session.append("user", TextBlocks.fromText("go"));
 
             const model: ModelRequestStub = {
                 request: () => {
@@ -265,7 +265,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
         const { clock, restore } = installFakeClock();
         try {
             const session = new InMemoryAgentSession();
-            await session.append("user", new TextBlocks("go"));
+            await session.append("user", TextBlocks.fromText("go"));
 
             const controller = new AbortController();
             const model: ModelRequestStub = {

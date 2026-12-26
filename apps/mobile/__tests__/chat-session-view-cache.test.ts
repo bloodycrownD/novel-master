@@ -21,7 +21,7 @@ function sampleMessage(id: string): ChatMessageData {
         sessionId: 's1',
         seq: 1,
         role: 'user',
-        content: {blocks: [{type: 'text', text: 'hi'}]},
+        content: [{type: 'text', text: 'hi'}],
         provider: null,
         raw: null,
         createdAtMs: 1,

@@ -124,7 +124,7 @@ describe("批量文件导入与版本层对齐", () => {
         const project = unwrap(await ctx.projects.create(`P-d3-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
         const session = unwrap(await ctx.sessions.create(project.id));
-        const messageId = unwrap(await ctx.messages.append(session.id, "user", { blocks: [{ type: "text", text: "hi" }] })).id;
+        const messageId = unwrap(await ctx.messages.append(session.id, "user", [{ type: "text", text: "hi" }])).id;
 
         unwrap(await io.importFiles({ targetDir: `${root}/chap`, overwriteConfirmed: false, entries: [
             { kind: "file", relativePath: "pinned.md", bytes: enc("pinned-body") },

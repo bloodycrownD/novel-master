@@ -35,8 +35,8 @@ export class OrphanToolResults {
             let changed = false;
             const blocks: ContentBlock[] = [];
 
-            for (const block of msg.content.blocks) {
-                if (block.type === "tool_result" && !messages.some((other) => other.content.blocks.some((candidate) => candidate.type === "tool_use" && candidate.id === block.toolUseId))) {
+            for (const block of msg.content) {
+                if (block.type === "tool_result" && !messages.some((other) => other.content.some((candidate) => candidate.type === "tool_use" && candidate.id === block.toolUseId))) {
                     changed = true;
                     const text = MessageBodyText.fromBlocks([block]);
                     blocks.push(new TextBlock(text !== "" ? text : "[tool_result]"));
@@ -48,14 +48,14 @@ export class OrphanToolResults {
             if (!changed) {
                 return msg;
             }
-            return { ...msg, content: { blocks } };
+            return { ...msg, content: blocks };
         });
 
         // 第二遍：处理孤立的 tool_use（没有对应 tool_result 的）——
         // 直接从 blocks 中移除悬挂的 tool_use，避免 API 400。
         const pairedResultIds = new Set<string>();
         for (const msg of orphanResultFixed) {
-            for (const block of msg.content.blocks) {
+            for (const block of msg.content) {
                 if (block.type === "tool_result") {
                     pairedResultIds.add(block.toolUseId);
                 }
@@ -65,7 +65,7 @@ export class OrphanToolResults {
             let changed = false;
             const blocks: ContentBlock[] = [];
 
-            for (const block of msg.content.blocks) {
+            for (const block of msg.content) {
                 if (block.type === "tool_use" && !pairedResultIds.has(block.id)) {
                     changed = true;
                     // 跳过这个 block（悬挂的 tool_use）
@@ -77,7 +77,7 @@ export class OrphanToolResults {
             if (!changed) {
                 return msg;
             }
-            return { ...msg, content: { blocks } };
+            return { ...msg, content: blocks };
         });
     }
 }

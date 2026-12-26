@@ -21,7 +21,7 @@ function msg(
     options?: {
         readonly id?: string;
         readonly raw?: Record<string, unknown> | null;
-        readonly blocks?: NovelMasterChatMessage["content"]["blocks"];
+        readonly blocks?: NovelMasterChatMessage["content"];
     }
 ): NovelMasterChatMessage {
     const blocks =
@@ -31,7 +31,7 @@ function msg(
         sessionId: "s1",
         seq: 1,
         role,
-        content: { blocks },
+        content: blocks,
         provider: null,
         raw: options?.raw ?? null,
         createdAtMs: 0,
@@ -50,7 +50,7 @@ describe("llmExport.normalize", () => {
             dynamicCount: 0,
         });
         assert.equal(out.length, 1);
-        assert.equal(MessageBodyText.fromBlocks(out[0]!.content.blocks), "a\n\nb");
+        assert.equal(MessageBodyText.fromBlocks(out[0]!.content), "a\n\nb");
         assert.equal(out[0]!.id, "p1");
     });
 
@@ -64,8 +64,8 @@ describe("llmExport.normalize", () => {
             dynamicCount: 0,
         });
         assert.equal(out.length, 2);
-        assert.equal(MessageBodyText.fromBlocks(out[0]!.content.blocks), "persist");
-        assert.equal(MessageBodyText.fromBlocks(out[1]!.content.blocks), "chat");
+        assert.equal(MessageBodyText.fromBlocks(out[0]!.content), "persist");
+        assert.equal(MessageBodyText.fromBlocks(out[1]!.content), "chat");
     });
 
     it("含 tool 块不 merge", () => {
@@ -116,9 +116,9 @@ describe("llmExport.normalize", () => {
             dynamicCount: 0,
         });
         assert.equal(out.length, 3);
-        assert.equal(MessageBodyText.fromBlocks(out[0]!.content.blocks), "tree");
-        assert.equal(MessageBodyText.fromBlocks(out[1]!.content.blocks), "【done】");
-        assert.equal(MessageBodyText.fromBlocks(out[2]!.content.blocks), "chat");
+        assert.equal(MessageBodyText.fromBlocks(out[0]!.content), "tree");
+        assert.equal(MessageBodyText.fromBlocks(out[1]!.content), "【done】");
+        assert.equal(MessageBodyText.fromBlocks(out[2]!.content), "chat");
     });
 
     it("T-PR1: 已 wrap 的带 attachments user 不与相邻 plain user merge", () => {

@@ -29,7 +29,7 @@ function msg(
         sessionId: 's1',
         seq,
         role,
-        content: {blocks},
+        content: blocks,
         provider: null,
         raw,
         createdAtMs: seq,
@@ -1002,7 +1002,7 @@ function legacyBuildChatListItems(
     const results = MessageBlocks.buildToolResultByUseId(messages);
     const items: ChatListItem[] = [];
     for (const message of messages) {
-        const blocks = message.content.blocks ?? [];
+        const blocks = message.content ?? [];
         const textParts: string[] = [];
         const thinkingParts: string[] = [];
         const toolUses: ToolUseBlockOnly[] = [];

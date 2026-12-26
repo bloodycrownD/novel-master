@@ -273,7 +273,7 @@ describe("T-TR1: 真实 run() 输出原样进入 result.value", () => {
             sessionId: "child-1",
             seq: 1,
             role: "assistant",
-            content: { blocks: [{ type: "text", text: "子代理结果" }] },
+            content: [{ type: "text", text: "子代理结果" }],
             provider: null,
             createdAtMs: 0,
             hidden: false,

@@ -134,7 +134,7 @@ const httpError = (status: number) => new AppError("PROVIDER_HTTP_ERROR", { stat
 /** 通用装配：预置一条 user 消息的会话 + 按 call 序号决定每次尝试结果的模型假件。 */
 async function setupRun(handler: (req: LlmChatRequest, call: number) => InFlightRequest<LlmChatResult>) {
     const session = new InMemoryAgentSession();
-    unwrap(await session.append("user", new TextBlocks("go")));
+    unwrap(await session.append("user", TextBlocks.fromText("go")));
     let calls = 0;
     const registry = mountToolRegistry();
     BuiltinTools.ensure();
@@ -268,7 +268,7 @@ describe("AgentRunner 模型请求重试", () => {
 
     it("在途时 abort：取消该次尝试且不重试", async () => {
         const session = new InMemoryAgentSession();
-        unwrap(await session.append("user", new TextBlocks("go")));
+        unwrap(await session.append("user", TextBlocks.fromText("go")));
         let calls = 0;
         let aborts = 0;
         let notifyChat!: () => void;

@@ -91,7 +91,7 @@ describe("prompt 占用失效挂点", () => {
         const { ctx, session } = await makeSession();
         await seedRow(ctx.sessionKkv, session.id);
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("new turn")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("new turn")));
         const raw = unwrap(await ctx.sessionKkv.get(
             session.id,
             SESSION_KKV_DOMAIN_PROMPT_TOKENS,
@@ -110,7 +110,7 @@ describe("prompt 占用失效挂点", () => {
         const message = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("hi")
+            TextBlocks.fromText("hi")
         ));
         await seedRow(ctx.sessionKkv, session.id);
 
@@ -123,11 +123,11 @@ describe("prompt 占用失效挂点", () => {
         const message = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("before")
+            TextBlocks.fromText("before")
         ));
         await seedRow(ctx.sessionKkv, session.id);
 
-        unwrap(await ctx.messages.updateContent(message.id, new TextBlocks("after")));
+        unwrap(await ctx.messages.updateContent(message.id, TextBlocks.fromText("after")));
         await assertRowGone(ctx.sessionKkv, session.id);
     });
 
@@ -136,7 +136,7 @@ describe("prompt 占用失效挂点", () => {
         const message = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("hide range")
+            TextBlocks.fromText("hide range")
         ));
         await seedRow(ctx.sessionKkv, session.id);
 
@@ -150,7 +150,7 @@ describe("prompt 占用失效挂点", () => {
         const message = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("show range")
+            TextBlocks.fromText("show range")
         ));
         unwrap(await ctx.messages.updateHiddenRange(session.id, message.seq, message.seq, true));
         await seedRow(ctx.sessionKkv, session.id);
@@ -165,9 +165,9 @@ describe("prompt 占用失效挂点", () => {
         const first = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("keep")
+            TextBlocks.fromText("keep")
         ));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("tail")));
+        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("tail")));
         await seedRow(ctx.sessionKkv, session.id);
 
         unwrap(await freshCore(ctx.conn).get("messageRuntimeService").truncateAfter(session.id, first.id));
@@ -177,20 +177,20 @@ describe("prompt 占用失效挂点", () => {
     it("回滚（sessionFs.rollbackFilesToMessage）后 KKV 行被清", async () => {
         const { ctx, project, session } = await makeSession();
         const svfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("poem")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("poem")));
         const assistant1 = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            new TextBlocks("here")
+            TextBlocks.fromText("here")
         ));
         await svfs.write("/rb.md", "anchor-body");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        unwrap(await ctx.messages.append(session.id, "user", new TextBlocks("more")));
+        unwrap(await ctx.messages.append(session.id, "user", TextBlocks.fromText("more")));
         const assistant2 = unwrap(await ctx.messages.append(
             session.id,
             "assistant",
-            new TextBlocks("later")
+            TextBlocks.fromText("later")
         ));
         await svfs.write("/rb.md", "later-body");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
@@ -209,9 +209,9 @@ describe("prompt 占用失效挂点", () => {
         const anchor = unwrap(await ctx.messages.append(
             session.id,
             "user",
-            new TextBlocks("anchor")
+            TextBlocks.fromText("anchor")
         ));
-        unwrap(await ctx.messages.append(session.id, "assistant", new TextBlocks("reply")));
+        unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.fromText("reply")));
         await seedRow(ctx.sessionKkv, session.id);
 
         const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");

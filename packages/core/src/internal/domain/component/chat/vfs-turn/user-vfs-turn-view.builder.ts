@@ -118,9 +118,9 @@ export const UserVfsTurnViewBuilder = {
         const m1 = messages[startIndex + 1];
         if (m0 == null || m1 == null) return null;
         if (m0.hidden || m1.hidden) return null;
-        if (!MessageBodyText.fromBlocks(m0.content.blocks).includes("<action")) return null;
+        if (!MessageBodyText.fromBlocks(m0.content).includes("<action")) return null;
         if (m1.role !== "assistant") return null;
-        const ackBlocks = m1.content.blocks ?? [];
+        const ackBlocks = m1.content ?? [];
         if (ackBlocks.length === 0) return null;
         if (ackBlocks.some((block) => block.type !== "text")) return null;
         if (MessageBodyText.fromBlocks(ackBlocks) !== USER_VFS_TURN_ACK_TEXT) return null;
@@ -132,7 +132,7 @@ export const UserVfsTurnViewBuilder = {
     /** nm-style: keep-public — core-shim / UI 测试的 VFS 视图构建入口。 */
     buildView(turn: readonly [NovelMasterChatMessage, NovelMasterChatMessage]): UserVfsTurnView {
         const [actionMsg, ackMsg] = turn;
-        const actionText = MessageBodyText.fromBlocks(actionMsg.content.blocks);
+        const actionText = MessageBodyText.fromBlocks(actionMsg.content);
         const actions = UserVfsTurnViewBuilder.parseActions(actionText);
         const toolUses = UserVfsTurnViewBuilder.deriveToolUses(actions).map((toolUse, index) => ({
             type: "tool_use" as const,
@@ -151,7 +151,7 @@ export const UserVfsTurnViewBuilder = {
                 tool: toolUse.name,
                 result: Result.ok("ok"),
             })),
-            bridgeText: MessageBodyText.fromBlocks(ackMsg.content.blocks),
+            bridgeText: MessageBodyText.fromBlocks(ackMsg.content),
         };
     },
 } as const;

@@ -149,7 +149,7 @@ novelMasterTestFixture();
 describe("AgentRunner workplace assemble (retire capture)", () => {
     it("T-WEC9: Agent run 内 VFS write 可 upsert file_cache", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("write file"));
+        await session.append("user", TextBlocks.fromText("write file"));
 
         // 规则快照域 rule_snapshot 已随「规则并入条目」退役，run 内不再读它。
         const sessionKkv = createMemorySessionKkv();

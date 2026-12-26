@@ -26,8 +26,8 @@ function ctxWithSkills(): PromptRenderContext {
     return { workplaceDisplay: "", messages: [], skillsIndex: ENTRIES };
 }
 
-function firstUserBody(input: { readonly messages: readonly { content: { blocks: readonly { type: string; text?: string }[] } }[] }): string {
-    const block = input.messages[0]!.content.blocks[0]!;
+function firstUserBody(input: { readonly messages: readonly { content: readonly { type: string; text?: string }[] }[] }): string {
+    const block = input.messages[0]!.content[0]!;
     return block.type === "text" ? (block.text ?? "") : "";
 }
 

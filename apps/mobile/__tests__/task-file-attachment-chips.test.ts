@@ -80,7 +80,7 @@ function childSessionUserMessage(attachments: MessageAttachment[]): ChatMessageD
         sessionId: 'child-1',
         seq: 1,
         role: 'user',
-        content: {blocks: [{type: 'text', text: '看这两份设定'}]},
+        content: [{type: 'text', text: '看这两份设定'}],
         attachments,
         provider: null,
         raw: null,

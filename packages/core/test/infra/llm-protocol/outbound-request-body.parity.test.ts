@@ -18,7 +18,7 @@ import { unwrap } from "../../helpers/result-unwrap.js";
 type Vendor = "anthropic" | "openai" | "gemini";
 
 function msg(role: string, blocks: ContentBlock[]): NovelMasterChatMessage {
-    return { id: "m", sessionId: "s", seq: 0, role, content: { blocks }, provider: null, createdAtMs: 0, hidden: false };
+    return { id: "m", sessionId: "s", seq: 0, role, content: blocks, provider: null, createdAtMs: 0, hidden: false };
 }
 
 const CASES: Record<string, NovelMasterChatMessage[]> = {
@@ -179,7 +179,7 @@ const EXPECTED_OUTBOUND: Record<string, Record<Vendor, unknown>> = {
         "role": "assistant",
         "content": [
           { "type": "text", "text": "我来读一下。" }
-        ]
+        ],
         "tool_calls": [
           {
             "id": "call_1",

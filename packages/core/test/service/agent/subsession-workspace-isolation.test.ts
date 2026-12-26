@@ -314,7 +314,7 @@ async function collectToolResultTexts(ctx: ReturnType<typeof getNovelMasterTestC
     const messages = unwrap(await ctx.messages.queryByParams({ sessionId: sessionId }));
     const texts: string[] = [];
     for (const m of messages) {
-        for (const block of m.content.blocks) {
+        for (const block of m.content) {
             if (block.type === "tool_result") {
                 texts.push(block.content);
             }

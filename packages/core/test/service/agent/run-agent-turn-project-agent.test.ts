@@ -74,7 +74,7 @@ async function makeRuntime(
         state: ctx.state,
         messages: {
             listBySession: async () => [],
-            append: async () => ({ id: "m1", role: "user", content: { blocks: [] } }),
+            append: async () => ({ id: "m1", role: "user", content: [] }),
             delete: async () => undefined,
         } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {

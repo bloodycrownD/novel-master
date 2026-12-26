@@ -24,7 +24,7 @@ function msg(
         sessionId: "s1",
         seq: 1,
         role,
-        content: { blocks },
+        content: blocks,
         provider: null,
         raw: options?.raw ?? null,
         createdAtMs: 0,
@@ -75,7 +75,7 @@ function assistantThinking(options?: {
 }
 
 function thinkingBlocks(message: NovelMasterChatMessage): ContentBlock[] {
-    return message.content.blocks.filter(
+    return message.content.filter(
         (block) =>
             block.type === "thinking" || block.type === "redacted_thinking",
     );
@@ -94,7 +94,7 @@ describe("applyThinkingContextForLlm", () => {
         });
         assert.equal(out[1], a1);
         assert.equal(out[3], a2);
-        assert.deepEqual(out[1]!.content.blocks, a1.content.blocks);
+        assert.deepEqual(out[1]!.content, a1.content);
         assert.equal(out[0], messages[0]);
         assert.equal(out[2], messages[2]);
     });
@@ -136,7 +136,7 @@ describe("applyThinkingContextForLlm", () => {
         });
         assert.equal(out[1], a1);
         assert.equal(out[3], a2);
-        assert.deepEqual(out[3]!.content.blocks, a2.content.blocks);
+        assert.deepEqual(out[3]!.content, a2.content);
     });
 
     it("T-TC2 开·跨轮纯文本回复的思考保留：非工具回复的 thinking 同样回传", () => {
@@ -326,7 +326,7 @@ describe("applyThinkingContextForLlm", () => {
         assert.equal(offOut[0], u1);
         assert.equal(offOut[2], u2);
         assert.notEqual(offOut[1], a1);
-        assert.equal(a1.content.blocks.length, 2);
+        assert.equal(a1.content.length, 2);
         assert.equal(JSON.stringify(input), snapshot);
     });
 

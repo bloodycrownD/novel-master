@@ -372,12 +372,10 @@ describe("OpenaiProtocolRepository HTTP", () => {
                 sessionId: "s1",
                 seq: 1,
                 role: "assistant",
-                content: {
-                    blocks: [
+                content: [
                         { type: "thinking", text: "internal reasoning" },
                         { type: "text", text: "visible reply" },
                     ],
-                },
                 provider: null,
                 createdAtMs: 0,
                 hidden: false,

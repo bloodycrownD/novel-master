@@ -46,7 +46,7 @@ function userMsg(
         sessionId: options?.sessionId ?? "s1",
         seq: 1,
         role: "user",
-        content: new TextBlocks(text),
+        content: TextBlocks.fromText(text),
         provider: null,
         raw: null,
         createdAtMs: 0,
@@ -79,8 +79,7 @@ function assistantSkillLoadMsg(
         sessionId: "s1",
         seq: 2,
         role: "assistant",
-        content: {
-            blocks: [
+        content: [
                 {
                     type: "tool_use",
                     id: "tu1",
@@ -88,7 +87,6 @@ function assistantSkillLoadMsg(
                     input: { action, name: skillName },
                 },
             ],
-        },
         provider: null,
         raw: null,
         createdAtMs: 0,
@@ -149,7 +147,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 projectId: project.id,
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<action name="skillAttach">/);
         assert.match(body, /"name": "demo"/);
         // SKILL.md 全文（含 front matter 原样）
@@ -179,7 +177,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 projectId: project.id,
             },
         ));
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
         assert.match(body2, /<action name="skillAttach">/);
         assert.match(body2, /"alreadyReferenced": true/);
         assert.equal(body2.includes("# 演示技能"), false);
@@ -207,7 +205,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             },
         ));
         for (const m of prepared) {
-            const body = MessageBodyText.fromBlocks(m!.content.blocks);
+            const body = MessageBodyText.fromBlocks(m!.content);
             assert.match(body, /<action name="skillAttach">/);
             assert.match(body, /"missing": true/);
             assert.match(body, /技能不存在或已删除/);
@@ -241,14 +239,14 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const first = prepared[0]!;
         // 附件字段回写为身份 name（agent-runner referencedNames 回填的数据源）
         assert.equal(first.attachments?.[0]?.skillName, "skill-abc123");
-        const body1 = MessageBodyText.fromBlocks(first.content.blocks);
+        const body1 = MessageBodyText.fromBlocks(first.content);
         assert.match(body1, /"name": "skill-abc123"/);
         assert.match(body1, /# 演示技能/);
         assert.equal(body1.includes("ambiguousDisplayName"), false, "唯一展示名命中不标注歧义");
         // 第二条消息：seen 以 name 为键 → alreadyReferenced 短标记；附件 skillName 同样归一
         const second = prepared[1]!;
         assert.equal(second.attachments?.[0]?.skillName, "skill-abc123");
-        const body2 = MessageBodyText.fromBlocks(second.content.blocks);
+        const body2 = MessageBodyText.fromBlocks(second.content);
         assert.match(body2, /"alreadyReferenced": true/);
         assert.equal(body2.includes("# 演示技能"), false);
     });
@@ -274,7 +272,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         ));
         const att = prepared[0]!.attachments?.[0];
         assert.equal(att?.skillName, "skill-a", "重名展示名按清单序兜底取第一个，skillName 归一到其 name");
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /"name": "skill-a"/);
         assert.match(body, /"ambiguousDisplayName": "翻译"/, "重名命中必须注入 ambiguousDisplayName 标注歧义");
         assert.match(body, /# 演示技能/);
@@ -298,7 +296,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             [userMsg("m1", { sessionId: session.id, attachments: [skillAttach("demo")] })],
             runtimeBase,
         ));
-        assert.match(MessageBodyText.fromBlocks(before[0]!.content.blocks), /技能不存在或已删除/);
+        assert.match(MessageBodyText.fromBlocks(before[0]!.content), /技能不存在或已删除/);
 
         // 技能被创建：同一条消息再次 prepare → 重新附全文（seen 不残留）
         skills.state.names.push("demo");
@@ -306,7 +304,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             [userMsg("m1", { sessionId: session.id, attachments: [skillAttach("demo")] })],
             runtimeBase,
         ));
-        const body = MessageBodyText.fromBlocks(after[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(after[0]!.content);
         assert.match(body, /# 演示技能/);
         assert.equal(body.includes("技能不存在或已删除"), false);
     });
@@ -366,7 +364,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 projectId: project.id,
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.equal((body.match(/# 演示技能/g) ?? []).length, 2);
         assert.equal(body.includes("技能不存在或已删除"), false);
     });
@@ -392,8 +390,8 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             },
         ));
         for (const m of prepared) {
-            assert.match(MessageBodyText.fromBlocks(m!.content.blocks), /技能不存在或已删除/);
-            assert.equal(MessageBodyText.fromBlocks(m!.content.blocks).includes('"alreadyReferenced"'), false);
+            assert.match(MessageBodyText.fromBlocks(m!.content), /技能不存在或已删除/);
+            assert.equal(MessageBodyText.fromBlocks(m!.content).includes('"alreadyReferenced"'), false);
         }
     });
 
@@ -419,15 +417,15 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             ],
             runtimeBase,
         ));
-        assert.match(MessageBodyText.fromBlocks(full[0]!.content.blocks), /# 演示技能/);
-        assert.match(MessageBodyText.fromBlocks(full[1]!.content.blocks), /"alreadyReferenced": true/);
+        assert.match(MessageBodyText.fromBlocks(full[0]!.content), /# 演示技能/);
+        assert.match(MessageBodyText.fromBlocks(full[1]!.content), /"alreadyReferenced": true/);
 
         // 压缩/置位后可见窗口只剩 m2：skill seen 随窗口重置 → 再次全文
         const compacted = unwrap(await promptAssembler.prepare(
             [userMsg("m2", { id: "u2", sessionId: session.id, attachments: [skillAttach("demo")] })],
             runtimeBase,
         ));
-        assert.match(MessageBodyText.fromBlocks(compacted[0]!.content.blocks), /# 演示技能/);
+        assert.match(MessageBodyText.fromBlocks(compacted[0]!.content), /# 演示技能/);
     });
 
     it("S0 前缀集不预填技能 key：常驻路径 seen 与 skill: 命名空间隔离", async () => {
@@ -449,7 +447,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 seenPaths: ["/demo"],
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /# 演示技能/);
         assert.equal(body.includes('"alreadyReferenced"'), false);
     });
@@ -479,7 +477,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 projectId: project.id,
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared.at(-1)!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared.at(-1)!.content);
         assert.match(body, /"alreadyReferenced": true/);
         assert.equal(body.includes("# 演示技能"), false);
     });
@@ -508,7 +506,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 projectId: project.id,
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared.at(-1)!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared.at(-1)!.content);
         assert.match(body, /# 演示技能/);
         assert.equal(body.includes('"alreadyReferenced"'), false);
     });
@@ -530,7 +528,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         ));
         assert.deepEqual(prepared[0]!.attachments, [att]);
         // 无可拼 body → wrap 恒等原文
-        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), "m1");
+        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content), "m1");
     });
 
     it("T-A2: skill 全文超附件预算 → skillAttach 降级 display:\"filename\" + 分段读取引导；恰好等于预算不降级", async () => {
@@ -560,7 +558,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                     ],
                     { ...runtimeBase, skills: exact },
                 ))
-            )[0]!.content.blocks);
+            )[0]!.content);
         assert.match(exactBody, /<action name="skillAttach">/);
         assert.equal(exactBody.includes('"display"'), false);
         assert.equal(exactBody.includes("文件过长"), false);
@@ -580,7 +578,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                     ],
                     { ...runtimeBase, skills: over },
                 ))
-            )[0]!.content.blocks);
+            )[0]!.content);
         assert.match(overBody, /<action name="skillAttach">/);
         assert.match(overBody, /"display": "filename"/);
         assert.match(overBody, /文件过长，可用 read 配合 offset\/limit 分段读取/);
@@ -610,8 +608,8 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 projectId: project.id,
             },
         ));
-        assert.match(MessageBodyText.fromBlocks(prepared[0]!.content.blocks), /"display": "filename"/);
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content.blocks);
+        assert.match(MessageBodyText.fromBlocks(prepared[0]!.content), /"display": "filename"/);
+        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
         assert.match(body2, /"alreadyReferenced": true/);
         assert.equal(body2.includes("文件过长"), false);
     });

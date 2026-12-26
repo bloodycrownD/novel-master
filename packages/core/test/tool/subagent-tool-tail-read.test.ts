@@ -41,25 +41,21 @@ interface Counts {
 function assistantText(text: string): NovelMasterChatMessage {
     return {
         role: "assistant",
-        content: { blocks: [{ type: "text", text }] },
+        content: [{ type: "text", text }],
     } as unknown as NovelMasterChatMessage;
 }
 
 function assistantToolUseOnly(id: string): NovelMasterChatMessage {
     return {
         role: "assistant",
-        content: {
-            blocks: [{ type: "tool_use", id, name: "read", input: { path: "/a" } }],
-        },
+        content: [{ type: "tool_use", id, name: "read", input: { path: "/a" } }],
     } as unknown as NovelMasterChatMessage;
 }
 
 function toolResult(id: string): NovelMasterChatMessage {
     return {
         role: "user",
-        content: {
-            blocks: [{ type: "tool_result", toolUseId: id, tool: "read", result: Result.ok("...") }],
-        },
+        content: [{ type: "tool_result", toolUseId: id, tool: "read", result: Result.ok("...") }],
     } as unknown as NovelMasterChatMessage;
 }
 

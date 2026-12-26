@@ -120,7 +120,7 @@ const completedReq: InFlightRequest<LlmChatResult> = {
 /** 通用装配：预置 user 消息 + 指定 sampling 小节的已保存模型行，捕获下发的请求。 */
 async function setupRun(sampling: ModelSettings["generation"]["sampling"]) {
     const session = new InMemoryAgentSession();
-    unwrap(await session.append("user", new TextBlocks("go")));
+    unwrap(await session.append("user", TextBlocks.fromText("go")));
     let captured: LlmChatRequest | undefined;
     const base = ModelDefaultSettingsFactory.of("gpt-4o");
     const settings: ModelSettings = { ...base, generation: { ...base.generation, sampling } };

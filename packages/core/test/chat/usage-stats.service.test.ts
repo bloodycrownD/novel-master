@@ -102,7 +102,7 @@ interface MsgSeed {
     modelName?: string | null;
     hidden?: boolean;
     /** 自定义 content 块（tool_use 计数用例）；缺省为单 text 块。 */
-    blocks?: NovelMasterChatMessage["content"]["blocks"];
+    blocks?: NovelMasterChatMessage["content"];
     usage?: {
         prompt?: number;
         completion?: number;
@@ -150,8 +150,8 @@ async function seedMsg(
         role: seed.role ?? "assistant",
         content:
             seed.blocks != null
-                ? { blocks: seed.blocks }
-                : new TextBlocks("usage-stats-seed"),
+                ? seed.blocks
+                : TextBlocks.fromText("usage-stats-seed"),
         provider: seed.provider ?? null,
         modelName: seed.modelName ?? null,
         createdAtMs: seed.createdAtMs,
@@ -1432,22 +1432,18 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // 下次读 miss 现算出新值。追加 2 个 tool_use（现算 2 + 2 = 4，异于陈旧
         // 缓存 3——值可区分，断言有牙）。
         const messages = freshCore(ctx.conn).get("messageRuntimeService");
-        unwrap(await messages.append(session.id, "assistant", {
-            blocks: [
+        unwrap(await messages.append(session.id, "assistant", [
                 { type: "text", text: "more" },
                 toolUseBlock("t9"),
                 toolUseBlock("t10"),
-            ],
-        }));
+            ]));
         const third = unwrap(await svc.getSessionUsageDetail(session.id));
         assert.equal(third.toolUseCount, 4);
 
         // ④ 纯文本追加（无 tool_use）不失效：追加后立刻查缓存行仍在（若被
         // 失效此刻应为 0 行；下次读数若走 miss 会回填同值，值断言无法区分，
         // 故以「行存在性」为观测面）。
-        unwrap(await messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "plain" }],
-        }));
+        unwrap(await messages.append(session.id, "assistant", [{ type: "text", text: "plain" }]));
         const afterPlain = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n
     FROM session_kkv_entry
@@ -1560,9 +1556,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         );
 
         // updateContent：把 seq3 改成带 1 个 tool_use → 失效 → 重算 3。
-        unwrap(await messages.updateContent(seq3, {
-            blocks: [{ type: "text", text: "edited" }, toolUseBlock("t9")],
-        }));
+        unwrap(await messages.updateContent(seq3, [{ type: "text", text: "edited" }, toolUseBlock("t9")]));
         assert.equal(
             (unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount,
             3,
@@ -1792,7 +1786,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const appended = unwrap(await messages.append(
             session.id,
             "assistant",
-            new TextBlocks("hello"),
+            TextBlocks.fromText("hello"),
             {
                 provider: "anthropic",
                 modelName: "claude-sonnet-4",
@@ -1848,11 +1842,11 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(Number(msgRow[0]?.prompt_tokens), 100);
 
         // 不入账本的三类：无 usage 的 assistant、带 usage 的 user、只有耗时无 token 真值。
-        const noUsage = unwrap(await messages.append(session.id, "assistant", new TextBlocks("no usage")));
-        const userWithUsage = unwrap(await messages.append(session.id, "user", new TextBlocks("user with usage"), {
+        const noUsage = unwrap(await messages.append(session.id, "assistant", TextBlocks.fromText("no usage")));
+        const userWithUsage = unwrap(await messages.append(session.id, "user", TextBlocks.fromText("user with usage"), {
             usage: { promptTokens: 7, completionTokens: 3 },
         }));
-        const timingOnly = unwrap(await messages.append(session.id, "assistant", new TextBlocks("timing only"), {
+        const timingOnly = unwrap(await messages.append(session.id, "assistant", TextBlocks.fromText("timing only"), {
             usage: { firstTokenMs: 5, durationMs: 10 },
         }));
         const usageRecords = getInternalRow("usageRecordManager");

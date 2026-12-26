@@ -151,8 +151,8 @@ function mockToolCtx(): BuiltinToolContext {
 }
 
 /** 首个 text 块文本；无 text 块返回 undefined。 */
-function firstText(message: { content: { blocks: ReadonlyArray<{ type: string; text?: string }> } }): string | undefined {
-    for (const b of message.content.blocks) {
+function firstText(message: { content: ReadonlyArray<{ type: string; text?: string }> }): string | undefined {
+    for (const b of message.content) {
         if (b.type === "text") {
             return b.text;
         }
@@ -165,7 +165,7 @@ novelMasterTestFixture();
 describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
     it("请求抛错：FAILED 事件仍发（含原始错误信息）、原错误仍抛出、不落假消息（行为已变更，见断言处注记）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => {
@@ -186,7 +186,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const failedPayloads: AgentRunFailedPayload[] = [];
         // FAILED 事件是同步分发的：handler 里立刻发起 session.list()，拿到的是
         // 事件发出时刻的会话快照——现行口径下失败不落假消息，快照尾部应仍是 user 原文。
-        const listAtFailed: Promise<ReadonlyArray<{ role: string; content: { blocks: ReadonlyArray<{ type: string; text?: string }> } }>>[] = [];
+        const listAtFailed: Promise<ReadonlyArray<{ role: string; content: ReadonlyArray<{ type: string; text?: string }> }>>[] = [];
         bus.subscribe<AgentRunFailedPayload>(EVENT_AGENT_RUN_FAILED, (p) => {
             failedPayloads.push(p);
             listAtFailed.push(
@@ -226,7 +226,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("abort 路径（catch 命中 AbortError）：不落错误消息，保持 partial 语义", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const controller = new AbortController();
         const model: ModelRequestStub = {
@@ -264,7 +264,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("persistMessages=false（EphemeralOverlay）：失败不落库", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => {
@@ -299,7 +299,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("T-T5: 流中断超时（idle）不重试——发 FAILED 事件、原错误上抛、不落 [生成失败] 占位（行为已变更）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         let calls = 0;
         const model: ModelRequestStub = {
@@ -353,7 +353,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 
     it("幂等防御：多步 run 已有 assistant 落库后再失败，不追加错误消息", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         // step1 成功返回 tool_use（assistant 落库 + tool_results 回传），step2 抛错
         const responses: LlmChatResult[] = [
@@ -408,7 +408,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
 describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）", () => {
     it("成功但 blocks 为空：占位消息落库（不带 usage/raw）、FINISHED 照发（completed）、尾部解锁", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
@@ -446,8 +446,8 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         assert.equal(msgs.length, 2);
         const tail = msgs[1]!;
         assert.equal(tail.role, "assistant");
-        assert.equal(tail.content.blocks.length, 1);
-        assert.equal(tail.content.blocks[0]!.type, "text");
+        assert.equal(tail.content.length, 1);
+        assert.equal(tail.content[0]!.type, "text");
         assert.equal(firstText(tail as never), "（本次生成无内容输出）");
         // 占位不带 usage/raw：模型没有产出可统计的内容，避免脏统计行。
         // 现行 InMemoryAgentSession 的消息没有 raw 字段——「不带 raw」体现为 undefined。
@@ -457,7 +457,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("成功但 blocks 仅空白文本：同样落占位（hasMeaningfulAssistantBlocks 判空口径）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({
@@ -489,7 +489,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("幂等防御：多步 run 已有 assistant 落库后再遇空回复，不追加占位", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         // step1 返回 tool_use（assistant 落库 + tool_results 回传），step2 空回复
         const responses: LlmChatResult[] = [
@@ -534,7 +534,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("persistMessages=false（EphemeralOverlay）：成功空回复不落占位", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({ blocks: [], raw: {} })),
@@ -564,7 +564,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("不回归：正常成功（meaningful text）照常落原样 assistant，不出现占位文案", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const model: ModelRequestStub = {
             request: () => modelRequest(() => Result.ok({
@@ -599,7 +599,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
 
     it("不回归：post-model abort 且空 blocks：cancelled 收尾、不落占位（保留 abort 语义）", async () => {
         const session = new InMemoryAgentSession();
-        await session.append("user", new TextBlocks("go"));
+        await session.append("user", TextBlocks.fromText("go"));
 
         const controller = new AbortController();
         const model: ModelRequestStub = {

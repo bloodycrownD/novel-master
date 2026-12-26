@@ -117,7 +117,7 @@ function textMessage(id: string, seq: number, text: string): ChatMessageData {
         sessionId: 's1',
         seq,
         role: 'user',
-        content: {blocks: [{type: 'text', text}]},
+        content: [{type: 'text', text}],
         provider: null,
         raw: null,
         createdAtMs: seq,

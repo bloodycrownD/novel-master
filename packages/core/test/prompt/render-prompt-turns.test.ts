@@ -29,7 +29,7 @@ const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
 function message(role: string, content: string, seq: number): NovelMasterChatMessage {
-    return blocksMessage(role, new TextBlocks(content).blocks, seq);
+    return blocksMessage(role, TextBlocks.fromText(content), seq);
 }
 
 function blocksMessage(
@@ -42,7 +42,7 @@ function blocksMessage(
         sessionId: "s1",
         seq,
         role,
-        content: { blocks },
+        content: blocks,
         provider: null,
         createdAtMs: seq,
         hidden: false,
@@ -496,7 +496,7 @@ function userMessageWithAttachments(
     count: number
 ): NovelMasterChatMessage {
     return {
-        ...blocksMessage("user", new TextBlocks(content).blocks, seq),
+        ...blocksMessage("user", TextBlocks.fromText(content), seq),
         attachments: Array.from({ length: count }, (_, index) => ({
             name: `a${index}.md`,
             source: "attach" as const,
@@ -1314,7 +1314,7 @@ describe("T-PL7 wire 不变（三段结构判据）", () => {
         };
         const wire = unwrap(await promptBuilder.llmInput(workplaceLayout, ctx));
         const workplaceMsg = wire.messages.find((m) => m.role === "user")!;
-        const body = MessageBodyText.fromBlocks(workplaceMsg.content.blocks);
+        const body = MessageBodyText.fromBlocks(workplaceMsg.content);
         assert.match(body, /1\|第一行\n2\|第二行/);
         // 同一次组装产出的 cards 侧已剥——两条通道各自独立。
         const turns = unwrap(await promptBuilder.previewTurns(workplaceLayout, ctx));
@@ -1428,7 +1428,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
     /** user 轮 text 卡正文（唯一的 user 轮卡片）。 */
     async function userCardBody(text: string): Promise<string> {
         const messages: NovelMasterChatMessage[] = [
-            blocksMessage("user", new TextBlocks(text).blocks, 1),
+            blocksMessage("user", TextBlocks.fromText(text), 1),
             message("assistant", "好", 2),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(chatOnlyLayout, ctxOf(messages, "")));
@@ -1449,7 +1449,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
         // 本用例的 items/body 断言立刻红。
         const wrapped = userAttachBody("1|第一行\n2|第二行");
         const messages: NovelMasterChatMessage[] = [
-            blocksMessage("user", new TextBlocks(wrapped).blocks, 1),
+            blocksMessage("user", TextBlocks.fromText(wrapped), 1),
             message("assistant", "好", 2),
         ];
         const turns = unwrap(await promptBuilder.previewTurns(
@@ -1512,7 +1512,7 @@ describe("T-PL9 user 附件 JSON 转义形态定向剥离（Step 7）", () => {
         const messages: NovelMasterChatMessage[] = [
             blocksMessage(
                 "user",
-                new TextBlocks(userAttachBody("1|附件行")).blocks,
+                TextBlocks.fromText(userAttachBody("1|附件行")),
                 1
             ),
             message("assistant", "好", 2),

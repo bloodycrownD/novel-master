@@ -44,7 +44,7 @@ function resolveToolNameWire(req: LlmChatRequest): AnthropicToolNameWire | undef
         names.add(tool.name);
     }
     for (const message of req.history ?? []) {
-        for (const block of message.content.blocks) {
+        for (const block of message.content) {
             if (block.type === "tool_use") {
                 names.add(block.name);
             }

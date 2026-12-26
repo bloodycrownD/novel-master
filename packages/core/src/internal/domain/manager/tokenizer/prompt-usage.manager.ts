@@ -679,7 +679,7 @@ export class PromptUsageManager {
         // 消息级近似序列化（mobile loadFallback 同款口径）：可见消息逐条
         // `${role}: ${body}` 拼串、`\n\n` 连接——build 全链失败时的「仍可一用」
         // 退化口径，只统计可见消息正文、不做整串装配。
-        const serialized = all.value.filter((m) => !m.hidden).map((m) => `${m.role}: ${MessageBodyText.fromBlocks(m.content.blocks)}`).join("\n\n");
+        const serialized = all.value.filter((m) => !m.hidden).map((m) => `${m.role}: ${MessageBodyText.fromBlocks(m.content)}`).join("\n\n");
         const count = await this.approx.countFallback(serialized);
         // 模型身份探测（mobile 旧链逐字）：workspace 读失败整体 err（旧 loadFallback 同款），
         // build 失败/弃权容忍回 workspace 当前模型。

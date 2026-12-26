@@ -15,29 +15,23 @@ function msg(role: string, content: NovelMasterChatMessage["content"]): NovelMas
 describe("anthropic-content-mapper", () => {
     it("T-PM1: tool_result user + 文本 user 合并为单条 user，tool_result 块前置", () => {
         const messages: NovelMasterChatMessage[] = [
-            msg("assistant", {
-                blocks: [
+            msg("assistant", [
                     {
                         type: "tool_use",
                         id: "call_1",
                         name: "read",
                         input: { path: "/a" },
                     },
-                ],
-            }),
-            msg("user", {
-                blocks: [
+                ]),
+            msg("user", [
                     {
                         type: "tool_result",
                         toolUseId: "call_1",
                         tool: "read",
                         result: Result.ok("file body"),
                     },
-                ],
-            }),
-            msg("user", {
-                blocks: [{ type: "text", text: "继续读下一个文件" }],
-            }),
+                ]),
+            msg("user", [{ type: "text", text: "继续读下一个文件" }]),
         ];
 
         const out = AnthropicMapper.chatMessagesTo(messages);
@@ -59,9 +53,9 @@ describe("anthropic-content-mapper", () => {
 
     it("T-PM1: 三连 user 压为一条，块序保持拼接顺序", () => {
         const messages: NovelMasterChatMessage[] = [
-            msg("user", { blocks: [{ type: "text", text: "第一段" }] }),
-            msg("user", { blocks: [{ type: "text", text: "第二段" }] }),
-            msg("user", { blocks: [{ type: "text", text: "第三段" }] }),
+            msg("user", [{ type: "text", text: "第一段" }]),
+            msg("user", [{ type: "text", text: "第二段" }]),
+            msg("user", [{ type: "text", text: "第三段" }]),
         ];
 
         const out = AnthropicMapper.chatMessagesTo(messages);
@@ -75,9 +69,9 @@ describe("anthropic-content-mapper", () => {
 
     it("相邻 user 中间隔 assistant 时不合并", () => {
         const messages: NovelMasterChatMessage[] = [
-            msg("user", { blocks: [{ type: "text", text: "问一" }] }),
-            msg("assistant", { blocks: [{ type: "text", text: "答一" }] }),
-            msg("user", { blocks: [{ type: "text", text: "问二" }] }),
+            msg("user", [{ type: "text", text: "问一" }]),
+            msg("assistant", [{ type: "text", text: "答一" }]),
+            msg("user", [{ type: "text", text: "问二" }]),
         ];
 
         const out = AnthropicMapper.chatMessagesTo(messages);

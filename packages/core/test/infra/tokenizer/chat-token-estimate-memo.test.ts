@@ -37,7 +37,7 @@ function msg(seq: number, text: string): NovelMasterChatMessage {
         sessionId: "s",
         seq,
         role: "user",
-        content: { blocks: [{ type: "text", text }] },
+        content: [{ type: "text", text }],
         provider: null,
         raw: null,
         createdAtMs: 0,

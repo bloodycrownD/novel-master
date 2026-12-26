@@ -63,7 +63,7 @@ export const MessageBodyText = {
         const toolResultBodies: string[] = [];
         let textBuffer: Array<{ text: string }> = [];
 
-        for (const block of message.content.blocks) {
+        for (const block of message.content) {
             if (block.type === "tool_result") {
                 const body = ToolResultFormatter.forLlm(block);
                 if (body !== "") {

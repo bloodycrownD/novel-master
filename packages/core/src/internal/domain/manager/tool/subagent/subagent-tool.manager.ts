@@ -202,7 +202,7 @@ ${callableList}
             if (msg.role !== "assistant") {
                 continue;
             }
-            const textBlocks = msg.content.blocks.filter((b): b is TextBlock => b.type === "text");
+            const textBlocks = msg.content.filter((b): b is TextBlock => b.type === "text");
             if (textBlocks.length === 0) {
                 continue;
             }

@@ -102,7 +102,7 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
             const n = counts[params.sessionId ?? ""] ?? 0;
             let rows = Array.from({ length: n }, (_, i) => ({
                 role: "user",
-                content: { blocks: [{ type: "text", text: `m${i}` }] },
+                content: [{ type: "text", text: `m${i}` }],
             })) as unknown as NovelMasterChatMessage[];
             if (params.role != null) {
                 rows = rows.filter((m) => m.role === params.role);
@@ -657,7 +657,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
             sessionId: session.id,
             seq: 1,
             role: "user",
-            content: new TextBlocks("正文"),
+            content: TextBlocks.fromText("正文"),
             provider: null,
             raw: null,
             createdAtMs: 0,
@@ -672,7 +672,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
                 vfs,
             },
         ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /文件过长，可用 read 配合 offset\/limit 分段读取/);
         assert.match(body, /"display": "filename"/);
         assert.equal(body.includes("1|HHHH"), false);
