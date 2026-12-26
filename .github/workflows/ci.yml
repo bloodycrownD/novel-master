@@ -95,8 +95,6 @@ jobs:
           -w @novel-master/tdbc-driver-better-sqlite3
           -w @novel-master/tdbc-driver-op-sqlite
           -w @novel-master/tdbc-driver-rn
-          -w @novel-master/tokenizer-driver-node
-          -w @novel-master/tokenizer-driver-rn
           -w @novel-master/tdbc-conformance
 
       - name: Typecheck

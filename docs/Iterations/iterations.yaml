@@ -275,6 +275,18 @@ iterations:
       （自定义引擎/curl 导入/草稿直测/模板编辑与恢复默认）。存量 key、排序与
       searxng baseUrl 不迁移、不读取、不主动清除。开发期登记（in-progress）。
 
+  # ---- 启发式 token 估算重构（usage-heuristic-token-estimate 2026-12-26 立项）----
+  - id: usage-heuristic-token-estimate
+    status: in-progress
+    notes: >
+      启发式 token 估算重构：移除真实分词器（tokenizer-driver-node / -rn 两个
+      驱动包、js-tiktoken 等依赖与约 64MB 词表资产），改按字符类别九桶线性拟合，
+      每次成功请求的 usage 在线学出权重（gpt 起点权重为所有模型起点，越用越准）。
+      读数单相一次返回，基线直接查消息表；标签两档（服务商 = / 启发式 ≈）；
+      提示 token 缓存与失效挂点全删，用量账本 usage_record 为唯一真源。
+      旧「计数方式 / Token 计数器」设置项删除，带旧键的存量设置读取时丢弃。
+      开发期登记（in-progress）。
+
 
 # ---- S-2 漂移对齐跟踪表（9 处）----
 # #1 sksp/spec.md L248            —— fixed（Step 16, 6dadb65e）

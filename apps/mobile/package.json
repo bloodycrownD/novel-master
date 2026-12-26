@@ -17,7 +17,7 @@
     "test": "jest",
     "prebuild": "npm run build -w @novel-master/core",
     "build": "tsc --noEmit -p tsconfig.build.json",
-    "pretypecheck": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite -w @novel-master/tokenizer-driver-rn",
+    "pretypecheck": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite",
     "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p src/web/tsconfig.json && npm run e2e:tsc",
     "e2e": "node ./e2e/scripts/ensure-appium-driver.mjs && wdio run ./e2e/wdio.conf.ts",
     "e2e:fixture": "node ./e2e/scripts/inject-tool-turn-fixture.mjs",
@@ -25,9 +25,9 @@
     "e2e:build-apk": "npm run build:webview:native && node scripts/run-gradlew.mjs assembleDebug",
     "e2e:tsc": "tsc -p e2e/tsconfig.json",
     "icons": "node scripts/generate-app-icons.mjs",
-    "prestart": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite -w @novel-master/tokenizer-driver-rn && npm run build:webview",
-    "preandroid": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite -w @novel-master/tokenizer-driver-rn && npm run build:webview:native",
-    "preios": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite -w @novel-master/tokenizer-driver-rn && npm run build:webview:native"
+    "prestart": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite && npm run build:webview",
+    "preandroid": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite && npm run build:webview:native",
+    "preios": "npm run build -w @novel-master/core -w @novel-master/cloud-sync-driver-s3 -w @novel-master/llm-sse-native -w @novel-master/sksp-android -w @novel-master/tdbc-driver-op-sqlite && npm run build:webview:native"
   },
   "dependencies": {
     "@gorhom/bottom-sheet": "^5.1.2",
@@ -39,7 +39,6 @@
     "@novel-master/llm-sse-native": "*",
     "@novel-master/sksp-android": "*",
     "@novel-master/tdbc-driver-op-sqlite": "*",
-    "@novel-master/tokenizer-driver-rn": "*",
     "@op-engineering/op-sqlite": "18.0.0",
     "@react-native-clipboard/clipboard": "^1.16.3",
     "@react-native-documents/picker": "^12.0.1",
@@ -53,7 +52,6 @@
     "fast-text-encoding": "^1.0.6",
     "fast-xml-parser": "^5.7.3",
     "highlight.js": "^11.12.0",
-    "js-tiktoken": "^1.0.21",
     "markdown-it": "^14.1.0",
     "mermaid": "^11.16.1",
     "preact": "^10.29.7",

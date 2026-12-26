@@ -77,7 +77,6 @@
   },
   "devDependencies": {
     "@types/picomatch": "^4.0.3",
-    "js-tiktoken": "^1.0.21",
     "tsc-alias": "^1.8.10",
     "tsx": "^4.21.0"
   }

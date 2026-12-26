@@ -1588,12 +1588,6 @@
       "disposition": "KEEP",
       "reason": "第三方驱动加载边界：op-sqlite 未安装/加载失败，交装配层处理。"
     },
-    "packages/tokenizer-driver-rn/src/android-native-bridge.ts#throw new TokenCountCancelledError();": {
-      "form": "T5",
-      "line": 144,
-      "disposition": "KEEP",
-      "reason": "同上：RN 原生桥 reject 通道的取消哨兵，抛 core TokenCountCancelledError 上抛（取消不得落兜底），由家族计数器实现放行、驱动入口的调用方接住"
-    },
     "packages/core/src/api/driver/driver-kit/secret-cipher-node.ts#throw new Error(`ciphertext too short for ${ref}`);": {
       "form": "T4",
       "line": 72,
