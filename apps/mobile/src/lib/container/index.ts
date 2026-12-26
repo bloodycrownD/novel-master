@@ -46,7 +46,7 @@ import {AgentRunService} from '../service/agents/impl/agent-run.service';
 import {AppearanceService} from '../service/appearance/impl/appearance.service';
 import {AnnotateDraftService} from '../service/chat/impl/annotate-draft.service';
 import {DefaultChatService} from '../service/chat/impl/chat.service';
-import {ChatPromptTokensService, PreciseUpgrade} from '../service/chat/impl/chat-prompt-tokens.service';
+import {ChatPromptTokensService} from '../service/chat/impl/chat-prompt-tokens.service';
 import {ChatTranscriptEngine} from '../service/chat/impl/chat-transcript-engine.service';
 import {ManualCompactionService} from '../service/chat/impl/manual-compaction.service';
 import {MessageRollbackService} from '../service/chat/impl/message-rollback.service';
@@ -104,7 +104,7 @@ export const Container = {
 /** 行工厂签名（引擎形态 RegistryRow<ServiceSet, keyof ServiceSet> 的本端别名；测试访问函数用）。 */
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（68 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（67 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
  *  构造期绑定行按 §3.2 ◆/§3.3 清单登记四个：skills、uiPrefRepository、sessionService、projectService，
  *  真正攥本代快照的是这四行；换代通道 = install 清行缓存（spec §4.1）。 */
 const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} = {
@@ -163,13 +163,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     chatSessionsApi: () => new SessionsApi(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     annotateDraft: () => new AnnotateDraftService(),
-    // 两行同文件同族（chat-prompt-tokens.service 一次装配闭包互引）；原 pick 第 9 个
-    // agentService 供 primeModelHint 薄委托的 agent pin 回退（§3.2 行表 v10 漏盘，裁决补入）——
-    // 随 deps 退役改类内取值属性（含核心行 agentService 触点）。
-    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    // 会话 token 占用标签读口行（单相）：类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatPromptTokens: () => new ChatPromptTokensService(),
-    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
-    promptUpgrade: () => new PreciseUpgrade(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     chatTranscriptEngine: () => new ChatTranscriptEngine(),
     // 手动压缩编排管理器（同层依赖整改②）：hooks→Outcome 四态映射逻辑本体（chatMessages 行消费，manualCompaction 服务行改薄壳转调）
@@ -212,7 +207,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行，负责人
     // 2026-12-13 口径；原拟的 runStateService 行随「纯内存模式」死分支删除退役）——
     // 实时 token 估算器工厂（原组装根 app-entry 注入的 tokenEstimatorFactory 收进本行；
-    // 估算器本体在单元 begin() 时按会话模型解析，未就绪按 cl100k 兜底）。行体只剩 new
+    // 估算器本体在单元 begin() 时按会话模型解析权重，提示未就绪返回 null 走单元启发式兜底）。行体只剩 new
     // TokenEstimatorFactory（对象装配红线「不许工厂函数造对象」，原 makeTokenEstimatorFactory
     // 行体工厂补成类，类名 = 去掉 make 前缀）。
     tokenEstimatorFactory: () => new TokenEstimatorFactory(),
@@ -248,7 +243,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     annotateDraftRepository: () => new AnnotateDraftRepository(),
     // prompt 仓储（core prompt 常驻行逐成员转调：R6/R7 编排管理器由装配面 mountOrchestration 后可用；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
     promptRepository: () => new PromptRepository(),
-    // promptUsage 仓储（core promptUsage 行逐成员转调：token 用量计数实例，同代单份语义由核心行缓存承载——chatPromptTokens/promptUpgrade 两行共享同代实例；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
+    // promptUsage 仓储（core promptUsage 行逐成员转调：会话 token 读口，同代单份语义由核心行缓存承载——chatPromptTokens 行共享同代实例；同层依赖整改【仓储名不副实】：原核心行直通补真仓储类，行名不变）
     promptUsageRepository: () => new PromptUsageRepository(),
     // Agent 运行计数仓储（core agentActivity 常驻行逐成员转调：isActive 读口；同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）
     agentActivityRepository: () => new AgentActivityRepository(),

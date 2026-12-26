@@ -112,7 +112,7 @@ import {Container} from '@/lib/container';
 import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
 import {StreamUnitStatus} from '../../../logic/chat/stream-unit-status';
-import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
+import type {IncrementalTokenCounter} from '@novel-master/core/common';
 import {RunFinishCalibrationProbe} from '../../../logic/chat/run-finish-calibration-probe';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
 import {ChatComposerDraft} from '../../../logic/chat/composer-draft';
@@ -1807,7 +1807,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 }
 
-/** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析，未就绪按 cl100k 兜底。 */
+/** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析权重，提示未就绪返回 null 走单元启发式兜底。 */
 export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory {
     private get sessionRuntimeCoreService(): CoreRows['sessionRuntimeService'] {
         return CoreServices.get('sessionRuntimeService');
@@ -1817,11 +1817,11 @@ export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory
         return CoreServices.get('agentService');
     }
 
-    private get modelCoreService(): CoreRows['modelService'] {
-        return CoreServices.get('modelService');
+    private get estimatorStateManager(): CoreRows['tokenEstimatorStateManager'] {
+        return CoreServices.get('tokenEstimatorStateManager');
     }
 
     createForSession(sessionId: string): IncrementalTokenCounter | null {
-        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, models: this.modelCoreService}, sessionId);
+        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, rates: this.estimatorStateManager}, sessionId);
     }
 }

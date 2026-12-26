@@ -34,7 +34,7 @@ import type {AppearanceService} from './appearance/port/appearance.port';
 import type {AnnotateDraftService} from './chat/port/annotate-draft.port';
 import type {AnnotateDraftService as CoreAnnotateDraftService} from '@novel-master/core/service/chat';
 import type {ChatService} from './chat/port/chat.port';
-import type {ChatPromptTokenLabel, PreciseUpgrade} from './chat/port/chat-prompt-tokens.port';
+import type {ChatPromptTokenLabel} from './chat/port/chat-prompt-tokens.port';
 import type {ChatTranscriptEngine} from './chat/port/chat-transcript-engine.port';
 import type {ManualCompactionService} from './chat/port/manual-compaction.port';
 import type {MessageRollbackService} from './chat/port/message-rollback.port';
@@ -77,9 +77,7 @@ import type {WebsiteService} from '@/api/website/website.service';
  * （撞名者改 core 前缀，install 显式改名），sessionStreamUnitManager 由组装根 register 补登；
  * tokenEstimatorFactory / streamUnitTuning 是构造参数整改（负责人 2026-12-13 口径）
  * 收进来的两个非服务装配行（估算器工厂 / 调优旋钮配置），行工厂补登，进本名单后
- * 服务实现可按条目行取件（服务层静态守卫随本名单放行）；promptUpgrade 同款收编
- * （复核整改：PreciseUpgrade 无实例状态、可变状态住模块槽族，原 ChatPromptTokensService
- * 字段自造与登记行形成双装配路径，收成登记行单路径，服务实现按条目行取件）。
+ * 服务实现可按条目行取件（服务层静态守卫随本名单放行）。
  */
 export type MobileEntryRows =
     | 'conn'
@@ -104,15 +102,14 @@ export type MobileEntryRows =
     | 'sessionStreamUnitManager'
     | 'tokenEstimatorFactory'
     | 'streamUnitTuning'
-    | 'promptUpgrade'
     | 'coreSkills'
     | 'coreProviders'
     | 'coreUsageStats'
     | 'coreSmartSortRule';
 
-/** 底层条目：键集合 = 上方名单（非 core 前缀条目的值 = runtime.port 同名成员；core 前缀四条 = runtime 同源服务的改名别名；notifications / tokenEstimatorFactory / streamUnitTuning / promptUpgrade 不是 runtime 成员，值语义与 ServiceRows 同名行一致——行工厂补登）。 */
+/** 底层条目：键集合 = 上方名单（非 core 前缀条目的值 = runtime.port 同名成员；core 前缀四条 = runtime 同源服务的改名别名；notifications / tokenEstimatorFactory / streamUnitTuning 不是 runtime 成员，值语义与 ServiceRows 同名行一致——行工厂补登）。 */
 export type RuntimeEntries = {
-    readonly [K in Exclude<MobileEntryRows, 'coreSkills' | 'coreProviders' | 'coreUsageStats' | 'coreSmartSortRule' | 'notifications' | 'tokenEstimatorFactory' | 'streamUnitTuning' | 'promptUpgrade'>]: MobileNovelMasterRuntime[K];
+    readonly [K in Exclude<MobileEntryRows, 'coreSkills' | 'coreProviders' | 'coreUsageStats' | 'coreSmartSortRule' | 'notifications' | 'tokenEstimatorFactory' | 'streamUnitTuning'>]: MobileNovelMasterRuntime[K];
 } & {
     readonly coreSkills: MobileNovelMasterRuntime['skills'];
     readonly coreProviders: MobileNovelMasterRuntime['providers'];
@@ -121,10 +118,9 @@ export type RuntimeEntries = {
     readonly notifications: AgentFinishedNotification;
     readonly tokenEstimatorFactory: SessionStreamTokenEstimatorFactory;
     readonly streamUnitTuning: SessionStreamUnitTuning;
-    readonly promptUpgrade: PreciseUpgrade;
 };
 
-/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 68 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
+/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 67 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
 export interface ServiceRows {
     // C1 首批服务行：14 旧成员 + dbBackup（现签名提前登记）+ yamlDocumentManager（类行，spec §3.2 最终态）+ logExportManager（取值属性只许取件整改）
     readonly appearance: AppearanceService;
@@ -165,10 +161,8 @@ export interface ServiceRows {
     readonly chatSessionsApi: SessionsApi;
     /** 批注草稿：core 有状态单例的静态薄委托（annotate-draft.service 同名常量）。 */
     readonly annotateDraft: AnnotateDraftService;
-    /** 会话首帧/两阶段 token 占用标签读口（含 isAgentRunInFlight / primeModelHint 薄委托，§5.2）。 */
+    /** 会话 token 占用标签读口（单相，含 isAgentRunInFlight / primeModelHint 薄委托，§5.2）。 */
     readonly chatPromptTokens: ChatPromptTokenLabel;
-    /** 后台精确升级生命周期收口：与 chatPromptTokens 同文件同族同 pick（§3.2）。 */
-    readonly promptUpgrade: PreciseUpgrade;
     /** 转录引擎退役开关读口：读一次引擎键、丢弃读到的值（impl 文件头历史口径）。 */
     readonly chatTranscriptEngine: ChatTranscriptEngine;
     /** 手动压缩编排管理器（类 ManualCompactionManager 的实例；hooks→Outcome 映射逻辑本体，manualCompaction 行改薄壳转调，chatMessages 行消费，同层依赖整改②）。 */
@@ -247,7 +241,7 @@ export interface ServiceRows {
     readonly annotateDraftRepository: CoreAnnotateDraftService;
     /** prompt 仓储（core prompt 常驻行逐成员转调；promptPreview/sessionPromptInput 的 R6/R7 核心读口通道）。 */
     readonly promptRepository: PromptService;
-    /** token 用量计数实例（createPromptUsage() 每代一份；chatPromptTokens/promptUpgrade 的计数读口）。 */
+    /** token 用量计数实例（createPromptUsage() 每代一份；chatPromptTokens 的计数读口）。 */
     readonly promptUsageRepository: PromptUsageService;
     /** Agent 运行计数仓储（core agentActivity 常驻行逐成员转调；云同步流程的 Agent 空闲判定通道，同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）。 */
     readonly agentActivityRepository: AgentActivityRepositoryPort;

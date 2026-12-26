@@ -62,18 +62,6 @@ export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '
 // 撤桶导出（layout 方案四 4.2）：仅测试使用的符号不再从 core 桶流出，测试经
 // 本 shim 直连 dist 深文件（exports 无 dist 通配键，深 subpath import 会被拒）。
 export {Release} from '../../../packages/core/dist/api/common/release.js';
-// promptWholeCache / tokenChunkCache 已随分词器缓存对象化补成类并登记常驻内部行
-// （core-rows.ts），经内部取件口取行实例（行缓存同代同一实例；对齐
-// apps/desktop/test/core-shim.ts 同名条目）。返回类型显式注解：推断类型需引
-// dist 深文件里的类名，从深文件 import 类名标注（与本文件其它行的直连形态一致）。
-import {CoreContainer} from '../../../packages/core/dist/api/registry/core-container.js';
-import type {PromptWholeCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/prompt-whole-cache.manager.js';
-import type {TokenChunkCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js';
-export const promptWholeCache = (): PromptWholeCache => CoreContainer.get('promptWholeCache');
-export const tokenChunkCache = (): TokenChunkCache => CoreContainer.get('tokenChunkCache');
-export {TokenChunkCache} from '../../../packages/core/dist/internal/domain/manager/tokenizer/token-chunk-cache.manager.js';
-// ChunkSplitter 已按 service-rules §1.4 平移 api/common/tokenizer（留任 tokenizer 四件的同批）。
-export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/chunk-splitter.js';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（默认模板统一核心一份，G-B 撤桶）：
 // 仅测试构造仍需，经本 shim 直连 dist 深文件（对齐 apps/desktop/test/core-shim.ts 同名条目）。
 // AgentDefinitionWire（存储 wire 有效性判定）同 barrel：表单替身的 assessStoredConfig
@@ -81,8 +69,6 @@ export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/ch
 export {AgentDefinitionWire, DefaultAgentDefinition} from '../../../packages/core/dist/internal/domain/component/agent/stored-config-validity/index.js';
 // 布局校验（§一表 18，校验单源在核心）：表单替身的 validatePromptLayout 委托真源。
 export {AgentPromptLayoutValidator} from '../../../packages/core/dist/internal/domain/component/agent/agent-prompt-layout.validator.js';
-// HeuristicTokenCounter 已随 nmtp 驱动整改平移 api/common/tokenizer（原 internal 组件路径已删）。
-export {HeuristicTokenCounter} from '../../../packages/core/dist/api/common/tokenizer/heuristic-token-counter.js';
 export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-budget.tracker.js';
 export {MessageAttachmentSchema} from '../../../packages/core/dist/api/model/message/message-attachment.schema.js';
 export {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../../../packages/core/dist/api/common/i18n/keys.js';

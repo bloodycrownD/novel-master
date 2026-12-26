@@ -173,24 +173,6 @@ module.exports = {
       repoRoot,
       'packages/tdbc-driver-op-sqlite/dist/index.js',
     ),
-    '^@novel-master/tokenizer-driver-rn/native$': path.join(
-      repoRoot,
-      'packages/tokenizer-driver-rn/dist/native.js',
-    ),
-    '^@novel-master/tokenizer-driver-rn/android-native-bridge$': path.join(
-      repoRoot,
-      'packages/tokenizer-driver-rn/dist/android-native-bridge.js',
-    ),
-    // 编码表单例子（js-tiktoken，无 RN 运行时依赖）：app 侧纯逻辑服务直接复用它，
-    // 免得为了拿编码表把主入口的 react-native / 原生 bridge 一起拖进来。
-    '^@novel-master/tokenizer-driver-rn/encoding$': path.join(
-      repoRoot,
-      'packages/tokenizer-driver-rn/dist/encoding.js',
-    ),
-    '^@novel-master/tokenizer-driver-rn$': path.join(
-      repoRoot,
-      'packages/tokenizer-driver-rn/dist/index.js',
-    ),
     // pkce-challenge 的 exports 顶层只有 workerd/browser/node/default 四个条件、没有
     // require，RN preset 的 customExportConditions（['require','react-native']）命中
     // 不到 node，落 default 的 ESM browser 产物、jest CJS 环境炸 Unexpected token

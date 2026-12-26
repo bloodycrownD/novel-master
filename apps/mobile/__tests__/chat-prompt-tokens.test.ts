@@ -17,15 +17,6 @@ const okStats = (stats: SessionTokenStats): {ok: true; value: SessionTokenStats}
 /** 九桶权重（读数形状要带 rates；标签加工不消费它，数值随意但形状齐全）。 */
 const RATES: TokenEstimateRates = {han: 1, latin: 0.3, digit: 1, hangul: 1, cyrillic: 0.3, emoji: 2, other: 0.2, message: 4, image: 1000};
 
-/** 服务商档读数（会话里有带 usage 的基线消息）。 */
-const providerStats = (tokenCount: number, contextWindow: number | undefined): SessionTokenStats => ({
-    tokenCount,
-    contextWindow,
-    source: 'provider',
-    savedModelId: 'openai/gpt-4o',
-    rates: RATES,
-});
-
 /** 启发式档读数（无基线，按当前权重整体估）。 */
 const heuristicStats = (tokenCount: number, contextWindow: number | undefined): SessionTokenStats => ({
     tokenCount,
@@ -61,7 +52,7 @@ describe('chat-prompt-tokens.service（单相）', () => {
     });
 
     it('服务商档：基线 + 增量的读数 → 服务商 = 24k / 128k (19%)', async () => {
-        mockEstimateSession.mockResolvedValue(okStats(providerStats(24_000, 128_000)));
+        mockEstimateSession.mockResolvedValue(okStats({tokenCount: 24_000, contextWindow: 128_000, source: 'provider', savedModelId: 'openai/gpt-4o', rates: RATES}));
 
         const r = await stubServices().label.loadResilient({sessionId: 's1', projectId: 'p1'});
 

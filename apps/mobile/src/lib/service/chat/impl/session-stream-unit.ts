@@ -52,7 +52,7 @@ import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/common';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
 import type {TokenRateSampler} from '@novel-master/core/model/chat';
-import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
+import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/common';
 import {CHARACTERS_PER_TOKEN_RATIO, LogFactory} from '@novel-master/core/common';
 import type {StreamWireChunk, StreamWireKind} from '../../../logic/chat/stream-wire-queue';
 import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
@@ -115,10 +115,10 @@ interface SessionStreamUnitOptions {
     readonly messageStore?: SessionStreamMessageStore;
     /**
    * 实时 token 估算器工厂（stream-metrics-native ②）：由 runtime 装配方注入
-   * （真 tiktoken 绑定），单元为正文/思考各建一条独立估算器。
+   * （按会话模型权重估），单元为正文/思考各建一条独立估算器。
    * **不注入 = 旧启发式行为**（`ceil(totalChars / 3.35)`），**未收到 usage 前**
    * 与旧口径严格一致；usage 到达后按 ①「基线 + 增量」口径。工厂返回 null
-   * （构造失败）同样回退。
+   * （权重提示未就绪 / 该会话无模型）同样回退。
    */
     readonly tokenEstimatorFactory?: (
         sessionId: string,
@@ -190,9 +190,8 @@ export class SessionStreamUnit {
    * 实时 token 估算器（stream-metrics-native ②）：正文/思考各一条独立尾窗
    * 计数器（`IncrementalTokenCounter.create` 的宿主绑定由装配方经
    * `tokenEstimatorFactory` 注入）。工厂不在构造函数里调、在 `begin()` 里
-   * 调（首建编码表 180–420ms，水合 / 懒建路径不经 `begin()` 天然免付）；
-   * 两条都建不起来（未注入/构造失败）时保持 null，走启发式兜底——投影形状
-   * 与既有行为不变。
+   * 调（会话切换时的权重预热多半已就绪，这里命中缓存）；两条都建不起来
+   * （未注入/提示未就绪）时保持 null，走启发式兜底——投影形状与既有行为不变。
    */
     private readonly tokenEstimatorFactory:
         | ((sessionId: string) => IncrementalTokenCounterContract | null)
@@ -288,10 +287,9 @@ export class SessionStreamUnit {
         const fallbackGraceMs = SESSION_STREAM_SETTLED_GRACE_PERIOD_MS;
         this.settledGraceMs = options.settledGraceMs ?? fallbackGraceMs;
         // 实时 token 估算器**不在这里建**（构造时机＝会话切换时空闲预热，未就绪
-        // 时在 `begin()` 同步兜底，见下）：首建 tiktoken 编码表约 180–420ms，
-        // 放在构造函数里会让「启动水合 / 子会话懒建」白付一次启动卡顿。两条都
-        // 建成才启用估算器路径——半套状态会让正文/思考的增量口径不一致，
-        // 不如整体回退。
+        // 时在 `begin()` 同步兜底，见下）：放在构造函数里会让「启动水合 / 子会话
+        // 懒建」白付一次解析（会话/智能体/权重三读口）。两条都建成才启用估算器
+        // 路径——半套状态会让正文/思考的增量口径不一致，不如整体回退。
         this.tokenEstimatorFactory = options.tokenEstimatorFactory;
         // 进程级单调序号（同一毫秒建两个 unit 也不撞 streamId；见模块顶部注释）。
         this.streamEpoch = ++streamUnitEpochCounter.current;
@@ -313,8 +311,8 @@ export class SessionStreamUnit {
         }
         this.status = 'starting';
         this.startedAtMsValue = Date.now();
-        // 估算器在此建（不在构造函数）：会话切换时的空闲预热多半已备好编码表、
-        // 这里命中缓存；没备好才真付一次 180–420ms。必须在请求发出前完成，
+        // 估算器在此建（不在构造函数）：会话切换时的空闲预热多半已备好权重、
+        // 这里命中缓存；没备好这轮退启发式。必须在请求发出前完成，
         // 不推迟首个 delta。水合 / 中断单元不经 `begin()`，天然免付这一次。
         // 两条都建成才启用——半套状态会让正文/思考的增量口径不一致，宁可整条
         // 回退启发式；工厂抛错同样吞掉（构造失败只是「这次退启发式」，不该把
@@ -564,9 +562,8 @@ export class SessionStreamUnit {
 
     /**
    * 当前增量估算（不含基线）：注入估算器时 = 正文估算 + 思考估算（两条尾窗
-   * 计数器各自累计）；未注入/构造失败时 = 旧启发式 `ceil(totalChars /
-   * CHARACTERS_PER_TOKEN_RATIO)`（对**累计**字符取 ceil，与
-   * `HeuristicTokenCounter.countText` 单次全量计数严格一致——逐 delta 浮点
+   * 计数器各自累计）；未注入时 = 启发式 `ceil(totalChars /
+   * CHARACTERS_PER_TOKEN_RATIO)`（对**累计**字符取 ceil——逐 delta 浮点
    * 累加 len/3.35 再取整与全量 ceil 不等价）。
    */
     private estimateIncrementTokens(): number {

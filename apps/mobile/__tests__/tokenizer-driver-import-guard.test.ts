@@ -28,6 +28,7 @@ const SCAN_DIRS: readonly string[] = [
 ];
 const SRC_ROOT = join(__dirname, '..', 'src');
 
+// nm-style: keep-local — 递归收集器需要名字才能自引用，无法内联进 flatMap。
 /** 递归收集目录下全部 .ts/.tsx 源文件。 */
 function collectSourceFiles(dir: string): string[] {
     const out: string[] = [];

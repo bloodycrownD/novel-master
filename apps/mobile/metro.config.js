@@ -22,17 +22,8 @@ const coreDistSmokeFiles = [
   'api/registry/index.js',
   'internal/domain/model/compaction-conditions/compaction-conditions.schema.js',
   'api/model/workplace/default-dir-rule.js',
-  'internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js',
-  'api/common/tokenizer/count-openai-style-message.js',
-  'internal/domain/manager/tokenizer/prompt-whole-cache.manager.js',
-  'internal/domain/manager/tokenizer/token-chunk-cache.manager.js',
-  // driver-system A.3：EncodingRegistry 出驱动出口、进 api/common/tokenizer（原
-  // internal/infra/tokenizer/encoding-registry.js 随之消失）。
-  'api/common/tokenizer/encoding-registry.js',
   // core-common-merge：log 并入 api/common（api/common/log/index.js）。
   'api/common/log/index.js',
-  // driver-system A.3：family-registry.manager（FamilyRegistryContainer）已删除，由
-  // TokenizerRegistry 取代；登记表直接住在 api/driver/nmtp.ts。
   'api/driver/nmtp.js',
 ];
 for (const rel of coreDistSmokeFiles) {
@@ -277,13 +268,6 @@ function resolveOpSqliteNative(moduleName) {
   return null;
 }
 
-/** Block Node-only tokenizer-driver-node from RN bundles. */
-const metroBlockList = [
-  /[\\/]packages[\\/]tokenizer-driver-node[\\/]/,
-  /[\\/]node_modules[\\/]@agnai[\\/]sentencepiece-js[\\/]/,
-  /[\\/]node_modules[\\/]@agnai[\\/]web-tokenizers[\\/]/,
-];
-
 /**
  * metro 关闭 hierarchical lookup 后只查 nodeModulesPaths，嵌套 node_modules
  * 里的依赖（hoisting 版本冲突下沉的包）会解析不到：如 sanitize-html 需要
@@ -315,7 +299,6 @@ function resolveNestedFromOrigin(context, moduleName) {
 const config = {
   watchFolders: [monorepoRoot],
   resolver: {
-    blockList: metroBlockList,
     assetExts: [...(defaultConfig.resolver.assetExts ?? []), 'model'],
     nodeModulesPaths: [
       path.resolve(__dirname, 'node_modules'),

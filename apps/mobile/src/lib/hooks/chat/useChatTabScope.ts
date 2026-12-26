@@ -34,7 +34,6 @@ export type ConversationPanel = 'chat' | 'workspace';
 type ChatTokenSlot = {
     key: string;
     hasLabel: boolean;
-    sessionId: string | null;
     timer: ReturnType<typeof setTimeout> | null;
     deferred: {
         promise: Promise<void>;
@@ -119,9 +118,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     // 脸上。首刷回落与常规刷新同档 300ms，多触发源合并语义不变。
     const CHAT_TOKEN_LABEL_DEBOUNCE_MS = 300;
 
-    // 升级回调的会话身份闸（cr-fix-spec-r2 s2/B-1 场景①）：记录最近一次
-    // 刷新所属会话，升级回调写回前比对——跨会话切换后，旧会话在途升级的
-    // 精确标签不得写进新会话的 meta（service 层 gen 闸之外的双保险）。
+    // 标签写回的会话身份闸：记录最近一次刷新所属会话，读数落地前比对——
+    // 跨会话切换后，旧会话在途读数不得写进新会话的 meta。
     const tokenLabelSessionRef = useRef<string | null>(null);
 
     // 切会话立即清 chip（2026-09-30 用户实报「切换会话显示上一个会话的
@@ -146,14 +144,10 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     // - deferred：trailing 计时挂起中，窗口内所有 caller 共享「这一次执行」；
     // - running：在途执行链（到期执行若上一轮仍在途则挂其后串行，绝不并发）；
     // - hasLabel：本会话是否已刷出过非空标签——run 在途冻结的「有东西可看」
-    //   判据（声明在 runChatTokenLabelRefresh 之前，供其在执行时读写）；
-    // - sessionId：挂起计时器**那一轮**的会话身份（scheduleTrailing 里与 timer
-    //   同处写入）——换会话/卸载时按它收口精确升级的延迟计时，cancel 打的是
-    //   发起轮而非当前轮。其余消费点不读它。
+    //   判据（声明在 runChatTokenLabelRefresh 之前，供其在执行时读写）。
     const initialSlot: ChatTokenSlot = {
         key: '',
         hasLabel: false,
-        sessionId: null,
         timer: null,
         deferred: null,
         running: null,
@@ -186,35 +180,14 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel: prev.tokenLabel || '…'}));
         try {
             const tokenLabelOptions: TokenLabelOptions = {
-                // 两阶段升级回调（统计优先口径）：首帧若是估算档（如切模型后无 api
-                // 基线），后台跑完家族真分词器精确计数后回填——`glm =` 稍后到位，
-                // 首帧 `gpt ≈` 先顶着，不再干等原生整串计数 ~5.8s。写回前过会话
-                // 身份闸：本回调发起后若已切到别的会话，旧会话的标签就地丢弃。
-                onPreciseUpgrade: upgraded => {
-                    if (tokenLabelSessionRef.current !== sessionId) {
-                        return;
-                    }
-                    setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel: upgraded}));
-                },
                 // 中途弃权（2026-09-30 回滚竞态）：本刷新起跑后 run 才注册时，冻结闸
-                // 管不到已经在跑的这一轮——build 分段间检查本判定，run 起步即弃权
-                // 返回空串，把 JS 线程与 SQLite 让给发送链（曾把 POST 从 +1.2s 拖到
-                // +19.6s）。只在已有标签可保时弃权：切进运行中会话的首帧照算。
+                // 管不到已经在跑的这一轮——读口中途判据命中即让路返回，把 JS 线程与
+                // SQLite 让给发送链。只在已有标签可保时弃权：切进运行中会话的首帧照算。
                 shouldBail: () =>
                     // 视图已切走（2026-10-01 切会话后卡顿）：这轮刷新没有观众——
-                    // 弃权空串保旧标签，重进会话时触发链会重新算。不受 hasLabel
+                    // 弃权保旧标签，重进会话时触发链会重新算。不受 hasLabel
                     // 限制：新会话首刷撞上退出同样该弃（chip 空白到下次进入，可接受）。
                     chatSubviewRef.current !== 'conversation' || (chatTokenLabelDebounceRef.current.hasLabel && Container.get('chatPromptTokens').isAgentRunInFlight(sessionId)),
-                // 精确升级轮的追加弃权（2026-10-01 侧滑退出被堵 2.2s 实锤）：升级是
-                // 秒级后台重活，视图已切走（退出/切会话）就别再跑了——它占着 JS
-                // 线程与原生模块队列，正是堵返回键的那只手。
-                //
-                // 双条件（cr2-E-2）：只看视图不够——会话 A→B 切换时 chatSubview 仍是
-                // conversation，A 的挂起升级会越窗照跑（build 0.7~1.2s + 整串计数，
-                // 合计 2.2s 堵 JS），恰好落在本轮要消灭的「切会话后卡」窗口；快速
-                // 进出同一会话同理。这里闭包里的 sessionId 是**发起这一轮**的身份，
-                // 与 tokenLabelSessionRef（当前展示身份）不等即说明已经切走。
-                shouldBailPrecise: () => chatSubviewRef.current !== 'conversation' || tokenLabelSessionRef.current !== sessionId,
             };
             const tokenLabelPromise = Container.get('chatPromptTokens').loadResilient({projectId, sessionId}, tokenLabelOptions);
             const labelResult = await tokenLabelPromise;
@@ -229,18 +202,16 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 return;
             }
             const tokenLabel = labelResult.value;
-            // 空串 = 中途弃权：保留旧标签，不写 meta、不置 hasLabel。
+            // 空串 = 中途弃权（读口 build 分段让路）：保留旧标签，不写 meta、不置 hasLabel。
             // 落地前过会话身份闸（2026-09-30 切会话残留第三源）：防抖槽换 key 不
-            // 取消在途轮，本刷新闭包里的 sessionId 若已被切走，读数就地丢弃——
-            // 与升级回调（上方 upgraded 闸）同一口径。
-            // run 在途冻结（token-source-freeze，2026-11-06）：发送期间已有标签时，
-            // 本次读数不写——首帧估算档（cl100k 近似，标签 `gpt ≈`）会把上一轮精确的
-            // `deepseek =` 顶掉，用户看到的就是「一发消息 chip 就退回 gpt」。旧值只差
+            // 取消在途轮，本刷新闭包里的 sessionId 若已被切走，读数就地丢弃。
+            // run 在途冻结（token-source-freeze）：发送期间已有标签时，本次读数不写
+            // ——启发式首读（标签 `启发式 ≈`）会把基线在前的 `服务商 =` 顶掉。旧值只差
             // 新增的一条消息，run 结束后的刷新（onSettled → transcript 变化）会算出
-            // 新的精确值；首刷（hasLabel=false）不冻，否则切进运行中会话时 chip 会
+            // 新值；首刷（hasLabel=false）不冻，否则切进运行中会话时 chip 会
             // 空白到 run 结束。
             const frozen = slot.hasLabel && Container.get('chatPromptTokens').isAgentRunInFlight(sessionId);
-            if (tokenLabel && tokenLabelSessionRef.current === sessionId && !frozen) {
+            if (tokenLabel !== '' && tokenLabelSessionRef.current === sessionId && !frozen) {
                 setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel}));
                 // 冻结判据维护：刷出非空标签后，本会话才有「可冻结的旧值」可保。
                 if (chatTokenLabelDebounceRef.current.key === `${projectId}#${sessionId}`) {
@@ -268,17 +239,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         const slot = chatTokenLabelDebounceRef.current;
         if (slot.key !== key) {
             // 换会话：旧 key 的计时作废（在途一轮让它自然落定，不再挂新 caller）。
-            //
-            // 顺带收口旧会话挂起的**精确升级延迟计时**（cr2-E-2）：那一轮已经没人
-            // 看得上了，越窗后跑起来正是堵返回键的那只手。cancel 的目标必须是
-            // 「发起那一轮」的会话身份，所以在 slot.key 赋值之前读 slot.sessionId
-            // ——写在赋值之后读到的是新会话，cancel 会打偏。
-            const stale = slot.sessionId;
-            Container.get('promptUpgrade').cancelDelay(stale);
-            // 在途原生计数一并撤掉（tokenizer-native-cancel）：延迟收口只管得到
-            // 「还没过桥」的那些，已起跑的那轮是秒级重活，正是堵返回键的元凶。
-            // 同用 stale——身份必须取自 slot.key 赋值之前。
-            Container.get('promptUpgrade').cancel(stale);
             if (slot.timer != null) {
                 clearTimeout(slot.timer);
                 slot.timer = null;
@@ -286,7 +246,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             slot.key = key;
             // 换会话即换「有东西可看」判据：新会话还没刷出过标签，冻结不生效。
             slot.hasLabel = false;
-            slot.sessionId = null;
             slot.deferred = null;
             slot.running = null;
         }
@@ -296,11 +255,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             }
             const timerKey = key;
             // 首刷错峰窗口已于 token-count-perf-r2 Part D 撤回（1200→300，与常规
-            // 刷新同档，多触发源合并语义不变）。若日后要恢复首刷差异化窗口，必须
-            // 同时回看 PRECISE_UPGRADE_START_DELAY_MS 与取消链路是否还兜得住。
+            // 刷新同档，多触发源合并语义不变）。
             const win = CHAT_TOKEN_LABEL_DEBOUNCE_MS;
-            // 与本轮 timer 同生命周期记下会话身份：换会话/卸载时按它收口升级延迟。
-            slot.sessionId = sessionId ?? null;
             // nm-style: keep-local — 回调承载防抖计时收口与在途复用状态机，内联回 setTimeout 会让调用参数跨行
             const onDebounceElapsed = () => {
                 slot.timer = null;
@@ -346,9 +302,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const refreshDeps = [projectId, sessionId, runRefresh];
     const refreshChatTokenLabel = useCallback(refreshLabelImpl, refreshDeps);
 
-    // 卸载清理：别让挂起的防抖计时在组件卸载后再触发 setState；同时收口它那一轮
-    // 已挂起的精确升级延迟计时（组件已死，没人消费升级标签，秒级重活纯浪费）。
-    // 保持 [] 依赖 + 经 ref 读：ref 永远是最新一轮的会话身份，天然正确。
+    // 卸载清理：别让挂起的防抖计时在组件卸载后再触发 setState。
     useEffect(
         () => () => {
             const slot = chatTokenLabelDebounceRef.current;
@@ -356,10 +310,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 clearTimeout(slot.timer);
                 slot.timer = null;
             }
-            Container.get('promptUpgrade').cancelDelay(slot.sessionId);
-            // 在途原生计数一并撤掉（tokenizer-native-cancel）：组件已死，没人消费
-            // 升级标签，已过桥的那轮秒级重活纯浪费。
-            Container.get('promptUpgrade').cancel(slot.sessionId);
         },
         [],
     );

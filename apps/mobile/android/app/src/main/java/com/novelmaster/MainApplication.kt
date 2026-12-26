@@ -4,7 +4,6 @@ import android.app.Application
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.novelmaster.sksp.SkspPackage
-import com.novelmaster.tokenizer.TokenizerPackage
 import com.novelmaster.log.NmLogCrashHandler
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
@@ -20,7 +19,6 @@ class MainApplication : Application(), ReactApplication {
           // Local monorepo packages: explicit add() mirrors @novel-master/sksp-android.
           // PackageList autolink may not always include workspace project packages reliably.
           add(SkspPackage())
-          add(TokenizerPackage())
         },
     )
   }

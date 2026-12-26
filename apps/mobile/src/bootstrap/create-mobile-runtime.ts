@@ -6,9 +6,7 @@
 
 import {SimpleEventBus, Result, AppError} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import {TokenizerRegistry} from '@novel-master/core/driver/nmtp';
 import {ObjectStorageRegistry} from '@novel-master/core/driver/cloud-sync';
-import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileSecretCipher} from '@/lib/utils/mobile-secret-cipher';
@@ -41,8 +39,7 @@ export const MobileRuntimeFactory = {
    *
    * 存储与登记表不再交应用持有（service-rules §4.2，裁决②）：abort/agent abort
    * 登记表与泛化 stream registry 随编排下沉进核心、由核心行表内部构造；
-   * 复合密钥库与 tokenizer 家族随条目装入核心包登记表（di 方案），不再以契约
-   * 字段形态存放。
+   * 复合密钥库随条目装入核心包登记表（di 方案），不再以契约字段形态存放。
    *
    * 失败通道（错误通道迁移四期）：装配期不再有已知失败（原偏好读取刷新已随会话通道删除）；
    * 连接/驱动等平台异常仍走 reject（bootstrap catch 统一收口），返回 Result 的契约保持不变。
@@ -75,11 +72,6 @@ export const MobileRuntimeFactory = {
             secretCipher: secretCipher.value,
             sessionFsOptions: typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {},
         });
-
-        // 家族计数器注册（驱动系统 A.3：登记行 tokenizerFamilyRegistry 退役，mount
-        // 目标改 TokenizerRegistry 驱动登记表常量；常量住模块级状态，runtime 重建
-        // 时重复 mount 幂等——mount 是字段级覆盖）。
-        TokenizerRnRegister.register(TokenizerRegistry, {promptUsage: CoreServices.get('promptUsageService')});
 
         // MCP 服务行：核心行 mcpService 在核心行表内部一次装配，读配置直接查表（无内存镜像，无需启动预热）。
 

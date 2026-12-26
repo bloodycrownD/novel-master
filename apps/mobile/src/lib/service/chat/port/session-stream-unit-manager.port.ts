@@ -18,7 +18,7 @@ import type { ComposerDraftTokenRange, AnnotateDraft } from "@novel-master/core/
 import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
-import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
+import type {IncrementalTokenCounter} from '@novel-master/core/common';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
 
@@ -122,8 +122,7 @@ export interface SessionStreamWebviewHandle {
  * token 字段（stream-metrics-tokens / stream-metrics-native ①）：
  * `completionTokens = max(0, 基线 + 增量估算)`，其中
  * - 增量估算：未注入 token 估算器（②）时是启发式 `ceil(totalChars /
- *   CHARACTERS_PER_TOKEN_RATIO)`（与 `HeuristicTokenCounter.countText` 单次
- *   全量计数严格一致）；注入估算器时是「文本 + 思考尾窗增量估算」之和；
+ *   CHARACTERS_PER_TOKEN_RATIO)`；注入估算器时是「文本 + 思考尾窗增量估算」之和；
  * - 基线：usage 事件到达时重锚为 `usageValue − 当时的增量估算`——真值成为
  *   基线，此后每个 delta 的增量继续叠加上去（第二步文本流不再冻结在上一
  *   步 usage 值上）。多步 run 的数字因此单调增长，而不是停在旧真值。
@@ -324,7 +323,7 @@ export interface SessionStreamUnitTuning {
     readonly yieldQuantum: () => Promise<void>;
 }
 
-/** 实时 token 估算器工厂的行对象形态（登记行 tokenEstimatorFactory；估算器本体按会话模型解析，未就绪返回 null 走单元启发式兜底）。 */
+/** 实时 token 估算器工厂的行对象形态（登记行 tokenEstimatorFactory；估算器本体按会话模型解析权重，未就绪返回 null 走单元启发式兜底）。 */
 export interface SessionStreamTokenEstimatorFactory {
     createForSession(sessionId: string): IncrementalTokenCounter | null;
 }
