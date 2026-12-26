@@ -1,7 +1,7 @@
 /**
  * OpenAI Chat Completions 请求体。
  *
- * @module domain/repository/llm-protocol/impl/openai/openai-chat-request-body
+ * @module domain/model/llm/openai-chat-request-body
  */
 
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";

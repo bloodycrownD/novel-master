@@ -1,7 +1,7 @@
 /**
  * Gemini 响应 → MessageExtra：`finishReason` / `finishMessage` / `blockReason`、安全评分与推理 token。
  *
- * @module domain/repository/llm-protocol/impl/gemini/gemini-extra.mapper
+ * @module internal/domain/component/llm/gemini/gemini-extra.mapper
  */
 
 import { Guards } from "@/api/common/util/guards.js";

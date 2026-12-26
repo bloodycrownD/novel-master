@@ -2,11 +2,11 @@
  * 一条 OpenAI 流式回复的累积状态：只存数据，不做加工。
  * 写入一律走这里的写口方法（解析器认出的内容由调用方显式写入）；读字段直接读。组装结果见 OpenaiReplyAccumulator。
  *
- * @module domain/repository/llm-protocol/impl/openai/openai-reply-state
+ * @module internal/domain/component/llm/openai/openai-reply-state.tracker
  */
 
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import { SseMalformedLineTracker, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
+import { SseMalformedLineTracker, type SseParseDiagnostics } from "@/internal/domain/component/llm/sse-malformed-line.tracker.js";
 
 /** 按序号累积中的一个工具调用。 */
 export type ToolCallAccumulator = { id: string; name: string; argumentsJson: string };

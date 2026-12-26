@@ -3,13 +3,13 @@
  *
  * 只做解析、不持有状态：把一片数据里认出的内容列成片段交回调用方，写状态由调用方显式做。
  *
- * @module domain/repository/llm-protocol/impl/openai/openai-sse-parser
+ * @module internal/domain/component/llm/openai/openai-sse-parser
  */
 
 import { Guards } from "@/api/common/util/guards.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import { SseDataLine } from "@/api/common/net/sse-data-line.js";
-import { UsageParser } from "../../../../component/llm/usage.parser.js";
+import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
 
 /** 解析器从一条 `data:` 事件里认出的一项内容。 */
 export class OpenaiMalformedLinePiece {

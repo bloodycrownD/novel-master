@@ -1,14 +1,14 @@
 /**
  * Anthropic Messages API 请求体。
  *
- * @module domain/repository/llm-protocol/impl/anthropic/anthropic-chat-request-body
+ * @module domain/model/llm/anthropic-chat-request-body
  */
 
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
-import { AnthropicToolDefinition } from "./anthropic-content-mapper.js";
-import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
+import { AnthropicToolDefinition } from "./anthropic-chat-message.js";
+import type { AnthropicMessage, AnthropicToolNameWire } from "./anthropic-chat-message.js";
 
 type AnthropicThinking = Extract<ModelThinkingParams, { protocol: "anthropic" }>["anthropic"];
 
@@ -16,7 +16,7 @@ type AnthropicThinking = Extract<ModelThinkingParams, { protocol: "anthropic" }>
 export class AnthropicChatRequestBody {
     readonly model: string;
     readonly max_tokens: number;
-    readonly messages: readonly unknown[];
+    readonly messages: readonly AnthropicMessage[];
     readonly stream: boolean;
     readonly system?: string;
     readonly tools?: readonly AnthropicToolDefinition[];
@@ -27,7 +27,7 @@ export class AnthropicChatRequestBody {
     private readonly extra: Readonly<object>;
 
     /** `messages` 是已经转换好的 Anthropic 消息列表；工具名映射与请求上的其余字段都在这里取。 */
-    constructor(req: LlmChatRequest, messages: readonly unknown[], toolNames?: AnthropicToolNameWire) {
+    constructor(req: LlmChatRequest, messages: readonly AnthropicMessage[], toolNames?: AnthropicToolNameWire) {
         this.model = req.vendorModelId;
         this.max_tokens = ANTHROPIC_SAMPLING_DEFAULTS.max_tokens;
         this.messages = messages;

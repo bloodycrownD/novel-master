@@ -2,11 +2,11 @@
  * 一条 Anthropic 流式回复的累积状态：只存数据，不做加工。
  * 写入一律走这里的写口方法（解析器认出的内容由调用方显式写入）；读字段直接读。组装结果见 AnthropicReplyAccumulator。
  *
- * @module domain/repository/llm-protocol/impl/anthropic/anthropic-reply-state
+ * @module internal/domain/component/llm/anthropic/anthropic-reply-state.tracker
  */
 
 import type { ContentBlock } from "@/api/model/message/content-block.js";
-import { SseMalformedLineTracker, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
+import { SseMalformedLineTracker, type SseParseDiagnostics } from "@/internal/domain/component/llm/sse-malformed-line.tracker.js";
 
 /** 按序累积中的一个工具调用。 */
 export type AnthropicToolUseAccumulator = { id: string; name: string; inputJson: string };

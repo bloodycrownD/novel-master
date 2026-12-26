@@ -3,7 +3,7 @@
  *
  * Pure serialization — no HTTP. Used by {@link OpenaiProtocolRepository} only.
  *
- * @module domain/repository/llm-protocol/impl/openai/openai-content-mapper
+ * @module internal/domain/component/llm/openai/openai-content-mapper
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -11,15 +11,15 @@ import { Result } from "@/api/common/errors/result.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
-import { OpenaiAssistantMessage, OpenaiTextPart, OpenaiToolCall, OpenaiToolMessage, OpenaiUserMessage, type OpenaiChatMessage } from "./openai-chat-message.js";
+import { OpenaiAssistantMessage, OpenaiTextPart, OpenaiToolCall, OpenaiToolMessage, OpenaiUserMessage, type OpenaiChatMessage, type OpenaiContentPart } from "@/internal/domain/model/llm/openai-chat-message.js";
 
 export const OpenaiContentMapper = {
     /**
-   * NM blocks → OpenAI message `content` (string or multimodal parts array).
-   * `tool_use` / `tool_result` are handled at the message level by {@link OpenaiContentMapper.chatMessagesTo}.
-   *
-   */
-    blocksToMessageContent(blocks: readonly ContentBlock[]): Result<string | readonly OpenaiTextPart[] | null, AppError> {
+     * NM blocks → OpenAI message `content`（多模态零件数组；没有任何零件时为 `null`）。
+     * `tool_use` / `tool_result` are handled at the message level by {@link OpenaiContentMapper.chatMessagesTo}.
+     *
+     */
+    blocksToMessageContent(blocks: readonly ContentBlock[]): Result<readonly OpenaiContentPart[] | null, AppError> {
         const parts: OpenaiTextPart[] = [];
         for (const block of blocks) {
             if (block.type === "text") {
@@ -30,13 +30,7 @@ export const OpenaiContentMapper = {
                 return Result.err(new AppError("PROVIDER_UNSUPPORTED_CONTENT", { detail: "OpenAI outbound messages must not include thinking blocks; strip them before mapping" }));
             }
         }
-        if (parts.length === 0) {
-            return Result.ok(null);
-        }
-        if (parts.length === 1) {
-            return Result.ok(parts[0].text);
-        }
-        return Result.ok(parts);
+        return Result.ok(parts.length === 0 ? null : parts);
     },
 
     /**

@@ -1,7 +1,7 @@
 /**
  * Anthropic 流式回复的累积器：无状态的一组操作，读写都经由入参里的 AnthropicReplyState。
  *
- * @module domain/repository/llm-protocol/impl/anthropic/anthropic-reply-accumulator
+ * @module internal/domain/component/llm/anthropic/anthropic-reply.coalescer
  */
 
 import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
@@ -9,10 +9,10 @@ import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { StreamPartialBlocksBuilder } from "../../../../component/llm/stream-partial-blocks.builder.js";
-import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "../../../../component/llm/usage.parser.js";
-import type { AnthropicToolNameWire } from "./anthropic-content-mapper.js";
-import { AnthropicReplyState } from "./anthropic-reply-state.js";
+import { StreamPartialBlocksBuilder } from "@/internal/domain/component/llm/stream-partial-blocks.builder.js";
+import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
+import type { AnthropicToolNameWire } from "@/internal/domain/model/llm/anthropic-chat-message.js";
+import { AnthropicReplyState } from "./anthropic-reply-state.tracker.js";
 import { AnthropicSseParser } from "./anthropic-sse-parser.js";
 
 type OnStream = ((event: LlmStreamEvent) => void) | undefined;

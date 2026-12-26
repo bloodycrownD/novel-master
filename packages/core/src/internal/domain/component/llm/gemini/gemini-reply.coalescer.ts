@@ -1,7 +1,7 @@
 /**
  * Gemini 流式回复的累积器：无状态的一组函数，读写都经由入参里的 GeminiReplyState。
  *
- * @module domain/repository/llm-protocol/impl/gemini/gemini-reply-accumulator
+ * @module internal/domain/component/llm/gemini/gemini-reply.coalescer
  */
 
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
@@ -10,7 +10,7 @@ import { ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
-import { GeminiReplyState } from "./gemini-reply-state.js";
+import { GeminiReplyState } from "./gemini-reply-state.tracker.js";
 import { GeminiSseParser } from "./gemini-sse-parser.js";
 
 type OnStream = ((event: LlmStreamEvent) => void) | undefined;

@@ -3,30 +3,85 @@
  *
  * 只做解析、不持有状态：把一片数据里认出的内容列成片段交回调用方，写状态由调用方显式做。
  *
- * @module domain/repository/llm-protocol/impl/gemini/gemini-sse-parser
+ * @module internal/domain/component/llm/gemini/gemini-sse-parser
  */
 
 import { SseDataLine } from "@/api/common/net/sse-data-line.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import { UsageParser } from "../../../../component/llm/usage.parser.js";
+import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
 
 /** 解析器从一条 `data:` 事件里认出的一项内容。 */
-export type GeminiStreamPiece =
-    | { kind: "malformed_line"; payload: string }
-    | { kind: "usage"; usage: MessageUsage }
-    | { kind: "block_reason"; reason: string }
-    | { kind: "prompt_feedback_safety_ratings"; ratings: unknown[] }
-    | { kind: "thoughts_token_count"; count: number }
-    | { kind: "last_parts"; parts: unknown[] }
-    | { kind: "finish_reason"; reason: string }
-    | { kind: "finish_message"; message: string }
-    | { kind: "candidate_safety_ratings"; ratings: unknown[] }
-    | { kind: "thinking"; text: string }
-    | { kind: "thought_signature"; signature: string }
-    | { kind: "text"; text: string }
-    | { kind: "function_call"; key: string; name: string; argsJson: string | undefined; signature: string | undefined };
+export class GeminiMalformedLinePiece {
+    readonly kind = "malformed_line" as const;
+    constructor(readonly payload: string) {}
+}
+
+export class GeminiUsagePiece {
+    readonly kind = "usage" as const;
+    constructor(readonly usage: MessageUsage) {}
+}
+
+/** 提示被安全策略整条拦下时的原因。 */
+export class GeminiBlockReasonPiece {
+    readonly kind = "block_reason" as const;
+    constructor(readonly reason: string) {}
+}
+
+export class GeminiPromptFeedbackSafetyRatingsPiece {
+    readonly kind = "prompt_feedback_safety_ratings" as const;
+    constructor(readonly ratings: unknown[]) {}
+}
+
+export class GeminiThoughtsTokenCountPiece {
+    readonly kind = "thoughts_token_count" as const;
+    constructor(readonly count: number) {}
+}
+
+/** 这一帧候选内容里的全部零件，原样留着，结果没有任何内容块时兜底用。 */
+export class GeminiLastPartsPiece {
+    readonly kind = "last_parts" as const;
+    constructor(readonly parts: unknown[]) {}
+}
+
+export class GeminiFinishReasonPiece {
+    readonly kind = "finish_reason" as const;
+    constructor(readonly reason: string) {}
+}
+
+export class GeminiFinishMessagePiece {
+    readonly kind = "finish_message" as const;
+    constructor(readonly message: string) {}
+}
+
+export class GeminiCandidateSafetyRatingsPiece {
+    readonly kind = "candidate_safety_ratings" as const;
+    constructor(readonly ratings: unknown[]) {}
+}
+
+export class GeminiThinkingPiece {
+    readonly kind = "thinking" as const;
+    constructor(readonly text: string) {}
+}
+
+export class GeminiThoughtSignaturePiece {
+    readonly kind = "thought_signature" as const;
+    constructor(readonly signature: string) {}
+}
+
+export class GeminiTextPiece {
+    readonly kind = "text" as const;
+    constructor(readonly text: string) {}
+}
+
+/** 一次函数调用。`key` 是这一路调用的标识：线上有 `id` 用 `id`，没有就用「函数名#本帧内同名序号」。 */
+export class GeminiFunctionCallPiece {
+    readonly kind = "function_call" as const;
+    constructor(readonly key: string, readonly name: string, readonly argsJson: string | undefined, readonly signature: string | undefined) {}
+}
+
+export type GeminiStreamPiece = GeminiMalformedLinePiece | GeminiUsagePiece | GeminiBlockReasonPiece | GeminiPromptFeedbackSafetyRatingsPiece | GeminiThoughtsTokenCountPiece | GeminiLastPartsPiece | GeminiFinishReasonPiece | GeminiFinishMessagePiece | GeminiCandidateSafetyRatingsPiece | GeminiThinkingPiece | GeminiThoughtSignaturePiece | GeminiTextPiece | GeminiFunctionCallPiece;
 
 export const GeminiSseParser = {
     /**
@@ -57,16 +112,16 @@ export const GeminiSseParser = {
             const promptFeedback = Guards.isRecord(event.promptFeedback) ? event.promptFeedback : undefined;
             if (promptFeedback != null) {
                 if (typeof promptFeedback.blockReason === "string") {
-                    pieces.push({ kind: "block_reason", reason: promptFeedback.blockReason });
+                    pieces.push(new GeminiBlockReasonPiece(promptFeedback.blockReason));
                 }
                 if (Array.isArray(promptFeedback.safetyRatings)) {
-                    pieces.push({ kind: "prompt_feedback_safety_ratings", ratings: promptFeedback.safetyRatings });
+                    pieces.push(new GeminiPromptFeedbackSafetyRatingsPiece(promptFeedback.safetyRatings));
                 }
             }
             if (Guards.isRecord(event.usageMetadata)) {
                 const thoughtsTokenCount = Coerce.strictNonNegativeNumber(event.usageMetadata.thoughtsTokenCount);
                 if (thoughtsTokenCount != null) {
-                    pieces.push({ kind: "thoughts_token_count", count: thoughtsTokenCount });
+                    pieces.push(new GeminiThoughtsTokenCountPiece(thoughtsTokenCount));
                 }
             }
             const candidates = event.candidates;
@@ -76,7 +131,7 @@ export const GeminiSseParser = {
             if (candidateContent != null && Guards.isRecord(candidateContent) && Array.isArray(candidateContent.parts)) {
                 lastParts = candidateContent.parts;
             }
-            pieces.push({ kind: "last_parts", parts: lastParts });
+            pieces.push(new GeminiLastPartsPiece(lastParts));
             if (!Array.isArray(candidates) || candidates.length === 0) {
                 continue;
             }
@@ -85,13 +140,13 @@ export const GeminiSseParser = {
                 continue;
             }
             if (typeof first.finishReason === "string") {
-                pieces.push({ kind: "finish_reason", reason: first.finishReason });
+                pieces.push(new GeminiFinishReasonPiece(first.finishReason));
             }
             if (typeof first.finishMessage === "string") {
-                pieces.push({ kind: "finish_message", message: first.finishMessage });
+                pieces.push(new GeminiFinishMessagePiece(first.finishMessage));
             }
             if (Array.isArray(first.safetyRatings)) {
-                pieces.push({ kind: "candidate_safety_ratings", ratings: first.safetyRatings });
+                pieces.push(new GeminiCandidateSafetyRatingsPiece(first.safetyRatings));
             }
             const content = first.content;
             if (!Guards.isRecord(content) || !Array.isArray(content.parts)) {
@@ -106,16 +161,16 @@ export const GeminiSseParser = {
                 const thoughtSignature = typeof rawSignature === "string" && rawSignature !== "" ? rawSignature : undefined;
                 if (typeof part.text === "string" && part.text !== "") {
                     if (part.thought) {
-                        pieces.push({ kind: "thinking", text: part.text });
+                        pieces.push(new GeminiThinkingPiece(part.text));
                         if (thoughtSignature != null) {
-                            pieces.push({ kind: "thought_signature", signature: thoughtSignature });
+                            pieces.push(new GeminiThoughtSignaturePiece(thoughtSignature));
                         }
                     } else {
-                        pieces.push({ kind: "text", text: part.text });
+                        pieces.push(new GeminiTextPiece(part.text));
                     }
                 } else if (part.thought) {
                     if (thoughtSignature != null) {
-                        pieces.push({ kind: "thought_signature", signature: thoughtSignature });
+                        pieces.push(new GeminiThoughtSignaturePiece(thoughtSignature));
                     }
                 }
                 if (part.functionCall != null) {

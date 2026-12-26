@@ -2,11 +2,11 @@
  * 一条 Gemini 流式回复的累积状态：只存数据，不做加工。
  * 写入一律走这里的写口方法（解析器认出的内容由调用方显式写入）；读字段直接读。组装结果见 GeminiReplyAccumulator。
  *
- * @module domain/repository/llm-protocol/impl/gemini/gemini-reply-state
+ * @module internal/domain/component/llm/gemini/gemini-reply-state.tracker
  */
 
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import { SseMalformedLineTracker, type SseParseDiagnostics } from "../../../../component/llm/sse-malformed-line.tracker.js";
+import { SseMalformedLineTracker, type SseParseDiagnostics } from "@/internal/domain/component/llm/sse-malformed-line.tracker.js";
 
 /** 按 key 累积中的一个函数调用。 */
 type GeminiFunctionCallAccumulator = { id: string; name: string; argsJson: string; signature?: string };

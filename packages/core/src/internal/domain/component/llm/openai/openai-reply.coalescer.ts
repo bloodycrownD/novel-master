@@ -1,7 +1,7 @@
 /**
  * OpenAI 流式回复的累积器：无状态的一组函数，读写都经由入参里的 OpenaiReplyState。
  *
- * @module domain/repository/llm-protocol/impl/openai/openai-reply-accumulator
+ * @module internal/domain/component/llm/openai/openai-reply.coalescer
  */
 
 import { Coerce } from "@/api/common/util/coerce.js";
@@ -11,7 +11,7 @@ import { ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { OpenaiReplyState } from "./openai-reply-state.js";
+import { OpenaiReplyState } from "./openai-reply-state.tracker.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 type OnStream = ((event: LlmStreamEvent) => void) | undefined;

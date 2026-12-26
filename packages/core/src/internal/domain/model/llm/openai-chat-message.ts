@@ -1,10 +1,10 @@
 /**
  * OpenAI Chat Completions 请求体的出站形状：消息、消息里的文本段、工具调用。
  *
- * @module domain/repository/llm-protocol/impl/openai/openai-chat-message
+ * @module domain/model/llm/openai-chat-message
  */
 
-/** 消息 `content` 里的一段文本；一条消息有多段文本时用数组形式发。 */
+/** 消息 `content` 里的一个零件：一段文本。 */
 export class OpenaiTextPart {
     readonly type = "text" as const;
     readonly text: string;
@@ -23,6 +23,9 @@ export class OpenaiToolDefinition {
         this.function = { name, description, parameters };
     }
 }
+
+/** 消息 `content` 里的一个零件。文本之外的多模态零件（图片等）以后加在这个联合里。 */
+export type OpenaiContentPart = OpenaiTextPart;
 
 /** 一次工具调用；参数是一段 JSON 文本。 */
 export class OpenaiToolCall {
@@ -48,21 +51,21 @@ export class OpenaiSystemMessage {
 /** `content` 为 `null` 表示这条消息没有正文。 */
 export class OpenaiUserMessage {
     readonly role = "user" as const;
-    readonly content: string | readonly OpenaiTextPart[] | null;
+    readonly content: readonly OpenaiContentPart[] | null;
 
-    constructor(content: string | readonly OpenaiTextPart[] | null) {
+    constructor(content: readonly OpenaiContentPart[] | null) {
         this.content = content;
     }
 }
 
 export class OpenaiAssistantMessage {
     readonly role = "assistant" as const;
-    readonly content: string | readonly OpenaiTextPart[] | null;
+    readonly content: readonly OpenaiContentPart[] | null;
     readonly tool_calls?: readonly OpenaiToolCall[];
     /** 回传给厂商的思考内容（OpenAI 兼容生态的通用约定）。 */
     readonly reasoning_content?: string;
 
-    constructor(content: string | readonly OpenaiTextPart[] | null, toolCalls?: readonly OpenaiToolCall[], reasoningContent?: string) {
+    constructor(content: readonly OpenaiContentPart[] | null, toolCalls?: readonly OpenaiToolCall[], reasoningContent?: string) {
         this.content = content;
         if (toolCalls != null) {
             this.tool_calls = toolCalls;

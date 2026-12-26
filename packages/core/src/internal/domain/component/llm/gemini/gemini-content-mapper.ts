@@ -1,7 +1,7 @@
 /**
  * Bidirectional mapping between NM content blocks and Gemini generateContent wire format.
  *
- * @module domain/repository/llm-protocol/impl/gemini/gemini-content-mapper
+ * @module internal/domain/component/llm/gemini/gemini-content-mapper
  */
 
 import { Guards } from "@/api/common/util/guards.js";
@@ -11,25 +11,16 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ContentBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { LlmToolDefinition } from "@/api/model/llm/index.js";
-
-type GeminiPart = Record<string, unknown>;
-type GeminiContent = { role: string; parts: GeminiPart[] };
+import { GeminiContent, GeminiFunctionCallPart, GeminiFunctionResponsePart, GeminiPart, GeminiTextPart, GeminiThoughtPart } from "@/internal/domain/model/llm/gemini-chat-message.js";
 
 export const GeminiMapper = {
     /** tool_result 块 → functionResponse part；工具名缺失的孤立块退化为与 token 计数 / 提示词预览一致的纯文本。 */
     toolResultToPart(block: ToolResultBlock): GeminiPart {
         if (block.tool !== "" && block.toolUseId.trim() !== "") {
-            return {
-                functionResponse: {
-                    name: block.tool,
-                    response: { output: ToolResultFormatter.forLlm(block) },
-                    id: block.toolUseId,
-                },
-            };
+            return new GeminiFunctionResponsePart(block.tool, ToolResultFormatter.forLlm(block), block.toolUseId);
         }
         const text = MessageBodyText.fromBlocks([block]);
-        return { text: text !== "" ? text : "[tool_result]" };
+        return new GeminiTextPart(text !== "" ? text : "[tool_result]");
     },
 
     /** NM blocks → Gemini `parts` for one content turn. */
@@ -40,36 +31,24 @@ export const GeminiMapper = {
             switch (block.type) {
                 case "text":
                     if (block.text !== "") {
-                        parts.push({ text: block.text });
+                        parts.push(new GeminiTextPart(block.text));
                     }
                     break;
                 case "tool_use": {
-                    const part: GeminiPart = {
-                        functionCall: {
-                            name: block.name,
-                            args: block.input,
-                            id: block.id,
-                        },
-                    };
                     // Parallel function calls: only the first part carries thought_signature.
-                    if (!toolUseSignatureEmitted && block.signature != null) {
-                        part.thought_signature = block.signature;
+                    const signature = toolUseSignatureEmitted ? undefined : block.signature;
+                    if (block.signature != null) {
                         toolUseSignatureEmitted = true;
                     }
-                    parts.push(part);
+                    parts.push(new GeminiFunctionCallPart(block.name, block.input, block.id, signature));
                     break;
                 }
                 case "tool_result":
                     parts.push(GeminiMapper.toolResultToPart(block));
                     break;
-                case "thinking": {
-                    const part: GeminiPart = { text: block.text, thought: true };
-                    if (block.signature != null) {
-                        part.thought_signature = block.signature;
-                    }
-                    parts.push(part);
+                case "thinking":
+                    parts.push(new GeminiThoughtPart(block.text, block.signature));
                     break;
-                }
                 case "redacted_thinking":
                     break;
                 default:
@@ -124,40 +103,27 @@ export const GeminiMapper = {
             const orphaned = toolResults.filter((b) => b.tool === "" || b.toolUseId.trim() === "");
 
             if (resolvable.length > 0) {
-                const synthetic: GeminiContent = {
-                    role: "model",
-                    parts: resolvable.map((block) => ({ functionCall: { name: block.tool, args: {}, id: block.toolUseId } })),
-                };
+                const synthetic = new GeminiContent("model", resolvable.map((block) => new GeminiFunctionCallPart(block.tool, {}, block.toolUseId)));
                 const last = out[out.length - 1];
                 let covered = false;
                 if (last != null && last.role === "model") {
-                    const functionCalls = last.parts.map((p) => p.functionCall).filter(Guards.isRecord);
-                    const calls = functionCalls.map((fc) => ({ name: typeof fc.name === "string" ? fc.name : "", id: typeof fc.id === "string" ? fc.id : "" })).filter((fc) => fc.name !== "");
-                    covered = resolvable.every((block) => calls.some((fc) => fc.name === block.tool && (fc.id === "" || fc.id === block.toolUseId || fc.id === block.tool)));
+                    const calls = last.parts.flatMap((part): { name: string; id: string }[] => (part instanceof GeminiFunctionCallPart ? [part.functionCall] : []));
+                    covered = resolvable.every((block) => calls.some((call) => call.name === block.tool && (call.id === "" || call.id === block.toolUseId || call.id === block.tool)));
                 }
                 if (!covered) {
                     out.push(synthetic);
                 }
-                out.push({
-                    role: "user",
-                    parts: resolvable.map((b) => GeminiMapper.toolResultToPart(b)),
-                });
+                out.push(new GeminiContent("user", resolvable.map((b) => GeminiMapper.toolResultToPart(b))));
             }
 
             if (orphaned.length > 0) {
-                out.push({
-                    role: "user",
-                    parts: orphaned.map((b) => GeminiMapper.toolResultToPart(b)),
-                });
+                out.push(new GeminiContent("user", orphaned.map((b) => GeminiMapper.toolResultToPart(b))));
             }
 
             if (other.length > 0) {
                 const parts = GeminiMapper.blocksToParts(other);
                 if (!parts.ok) return Result.err(parts.error);
-                out.push({
-                    role: msg.role === "assistant" ? "model" : "user",
-                    parts: parts.value,
-                });
+                out.push(new GeminiContent(msg.role === "assistant" ? "model" : "user", parts.value));
             }
         }
 
@@ -166,38 +132,15 @@ export const GeminiMapper = {
         const merged: GeminiContent[] = [];
         for (const content of out) {
             const last = merged[merged.length - 1];
-            if (content.role !== "user" || last == null || last.role !== "user") {
-                merged.push({ role: content.role, parts: [...content.parts] });
+            const lastParts = last?.role === "user" ? last.parts : null;
+            if (content.role !== "user" || lastParts == null) {
+                merged.push(content);
                 continue;
             }
-            const functionResponseFirst = [...last.parts.filter((part) => part.functionResponse != null), ...content.parts.filter((part) => part.functionResponse != null)];
-            const rest = [...last.parts.filter((part) => part.functionResponse == null), ...content.parts.filter((part) => part.functionResponse == null)];
-            last.parts = [...functionResponseFirst, ...rest];
+            const both = [...lastParts, ...content.parts];
+            const responses = both.filter((part) => part instanceof GeminiFunctionResponsePart);
+            merged[merged.length - 1] = new GeminiContent("user", [...responses, ...both.filter((part) => !(part instanceof GeminiFunctionResponsePart))]);
         }
         return Result.ok(merged);
-    },
-
-    /**
-     * NM tool definitions → Gemini `tools` array entry.
-     */
-    toolsToFunctionDeclarations(tools: readonly LlmToolDefinition[]): unknown[] {
-        return [
-            {
-                functionDeclarations: tools.map((t) => new GeminiFunctionDeclaration(t.name, t.description, t.inputSchema)),
-            },
-        ];
-    },
-} as const;
-
-/** 请求里声明的一个函数；`parameters` 是参数的 JSON Schema。 */
-export class GeminiFunctionDeclaration {
-    readonly name: string;
-    readonly description: string;
-    readonly parameters: Record<string, unknown>;
-
-    constructor(name: string, description: string, parameters: Record<string, unknown>) {
-        this.name = name;
-        this.description = description;
-        this.parameters = parameters;
     }
-}
+} as const;
