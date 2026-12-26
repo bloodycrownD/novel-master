@@ -312,7 +312,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
 
         const {texts, unmount} = await renderScreen();
         expect(texts.join(' | ')).toContain('生成中');
-        // 3 × 50 字符 heuristic 折算 ceil(150/3.35)=45。
+        // 工厂桩返回 null → 启发式兜底 ceil(150/3.35)=45。
         expect(texts.join(' | ')).toContain('输出 45 tok');
         expect(texts.join(' | ')).not.toContain('上次生成');
         unmount();
@@ -327,7 +327,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
         const {texts, unmount} = await renderScreen();
         const line = texts.join(' | ');
         expect(line).toContain('上次生成');
-        expect(line).toContain('输出 90 tok'); // ceil(300/3.35)
+        expect(line).toContain('输出 90 tok'); // 兜底 ceil(300/3.35)
         expect(line).toMatch(/\d+(\.\d)? tok\/s/);
         expect(line).not.toContain('生成中');
         unmount();
@@ -406,7 +406,8 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
             partialThinking: '',
             pendingChildren: [],
         });
-        // 错误通道迁移二期后走 Result（sheet 侧 `!ok` 即 throw）。
+        // 错误通道迁移二期后走 Result（sheet 侧 `!ok` 即 throw）。详情 DTO 已无
+        // totals（T-MS4）；占用行读数走 contextUsage——子会话 sheet 能显示占用（T-MS1）。
         mockGetSessionUsageDetail.mockResolvedValue({
             ok: true,
             value: {
@@ -420,16 +421,9 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
                     cacheCreationTokens: null,
                     atMs: 1,
                 },
-                totals: {
-                    promptTokens: 80,
-                    completionTokens: 30,
-                    cacheReadTokens: 0,
-                    cacheCreationTokens: 0,
-                    billedInputTokens: 80,
-                    assistantRows: 2,
-                },
                 visibleMessageCount: 3,
                 toolUseCount: 1,
+                contextUsage: {tokenCount: 3_000, contextWindow: 32_000, source: 'provider'},
             },
         });
 
@@ -453,6 +447,8 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
             .map(node => String(node.props.children));
         expect(texts.join()).toContain('用量详情');
         expect(texts.join()).toContain('gpt-x');
+        // T-MS1：子会话 sheet 的占用行显示自取的 contextUsage（服务商档）。
+        expect(texts.join()).toContain('上下文占用服务商 = 3k / 32k (9%)');
         act(() => {
             tree.unmount();
         });

@@ -43,14 +43,13 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
 });
 
 // hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，
-// chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+// chatPromptTokens 槽承接树内取用。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
-fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
 // projectService 槽（useChatTabScope 取件）：项目清单与变更通知。
 fakeServices('projectService', {
     list: jest.fn(async () => ({ok: true as const, value: [{id: 'p1', name: 'P1'}]})),

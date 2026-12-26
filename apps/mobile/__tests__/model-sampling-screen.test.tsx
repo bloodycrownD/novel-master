@@ -29,7 +29,7 @@ const mockConfirm = jest.fn<(request: {message?: string}) => Promise<string>>();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: {message?: string}) => mockConfirm(request)}}));
 
 const currentHeaderAction = () => mockHeaderOverrides.filter(entry => entry != null).at(-1)?.action;
-const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'vendor-gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
+const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'vendor-gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
 /** 自定义采样已打开并保存过显式参数的记录（生成参数组「已自定义」、恢复默认行出现的形态）。 */
 const customSamplingModel = {...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: {enabled: true, params: {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 16000}}}}}};
 type UpdateSettingsPatch = {sampling: {enabled: boolean; params: {protocol: string; openai: {temperature: number; top_p: number; max_tokens: number}}}};
@@ -100,6 +100,12 @@ describe('ModelSamplingScreen', () => {
         expect(mockUpdateByParams).toHaveBeenCalledTimes(1);
         expect(mockUpdateByParams).toHaveBeenCalledWith({savedModelId: 'm1', settings: {contextWindowTokens: 90000}});
         expect(mockGoBack).not.toHaveBeenCalled();
+    });
+
+    it('①c 「计数方式」行已随 tokenCounterMode 删除，内部预算组只剩上下文上限行', async () => {
+        const renderer = await renderScreen();
+        expect(renderer.root.findAll(node => node.props.testID === 'model-sampling-counter')).toHaveLength(0);
+        expect(findText(renderer.root, 'model-sampling-budget')).toContain('上下文上限');
     });
 
     it('①b 上下文填 0 被行内校验拒绝', async () => {

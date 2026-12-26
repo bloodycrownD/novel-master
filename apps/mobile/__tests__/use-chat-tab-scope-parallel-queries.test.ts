@@ -46,11 +46,10 @@ import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 fakeServices('chatPromptTokens', {
     loadResilient: jest.fn(async () => ({
         ok: true as const,
-        value: '1K tokens · 预估',
+        value: '服务商 = 1k / 128k (1%)',
     })),
     isAgentRunInFlight: jest.fn(() => false),
 });
-fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
 // projectService / sessionService / chatSessionsApi 槽在 mountScopeHarness 内按当轮
 // runtime 桥接（本套件的 runtime 是每用例独立建造的）。
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
@@ -379,7 +378,7 @@ describe('useChatTabScope 查询并行化（T-C1）', () => {
                 await new Promise(resolve => setTimeout(resolve, 1300));
                 await flushMicrotasks();
             });
-            expect(scope.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
+            expect(scope.api().agentMeta?.tokenLabel).toBe('服务商 = 1k / 128k (1%)');
         });
 
         it('在途重入合并为一轮（首屏三触发去重）；落定后新调用新起一轮', async () => {

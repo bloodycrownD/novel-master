@@ -1,11 +1,12 @@
 /**
  * MetricDetailSheet（mobile，metric-detail-sheet Step 4，T-MD5）：
  * - 打开自取：visible 翻真调 Container.get().usageStats.service.getSessionUsageDetail(sessionId)，
- *   加载态「加载中…」→ 数据落地渲染两段（最近请求 / 会话累计）+ 口径脚注；
+ *   加载态「加载中…」→ 数据落地渲染两段（最近请求 / 会话累计）；
  * - cache_creation 缺失（协议无此概念）显示「—」；命中率复用统计页公式；
  * - 空态：last 为 null 出占位行（会话累计输入/输出已随 totals 移除，
  *   2026-09-29 拍板——含 hidden 的累计对用户无意义）；
- * - 「上下文占用」行直渲染传入的 contextTokenLabel（与 chip 同源，不取新数）；
+ * - 「上下文占用」行读数取详情 DTO 的 contextUsage（T-MS1），标签两档
+ *   「服务商 =」/「启发式 ≈」（TokenFormat sourceBadge + contextUsageLabel 单源）；
  * - visible=false 不触取数。
  *
  * mock 范式照 directory-rule-sheet.test.tsx（AppModal 换透传 View）；
@@ -91,6 +92,8 @@ const DETAIL: SessionUsageDetail = {
     },
     visibleMessageCount: 11,
     toolUseCount: 4,
+    // 有基线（最新带 usage 的可见助手消息）→ 服务商档。
+    contextUsage: {tokenCount: 24_000, contextWindow: 128_000, source: 'provider'},
 };
 
 /** 渲染 sheet 并 flush 异步取数，返回文案全集与 unmount。 */
@@ -103,7 +106,6 @@ async function renderSheet(
             <MetricDetailSheet
                 visible
                 sessionId="s1"
-                contextTokenLabel="远程 = 24k / 128k (19%)"
                 onClose={jest.fn()}
                 {...props}
             />,
@@ -152,19 +154,26 @@ describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
         expect(line).not.toContain('累计输出');
     });
 
-    it('「上下文占用」行直渲染传入读数（与 chip 同源，不取新数）', async () => {
+    it('「上下文占用」行读数取自取详情的 contextUsage，服务商档带窗口出「服务商 = 计数 / 窗口 (占比)」', async () => {
         // 错误通道迁移二期后走 Result（`!ok` 即 throw）。
         mockGetSessionUsageDetail.mockResolvedValue(Result.ok(DETAIL));
         const {texts} = await renderSheet();
-        expect(texts.join('')).toContain('上下文占用远程 = 24k / 128k (19%)');
+        // 24k / 128k = 18.75% → 19%（contextUsageLabel 与 chip 同一单源）。
+        expect(texts.join('')).toContain('上下文占用服务商 = 24k / 128k (19%)');
     });
 
-    it('空态：last 为 null 出占位行，contextTokenLabel 缺省出「—」', async () => {
-        mockGetSessionUsageDetail.mockResolvedValue(Result.ok<SessionUsageDetail>({last: null, visibleMessageCount: 0, toolUseCount: 0}));
-        const {texts} = await renderSheet({contextTokenLabel: undefined});
+    it('启发式档：无基线出「启发式 ≈」，未知窗口退纯计数', async () => {
+        mockGetSessionUsageDetail.mockResolvedValue(Result.ok<SessionUsageDetail>({last: null, visibleMessageCount: 0, toolUseCount: 0, contextUsage: {tokenCount: 16_400, contextWindow: null, source: 'heuristic'}}));
+        const {texts} = await renderSheet();
+        expect(texts.join('')).toContain('上下文占用启发式 ≈ 16.4k tokens');
+    });
+
+    it('空态：last 为 null 出占位行，新会话启发式读数 0 不出「—」', async () => {
+        mockGetSessionUsageDetail.mockResolvedValue(Result.ok<SessionUsageDetail>({last: null, visibleMessageCount: 0, toolUseCount: 0, contextUsage: {tokenCount: 0, contextWindow: null, source: 'heuristic'}}));
+        const {texts} = await renderSheet();
         const line = texts.join('');
         expect(line).toContain('暂无请求记录');
-        expect(line).toContain('上下文占用—');
+        expect(line).toContain('上下文占用启发式 ≈ 0 tokens');
     });
 
     it('加载态：promise 未落地时显示「加载中…」', async () => {

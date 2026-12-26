@@ -8,9 +8,7 @@
  * - trailing 语义：窗口内不执行、窗口过后必有最终一次计算、不吞任何一击；
  * - 计算在途时新触发复用在途（不并发第二轮），随后追赶轮保证新数据最终被算。
  * - 前置冻结闸：run 在途（chatPromptTokens.isAgentRunInFlight，有标签可保才冻）。
- * - 精确升级的延迟收口（cr2-E-2）：切会话按「发起那一轮」的会话身份 cancel
- *   升级延迟计时；卸载 cleanup 经 ref 收口；shouldBailPrecise 双条件认会话身份
- *   （视图仍在 conversation 时也能拦下旧会话的挂起升级）。
+ * - shouldBail 让路通道保留：视图切走 / run 在途的判据随 options 透传服务。
  *
  * 只 mock meta/token 服务（登记表槽替身，spec §10.4）；被测 hook 用真实实现。
  * meta 查询全程挂起（refreshChatMeta 停在 getCurrentModelId），排除挂载链对
@@ -52,7 +50,7 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
 });
 
 // hook 已切登记表取件（spec §10.4）：Container.get 接 fake-services 槽，
-// chatPromptTokens / promptUpgrade 两槽在 mountScopeHarness 里填桩。
+// chatPromptTokens 槽在 mountScopeHarness 里填桩。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
@@ -64,11 +62,8 @@ const loadChatAgentMetaMock = ChatAgentMeta.load as unknown as jest.Mock<LoadCha
 // 错误通道迁移四期：读口走 Result（hook 按 `!ok` 清标签），桩按线上结构配置。
 const loadLabelMock = jest.fn<(scope: SessionPromptScope, options?: TokenLabelOptions) => Promise<{ok: boolean; value: string}>>(async () => ({
     ok: true as const,
-    value: '1K tokens · 预估',
+    value: '服务商 = 1k / 128k (1%)',
 }));
-// hook 侧换会话/卸载时的精确升级延迟计时收口出口（cr2-E-2）
-const cancelDelayMock = jest.fn();
-const cancelMock = jest.fn();
 // run 在途冻结闸的控制面（hook 经 chatPromptTokens.isAgentRunInFlight 取用）。
 const isAgentRunInFlightMock = jest.fn(() => false);
 
@@ -118,7 +113,6 @@ async function mountScopeHarness(options?: {
     // 树内 hook 已切 registry 取件：按槽填桩（spec §10.1），每次挂载重置防串槽。
     resetFakeServices();
     fakeServices('chatPromptTokens', {loadResilient: loadLabelMock, isAgentRunInFlight: isAgentRunInFlightMock});
-    fakeServices('promptUpgrade', {cancelDelay: cancelDelayMock, cancel: cancelMock});
     // 会话/项目两槽是 hook 挂载链的取用面（sessionService/projectService 行）：按 hook
     // 消费面给最小假件——list / getById / listByProject 等全部 Result 形态。
     fakeServices('projectService', {
@@ -320,69 +314,6 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         expect(loadLabelMock).toHaveBeenCalledTimes(2);
     });
 
-    it('B-1 场景①：升级回调带会话身份闸——切会话后旧会话的升级标签不写进新会话 meta', async () => {
-        // 本用例需要 meta 真实落地（tokenLabel 写入面）：放行 loadChatAgentMeta，
-        // 退出本文件其余用例的「meta 挂起」约定（其余用例在 beforeEach 重挂挂起）。
-        loadChatAgentMetaMock.mockResolvedValue({
-            ok: true,
-            value: {
-                tokenLabel: '',
-                modelName: 'gpt-4o',
-                agentName: 'a',
-                projectName: 'p',
-            },
-        });
-        harness = await mountScopeHarness({modelId: 'gpt-4o'});
-
-        // 按会话记录 service 传入的升级回调（挂载链可能自带一次自动刷新，
-        // 用「最近一次」取用，不依赖调用次数/顺序）。
-        const callbacksBySession = new Map<string, (label: string) => void>();
-        // nm-style: keep-local — 两参签名（scope + options 长类型）单行化超 80 列
-        loadLabelMock.mockImplementation(
-            async (scope: {sessionId: string}, options?: {onPreciseUpgrade?: (label: string) => void}) => {
-                const onUpgrade = options?.onPreciseUpgrade;
-                if (typeof onUpgrade === 'function') {
-                    callbacksBySession.set(scope.sessionId, onUpgrade);
-                }
-                return {ok: true as const, value: '1K tokens · 预估'};
-            },
-        );
-
-        // s1 刷新：首帧标签落地。
-        await act(async () => {
-            void harness!.api().refreshChatTokenLabel();
-            jest.advanceTimersByTime(1200);
-            await flushMicrotasks();
-        });
-        expect(callbacksBySession.has('s1')).toBe(true);
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
-
-        // 切到 s2 并刷新：s2 首帧标签落地。
-        harness!.setSessionId('s2');
-        await act(async () => {
-            void harness!.api().refreshChatTokenLabel();
-            jest.advanceTimersByTime(1200);
-            await flushMicrotasks();
-        });
-        expect(callbacksBySession.has('s2')).toBe(true);
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
-
-        // s1 的升级现在才回来：身份闸（tokenLabelSessionRef 已是 s2）应丢弃，
-        // meta 不得出现旧会话的精确标签。
-        await act(async () => {
-            callbacksBySession.get('s1')!('glm = 99.3k / 128k (78%)');
-            await flushMicrotasks();
-        });
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
-
-        // s2 自己的升级回调照常写回。
-        await act(async () => {
-            callbacksBySession.get('s2')!('gpt = 24k / 128k (19%)');
-            await flushMicrotasks();
-        });
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('gpt = 24k / 128k (19%)');
-    });
-
     it('切会话立即清 chip（r4-app-2/4）：s1 旧数字真落地过，切会话一帧不漏，在途读数被身份闸丢弃', async () => {
         loadChatAgentMetaMock.mockResolvedValue({
             ok: true,
@@ -403,7 +334,7 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
+        expect(harness!.api().agentMeta?.tokenLabel).toBe('服务商 = 1k / 128k (1%)');
 
         // 再制造「s1 还有一轮读数在途」的窗口（受控 deferred）。
         const pendingS1 = createDeferred<{ok: true; value: string}>();
@@ -416,14 +347,14 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         expect(loadLabelMock).toHaveBeenCalledTimes(2);
 
         // 切到 s2：**首个 commit 即**加载态（清场是 pre-paint 的布局阶段，
-        // r4-app-2）——上一会话的数字（'1K tokens · 预估'，此刻还挂在 state 里）
+        // r4-app-2）——上一会话的数字（'服务商 = 1k / 128k (1%)'，此刻还挂在 state 里）
         // 不许以任何形式漏到新会话的 chip 上，一帧都不行。
         harness!.setSessionId('s2');
         expect(harness!.api().agentMeta?.tokenLabel).toBe('…');
 
         // s1 的在途读数现在才回来：身份闸丢弃，s2 保持加载态。
         await act(async () => {
-            pendingS1.resolve({ok: true as const, value: 'glm = 69k / 128k (54%)'});
+            pendingS1.resolve({ok: true as const, value: '服务商 = 69k / 128k (54%)'});
             await flushMicrotasks();
         });
         expect(harness!.api().agentMeta?.tokenLabel).toBe('…');
@@ -432,99 +363,14 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         // clearAllMocks 只清调用记录不清 implementation）。
         loadLabelMock.mockImplementationOnce(async () => ({
             ok: true as const,
-            value: 'gpt = 24k / 128k (19%)',
+            value: '服务商 = 24k / 128k (19%)',
         }));
         await act(async () => {
             void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('gpt = 24k / 128k (19%)');
-    });
-});
-
-describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2-E-2）', () => {
-    let harness: Awaited<ReturnType<typeof mountScopeHarness>> | undefined;
-
-    beforeEach(() => {
-        jest.clearAllMocks();
-        jest.useFakeTimers();
-        // meta 查询挂起：refreshChatMeta 停在 getCurrentModelId，不链触发标签刷新。
-        loadChatAgentMetaMock.mockImplementation(
-            () => createDeferred<never>().promise,
-        );
-    });
-
-    afterEach(() => {
-        harness?.unmount();
-        harness = undefined;
-        jest.useRealTimers();
-    });
-
-    it('s1 首帧挂起 → 切 s2：按发起轮身份收口升级延迟，越窗后 s1 的升级不发生', async () => {
-        harness = await mountScopeHarness();
-        // 视图先拨到 conversation：**只看视图的旧判据在这里恒为 false**，拦不下
-        // 旧会话的挂起升级——必须靠会话身份这一条（判据升级成双条件才拦得住）。
-        await act(async () => {
-            harness!.api().setChatSubview('conversation');
-            await flushMicrotasks();
-        });
-
-        const bailBySession = new Map<string, () => boolean>();
-        // nm-style: keep-local — 两参签名（scope + options 长类型）单行化超 80 列
-        loadLabelMock.mockImplementation(
-            async (scope: {sessionId: string}, options?: {shouldBailPrecise?: () => boolean}) => {
-                if (options?.shouldBailPrecise != null) {
-                    bailBySession.set(scope.sessionId, options.shouldBailPrecise);
-                }
-                return {ok: true as const, value: '1K tokens · 预估'};
-            },
-        );
-
-        // s1 首帧：此刻展示身份还是 s1、视图也在 conversation → 不该弃权。
-        await act(async () => {
-            void harness!.api().refreshChatTokenLabel();
-            jest.advanceTimersByTime(1200);
-            await flushMicrotasks();
-        });
-        expect(bailBySession.get('s1')?.()).toBe(false);
-
-        // 切到 s2 并刷新：换 key 分支按「发起那一轮」的身份收口 s1 的挂起计时
-        // （读 slot.sessionId 必须在 slot.key 赋值之前，否则 cancel 打的是新会话）。
-        harness!.setSessionId('s2');
-        await act(async () => {
-            void harness!.api().refreshChatTokenLabel();
-            jest.advanceTimersByTime(1200);
-            await flushMicrotasks();
-        });
-        expect(cancelDelayMock).toHaveBeenCalledWith('s1');
-        // T-TC6：在途原生计数的取消与延迟收口**同点并调、同参**（都是发起那一轮
-        // 的会话身份，不是当前会话）。取消指令经 tokenCounters.cancelSessionCounts
-        // 能力槽下发（deps 懒解析，服务内部现取）。
-        expect(cancelMock).toHaveBeenCalledWith('s1');
-
-        // s1 那轮若仍被启动（越窗时刻）：判据已改判 true → 升级重活一行不跑。
-        expect(bailBySession.get('s1')?.()).toBe(true);
-        // s2 自己的升级不受牵连。
-        expect(bailBySession.get('s2')?.()).toBe(false);
-    });
-
-    it('卸载 cleanup：按 ref 里最新一轮的会话身份收口挂起的升级延迟', async () => {
-        harness = await mountScopeHarness();
-        await act(async () => {
-            harness!.api().setChatSubview('conversation');
-            void harness!.api().refreshChatTokenLabel();
-            await flushMicrotasks();
-        });
-        cancelDelayMock.mockClear();
-        cancelMock.mockClear();
-
-        // 计时还挂着（没推进窗口）就卸载：cleanup 经 ref 读到 's1' 收口。
-        harness!.unmount();
-        harness = undefined;
-        expect(cancelDelayMock).toHaveBeenCalledWith('s1');
-        // T-TC6：卸载同样下发在途取消（同点并调、同参）。
-        expect(cancelMock).toHaveBeenCalledWith('s1');
+        expect(harness!.api().agentMeta?.tokenLabel).toBe('服务商 = 24k / 128k (19%)');
     });
 });
 
@@ -718,9 +564,9 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         expect(loadLabelMock).toHaveBeenCalledTimes(1);
     });
 
-    it('刷新已在途时 run 起步：读数回来后被写回闸冻掉，chip 不被估算档顶替', async () => {
-        // 病灶路径（2026-11-06）：首刷入口闸管不到「已经起跑、build 又很快」的那一轮
-        // ——估算读数先返回，`gpt ≈` 就把上一轮精确的 `deepseek =` 写掉。写回闸补的
+    it('刷新已在途时 run 起步：读数回来后被写回闸冻掉，chip 不被启发式档顶替', async () => {
+        // 病灶路径（2026-11-06）：首刷入口闸管不到「已经起跑、读数又很快」的那一轮
+        // ——启发式读数先返回，`启发式 ≈` 就把基线在前的 `服务商 =` 写掉。写回闸补的
         // 就是这一刀，入口闸的用例（上两条）覆盖不到它。
         loadChatAgentMetaMock.mockResolvedValue({
             ok: true,
@@ -737,19 +583,19 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
             modelId: 'deepseek-chat',
         });
 
-        // 第一轮精确标签落地（hasLabel 置位）。
+        // 第一轮服务商基线标签落地（hasLabel 置位）。
         loadLabelMock.mockResolvedValueOnce({
             ok: true as const,
-            value: '10K tokens · deepseek',
+            value: '服务商 = 10k / 128k (8%)',
         });
         await act(async () => {
             void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('10K tokens · deepseek');
+        expect(harness!.api().agentMeta?.tokenLabel).toBe('服务商 = 10k / 128k (8%)');
 
-        // 第二轮读数挂起——模拟 build + 计数还在路上。
+        // 第二轮读数挂起——模拟会话读口还在路上。
         const pending = createDeferred<{ok: true; value: string}>();
         loadLabelMock.mockImplementationOnce(() => pending.promise);
         await act(async () => {
@@ -759,48 +605,35 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         });
         expect(loadLabelMock).toHaveBeenCalledTimes(2);
 
-        // run 在此之后才注册，读数随后以估算档返回：写回闸必须拦住。
+        // run 在此之后才注册，读数随后以启发式档返回：写回闸必须拦住。
         abortState.inFlight = true;
         await act(async () => {
-            pending.resolve({ok: true as const, value: '30K tokens · gpt ≈'});
+            pending.resolve({ok: true as const, value: '启发式 ≈ 30k / 128k (23%)'});
             await flushMicrotasks();
         });
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('10K tokens · deepseek');
+        expect(harness!.api().agentMeta?.tokenLabel).toBe('服务商 = 10k / 128k (8%)');
     });
 
-    it('中途弃权（服务返回空串哨兵）：chip 保留旧标签，不清空', async () => {
-        // meta 真实落地（tokenLabel 写入面可断言）——同 B-1 用例的退出挂起约定。
-        loadChatAgentMetaMock.mockResolvedValue({
-            ok: true,
-            value: {
-                tokenLabel: '',
-                modelName: 'gpt-4o',
-                agentName: 'a',
-                projectName: 'p',
-            },
-        });
-        harness = await mountScopeHarness({modelId: 'gpt-4o'});
+    it('shouldBail 让路通道保留：视图切走 / run 在途的判据随 options 透传服务', async () => {
+        harness = await mountScopeHarness();
 
-        // 第一轮正常刷出标签。
         await act(async () => {
+            harness!.api().setChatSubview('conversation');
             void harness!.api().refreshChatTokenLabel();
             jest.advanceTimersByTime(1200);
             await flushMicrotasks();
         });
-        expect(harness!.api().agentMeta?.tokenLabel).toBe('1K tokens · 预估');
+        // 视图在 conversation 且无 run 在途：判据为假（不弃权）。
+        expect(loadLabelMock).toHaveBeenCalledTimes(1);
+        const options = loadLabelMock.mock.calls[0]![1] as TokenLabelOptions | undefined;
+        expect(typeof options?.shouldBail).toBe('function');
+        expect(options!.shouldBail!()).toBe(false);
 
-        // 第二轮被 run 起步打断（服务层 shouldBail 命中返回 ''）：旧标签保留，
-        // 绝不能把 chip 清成空/占位。
-        loadLabelMock.mockImplementationOnce(async () => ({
-            ok: true as const,
-            value: '',
-        }));
+        // 视图切走：同一判据翻真——让路语义由服务透传给核心读口。
         await act(async () => {
-            void harness!.api().refreshChatTokenLabel();
-            jest.advanceTimersByTime(1200);
-            await flushMicrotasks();
+            harness!.api().setChatSubview('sessions');
         });
-        expect(loadLabelMock).toHaveBeenCalledTimes(2);
+        expect(options!.shouldBail!()).toBe(true);
     });
 });
 

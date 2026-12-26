@@ -250,7 +250,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
 
         const line = renderMetricsLine(false, 's1');
         expect(line).toContain('上次生成');
-        // 5 字符 heuristic 折算 ceil(5/3.35)=2：settled 投影带 token 冻结值。
+        // 工厂桩返回 null → 单元走启发式兜底 ceil(5/3.35)=2（新口径只改注入路径）。
         expect(line).toContain('输出 2 tok');
         expect(line).not.toContain('0.0s'); // 历时 ≥ 1096ms，非零起点
     });
@@ -283,7 +283,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
 
         const line = renderMetricsLine(false, 's1');
         expect(line).toContain('上次生成');
-        expect(line).toContain('输出 90 tok'); // ceil(300/3.35)
+        expect(line).toContain('输出 90 tok'); // 兜底 ceil(300/3.35)
         // 末值速率段（此前冻结态整段省略）：有样本即显示，且不是衰减后的零头。
         expect(line).toMatch(/\d+(\.\d)? tok\/s/);
         expect(line).not.toMatch(/(^| )0 tok\/s/);
@@ -309,7 +309,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
 
         const line = renderMetricsLine(true, 's1');
         expect(line).toContain('生成中');
-        // 5 字符 heuristic 折算 ceil(5/3.35)=2（首秒样本不足省略速率段）。
+        // 兜底 ceil(5/3.35)=2（首秒样本不足省略速率段）。
         expect(line).toContain('输出 2 tok');
     });
 
@@ -356,7 +356,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
         }
         const beforeCorrection = readLine();
         expect(beforeCorrection).toContain('生成中');
-        expect(beforeCorrection).toContain('输出 6 tok'); // ceil(18/3.35)
+        expect(beforeCorrection).toContain('输出 6 tok'); // 兜底 ceil(18/3.35)
 
         // usage 校正：真值跳变到 1200（中文低估约半的典型幅度）。
         h.eventBus.publish(EVENT_AGENT_STREAM_USAGE, {
@@ -411,7 +411,8 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
             partialThinking: '',
             pendingChildren: [],
         });
-        // 错误通道迁移二期后走 Result（sheet 侧 `!ok` 即 throw）。
+        // 错误通道迁移二期后走 Result（sheet 侧 `!ok` 即 throw）。详情 DTO 已无
+        // totals（T-MS4），占用行读数走 contextUsage。
         mockGetSessionUsageDetail.mockResolvedValue({
             ok: true,
             value: {
@@ -425,16 +426,9 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
                     cacheCreationTokens: null,
                     atMs: 1,
                 },
-                totals: {
-                    promptTokens: 300,
-                    completionTokens: 80,
-                    cacheReadTokens: 2048,
-                    cacheCreationTokens: 512,
-                    billedInputTokens: 2860,
-                    assistantRows: 3,
-                },
                 visibleMessageCount: 5,
                 toolUseCount: 2,
+                contextUsage: {tokenCount: 24_000, contextWindow: 128_000, source: 'provider'},
             },
         });
 

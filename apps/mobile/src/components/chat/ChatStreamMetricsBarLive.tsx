@@ -30,11 +30,6 @@ type Props = {
     readonly agentRunning: boolean;
     /** 指标归属会话：切会话只换数据源，不重置（单元/ settled 投影按会话归属）。 */
     readonly sessionId: string | undefined;
-    /**
-   * 「上下文占用」行现成读数（metric-detail-sheet）：主屏传
-   * agentMeta.tokenLabel（与 chip 同源）；子会话屏无 meta chip，不传出「—」。
-   */
-    readonly contextTokenLabel?: string;
 };
 
 /**
@@ -55,7 +50,7 @@ export const SettledMetrics = {
     },
 } as const;
 
-export function ChatStreamMetricsBarLive({agentRunning, sessionId, contextTokenLabel}: Props) {
+export function ChatStreamMetricsBarLive({agentRunning, sessionId}: Props) {
     const manager = Container.get('chatMessages').streamUnits();
     const [, setTick] = useState(0);
     // metric-detail-sheet：详情 sheet 独立 state（不进 metrics 快照——
@@ -133,7 +128,7 @@ export function ChatStreamMetricsBarLive({agentRunning, sessionId, contextTokenL
     return (
         <>
             <ChatStreamMetricsBar metrics={metrics} interrupted={interrupted} onPress={() => setDetailOpen(true)} />
-            {sessionId != null ? <MetricDetailSheet visible={detailOpen} sessionId={sessionId} contextTokenLabel={contextTokenLabel} onClose={() => setDetailOpen(false)} /> : null}
+            {sessionId != null ? <MetricDetailSheet visible={detailOpen} sessionId={sessionId} onClose={() => setDetailOpen(false)} /> : null}
         </>
     );
 }

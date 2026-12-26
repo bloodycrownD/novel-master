@@ -3,8 +3,9 @@
  *
  * 打开时经 Container.get('usageStats').service.getSessionUsageDetail(sessionId) 自取会话
  * 维度详情（弹窗状态自持于 Live 层独立 state，不进 250ms tick 的 metrics
- * 快照）；「上下文占用」行不做新取数——直接渲染调用方传入的
- * contextTokenLabel（主屏 agentMeta.tokenLabel 现有字符串，与 chip 同源）。
+ * 快照）；「上下文占用」行渲染详情 DTO 的 contextUsage（T-MS1：读数与档位
+ * 标签同源自取，主屏 / 子会话屏都能显示占用），标签两档经 TokenFormat
+ * 的 sourceBadge + contextUsageLabel 统一给出（服务商 = / 启发式 ≈）。
  * 命中率复用数据统计页 format.ts 的 hitRate/formatHitRate（公式单源）。
  */
 import React, {useEffect, useState} from 'react';
@@ -21,12 +22,10 @@ type Props = {
     visible: boolean;
     /** 指标归属会话：数据按会话自身统计（子会话屏传子会话 id）。 */
     sessionId: string;
-    /** 与 chip 同源的上下文占用现成字符串（agentMeta.tokenLabel）；缺省出「—」。 */
-    contextTokenLabel?: string;
     onClose: () => void;
 };
 
-export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClose}: Props) {
+export function MetricDetailSheet({visible, sessionId, onClose}: Props) {
     const [detail, setDetail] = useState<SessionUsageDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -78,6 +77,12 @@ export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClos
         // prompt 已含 cached（与统计页口径一致，公式单源随 tl 后续抽 core）。
         lastBilledInput = hasCacheColumns && last.provider === 'anthropic' ? last.promptTokens + (last.cacheReadTokens ?? 0) + (last.cacheCreationTokens ?? 0) : last.promptTokens;
     }
+    // 「上下文占用」行读数：详情 DTO 的 contextUsage（与 chip 同源两档标签）。
+    const usage = detail?.contextUsage;
+    let contextLabel = '—';
+    if (usage != null) {
+        contextLabel = TokenFormat.contextUsageLabel(usage.tokenCount, usage.contextWindow ?? undefined, TokenFormat.sourceBadge(usage.source));
+    }
 
     // 加载中提示；失败态红字错误；就绪后渲染明细
     let bodyNode: React.ReactNode;
@@ -112,7 +117,7 @@ export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClos
                     <SectionLabel text={coreT({key: "ui.stats.session_total"})} />
                     <Row label={coreT({key: "ui.stats.visible_messages"})} value={String(detail?.visibleMessageCount ?? 0)} />
                     <Row label={coreT({key: "ui.stats.tool_calls"})} value={String(detail?.toolUseCount ?? 0)} />
-                    <Row label={coreT({key: "ui.session.context_usage"})} value={contextTokenLabel ?? '—'} />
+                    <Row label={coreT({key: "ui.session.context_usage"})} value={contextLabel} />
                 </ScrollView>
         );
     }

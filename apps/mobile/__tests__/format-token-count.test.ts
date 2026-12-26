@@ -12,7 +12,7 @@ describe('formatTokenCount', () => {
     });
 });
 
-describe('formatContextUsageLabel（token-source-label 新形态：badge 参数，无 ~ / estimated）', () => {
+describe('formatContextUsageLabel（badge 参数，无 ~ / estimated）', () => {
     it('shows count and ratio with percent against max tokens（2026-09-29 格式）', () => {
         expect(TokenFormat.contextUsageLabel(327, 128_000)).toBe('327 / 128k (0%)');
     });
@@ -24,32 +24,36 @@ describe('formatContextUsageLabel（token-source-label 新形态：badge 参数�
     it('prepends badge mark and connector when provided', () => {
         expect(
             TokenFormat.contextUsageLabel(64_000, 128_000, {
-                mark: '远程',
+                mark: '服务商',
                 connector: '=',
             }),
-        ).toBe('远程 = 64k / 128k (50%)');
+        ).toBe('服务商 = 64k / 128k (50%)');
         expect(
             TokenFormat.contextUsageLabel(2_345, undefined, {
-                mark: 'gpt',
+                mark: '启发式',
                 connector: '≈',
             }),
-        ).toBe('gpt ≈ 2.3k tokens');
+        ).toBe('启发式 ≈ 2.3k tokens');
     });
 
     it('非法 count 显示 —（不再输出 ~ 或 tokens (est.)）', () => {
         expect(TokenFormat.contextUsageLabel(Number.NaN, 128_000)).toBe('—');
         expect(
             TokenFormat.contextUsageLabel(-1, undefined, {
-                mark: '远程',
+                mark: '服务商',
                 connector: '=',
             }),
-        ).toBe('远程 = —');
+        ).toBe('服务商 = —');
     });
 
-    it('badge 由 formatTokenSourceBadge 单源产出', () => {
-        expect(TokenFormat.sourceBadge('api', 'api', false)).toEqual({
-            mark: '远程',
+    it('badge 由 sourceBadge 单源产出（两档：服务商 = / 启发式 ≈）', () => {
+        expect(TokenFormat.sourceBadge('provider')).toEqual({
+            mark: '服务商',
             connector: '=',
+        });
+        expect(TokenFormat.sourceBadge('heuristic')).toEqual({
+            mark: '启发式',
+            connector: '≈',
         });
     });
 });

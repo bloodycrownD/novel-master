@@ -1,5 +1,5 @@
 /**
- * 单模型设置：模型 / 内部预算（上下文、计数）/ 生成参数（思考、采样）三张卡，组名是卡内第一行、
+ * 单模型设置：模型 / 内部预算（上下文）/ 生成参数（思考、采样）三张卡，组名是卡内第一行、
  * 右侧带状态小字（风格稿 sampling-config：每组一张卡、说明收进卡底、没有卡外小字）。
  * 每行确定即保存，没有保存按钮。顶栏带「删除」：单个模型在这里删（模型管理页的行尾只留启用开关），
  * 改名走「模型名称」行。
@@ -7,16 +7,14 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
-import {ModelSettings, THINKING_LEVEL_SELECT_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS, type ModelSamplingParams, type Model, type ModelSettingsPatch} from '@novel-master/core/model/provider';
+import {ModelSettings, THINKING_LEVEL_SELECT_OPTIONS, type ModelSamplingParams, type Model, type ModelSettingsPatch} from '@novel-master/core/model/provider';
 import {type LlmProtocolKind} from '@novel-master/core/model/llm';
-import {type TokenizerOverride} from '@novel-master/core/model/tokenizer';
 import {Result} from '@novel-master/core/common';
 import {SamplingForm} from '@/components/provider/SamplingForm';
 import {Container} from '@/lib/container';
 import {AppConfirm} from '@/lib/app-confirm';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import {IconButton} from '@/ui/button/IconButton';
-import type {LineIconName} from '@/ui/icons/line-icons';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -24,16 +22,12 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
-import {PreferencePickerRow, type PreferencePickerItem} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 
 type SamplingRoute = RouteProp<RootStackParamList, 'ModelSampling'>;
-
-/** 计数方式选项在选择弹窗里的图标：自动 / tiktoken 取通用线性图标，Claude / Gemma 用各自的厂商标志。 */
-const COUNTER_MODE_ICONS: Partial<Record<TokenizerOverride, LineIconName>> = {auto: 'sparkles', tiktoken: 'code', claude: 'claude', gemma: 'gemma'};
 
 export function ModelSamplingScreen() {
     const {showToast} = useToast();
@@ -51,7 +45,6 @@ export function ModelSamplingScreen() {
     // 所有设置写入排成一条链：跨行的两次提交不会并发落到服务层，后写的不会被先发的覆盖。
     const writeChainRef = useRef<Promise<unknown>>(Promise.resolve());
     // 选项译文在渲染期求值（ui-copy/i18n-1：不在模块 import 期冻结）；引用稳住，选择弹层不会反复重拉。
-    const tokenCounterItems = useMemo<ReadonlyArray<PreferencePickerItem<TokenizerOverride>>>(() => TOKEN_COUNTER_MODE_SELECT_OPTIONS.map(option => ({value: option.value, label: coreT(option.label), icon: COUNTER_MODE_ICONS[option.value]})), []);
     const thinkingLevelOptions = useMemo(() => THINKING_LEVEL_SELECT_OPTIONS.map(option => ({value: option.value, label: coreT(option.label)})), []);
 
 
@@ -200,7 +193,6 @@ export function ModelSamplingScreen() {
 
     const modelNameLabel = coreT({key: "ui.common.model_name"});
     const contextLabel = coreT({key: "ui.sampling.context_limit_label"});
-    const counterLabel = coreT({key: "ui.sampling.counting_method_label"});
     const thinkingLabel = coreT({key: "ui.sampling.thinking_effort_label"});
 
     if (saved === undefined || savedModelId === undefined) {
@@ -233,7 +225,6 @@ export function ModelSamplingScreen() {
             <PreferenceGroup testID="model-sampling-budget">
                 <PreferenceGroupHeader title={coreT({key: "ui.sampling.internal_budget_section"})} testID="model-sampling-budget-header" />
                 <PreferenceTextRow testID="model-sampling-context" accessibilityLabel={contextLabel} title={contextLabel} keyboardType="number-pad" placeholder="0" preference={{mode: 'commit', value: String(ModelSettings.contextWindowTokens(saved.settings)), onCommit: next => commitSettings({contextWindowTokens: Number(next)})}} validate={value => (Number.isInteger(Number(value)) && Number(value) > 0 ? undefined : coreT({key: "ui.sampling.context_limit_positive"}))} />
-                <PreferencePickerRow testID="model-sampling-counter" accessibilityLabel={counterLabel} title={counterLabel} items={tokenCounterItems} sheetTitle={coreT({key: "ui.sampling.token_counter_label"})} preference={{mode: 'commit', value: ModelSettings.tokenCounterMode(saved.settings), onCommit: next => commitSettings({tokenCounterMode: next})}} />
             </PreferenceGroup>
             <PreferenceGroup testID="model-sampling-generation">
                 <PreferenceGroupHeader title={coreT({key: "ui.sampling.generation_section"})} status={samplingCustomized ? coreT({key: "ui.sampling.status_customized"}) : coreT({key: "ui.sampling.status_protocol_default"})} statusTone={samplingCustomized ? 'primary' : 'tertiary'} testID="model-sampling-generation-header" />
