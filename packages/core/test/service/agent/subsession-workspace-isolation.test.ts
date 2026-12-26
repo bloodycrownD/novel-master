@@ -29,21 +29,26 @@
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
 import {  Result  } from "../../../src/api/common/errors/result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
+import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { Agent } from "../../../src/api/model/agent/agent.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import type { AgentTurnDeps } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
+import {  type LlmChatResult, type LlmProtocolKind  } from "../../../src/api/model/llm/index.js";
 import {  ChatAgentSession  } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import type { Model } from "../../../src/api/model/provider/model.js";
-import type { DefaultModelRequestService, ModelRequestParams } from "../../../src/internal/domain/manager/model/model-request.manager.js";
-import { modelRequest } from "../../agent/model-request-stub.js";
+import { modelRequest, type ModelRequestStub } from "../../agent/model-request-stub.js";
+import type { LlmChatRequest } from "../../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { LlmProtocolManager } from "../../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import { LlmProvider } from "../../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../../src/internal/domain/manager/provider/provider.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../../src/internal/domain/component/session-kkv/file-cache-codec.js";
@@ -136,10 +141,10 @@ interface ScriptedModelOptions {
     readonly onCall?: Record<number, () => void>;
 }
 
-function scriptedModel(opts: ScriptedModelOptions): Pick<DefaultModelRequestService, "request"> {
+function scriptedModel(opts: ScriptedModelOptions): ModelRequestStub {
     let calls = 0;
     return {
-        request: (params: ModelRequestParams) => {
+        request: (params: LlmChatRequest) => {
             const idx = calls;
             calls += 1;
             opts.onCall?.[idx]?.();
@@ -206,7 +211,7 @@ type SubsessionRuntime = {
 async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
-        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
+        readonly modelRequests: ModelRequestStub;
         readonly vfsManager?: VfsManager;
     }
 ): Promise<SubsessionRuntime> {
@@ -259,18 +264,28 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
     }
 }
 
+/** 幂等覆盖写（旧 upsert 语义）：位置已占转整篇替换——夹具已种 test-default-agent。 */
+async function seedAgentIdempotent(ctx: ReturnType<typeof getNovelMasterTestContext>, id: string, def: AgentDefinition): Promise<void> {
+    const manager = freshCore(ctx.conn).get("agentManager");
+    const agent = new Agent(id, "global", null, 0, "", Result.ok(def));
+    const seeded = await manager.insert(agent);
+    if (!seeded.ok && AppErrorOps.is(seeded.error, "AGENT_DUPLICATE_NAME")) {
+        unwrap(await manager.updateByParams({ layer: "global", id }, agent));
+    } else {
+        unwrap(seeded);
+    }
+}
+
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = freshCore(ctx.conn).get("agentRegistryManager");
-    unwrap(await registry.upsert("test-default-agent", {
+    await seedAgentIdempotent(ctx, "test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
         model: TEST_SAVED_MODEL_ID,
-    }));
+    } as AgentDefinition);
 }
 
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: AgentDefinition = childAgentDef): Promise<void> {
-    const registry = freshCore(ctx.conn).get("agentRegistryManager");
-    unwrap(await registry.upsert(def.name, def));
+    await seedAgentIdempotent(ctx, def.name, def);
 }
 
 /** 包一层 sessions.createSubSession 捕获每个 childSessionId。 */
@@ -322,7 +337,18 @@ function turnService(runtime: SubsessionRuntime) {
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
-    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    // modelRequestService 行随 model-request 中间层退役，改登 llmProtocolManager 行
+    // （runner 经 chat(kind, req) 发请求，假件经 chat 缝转发到 scriptedModel）；
+    // providerManager 登 stub 服务商（agent-runner.test 同款——runner 的 fail-fast
+    // 密钥门要求服务商带密钥，否则发请求前就 PROVIDER_API_KEY_NOT_SET）。
+    registerInternalRow("llmProtocolManager", {
+        chat: (_kind: LlmProtocolKind, req: LlmChatRequest) => runtime.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     registerInternalRow("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
     if (runtime.vfsManager != null) registerInternalRow("vfsManager", runtime.vfsManager);
     return core.get("agentTurnService");

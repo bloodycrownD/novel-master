@@ -744,7 +744,10 @@ describe("Builtin file tools V2 (integration)", () => {
                 assert.ok(AppErrorOps.is(e) && e.key.startsWith("TOOL_"));
                 assert.equal(e.key, "TOOL_FAILED");
                 assert.equal(e.details?.toolName, "read");
-                assert.ok(AppErrorOps.is(e.cause, "VFS_NOT_FOUND"));
+                // cause 是真实 VFS 服务抛出的 VfsError（harness 装配行走包出口 = dist 血缘），
+                // 与 src 侧 AppErrorOps.is 的 instanceof 跨血缘会假阴性——这里只断言错误键。
+                assert.ok(e.cause instanceof Error);
+                assert.equal((e.cause as { key?: string }).key, "VFS_NOT_FOUND");
                 return true;
             },
         );

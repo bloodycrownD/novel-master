@@ -1,13 +1,13 @@
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
-import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  BASELINE_MIGRATION_IDS, NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
+// bootstrap 与其余依赖同走 src：本测的是列对齐/迁移的 src 行为，包侧导入会耦合 dist
+// 构建新鲜度（chat-message-attachments-prune-migration.test.ts 同款导入）。
+import {  BASELINE_MIGRATION_IDS, NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION, NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
@@ -96,7 +96,7 @@ describe("schema 列对齐（T-B3）", () => {
         await conn.close();
     });
 
-    it("A3：legacy chat_message 缺 hidden，bootstrap 后 listBySession 返回 hidden: false", async () => {
+    it("A3：legacy chat_message 缺 hidden，bootstrap 后 listBySession 读回 hidden: 0（未隐藏）", async () => {
         const conn = await openInMemoryConnection();
         const sessionId = randomUUID();
         const messageId = randomUUID();
@@ -122,7 +122,9 @@ describe("schema 列对齐（T-B3）", () => {
         const messages = unwrap(await repo.queryByParams({ sessionId: sessionId }));
         assert.equal(messages.length, 1);
         assert.equal(messages[0]!.id, messageId);
-        assert.equal(messages[0]!.hidden, false);
+        // 存储行的 hidden 是 0/1（行解析在管理器层，仓储只出存储行）；对齐补列
+        // DEFAULT 0，缺列的 legacy 行 bootstrap 后读回 0（未隐藏）。
+        assert.equal(messages[0]!.hidden, 0);
 
         await conn.close();
     });
@@ -353,9 +355,11 @@ describe("schema 列对齐（T-B3）", () => {
             usage: { firstTokenMs: 320, durationMs: 2100 },
         };
         unwrap(await repo.insert(message));
-        const read = unwrap(await repo.findById(message.id));
+        const read = unwrap(await repo.queryById(message.id));
         assert.ok(read);
-        assert.deepEqual(read!.usage, { firstTokenMs: 320, durationMs: 2100 });
+        // usage 读回是 MessageUsage 类实例（与 plain object 不 strict-deepEqual），逐字段断言。
+        assert.equal(read!.usage?.firstTokenMs, 320);
+        assert.equal(read!.usage?.durationMs, 2100);
 
         await conn.close();
     });

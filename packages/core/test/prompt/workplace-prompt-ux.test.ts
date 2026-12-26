@@ -22,7 +22,7 @@ import { MessageBodyText } from "../../src/internal/domain/component/message/mes
 import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-file-block-formatter.js";
-import {  AgentPromptLayoutValidator  } from "../../src/internal/domain/component/agent/agent-prompt-layout.validator.js";
+import {  AgentPromptLayoutValidator  } from "../../src/api/model/agent/agent-prompt-layout.validator.js";
 import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  tCore  } from "../helpers/core-i18n.js";

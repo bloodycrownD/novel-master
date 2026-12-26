@@ -20,7 +20,7 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "../../src/api/model/message/message-attachment.schema.js";
@@ -30,7 +30,7 @@ import type {
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
 } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
+import {  Agent  } from "../../src/api/model/agent/agent.js";
 import type { Session } from "../../src/api/model/session/session.js";
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
@@ -55,7 +55,7 @@ const PARENT_ID = "parent-1";
 const PROJECT_ID = "proj-1";
 
 interface MockOpts {
-    /** 已知子会话（id → 会话对象）。`sessions.get` 命中它，未命中抛 NOT_FOUND。 */
+    /** 已知子会话（id → 会话对象）。`sessions.queryById` 命中它，未命中返 null。 */
     readonly sessions?: readonly Session[];
     /** 各子会话已有的历史消息条数（用于 D7 软闸）。 */
     readonly messageCounts?: Readonly<Record<string, number>>;
@@ -64,8 +64,8 @@ interface MockOpts {
     /** 直接父会话 id（默认 PARENT_ID）。 */
     readonly parentSessionId?: string;
     /**
-   * `sessions.get` 抛的**非 NOT_FOUND** 错误（DB 故障模拟）。
-   * 给了之后 `get` 一律抛它——用来钉「非 not-found 故障原样上抛」（B-3）。
+   * `sessions.queryById` 抛的**非 NOT_FOUND** 错误（DB 故障模拟）。
+   * 给了之后一律抛它——用来钉「非 not-found 故障原样上抛」（B-3）。
    */
     readonly getThrows?: Error;
 }
@@ -75,10 +75,6 @@ interface MockResult {
     readonly createdSessions: { readonly id: string; readonly title: string }[];
     readonly capturedOpts: RunChildAgentOptions[];
     readonly capturedSessionIds: string[];
-}
-
-function chatErrorNotFound(): Result<never, AppError> {
-    return Result.err(new AppError("CHAT_NOT_FOUND", { kind: "session", id: "session not found" }));
 }
 
 function makeSubagent(opts: MockOpts = {}): MockResult {
@@ -93,90 +89,74 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
     const counts = opts.messageCounts ?? {};
     let counter = 0;
 
-    const agentRegistry = {
-        listAgentIds: async () => Result.ok(["id-1"]),
-        list: async () => Result.ok([generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d }))),
-        get: async () => Result.ok(generalDef),
-        getRawWire: async () => Result.ok(null),
-        upsert: async () => Result.ok(undefined),
-        delete: async () => Result.ok(undefined),
-    } as unknown as AgentRegistryService;
+    // DI 改道：task 工具经 AgentManager.queryMergedByProjectId 拿合并清单（旧 AgentRegistryService 口已退役）。
+    const agentManager = {
+        queryMergedByProjectId: async () =>
+            Result.ok([new Agent("agent-0", "global", null, 0, "name: general", Result.ok(generalDef))]),
+    } as unknown as BuiltinToolSubagentContext["agentManager"];
 
     const messages = {
-        // 错误通道迁移八期：大结果集读口走 Outcome，fake 与真实 service 同语义。
-        listBySession: async (sessionId: string) => {
-            const n = counts[sessionId] ?? 0;
-            return {
-                kind: "completed" as const,
-                value: Array.from({ length: n }, (_, i) => ({
-                    role: "user",
-                    content: { blocks: [{ type: "text", text: `m${i}` }] },
-                })) as unknown as NovelMasterChatMessage[],
-            };
-        },
-        // repo-mega-cr Wave C 的 subagent 窄读消费口（src 端已切换，mock 缺方法
-        // 会 TypeError——「加方法先扫手写假实现」同族坑；实现抄
-        // subagent-tool-parallel.test.ts 的范本：role 过滤 + 末 limit 条）。
-        listBySessionTailOfRole: async (sessionId: string, options: {role: string; limit: number}) => {
-            const n = counts[sessionId] ?? 0;
-            const all = Array.from({ length: n }, (_, i) => ({
+        // 错误通道迁移八期后 task 工具读口：queryByParams（sessionId/role/limit/descending 四条件）。
+        // fake 按 messageCounts 造占位消息（role=user，供计数软闸与尾读断言用）。
+        queryByParams: async (params: { sessionId?: string; role?: string; limit?: number; descending?: boolean }) => {
+            const n = counts[params.sessionId ?? ""] ?? 0;
+            let rows = Array.from({ length: n }, (_, i) => ({
                 role: "user",
                 content: { blocks: [{ type: "text", text: `m${i}` }] },
             })) as unknown as NovelMasterChatMessage[];
-            return {
-                kind: "completed" as const,
-                value: all
-                    .filter((m) => m.role === options.role)
-                    .slice(-Math.max(1, Math.floor(options.limit))),
-            };
+            if (params.role != null) {
+                rows = rows.filter((m) => m.role === params.role);
+            }
+            if (params.descending === true) {
+                rows = [...rows].reverse();
+            }
+            if (params.limit != null) {
+                rows = rows.slice(0, Math.max(1, params.limit));
+            }
+            return Result.ok(rows);
         },
     } as unknown as BuiltinToolSubagentContext["messages"];
 
-    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
-        createSubSession: (parentSessionId: string, projectId: string, title?: string | null) => Promise<Result<Session, AppError>>;
+    const createSubSession = async (parentSessionId: string, projectId: string, title?: string | null): Promise<Session> => {
+        counter += 1;
+        const id = `child-${counter}`;
+        createdSessions.push({ id, title: title ?? "" });
+        const session: Session = {
+            id,
+            projectId,
+            title: title ?? null,
+            parentSessionId,
+            createdAtMs: 0,
+            updatedAtMs: 0,
+            deletedAtMs: null,
+            agentConfig: null,
+            copyStatus: null,
+            copySourceSessionId: null,
+            copySourceSeq: null,
+        };
+        known.set(id, session);
+        return session;
     };
     const sessions = {
-        get: async (id: string) => {
-            if (opts.getThrows != null) throw opts.getThrows;
-            const s = known.get(id);
-            if (s == null) return chatErrorNotFound();
-            return Result.ok(s);
+        // 续用读口（DI 改道）：SessionService.queryById——命中返会话、未命中返 null（管理器自组「找不到」文案）；
+        // getThrows 模拟非 NOT_FOUND 故障原样上抛（T-TS2a2）。
+        queryById: async (id: string) => {
+            if (opts.getThrows != null) {
+                throw opts.getThrows;
+            }
+            return Result.ok(known.get(id) ?? null);
         },
-        createSubSession: async (
-            parentSessionId: string,
-            projectId: string,
-            title?: string | null
-        ) => {
-            counter += 1;
-            const id = `child-${counter}`;
-            createdSessions.push({ id, title: title ?? "" });
-            const session: Session = {
-                id,
-                projectId,
-                title: title ?? null,
-                parentSessionId,
-                createdAtMs: 0,
-                updatedAtMs: 0,
-                deletedAtMs: null,
-                agentConfig: null,
-                copyStatus: null,
-                copySourceSessionId: null,
-                copySourceSeq: null,
-            };
-            known.set(id, session);
-            return Result.ok(session);
-        },
-    } as unknown as TestSessions;
+    } as unknown as BuiltinToolSubagentContext["sessions"];
 
     const ctx: BuiltinToolSubagentContext = {
-        agentRegistry,
+        agentManager,
         messages,
         sessions,
         depth: 0,
         callableAgents: [{ name: "general" }],
         parentSignal: new AbortController().signal,
         createChildSession: async (title: string) => {
-            const s = unwrap(await sessions.createSubSession(PARENT_ID, PROJECT_ID, title));
+            const s = await createSubSession(PARENT_ID, PROJECT_ID, title);
             return Result.ok(s.id);
         },
         parentSessionId: opts.parentSessionId ?? PARENT_ID,

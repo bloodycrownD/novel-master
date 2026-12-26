@@ -113,8 +113,8 @@ describe("SessionSubsession T-S2：createSubSession 基本行为", () => {
             assert.equal(c.parentSessionId, parent.id);
         }
 
-        // service 层 listByProject 同样只返顶层。
-        const serviceList = unwrap(await ctx.sessions.listByProject(project.id));
+        // service 层 queryByParams（parentSessionId: null）同样只返顶层。
+        const serviceList = unwrap(await ctx.sessions.queryByParams({ projectId: project.id, parentSessionId: null }));
         assert.equal(serviceList.length, 1);
         assert.equal(serviceList[0]!.id, parent.id);
     });

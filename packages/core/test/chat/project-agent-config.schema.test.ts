@@ -11,7 +11,9 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 }
 import {  projectAgentConfigSchema, projectAgentModeSchema  } from "../../src/internal/domain/model/chat/project-agent-config.schema.js";
 import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
-import { AppErrorOps } from "@novel-master/core/common";
+// decode 走 src 直导入，抛出的 AppError 是 src 血缘；AppErrorOps.is 按 instanceof 判定，
+// 这里必须同源导入（包侧导入是 dist 血缘的另一份类，is 恒 false）。
+import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
 
 function minimalDefinitionWire() {
     return {

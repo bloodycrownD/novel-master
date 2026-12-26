@@ -17,8 +17,7 @@ import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
 } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
-import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
-import type { SessionService } from "../../src/api/service/session/port/session.port.js";
+import {  Agent  } from "../../src/api/model/agent/agent.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -33,8 +32,10 @@ function fakeVfs(): VfsManager {
 }
 
 interface Counts {
-    listBySession: number;
-    listBySessionTailOfRole: number;
+    /** queryByParams 不带 role 的调用（全量读口径）。 */
+    fullRead: number;
+    /** queryByParams 带 role 的调用（尾读口径）。 */
+    tailRead: number;
 }
 
 function assistantText(text: string): NovelMasterChatMessage {
@@ -62,38 +63,43 @@ function toolResult(id: string): NovelMasterChatMessage {
     } as unknown as NovelMasterChatMessage;
 }
 
-/** 复刻既有 mock subagent，但把 `messages` 的两个读口都装上计数器。 */
+/** 复刻既有 mock subagent，但把 `messages.queryByParams` 的两个读口径都装上计数器。 */
 function makeMock(childMessages: readonly NovelMasterChatMessage[], counts: Counts): {
     readonly ctx: BuiltinToolSubagentContext;
 } {
-    const agentRegistry = {
-        listAgentIds: async () => Result.ok(["id-0"]),
-        list: async () => Result.ok([generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d }))),
-        get: async () => Result.ok(generalDef),
-        getRawWire: async () => Result.ok(null),
-        upsert: async () => Result.ok(undefined),
-        delete: async () => Result.ok(undefined),
-    } as unknown as AgentRegistryService;
+    // DI 改道：task 工具经 AgentManager.queryMergedByProjectId 拿合并清单（旧 AgentRegistryService 口已退役）。
+    const agentManager = {
+        queryMergedByProjectId: async () =>
+            Result.ok([new Agent("agent-0", "global", null, 0, "name: general", Result.ok(generalDef))]),
+    } as unknown as BuiltinToolSubagentContext["agentManager"];
     const messages = {
-        listBySession: async () => {
-            counts.listBySession += 1;
-            return { kind: "completed", value: [...childMessages] };
-        },
-        listBySessionTailOfRole: async (_sid: string, options: { role: string; limit: number }) => {
-            counts.listBySessionTailOfRole += 1;
-            // 与 SqliteMessageRepository.listBySessionTailOfRole 同款：先按 role 过滤
-            // 再取末 limit 条（夹在中间的其它 role 不占配额）。
-            return {
-                kind: "completed",
-                value: childMessages
-                    .filter((m) => m.role === options.role)
-                    .slice(-Math.max(1, Math.floor(options.limit))),
-            };
+        // 错误通道迁移八期后 task 工具读口：queryByParams 一个口承载全量读与尾读
+        // （role/limit/descending 参数区分）；计数按是否带 role 分口径。
+        queryByParams: async (params: { sessionId?: string; role?: string; limit?: number; descending?: boolean }) => {
+            if (params.role != null) {
+                counts.tailRead += 1;
+            } else {
+                counts.fullRead += 1;
+            }
+            let rows = [...childMessages];
+            if (params.role != null) {
+                // 与 SqliteMessageRepository 同款：先按 role 过滤再取尾 limit 条
+                // （夹在中间的其它 role 不占配额）。
+                rows = rows.filter((m) => m.role === params.role);
+            }
+            if (params.descending === true) {
+                rows = [...rows].reverse();
+            }
+            if (params.limit != null) {
+                rows = rows.slice(0, Math.max(1, Math.floor(params.limit)));
+            }
+            return Result.ok(rows);
         },
     } as unknown as BuiltinToolSubagentContext["messages"];
-    const sessions: SessionService = {
-        createSubSession: async () => ({ id: "child-1" }) as never,
-    } as unknown as SessionService;
+    const sessions = {
+        // 续用读口（DI 改道）：本文件用例都不带 sessionId 续用，queryById 不会被消费。
+        queryById: async () => Result.ok(null),
+    } as unknown as BuiltinToolSubagentContext["sessions"];
     const result: AgentRunResult = {
         stepsExecuted: 1,
         finished: true,
@@ -102,7 +108,7 @@ function makeMock(childMessages: readonly NovelMasterChatMessage[], counts: Coun
     };
     return {
         ctx: {
-            agentRegistry,
+            agentManager,
             messages,
             sessions,
             depth: 0,
@@ -133,7 +139,7 @@ function toolCtx(subagent: BuiltinToolSubagentContext): BuiltinToolContext {
 async function runTask(
     messages: readonly NovelMasterChatMessage[]
 ): Promise<{ text: string; counts: Counts }> {
-    const counts: Counts = { listBySession: 0, listBySessionTailOfRole: 0 };
+    const counts: Counts = { fullRead: 0, tailRead: 0 };
     const { ctx } = makeMock(messages, counts);
     const output = unwrap(await subagentTool.run(
         { description: "d", prompt: "p", subagentName: "general" },
@@ -155,8 +161,8 @@ describe("subagent 末条 assistant text：tail+role 读口", () => {
 
         const { text, counts } = await runTask(messages);
         assert.equal(text, "末条正文");
-        assert.equal(counts.listBySession, 0, "不得触发全量读口");
-        assert.equal(counts.listBySessionTailOfRole, 1);
+        assert.equal(counts.fullRead, 0, "不得触发全量读口");
+        assert.equal(counts.tailRead, 1);
     });
 
     it("T-SUB-TAIL2 尾部夹 5 条 tool_result 仍取到末条 assistant 正文", async () => {
@@ -167,7 +173,7 @@ describe("subagent 末条 assistant text：tail+role 读口", () => {
         const { text, counts } = await runTask(messages);
         // limit=1 会被这 5 条 user/tool_result 吃掉 ⇒ role 过滤是必需的。
         assert.equal(text, "目标正文");
-        assert.equal(counts.listBySession, 0);
+        assert.equal(counts.fullRead, 0);
     });
 
     it("T-SUB-TAIL3 连续 9 条 tool_use-only assistant → 已知差异：undefined + 兜底文案", async () => {
@@ -179,6 +185,6 @@ describe("subagent 末条 assistant text：tail+role 读口", () => {
         const { text, counts } = await runTask(messages);
         // limit=8 只覆盖不到更早那条 → 返回兜底文案（把已知差异钉成期望）。
         assert.match(text, /^\[子代理未完成任务: stopReason=completed\]$/);
-        assert.equal(counts.listBySessionTailOfRole, 1);
+        assert.equal(counts.tailRead, 1);
     });
 });

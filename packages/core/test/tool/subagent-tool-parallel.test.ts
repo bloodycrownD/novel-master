@@ -12,7 +12,7 @@ import type {
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
-import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
+import {  Agent  } from "../../src/api/model/agent/agent.js";
 
 const generalDef: AgentDefinition = {
     name: "general",
@@ -36,49 +36,50 @@ function setupParallel(opts: SetupOpts = {}): {
     const childMsgs = new Map<string, NovelMasterChatMessage[]>();
     let counter = 0;
     const defs = [generalDef];
-    const agentRegistry = {
-        listAgentIds: async () => Result.ok(["id-1"]),
-        list: async () => Result.ok(defs.map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d }))),
-        get: async () => Result.ok(generalDef),
-        getRawWire: async () => Result.ok(null),
-        upsert: async () => Result.ok(undefined),
-        delete: async () => Result.ok(undefined),
-    } as unknown as AgentRegistryService;
+    // DI 改道：task 工具经 AgentManager.queryMergedByProjectId 拿合并清单（旧 AgentRegistryService 口已退役）。
+    const agentManager = {
+        queryMergedByProjectId: async () =>
+            Result.ok(defs.map((d, i) => new Agent(`agent-${i}`, "global", null, 0, `name: ${d.name}`, Result.ok(d)))),
+    } as unknown as BuiltinToolSubagentContext["agentManager"];
     const messages = {
-        // 错误通道迁移八期：大结果集读口走 Outcome，fake 与真实 service 同语义。
-        listBySession: async (sid: string) => ({ kind: "completed", value: childMsgs.get(sid) ?? [] }),
-        // tail+role 读口（subagent-tool 现在的消费方）：先按 role 过滤再取末 limit 条。
-        listBySessionTailOfRole: async (sid: string, options: { role: string; limit: number }) => ({
-            kind: "completed",
-            value: (childMsgs.get(sid) ?? [])
-                .filter((m) => m.role === options.role)
-                .slice(-Math.max(1, Math.floor(options.limit))),
-        }),
+        // 错误通道迁移八期后 task 工具读口：queryByParams（sessionId/role/limit/descending 四条件）。
+        queryByParams: async (params: { sessionId?: string; role?: string; limit?: number; descending?: boolean }) => {
+            let rows = [...(childMsgs.get(params.sessionId ?? "") ?? [])];
+            if (params.role != null) {
+                rows = rows.filter((m) => m.role === params.role);
+            }
+            if (params.descending === true) {
+                rows = [...rows].reverse();
+            }
+            if (params.limit != null) {
+                rows = rows.slice(0, Math.max(1, Math.floor(params.limit)));
+            }
+            return Result.ok(rows);
+        },
     } as unknown as BuiltinToolSubagentContext["messages"];
-    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
-        createSubSession: (parent: string, project: string, title?: string | null) => Promise<{ readonly id: string; readonly parentSessionId: string; readonly projectId: string }>;
+    const createSubSession = async (_parent: string, _proj: string, title?: string | null) => {
+        counter += 1;
+        const id = `child-${counter}`;
+        createdSessions.push({ id, title: title ?? "" });
+        childMsgs.set(id, [
+            { role: "assistant", content: { blocks: [{ type: "text", text: `子代理 ${id} 的回复` }] } } as unknown as NovelMasterChatMessage,
+        ]);
+        return { id, parentSessionId: _parent, projectId: _proj };
     };
     const sessions = {
-        createSubSession: async (_parent: string, _proj: string, title?: string | null) => {
-            counter += 1;
-            const id = `child-${counter}`;
-            createdSessions.push({ id, title: title ?? "" });
-            childMsgs.set(id, [
-                { role: "assistant", content: { blocks: [{ type: "text", text: `子代理 ${id} 的回复` }] } } as unknown as NovelMasterChatMessage,
-            ]);
-            return { id, parentSessionId: _parent, projectId: _proj };
-        },
-    } as unknown as TestSessions;
+        // 续用读口（DI 改道）：并行用例不续用，queryById 不会被消费。
+        queryById: async () => Result.ok(null),
+    } as unknown as BuiltinToolSubagentContext["sessions"];
 
     const subagent: BuiltinToolSubagentContext = {
-        agentRegistry,
+        agentManager,
         messages,
         sessions,
         depth: 0,
         callableAgents: [{ name: "general" }],
         parentSignal: opts.parentSignal ?? new AbortController().signal,
         createChildSession: async (title) => {
-            const s = await sessions.createSubSession("p", "proj", title);
+            const s = await createSubSession("p", "proj", title);
             return Result.ok(s.id);
         },
         // 续用校验用（spec G4）：与 createSubSession 的父 id 保持一致。

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AgentPromptLayoutWire  } from "../../src/internal/domain/model/prompt/agent-prompt-layout-wire.js";
+import {  AgentPromptLayoutWire  } from "../../src/api/model/agent/agent-prompt-layout-wire.js";
 import type {
     DynamicPromptBlock,
     PersistTextPromptBlock,

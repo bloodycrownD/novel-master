@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
+import { describe, it } from "node:test";
 
-import {  freshCore  } from "../helpers/fresh-core.js";
+import { freshCore } from "../helpers/fresh-core.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
-import {  AgentYamlCodec } from "../../src/api/model/agent/agent-yaml-codec.js";
-import {  projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  unwrap  } from "../helpers/result-unwrap.js";
+import { AgentYamlCodec } from "../../src/api/model/agent/agent-yaml-codec.js";
+import { AgentPaths } from "../../src/api/model/agent/agent-paths.js";
+import { Agent } from "../../src/api/model/agent/agent.js";
+import { SerializationDecode } from "../../src/api/common/serialization/serialization-decode.js";
+import { agentDefinitionSchema } from "../../src/api/model/agent/agent-definition.schema.js";
+import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
@@ -16,83 +19,103 @@ function testVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): VfsService 
     return ctx.globalVfs();
 }
 
-/** 项目层直写（与生产「文件工具直写 /projects/{pid}/meta/agents/*.yaml」同通道形态）。 */
-async function writeProjectAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, fileName: string, yaml: string): Promise<void> {
-    unwrap(await testVfs(ctx).write(`${projectAgentsDir(PID)}/${fileName}.yaml`, yaml));
+/** 项目层直写（与生产「文件工具直写项目 meta/agents/*.yaml」同通道形态）。 */
+async function writeProjectAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, id: string, def: Record<string, unknown>): Promise<void> {
+    const decoded = unwrap(SerializationDecode.decode({ schemaVersion: 1, prompts: { persist: {}, dynamic: {} }, ...def }, agentDefinitionSchema));
+    unwrap(await testVfs(ctx).write(AgentPaths.file("project", PID, id), unwrap(AgentYamlCodec.encode(decoded))));
+}
+
+/** 全局层 insert（现行写入口收实体；decoded 保持 Result 形态——Agent 构造收解码结果）。 */
+async function insertGlobalAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, id: string, def: Record<string, unknown>): Promise<void> {
+    const manager = freshCore(ctx.conn).get("agentManager");
+    const decoded = SerializationDecode.decode({ schemaVersion: 1, prompts: { persist: {}, dynamic: {} }, ...def }, agentDefinitionSchema);
+    unwrap(await manager.insert(new Agent(id, "global", null, 0, "", decoded)));
 }
 
 /**
  * 两层合并（T-AG1 / G-38，变更点 31）：项目层条目进合并清单、按展示名覆盖
- * 全局同名条目、修改项目层定义 registry.list 即时可见（下一轮对话的
- * callableAgents 预算从同一入口取数，验收 prd.md:217 的两层解释）。
+ * 全局同名条目、修改项目层定义 queryMergedByProjectId 即时可见（下一轮对话的
+ * callableAgents 预算从同一入口取数）。
  */
 describe("agent 定义两层清单合并（T-AG1）", () => {
     it("项目层条目进合并清单并标注所在层", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
+        const manager = freshCore(ctx.conn).get("agentManager");
         const name = `项目专属-${testIsolationSuffix()}`;
-        await writeProjectAgent(ctx, `agent-proj-only-${testIsolationSuffix()}`, unwrap(AgentYamlCodec.encode({ name, description: "只在项目层", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = unwrap(await registry.list(PID));
-        const hit = entries.find((e) => e.kind === "valid" && e.def.name === name);
+        await writeProjectAgent(ctx, `agent-proj-only-${testIsolationSuffix()}`, { name, description: "只在项目层", mode: "subagent" });
+        const agents = unwrap(await manager.queryMergedByProjectId(PID));
+        const hit = agents.find((agent) => agent.valid && agent.definition?.name === name);
         assert.ok(hit != null, "项目层条目进清单");
-        assert.equal(hit!.layer, "project");
-        assert.equal(hit!.kind === "valid" ? hit!.def.description : undefined, "只在项目层");
+        assert.equal(hit?.layer, "project");
+        assert.equal(hit?.definition?.description, "只在项目层");
     });
 
     it("项目层按展示名覆盖同名全局条目：被覆盖全局条目不进清单", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
+        const manager = freshCore(ctx.conn).get("agentManager");
         const name = `覆盖-${testIsolationSuffix()}`;
         const globalId = `agent-global-dup-${testIsolationSuffix()}`;
-        unwrap(await registry.upsert(globalId, { name, description: "全局原版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never));
-        const entriesBefore = unwrap(await registry.list(PID));
-        assert.ok(entriesBefore.some((e) => e.kind === "valid" && e.fileName === globalId && e.layer === "global"), "写项目层前全局条目在清单");
+        await insertGlobalAgent(ctx, globalId, { name, description: "全局原版", mode: "subagent" });
+        const entriesBefore = unwrap(await manager.queryMergedByProjectId(PID));
+        assert.ok(entriesBefore.some((agent) => agent.valid && agent.id === globalId && agent.layer === "global"), "写项目层前全局条目在清单");
 
         const projectId = `agent-project-dup-${testIsolationSuffix()}`;
-        await writeProjectAgent(ctx, projectId, unwrap(AgentYamlCodec.encode({ name, description: "项目覆盖版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = unwrap(await registry.list(PID));
-        const globals = entries.filter((e) => e.kind === "valid" && e.def.name === name);
-        assert.equal(globals.length, 1, "同名展示名只剩一个条目（跨层同名被覆盖规则收敛，不歧义）");
-        assert.equal(globals[0]!.layer, "project");
-        assert.equal(globals[0]!.kind === "valid" ? globals[0]!.def.description : undefined, "项目覆盖版");
-        assert.ok(!entries.some((e) => e.fileName === globalId), "被覆盖的全局条目不进清单（不参与 task 候选）");
-        // 全局清单语义（其他项目视角）：不传项目层时全局条目回归可见。
-        const otherProjectEntries = unwrap(await registry.list("proj-other"));
-        assert.ok(otherProjectEntries.some((e) => e.kind === "valid" && e.fileName === globalId), "其他项目视角下全局条目仍在");
+        await writeProjectAgent(ctx, projectId, { name, description: "项目覆盖版", mode: "subagent" });
+        const agents = unwrap(await manager.queryMergedByProjectId(PID));
+        const sameName = agents.filter((agent) => agent.valid && agent.definition?.name === name);
+        assert.equal(sameName.length, 1, "同名展示名只剩一个条目（跨层同名被覆盖规则收敛，不歧义）");
+        assert.equal(sameName[0]?.layer, "project");
+        assert.equal(sameName[0]?.definition?.description, "项目覆盖版");
+        assert.equal(sameName[0]?.overridden, true, "项目副本标注覆盖态");
+        assert.ok(!agents.some((agent) => agent.id === globalId), "被覆盖的全局条目不进清单（不参与 task 候选）");
+        // 全局清单语义（其他项目视角）：不传项目层条目时全局条目回归可见。
+        const otherProjectAgents = unwrap(await manager.queryMergedByProjectId("proj-other"));
+        assert.ok(otherProjectAgents.some((agent) => agent.valid && agent.id === globalId), "其他项目视角下全局条目仍在");
     });
 
-    it("修改项目层定义后 registry.list 立即反映（下一轮对话生效的清单前提）", async () => {
+    it("修改项目层定义后 queryMergedByProjectId 立即反映（下一轮对话生效的清单前提）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
+        const manager = freshCore(ctx.conn).get("agentManager");
         const name = `改稿-${testIsolationSuffix()}`;
         const fileName = `agent-edit-${testIsolationSuffix()}`;
-        await writeProjectAgent(ctx, fileName, unwrap(AgentYamlCodec.encode({ name, description: "第一版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        await writeProjectAgent(ctx, fileName, unwrap(AgentYamlCodec.encode({ name, description: "第二版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = unwrap(await registry.list(PID));
-        const hit = entries.find((e) => e.kind === "valid" && e.fileName === fileName);
-        assert.equal(hit != null && hit.kind === "valid" ? hit.def.description : undefined, "第二版");
+        await writeProjectAgent(ctx, fileName, { name, description: "第一版", mode: "subagent" });
+        await writeProjectAgent(ctx, fileName, { name, description: "第二版", mode: "subagent" });
+        const agents = unwrap(await manager.queryMergedByProjectId(PID));
+        const hit = agents.find((agent) => agent.valid && agent.id === fileName);
+        assert.equal(hit?.definition?.description, "第二版");
     });
 
-    it("同层内重复展示名产生两个条目（task 歧义兜底的清单前提）", async () => {
+    it("同层内重复展示名在合并清单收敛为一条（mergeKey 去重），按层查询仍见两条", async () => {
+        // 旧契约「同层重复展示名产生两个条目」已退役：现行 queryMergedByProjectId
+        // 按 mergeKey（trim 后展示名）去重，同层同名收敛为一条（后写胜出）；
+        // 不合并的按层查询（queryByParams）仍如实回两条文件条目。
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
+        const manager = freshCore(ctx.conn).get("agentManager");
         const name = `重复-${testIsolationSuffix()}`;
         const first = `agent-dup-a-${testIsolationSuffix()}`;
         const second = `agent-dup-b-${testIsolationSuffix()}`;
-        await writeProjectAgent(ctx, first, unwrap(AgentYamlCodec.encode({ name, mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        await writeProjectAgent(ctx, second, unwrap(AgentYamlCodec.encode({ name, mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
-        const entries = unwrap(await registry.list(PID)).filter((e) => e.kind === "valid" && e.def.name === name);
-        assert.equal(entries.length, 2, "同层重复展示名不被覆盖规则消解——留给 task 查找报歧义");
-        assert.ok(entries.every((e) => e.layer === "project"));
+        await writeProjectAgent(ctx, first, { name, mode: "subagent" });
+        await writeProjectAgent(ctx, second, { name, mode: "subagent" });
+        const merged = unwrap(await manager.queryMergedByProjectId(PID)).filter((agent) => agent.valid && agent.definition?.name === name);
+        assert.equal(merged.length, 1, "同层重复展示名被 mergeKey 去重收敛为一条");
+        assert.equal(merged[0]?.id, second, "后写条目胜出");
+        const byLayer = unwrap(await manager.queryByParams({ layer: "project", projectId: PID })).filter((agent) => agent.valid && agent.definition?.name === name);
+        assert.equal(byLayer.length, 2, "按层不合并查询仍见两条文件条目");
     });
 
-    it("registry 写入通道仍只落全局层（项目层文件只能经文件工具直写）", async () => {
+    it("insert 按实体指定落层：project 层实体落项目层、global 层实体落全局层", async () => {
+        // 旧契约「registry 写入通道仍只落全局层」已退役：现行 insert 收 Agent 实体，
+        // 落层由实体的 layer / projectId 决定。
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
-        const id = `agent-upsert-layer-${testIsolationSuffix()}`;
-        unwrap(await registry.upsert(id, { name: `落层-${testIsolationSuffix()}`, mode: "subagent", prompts: { persist: [], dynamic: [] } } as never));
-        const entries = unwrap(await registry.list(PID));
-        const hit = entries.find((e) => e.fileName === id);
-        assert.equal(hit?.layer, "global");
+        const manager = freshCore(ctx.conn).get("agentManager");
+        const gid = `agent-layer-g-${testIsolationSuffix()}`;
+        const pid = `agent-layer-p-${testIsolationSuffix()}`;
+        const name = `落层-${testIsolationSuffix()}`;
+        const decoded = SerializationDecode.decode({ schemaVersion: 1, name, mode: "subagent", prompts: { persist: {}, dynamic: {} } }, agentDefinitionSchema);
+        unwrap(await manager.insert(new Agent(gid, "global", null, 0, "", decoded)));
+        unwrap(await manager.insert(new Agent(pid, "project", PID, 0, "", decoded)));
+        assert.ok((unwrap(await manager.queryAgentFromGlobal(gid)))?.name === name, "global 实体落全局层");
+        assert.ok((unwrap(await manager.queryAgentFromProject(PID, pid)))?.name === name, "project 实体落项目层");
+        assert.equal(unwrap(await manager.queryAgentFromProject(PID, gid)), null, "project 视角查不到 global 独有身份（不回落）");
     });
 });

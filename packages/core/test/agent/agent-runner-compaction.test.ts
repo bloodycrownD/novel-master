@@ -24,7 +24,7 @@ import {  Result  } from "../../src/api/common/errors/result.js";
 // savedModels 走 noop 启用假件（run 前奏对悬空引用 fail-fast 后，findById→null 会在发请求前被拦）。
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
+import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
@@ -164,7 +164,7 @@ function runnerDeps(
         readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly compactionConditions?: CompactionConditionEvaluator;
-        readonly messages?: MessageService;
+        readonly messages?: MessageRuntimeService;
     },
 ): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
@@ -262,7 +262,7 @@ describe("AgentRunner compaction (T-AR1)", () => {
         // di 测试改道：runner 的 listVisibleSessionMessages 新链路每 step 必读 messages 行，桩按 Outcome 读口给「completed 空列表」。
         const messagesStub = {
             listBySession: async () => ({ kind: "completed" as const, value: [] }),
-        } as unknown as MessageService;
+        } as unknown as MessageRuntimeService;
 
         const runner = runnerDeps({
             session,

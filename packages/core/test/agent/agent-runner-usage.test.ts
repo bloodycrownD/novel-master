@@ -12,6 +12,10 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import {  describe, it, mock  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import { LlmProvider } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
@@ -22,8 +26,7 @@ import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-built
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { Model } from "@novel-master/core/model/provider";
-import type { DefaultModelRequestService, ModelRequestParams } from "@/internal/domain/manager/model/model-request.manager.js";
-import { modelRequest } from "./model-request-stub.js";
+import { modelRequest, type ModelRequestStub } from "./model-request-stub.js";
 import { ModelDefaultSettingsFactory } from "../../src/internal/domain/component/model/model-default-settings.factory.js";
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
@@ -67,7 +70,7 @@ novelMasterTestFixture();
 async function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession;
-        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
+        readonly modelRequests: ModelRequestStub;
         readonly registry: ToolRegistry;
         readonly toolCtx: BuiltinToolContext;
         readonly eventBus?: SimpleEventBus;
@@ -90,9 +93,20 @@ async function runnerDeps(
     unwrap(await savedModels.deleteByParams({ id: RUN_MODEL_ID }));
     const row = deps.savedModelRow === undefined ? stubRow : deps.savedModelRow;
     if (row != null) { unwrap(await savedModels.insert(row)); }
-    core.register("modelRequestService", deps.modelRequests as unknown as CoreSet["modelRequestService"]);
+    // 现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随 model-request
+    // 中间层退役）；假件收 LlmChatRequest、回在途请求契约（agent-runner.test 同款）。
+    core.register("llmProtocolManager", {
+        chat: (_kind: unknown, req: LlmChatRequest) => deps.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (deps.eventBus != null) core.register("eventBus", deps.eventBus as unknown as CoreSet["eventBus"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
+    // 服务商假件（agent-runner.test 同款）：runner 的 fail-fast 密钥门要求服务商带密钥——
+    // 登记 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
     // runner.run({...}) 形态不变。
@@ -142,7 +156,7 @@ function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
     };
 }
 
-function createMockModel(responses: LlmChatResult[]): Pick<DefaultModelRequestService, "request"> {
+function createMockModel(responses: LlmChatResult[]): ModelRequestStub {
     let calls = 0;
     return {
         request: mock.fn(() => {
@@ -305,10 +319,10 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             streamUsage?: number[];
             result: LlmChatResult;
         }>,
-    ): Pick<DefaultModelRequestService, "request"> {
+    ): ModelRequestStub {
         let calls = 0;
         return {
-            request: mock.fn((params: ModelRequestParams) => {
+            request: mock.fn((params: LlmChatRequest) => {
                 const step = steps[calls];
                 calls += 1;
                 if (step == null) {

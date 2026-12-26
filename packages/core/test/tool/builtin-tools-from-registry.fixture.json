@@ -281,7 +281,7 @@
     },
     {
       "name": "skill",
-      "description": "装载技能（Skills）。技能是可复用的提示词包（SKILL.md + 附属文件），本工具只做一件事：按名装载生效副本的 SKILL.md 全文并附附属文件清单。\n\n当前可用技能（装配期快照，回合内变更不即时反映）：\n（暂无可用技能）\n\n参数：name——技能展示名或身份 name（展示名未命中时按 name 匹配）。\n\n注意：技能的读取、新建、修改、删除一律用通用文件工具直接操作 meta/skills/ 目录（见 write 的命名约定）；本工具不再提供读写动作。",
+      "description": "装载技能（Skills）。技能是可复用的提示词包（SKILL.md），本工具只做一件事：按名装载生效副本的 SKILL.md 全文。\n\n当前可用技能（装配期快照，回合内变更不即时反映）：\n（暂无可用技能）\n\n参数：name——技能展示名或身份 name（展示名未命中时按 name 匹配）。\n\n注意：技能的读取、新建、修改、删除一律用通用文件工具直接操作 meta/skills/ 目录（见 write 的命名约定）；本工具不再提供读写动作。",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

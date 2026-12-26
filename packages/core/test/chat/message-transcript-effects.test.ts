@@ -2,9 +2,8 @@
  * MessageTranscriptEffectsService 单测。
  */
 
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, unwrapErr, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  AppErrorOps as PkgAppErrorOps  } from "@novel-master/core/common";
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
 import { TextBlocks } from '@novel-master/core/model/message';
@@ -338,6 +337,8 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const sessionA = unwrap(await ctx.sessions.create(project.id));
         const sessionB = unwrap(await ctx.sessions.create(project.id));
+        // 容器取件行是包（dist）血缘：错误经包侧 AppError 类抛出，本用例的身份判定
+        // 用包侧 AppErrorOps（is 按 instanceof 判定，跨血缘恒 false）。
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
         const sk = testSessionKkv(ctx.conn);
 
@@ -368,7 +369,7 @@ describe('MessageTranscriptEffectsService', () => {
             () =>
                 effects.setMessageFloorAtMessage(project.id, sessionA.id, anchorB.id),
             (err: unknown) => {
-                assert.ok(AppErrorOps.is(err, 'CHAT_NOT_FOUND'));
+                assert.ok(PkgAppErrorOps.is(err, 'CHAT_NOT_FOUND'));
                 assert.equal(err.details?.sessionId, sessionA.id);
                 assert.equal(err.details?.messageId, anchorB.id);
                 return true;

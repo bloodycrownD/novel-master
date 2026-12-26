@@ -48,10 +48,8 @@ describe("PersistentState", () => {
         await ctx.state.resetCurrentSessionId();
         await ctx.state.resetCurrentProviderId();
         await ctx.state.resetCurrentModelId();
-        await ctx.state.resetCurrentAgentId();
         await expectGet(ctx.state.getCurrentProjectId(), undefined);
         await expectGet(ctx.state.getCurrentSessionId(), undefined);
-        await expectGet(ctx.state.getCurrentAgentId(), undefined);
     });
 
     it("reset clears a pointer", async () => {
@@ -59,18 +57,5 @@ describe("PersistentState", () => {
         await ctx.state.setCurrentProjectId("p1");
         await ctx.state.resetCurrentProjectId();
         await expectGet(ctx.state.getCurrentProjectId(), undefined);
-    });
-
-    it("resetCurrentAgentId clears agent pointer", async () => {
-        const ctx = getNovelMasterTestContext();
-        const setAgent = await ctx.state.setCurrentAgentId("a1");
-        assert.ok(setAgent.ok, "setCurrentAgentId 应成功");
-        await ctx.state.resetCurrentAgentId();
-        await expectGet(ctx.state.getCurrentAgentId(), undefined);
-    });
-
-    it("resetCurrentAgentId is idempotent", async () => {
-        const ctx = getNovelMasterTestContext();
-        await ctx.state.resetCurrentAgentId();
     });
 });

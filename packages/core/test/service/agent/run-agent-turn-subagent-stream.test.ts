@@ -14,11 +14,19 @@
 
 import {  Result  } from "../../../src/api/common/errors/result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
+import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { Agent } from "../../../src/api/model/agent/agent.js";
+import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import type { LlmProtocolManager } from "../../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmProtocolKind } from "../../../src/api/model/llm/index.js";
+import type { LlmChatRequest } from "../../../src/internal/domain/model/llm/llm-chat-request.js";
+import { LlmProvider } from "../../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../../src/internal/domain/manager/provider/provider.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { PersistentStateService } from "../../../src/api/service/persistent-state/port/persistent-state.port.js";
@@ -37,8 +45,7 @@ type SubagentStreamRuntime = {
     sessions: AgentTurnDeps["sessions"];
 };
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
-import type { DefaultModelRequestService, ModelRequestParams } from "../../../src/internal/domain/manager/model/model-request.manager.js";
-import { modelRequest } from "../../agent/model-request-stub.js";
+import { modelRequest, type ModelRequestStub } from "../../agent/model-request-stub.js";
 import {  DefaultPersistentPreferences  } from "../../../src/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
@@ -103,12 +110,12 @@ function textDoneResponse(text: string): LlmChatResult {
  */
 function scriptedModel(
     responses: readonly LlmChatResult[],
-): Pick<DefaultModelRequestService, "request"> & { readonly streams: boolean[] } {
+): ModelRequestStub & { readonly streams: boolean[] } {
     const streams: boolean[] = [];
     let calls = 0;
     return {
         streams,
-        request: (params: ModelRequestParams) => {
+        request: (params: LlmChatRequest) => {
             const idx = calls;
             calls += 1;
             streams.push(params.stream ?? false);
@@ -128,7 +135,7 @@ function scriptedModel(
 async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
-        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
+        readonly modelRequests: ModelRequestStub;
         /** 不传（undefined）即模拟旧测试 mock 未注入 preferences 字段的口径。 */
         readonly preferences?: AgentTurnDeps["preferences"];
         /** 子模型（PROJECT_MODEL_ID）行的启用态；false = 「子代理模型已关闭」用例。 */
@@ -211,22 +218,35 @@ async function ensureDefaultAgentModel(
 ): Promise<void> {
     const core = freshCore(ctx.conn);
     registerInternalRow("persistentStateService", ctx.state);
-    const registry = core.get("agentRegistryManager");
-    unwrap(await registry.upsert("test-default-agent", {
+    const manager = core.get("agentManager");
+    const agent = new Agent("test-default-agent", "global", null, 0, "", Result.ok({
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
         model: TEST_SAVED_MODEL_ID,
-    }));
+    } as AgentDefinition));
+    // 幂等覆盖写：夹具已种同名文件，位置已占转整篇替换。
+    const seeded = await manager.insert(agent);
+    if (!seeded.ok && AppErrorOps.is(seeded.error, "AGENT_DUPLICATE_NAME")) {
+        unwrap(await manager.updateByParams({ layer: "global", id: "test-default-agent" }, agent));
+    } else {
+        unwrap(seeded);
+    }
 }
 
-/** 注册子代理 def 到 registry（mode=subagent，确保可被 task 工具调用）。 */
+/** 注册子代理 def 到 agentManager（mode=subagent，确保可被 task 工具调用）。 */
 async function seedChildAgent(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
 ): Promise<void> {
     const core = freshCore(ctx.conn);
     registerInternalRow("persistentStateService", ctx.state);
-    const registry = core.get("agentRegistryManager");
-    unwrap(await registry.upsert("child-worker", childAgentDef));
+    const manager = core.get("agentManager");
+    const agent = new Agent("child-worker", "global", null, 0, "", Result.ok(childAgentDef));
+    const seeded = await manager.insert(agent);
+    if (!seeded.ok && AppErrorOps.is(seeded.error, "AGENT_DUPLICATE_NAME")) {
+        unwrap(await manager.updateByParams({ layer: "global", id: "child-worker" }, agent));
+    } else {
+        unwrap(seeded);
+    }
 }
 
 /**
@@ -283,11 +303,24 @@ async function runTaskTurn(
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: SubagentStreamRuntime) {
     const core = freshCore(runtime.conn);
+    // freshCore 新建一代清空了 toolRegistry 行缓存，内置工具要补注册（runner 经
+    // toolRegistry.resolveTools 取定义，空表 = 模型侧 0 工具）。
+    BuiltinTools.ensure();
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
-    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    // 现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随 model-request
+    // 中间层退役）；scriptedModel 的 request 经 chat 缝转发。
+    registerInternalRow("llmProtocolManager", {
+        chat: (_kind: LlmProtocolKind, req: LlmChatRequest) => runtime.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
+    // 服务商假件（agent-runner.test 同款）：runner 的 fail-fast 密钥门要求服务商带密钥。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     registerInternalRow("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
     // runChildAgent 读 chat.subagentStream 偏好走管理器行 persistentPreferencesManager：
     // 注入假件（非真服务）时必须同登这一行才拦得到。真 DefaultPersistentPreferences 不能登：
@@ -391,14 +424,15 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
                 messagesText: string;
             }> = [];
             const modelRequests: Pick<DefaultModelRequestService, "request"> = {
-                request: (params: ModelRequestParams) => {
+                request: (params: LlmChatRequest) => {
                     const responses = [
                         taskToolUseResponse("tu-s5"),
                         textDoneResponse("主代理收到失败结果"),
                     ];
                     const idx = calls.length;
                     calls.push({
-                        messagesText: JSON.stringify(params.messages ?? []),
+                        // 现行请求契约：对话历史在 history（userContent 是单条快捷缝）。
+                        messagesText: JSON.stringify(params.history ?? params.userContent ?? []),
                     });
                     const r = responses[idx];
                     return modelRequest(() => {

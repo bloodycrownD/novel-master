@@ -7,6 +7,7 @@ import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
+import { Agent } from "../../../src/api/model/agent/agent.js";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  UserMessageFormatter  } from "../../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
@@ -75,11 +76,18 @@ async function makeRuntime(overrides: {
     };
 }): Promise<TestRuntime> {
     const ctx = getNovelMasterTestContext();
-    // resolve 链的 agent 指针与定义真源在服务构造期自建的 registry / state 里：
-    // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
+    // resolve 链的 agent 指针与定义真源在服务构造期自建的 agentManager / state 里：
+    // 指针 "a1"（与旧 mock state 同值）+ 幂等覆盖写（旧 upsert 语义：位置已占转整篇替换）。
     const core = freshCore(ctx.conn);
     registerInternalRow("persistentStateService", ctx.state);
-    await core.get("agentRegistryManager").upsert("a1", sampleDefinition);
+    const manager = core.get("agentManager");
+    const agent = new Agent("a1", "global", null, 0, "", Result.ok(sampleDefinition));
+    const seeded = await manager.insert(agent);
+    if (!seeded.ok && AppErrorOps.is(seeded.error, "AGENT_DUPLICATE_NAME")) {
+        unwrap(await manager.updateByParams({ layer: "global", id: "a1" }, agent));
+    } else {
+        unwrap(seeded);
+    }
     await ctx.state.setCurrentAgentId("a1");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
     // vfs 桩按路径分流：草稿源文本读口走测试假件；agent 定义文件仓的读路径（全在
@@ -120,7 +128,11 @@ async function makeRuntime(overrides: {
                 path.startsWith("/meta/") || path.startsWith("/projects/") ? realVfs.read(path) : draftVfs().read(path),
         })) as unknown as AgentTurnDeps["vfs"],
         sessions: {
-            // resolve 链已改会话级 agentId（R16）：stub 必须给 agentId（与 state 指针/种子同值）。
+            // resolve 链现经 sessionManager.queryById 读会话级 agentConfig.agentId（R16 后的现行口径）：
+            // stub 返回带 agentConfig 的会话（agentId 与 state 指针/种子同值）。modelId 可不给——
+            // 定义里 model 已是 TEST_SAVED_MODEL_ID，resolveApplicationModelIdForRun 走 definition.model。
+            // getSessionAgentConfig 源码已无调用点，仅为兼容旧 AgentTurnSessions 形状保留。
+            queryById: async (id: string) => Result.ok({ id, agentConfig: { mode: "follow", agentId: "a1" } }),
             getSessionAgentConfig: async () => Result.ok({ mode: "follow", agentId: "a1" }),
         } as unknown as AgentTurnDeps["sessions"],
     };
@@ -134,6 +146,9 @@ function turnService(runtime: TestRuntime) {
     const core = freshCore(runtime.conn);
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
+    // resolve 链（AgentRunShared）读的是 sessionManager 行而非 sessionRuntimeService：同一份桩登记到这两行，
+    // queryById 供 resolveDefinitionForSession / resolveApplicationModelIdForRun 取会话级 agentConfig。
+    registerInternalRow("sessionManager", runtime.sessions as unknown as CoreSet["sessionManager"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpointManager as unknown as CoreSet["messageCheckpointManager"]);
     registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);

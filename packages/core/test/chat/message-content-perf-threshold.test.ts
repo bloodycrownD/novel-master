@@ -16,7 +16,6 @@
  * @module test/chat/message-content-perf-threshold
  */
 
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
@@ -25,7 +24,7 @@ import { TextBlocks } from "@novel-master/core/model/message";
 import { MessageRepository } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
+import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 
 novelMasterTestFixture();
 
@@ -60,14 +59,20 @@ function roleAt(index: number): NovelMasterChatMessage["role"] {
 }
 
 /** 计时一次 tail 加载（返回消息条数与耗时，供调用方断言内容与耗时）。 */
+/** tail 读口径：queryByParams 降序取最近 ROWS 条，翻转回升序并逐行 fromRow（仓储已无 listBySessionTail 专口，读路径 = 查行 + 逐行解码）。 */
+async function tailOf(repo: MessageRepository, sessionId: string): Promise<NovelMasterChatMessage[]> {
+    const rows = unwrap(await repo.queryByParams({ sessionId, limit: ROWS, descending: true }));
+    return [...rows].reverse().map((row) => unwrap(NovelMasterChatMessage.fromRow(row)));
+}
+
 async function timeTail(
     sessionId: string
 ): Promise<{ count: number; ms: number }> {
     const repo = new MessageRepository(new TdbcTemplate(getNovelMasterTestContext().conn));
     // 预热一次（JIT / SQLite 页缓存），再计时取稳定值。
-    outcomeValue(await repo.listBySessionTail(sessionId, ROWS));
+    await tailOf(repo, sessionId);
     const t0 = Date.now();
-    const tail = outcomeValue(await repo.listBySessionTail(sessionId, ROWS));
+    const tail = await tailOf(repo, sessionId);
     return { count: tail.length, ms: Date.now() - t0 };
 }
 
@@ -90,22 +95,22 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
                 role: roleAt(i),
                 content: new TextBlocks(body),
                 provider: null,
-                raw: null,
                 createdAtMs: Date.now() + i,
                 hidden: false,
             });
         }
         const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
-        await repo.batchInsert(messages);
+        unwrap(await repo.insertBatch(messages));
         const plain = await timeTail(plainSession.id);
         assert.equal(plain.count, ROWS, "明文库应读到 40 条");
 
         // 内容深比对：读回同一份正文，防「护栏量的是一个空/错结果的库」
-        // （空 blocks / 内容错位必须红——原护栏同款口径）。
-        const tail = outcomeValue(await repo.listBySessionTail(plainSession.id, ROWS));
+        // （空 blocks / 内容错位必须红——原护栏同款口径）。读回的 blocks 是 JSON 往返的
+        // 纯对象，与写入口的 TextBlocks 实例不同原型，比到 blocks 层为止。
+        const tail = await tailOf(repo, plainSession.id);
         assert.deepEqual(
-            tail.map((message) => message.content),
-            messages.map((message) => message.content)
+            tail.map((message) => message.content.blocks),
+            messages.map(() => [{ type: "text", text: body }])
         );
 
         // 绝对预算：明文 tail 耗时不得劣化到预算之外（数量级回归护栏）。

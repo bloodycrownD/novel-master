@@ -13,18 +13,26 @@
 
 import {  Result  } from "../../../src/api/common/errors/result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
+import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { Agent } from "../../../src/api/model/agent/agent.js";
+import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import type { LlmProtocolManager } from "../../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmProtocolKind } from "../../../src/api/model/llm/index.js";
+import type { LlmChatRequest } from "../../../src/internal/domain/model/llm/llm-chat-request.js";
+import { LlmProvider } from "../../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../../src/internal/domain/manager/provider/provider.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
-import type { McpConnectionManager } from "@novel-master/core/service/mcp";
-import type { DefaultModelRequestService, ModelRequestParams } from "../../../src/internal/domain/manager/model/model-request.manager.js";
-import { modelRequest } from "../../agent/model-request-stub.js";
+import type { McpEnabledTool } from "../../../src/api/model/mcp/mcp-tool-definition.js";
+import type { McpServerDto } from "../../../src/api/model/mcp/mcp-server.dto.js";
+import { modelRequest, type ModelRequestStub } from "../../agent/model-request-stub.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -82,29 +90,30 @@ function textDoneResponse(text: string): LlmChatResult {
 }
 
 /** 注册测试不触达调用通道的 stub 管理器（cachedTools 返回一条固定快照）。 */
-function stubMcpManager(): McpConnectionManager {
-    return {
-        serverTools: () => [],
-        cachedTools: async () => [{ serverId: "fs", toolName: "query", toolDescription: "查询" }],
-        connectUnconnected: async () => {},
-        connect: async () => ({ serverId: "fs", state: "pending" }),
-        serverStatuses: async () => [],
-        callTool: async () => Result.err({ kind: "protocol", action: "report", detail: "stub: 装配测试不应触达 callTool" }),
-        invalidate: () => {},
-        closeAll: async () => {},
+function stubMcpManager(): AgentTurnDeps["mcp"] {
+    // 现行缝：服务经 mcpManager 行只读 listEnabledTools()（装配期摊平的启用条目）。
+    // registerMcpTools 只消费 entry.toolName / entry.server.id（前缀）与 server.sessionId
+    // （调用链，本测试不触达），最小替身即可。
+    const server = { id: "fs", sessionId: null } as unknown as McpServerDto;
+    const enabled: McpEnabledTool = {
+        server,
+        toolName: "mcp__fs__query",
+        name: "query",
+        description: "查询",
     };
+    return { listEnabledTools: async () => Result.ok([enabled]) };
 }
 
 /**
  * 按调用序回放的 mock modelRequests：记录每次 request 收到的模型侧工具名
  * （options.tools 的 name 列表），作为占位替换的断言缝。
  */
-function scriptedModel(responses: readonly LlmChatResult[]): Pick<DefaultModelRequestService, "request"> & { readonly toolNames: readonly (readonly string[])[] } {
+function scriptedModel(responses: readonly LlmChatResult[]): ModelRequestStub & { readonly toolNames: readonly (readonly string[])[] } {
     const toolNames: string[][] = [];
     let calls = 0;
     return {
         toolNames,
-        request: (params: ModelRequestParams) => {
+        request: (params: LlmChatRequest) => {
             const idx = calls;
             calls += 1;
             toolNames.push((params.tools ?? []).map((tool) => tool.name));
@@ -132,7 +141,7 @@ type AgentTurnRuntime = {
     readonly sessions: AgentTurnDeps["sessions"];
 };
 
-async function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly modelRequests: Pick<DefaultModelRequestService, "request">; readonly mcp?: McpConnectionManager }): Promise<AgentTurnRuntime> {
+async function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly modelRequests: ModelRequestStub; readonly mcp?: AgentTurnDeps["mcp"] }): Promise<AgentTurnRuntime> {
     await seedModelRow(ctx);
     return {
         conn: ctx.conn,
@@ -140,7 +149,7 @@ async function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, ar
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint as unknown as AgentTurnDeps["messageCheckpointManager"],
         modelRequests: args.modelRequests,
-        ...(args.mcp != null ? { mcp: { connectionManager: args.mcp } } : {}),
+        ...(args.mcp != null ? { mcp: args.mcp } : {}),
         eventBus: realEventBus(),
         sessions: sessionManagerFor(ctx),
     };
@@ -200,29 +209,41 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
     } as unknown as AgentTurnDeps["eventBus"];
 }
 
-/** 注册主 agent def（test-default-agent，model 必填；tools 策略按用例传）。 */
+/** 注册主 agent def（test-default-agent，model 必填；tools 策略按用例传）。幂等覆盖写：夹具已种同名 general 层文件，位置已占转整篇替换。 */
 async function seedDefaultAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: Omit<AgentDefinition, "name" | "prompts" | "model">): Promise<void> {
     const core = freshCore(ctx.conn);
     registerInternalRow("persistentStateService", ctx.state);
-    const registry = core.get("agentRegistryManager");
-    unwrap(await registry.upsert("test-default-agent", {
+    const manager = core.get("agentManager");
+    const agent = new Agent("test-default-agent", "global", null, 0, "", Result.ok({
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
         model: TEST_SAVED_MODEL_ID,
         ...def,
-    }));
+    } as AgentDefinition));
+    const seeded = await manager.insert(agent);
+    if (!seeded.ok && AppErrorOps.is(seeded.error, "AGENT_DUPLICATE_NAME")) {
+        unwrap(await manager.updateByParams({ layer: "global", id: "test-default-agent" }, agent));
+    } else {
+        unwrap(seeded);
+    }
 }
 
-/** 注册子代理 def 到 registry（mode=subagent，确保可被 task 工具调用）。 */
+/** 注册子代理 def 到 agentManager（mode=subagent，确保可被 task 工具调用）。 */
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: Omit<AgentDefinition, "name" | "prompts" | "model" | "mode"> = {}): Promise<void> {
     const core = freshCore(ctx.conn);
     registerInternalRow("persistentStateService", ctx.state);
-    const registry = core.get("agentRegistryManager");
-    unwrap(await registry.upsert("child-worker", { ...childAgentDef, ...def }));
+    const manager = core.get("agentManager");
+    const agent = new Agent("child-worker", "global", null, 0, "", Result.ok({ ...childAgentDef, ...def } as AgentDefinition));
+    const seeded = await manager.insert(agent);
+    if (!seeded.ok && AppErrorOps.is(seeded.error, "AGENT_DUPLICATE_NAME")) {
+        unwrap(await manager.updateByParams({ layer: "global", id: "child-worker" }, agent));
+    } else {
+        unwrap(seeded);
+    }
 }
 
 /** 跑一轮纯文本主 run（1 次模型请求），返回每次请求的模型侧工具名。 */
-async function runSingleTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly mcp?: McpConnectionManager; readonly def?: Omit<AgentDefinition, "name" | "prompts" | "model"> }): Promise<readonly (readonly string[])[]> {
+async function runSingleTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly mcp?: AgentTurnDeps["mcp"]; readonly def?: Omit<AgentDefinition, "name" | "prompts" | "model"> }): Promise<readonly (readonly string[])[]> {
     await seedDefaultAgent(ctx, args.def ?? {});
     const modelRequests = scriptedModel([textDoneResponse("完成")]);
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -239,7 +260,7 @@ async function runSingleTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, 
  * 跑一轮「主 agent 发 task → 子 agent 完成 → 主 agent 收尾」的完整 turn，
  * 返回每次请求的模型侧工具名（[主, 子, 主] 三次）。
  */
-async function runTaskTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly mcp?: McpConnectionManager; readonly parentDef?: Omit<AgentDefinition, "name" | "prompts" | "model">; readonly childDef?: Omit<AgentDefinition, "name" | "prompts" | "model" | "mode"> }): Promise<readonly (readonly string[])[]> {
+async function runTaskTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly mcp?: AgentTurnDeps["mcp"]; readonly parentDef?: Omit<AgentDefinition, "name" | "prompts" | "model">; readonly childDef?: Omit<AgentDefinition, "name" | "prompts" | "model" | "mode"> }): Promise<readonly (readonly string[])[]> {
     await seedDefaultAgent(ctx, args.parentDef ?? {});
     await seedChildAgent(ctx, args.childDef ?? {});
     const modelRequests = scriptedModel([taskToolUseResponse("tu-mcp"), textDoneResponse("子代理已完成"), textDoneResponse("主代理收到结果")]);
@@ -260,13 +281,26 @@ async function runTaskTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, ar
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnRuntime) {
     const core = freshCore(runtime.conn);
+    // freshCore 新建一代清空了 toolRegistry 行缓存，内置工具要补注册（runner 经
+    // toolRegistry.resolveTools 取定义，空表 = 模型侧 0 工具）。
+    BuiltinTools.ensure();
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
-    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    // 现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随 model-request
+    // 中间层退役）；scriptedModel 的 request 经 chat 缝转发。
+    registerInternalRow("llmProtocolManager", {
+        chat: (_kind: LlmProtocolKind, req: LlmChatRequest) => runtime.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
+    // 服务商假件（agent-runner.test 同款）：runner 的 fail-fast 密钥门要求服务商带密钥。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     registerInternalRow("eventBus", runtime.eventBus);
-    if (runtime.mcp != null) registerInternalRow("mcpRuntime", runtime.mcp as unknown as CoreSet["mcpRuntime"]);
+    if (runtime.mcp != null) registerInternalRow("mcpManager", runtime.mcp as unknown as CoreSet["mcpManager"]);
     return core.get("agentTurnService");
 }
 

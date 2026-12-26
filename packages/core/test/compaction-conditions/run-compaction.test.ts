@@ -38,11 +38,11 @@ novelMasterTestFixture();
 
 const FILE_CACHE = "file_cache";
 
-/** 构造一个 hideRange 一定抛异常的 messages，用于 T-CC4（其余方法转发真实实现）。 */
+/** 构造一个 updateHiddenRange 一定抛异常的 messages，用于 T-CC4（其余方法转发真实实现）。 */
 function throwingMessages(base: MessageRuntimeService): MessageRuntimeService {
     return new Proxy(base, {
         get(target, prop, receiver) {
-            if (prop === "hideRange") {
+            if (prop === "updateHiddenRange") {
                 return async (): Promise<never> => {
                     throw new Error("boom-from-hide");
                 };

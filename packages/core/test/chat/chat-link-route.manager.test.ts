@@ -19,7 +19,10 @@ import type { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manag
 import type { VfsEntryMeta } from "../../src/api/model/vfs/vfs-entry-meta.js";
 // di 测试改道（对象装配方案「测试」节）：探测通道改经登记表 vfsManager 行取件，假件经
 // registerInternalRow 登记假行。
-import {  registerInternalRow  } from "../helpers/fresh-core.js";
+import {  ensureCoreContainerBound, registerInternalRow  } from "../helpers/fresh-core.js";
+
+// 纯单测不装代：把登记表实例补绑给 src 侧 CoreContainer 取件口（幂等），否则管理器取件抛未绑定。
+ensureCoreContainerBound();
 
 /** href 原文（resolve 输入）；resolve 归一化产物带前导 `/`（Path.normalize 既定行为）。 */
 const TARGET = "notes/a.md";

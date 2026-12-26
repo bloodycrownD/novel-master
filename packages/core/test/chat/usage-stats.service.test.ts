@@ -153,9 +153,7 @@ async function seedMsg(
                 ? { blocks: seed.blocks }
                 : new TextBlocks("usage-stats-seed"),
         provider: seed.provider ?? null,
-        providerId: seed.providerId ?? null,
         modelName: seed.modelName ?? null,
-        raw: null,
         createdAtMs: seed.createdAtMs,
         hidden: seed.hidden ?? false,
         ...(usage != null ? { usage } : {}),
@@ -165,7 +163,9 @@ async function seedMsg(
     // 生产记账点同一构建/写入链（UsageRecord.buildFromMessage +
     // SqliteUsageRecordRepository），保证测试数据形态与落库形态逐列一致；
     // user 行 / 无 usage 行 / 只有耗时无 token 真值的行同样不入账本。
-    const usageRecord = UsageRecord.buildFromMessage(message);
+    // providerId 是记账点的显式第二参（消息模型已无 providerId 字段，服务商
+    // 快照由调用方随账本行落库），seed 的服务商配置经此进 usage_record。
+    const usageRecord = UsageRecord.buildFromMessage(message, seed.providerId ?? null);
     if (usageRecord != null) {
         unwrap(await new SqliteUsageRecordRepository(templateFor(ctx)).insert(usageRecord));
     }
@@ -1795,7 +1795,6 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             new TextBlocks("hello"),
             {
                 provider: "anthropic",
-                providerId: "prov-1",
                 modelName: "claude-sonnet-4",
                 usage: {
                     promptTokens: 100,
@@ -1808,6 +1807,17 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
                 },
             }
         ));
+
+        // 记账点已上移 agent-runner（agent-runner.manager 落库后 usageRecords.record）：
+        // append 只落消息行统计列，不直接写账本。
+        const atAppend = await ctx.conn.query<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM usage_record`
+        );
+        assert.equal(Number(atAppend[0]?.n ?? 0), 0, "append 本身不得写账本");
+
+        // 记账点形态：record(messageId, providerId)——providerId 是 runner 随
+        // savedModel 传的写入时快照，不再从消息模型字段读取。
+        unwrap(await getInternalRow("usageRecordManager").record(appended.id, "prov-1"));
 
         const rows = await ctx.conn.query<Row>(
             `SELECT session_id, message_seq, provider, provider_id, model_name, prompt_tokens, completion_tokens, total_tokens,
@@ -1838,13 +1848,17 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(Number(msgRow[0]?.prompt_tokens), 100);
 
         // 不入账本的三类：无 usage 的 assistant、带 usage 的 user、只有耗时无 token 真值。
-        unwrap(await messages.append(session.id, "assistant", new TextBlocks("no usage")));
-        unwrap(await messages.append(session.id, "user", new TextBlocks("user with usage"), {
+        const noUsage = unwrap(await messages.append(session.id, "assistant", new TextBlocks("no usage")));
+        const userWithUsage = unwrap(await messages.append(session.id, "user", new TextBlocks("user with usage"), {
             usage: { promptTokens: 7, completionTokens: 3 },
         }));
-        unwrap(await messages.append(session.id, "assistant", new TextBlocks("timing only"), {
+        const timingOnly = unwrap(await messages.append(session.id, "assistant", new TextBlocks("timing only"), {
             usage: { firstTokenMs: 5, durationMs: 10 },
         }));
+        const usageRecords = getInternalRow("usageRecordManager");
+        unwrap(await usageRecords.record(noUsage.id, "prov-1"));
+        unwrap(await usageRecords.record(userWithUsage.id, "prov-1"));
+        unwrap(await usageRecords.record(timingOnly.id, "prov-1"));
         const count = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM usage_record`
         );

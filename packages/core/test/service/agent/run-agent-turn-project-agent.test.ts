@@ -2,9 +2,11 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
+import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
 import type { ZodType } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { Agent } from "../../../src/api/model/agent/agent.js";
 import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -18,6 +20,18 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
 function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
+}
+
+/** 幂等覆盖写（旧 upsert 语义）：位置已占转整篇替换——"global-agent" 在跨用例间重种。 */
+async function seedGlobalAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, id: string, def: AgentDefinition): Promise<void> {
+    const manager = freshCore(ctx.conn).get("agentManager");
+    const agent = new Agent(id, "global", null, 0, "", Result.ok(def));
+    const seeded = await manager.insert(agent);
+    if (!seeded.ok && AppErrorOps.is(seeded.error, "AGENT_DUPLICATE_NAME")) {
+        unwrap(await manager.updateByParams({ layer: "global", id }, agent));
+    } else {
+        unwrap(seeded);
+    }
 }
 
 novelMasterTestFixture();
@@ -91,23 +105,19 @@ describe("runAgentTurn project agent config", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
-        unwrap(await registry.upsert(
-            "global-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "全局 Agent",
-                    prompts: {
-                        persist: {
-                            sys: { type: "text", role: "user", content: "GLOBAL_PROMPT" },
-                        },
-                        dynamic: {},
+        await seedGlobalAgent(ctx, "global-agent", decode(
+            {
+                schemaVersion: 1,
+                name: "全局 Agent",
+                prompts: {
+                    persist: {
+                        sys: { type: "text", role: "user", content: "GLOBAL_PROMPT" },
                     },
-                    model: "00000000-0000-4000-8000-000000000087",
+                    dynamic: {},
                 },
-                agentDefinitionSchema,
-            ),
+                model: "00000000-0000-4000-8000-000000000087",
+            },
+            agentDefinitionSchema,
         ));
         unwrap(await ctx.state.setCurrentAgentId("global-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
@@ -117,8 +127,9 @@ describe("runAgentTurn project agent config", () => {
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（runner 忽略它，走 session 级）。
         await unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "global-agent",
+        unwrap(await ctx.sessions.updateByParams({
+            id: session.id,
+            agentConfig: { agentId: "global-agent" },
         }));
 
         const runtime = await makeRuntime(ctx);
@@ -151,51 +162,45 @@ describe("runAgentTurn project agent config", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
         // workspace 全局 agent
-        unwrap(await registry.upsert(
-            "global-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "全局 Agent",
-                    prompts: {
-                        persist: {
-                            sys: { type: "text", role: "user", content: "GLOBAL_PROMPT" },
-                        },
-                        dynamic: {},
+        await seedGlobalAgent(ctx, "global-agent", decode(
+            {
+                schemaVersion: 1,
+                name: "全局 Agent",
+                prompts: {
+                    persist: {
+                        sys: { type: "text", role: "user", content: "GLOBAL_PROMPT" },
                     },
-                    model: "00000000-0000-4000-8000-000000000087",
+                    dynamic: {},
                 },
-                agentDefinitionSchema,
-            ),
+                model: "00000000-0000-4000-8000-000000000087",
+            },
+            agentDefinitionSchema,
         ));
         unwrap(await ctx.state.setCurrentAgentId("global-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         // 会话绑定的另一个 agent（v2：不再回退 workspace，给个 model pin）
-        unwrap(await registry.upsert(
-            "session-bind-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "会话绑定 Agent",
-                    prompts: {
-                        persist: {
-                            sys: { type: "text", role: "user", content: "SESSION_BIND_PROMPT" },
-                        },
-                        dynamic: {},
+        await seedGlobalAgent(ctx, "session-bind-agent", decode(
+            {
+                schemaVersion: 1,
+                name: "会话绑定 Agent",
+                prompts: {
+                    persist: {
+                        sys: { type: "text", role: "user", content: "SESSION_BIND_PROMPT" },
                     },
-                    model: TEST_SAVED_MODEL_ID,
+                    dynamic: {},
                 },
-                agentDefinitionSchema,
-            ),
+                model: TEST_SAVED_MODEL_ID,
+            },
+            agentDefinitionSchema,
         ));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "session-bind-agent",
+        unwrap(await ctx.sessions.updateByParams({
+            id: session.id,
+            agentConfig: { agentId: "session-bind-agent" },
         }));
 
         const runtime = await makeRuntime(ctx);

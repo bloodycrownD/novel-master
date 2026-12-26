@@ -1,39 +1,32 @@
 /**
  * CLI ↔ runAgentTurn 行为 parity（T-R2 / T-R2-CLI / T-R2-cont）。
+ *
+ * 装配模板对齐 run-agent-turn.test.ts（§4.2 行化后）：服务经 CoreContainer 取行，
+ * 假件逐行登记；模型请求行（旧 modelRequestService）已退役——run 走到 runner
+ * 即失败，由 runUntilRunner 的 catch 吞掉，本文件只关心 runner 之前的编排面。
  */
-import {  outcomeValue  } from "../../helpers/outcome-value.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
-import type { ZodType } from "zod";
-
-/** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
-function decode<T>(raw: unknown, schema: ZodType<T>): T {
-    return unwrap(SerializationDecode.decode(raw, schema));
-}
-import { type AgentDefinition } from "@novel-master/core/model/agent"
+import {  Result  } from "../../../src/api/common/errors/result.js";
+import { type AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
+import {  Agent  } from "../../../src/api/model/agent/agent.js";
 import type { AgentTurnService } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import {  agentDefinitionSchema  } from "../../../src/api/model/agent/agent-definition.schema.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import { TextBlocks } from "@novel-master/core/model/message"
-import { MessageMetadata } from "../../../src/internal/domain/component/message/message-metadata-reader.js";
+import { TextBlocks } from "@novel-master/core/model/message";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  SimpleEventBus  } from "@novel-master/core/common";
+import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 novelMasterTestFixture();
 
-import {  SessionManager  } from "../../../src/internal/domain/manager/session/session.manager.js";
-import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
-
 /** createSubSession 仅管理器有（门面已删）：取登记表里的 sessionManager 行（零参托管，依赖行内自取）。 */
-function sessionManagerFor(): SessionManager {
+function sessionManagerFor(): CoreSet["sessionManager"] {
     return getInternalRow("sessionManager");
 }
-
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000088";
 const PROJECT_MODEL_ID = "00000000-0000-4000-8000-000000000089";
@@ -54,27 +47,41 @@ const customDefinition: AgentDefinition = {
     model: PROJECT_MODEL_ID,
 };
 
-type TestRuntime = AgentTurnDeps & {
+/** T-R2 用：全局层种子定义（agentService 两层清单的全局行）。 */
+const globalDefinition: AgentDefinition = {
+    name: "全局 Agent",
+    prompts: {
+        persist: [
+            {
+                name: "sys",
+                type: "text",
+                role: "user",
+                content: "GLOBAL_PROMPT",
+            },
+        ],
+        dynamic: [],
+    },
+    model: TEST_SAVED_MODEL_ID,
+};
+
+type TestRuntime = {
     readonly conn: ReturnType<typeof getNovelMasterTestContext>["conn"];
     readonly state: ReturnType<typeof getNovelMasterTestContext>["state"];
+    readonly messages: AgentTurnDeps["messages"];
+    readonly messageCheckpointManager: AgentTurnDeps["messageCheckpointManager"];
+    readonly eventBus: AgentTurnDeps["eventBus"];
+    readonly sessions: AgentTurnDeps["sessions"];
 };
 
 async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
 ): Promise<TestRuntime> {
     return {
-        // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
-        // workplace / savedModelRepo 由服务构造期自建（真库读口——savedModelRepo 旧 mock
-        // 行为即「查不到 → Ok(null) 调用方降级」，与未种子化的真仓储同语义）。
         conn: ctx.conn,
         state: ctx.state,
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpointManager: ctx.messageCheckpoint,
-        modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
         eventBus: new SimpleEventBus(),
-        compactionConditionEvaluator:
-            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        vfs: () => getInternalRow("vfsManager"),
         sessions: sessionManagerFor(),
     };
 }
@@ -100,44 +107,34 @@ async function runUntilRunner(
     return capturedDefinition;
 }
 
-/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
- * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
- * 服务实现经取值属性从 CoreContainer 取件，假件随行生效。可选件（preferences / mcp /
- * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
+/** di 测试改道：假件逐行登记进一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），
+ * 再取 agentTurn 行；服务实现经取值属性从 CoreContainer 取件，假件随行生效。
+ * sessionManager 行不覆盖：resolve 链读的是真会话行的 agentConfig（用例内
+ * updateByParams 种入）——覆盖假行会污染后续用例经 fixture 门面建的会话。 */
 function turnService(runtime: TestRuntime) {
     const core = freshCore(runtime.conn);
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpointManager as unknown as CoreSet["messageCheckpointManager"]);
-    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
     registerInternalRow("eventBus", runtime.eventBus);
-    if (runtime.compactionConditionEvaluator != null) registerInternalRow("compactionConditionsService", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
-    registerInternalRow("vfsManager", runtime.vfs() as unknown as CoreSet["vfsManager"]);
+    registerInternalRow("vfsManager", getInternalRow("vfsManager") as unknown as CoreSet["vfsManager"]);
     return core.get("agentTurnService");
 }
 
 describe("cli-run-agent-turn parity", () => {
-    it("T-R2：项目智能体已下线，agent 解析走 resolveAgentForProject（session 级）", async () => {
+    it("T-R2：项目智能体已下线，agent 解析走会话级 agentId（session 分支）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
-        await registry.upsert(
-            "global-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "全局 Agent",
-                    prompts: {
-                        persist: {
-                            sys: { type: "text", role: "user", content: "GLOBAL_PROMPT" },
-                        },
-                        dynamic: {},
-                    },
-                    model: "00000000-0000-4000-8000-000000000087",
-                },
-                agentDefinitionSchema,
-            ),
-        );
+        // 全局层种子走现行 agentService 两层清单（旧 agentRegistryManager 行已退役）：
+        // 在则 update、不在则 insert，等价旧 upsert 的幂等覆盖。
+        const agentService = freshCore(ctx.conn).get("agentService");
+        const agent = new Agent("global-agent", "global", null, 0, "", Result.ok(globalDefinition));
+        const existing = unwrap(await agentService.queryByParams({ layer: "global", id: "global-agent" }));
+        if (existing.length > 0) {
+            unwrap(await agentService.updateByParams({ layer: "global", id: "global-agent" }, agent));
+        } else {
+            unwrap(await agentService.insert(agent));
+        }
         await ctx.state.setCurrentAgentId("global-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
@@ -146,8 +143,10 @@ describe("cli-run-agent-turn parity", () => {
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
         unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "global-agent",
+        // 会话级智能体配置的现行写口（旧 setSessionAgentConfig 已退役）：updateByParams 整体覆盖 agentConfig。
+        unwrap(await ctx.sessions.updateByParams({
+            id: session.id,
+            agentConfig: { agentId: "global-agent" },
         }));
         const runtime = await makeRuntime(ctx);
 
@@ -190,12 +189,8 @@ describe("cli-run-agent-turn parity", () => {
         assert.equal(listed.length, 2);
         assert.equal(listed[0]!.role, "assistant");
         assert.equal(listed[1]!.role, "user");
-        assert.equal(
-            listed.some(
-                (m) => MessageMetadata.read(m.raw)?.kind === "user_vfs_action",
-            ),
-            false,
-        );
+        // user_vfs_action 元数据通道已随 MessageMetadata 读取组件整体退役（src 无此概念），
+        // 「不注入 VFS 动作行」由结构保证，原读取断言删除。
         // user ops 拆除：末条 user 原样保留，不再重排、不注入 user_ops 附件
         assert.equal(listed[1]!.id, originalUser.id);
         assert.equal(

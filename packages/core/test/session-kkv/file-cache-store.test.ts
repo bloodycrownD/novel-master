@@ -10,6 +10,7 @@ import {  VFS_CONTENT_ENCODING_ZLIB_B64, VFS_CONTENT_ENCODING_ZLIB  } from "../.
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { SqliteSessionKkvRepository } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 novelMasterTestFixture();
 
@@ -373,7 +374,8 @@ describe("session file_cache 分流存储（两新表）", () => {
         unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
 
 
-        unwrap(await getInternalRow("repositoryManager").get(SqliteSessionKkvRepository).clearSession(sid));
+        // repositoryManager 行已退役（两步取件形态没了）：clearSession 挂在仓储本体，直构 src 侧仓储接同一库。
+        unwrap(await new SqliteSessionKkvRepository(new TdbcTemplate(ctx.conn)).clearSession(sid));
 
         assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")), null);
         assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY)), null);

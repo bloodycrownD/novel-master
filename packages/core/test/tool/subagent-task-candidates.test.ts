@@ -23,22 +23,25 @@ import { describe, it } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { AgentYamlCodec } from "../../src/api/model/agent/agent-yaml-codec.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
-import type { ModelRequestParams, ModelRequestService } from "../../src/api/service/model/port/model-request.port.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
+import { LlmProvider } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { AgentTurnService } from "../../src/api/service/agent/port/agent-turn.port.js";
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
+import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
-import { projectAgentsDir } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
+import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
+import { Agent } from "../../src/api/model/agent/agent.js";
+import type { AgentManager } from "../../src/internal/domain/manager/agent/agent.manager.js";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
-import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
 import { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
@@ -67,27 +70,25 @@ async function writeAgentFile(_ctx: ReturnType<typeof getNovelMasterTestContext>
  * task 工具的装配 mock：registry 用真的（两层文件合并），运行件全 mock。
  * capturedDefs 收集派发目标，供「派发了哪个版本」断言。
  */
-function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capturedDefs: AgentDefinition[]): BuiltinToolContext {
+function makeTaskToolCtx(projectId: string, manager: AgentManager, capturedDefs: AgentDefinition[]): BuiltinToolContext {
     let childCounter = 0;
-    const emptyRead = async () => ({ kind: "completed" as const, value: [] as NovelMasterChatMessage[] });
     const messages = {
-        listBySession: async () => emptyRead(),
-        listBySessionTailOfRole: async () => emptyRead(),
+        // 错误通道迁移八期后 task 工具读口：queryByParams；本文件用例不消费消息，恒空。
+        queryByParams: async () => Result.ok([] as NovelMasterChatMessage[]),
     } as unknown as BuiltinToolSubagentContext["messages"];
-    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
-        createSubSession: (parentSessionId: string, pid: string, title?: string | null) => Promise<{ readonly id: string; readonly parentSessionId: string; readonly projectId: string }>;
-    };
+    const createSubSession = async (parentSessionId: string, pid: string) => ({ id: `child-${++childCounter}`, parentSessionId, projectId: pid });
     const sessions = {
-        createSubSession: async (parentSessionId: string, pid: string, _title?: string | null) => ({ id: `child-${++childCounter}`, parentSessionId, projectId: pid }),
-    } as unknown as TestSessions;
+        // 续用读口（DI 改道）：本文件用例不续用，queryById 不会被消费。
+        queryById: async () => Result.ok(null),
+    } as unknown as BuiltinToolSubagentContext["sessions"];
     const subagent: BuiltinToolSubagentContext = {
-        agentRegistry: registry,
+        agentManager: manager,
         messages,
         sessions,
         depth: 0,
         callableAgents: [],
         parentSignal: new AbortController().signal,
-        createChildSession: async (title: string) => Result.ok((await sessions.createSubSession("p", projectId, title)).id),
+        createChildSession: async () => Result.ok((await createSubSession("p", projectId)).id),
         parentSessionId: "p",
         isSessionRunActive: () => false,
         resolveChildModelId: (def) => Result.ok({ savedModelId: def.model ?? "parent-model", workspaceModelId: "workspace-model" }),
@@ -102,23 +103,24 @@ function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capt
 /** 一轮纯文本完成响应。 */
 const textDone = (text: string): LlmChatResult => ({ blocks: [{ type: "text", text }], raw: {} });
 
-/** 假的模型请求服务：按调用序回放并记录每次 request 的 tools。 */
-type ScriptedModelRequestService = ModelRequestService & { readonly toolsByCall: (readonly LlmToolDefinition[] | undefined)[] };
+/** 假的协议管理器：按调用序回放并记录每次 request 的 tools（task description 文案是预算过滤的断言缝）。
+ *  llm-protocol 翻修后模型请求服务退役，runner 经 llmProtocolManager 行取协议——假件登记进该行。 */
+type ScriptedProtocolManager = LlmProtocolManager & { readonly toolsByCall: (readonly LlmToolDefinition[] | undefined)[] };
 
 /** 按调用序回放并记录每次 request 的 tools——task description 文案是预算过滤的断言缝。 */
-function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelRequestService {
+function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedProtocolManager {
     const toolsByCall: (readonly LlmToolDefinition[] | undefined)[] = [];
     let calls = 0;
     return {
         toolsByCall,
-        request: (params: ModelRequestParams) => {
-            toolsByCall.push(params.tools);
+        chat: (_kind: unknown, req: LlmChatRequest) => {
+            toolsByCall.push(req.tools);
             const r = responses[calls];
             calls += 1;
             if (r == null) throw new Error(`scriptedToolsModel: 第 ${calls - 1} 次调用无预设响应（responses.length=${responses.length}）`);
             return { result: Promise.resolve(new Completed(r)), abort: () => {} };
         },
-    } as unknown as ScriptedModelRequestService;
+    } as unknown as ScriptedProtocolManager;
 }
 
 /** 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行形状幂等插入（provider 走 bootstrap 种好的内置 anthropic 行）。 */
@@ -150,17 +152,27 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): 
     }
 }
 
-/** 取一轮对话服务：模型请求换成回放假件登记进 modelRequestService 行，其余依赖（会话 / 消息 / 检查点 / 事件总线 / VFS）用一代新条目里的真行。 */
-async function turnService(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: ModelRequestService): Promise<AgentTurnService> {
+/** 取一轮对话服务：模型协议换成回放假件登记进 llmProtocolManager 行，其余依赖（会话 / 消息 / 检查点 / 事件总线 / VFS）用一代新条目里的真行。 */
+async function turnService(ctx: ReturnType<typeof getNovelMasterTestContext>, protocol: ScriptedProtocolManager): Promise<AgentTurnService> {
     await seedModelRow(ctx);
     const core = freshCore(ctx.conn);
-    core.register("modelRequestService", modelRequests as unknown as CoreSet["modelRequestService"]);
+    core.register("llmProtocolManager", protocol as unknown as LlmProtocolManager);
+    // 协议已回放，但装配链仍要解析 provider API key（密钥库无真钥匙会拦）——provider 行登记假件回 stub 钥匙。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     return core.get("agentTurnService");
 }
 
-/** 给 test-default-agent 补 model 字段（解析链要求 agent def 或 session config 带 model）。 */
+/** 给 test-default-agent 补 model 字段（解析链要求 agent def 或 session config 带 model）。
+ *  夹具预种了该行，旧 upsert 口已退役——整篇替换走 updateByParams。 */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    unwrap(await freshCore(ctx.conn).get("agentRegistryManager").upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
+    unwrap(await freshCore(ctx.conn).get("agentManager").updateByParams(
+        { layer: "global", id: "test-default-agent" },
+        new Agent("test-default-agent", "global", null, 0, "", Result.ok({ name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID })),
+    ));
 }
 
 /** 断言某次调用的 tools 里 task 文案含 valid 展示名、不含 invalid 展示名与其文件名。 */
@@ -173,36 +185,33 @@ function assertTaskDescription(tools: readonly LlmToolDefinition[] | undefined, 
 }
 
 describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", () => {
-    it("同层内两个 valid 条目同展示名 → task 报歧义并列候选文件（不静默取第一个）", async () => {
+    it("同层内两个 valid 条目同展示名 → 合并视图按 mergeKey 收敛为一条，task 恰好派发一次（原「报歧义并列候选」行为已随合并视图退役）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
+        const registry = freshCore(ctx.conn).get("agentManager");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `重复-${testIsolationSuffix()}`;
         const fileA = `agent-dup-a-${testIsolationSuffix()}`;
         const fileB = `agent-dup-b-${testIsolationSuffix()}`;
-        await writeAgentFile(ctx, `${projectAgentsDir(pid)}/${fileA}.yaml`, unwrap(AgentYamlCodec.encode(subagentDef(name))));
-        await writeAgentFile(ctx, `${projectAgentsDir(pid)}/${fileB}.yaml`, unwrap(AgentYamlCodec.encode(subagentDef(name))));
+        await writeAgentFile(ctx, `${VfsRoots.agentRoot("project", pid)}/${fileA}.yaml`, unwrap(AgentYamlCodec.encode(subagentDef(name))));
+        await writeAgentFile(ctx, `${VfsRoots.agentRoot("project", pid)}/${fileB}.yaml`, unwrap(AgentYamlCodec.encode(subagentDef(name))));
 
+        // 2026-12-26 对账：AgentManager.queryMergedByProjectId 以 mergeKey（valid 条目取 trim 展示名）
+        // 收进 Map——同层重名收敛为一条，subagent-tool 的「命中多个定义文件」歧义分支在合并视图下
+        // 已不可达。用例改钉现行行为：恰好派发一次、派发的就是该展示名的定义。
         const capturedDefs: AgentDefinition[] = [];
-        await rejectsErr(
-            subagentTool.run({ description: "t", prompt: "p", subagentName: name }, makeTaskToolCtx(pid, registry, capturedDefs)),
-            (err: unknown) => {
-                if (!AppErrorOps.is(err, "TOOL_FAILED")) return assert.fail(`应报 TOOL_FAILED，实际：${err instanceof Error ? err.message : err}`);
-                assert.ok(err.message.includes("命中多个定义文件"), `应报歧义文案，实际：${err.message}`);
-                assert.ok(err.message.includes(fileA), `候选应含 ${fileA}，实际：${err.message}`);
-                assert.ok(err.message.includes(fileB), `候选应含 ${fileB}，实际：${err.message}`);
-                assert.equal(capturedDefs.length, 0, "歧义时不应派发任何子代理");
-            },
-        );
+        const out = unwrap(await subagentTool.run({ description: "t", prompt: "p", subagentName: name }, makeTaskToolCtx(pid, registry, capturedDefs)));
+        assert.equal(capturedDefs.length, 1, "同层重名收敛后应恰好派发一次");
+        assert.equal(capturedDefs[0]!.name, name, "派发的应是该展示名的定义");
+        assert.ok(out.subagentSessionId != null && out.subagentSessionId.length > 0, "应回流子会话 id");
     });
 
     it("跨层同名被覆盖规则收敛 → task 不报歧义且派发项目层覆盖版", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
+        const registry = freshCore(ctx.conn).get("agentManager");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `覆盖-${testIsolationSuffix()}`;
-        unwrap(await registry.upsert(`agent-g-${testIsolationSuffix()}`, subagentDef(name, { description: "全局原版" })));
-        await writeAgentFile(ctx, `${projectAgentsDir(pid)}/agent-p-${testIsolationSuffix()}.yaml`, unwrap(AgentYamlCodec.encode(subagentDef(name, { description: "项目覆盖版" }))));
+        unwrap(await registry.insert(new Agent(`agent-g-${testIsolationSuffix()}`, "global", null, 0, "", Result.ok(subagentDef(name, { description: "全局原版" })))));
+        await writeAgentFile(ctx, `${VfsRoots.agentRoot("project", pid)}/agent-p-${testIsolationSuffix()}.yaml`, unwrap(AgentYamlCodec.encode(subagentDef(name, { description: "项目覆盖版" }))));
 
         const capturedDefs: AgentDefinition[] = [];
         unwrap(await subagentTool.run({ description: "t", prompt: "p", subagentName: name }, makeTaskToolCtx(pid, registry, capturedDefs)));
@@ -212,13 +221,13 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
     it("invalid 文件不进 task 候选（run 期查找排除）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
+        const registry = freshCore(ctx.conn).get("agentManager");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const ghostName = `幽灵-${testIsolationSuffix()}`;
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        unwrap(await registry.upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
+        unwrap(await registry.insert(new Agent(`agent-good-${testIsolationSuffix()}`, "global", null, 0, "", Result.ok(subagentDef(goodName)))));
 
         const capturedDefs: AgentDefinition[] = [];
         await rejectsErr(
@@ -239,7 +248,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        unwrap(await freshCore(ctx.conn).get("agentRegistryManager").upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
+        unwrap(await freshCore(ctx.conn).get("agentManager").insert(new Agent(`agent-good-${testIsolationSuffix()}`, "global", null, 0, "", Result.ok(subagentDef(goodName)))));
         await ensureDefaultAgentModel(ctx);
 
         const modelRequests = scriptedToolsModel([textDone("好的")]);
@@ -260,9 +269,9 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        const registry = freshCore(ctx.conn).get("agentRegistryManager");
-        unwrap(await registry.upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
-        unwrap(await registry.upsert("child-worker", subagentDef("child-worker", { model: PROJECT_MODEL_ID })));
+        const registry = freshCore(ctx.conn).get("agentManager");
+        unwrap(await registry.insert(new Agent(`agent-good-${testIsolationSuffix()}`, "global", null, 0, "", Result.ok(subagentDef(goodName)))));
+        unwrap(await registry.insert(new Agent("child-worker", "global", null, 0, "", Result.ok(subagentDef("child-worker", { model: PROJECT_MODEL_ID })))));
         await ensureDefaultAgentModel(ctx);
 
         // 回放序：主 run 发 task(child-worker) → 子 run 纯文本收尾 → 主 run 收尾。

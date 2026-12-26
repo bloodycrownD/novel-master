@@ -19,20 +19,28 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
 
 novelMasterTestFixture();
 
-/** 装一个计数 spy：挂现行读口 queryByParams，按参数有无 toSeq 区分上界读与全量读。 */
+/**
+ * 装一个计数 spy：挂现行读口 queryByParams，按参数有无 toSeq 区分上界读与全量读。
+ *
+ * 原型要取 fixture 实际仓储行的（dist 血缘）——freshCore 的行体是包导出，
+ * ctx.messages 的取件链解析到包血缘的 MessageRepository 类；挂 src 类的原型
+ * 一次都拦不到（双血缘：src 直导入与包导出是两份类对象）。管理器按
+ * container.get 取缓存行实例，事务范围行也是同一原型现造，挂原型两侧都拦得住。
+ */
 function spyReadMouths(): {
     restore: () => void;
     fullReads: () => number;
     upToSeqReads: () => number;
 } {
-    const proto = MessageRepository.prototype;
+    const proto = Object.getPrototypeOf(getInternalRow("messageRepository"));
     const origQuery = proto.queryByParams;
     let fullCalls = 0;
     let upToCalls = 0;
-    proto.queryByParams = function patched(this: MessageRepository, params: { toSeq?: number }) {
+    proto.queryByParams = function patched(params: { toSeq?: number }) {
         if (params.toSeq == null) fullCalls += 1;
         else upToCalls += 1;
         return origQuery.call(this, params);

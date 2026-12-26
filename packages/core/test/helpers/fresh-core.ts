@@ -45,6 +45,16 @@ export function freshCore(conn: TdbcConnection): typeof CoreServices {
     return CoreServices;
 }
 
+/**
+ * 只绑取件口、不装代：生产侧 core-services.ts 装载时绑的是 dist 血缘的 CoreContainer 槽，
+ * 而 src 侧管理器读的是 src 血缘的槽——不经过 freshCore 的测试（如 tool 组直接挂工具登记表）
+ * 会让 src 槽空着，管理器一取件就抛「CoreContainer 未绑定」。此函数把同一登记表实例补绑到
+ * src 槽（幂等，与 freshCore 的绑定同实例）；不 install，取未登记行仍会按未装代报错。
+ */
+export function ensureCoreContainerBound(): void {
+    bindCoreContainer(asInternalRowRegistry());
+}
+
 /** 测试登记行假件的入口：对外取件口（CoreServices.get/register）不认内部行名，测试经此登记假件（register 只盖同名，不清别的行的缓存；要换掉别的行已用过的依赖时用 freshCore 新建一代）。名域 = keyof CoreSet 全名域（CoreContainerRows ∪ CoreRows ∪ CoreEntries），管理器取件行的换装（如 vfs）同走此口。 */
 export function registerInternalRow<K extends keyof CoreSet>(name: K, value: CoreSet[K]): void {
     asInternalRowRegistry().register(name, value);

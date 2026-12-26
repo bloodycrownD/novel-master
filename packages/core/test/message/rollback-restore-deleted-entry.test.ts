@@ -19,7 +19,7 @@
 
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  AppErrorOps  } from "@novel-master/core/common";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";

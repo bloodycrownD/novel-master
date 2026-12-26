@@ -1,279 +1,114 @@
-import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
-import type { ZodType } from "zod";
-import { AgentProjectResolver } from "../../../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
-import {  agentDefinitionSchema  } from "../../../src/api/model/agent/agent-definition.schema.js";
-import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
-import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import { AppErrorOps } from "@novel-master/core/common";
-import type { AgentDefinition } from "@novel-master/core/model/agent";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import { describe, it } from "node:test";
+import { Result } from "../../../src/api/common/errors/result.js";
+import { AppError, AppErrorOps } from "../../../src/api/common/errors/app-error.js";
+import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
+import { AgentRunShared } from "../../../src/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { bindCoreContainer } from "../../../src/api/registry/core-container.js";
+import { rejectsErr, unwrap } from "../../helpers/result-unwrap.js";
 
-/** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
-function decode<T>(raw: unknown, schema: ZodType<T>): T {
-    return unwrap(SerializationDecode.decode(raw, schema));
+/**
+ * resolveDefinitionForSession 的解析语义测试：AgentProjectResolver（项目智能体 v1）
+ * 已随「项目智能体下线」裁定退役，「按项目 + 会话解析运行时定义」的语义迁入共享
+ * 管理器，且只剩会话分支——会话持有的 agentId 走全局层解析，旧库残留的项目 custom
+ * 配置（agentConfigJson）从结构上不再被读取，无需种子即可验证忽略语义。
+ * resolveCurrentId / definition / modelId 家族由 agent-run-shared 主测试钉，不在此重复。
+ */
+
+/** 本文件的假登记表：makeRuntime 逐用例覆盖同名行，其余名字误取即断言红。 */
+const fakeRows = new Map<string, unknown>();
+bindCoreContainer({
+    get: (name: string) => {
+        assert.ok(fakeRows.has(name), `本文件登记表只供 ${[...fakeRows.keys()].join("/")}，误取行：${name}`);
+        return fakeRows.get(name);
+    },
+} as never);
+
+/** 被测实例（无内存状态，依赖经取值属性从上面的假登记表取）。 */
+const shared = new AgentRunShared();
+
+function definition(name: string): AgentDefinition {
+    return { name, prompts: { persist: [], dynamic: [] } };
 }
 
-novelMasterTestFixture();
-
-const TEST_SAVED_MODEL_SESSION = "33333333-3333-4333-8333-333333333333";
-const TEST_SAVED_MODEL_CUSTOM = "44444444-4444-4444-8444-444444444444";
-
-function customDefinition(name: string): AgentDefinition {
-    return {
-        name,
-        prompts: { persist: [], dynamic: [] },
-        model: TEST_SAVED_MODEL_CUSTOM,
-    };
+/**
+ * 接三行：当前智能体指针在本语义族不参与解析；全局层定义按用例给出
+ * （缺省给「全局助手」）；会话配置按用例给出（null = 会话不存在）。
+ */
+function makeRuntime(options: {
+    readonly globalAgent?: (agentId: string) => Result<AgentDefinition | null, AppError>;
+    readonly sessionConfig?: { readonly agentId?: string } | null;
+}): void {
+    fakeRows.set("persistentStateRepository", {
+        getCurrentAgentId: async () => Result.ok(undefined),
+        getCurrentModelId: async () => Result.ok(undefined),
+    });
+    fakeRows.set("agentManager", {
+        // 项目层在项目智能体下线后不再有定义：会话分支只读全局层。
+        queryAgentFromProject: async () => Result.ok(null),
+        queryAgentFromGlobal: options.globalAgent ?? (async (agentId: string) =>
+            agentId === "global-agent" ? Result.ok(definition("全局助手")) : Result.ok(null)),
+    });
+    fakeRows.set("sessionManager", {
+        queryById: async () => Result.ok(options.sessionConfig == null ? null : { agentConfig: options.sessionConfig }),
+    });
 }
 
-describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
-    it("项目智能体已下线：即使 DB 存 custom 配置也忽略，走 session 分支", async () => {
-        const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
-        const globalDef = decode(
-            {
-                schemaVersion: 1,
-                name: "全局助手",
-                prompts: { persist: {}, dynamic: {} },
-            },
-            agentDefinitionSchema,
-        );
-        await registry.upsert("global-agent", globalDef);
-        await ctx.state.setCurrentAgentId("global-agent");
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        // 旧库可能残留 custom 配置——resolve 应忽略，不再截断 session。
-        const custom = customDefinition("项目专属助手");
-        // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
-        unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: custom }), updatedAtMs: Date.now() }));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "global-agent",
-        }));
-
-        // 五期门⑦：resolveAgentForProject 沿 Result 回传，测试边界解包。
-        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
-        // 项目智能体下线后永远走 session 分支，返回 session 级 definition + agentId。
+describe("resolveDefinitionForSession（AgentProjectResolver 退役后的承接口）", () => {
+    it("会话持有 agentId：取全局层定义，source 恒为 session", async () => {
+        makeRuntime({ sessionConfig: { agentId: "global-agent" } });
+        const resolved = unwrap(await shared.resolveDefinitionForSession("p-1", "s-1"));
         assert.equal(resolved.source, "session");
-        if (resolved.source === "session") {
-            assert.equal(resolved.agentId, "global-agent");
-            assert.equal(resolved.definition.name, "全局助手");
-        }
+        assert.equal(resolved.agentId, "global-agent");
+        assert.equal(resolved.definition.name, "全局助手");
     });
 
-    it("custom 缺 definition：项目智能体已下线，resolve 不再读 custom 配置，走 session 分支", async () => {
-        const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
-        await registry.upsert(
-            "global-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "全局助手",
-                    prompts: { persist: {}, dynamic: {} },
-                },
-                agentDefinitionSchema,
-            ),
-        );
-        await ctx.state.setCurrentAgentId("global-agent");
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "global-agent",
-        }));
-
-        // 项目智能体下线后，即便 projects.getAgentConfig 返回 custom 缺 definition，
-        // resolve 也不再读取它——直接走 session.agentId，不抛错。
-        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
-        assert.equal(resolved.source, "session");
-        if (resolved.source === "session") {
-            assert.equal(resolved.agentId, "global-agent");
-        }
+    it("session.agentId 在注册表不存在：归一 AGENT_REFERENCED_NOT_FOUND，携带 agent_id 与诊断 detail", async () => {
+        makeRuntime({
+            globalAgent: async (agentId: string) =>
+                Result.err(new AppError("AGENT_NOT_FOUND", { agentId, detail: `agent not found: ${agentId}` })),
+            sessionConfig: { agentId: "ghost-agent" },
+        });
+        await rejectsErr(shared.resolveDefinitionForSession("p-1", "s-1"), (error: unknown) =>
+            assert.ok(
+                AppErrorOps.is(error, "AGENT_REFERENCED_NOT_FOUND") &&
+                error.messageKey === "error.agent.referenced_not_found" &&
+                error.messageParams?.agent_id === "ghost-agent" &&
+                error.messageParams?.detail != null,
+            ));
     });
 
-    it("T-R2：项目智能体已下线，DB 残留 custom 配置被忽略，session.agentId 正常生效", async () => {
-        const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
-        await registry.upsert(
-            "global-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "全局助手",
-                    prompts: { persist: {}, dynamic: {} },
-                },
-                agentDefinitionSchema,
-            ),
-        );
-        await ctx.state.setCurrentAgentId("global-agent");
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        // 旧库残留 custom 配置——项目智能体下线后应被忽略。
-        const custom = customDefinition("项目专属助手");
-        // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
-        unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: custom }), updatedAtMs: Date.now() }));
-        await registry.upsert(
-            "session-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "会话引用助手",
-                    prompts: { persist: {}, dynamic: {} },
-                },
-                agentDefinitionSchema,
-            ),
-        );
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "session-agent",
-            modelId: TEST_SAVED_MODEL_SESSION,
-        }));
-
-        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
-        // 不再被 custom 截断，走 session 分支拿 session-agent。
-        assert.equal(resolved.source, "session");
-        if (resolved.source === "session") {
-            assert.equal(resolved.agentId, "session-agent");
-            assert.equal(resolved.definition.name, "会话引用助手");
-        }
+    it("会话无智能体配置：CHAT_NOT_FOUND（会话分支是唯一解析路径）", async () => {
+        makeRuntime({ sessionConfig: null });
+        await rejectsErr(shared.resolveDefinitionForSession("p-1", "s-1"), (error: unknown) =>
+            assert.ok(
+                AppErrorOps.is(error, "CHAT_NOT_FOUND") &&
+                error.messageKey === "error.chat.not_found" &&
+                error.messageParams?.kind === "session" &&
+                error.messageParams?.id === "s-1",
+            ));
     });
 
-    it("project follow → session.agentId 取 definition，source: session", async () => {
-        const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
-        await registry.upsert(
-            "global-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "全局助手",
-                    prompts: { persist: {}, dynamic: {} },
-                },
-                agentDefinitionSchema,
-            ),
-        );
-        await ctx.state.setCurrentAgentId("global-agent");
+    it("T-R3：注册表里同 agentId 改 definition 后，下次 resolve 拿最新版；先前取到的不受影响（引用语义）", async () => {
+        let current = definition("v1");
+        makeRuntime({
+            globalAgent: async () => Result.ok(current),
+            sessionConfig: { agentId: "session-agent" },
+        });
 
-        const bindDef = decode(
-            {
-                schemaVersion: 1,
-                name: "会话引用助手",
-                prompts: { persist: {}, dynamic: {} },
-                model: TEST_SAVED_MODEL_SESSION,
-            },
-            agentDefinitionSchema,
-        );
-        await registry.upsert("session-agent", bindDef);
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "session-agent",
-        }));
-
-        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
-        assert.equal(resolved.source, "session");
-        if (resolved.source === "session") {
-            assert.equal(resolved.agentId, "session-agent");
-            assert.equal(resolved.definition.name, "会话引用助手");
-        }
-    });
-
-    it("session.agentId 在 registry 不存在时抛 AGENT_REFERENCED_NOT_FOUND", async () => {
-        const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
-        await registry.upsert(
-            "global-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "全局助手",
-                    prompts: { persist: {}, dynamic: {} },
-                },
-                agentDefinitionSchema,
-            ),
-        );
-        await ctx.state.setCurrentAgentId("global-agent");
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        // 强行把 session 引用指向一个不存在的 agent
-        unwrap(await ctx.sessions.setSessionAgentConfig(session.id, {
-            agentId: "ghost-agent",
-        }));
-
-        await rejectsErr(
-            new AgentProjectResolver().resolve(project.id, session.id),
-            (error: unknown) =>
-                assert.ok(
-                    AppErrorOps.is(error, "AGENT_REFERENCED_NOT_FOUND") &&
-                    error.messageKey === "error.agent.referenced_not_found" &&
-                    error.messageParams?.agent_id === "ghost-agent" &&
-                    error.messageParams?.detail != null,
-                ),
-        );
-    });
-
-    it("T-R3：session.agentId 在 registry 改 definition 后，下次 resolve 拿到新 definition（引用语义）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const core = freshCore(ctx.conn);
-        registerInternalRow("persistentStateService", ctx.state);
-        const registry = core.get("agentRegistryManager");
-        await registry.upsert(
-            "session-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "v1",
-                    prompts: { persist: {}, dynamic: {} },
-                },
-                agentDefinitionSchema,
-            ),
-        );
-        await ctx.state.setCurrentAgentId("session-agent");
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-
-        const first = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
+        const first = unwrap(await shared.resolveDefinitionForSession("p-1", "s-1"));
         assert.equal(first.source, "session");
-        if (first.source !== "session") return;
+        assert.equal(first.agentId, "session-agent");
         assert.equal(first.definition.name, "v1");
 
-        // 会话引用的 agentId 不变，但在 registry 里改了 definition 内容。
-        await registry.upsert(
-            "session-agent",
-            decode(
-                {
-                    schemaVersion: 1,
-                    name: "v2-after-update",
-                    prompts: { persist: {}, dynamic: {} },
-                },
-                agentDefinitionSchema,
-            ),
-        );
+        // 会话引用的 agentId 不变，但注册表里的 definition 内容更新了。
+        current = definition("v2-after-update");
 
-        const second = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
+        const second = unwrap(await shared.resolveDefinitionForSession("p-1", "s-1"));
+        // 每次 resolve 都从注册表现取，拿到的是最新 definition（引用语义）。
         assert.equal(second.source, "session");
-        if (second.source !== "session") return;
-        // 每次 resolve 都从 registry 现取，拿到的是最新 definition（引用语义）。
-        assert.equal(second.definition.name, "v2-after-update");
         assert.equal(second.agentId, "session-agent");
+        assert.equal(second.definition.name, "v2-after-update");
         // 之前那次拿到的 v1 引用不受影响（不是共享可变 slot）。
         assert.equal(first.definition.name, "v1");
     });

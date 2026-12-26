@@ -17,7 +17,10 @@ import {  RollbackWithDraftManager  } from "../../src/internal/domain/manager/me
 // di 测试改道（对象装配拍板②）：chatAnnotateDraftStore 模块级单例退役为登记表常驻
 // 内部行，manager 的 messageRollbackManager / messageRepository 依赖改行间取——桩经
 // registerInternalRow 盖行（repositoryManager 行已退役，仓储各为独立行）。
-import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  ensureCoreContainerBound, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+
+// 纯单测不装代：把登记表实例补绑给 src 侧 CoreContainer 取件口（幂等），否则管理器取件抛未绑定。
+ensureCoreContainerBound();
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import type { MessageRollbackManager } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";

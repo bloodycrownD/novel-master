@@ -59,30 +59,13 @@ describe("llmExport.normalize", () => {
             msg("user", "persist", { id: "p1" }),
             msg("user", "chat", { id: "c1" }),
         ];
-        const out = llmExport.normalize(messages, "anthropic", {
+        const out = llmExport.normalize(messages, {
             persistCount: 1,
             dynamicCount: 0,
         });
         assert.equal(out.length, 2);
         assert.equal(MessageBodyText.fromBlocks(out[0]!.content.blocks), "persist");
         assert.equal(MessageBodyText.fromBlocks(out[1]!.content.blocks), "chat");
-    });
-
-    it("vfs 段（metadata.kind）不与 plain chat merge", () => {
-        const vfsAction = msg(
-            "user",
-            '<action name="delete">\n{"path":"/x"}\n</action>',
-            {
-                id: "vfs1",
-                raw: { metadata: { kind: "user_vfs_action", source: "user" } },
-            },
-        );
-        const plain = msg("user", "hello", { id: "c1" });
-        const out = llmExport.normalize([vfsAction, plain], "anthropic", {
-            persistCount: 0,
-            dynamicCount: 0,
-        });
-        assert.equal(out.length, 2);
     });
 
     it("含 tool 块不 merge", () => {
@@ -118,20 +101,6 @@ describe("llmExport.normalize", () => {
             dynamicCount: 0,
         });
         assert.equal(out.length, 2);
-    });
-
-    it("OpenAI 剔除空 tool_turn_bridge", () => {
-        const bridge = msg("assistant", "", {
-            id: "bridge",
-            raw: { metadata: { kind: "tool_turn_bridge", synthetic: true } },
-        });
-        const chat = msg("user", "hi", { id: "c1" });
-        const out = llmExport.normalize([chat, bridge], "openai", {
-            persistCount: 0,
-            dynamicCount: 0,
-        });
-        assert.equal(out.length, 1);
-        assert.equal(out[0]!.id, "c1");
     });
 
     it("T-WT9: worktree 双消息 persistCount=2 与 chat 跨区不 merge", () => {

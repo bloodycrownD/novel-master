@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ChatMessageClassifier } from "../../src/internal/domain/component/message/chat-message.classifier.js";
-import { MessageAttachmentSchema } from "../../src/api/model/message/message-attachment.schema.js";
 import { DefaultChatPartsService } from "../../src/api/service/chat/impl/chat-parts.service.js";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { Result } from "../../src/api/common/errors/result.js";
@@ -54,13 +53,12 @@ describe("ChatMessageClassifier 查询函数（T-CB3）", () => {
     });
 
     it("MA-5: 部分非法附件下批注仍被识别 → isPlainUserText true", () => {
-        const attachments = MessageAttachmentSchema.parseJson(
-            JSON.stringify([
-                { name: "/bad.md", source: "user_ops", type: "text", content: null, path: "/bad.md", action: "annotate", extra: 1 },
-                { name: "__no_path__", source: "user_ops", type: "text", content: null, action: "annotate" },
-            ]),
-        );
-        assert.ok(attachments != null, "部分非法不应让 attachments 整体缺席");
+        // 宽容读法（逐条 safeParse 丢弃非法项）已退役为一次性迁移剪枝（chat-message-attachments-prune-v1），
+        // 行读口 fromRow 对 attachments_json 是严格口径；这里直接钉分类器语义：含批注附件的 user 消息仍是 plain。
+        const attachments = [
+            { name: "/bad.md", source: "user_ops", type: "text", content: null, path: "/bad.md", action: "annotate" },
+            { name: "__no_path__", source: "user_ops", type: "text", content: null, action: "annotate" },
+        ] as unknown as NovelMasterChatMessage["attachments"];
         const msg = makeMsg("user", [{ type: "text", text: "" }], attachments);
         assert.equal(
             ChatMessageClassifier.isPlainUserText(msg),
@@ -97,7 +95,9 @@ describe("ChatPartsService.applyTextEdit（T-CB3）", () => {
         const edited = chatParts.applyTextEdit(message, "新正文");
         assert.ok(edited.ok);
         assert.equal(edited.value.content.blocks.length, 3);
-        assert.deepEqual(edited.value.content.blocks[0], { type: "text", text: "新正文" });
+        // 返回块是 TextBlock 类实例，deepStrictEqual 会比原型；按字段钉住内容即可。
+        assert.equal(edited.value.content.blocks[0]?.type, "text");
+        assert.equal(edited.value.content.blocks[0]?.text, "新正文");
         assert.equal(edited.value.content.blocks[1], toolUse, "非文本块引用原样保留");
         assert.equal(edited.value.content.blocks[2], toolResult, "非文本块引用原样保留");
         assert.equal(edited.value.id, message.id);
@@ -126,6 +126,8 @@ describe("ChatPartsService.applyTextEdit（T-CB3）", () => {
         const message = makeMsg("user", new TextBlocks("你好").blocks);
         const edited = chatParts.applyTextEdit(message, "你好呀");
         assert.ok(edited.ok);
-        assert.deepEqual(edited.value.content.blocks, [{ type: "text", text: "你好呀" }]);
+        assert.equal(edited.value.content.blocks.length, 1);
+        assert.equal(edited.value.content.blocks[0]?.type, "text");
+        assert.equal(edited.value.content.blocks[0]?.text, "你好呀");
     });
 });

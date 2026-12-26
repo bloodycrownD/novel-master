@@ -14,7 +14,7 @@ import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definit
 import { AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  AgentDefinitionWire  } from "../../src/internal/domain/component/agent/stored-config-validity/agent-definition-wire-validator.js";
+import {  AgentDefinitionWire  } from "../../src/api/model/agent/agent-definition-wire.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";

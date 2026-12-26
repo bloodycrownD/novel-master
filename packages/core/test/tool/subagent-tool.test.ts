@@ -17,7 +17,7 @@ import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-ag
 /** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
 const agentTools = new AgentTools();
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
-import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
+import {  Agent  } from "../../src/api/model/agent/agent.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 const generalDef: AgentDefinition = {
@@ -59,51 +59,52 @@ function makeMockSubagent(args: {
     let sessionCounter = 0;
     const childMsgsBySession = new Map<string, NovelMasterChatMessage[]>();
 
-    const agentRegistry: AgentRegistryService = {
-        listAgentIds: async () => defs.map((_, i) => `id-${i}`),
-        // 变更点 31：list 返回两层合并条目（invalid 降级）；fake 全部为 valid 条目。
-        list: async () => Result.ok(defs.map((d, i) => ({ kind: "valid" as const, fileName: `id-${i}`, filePath: `/meta/agents/id-${i}.yaml`, layer: "global" as const, def: d }))),
-        get: async () => ({ ok: true, value: defs[0]! }),
-        getRawWire: async () => null,
-        upsert: async () => ({ ok: true, value: undefined }),
-        delete: async () => ({ ok: true, value: undefined }),
-    } as unknown as AgentRegistryService;
+    // DI 改道：task 工具经 AgentManager.queryMergedByProjectId 拿合并清单（旧 AgentRegistryService 口已退役）。
+    // fake 产真 Agent 实体（带 source + 已解码 Result → valid=true 携带定义），与真实管理器合并视图语义一致。
+    const agentManager = {
+        queryMergedByProjectId: async () =>
+            Result.ok(defs.map((d, i) => new Agent(`id-${i}`, "global", null, 0, `name: ${d.name}`, Result.ok(d)))),
+    } as unknown as BuiltinToolSubagentContext["agentManager"];
     const messages = {
-        // 错误通道迁移八期：大结果集读口走 Outcome，fake 与真实 service 同语义。
-        listBySession: async (sid: string) => ({ kind: "completed", value: childMsgsBySession.get(sid) ?? [] }),
-        // tail+role 读口（subagent-tool 现在的消费方）：先按 role 过滤再取末 limit 条，
-        // 口径与 SqliteMessageRepository.listBySessionTailOfRole 一致。
-        listBySessionTailOfRole: async (sid: string, options: { role: string; limit: number }) => ({
-            kind: "completed",
-            value: (childMsgsBySession.get(sid) ?? [])
-                .filter((m) => m.role === options.role)
-                .slice(-Math.max(1, Math.floor(options.limit))),
-        }),
+        // 错误通道迁移八期后 task 工具读口：queryByParams（sessionId/role/limit/descending 四条件）。
+        queryByParams: async (params: { sessionId?: string; role?: string; limit?: number; descending?: boolean }) => {
+            let rows = (childMsgsBySession.get(params.sessionId ?? "") ?? []).filter((m) => params.role == null || m.role === params.role);
+            if (params.descending === true) {
+                rows = [...rows].reverse();
+            }
+            if (params.limit != null) {
+                rows = rows.slice(0, Math.max(1, params.limit));
+            }
+            return Result.ok(rows);
+        },
     } as unknown as BuiltinToolSubagentContext["messages"];
-    type TestSessions = BuiltinToolSubagentContext["sessions"] & {
-        createSubSession: (parent: string, project: string, title?: string | null) => Promise<{ readonly id: string; readonly parentSessionId: string; readonly projectId: string }>;
+    const createSubSession = async (_parent: string, _project: string, title?: string | null) => {
+        sessionCounter += 1;
+        const id = `child-${sessionCounter}`;
+        childSessions.push({ id, title: title ?? "" });
+        if (args.runResult != null) {
+            childMsgsBySession.set(id, args.runResult.childMessages);
+        }
+        return { id, parentSessionId: _parent, projectId: _project };
     };
     const sessions = {
-        createSubSession: async (_parent: string, _project: string, title?: string | null) => {
-            sessionCounter += 1;
-            const id = `child-${sessionCounter}`;
-            childSessions.push({ id, title: title ?? "" });
-            if (args.runResult != null) {
-                childMsgsBySession.set(id, args.runResult.childMessages);
-            }
-            return { id, parentSessionId: _parent, projectId: _project };
+        // 续用读口（DI 改道）：SessionService.queryById——fake 返回本测试创建过的子会话；
+        // parentSessionId 与续用校验基准（ctx.parentSessionId = "p"）一致。
+        queryById: async (id: string) => {
+            const found = childSessions.find((s) => s.id === id);
+            return Result.ok(found == null ? null : ({ id: found.id, parentSessionId: "p", projectId: "proj" } as never));
         },
-    } as unknown as TestSessions;
+    } as unknown as BuiltinToolSubagentContext["sessions"];
 
     const ctx: BuiltinToolSubagentContext = {
-        agentRegistry,
+        agentManager,
         messages,
         sessions,
         depth,
         callableAgents,
         parentSignal: new AbortController().signal,
         createChildSession: async (title: string) => {
-            const s = await sessions.createSubSession("p", "proj", title);
+            const s = await createSubSession("p", "proj", title);
             return Result.ok(s.id);
         },
         // 续用校验用（spec G4）：本 mock 的「当前父会话」= p，与 createSubSession 一致。

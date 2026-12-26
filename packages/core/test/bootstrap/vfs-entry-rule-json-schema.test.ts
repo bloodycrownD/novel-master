@@ -10,7 +10,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NovelMasterBootstrap } from "@novel-master/core"
-import { Result, TdbcOpen } from "@novel-master/core/common";
+import { TdbcOpen } from "@novel-master/core/common";
+// Result 与仓储同血缘：updateByPath 的返回值断言（deepEqual 整个 Either）要求两侧是同一个
+// Ok 类——包侧 @novel-master/core/common 的 Result 与 src/api/common/errors/result.js 不同
+// 血缘（Ok 的 value 键形态都不同），混用必红。TdbcOpen 无身份断言，留包侧。
+import { Result } from "../../src/api/common/errors/result.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsRuleCodec } from "../../src/internal/domain/component/vfs/vfs-rule-codec.js";
 import type { VfsEntryRule } from "../../src/api/model/vfs/vfs-entry-meta.js";

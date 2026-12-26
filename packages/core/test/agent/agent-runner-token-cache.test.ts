@@ -16,6 +16,10 @@ import {  SqliteModelRepository  } from "../../src/internal/domain/repository/mo
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
+import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
+import { LlmProvider } from "../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it, mock  } from "node:test";
@@ -29,15 +33,14 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { SimpleEventBus } from "@novel-master/core/common";
-import type { DefaultModelRequestService } from "../../src/internal/domain/manager/model/model-request.manager.js";
-import { modelRequest } from "./model-request-stub.js";
+import { modelRequest, type ModelRequestStub } from "./model-request-stub.js";
 const sessionApiPromptTokenCache = getInternalRow("sessionApiPromptTokenCache");
 import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  TokenizerRegistry  } from "../../src/api/driver/nmtp.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
+import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 import type { PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
@@ -84,23 +87,34 @@ const chatTokenEstimateMemo = new ChatTokenEstimateMemo();
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    modelRequests: Pick<DefaultModelRequestService, "request">;
+    modelRequests: ModelRequestStub;
     registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
     compactionConditions?: CompactionConditionEvaluator;
-    messages?: MessageService;
+    messages?: MessageRuntimeService;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequestService", options.modelRequests as DefaultModelRequestService);
+    // 现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随 model-request
+    // 中间层退役）；假件收 LlmChatRequest、回在途请求契约（agent-runner.test 同款）。
+    core.register("llmProtocolManager", {
+        chat: (_req: LlmChatRequest) => options.modelRequests.request(_req),
+    } as unknown as LlmProtocolManager);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skillsService", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
     if (options.compactionConditions != null) core.register("compactionConditionsService", options.compactionConditions as unknown as CoreSet["compactionConditionsService"]);
     if (options.messages != null) core.register("messageRuntimeService", options.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("sessionKkv", sessionKkv);
+    // 服务商假件（agent-runner.test 同款）：runner 的 fail-fast 密钥门要求服务商带密钥——
+    // 登记 stub 服务商与假密钥，让 run 走到真正的被测路径。
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 原 runnerDeps 不传 compactionConditions 时评估器为 undefined（无评估）；传了才走对话轨压缩链。
     // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
     //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
@@ -193,7 +207,7 @@ function mockToolCtx(vfs: VfsManager): BuiltinToolContext {
 
 function createMockModel(
     responses: LlmChatResult[],
-): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
+): ModelRequestStub & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,

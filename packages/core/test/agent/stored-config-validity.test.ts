@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
-import {  SerializationEncode  } from "../../src/api/common/serialization/serialization-encode.js";
-import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
-import {  AgentDefinitionWire, DefaultAgentDefinition  } from "../../src/internal/domain/component/agent/stored-config-validity/index.js";
-import {  AGENT_LIST_LABELS, STORED_CONFIG_LABELS  } from "../../src/internal/domain/manager/agent/agent-registry.manager.js";
-import {  FileAgentDefinitionRepository  } from "../../src/internal/domain/repository/agent/impl/file-based-agent-definition.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import {  tCore  } from "../helpers/core-i18n.js";
-import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  AgentDefinitionWire  } from "../../src/api/model/agent/agent-definition-wire.js";
+
+/**
+ * 存储配置健康判定的现行面：AgentDefinitionWire 的 assess / resolveFromStorage
+ * （组件已从 component/agent/stored-config-validity 迁到 api/model/agent）。
+ * 旧 DefaultAgentDefinition.build、STORED_CONFIG_LABELS / AGENT_LIST_LABELS
+ * 文案常量与 FileAgentDefinitionRepository.getRawWireAt 集成已随各自子系统
+ * 整体退役（src 无对应物），对应用例删除。
+ */
 
 describe("AgentDefinitionWire.assess", () => {
     it("T-A1: prompts.blocks agent wire → invalid(removed_feature)", () => {
@@ -72,53 +72,5 @@ describe("AgentDefinitionWire.resolveFromStorage", () => {
         };
         const health = AgentDefinitionWire.resolveFromStorage(wire);
         assert.equal(health.status, "valid");
-    });
-});
-
-describe("DefaultAgentDefinition.build", () => {
-    it("T-A3: 保留 name、默认 prompts 与 maxSteps", () => {
-        const def = DefaultAgentDefinition.build("  我的 Agent  ");
-        assert.equal(def.name, "我的 Agent");
-        // 等价表单侧 layoutFromFormInput(createDefaultAgentEditorPrompts())（全空表单 → 空 layout）
-        assert.deepEqual(def.prompts, { persist: [], dynamic: [] });
-        assert.deepEqual(def.runtime, { maxSteps: 20 });
-        assert.doesNotThrow(() => {
-            SerializationDecode.decode(SerializationEncode.encode(def, agentDefinitionSchema), agentDefinitionSchema);
-        });
-    });
-});
-
-describe("STORED_CONFIG_LABELS", () => {
-    it("提供失效面板主文案（经 core translator 渲染）", () => {
-        assert.equal(tCore(STORED_CONFIG_LABELS.invalidTitle), "配置已失效");
-        assert.equal(tCore(STORED_CONFIG_LABELS.eventsRestoreAndSave), "恢复默认并保存");
-        assert.equal(tCore(STORED_CONFIG_LABELS.agentOverwriteDefault), "用默认模板覆盖并保存");
-    });
-});
-
-describe("AGENT_LIST_LABELS", () => {
-    it("提供需修复与最大步数文案（经 core translator 渲染）", () => {
-        assert.equal(tCore(AGENT_LIST_LABELS.needsRepair), "需修复");
-        assert.equal(tCore(AGENT_LIST_LABELS.maxSteps(12)), "最大步数 12");
-    });
-});
-
-novelMasterTestFixture();
-
-describe("getRawWire + assess 集成", () => {
-    it("FileAgentDefinitionRepository.getRawWireAt 不校验 schema，可 assess", async () => {
-        const ctx = getNovelMasterTestContext();
-        const repo = new FileAgentDefinitionRepository();
-        const vfs = ctx.globalVfs();
-        // 直写一个 schema 校验必败的 YAML（wire 本身合法）——健康检查要在坏定义上给出 invalid。
-        const legacyYaml = "schemaVersion: 1\nname: broken\nprompts:\n  blocks: {}\n";
-        unwrap(await vfs.write("/meta/agents/legacy-agent.yaml", legacyYaml));
-
-        const raw = unwrap(await repo.getRawWireAt("global", undefined, "legacy-agent"));
-        assert.deepEqual(raw, { schemaVersion: 1, name: "broken", prompts: { blocks: {} } });
-
-        const health = AgentDefinitionWire.assess(raw);
-        assert.equal(health.status, "invalid");
-        assert.equal(unwrap(await repo.getRawWireAt("global", undefined, "missing")), null);
     });
 });

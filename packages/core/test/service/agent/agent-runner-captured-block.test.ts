@@ -4,26 +4,21 @@
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 import type { AgentRunResult } from "../../../src/api/model/agent/agent-run-result.js";
 import type { AppError } from "../../../src/api/common/errors/app-error.js";
-import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
-import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
-import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
+import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
-import {  Result  } from "../../../src/api/common/errors/result.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
-import {  DefaultModelRequestService  } from "../../../src/internal/domain/manager/model/model-request.manager.js";
 import { modelRequest } from "../../agent/model-request-stub.js";
-
-// 探针：抓真服务 request 的调用栈
-const origRequest = DefaultModelRequestService.prototype.request;
-DefaultModelRequestService.prototype.request = function (...args: unknown[]) {
-    console.error("[probe-real-request-stack]", new Error().stack?.split("\n").slice(1, 5).join("\n---"));
-    return Reflect.apply(origRequest, this, args);
-};
+import type { InFlightRequest } from "../../../src/api/common/cancel/in-flight-request.js";
+import { LlmProvider } from "../../../src/api/model/provider/provider.js";
+import type { ProviderManager } from "../../../src/internal/domain/manager/provider/provider.manager.js";
+import type { LlmProtocolManager } from "../../../src/internal/domain/manager/model/llm-protocol.manager.js";
+import type { LlmChatRequest } from "../../../src/internal/domain/model/llm/llm-chat-request.js";
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks } from "@novel-master/core/model/message";
 import { SimpleEventBus } from "@novel-master/core/common";
@@ -40,43 +35,40 @@ const MOCK_PROJECT_ID = "test-project";
 const MOCK_SESSION_ID = "test-session";
 const RUN_MODEL_ID = "anthropic/claude";
 
+/** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求；假件收 LlmChatRequest、回在途请求契约。 */
+type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };
+
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
  * CoreContainer 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
- * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
- * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
- * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 ModelPort 的
- * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
- * 走登记表真件（与原缺省填充一致）。
+ * runner 只直构四个每 run 数据（session / registry / toolCtx）。形态与
+ * agent-runner-retry.test.ts 的 runnerDeps 同款：
+ * - llmProtocolManager 行桩掉请求通道（modelRequestService 中间层已随 4c8e7b275 退役）；
+ * - modelRepository 行noop（run 前奏 savedModel fail-fast 检查要可命中）；
+ * - providerManager 行桩出 stub-provider + 假密钥（前奏三段解析的最小真值）；
+ * - sessionKkv 默认登记内存假件，用例可传同一实例让 file_cache 写与断言同源。
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    modelRequests: Pick<DefaultModelRequestService, "request">;
+    modelRequests: ModelRequestStub;
     registry: ToolRegistry;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
-    skills?: () => AgentRunnerSkills;
-    preferences?: AgentRunnerPreferences;
-    /** 用例持有的 sessionKkv 桩：登记表桩用同一实例，runner 的 file_cache 写与用例断言同源（原 runnerDeps 逐键对应）。 */
+    /** 用例持有的 sessionKkv 桩：登记表桩用同一实例，runner 的 file_cache 写与用例断言同源。 */
     sessionKkv?: ReturnType<typeof createMemorySessionKkv>;
 }): { run: (args: Omit<AgentRunOptions, "session" | "toolNames" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
-    registerInternalRow("modelRequestService", options.modelRequests as unknown as CoreSet["modelRequestService"]);
+    core.register("llmProtocolManager", {
+        chat: (_kind: unknown, req: LlmChatRequest) => options.modelRequests.request(req),
+    } as unknown as LlmProtocolManager);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    if (options.skills != null) registerInternalRow("skillsService", options.skills() as unknown as CoreSet["skillsService"]);
-    if (options.preferences != null) registerInternalRow("persistentPreferences", options.preferences as unknown as CoreSet["persistentPreferences"]);
     registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
-    // 仓储取件口现在是 repositoryManager 行（repos 行已删）：只拦 ModelPort 的 noop 假件，其余转投真件。
-    const realRepos = getInternalRow("repositoryManager");
-    registerInternalRow("repositoryManager", {
-        get: (ctor, ...rest) =>
-            ctor === SqliteModelRepository
-                ? (noopModelRepository() as unknown as SqliteModelRepository)
-                : realRepos.get(ctor, ...rest),
-    } as typeof realRepos);
-    // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
-    //（session / toolNames / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
-    // runner.run({...}) 形态不变。
+    registerInternalRow("modelRepository", noopModelRepository());
+    const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
+    registerInternalRow("providerManager", {
+        queryById: async () => Result.ok(stubProvider),
+        queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
+    } as unknown as ProviderManager);
     // 全局表是本线的行：freshCore install 清行缓存后，把测试挂的一代表重挂为当代行（工具派发与定义面同源）。
     registerInternalRow("toolRegistry", options.registry);
     const runner = new DefaultAgentRunner();
@@ -136,7 +128,7 @@ function mockToolCtx(
 
 function createMockModel(
     responses: LlmChatResult[],
-): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
+): ModelRequestStub & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,

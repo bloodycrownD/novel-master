@@ -1,5 +1,4 @@
 import {  rejectsErr, unwrap, unwrapErr  } from "../../helpers/result-unwrap.js";
-import {  outcomeValue  } from "../../helpers/outcome-value.js";
 import {  Result  } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -292,10 +291,12 @@ describe("runAgentTurn", () => {
         } catch {
             // runner deps stubbed
         }
-        // 现行生产代码用 TextBlocks 类实例构造 content（类实例与 plain object 不 strict-deepEqual），断言其 blocks 字段。
-        assert.deepEqual((appendedContent as { blocks: unknown }).blocks, [
-            { type: "text", text: "请看 @notes/a.md" },
-        ]);
+        // 现行生产代码用 TextBlocks/TextBlock 类实例构造 content（类实例与 plain object 不
+        // strict-deepEqual，元素级同样撞原型），逐字段断言 blocks。
+        const blocks = (appendedContent as { blocks: readonly { type?: string; text?: string }[] }).blocks;
+        assert.equal(blocks.length, 1);
+        assert.equal(blocks[0].type, "text");
+        assert.equal(blocks[0].text, "请看 @notes/a.md");
         assert.equal(appendedOptions?.attachments?.length, 1);
         assert.equal(appendedOptions?.attachments?.[0]?.source, "attach");
         assert.equal(appendedOptions?.attachments?.[0]?.path, "/notes/a.md");
@@ -510,7 +511,7 @@ describe("runAgentTurn", () => {
 
     it("T-CR3：空正文+仅规则可见文件（无 pending/批注）→ 返回「消息不能为空」且不 append", async () => {
         let appendCount = 0;
-        let evaluateCalled = false;
+        const evaluateCalled = false;
         const runtime = await makeRuntime({
             append: async () => {
                 appendCount += 1;

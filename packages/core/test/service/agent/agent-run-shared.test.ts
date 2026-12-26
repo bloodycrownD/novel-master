@@ -1,14 +1,15 @@
-import {  Result  } from "../../../src/api/common/errors/result.js";
+import { Result } from "../../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  AppError, AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
-import type { AgentDefinition  } from "../../../src/api/model/agent/agent-definition.js";
+import { describe, it } from "node:test";
+import { AppError, AppErrorOps } from "../../../src/api/common/errors/app-error.js";
+import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "../../../src/api/model/chat/session-agent-config.js";
-import {  AgentRunShared  } from "../../../src/internal/domain/manager/agent/agent-run-shared.manager.js";
-// di 测试改道（拍板⑪）：persistentStateService / agentRegistryManager / sessionRuntimeService 假件逐行登记进最小取件口假登记表
+import { GENERAL_AGENT_ID } from "../../../src/api/model/agent/general-agent.js";
+import { AgentRunShared } from "../../../src/internal/domain/manager/agent/agent-run-shared.manager.js";
+// di 测试改道（拍板⑪）：persistentStateRepository / agentManager / sessionManager 假件逐行登记进最小取件口假登记表
 //（本文件无 DB、不装完整登记表——不引 core-rows，避免把服务桶导出链拖进装配）。
-import {  bindCoreContainer  } from "../../../src/api/registry/core-container.js";
-import {  rejectsErr, unwrap  } from "../../helpers/result-unwrap.js";
+import { bindCoreContainer } from "../../../src/api/registry/core-container.js";
+import { rejectsErr, unwrap } from "../../helpers/result-unwrap.js";
 
 /** 本文件的假登记表：makeRuntime 逐用例覆盖同名行，其余名字误取即断言红。 */
 const fakeRows = new Map<string, unknown>();
@@ -28,56 +29,56 @@ const sampleDefinition: AgentDefinition = {
     model: "provider:model",
 };
 
+const generalDefinition: AgentDefinition = {
+    name: GENERAL_AGENT_ID,
+    mode: "subagent",
+    prompts: { persist: [], dynamic: [] },
+};
+
 function makeRuntime(overrides: {
     readonly currentAgentId?: string | null;
     readonly currentModelId?: string | null;
-    readonly agentIds?: string[];
-    readonly getAgent?: (id: string) => Promise<AgentDefinition>;
+    /** 全局层是否有 general（回落链用）；缺省视为有。 */
+    readonly generalFound?: boolean;
+    /** 除 general 外的 id 经 queryAgentFromGlobal 报 AGENT_NOT_FOUND Err；缺省回 sampleDefinition。 */
+    readonly agentNotFound?: boolean;
     readonly sessionConfig?: SessionAgentConfig;
 }): void {
-    fakeRows.set("persistentStateService", {
+    fakeRows.set("persistentStateRepository", {
         getCurrentAgentId: async () => Result.ok(overrides.currentAgentId ?? undefined),
         getCurrentModelId: async () => Result.ok(overrides.currentModelId ?? undefined),
     });
-    fakeRows.set("agentRegistryManager", {
-        listAgentIds: async () => Result.ok(overrides.agentIds ?? ["fallback-agent"]),
-        // 错误通道迁移四期：agentRegistry.get 走 Result 通道（throw 契约仅限 repository 未知异常）。
-        get: async (id: string) => {
-            if (overrides.getAgent != null) {
-                try {
-                    return Result.ok(await overrides.getAgent(id)) as never;
-                } catch (error) {
-                    // 已知失败沿 Result.err 回传，让 resolveCurrentAgentDefinition 的归一分支接管。
-                    return Result.err(error as AppError) as never;
-                }
+    fakeRows.set("agentManager", {
+        // 项目层缺省查无（各用例只关心全局层回落与 general 回落）。
+        queryAgentFromProject: async () => Result.ok(null),
+        queryAgentFromGlobal: async (agentId: string) => {
+            if (agentId === GENERAL_AGENT_ID) {
+                return Result.ok(overrides.generalFound === false ? null : generalDefinition);
+            }
+            if (overrides.agentNotFound) {
+                return Result.err(new AppError("AGENT_NOT_FOUND", { agentId }));
             }
             return Result.ok(sampleDefinition);
         },
     });
-    fakeRows.set("sessionRuntimeService", {
-        getSessionAgentConfig: async () =>
-            overrides.sessionConfig != null
-                ? Result.ok(overrides.sessionConfig)
-                : Result.ok({ agentId: "a1" }),
+    fakeRows.set("sessionManager", {
+        queryById: async () => Result.ok({ agentConfig: overrides.sessionConfig ?? { agentId: "a1" } }),
     });
 }
 
 describe("agent-run-shared", () => {
-    it("resolveCurrentAgentId prefers state over registry fallback", async () => {
-        makeRuntime({
-            currentAgentId: "from-state",
-            agentIds: ["fallback-agent"],
-        });
+    it("resolveCurrentId prefers state over registry fallback", async () => {
+        makeRuntime({ currentAgentId: "from-state" });
         assert.equal(unwrap(await shared.resolveCurrentId()), "from-state");
     });
 
-    it("resolveCurrentAgentId falls back to first registry id", async () => {
-        makeRuntime({ currentAgentId: "", agentIds: ["a", "b"] });
-        assert.equal(unwrap(await shared.resolveCurrentId()), "a");
+    it("resolveCurrentId state 为空时回落到 general（旧「清单首位」契约已退役，现行回落链只认 general）", async () => {
+        makeRuntime({ currentAgentId: "", generalFound: true });
+        assert.equal(unwrap(await shared.resolveCurrentId()), GENERAL_AGENT_ID);
     });
 
-    it("resolveCurrentAgentDefinition throws when no agent configured", async () => {
-        makeRuntime({ currentAgentId: "", agentIds: [] });
+    it("resolveCurrentDefinition throws when no agent configured（state 空且 general 无效 → 未配置）", async () => {
+        makeRuntime({ currentAgentId: "", generalFound: false });
         await rejectsErr(
             shared.resolveCurrentDefinition(),
             (error: unknown) => assert.ok(AppErrorOps.is(error, "AGENT_NOT_CONFIGURED")),
@@ -87,17 +88,15 @@ describe("agent-run-shared", () => {
     it("resolveCurrentAgentDefinition normalizes registry AGENT_NOT_FOUND with agentId params", async () => {
         makeRuntime({
             currentAgentId: "missing",
-            getAgent: async () => {
-                throw new AppError("AGENT_NOT_FOUND", { agentId: "missing" });
-            },
+            agentNotFound: true,
         });
         await rejectsErr(
             shared.resolveCurrentDefinition(),
             (error: unknown) =>
                 assert.ok(
                     AppErrorOps.is(error, "AGENT_NOT_FOUND") &&
-                    error.messageKey === "error.agent.not_found" &&
-                    error.messageParams?.agent_id === "missing",
+                    (error as AppError).messageKey === "error.agent.not_found" &&
+                    (error as AppError).messageParams?.agent_id === "missing",
                 ),
         );
     });

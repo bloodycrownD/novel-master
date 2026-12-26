@@ -7,14 +7,12 @@
  * mobile 侧 [nm-rollback] 轴的 __DEV__ 门控断言在 apps/mobile 的
  * rollback-probe-timing.test.ts。
  */
-import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import type { MessageRollbackServiceOptions } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
-import type { RollbackProbe } from "../../src/internal/domain/manager/message/rollback-flow.manager.js";
+import type { MessageRollbackServiceOptions, RollbackProbe } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
