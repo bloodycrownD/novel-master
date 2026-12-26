@@ -34,7 +34,7 @@ export class MessageCheckpointManager extends BaseManager {
                     return Result.err(recorded.error);
                 }
             }
-            const record = await self.sessionFilesManager.encodeRecord(projectId, sessionId);
+            const record = await self.sessionFilesManager.captureWorkplaceRecord(projectId, sessionId);
             if (!record.ok) {
                 return Result.err(record.error);
             }

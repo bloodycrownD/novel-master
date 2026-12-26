@@ -12,6 +12,7 @@
 
 import { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
+import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
@@ -32,7 +33,6 @@ export class MessageForkOps extends BaseManager {
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
-    private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
 
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
@@ -92,16 +92,6 @@ export class MessageForkOps extends BaseManager {
             if (!sessionRootReady.ok) {
                 return Result.err(sessionRootReady.error);
             }
-            const contentIssue = await self.vfsEntryRepository.findContentIssueByPrefix(sourceWorkplace);
-            if (!contentIssue.ok) {
-                return Result.err(contentIssue.error);
-            }
-            if (contentIssue.value != null) {
-                if (contentIssue.value.issue === "missing_hash") {
-                    return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: `source file has no content hash: ${contentIssue.value.path}` }));
-                }
-                return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentIssue.value.contentHash}`, path: contentIssue.value.path, contentHash: contentIssue.value.contentHash ?? undefined }));
-            }
             const entriesCopied = await self.vfsEntryRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
             if (!entriesCopied.ok) {
                 return Result.err(entriesCopied.error);
@@ -110,28 +100,30 @@ export class MessageForkOps extends BaseManager {
             if (!workplaceReady.ok) {
                 return Result.err(workplaceReady.error);
             }
-            const revisionsCopied = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
-            if (!revisionsCopied.ok) {
-                return Result.err(revisionsCopied.error);
+            const revisionMap = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
+            if (!revisionMap.ok) {
+                return Result.err(revisionMap.error);
             }
             // seq 原样保留（不再重排成 1..N），只按锚点上界收窄；hidden 等列照抄。
             const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: upTo.seq });
             if (!messagesCopied.ok) {
                 return Result.err(messagesCopied.error);
             }
-            if (messagesCopied.value > 0) {
-                const record = await self.sessionFilesManager.encodeRecord(source.projectId, forked.id);
-                if (!record.ok) {
-                    return Result.err(record.error);
-                }
-                if (record.value != null) {
-                    const seeded = await self.messageCheckpointRepository.insertBySession({ sessionId: forked.id, createdAtMs: Date.now(), record: record.value });
-                    if (!seeded.ok) {
-                        return Result.err(seeded.error);
-                    }
-                }
+            // 检查点记录里写的是来源的版本号，副本的版本号已重新发过：取出记录、换版本号重新编码，再按映射搬锚点行。
+            const checkpointSources = await self.messageCheckpointRepository.queryCopySources(source.id);
+            if (!checkpointSources.ok) {
+                return Result.err(checkpointSources.error);
             }
-            return Result.ok(forked);
+            const checkpointRecords = checkpointSources.value.map((source) => ({ oldHash: source.recordHash, record: CheckpointPayload.encode(CheckpointPayload.decode(source.payload).map((entry) => ({ version: revisionMap.value.get(entry.version) ?? entry.version, path: entry.path }))) }));
+            const recordsWritten = await self.messageCheckpointRepository.insertCopyRecords(checkpointRecords);
+            if (!recordsWritten.ok) {
+                return Result.err(recordsWritten.error);
+            }
+            const checkpointsCopied = await self.messageCheckpointRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: upTo.seq });
+            if (!checkpointsCopied.ok) {
+                return Result.err(checkpointsCopied.error);
+            }
+return Result.ok(forked);
         });
     }
 }

@@ -28,6 +28,7 @@ type RevisionRow = {
 
 /** 版本复制临时映射（旧号 → 新号；同一连接跨事务可能残留，用时先清）。 */
 const DROP_REVISION_COPY_MAP_SQL = "DROP TABLE IF EXISTS temp.tmp_vfs_revision_copy_map";
+const LIST_REVISION_COPY_MAP_SQL = "SELECT old_version, new_version FROM temp.tmp_vfs_revision_copy_map";
 const CREATE_REVISION_COPY_MAP_SQL = "CREATE TEMP TABLE temp.tmp_vfs_revision_copy_map (old_version INTEGER PRIMARY KEY, new_version INTEGER NOT NULL)";
 
 /** 版本行 → VfsRevision（来源只认智能体，其余含存量旧值按用户）。 */
@@ -90,7 +91,7 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
         return Result.ok(result);
     }
 
-    async copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>> {
+    async copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<ReadonlyMap<number, number>, AppError>> {
         const fromResolved = Path.normalize(query.fromPrefix);
         if (!fromResolved.ok) return Result.err(fromResolved.error);
         const toResolved = Path.normalize(query.toPrefix);
@@ -101,10 +102,11 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
         await this.tdbcTemplate.execute(DROP_REVISION_COPY_MAP_SQL, {});
         await this.tdbcTemplate.execute(CREATE_REVISION_COPY_MAP_SQL, {});
         await this.tdbcTemplate.execute(VfsRevisionSql.insertCopyMap, {fromPrefix, rangeEnd: fromRangeEnd});
-        const copied = await this.tdbcTemplate.execute(VfsRevisionSql.copyByPrefix, {fromPrefix, toPrefix, rangeEnd: fromRangeEnd});
+        await this.tdbcTemplate.execute(VfsRevisionSql.copyByPrefix, {fromPrefix, toPrefix, rangeEnd: fromRangeEnd});
         await this.tdbcTemplate.execute(VfsRevisionSql.updateHeadVersionFromCopyMap, {fromPrefix, toPrefix, fromRangeEnd, toRangeEnd: Path.subtreeRangeEnd(toPrefix)});
+        const mapped = await this.tdbcTemplate.query<{ old_version: number; new_version: number }>(LIST_REVISION_COPY_MAP_SQL, {});
         await this.tdbcTemplate.execute(DROP_REVISION_COPY_MAP_SQL, {});
-        return Result.ok(Number(copied.changes));
+        return Result.ok(new Map(mapped.map((row) => [Number(row.old_version), Number(row.new_version)] as const)));
     }
 
     async deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>> {

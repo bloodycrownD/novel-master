@@ -22,10 +22,20 @@ export const MessageCheckpointSql = {
 `,
     insertBatchAnchors: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
 `,
-    insertAnchorsBySession: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash)
-       SELECT #{sessionId}, id, #{createdAtMs}, #{recordHash}
-         FROM chat_message
-        WHERE session_id = #{sessionId}
+    listCopySources: `SELECT DISTINCT r.record_hash, r.payload
+  FROM message_checkpoint c
+  JOIN temp.tmp_message_copy_map m ON m.old_id = c.message_id
+  JOIN checkpoint_record r ON r.record_hash = c.record_hash
+ WHERE c.session_id = #{fromSessionId}
+`,
+    insertCopyHashes: `INSERT INTO temp.tmp_checkpoint_copy_hash (old_hash, new_hash) VALUES <foreach collection="rows" item="row" separator=", ">(?, ?)</foreach>
+`,
+    copyBySession: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash)
+SELECT #{toSessionId}, m.new_id, c.created_at_ms, h.new_hash
+  FROM message_checkpoint c
+  JOIN temp.tmp_message_copy_map m ON m.old_id = c.message_id
+  JOIN temp.tmp_checkpoint_copy_hash h ON h.old_hash = c.record_hash
+ WHERE c.session_id = #{fromSessionId}
 `,
     insertRecordIgnore: `INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
        VALUES (#{recordHash}, #{payload})
@@ -62,7 +72,9 @@ export const MessageCheckpointSqlParams = {
     insertDeleteAnchor: ["sessionId", "messageId"],
     insertAnchor: ["sessionId", "messageId", "createdAtMs", "recordHash"],
     insertBatchAnchors: [],
-    insertAnchorsBySession: ["sessionId", "createdAtMs", "recordHash"],
+    listCopySources: ["fromSessionId"],
+    insertCopyHashes: [],
+    copyBySession: ["toSessionId", "fromSessionId"],
     insertRecordIgnore: ["recordHash", "payload"],
     queryRecordsByParams: ["h"],
     listAliveRecordHashes: [],

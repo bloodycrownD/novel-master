@@ -44,8 +44,8 @@ export class SessionFilesManager extends BaseManager {
         return Result.ok(heads.value.map((head) => ({ path: head.path, headVersion: head.version })));
     }
 
-    /** 一次 workplace 子树扫描 + 紧凑记录编码；空树返回 null。 */
-    async encodeRecord(projectId: string, sessionId: string): Promise<Result<CheckpointPayloadRecord | null, AppError>> {
+    /** 扫一遍会话工作区的文件头并编码成检查点记录；空树返回 null。 */
+    async captureWorkplaceRecord(projectId: string, sessionId: string): Promise<Result<CheckpointPayloadRecord | null, AppError>> {
         const root = SessionFilesManager.workplaceRoot(projectId, sessionId);
         const heads = await this.vfsEntryRepository.queryByPrefix(root, "file");
         if (!heads.ok) {

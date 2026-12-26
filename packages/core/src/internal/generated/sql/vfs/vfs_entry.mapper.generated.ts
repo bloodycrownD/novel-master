@@ -64,28 +64,6 @@ export const VfsEntrySql = {
          WHERE path >= #{fromPrefix} AND path < #{rangeEnd}
       ) AS copy
 `,
-    findContentIssueByPrefix: `SELECT issue, path, content_hash
-      FROM (
-        SELECT 'missing_hash' AS issue, path, NULL AS content_hash
-          FROM vfs_entry
-         WHERE path >= #{rootPath} AND path < #{rangeEnd}
-           AND entry_kind = 'file' AND content_hash IS NULL
-        UNION ALL
-        SELECT 'missing_blob' AS issue, path, content_hash
-          FROM vfs_entry
-         WHERE path >= #{rootPath} AND path < #{rangeEnd}
-           AND entry_kind = 'file' AND content_hash IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM vfs_content_blob b WHERE b.content_hash = vfs_entry.content_hash)
-        UNION ALL
-        SELECT 'missing_blob' AS issue, path, content_hash
-          FROM vfs_revision
-         WHERE path >= #{rootPath} AND path < #{rangeEnd}
-           AND content_hash IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM vfs_content_blob b WHERE b.content_hash = vfs_revision.content_hash)
-      )
-     ORDER BY CASE issue WHEN 'missing_hash' THEN 0 ELSE 1 END, path
-     LIMIT 1
-`,
     deleteByParams: `DELETE FROM vfs_entry
     <where>
       <if test="paths != null and paths.length != 0"> AND path IN <foreach collection="paths" item="p" in="json"> </foreach></if>
@@ -101,6 +79,5 @@ export const VfsEntrySqlParams = {
     update: ["newPath", "newPrefix", "oldPrefix", "ruleJson", "headVersion", "mtimeMs", "contentHash", "path", "rangeEnd"],
     updateByPaths: ["rowsJson"],
     copyByPrefix: ["toPrefix", "fromPrefix", "rangeEnd"],
-    findContentIssueByPrefix: ["rootPath", "rangeEnd"],
     deleteByParams: ["rootPath", "rangeEnd"],
 } as const;

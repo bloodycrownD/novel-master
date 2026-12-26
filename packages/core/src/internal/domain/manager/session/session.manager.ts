@@ -12,6 +12,7 @@ import { Session } from "@/api/model/session/session.js";
 import type { SessionRef } from "@/api/model/events/event-types.js";
 import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
+import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SessionChanges } from "@/internal/domain/repository/session/port/session.port.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
@@ -45,7 +46,6 @@ export class SessionManager extends BaseManager {
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
     /** 目标 workplace 当前文件头的记录编码（算 record_hash / payload）。 */
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
-    private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
 
     async queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
         return this.sessionRepository.queryByParams({ ...params, deleted: false });
@@ -278,16 +278,6 @@ export class SessionManager extends BaseManager {
                 if (!sessionRootReady.ok) {
                     return Result.err(sessionRootReady.error);
                 }
-                const contentIssue = await self.vfsEntryRepository.findContentIssueByPrefix(sourceWorkplace);
-                if (!contentIssue.ok) {
-                    return Result.err(contentIssue.error);
-                }
-                if (contentIssue.value != null) {
-                    if (contentIssue.value.issue === "missing_hash") {
-                        return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: `source file has no content hash: ${contentIssue.value.path}` }));
-                    }
-                    return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentIssue.value.contentHash}`, path: contentIssue.value.path, contentHash: contentIssue.value.contentHash ?? undefined }));
-                }
                 const entriesCopied = await self.vfsEntryRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
                 if (!entriesCopied.ok) {
                     return Result.err(entriesCopied.error);
@@ -296,27 +286,29 @@ export class SessionManager extends BaseManager {
                 if (!workplaceReady.ok) {
                     return Result.err(workplaceReady.error);
                 }
-                const revisionsCopied = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
-                if (!revisionsCopied.ok) {
-                    return Result.err(revisionsCopied.error);
+                const revisionMap = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
+                if (!revisionMap.ok) {
+                    return Result.err(revisionMap.error);
                 }
                 const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: src.id, toSessionId: copied.id });
                 if (!messagesCopied.ok) {
                     return Result.err(messagesCopied.error);
                 }
-                if (messagesCopied.value > 0) {
-                    const record = await self.sessionFilesManager.encodeRecord(src.projectId, copied.id);
-                    if (!record.ok) {
-                        return Result.err(record.error);
-                    }
-                    if (record.value != null) {
-                        const seeded = await self.messageCheckpointRepository.insertBySession({ sessionId: copied.id, createdAtMs: Date.now(), record: record.value });
-                        if (!seeded.ok) {
-                            return Result.err(seeded.error);
-                        }
-                    }
+                // 检查点记录里写的是来源的版本号，副本的版本号已重新发过：取出记录、换版本号重新编码，再按映射搬锚点行。
+                const checkpointSources = await self.messageCheckpointRepository.queryCopySources(src.id);
+                if (!checkpointSources.ok) {
+                    return Result.err(checkpointSources.error);
                 }
-                return Result.ok(copied);
+                const checkpointRecords = checkpointSources.value.map((source) => ({ oldHash: source.recordHash, record: CheckpointPayload.encode(CheckpointPayload.decode(source.payload).map((entry) => ({ version: revisionMap.value.get(entry.version) ?? entry.version, path: entry.path }))) }));
+                const recordsWritten = await self.messageCheckpointRepository.insertCopyRecords(checkpointRecords);
+                if (!recordsWritten.ok) {
+                    return Result.err(recordsWritten.error);
+                }
+                const checkpointsCopied = await self.messageCheckpointRepository.copyBySession({ fromSessionId: src.id, toSessionId: copied.id });
+                if (!checkpointsCopied.ok) {
+                    return Result.err(checkpointsCopied.error);
+                }
+return Result.ok(copied);
             });
         } finally {
             this.copyingIds.delete(id);

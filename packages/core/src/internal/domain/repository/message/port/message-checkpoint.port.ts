@@ -10,6 +10,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { CheckpointPayloadRecord } from "../../../model/message/message-checkpoint.js";
+import type { MessageCopyParams } from "./message.port.js";
 
 /** `message_checkpoint` 查询条件；字段缺省表示不按该列过滤。 */
 export interface MessageCheckpointQuery {
@@ -51,10 +52,15 @@ export interface MessageCheckpointInsertInput {
     readonly record: CheckpointPayloadRecord;
 }
 
-/** 按会话整批写检查点锚点的参数：目标会话、记录时间与同一树记录。 */
-export interface MessageCheckpointSessionInsert {
-    readonly sessionId: string;
-    readonly createdAtMs: number;
+/** 会话复制 / 分叉时要重新编码的一条来源记录：旧哈希与其 payload。 */
+export interface MessageCheckpointCopySource {
+    readonly recordHash: string;
+    readonly payload: string;
+}
+
+/** 重新编码后的记录与它替换掉的来源哈希。 */
+export interface MessageCheckpointCopyRecord {
+    readonly oldHash: string;
     readonly record: CheckpointPayloadRecord;
 }
 
@@ -71,8 +77,14 @@ export interface MessageCheckpointPort {
     /** 批量播种锚点：所有输入共享同一记录时可只写一份记录，空数组为无操作。 */
     insertBatch(inputs: ReadonlyArray<MessageCheckpointInsertInput>): Promise<Result<void, AppError>>;
 
-    /** 给会话当前全部消息写同一检查点：先 INSERT OR IGNORE 记录行，再按会话消息插锚点行。 */
-    insertBySession(input: MessageCheckpointSessionInsert): Promise<Result<void, AppError>>;
+    /** 取来源会话（限消息映射表内的消息）去重后的检查点记录；依赖 temp.tmp_message_copy_map。 */
+    queryCopySources(fromSessionId: string): Promise<Result<MessageCheckpointCopySource[], AppError>>;
+
+    /** 写重新编码后的记录行，并登记「旧哈希 → 新哈希」供 copyBySession 换锚点行用。 */
+    insertCopyRecords(records: ReadonlyArray<MessageCheckpointCopyRecord>): Promise<Result<void, AppError>>;
+
+    /** 按两张映射表搬锚点行，返回搬动行数；用完删除消息映射表与哈希映射表。 */
+    copyBySession(params: MessageCopyParams): Promise<Result<number, AppError>>;
 
     /** 条件查询记录行；空 recordHashes 返回空结果。 */
     queryRecordsByParams(params: MessageCheckpointRecordQuery): Promise<Result<MessageCheckpointRecordRow[], AppError>>;

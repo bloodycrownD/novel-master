@@ -31,13 +31,30 @@ INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_ha
 INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
   </insert>
 
-  <!-- 给某会话当前全部消息写同一检查点锚点（消息已搬完，直接按目标会话查；记录行由
-       insertRecordIgnore 先写，这里只插锚点行）。 -->
-  <insert id="insertAnchorsBySession">
+  <!-- 会话复制 / 分叉搬检查点。锚点行要按消息映射换 message_id；记录行的 payload 里写的是
+       来源的版本号，副本的版本号已重新发过，所以记录不能照抄：先按消息映射取出去重后的
+       来源记录（listCopySources），由调用方换版本号重新编码后连同「旧哈希 → 新哈希」写回
+       （insertCopyRecords），再一条语句搬锚点行（copyBySession）。映射存在会话内临时表
+       temp.tmp_message_copy_map（消息仓储建）与 temp.tmp_checkpoint_copy_hash，搬完即删。 -->
+  <select id="listCopySources">
+SELECT DISTINCT r.record_hash, r.payload
+  FROM message_checkpoint c
+  JOIN temp.tmp_message_copy_map m ON m.old_id = c.message_id
+  JOIN checkpoint_record r ON r.record_hash = c.record_hash
+ WHERE c.session_id = #{fromSessionId}
+  </select>
+
+  <insert id="insertCopyHashes">
+INSERT INTO temp.tmp_checkpoint_copy_hash (old_hash, new_hash) VALUES <foreach collection="rows" item="row" separator=", ">(?, ?)</foreach>
+  </insert>
+
+  <insert id="copyBySession">
 INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash)
-       SELECT #{sessionId}, id, #{createdAtMs}, #{recordHash}
-         FROM chat_message
-        WHERE session_id = #{sessionId}
+SELECT #{toSessionId}, m.new_id, c.created_at_ms, h.new_hash
+  FROM message_checkpoint c
+  JOIN temp.tmp_message_copy_map m ON m.old_id = c.message_id
+  JOIN temp.tmp_checkpoint_copy_hash h ON h.old_hash = c.record_hash
+ WHERE c.session_id = #{fromSessionId}
   </insert>
 
   <insert id="insertRecordIgnore">

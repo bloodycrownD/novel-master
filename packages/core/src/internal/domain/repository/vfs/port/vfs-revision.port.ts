@@ -91,7 +91,7 @@ export interface VfsRevisionPort {
 
     /**
      * 把来源前缀下全部版本行复制到目标前缀：版本号从当前全局 MAX(version) 之后按旧号顺序重发，
-     * 路径只替换前缀段，搬完按映射回填目标条目 head_version（来源 0 保持 0）；返回复制版本行数。
+     * 路径只替换前缀段，搬完按映射回填目标条目 head_version（来源 0 保持 0）；返回「旧版本号 → 新版本号」映射，供检查点记录换版本号。
      */
-    copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>>;
+    copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<ReadonlyMap<number, number>, AppError>>;
 }

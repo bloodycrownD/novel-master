@@ -10,8 +10,14 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { MessageCheckpointSql } from "@/internal/generated/sql/message/message_checkpoint.mapper.generated.js";
-import type { MessageCheckpointAnchor, MessageCheckpointDeleteQuery, MessageCheckpointInsertInput, MessageCheckpointPort, MessageCheckpointQuery, MessageCheckpointRecordQuery, MessageCheckpointRecordRow, MessageCheckpointSessionInsert } from "../port/message-checkpoint.port.js";
+import type { MessageCheckpointAnchor, MessageCheckpointCopyRecord, MessageCheckpointCopySource, MessageCheckpointDeleteQuery, MessageCheckpointInsertInput, MessageCheckpointPort, MessageCheckpointQuery, MessageCheckpointRecordQuery, MessageCheckpointRecordRow } from "../port/message-checkpoint.port.js";
+import type { MessageCopyParams } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
+
+/** 检点搬运用的会话内临时映射：旧 record_hash → 新 record_hash（随消息映射表一起由 copyBySession 删）。 */
+const DROP_CHECKPOINT_COPY_HASH_SQL = "DROP TABLE IF EXISTS temp.tmp_checkpoint_copy_hash";
+const CREATE_CHECKPOINT_COPY_HASH_SQL = "CREATE TEMP TABLE temp.tmp_checkpoint_copy_hash (old_hash TEXT PRIMARY KEY, new_hash TEXT NOT NULL)";
+const DROP_MESSAGE_COPY_MAP_SQL = "DROP TABLE IF EXISTS temp.tmp_message_copy_map";
 
 /** IN 列表每块的变量数上限（≤ 老版 SQLITE_MAX_VARIABLE_NUMBER=999，留余量）。 */
 const IN_LIST_MAX_VARS = 900;
@@ -68,10 +74,29 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
         return Result.ok(undefined);
     }
 
-    async insertBySession(input: MessageCheckpointSessionInsert): Promise<Result<void, AppError>> {
-        await this.tdbcTemplate.execute(MessageCheckpointSql.insertRecordIgnore, input.record);
-        await this.tdbcTemplate.execute(MessageCheckpointSql.insertAnchorsBySession, { sessionId: input.sessionId, createdAtMs: input.createdAtMs, recordHash: input.record.recordHash });
+    async queryCopySources(fromSessionId: string): Promise<Result<MessageCheckpointCopySource[], AppError>> {
+        const rows = await this.tdbcTemplate.query<{ record_hash: string; payload: string }>(MessageCheckpointSql.listCopySources, { fromSessionId });
+        return Result.ok(rows.map((row) => ({ recordHash: String(row.record_hash), payload: String(row.payload) })));
+    }
+
+    async insertCopyRecords(records: ReadonlyArray<MessageCheckpointCopyRecord>): Promise<Result<void, AppError>> {
+        if (records.length === 0) {
+            return Result.ok(undefined);
+        }
+        await this.tdbcTemplate.execute(DROP_CHECKPOINT_COPY_HASH_SQL, {});
+        await this.tdbcTemplate.execute(CREATE_CHECKPOINT_COPY_HASH_SQL, {});
+        for (const { record } of records) {
+            await this.tdbcTemplate.execute(MessageCheckpointSql.insertRecordIgnore, record);
+        }
+        await this.tdbcTemplate.insertMultiValues(MessageCheckpointSql.insertCopyHashes, records.map(({ oldHash, record }) => [oldHash, record.recordHash]));
         return Result.ok(undefined);
+    }
+
+    async copyBySession(params: MessageCopyParams): Promise<Result<number, AppError>> {
+        const copied = await this.tdbcTemplate.execute(MessageCheckpointSql.copyBySession, { fromSessionId: params.fromSessionId, toSessionId: params.toSessionId });
+        await this.tdbcTemplate.execute(DROP_CHECKPOINT_COPY_HASH_SQL, {});
+        await this.tdbcTemplate.execute(DROP_MESSAGE_COPY_MAP_SQL, {});
+        return Result.ok(Number(copied.changes));
     }
 
     async queryRecordsByParams(params: MessageCheckpointRecordQuery): Promise<Result<MessageCheckpointRecordRow[], AppError>> {

@@ -180,7 +180,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         await this.tdbcTemplate.execute(CREATE_MESSAGE_COPY_MAP_SQL, {});
         await this.tdbcTemplate.execute(ChatMessageSql.insertCopyMap, { fromSessionId: params.fromSessionId, toSeq: params.toSeq });
         const copied = await this.tdbcTemplate.execute(ChatMessageSql.copyBySession, { fromSessionId: params.fromSessionId, toSessionId: params.toSessionId });
-        await this.tdbcTemplate.execute(DROP_MESSAGE_COPY_MAP_SQL, {});
+        // 映射表留给随后的检查点搬运（messageCheckpointRepository.copyBySession 用完即删）。
         return Result.ok(Number(copied.changes));
     }
 
