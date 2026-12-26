@@ -21,6 +21,8 @@ import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
 export type { AgentPromptLayout };
 import type { VfsEntryRule } from "@novel-master/core/model/vfs";
 export type { VfsEntryRule };
+// 启发式估算的九桶权重类型走 shared/logic 镜像件（renderer 可引，类型纯形状零运行时）。
+import type { TokenEstimateRates } from "./logic/token-estimate.js";
 import type { MessageAttachment, RollbackConfirmDescriptor } from "@novel-master/core/model/message";
 import type { ChatLinkRoute, ComposerDraftTokenRange, SkillToolRef } from "@novel-master/core/model/chat";
 // composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServer 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
@@ -1256,20 +1258,25 @@ export type PromptChatTokenStatsResponse = {
     readonly tokenCount: number;
     readonly contextWindow?: number;
     readonly pct?: number;
-    readonly estimated: boolean;
-    readonly counterKind: string;
     /**
-   * 占用值的来源两态（label 拼装的输入之一，由 main 经 core 的
-   * `formatTokenSourceBadge` 消费）：
-   * - `api`：上次 completed run 的 `usage.prompt_tokens`（精确，记号「远程 =」）；
-   * - `local`：本地 tokenizer 计数（记号按 counterKind/estimated 落家族名 = 或 gpt ≈）。
-   * 与 `counterKind`（分词器维度）分开：api 命中时 counterKind 固定 `api`。
+   * 占用值的来源两档（label 拼装的输入之一，由 main 经 core 的
+   * `TokenFormat.sourceBadge` 消费）：
+   * - `provider`：服务商返回的真实 usage 基线 + 之后可见消息的启发式增量
+   *   （记号「服务商 =」）；
+   * - `heuristic`：对当前可见上下文按九桶权重整体估算（记号「启发式 ≈」，
+   *   权重由该模型累加器解出，没观测数据时是 gpt 起点权重）。
    */
-    readonly source: "api" | "local";
+    readonly source: "provider" | "heuristic";
     /**
-   * main 拼好的完整占用标签（core `formatContextUsageLabel` 单源产出）：
-   * 有窗口 `{mark} {connector} {cur} / {cw} ({pct}%)`（如 `远程 = 24k / 128k (19%)`），
-   * 无窗口 `{mark} {connector} {X} tokens`（如 `gpt ≈ 2.3k tokens`）。
+   * 九桶权重（该模型累加器解出的当前权重）：main 随统计响应下发，
+   * renderer 的流式增量估算经 `@shared/logic/token-estimate` 的
+   * `estimateRaw` 消费，不再依赖 js-tiktoken。
+   */
+    readonly rates: TokenEstimateRates;
+    /**
+   * main 拼好的完整占用标签（core `TokenFormat.contextUsageLabel` 单源产出）：
+   * 有窗口 `{mark} {connector} {cur} / {cw} ({pct}%)`（如 `服务商 = 24k / 128k (19%)`），
+   * 无窗口 `{mark} {connector} {X} tokens`（如 `启发式 ≈ 2.3k tokens`）。
    * renderer 纯渲染本字段，不再本地拼装（X1：renderer 不能 import core）。
    */
     readonly label: string;
@@ -1388,16 +1395,27 @@ type SessionUsageLastRequestDto = {
  */
 
 /**
- * 会话维度用量详情（指标条弹窗数据）。不含 contextUsage——「当前上下文
- * 占用」由 renderer 复用 drawer 同源的 PromptChatTokenStatsResponse 读数，
- * 不新增取数通路。不含会话累计输入/输出（2026-09-29 拍板移除）。
+ * 会话详情 · 当前上下文占用（与指标条读数同源：服务商基线 + 启发式增量，
+ * 或全量启发式估算）。`contextWindow` 为 null 表示当前模型没有配置上下文窗口。
+ */
+export type SessionUsageContextUsageDto = {
+    readonly tokenCount: number;
+    readonly contextWindow: number | null;
+    readonly source: "provider" | "heuristic";
+};
+
+/**
+ * 会话维度用量详情（指标条弹窗数据）。contextUsage 与指标条读数出自 core
+ * 同一次计算（SessionUsageManager），弹窗占用行直接渲染本字段，不再由界面
+ * 另行取数。不含会话累计输入/输出（2026-09-29 拍板移除）。
  */
 export type SessionUsageDetailDto = {
     readonly last: SessionUsageLastRequestDto | null;
     /** 可见口径消息数（hidden 剔除，不筛角色）。 */
     readonly visibleMessageCount: number;
-    /** 会话内 assistant 消息 tool_use 块总数（含隐藏行；会话 KKV 缓存优先）。 */
+    /** 会话内 assistant 消息 tool_use 块总数（含隐藏行，现算）。 */
     readonly toolUseCount: number;
+    readonly contextUsage: SessionUsageContextUsageDto | null;
 };
 
 /** `nm:usageStats/query` 响应体：一次调用按 kind 分发（避免多个 channel）。 */
@@ -1512,15 +1530,14 @@ export type AgentUserMessageAppendedPayload = {
 };
 
 /**
- * Main → renderer：会话 prompt 占用读数的「第二相」推送。
+ * Main → renderer：会话 prompt 占用读数的主动推送。
  *
- * 读口是两阶段的（首帧 `preferEstimate` 廉价估算即回，后台再跑家族真分词器
- * 精确计数），第二相必须能主动送到 UI：手动压缩/置位/回滚这类**一次性**动作
- * 之后没有「下一次触发」再让 renderer 自己去问，旧设计只暖 L1 不推送，导致
- * chip 停在估算档 `gpt ≈`（用户实报「手动压缩后分词器变成 gpt 兜底」）。
+ * 读口已单相（一次返回完整读数，无暖机无二次升级）；本通道只剩「运行结束后
+ * 仍推一拍」：run 终态钩子在 main 侧现读一拍并推送，覆盖「弹窗没开、没有
+ * 下一次触发」的窗口，让 chip 及时反映新一轮请求后的最新基线。
  *
- * `stats` 恒为精确档（`estimated:false`，main 侧已过滤）——renderer 只在当前
- * 展示估算档时采纳，绝不回退/覆盖更新的读数。
+ * `stats` 是终态那一刻的现值（`provider` / `heuristic` 两档都可能）——renderer
+ * 按 sessionId 采纳，旧读数被同会话的更新读数覆盖属预期。
  */
 export type PromptChatTokenUpdatedPayload = {
     readonly sessionId: string;

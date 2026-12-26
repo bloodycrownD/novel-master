@@ -5,7 +5,7 @@
  * （runtime 契约类型）。
  * main 进程其余代码只许 import 本文件（守卫：test/runtime-boundary.test.ts）；
  * runtime/ 内其余文件（create-desktop-runtime / desktop-secret-cipher /
- * setup-llm-fetch / resolve-tokenizer-assets-root）是装配件，只许被本目录内文件引用。
+ * setup-llm-fetch）是装配件，只许被本目录内文件引用。
  * 镜像 mobile bootstrap/app-entry.ts 的唯一入口形态。
  *
  * 互引注：本文件与 create-desktop-runtime.ts 相互引用（create-desktop-runtime 用本文件的
@@ -45,11 +45,9 @@ import type { PromptUsageService } from "@novel-master/core/service/tokenizer";
 import type { VfsFileHistoryService, VfsIoService, VfsService } from "@novel-master/core/service/vfs";
 import type { WebsiteService } from "@novel-master/core/service/website";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
-import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
 import type { DesktopCloudSyncStorageCreate } from "../services/cloud-sync.service.js";
 import { DesktopSecretCipher } from "./desktop-secret-cipher.js";
-import { TokenizerAssetsRoot } from "./resolve-tokenizer-assets-root.js";
 
 const require = createRequire(import.meta.url);
 
@@ -184,10 +182,6 @@ export const DesktopDb = {
             // 这里跑，不再显式触发；已删项目/会话不再自动清，等用户手动数据清理。
             await NovelMasterBootstrap.init(c, undefined, { secretCipher: secretCipher.value });
             connectionSlot.current = c;
-            // 家族计数器注册（对象装配：驱动包不再持模块单例，mount 目标是 core 的
-            // TokenizerRegistry 登记表（A.3：tokenizerFamilyRegistry 行退役）；openConnection
-            // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
-            TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve(), promptUsage: CoreServices.get("promptUsageService") });
             return c;
         }
         return Promise.reject(secretCipher.error);

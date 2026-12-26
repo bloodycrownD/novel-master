@@ -51,30 +51,22 @@ const agentRuntime = {
 };
 
 /**
- * 「run 结束后补跑一次 token 读口」的注入口（r3-dt-align 第 4 层）。
+ * 「run 结束后补推一拍 token 读数」的注入口。
  *
  * 为什么是**注入口**而不是本模块直接 import 读口 service：import 方向写死
- * 单向 `chat-prompt-tokens.service → agent.ts`（第 1 层的判活源在本模块
- * 导出）。若这里再反向 import 读口 service，两个模块就成环——依赖环在
- * 增删导出时极难察觉（ESM 靠函数声明提升侥幸能跑），所以改成读口侧把自己
- * 的补跑实现注册进来，运行时序完全不变。
+ * 单向 `chat-prompt-tokens.service → agent.ts`（服务持有 runtime 等端上依赖）。
+ * 若这里再反向 import 读口 service，两个模块就成环——依赖环在增删导出时极难
+ * 察觉（ESM 靠函数声明提升侥幸能跑），所以改成读口侧把自己的补推实现注册进来，
+ * 运行时序完全不变。
  */
 type RunFinishedTokenStatsRefresh = (payload: {
     readonly sessionId: string;
     readonly projectId: string;
 }) => void;
 
-/** run 结束后补跑 token 读口的注入实现槽（模块内 holder，对象管理；null = 未注入）。 */
+/** run 结束后补推 token 读数的注入实现槽（模块内 holder，对象管理；null = 未注入）。 */
 const tokenStatsRefreshSlot = {
     refresh: null as RunFinishedTokenStatsRefresh | null,
-};
-
-/** 会话删除后的端上调度状态清理（chat-prompt-tokens 按 sessionId 键住的防抖槽等经此收尾）。 */
-type DeletedSessionCleanup = (sessionId: string) => void;
-
-/** 会话删除清理注入槽（模块内 holder，对象管理；null = 未注入）。 */
-const deletedSessionCleanupSlot = {
-    cleanup: null as DeletedSessionCleanup | null,
 };
 
 // namespace 要求单一连续块：模块级状态从函数区中段上移到文件头（仍为文件私有，语义不变）。
@@ -119,20 +111,18 @@ function finishTrackedRun(sessionId: string, runId: string): void {
 }
 
 /**
- * 终态之后补跑一次读口（补跑槽的 desktop 等价物）。
+ * 终态之后补推一拍读数（补推槽的 desktop 等价物，T-DS3「运行结束后仍推一拍」）。
  *
  * 放在 `finishTrackedRun(...)` **之后**、与终态处理同一条路径里，是 spec 的
  * 硬要求：另起一个 eventBus 订阅就变成「订阅顺序竞争」，不保证排在收口之后。
  *
- * 语义是 mobile 的 onSettled 补刷：run 期间 chip 一直被抑制（第 2 层），
- * 结束时若没有下一次触发，chip 就永远停在旧读数。这里补的那一拍经读口
- * **防抖入口**走（自带首帧估算 + 后台暖 + 精确档推送），于是和
- * SessionDetailDrawer 在 FINISHED 时自发的那次读口 IPC 合并成一次底层
- * 计算，不会双跑重活。
+ * 语义是 mobile 的 onSettled 补刷：run 结束后基线（最新带 usage 的助手消息）
+ * 已更新，若 renderer 没有下一次触发，chip 就停在旧读数。补的这一拍由读口
+ * service 单相现读并经 token-updated 通道推送；九桶公式是轻量读数，与
+ * SessionDetailDrawer 在 FINISHED 时自发的那次读口 IPC 并行各算一次，无重活竞争。
  *
- * 已知边界（留痕）：① 抽屉那次自发 reload 不在抑制范围内（run 已结束，多
- * 一次读口而已，且走防抖合并）；② stale 终态（runId 与 entry 不匹配、
- * finishTrackedRun 早退）也会补一拍——被防抖合并吃掉，不影响正确性。
+ * 已知边界（留痕）：stale 终态（runId 与 entry 不匹配、finishTrackedRun 早退）
+ * 不补（wasTracked 挡住），避免被注销的旧 run 触发多余推送。
  */
 function refreshChatTokenStatsAfterRun(payload: {
     readonly sessionId: string;
@@ -157,7 +147,6 @@ function cleanupDeletedSession(sessionId: string): void {
     sessionRunIds.delete(sessionId);
     CoreServices.get("agentTurnService").forgetRunState(sessionId);
     CoreServices.get("annotateDraftService").clear(sessionId);
-    deletedSessionCleanupSlot.cleanup?.(sessionId);
 }
 
 function detachRunLifecycleListeners(): void {
@@ -306,16 +295,10 @@ export const Agent = {
         return runtime.agentTurn.isRunActive(sessionId);
     },
 
-    /** 注册/注销 run 结束后的读口补跑（读口 service 在模块加载时注册自己）。 */
+    /** 注册/注销 run 结束后的读数补推（读口 service 在模块加载时注册自己）。 */
     // nm-style: keep-local — 注入槽：写的是本模块私有状态 tokenStatsRefreshSlot.refresh，为避免 chat-prompt-tokens.service ↔ agent.ts 依赖环而设计（见上方注释）；内联需把模块状态外泄给读口 service。
     setRunFinishedTokenStatsRefresh(refresh: RunFinishedTokenStatsRefresh | null): void {
         tokenStatsRefreshSlot.refresh = refresh;
-    },
-
-    /** 注册/注销会话删除后的端上调度状态清理（chat-prompt-tokens service 在模块加载时注册自己）。 */
-    // nm-style: keep-local — 注入槽：写的是本模块私有状态 deletedSessionCleanupSlot.cleanup，为避免 chat-prompt-tokens.service ↔ agent.ts 依赖环而设计（同 tokenStatsRefreshSlot）。
-    setDeletedSessionCleanup(cleanup: DeletedSessionCleanup | null): void {
-        deletedSessionCleanupSlot.cleanup = cleanup;
     },
 
     /**

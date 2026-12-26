@@ -7,11 +7,6 @@ directories:
 files:
   - dist/**
   - package.json
-extraResources:
-  - from: ../../packages/tokenizer-driver-node/assets/tokenizers
-    to: tokenizers
-    filter:
-      - "**/*"
 npmRebuild: false
 afterPack: scripts/after-pack.mjs
 win:

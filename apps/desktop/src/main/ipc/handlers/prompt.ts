@@ -72,18 +72,16 @@ export const Prompt = {
     /**
    * chat token 占用读口 IPC。
    *
-   * `data` 允许为 `null`（r3-dt-align 第 2 层的返回契约）：run 在途时读口跳过本轮
-   * （整串级重活与发送链抢同一条 SQLite 连接），或中途被弃权，两种情况都回
-   * `{ok:true, data:null}`。renderer 收到 null 必须**保留旧标签**——不清空、不显示
-   * 占位（与 mobile 的空串哨兵同口径）。
+   * `data` 允许为 `null`（读口返回契约）：核心读口弃权时回 `{ok:true, data:null}`。
+   * renderer 收到 null 必须**保留旧标签**——不清空、不显示占位（与 mobile 的
+   * 空串哨兵同口径）。已知失败沿 `Result.err` 上行经 IpcResults 转码。
    */
     chatTokenLabel(req: PromptScopeRequest): Promise<IpcResult<PromptChatTokenStatsResponse | null>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            // resilient 的已知失败（主路径 + fallback 双双失败）原样转码；弃权 → null（保留旧标签）。
-            return ChatPromptTokensService.loadResilient(rt, req);
+            return ChatPromptTokensService.load(rt, req);
         });
     },
 
