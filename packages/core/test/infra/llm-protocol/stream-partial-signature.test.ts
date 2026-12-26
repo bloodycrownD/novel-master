@@ -18,6 +18,7 @@ import {  GeminiProtocolRepository  } from "../../../src/internal/domain/reposit
 import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 type Block = { type: string; signature?: string } & Record<
     string,
@@ -47,7 +48,9 @@ async function driveGeminiStream(
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new GeminiProtocolRepository(http as unknown as ConstructorParameters<typeof GeminiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new GeminiProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
     for (const chunk of chunks) {
         emitChunk(chunk);
@@ -69,7 +72,9 @@ async function driveAnthropicStream(
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new AnthropicProtocolRepository(http as unknown as ConstructorParameters<typeof AnthropicProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new AnthropicProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x.anthropic.com", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
     for (const chunk of chunks) {
         emitChunk(chunk);

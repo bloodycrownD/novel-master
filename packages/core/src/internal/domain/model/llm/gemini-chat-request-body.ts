@@ -5,7 +5,7 @@
  */
 
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
-import { GeminiContent, GeminiFunctionDeclarations, GeminiSystemInstruction } from "./gemini-chat-message.js";
+import { GeminiContent, GeminiFunctionDeclarations, GeminiSystemInstruction } from "./gemini-content.js";
 
 /** 采样参数、思考配置与用户额外字段按「采样 → 思考 → 额外」的先后盖在已知字段上。 */
 export class GeminiChatRequestBody {

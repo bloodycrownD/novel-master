@@ -4,25 +4,15 @@ import type { LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 
 /** llm_provider 行的更新内容：只有 updatedAtMs 必给，其余列传了值才写。 */
-export class ProviderChanges {
+export type ProviderChanges = {
     readonly id: string;
-    readonly protocol: LlmProtocolKind | undefined;
-    readonly baseUrl: string | undefined;
-    readonly displayName: string | undefined;
-    readonly headers: Readonly<Record<string, string>> | undefined;
-    readonly bodyParams: Readonly<Record<string, unknown>> | undefined;
+    readonly protocol?: LlmProtocolKind;
+    readonly baseUrl?: string;
+    readonly displayName?: string;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly bodyParams?: Readonly<Record<string, unknown>>;
     readonly updatedAtMs: number;
-
-    constructor(fields: { id: string; protocol?: LlmProtocolKind; baseUrl?: string; displayName?: string; headers?: Readonly<Record<string, string>>; bodyParams?: Readonly<Record<string, unknown>>; updatedAtMs: number }) {
-        this.id = fields.id;
-        this.protocol = fields.protocol;
-        this.baseUrl = fields.baseUrl;
-        this.displayName = fields.displayName;
-        this.headers = fields.headers;
-        this.bodyParams = fields.bodyParams;
-        this.updatedAtMs = fields.updatedAtMs;
-    }
-}
+};
 
 /** `llm_provider` 表的读写。 */
 export interface ProviderPort {

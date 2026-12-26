@@ -91,6 +91,11 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
        AND source.head_version != 0
   </update>
 
+  <!-- 前缀复制回读：搬完版本行后读出「旧号 → 新号」映射交调用方（回填 head_version 后对账）。 -->
+  <select id="listCopyMap">
+    SELECT old_version, new_version FROM temp.tmp_vfs_revision_copy_map
+  </select>
+
   <!-- 按可选条件删版本行：versions 按版本集合删（语句内再验「非当前版本 ∧ 不被存活锚点引用」）；
        path + afterVersion 删某路径某版之后；rootPath + rangeEnd 按前缀范围删。 -->
   <delete id="deleteByParams">

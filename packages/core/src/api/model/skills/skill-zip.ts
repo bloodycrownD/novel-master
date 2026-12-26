@@ -69,7 +69,7 @@ export const SkillZip = {
             }
             const segments = relative.split("/");
             if (entryName.startsWith("/") || segments.includes("..") || segments.some((segment) => segment.length === 0)) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `invalid ZIP entry path: ${entryName}` }));
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: entryName, detail: `invalid ZIP entry path: ${entryName}` }));
             }
             if (entryName.endsWith("/")) {
                 if (entryBytes.byteLength > 0) {
@@ -78,7 +78,7 @@ export const SkillZip = {
                 continue;
             }
             if (seen.has(relative)) {
-                return Result.err(new AppError("VFS_ZIP_DUPLICATE_PATH", { detail: `duplicate logical path: ${relative}` }));
+                return Result.err(new AppError("VFS_ZIP_DUPLICATE_PATH", { path: relative, detail: `duplicate logical path: ${relative}` }));
             }
             seen.add(relative);
             let payload = entryBytes;

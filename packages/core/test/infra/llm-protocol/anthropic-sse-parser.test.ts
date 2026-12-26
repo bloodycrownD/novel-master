@@ -5,9 +5,10 @@ import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import { AnthropicProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
-import { AnthropicReplyAccumulator } from "../../../src/internal/domain/component/llm/anthropic/anthropic-reply.coalescer.js";
-import { AnthropicReplyState } from "../../../src/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.js";
+import { AnthropicReplyCoalescer } from "../../../src/internal/domain/component/llm/anthropic/anthropic-reply.coalescer.js";
+import { AnthropicReplyStateTracker } from "../../../src/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 /**
  * 用假 HTTP 客户端驱动真实仓储的流式路径：抓住 onChunk 手动喂片，手动让流落定，取回最终 outcome。
@@ -28,7 +29,9 @@ async function driveAnthropicStream(
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new AnthropicProtocolRepository(http as unknown as ConstructorParameters<typeof AnthropicProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new AnthropicProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x.anthropic.com", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
     for (const chunk of chunks) {
         emitChunk(chunk);
@@ -287,14 +290,14 @@ describe("anthropic-sse-parser", () => {
 
     it("T-M1: message_delta 携带累计 output_tokens 时逐条 emit usage 事件（completionTokens 随 delta 增长）", () => {
         // usage 事件是累积器在 absorb 途中逐条 emit 的行为，不涉及收尾 ⇒ 留在累积器级。
-        const state = new AnthropicReplyState();
+        const state = new AnthropicReplyStateTracker();
         const usageEvents: Array<{ completionTokens?: number }> = [];
         const onStream = (ev: LlmStreamEvent) => {
             if (ev.type === "CHAT:USAGE") {
                 usageEvents.push(ev.usage ?? {});
             }
         };
-        AnthropicReplyAccumulator.absorb(state,
+        AnthropicReplyCoalescer.absorb(state,
             [
                 // message_start 的输出侧（1）不 emit——emit 只挂 message_delta 分支
                 'data: {"type":"message_start","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"output_tokens":1}}}',
@@ -322,14 +325,14 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-M1: message_delta 缺 usage 或缺 output_tokens 时不 emit", () => {
-        const state = new AnthropicReplyState();
+        const state = new AnthropicReplyStateTracker();
         let usageCount = 0;
         const onStream = (ev: LlmStreamEvent) => {
             if (ev.type === "CHAT:USAGE") {
                 usageCount += 1;
             }
         };
-        AnthropicReplyAccumulator.absorb(state,
+        AnthropicReplyCoalescer.absorb(state,
             [
                 'data: {"type":"message_delta","delta":{"stop_reason":null}}',
                 "",

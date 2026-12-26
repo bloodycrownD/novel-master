@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  ThinkingBodyCodec  } from "../../../src/internal/domain/component/llm/thinking-body.codec.js";
@@ -54,7 +55,9 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
@@ -77,7 +80,9 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
@@ -103,7 +108,9 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",
@@ -128,7 +135,9 @@ describe("OpenAI thinking body", () => {
         });
 
         registerFakeFetchTransport(fetchFn as typeof fetch);
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "k",

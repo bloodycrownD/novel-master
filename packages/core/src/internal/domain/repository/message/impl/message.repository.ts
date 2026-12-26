@@ -9,7 +9,8 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
-import type { MessageChanges, MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort } from "../port/message.port.js";
+import type { MessageChanges } from "@/api/model/message/message-changes.js";
+import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 

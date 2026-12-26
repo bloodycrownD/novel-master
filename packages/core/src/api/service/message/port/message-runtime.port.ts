@@ -1,14 +1,12 @@
 /**
- * chat run 时段 runtime 读口（`@novel-master/core/service/chat`）：两端
- * runtime 装配的 sessions / messages 字段类型（layer-exports-plan §3.2
- * chat 行 H1 §4-33 的窄接口——原 SessionRuntimeSlice / MessageRuntimeSlice
- * 管理器别名的归位形态）。
+ * run 时段消息读口（`@novel-master/core/service/message`）：条件查询 / 点查 /
+ * 追加 / 流式插行与收口 / 改写 / 删除 / 分叉 / 区间隐藏 / 截断。
  *
- * 值由登记表 sessions / messages 行交付的门面服务实例承担
- * （DefaultSessionRuntimeService / DefaultMessageRuntimeService，行体 `new`，
- * 类内持管理器实例）；实现类名留在 internal，应用只认本端口。
+ * 消息的门面读口归 message 域（nm-tmp-rule §1.2 一个功能的东西住一个目录）；
+ * 值由登记表 messages 行交付的门面服务实例承担（DefaultMessageRuntimeService，
+ * 行体 `new`，类内持管理器实例）；实现类名留在 internal，应用只认本端口。
  *
- * @module api/service/chat/port/runtime-slice.port
+ * @module api/service/message/port/message-runtime.port
  */
 
 import type { NovelMasterChatMessage, StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
@@ -16,19 +14,9 @@ import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { SessionService } from "../../session/port/session.port.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
-import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageChanges } from "@/api/model/message/message-changes.js";
 import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
-
-/**
- * run 时段会话读口：SessionService 端口面 ∪ agent 链建子会话的
- * 管理器独有方法（createSubSession）。
- */
-export type SessionRuntimeService = SessionService & {
-    /** 建子会话（agent 链 P0-3）。 */
-    createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>>;
-};
 
 /** run 时段消息读口：条件查询 / 点查 / 追加 / 流式插行与收口 / 改写 / 删除 / 分叉 / 区间隐藏 / 截断。 */
 export interface MessageRuntimeService {

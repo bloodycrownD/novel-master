@@ -54,9 +54,9 @@ async function loadStatsOrThrow(
 
 /** 直接落一条带 usage 的助手消息（服务商基线；role/hidden/model_name/prompt_tokens 是基线查询的判据列）。 */
 async function insertUsageAnchor(rt: DesktopNovelMasterRuntime, sessionId: string, vendorModelId: string, seq: number, promptTokens: number): Promise<void> {
-    await rt.conn.query(
+    await rt.conn.execute(
         "INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, NULL, ?, 0, ?, NULL, NULL, ?, NULL, NULL, NULL)",
-        [`anchor-${sessionId}-${seq}`, sessionId, seq, "assistant", JSON.stringify([{ type: "text", text: "anchor" }]), Date.now(), promptTokens, promptTokens, vendorModelId],
+        [`anchor-${sessionId}-${seq}`, sessionId, seq, "assistant", JSON.stringify({ blocks: [{ type: "text", text: "anchor" }] }), Date.now(), promptTokens, promptTokens, vendorModelId],
     );
 }
 
@@ -64,8 +64,6 @@ describe("chat-prompt-tokens.service（单相读口）", () => {
     let tempDir: string;
     let projectId: string;
     let sessionId: string;
-    /** workspace 当前模型 id：清掉会话覆盖后要原样还原，别把用例间的状态串起来。 */
-    let savedModelId: string;
     /** workspace 当前模型的 vendorModelId：基线行的 model_name 判据值。 */
     let vendorModelId: string;
     /** run 终态推送（main → renderer）的捕获：main.ts 的窗口解析器在测试里换成假 webContents。 */
@@ -144,7 +142,6 @@ describe("chat-prompt-tokens.service（单相读口）", () => {
         // 四期签名：save 沿 Result 回传，解包取实体。
         if (!saved.ok) throw saved.error;
         await rt.state.setCurrentModelId(saved.value.id);
-        savedModelId = saved.value.id;
         vendorModelId = saved.value.vendorModelId;
 
         const session = await Sessions.create({
@@ -178,7 +175,7 @@ describe("chat-prompt-tokens.service（单相读口）", () => {
         // 单相：一次读口一次返回，读数即终值（无 estimated/counterKind 维度）。
         assert.equal(stats.source, "heuristic");
         assert.ok(stats.tokenCount > 0);
-        assert.equal(Object.keys(stats.rates).sort(), [...BUCKETS].sort());
+        assert.deepEqual(Object.keys(stats.rates).sort(), [...BUCKETS].sort());
         for (const bucket of BUCKETS) {
             assert.ok(Number.isFinite(stats.rates[bucket]), `rates.${bucket} 应是有限数`);
         }
@@ -233,7 +230,8 @@ describe("chat-prompt-tokens.service（单相读口）", () => {
 
         const hit = await waitForPush(sessionId);
         assert.ok(hit != null, "run 终态后应补推一拍现值");
-        assert.equal(hit.stats.source, "heuristic");
+        // 补推读的是「现值」：本用例排在 provider 基线用例之后，会话已带 usage 基线 ⇒ provider 档。
+        assert.equal(hit.stats.source, "provider");
         assert.ok(typeof hit.stats.label === "string" && hit.stats.label.length > 0);
         // 恰好一次：再等一拍，不该冒出第二轮（无暖机、无升级轮）。
         await new Promise((resolve) => setTimeout(resolve, 300));

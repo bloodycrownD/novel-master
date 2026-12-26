@@ -10,7 +10,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LlmProvider } from "@/api/model/provider/provider.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import { type ProviderPort, ProviderChanges } from "../port/provider.port.js";
+import { type ProviderPort, type ProviderChanges } from "../port/provider.port.js";
 
 /** TDBC-backed `llm_provider` repository. */
 export class SqliteProviderRepository extends BaseRepository implements ProviderPort {

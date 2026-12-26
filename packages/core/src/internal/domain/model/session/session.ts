@@ -4,8 +4,19 @@
  * @module domain/model/session/session
  */
 
-import type { SessionQuery } from "@/internal/domain/repository/session/port/session.port.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+
+/** 会话行查询条件：字段都可省略，传了才作为 WHERE 条件（真源在 model，仓储端口与 DTO 别名共用）。 */
+export interface SessionQuery {
+    readonly id?: string;
+    readonly ids?: readonly string[];
+    readonly projectId?: string;
+    readonly projectIds?: readonly string[];
+    /** null 只取顶层会话（parent_session_id IS NULL）；字符串取指定父会话的子会话；省略不筛。 */
+    readonly parentSessionId?: string | null;
+    /** true 只看已标记删除的行；false 只看未标记删除的行；省略全部。 */
+    readonly deleted?: boolean;
+}
 
 /** 查询条件：管理器只列未删除的会话，`deleted` 不开放。 */
 export type SessionQueryParams = Omit<SessionQuery, "deleted">;

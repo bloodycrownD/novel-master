@@ -18,7 +18,7 @@ import type { ComposerDraftTokenRange, AnnotateDraft } from "@novel-master/core/
 import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
-import type {IncrementalTokenCounter} from '@novel-master/core/common';
+import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
 

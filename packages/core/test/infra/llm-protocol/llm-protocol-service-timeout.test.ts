@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 /**
  * LLM 流式超时——服务层映射测试（driver-system 整改）：transport 超时错误经
  * anthropic protocol service rethrow，不吞成 partial 正常完成。
@@ -71,7 +72,9 @@ describe("llm-protocol-service-timeout（driver-system：超时映射跟传输�
         };
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
 
-        const service = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const service = new AnthropicProtocolRepository();
         const request = service.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",

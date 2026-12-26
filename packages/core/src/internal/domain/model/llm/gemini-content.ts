@@ -1,7 +1,7 @@
 /**
  * Gemini generateContent 请求体的出站形状：一轮对话（content）、content 里的一个零件（part）、工具声明、系统指令。
  *
- * @module domain/model/llm/gemini-chat-message
+ * @module domain/model/llm/gemini-content
  */
 
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";

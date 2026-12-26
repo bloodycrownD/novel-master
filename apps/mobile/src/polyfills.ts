@@ -1,6 +1,5 @@
 /**
- * Hermes polyfills for js-tiktoken, AWS SDK v3, and other web APIs (must load before App).
- * NMTP RN driver registers in getMobileConnection (see db/connection.ts).
+ * Hermes polyfills for AWS SDK v3 and other web APIs (must load before App).
  */
 import 'react-native-get-random-values';
 import 'react-native-url-polyfill/auto';

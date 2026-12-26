@@ -14,6 +14,7 @@ import {  GeminiProtocolRepository  } from "../../../src/internal/domain/reposit
 import {  GeminiMapper  } from "../../../src/internal/domain/component/llm/gemini/gemini-content-mapper.js";
 import type { ToolUseBlock } from "../../../src/api/model/message/content-block.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 function chunkOf(parts: unknown[]): string {
     return `data: ${JSON.stringify({
@@ -34,7 +35,9 @@ async function driveGeminiStream(chunks: readonly string[]): Promise<Outcome<Llm
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new GeminiProtocolRepository(http as unknown as ConstructorParameters<typeof GeminiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new GeminiProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [], stream: true });
     for (const chunk of chunks) {
         emitChunk(chunk);

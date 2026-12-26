@@ -18,6 +18,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { McpRequestHeaders } from "@/internal/infra/mcp/logic/build-request-headers.js";
 import { ParseSseFrames } from "@/internal/infra/mcp/logic/parse-sse-frames.js";
 import type { McpClientPort } from "@/internal/infra/mcp/ports/mcp-client.port.js";
@@ -47,7 +48,8 @@ interface McpRpcReply {
 }
 
 export class McpClient implements McpClientPort {
-    constructor(private readonly http: LlmHttpClient) {}
+    /** HTTP 客户端（取值属性：行体零参装配，测试经登记表 register 换假件）。 */
+    private get http(): LlmHttpClient { return CoreContainer.get("llmHttpClient"); }
 
     /** 拉工具清单：没有会话编号先握手，分页拉完，交还工具定义与新会话编号（有变化时）。 */
     listTools(server: McpServerDto): InFlightRequest<Sessioned<readonly McpToolDefinition[]>> {

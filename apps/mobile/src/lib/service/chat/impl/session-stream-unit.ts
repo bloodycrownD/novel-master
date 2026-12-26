@@ -49,11 +49,11 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
 import type { StoredNovelMasterChatMessage, MessageQuery } from '@novel-master/core/model/message';
 import {type Outcome, Result, type AppError} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
-import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/common';
+import {SlidingTokenRate} from '@novel-master/core/common';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
 import type {TokenRateSampler} from '@novel-master/core/model/chat';
-import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/common';
-import {CHARACTERS_PER_TOKEN_RATIO, LogFactory} from '@novel-master/core/common';
+import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
+import {LogFactory} from '@novel-master/core/common';
 import type {StreamWireChunk, StreamWireKind} from '../../../logic/chat/stream-wire-queue';
 import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
 import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
@@ -77,6 +77,9 @@ const SESSION_STREAM_APPLY_INTERVAL_MS = 64;
 
 /** 消息管线分页大小（对齐蓝本 useChatTabMessages 的 CHAT_PAGE_SIZE）。 */
 export const SESSION_STREAM_MESSAGES_PAGE_SIZE = 40;
+
+/** 启发式兜底的字符折算比（SillyTavern 口径）：未注入实时估算器时按 ceil(累计字符 / 该值) 折算。 */
+const CHARACTERS_PER_TOKEN_RATIO = 3.35;
 
 /** 单元内部流式 step 记录（不暴露原始结构，只经 streamRows 投影）。 */
 type StreamStepRecord = {

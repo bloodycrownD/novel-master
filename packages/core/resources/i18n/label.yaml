@@ -48,18 +48,13 @@ zh-CN:
     truncated_text: "{head}…（截断，全文 {count} 字）"
     more_items: "…另有 {count} 项"
     more_fields: "…另有 {count} 个字段"
-  # —— provider：模型设置选项表（THINKING_LEVEL / TOKEN_COUNTER_MODE）——
+  # —— provider：模型设置选项表（THINKING_LEVEL）——
   provider:
     thinking_level:
       off: 关
       low: 低
       medium: 中
       high: 高
-    token_counter:
-      auto: 自动（按模型名匹配）
-      tiktoken: Tiktoken（OpenAI 等）
-      claude: Claude 分词器
-      gemma: Gemma 分词器
   # —— smart_sort：排序元组哨兵显示 ——
   smart_sort:
     pinned_min: "(固定最小,)"

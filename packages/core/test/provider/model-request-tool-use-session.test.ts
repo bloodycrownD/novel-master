@@ -17,6 +17,7 @@ import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 
 novelMasterTestFixture();
 
@@ -50,7 +51,9 @@ describe("tool_use session round-trip（协议仓储 → 落库）", () => {
             (m) => !m.hidden,
         );
 
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "sk-ant-test",

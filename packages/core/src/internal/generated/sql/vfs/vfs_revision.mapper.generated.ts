@@ -54,6 +54,8 @@ export const VfsRevisionSql = {
        AND target.path >= #{toPrefix} AND target.path < #{toRangeEnd}
        AND source.head_version != 0
 `,
+    listCopyMap: `SELECT old_version, new_version FROM temp.tmp_vfs_revision_copy_map
+`,
     deleteByParams: `DELETE FROM vfs_revision
     <where>
       <if test="versions != null and versions.length != 0"> AND version IN <foreach collection="versions" item="v" in="json"> </foreach>
@@ -80,5 +82,6 @@ export const VfsRevisionSqlParams = {
     insertCopyMap: ["fromPrefix", "rangeEnd"],
     copyByPrefix: ["toPrefix", "fromPrefix", "rangeEnd"],
     updateHeadVersionFromCopyMap: ["fromPrefix", "fromRangeEnd", "toPrefix", "toRangeEnd"],
+    listCopyMap: [],
     deleteByParams: ["path", "afterVersion", "rootPath", "rangeEnd"],
 } as const;

@@ -984,7 +984,7 @@ describe("session soft delete / sync copy", () => {
         assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: second.id }))).length, 2);
     });
 
-    it("T-C2: 同步复制——消息数/边界一致、checkpoint 按文件有无、VFS 前缀与 workplace scope 存在", async () => {
+    it("T-C2: 同步复制——消息数/边界一致、checkpoint 按来源锚点搬运、VFS 前缀与 workplace scope 存在", async () => {
         const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
         const withFile = unwrap(await ctx.projects.create(`P-CPF-${suffix}`));
@@ -999,17 +999,23 @@ describe("session soft delete / sync copy", () => {
         const srcB = unwrap(await ctx.sessions.create(noFile.id, {title: "srcB"}));
         unwrap(await ctx.messages.append(srcB.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("only")).build()));
 
+        // 来源锚点：给 srcA 的三条消息各记一个检查点（检查点按消息搬运：来源有锚点
+        // 副本才有锚点；srcB 从不 capture，副本锚点恒为 0）。
+        for (const m of unwrap(await ctx.messages.queryByParams({ sessionId: srcA.id }))) {
+            unwrap(await ctx.messageCheckpoint.capture(srcA.id, withFile.id, m.id));
+        }
+
         const copyA = unwrap(await ctx.sessions.copy(srcA.id));
         const copyB = unwrap(await ctx.sessions.copy(srcB.id));
 
         const msgsA = unwrap(await ctx.messages.queryByParams({ sessionId: copyA.id }));
         assert.equal(msgsA.length, 3, "消息数 = 来源的全部条数");
         assert.deepEqual(msgsA.map((m) => m.seq), [1, 2, 3], "保留来源 seq");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyA.id]), 3, "有文件时每条消息都有 checkpoint");
+        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyA.id]), 3, "来源锚点随 copy 搬到副本对应消息（每条一个）");
         assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${withFile.id}/sessions/${copyA.id}/%`]) > 0, "VFS 前缀复制");
         const copiedEntry = unwrap(await ctx.sessionVfs(withFile.id, copyA.id).ls(sessionWorkplaceRoot(withFile.id, copyA.id))).find((e) => e.path === `${sessionWorkplaceRoot(withFile.id, copyA.id)}/cp.md`)!;
         assert.equal(copiedEntry.rule.kind === "file" ? copiedEntry.rule.inclusionMode : null, "hide", "条目规则随树复制到副本");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyB.id]), 0, "无文件时 checkpoint 恒为 0");
+        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyB.id]), 0, "来源无锚点时副本 checkpoint 恒为 0");
         const msgsB = unwrap(await ctx.messages.queryByParams({ sessionId: copyB.id }));
         assert.equal(msgsB.length, 1);
         assert.equal(firstTextBlock(msgsB[0]!.content), "only");

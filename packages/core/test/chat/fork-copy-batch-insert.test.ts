@@ -1,15 +1,13 @@
 /**
- * T-FK2：fork/copy 消息写入批量化回归（→ Step 5 / 发现 9+12）。
+ * T-FK2：fork/copy 消息搬运单条化回归（→ Step 5 / 发现 9+12）。
  *
- * fork：`message.service.ts` 对每条消息走一次 `r.messages.insert` 曾是 M 条 INSERT，
- * 改成构造数组后一次 `batchInsert`（底层 `conn.batch`）压成 1 条。
- *
- * copy：`sessions.copy` 同步复制（单事务），消息批量写入同样由
- * `ForkCopySeeder.seedMessages` 的 batchInsert 承担——一次 copy 只发 1 条
- * chat_message INSERT。
+ * fork/copy 的消息写入最早是 M 条逐条 INSERT，先收成一次 `batchInsert`
+ * （底层 `conn.batch`）压成 1 条，随 SQL 整段搬运改造（变更点 23）再收成
+ * 事务内单条 `INSERT INTO chat_message … SELECT`。
  *
  * 这里给 fork 40 条消息和 copy 40 条消息各一个用例，断言各自 `INSERT INTO chat_message`
- * 只出现 1 次（且走 batch 路径），并顺手校验目标会话消息数正确——证明批量化没破坏正确性。
+ * 只出现 1 次且是 `INSERT … SELECT` 搬运形态，并顺手校验目标会话消息数与逐字段
+ * 一致——证明搬运单条化没破坏正确性。
  *
  * @module test/chat/fork-copy-batch-insert
  */
@@ -110,10 +108,10 @@ describe("T-FK2 fork/copy 消息批量化", () => {
             1,
             `fork 应只发 1 条 chat_message INSERT，实际 ${chatInserts.length}（改造前 ${MSG_COUNT}）`,
         );
-        assert.equal(
-            chatInserts[0]!.via,
-            "batch",
-            "chat_message INSERT 应走 batch 路径（batchInsert）",
+        assert.match(
+            norm(chatInserts[0]!.sql),
+            /^insert into chat_message .*select/,
+            "消息搬运应是单条 INSERT…SELECT（事务内 SQL 整段搬运；逐条与应用层 batch 通道均已退役）",
         );
 
         // 正确性：fork 出的会话消息数 = 源会话，且逐条 seq/role/content/hidden 一致。
@@ -150,10 +148,10 @@ describe("T-FK2 fork/copy 消息批量化", () => {
             1,
             `copy 应只发 1 条 chat_message INSERT，实际 ${chatInserts.length}（改造前逐条 ${MSG_COUNT} 条）`,
         );
-        assert.equal(
-            chatInserts[0]!.via,
-            "batch",
-            "chat_message INSERT 应走 batch 路径（batchInsert）",
+        assert.match(
+            norm(chatInserts[0]!.sql),
+            /^insert into chat_message .*select/,
+            "消息搬运应是单条 INSERT…SELECT（事务内 SQL 整段搬运；逐条与应用层 batch 通道均已退役）",
         );
 
         // 正确性：复制完成后目标会话消息数 = 源会话，且逐条 seq/role/content/hidden 一致。

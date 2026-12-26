@@ -39,7 +39,8 @@ import type { AgentRulesService, AgentActivityService } from "@/api/service/agen
 import type { AgentRunLifecycleService } from "@/api/service/agent/port/agent-run-lifecycle.port.js";
 import type { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import type { MessageTranscriptEffectsService } from "@/api/service/message/port/message-transcript-effects.port.js";
-import type { MessageRuntimeService, SessionRuntimeService } from "@/api/service/chat/port/runtime-slice.port.js";
+import type { MessageRuntimeService } from "@/api/service/message/port/message-runtime.port.js";
+import type { SessionRuntimeService } from "@/api/service/chat/port/session-runtime.port.js";
 import type { ProjectService } from "@/api/service/project/port/project.port.js";
 import type { UsageStatsService } from "@/api/service/chat/port/usage-stats.port.js";
 import type { AnnotateDraftService } from "@/api/service/chat/port/annotate-draft.port.js";

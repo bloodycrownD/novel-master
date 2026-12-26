@@ -316,7 +316,11 @@ async function collectToolResultTexts(ctx: ReturnType<typeof getNovelMasterTestC
     for (const m of messages) {
         for (const block of m.content) {
             if (block.type === "tool_result") {
-                texts.push(block.content);
+                // ToolResultBlock 的正文在 result（Result/线上形态 wire）里；read 的 value 是 { content } 对象。
+                if (block.result.ok) {
+                    const value: unknown = block.result.value;
+                    texts.push(typeof value === "string" ? value : JSON.stringify(value));
+                }
             }
         }
     }

@@ -102,11 +102,8 @@
     display_name_derived: 展示名称（派生）
     save_name_label: 保存名称
     internal_budget_section: 内部预算
-    internal_budget_hint: 上下文窗口与 token 计数方式，不直接映射 HTTP 生成 body。
+    internal_budget_hint: 上下文窗口，不直接映射 HTTP 生成 body。
     context_limit_label: 上下文上限 (tokens)
-    counting_method_label: 计数方式
-    counter_autos_hint: 自动按模型名匹配分词器族；保存后以本页为准。
-    token_counter_label: Token 计数器
     generation_section: 生成参数
     thinking_effort_label: 思考强度
     temperature_label: 温度

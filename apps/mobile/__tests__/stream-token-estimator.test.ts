@@ -55,7 +55,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
         const directDeps: StreamTokenEstimatorDeps = {
             sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1', modelId: 'saved-direct'}}})},
             agentService: emptyAgentService(),
-            rates: {rates: async () => HAN_ONLY_RATES},
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         expect(await StreamTokenEstimator.resolveSavedModelId(directDeps, 's1')).toBe('saved-direct');
 
@@ -65,7 +65,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
                 queryAgentFromProject: async () => ({ok: true as const, value: {model: 'saved-project'}}),
                 queryAgentFromGlobal: async () => ({ok: false as const, error: {message: 'x'} as never}),
             },
-            rates: {rates: async () => HAN_ONLY_RATES},
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         expect(await StreamTokenEstimator.resolveSavedModelId(viaAgentDeps, 's2')).toBe('saved-project');
     });
@@ -78,14 +78,14 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
                 queryAgentFromProject: async () => ({ok: true as const, value: null}),
                 queryAgentFromGlobal: async () => ({ok: true as const, value: {model: 'saved-global'}}),
             },
-            rates: {rates: async () => HAN_ONLY_RATES},
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         expect(await StreamTokenEstimator.resolveSavedModelId(viaGlobalDeps, 's3')).toBe('saved-global');
 
         const noneDeps: StreamTokenEstimatorDeps = {
             sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1'}}})},
             agentService: emptyAgentService(),
-            rates: {rates: async () => HAN_ONLY_RATES},
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         expect(await StreamTokenEstimator.resolveSavedModelId(noneDeps, 's4')).toBeNull();
 
@@ -99,7 +99,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
                 queryAgentFromProject: async () => ({ok: false as const, error: {message: 'x'} as never}),
                 queryAgentFromGlobal: async () => ({ok: false as const, error: {message: 'x'} as never}),
             },
-            rates: {rates: async () => HAN_ONLY_RATES},
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         expect(await StreamTokenEstimator.resolveSavedModelId(brokenDeps, 's5')).toBeNull();
     });
@@ -111,7 +111,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
                 queryAgentFromProject: async () => ({ok: true as const, value: null}),
                 queryAgentFromGlobal: async () => ({ok: true as const, value: null}),
             },
-            rates: {rates: async () => HAN_ONLY_RATES},
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         StreamTokenEstimator.primeModelHint(deps, 'session-rates');
         // 让两层异步解析（savedModelId → rates）落地。
@@ -135,7 +135,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
                 queryAgentFromProject: async () => ({ok: false as const, error: {message: 'x'} as never}),
                 queryAgentFromGlobal: async () => ({ok: false as const, error: {message: 'x'} as never}),
             },
-            rates: {rates: async () => HAN_ONLY_RATES},
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         expect(StreamTokenEstimator.createForSession(deps, 'session-broken')).toBeNull();
         // 后台 prime 已被踢起（解析失败缓存 null），落地后仍 null——不反复打仓储。
@@ -175,7 +175,7 @@ describe('会话级 rates 提示缓存的 TTL', () => {
                 queryAgentFromProject: async () => ({ok: true as const, value: null}),
                 queryAgentFromGlobal: async () => ({ok: true as const, value: null}),
             },
-            rates: {rates: async () => rates},
+            rates: {rates: async () => ({ok: true as const, value: rates})},
         };
         return {
             deps,

@@ -19,7 +19,6 @@ import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-c
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 
 export class SessionManager extends BaseManager {
     /** 复制在途的会话 id：同一会话在途时再复制返回 SESSION_COPYING，await 窗口内的重复点击不产生第二份副本。 */
@@ -265,8 +264,8 @@ export class SessionManager extends BaseManager {
             const title = src.title == null ? null : NumberedTitle.next(titles, src.title);
             return this.transactional(async (self) => {
                 const copied = new Session(src.projectId, title, null, src.agentConfig);
-                const sourceWorkplace = SessionFilesManager.workplaceRoot(src.projectId, src.id);
-                const targetWorkplace = SessionFilesManager.workplaceRoot(src.projectId, copied.id);
+                const sourceWorkplace = VfsRoots.sessionWorkplace(src.projectId, src.id);
+                const targetWorkplace = VfsRoots.sessionWorkplace(src.projectId, copied.id);
                 const inserted = await self.sessionRepository.insert(copied);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);

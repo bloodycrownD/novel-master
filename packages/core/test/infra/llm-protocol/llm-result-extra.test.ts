@@ -27,6 +27,7 @@ import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master
 import { unwrap } from "../../helpers/result-unwrap.js";
 import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
 import { userMessage } from "../../helpers/user-message.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
 afterEach(() => TransportRegistry.clear());
@@ -48,7 +49,9 @@ async function openaiChat(stream: boolean, params: { response?: unknown; chunks?
     } else {
         registerJsonTransport(params.response);
     }
-    const repo = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+    const repo = new OpenaiProtocolRepository();
     return unwrap(await repo.chat({ baseUrl: "https://api.example.com/v1", apiKey: "sk-test", vendorModelId: "gpt-4o", history: [userMessage("hi")], stream }).result);
 }
 
@@ -58,7 +61,9 @@ async function anthropicChat(stream: boolean, params: { response?: unknown; chun
     } else {
         registerJsonTransport(params.response);
     }
-    const repo = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+    const repo = new AnthropicProtocolRepository();
     return unwrap(await repo.chat({ baseUrl: "https://api.anthropic.com", apiKey: "sk-test", vendorModelId: "claude-sonnet-4-5", history: [userMessage("hi")], stream }).result);
 }
 
@@ -68,7 +73,9 @@ async function geminiChat(stream: boolean, params: { response?: unknown; chunks?
     } else {
         registerJsonTransport(params.response);
     }
-    const repo = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+    const repo = new GeminiProtocolRepository();
     return unwrap(await repo.chat({ baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiKey: "gem-key", vendorModelId: "gemini-2.0-flash", history: [userMessage("hi")], stream }).result);
 }
 

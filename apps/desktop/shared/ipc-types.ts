@@ -1407,7 +1407,7 @@ export type SessionUsageContextUsageDto = {
 /**
  * 会话维度用量详情（指标条弹窗数据）。contextUsage 与指标条读数出自 core
  * 同一次计算（SessionUsageManager），弹窗占用行直接渲染本字段，不再由界面
- * 另行取数。不含会话累计输入/输出（2026-09-29 拍板移除）。
+ * 另行取数。不含会话累计输入/输出。
  */
 export type SessionUsageDetailDto = {
     readonly last: SessionUsageLastRequestDto | null;

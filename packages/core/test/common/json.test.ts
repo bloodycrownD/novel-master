@@ -20,7 +20,7 @@ describe("common/json · Json.parseText", () => {
 
 describe("common/json · Json.parseAs / parseObject / parseArray", () => {
     it("parseObject 收窄成对象，BOM 同样剥掉", () => {
-        const result = Json.parseObject(`﻿{"tokens": {}}`);
+        const result = Json.parseObject(`\uFEFF{"tokens": {}}`);
         assert.equal(result.ok, true);
         assert.deepEqual(result.ok && result.value, {tokens: {}});
     });

@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -22,7 +23,9 @@ describe("adapter sampling", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "k",
@@ -52,7 +55,9 @@ describe("adapter sampling", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "k",

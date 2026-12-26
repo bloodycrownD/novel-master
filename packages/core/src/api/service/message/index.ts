@@ -12,5 +12,5 @@ export type { RollbackOptions } from "@/internal/domain/manager/message/message-
 export type { MessageCheckpointService } from "./port/message-checkpoint.port.js";
 // run 时段 runtime 读口（§5.2 切片门面）：messages 行的交付面类型，
 // 由登记表 messageRuntimeService 行交付的门面服务实例承担。
-export type { MessageRuntimeService } from "../chat/port/runtime-slice.port.js";
+export type { MessageRuntimeService } from "./port/message-runtime.port.js";
 export type { MessageTranscriptEffectsService } from "./port/message-transcript-effects.port.js";

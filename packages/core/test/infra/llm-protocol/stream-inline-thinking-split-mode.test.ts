@@ -6,8 +6,9 @@ import { Completed, type Outcome } from "../../../src/api/common/errors/outcome.
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
-import { OpenaiReplyAccumulator } from "../../../src/internal/domain/component/llm/openai/openai-reply.coalescer.js";
-import { OpenaiReplyState } from "../../../src/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
+import { OpenaiReplyCoalescer } from "../../../src/internal/domain/component/llm/openai/openai-reply.coalescer.js";
+import { OpenaiReplyStateTracker } from "../../../src/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 /** 一片 SSE 线上格式数据：把 delta 包成解析器认的 data 行。 */
 function deltaChunk(delta: Record<string, unknown>): string {
@@ -24,7 +25,9 @@ async function finishBlocks(chunks: readonly string[]): Promise<ContentBlock[]> 
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new OpenaiProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [], stream: true });
     for (const chunk of chunks) {
         emitChunk(chunk);
@@ -45,9 +48,9 @@ function collectEvents(fn: (onStream: (ev: LlmStreamEvent) => void) => void): Ll
 
 describe("openai stream text passthrough", () => {
     it("T-direct-default: content Hello 发出一条 text-delta", () => {
-        const state = new OpenaiReplyState();
+        const state = new OpenaiReplyStateTracker();
         const events = collectEvents((onStream) => {
-            OpenaiReplyAccumulator.absorb(state, deltaChunk({ content: "Hello" }), onStream);
+            OpenaiReplyCoalescer.absorb(state, deltaChunk({ content: "Hello" }), onStream);
         });
         assert.equal(events.length, 1);
         assert.equal(events[0]!.type, "CHAT:TEXT_DELTA");
@@ -57,12 +60,12 @@ describe("openai stream text passthrough", () => {
     });
 
     it("T-direct-tags: 流式内嵌标签均为 text-delta，finish 时标签留在 text", async () => {
-        const state = new OpenaiReplyState();
+        const state = new OpenaiReplyStateTracker();
         const chunks = ["<thought>", "a", "</thought>", "b"];
         const events: LlmStreamEvent[] = [];
 
         for (const chunk of chunks) {
-            OpenaiReplyAccumulator.absorb(state, deltaChunk({ content: chunk }), (ev) => events.push(ev));
+            OpenaiReplyCoalescer.absorb(state, deltaChunk({ content: chunk }), (ev) => events.push(ev));
         }
 
         assert.ok(events.every((ev) => ev.type === "CHAT:TEXT_DELTA"));
@@ -83,12 +86,12 @@ describe("openai stream text passthrough", () => {
     });
 
     it("T-direct-entities: 分 chunk 直通实体原文，finish 时实体留在 text", async () => {
-        const state = new OpenaiReplyState();
+        const state = new OpenaiReplyStateTracker();
         const chunks = ["&lt;thought&gt;", "a", "&lt;/thought&gt;", "b"];
         const events: LlmStreamEvent[] = [];
 
         for (const chunk of chunks) {
-            OpenaiReplyAccumulator.absorb(state, deltaChunk({ content: chunk }), (ev) => events.push(ev));
+            OpenaiReplyCoalescer.absorb(state, deltaChunk({ content: chunk }), (ev) => events.push(ev));
         }
 
         assert.ok(events.every((ev) => ev.type === "CHAT:TEXT_DELTA"));
@@ -108,9 +111,9 @@ describe("openai stream text passthrough", () => {
     });
 
     it("T-dual-field: 同 chunk content 先于 reasoning_content", () => {
-        const state = new OpenaiReplyState();
+        const state = new OpenaiReplyStateTracker();
         const events = collectEvents((onStream) => {
-            OpenaiReplyAccumulator.absorb(state, deltaChunk({ content: "B", reasoning_content: "R" }), onStream);
+            OpenaiReplyCoalescer.absorb(state, deltaChunk({ content: "B", reasoning_content: "R" }), onStream);
         });
         assert.deepEqual(
             events.map((ev) => ({ type: ev.type, text: "text" in ev ? ev.text : undefined })),

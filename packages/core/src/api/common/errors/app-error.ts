@@ -41,6 +41,9 @@ export interface ErrorParamsMap {
     AGENT_REFERENCED_NOT_FOUND: { readonly agentId: string; readonly detail: string };
     AGENT_INVALID_MODEL: { readonly modelId?: string };
     INFRA_ROLLBACK_DEGRADED: { readonly causeText: string; readonly steps: string; readonly rollbackErrors?: readonly { readonly step: string; readonly error: unknown }[] };
+    INFRA_BASELINE_TOO_OLD: { readonly minimumVersion?: string };
+    INFRA_UNSUPPORTED_PLATFORM: { readonly platform: string };
+    FORMAT_INVALID_VERSION: { readonly version: string };
     DB_BACKUP_REPLACE_INCOMPLETE: { readonly reason: string; readonly recoveryHint?: string; readonly providerTablesRestored?: boolean; readonly cause?: unknown };
     VFS_NOT_FOUND: {
         readonly path?: string;
@@ -67,6 +70,9 @@ export interface ErrorParamsMap {
     VFS_PARENT_NOT_FOUND: { readonly path: string };
     VFS_FORBIDDEN: { readonly path: string };
     VFS_INVALID_PATTERN: { readonly pattern: string };
+    VFS_CHARACTER_CARD_INVALID_PATH: { readonly path: string };
+    VFS_ZIP_INVALID_PATH: { readonly path: string };
+    VFS_ZIP_DUPLICATE_PATH: { readonly path: string };
     VFS_CHARACTER_CARD_UNSUPPORTED_SPEC: { readonly spec?: string };
     VFS_IMPORT_FAILED: { readonly base?: string };
     VFS_CONTENT_CORRUPT: {
@@ -94,6 +100,7 @@ export interface ErrorParamsMap {
     VFS_SINGLE_FILE_NOT_FOUND: { readonly path: string };
     VFS_SINGLE_FILE_EXPORT_TARGET_INVALID: { readonly logicalPath: string };
     TOOL_WEBSITE_TEMPLATE_INVALID: { readonly reason?: string };
+    TOOL_WEBSITE_INVALID_ARGUMENT: { readonly reason?: string };
     TOOL_NOT_FOUND: { readonly toolName: string };
     TOOL_INVALID_ARGUMENT: { readonly toolName: string; readonly issues?: readonly ZodIssue[] };
     TOOL_FAILED: { readonly toolName: string; readonly cause?: unknown };

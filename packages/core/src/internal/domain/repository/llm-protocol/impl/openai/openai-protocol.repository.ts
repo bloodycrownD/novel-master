@@ -18,6 +18,7 @@ import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import { LlmProtocolOutcomeMapper } from "@/internal/domain/component/llm/llm-protocol.outcome.mapper.js";
@@ -26,13 +27,14 @@ import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
 import { OpenaiSystemMessage } from "@/internal/domain/model/llm/openai-chat-message.js";
 import { OpenaiChatRequestBody } from "@/internal/domain/model/llm/openai-chat-request-body.js";
 import { OpenaiContentMapper } from "@/internal/domain/component/llm/openai/openai-content-mapper.js";
-import { OpenaiReplyAccumulator } from "@/internal/domain/component/llm/openai/openai-reply.coalescer.js";
-import { OpenaiReplyState } from "@/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
+import { OpenaiReplyCoalescer } from "@/internal/domain/component/llm/openai/openai-reply.coalescer.js";
+import { OpenaiReplyStateTracker } from "@/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
 
 export class OpenaiProtocolRepository implements LlmProtocolPort {
     readonly kind = "openai" as const;
 
-    constructor(private readonly http: LlmHttpClient) {}
+    /** HTTP 客户端（取值属性：行体零参装配，测试经登记表 register 换假件）。 */
+    private get http(): LlmHttpClient { return CoreContainer.get("llmHttpClient"); }
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = HttpUtil.joinUrl(endpoint.baseUrl, "/models");
@@ -70,14 +72,14 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
 
     // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
     private chatStream(req: LlmChatRequest, target: HttpRequest): InFlightRequest<LlmChatResult> {
-        const state = new OpenaiReplyState();
-        const request = this.http.startPostSse(target, (chunk) => OpenaiReplyAccumulator.absorb(state, chunk, req.onStream));
+        const state = new OpenaiReplyStateTracker();
+        const request = this.http.startPostSse(target, (chunk) => OpenaiReplyCoalescer.absorb(state, chunk, req.onStream));
         return LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
                 // 流可能在行中间结束：把最后半行补一个换行再读一遍
                 if (state.pendingLine !== "") {
-                    OpenaiReplyAccumulator.absorb(state, "\n", req.onStream);
+                    OpenaiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
                 const text = state.textParts.join("");
                 const thinking = state.thinkingParts.join("");
@@ -90,7 +92,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                 }
                 // 一个内容块都没有、却遇到过坏行，说明服务商返回的是一条坏流
                 if (blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
-                    const result = OpenaiReplyAccumulator.toResult(state, blocks, req.onStream, false);
+                    const result = OpenaiReplyCoalescer.toResult(state, blocks, req.onStream, false);
                     req.onStream?.(new EndStreamEvent(result));
                     return Result.ok(result);
                 }
@@ -98,11 +100,11 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
             },
             () => {
                 if (state.pendingLine !== "") {
-                    OpenaiReplyAccumulator.absorb(state, "\n", req.onStream);
+                    OpenaiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
                 // 用户主动停止：不校验，攒到多少算多少
                 const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, req.onStream);
-                req.onStream?.(new EndStreamEvent(OpenaiReplyAccumulator.toResult(state, blocks, req.onStream, true)));
+                req.onStream?.(new EndStreamEvent(OpenaiReplyCoalescer.toResult(state, blocks, req.onStream, true)));
             },
         );
     }

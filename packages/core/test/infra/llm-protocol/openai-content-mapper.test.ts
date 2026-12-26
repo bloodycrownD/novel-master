@@ -11,6 +11,7 @@ import { OpenaiAssistantMessage, OpenaiTextPart } from "../../../src/internal/do
 import { userMessage } from "../../helpers/user-message.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import {  ThinkingContextFilter  } from "../../../src/internal/domain/component/prompt/thinking-context.filter.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError，assert.throws 用例语义不变），调用点与断言语义零改动。
@@ -28,7 +29,9 @@ const chatMessagesToOpenAi = (messages: Parameters<typeof OpenaiContentMapper.ch
 /** 走仓储的非流式入口：把 `choices[0].message` 包成响应体，取回转好的内容块。 */
 const choiceToBlocksViaChat = async (message: unknown): Promise<ContentBlock[]> => {
     const http = { startPostJson: () => ({ result: Promise.resolve(new Completed(Result.ok({ choices: [{ message }] }))), abort: () => {} }) };
-    const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new OpenaiProtocolRepository();
     const request = repository.chat({ baseUrl: "http://localhost", apiKey: "k", vendorModelId: "m", history: [userMessage("hi")] });
     const outcome = await request.result;
     assert.ok(outcome.kind === "completed");

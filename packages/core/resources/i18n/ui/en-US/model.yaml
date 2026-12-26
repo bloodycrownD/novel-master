@@ -101,11 +101,8 @@
     display_name_derived: Display name (derived)
     save_name_label: Save name
     internal_budget_section: Internal budget
-    internal_budget_hint: Context window and token counting; not mapped directly to the HTTP generation body.
+    internal_budget_hint: Context window; not mapped directly to the HTTP generation body.
     context_limit_label: Context limit (tokens)
-    counting_method_label: Counting method
-    counter_autos_hint: Tokenizer family is auto-matched by model name; after saving this page takes precedence.
-    token_counter_label: Token counter
     generation_section: Generation parameters
     thinking_effort_label: Thinking effort
     temperature_label: Temperature

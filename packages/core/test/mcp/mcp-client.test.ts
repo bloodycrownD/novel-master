@@ -25,6 +25,7 @@ import type { Sessioned } from "../../src/api/model/mcp/mcp-tool-definition.js";
 import type { LlmHttpClient } from "../../src/internal/infra/http/llm-http-client.js";
 import { McpClient } from "../../src/internal/infra/mcp/impl/mcp-client.js";
 import { McpTransportError } from "../../src/internal/infra/mcp/ports/mcp-transport.port.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 
 const MCP_URL = "https://mcp.example.com/mcp";
 
@@ -88,7 +89,9 @@ const makeHarness = (replies: readonly RawReply[]): Harness => {
             return { result: Promise.resolve(new Completed(Result.ok(raw))), abort: () => undefined };
         },
     };
-    return { client: new McpClient(http), requests, aborts };
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    return { client: new McpClient(), requests, aborts };
 };
 
 /** 服务器读取 DTO：编号固定，会话 / 超时 / 令牌按需覆盖。 */

@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  DefaultLlmHttpClient  } from "../../src/internal/infra/http/llm-http-client.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -32,7 +33,9 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -75,7 +78,9 @@ describe("ModelRequest tools + stream (adapters)", () => {
 
         const deltas: string[] = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -122,7 +127,9 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
@@ -162,7 +169,9 @@ describe("ModelRequest tools + stream (adapters)", () => {
 
         const deltas: string[] = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "k",
@@ -195,7 +204,9 @@ describe("ModelRequest tools + stream (adapters)", () => {
 
         const deltas: string[] = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new GeminiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",
@@ -226,7 +237,9 @@ describe("ModelRequest tools + stream (adapters)", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new GeminiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",

@@ -28,7 +28,7 @@ describe("common/assert（T-S25）", () => {
     });
 
     it("assert 命中时正常返回（类型收窄为 asserts）", () => {
-        let value: string | null = "x";
+        const value: string | null = "x";
         invariant(value != null, "不应触发");
         // 编译期由 asserts 收窄；运行期只需确认没抛。
         assert.equal(value, "x");

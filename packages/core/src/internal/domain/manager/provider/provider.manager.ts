@@ -11,7 +11,6 @@ import { LlmProvider, ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
 import { ProviderInputValidator } from "@/internal/domain/component/provider/provider-input.validator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { ProviderChanges } from "@/internal/domain/repository/provider/port/provider.port.js";
 import { type CreateProviderInput, type EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 
 export class ProviderManager extends BaseManager {
@@ -98,7 +97,7 @@ export class ProviderManager extends BaseManager {
                     return Result.err(written.error);
                 }
             }
-            return self.providerRepository.updateByParams(new ProviderChanges({ id, protocol: patch.protocol, baseUrl: patch.baseUrl === undefined ? undefined : HttpUtil.normalizeBaseUrl(patch.baseUrl), displayName: patch.displayName, headers: patch.headers, bodyParams: patch.bodyParams, updatedAtMs: Date.now() }));
+            return self.providerRepository.updateByParams({ id, protocol: patch.protocol, baseUrl: patch.baseUrl === undefined ? undefined : HttpUtil.normalizeBaseUrl(patch.baseUrl), displayName: patch.displayName, headers: patch.headers, bodyParams: patch.bodyParams, updatedAtMs: Date.now() });
         });
     }
 

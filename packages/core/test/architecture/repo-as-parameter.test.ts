@@ -45,24 +45,10 @@ const TYPED_LEDGER = new Set<string>([
     // 2026-12-14 对账清账：其余 39 键已逐条对照源码核实归位（参数只剩取件口
     // repos/tx: TxRepositories、业务 DTO 与窄切片；component/compaction-conditions
     // 三件套整迁 api/service/compaction-conditions/impl 且新址归位），键已删。
-    // 2026-12-25 随 chat/session/message/compaction-conditions 服务化迁移与 agent 链
-    // 重构登记：查询/更新 DTO 经 Omit<Pick<RepoQuery,…>> 别名实参携带仓储树声明的行类型
-    // （SessionQuery 等住在 repository/<域>/port），参数按机械规则命中；类型归位欠账
-    // 由收口清偿（把查询 DTO 的声明真源搬出仓储树后删键）。
-    "api/service/chat/impl/session-runtime.service.ts",
-    "api/service/chat/port/runtime-slice.port.ts",
-    "api/service/compaction-conditions/impl/compaction-conditions.service.ts",
-    "api/service/compaction-conditions/port/conditions.service.port.ts",
-    "api/service/message/impl/message-runtime.service.ts",
-    "api/service/session/impl/session.service.ts",
-    "api/service/session/port/session.port.ts",
-    "internal/domain/manager/agent/agent-runner.manager.ts",
-    "internal/domain/manager/agent/chat-agent-session.manager.ts",
-    "internal/domain/manager/agent/ephemeral-overlay-agent-session.manager.ts",
-    "internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.ts",
-    "internal/domain/manager/message/message.manager.ts",
+    // 2026-12-25 登记的 chat/session/message/compaction-conditions 服务化迁移各键已随
+    // 2026-12-27 收口清偿：SessionQuery 声明真源搬出仓储树落 internal/domain/model/session，
+    // MessageChanges 落 api/model/message，runtime 切片与 agent 链参数随之归位，键已删。
     "internal/domain/manager/model/llm-protocol.manager.ts",
-    "internal/domain/manager/session/session.manager.ts",
 ]);
 
 /** 规则二的存量欠账：类型上还带着异步函数成员的纯逻辑层文件。 */

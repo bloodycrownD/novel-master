@@ -29,8 +29,8 @@
  */
 import {describe, expect, it, jest} from '@jest/globals';
 import { TextBlocks } from '@novel-master/core/model/message';
-// DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
-import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
+// AgentDefault 已随 agent 存储重写改名（原 DefaultAgentDefinition，G-B 撤桶后收进 model/agent）：经 shim 直连 dist 深文件。
+import {ATTACH_PROMPT_CHAR_BUDGET, AgentDefault, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreContainer, type ContainerRegistry} from '../../../packages/core/dist/api/registry/core-container.js';
 import type {CoreSet} from '../../../packages/core/dist/api/registry/core-set.port.js';
 import {PromptAssembler} from '../../../packages/core/dist/internal/domain/manager/chat/prompt-assembler.manager.js';
@@ -215,7 +215,7 @@ describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
     it('definition.prompts.customAttach 非空时预览路径 messages 含 <extra-info> 块', async () => {
         const deps = makeStubDeps();
         const baseDefinition =
-            DefaultAgentDefinition.build('extra-info-agent');
+            AgentDefault.build('extra-info-agent');
         // 与 domain prompts.customAttach 对齐；wrap 阶段在 </user-ops> 后注入 <extra-info>。
         const definition = {
             ...baseDefinition,
@@ -264,7 +264,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         makeStubDeps({workplaceFiles: WORKPLACE_FILES});
 
     const makeBailDefinition = () => {
-        const base = DefaultAgentDefinition.build('bail-agent');
+        const base = AgentDefault.build('bail-agent');
         // 显式开 workplace 块：不这样的话组装短路、检查点只剩 build 的 4 道，
         // 断言含义就跟着 fixture 形态跑了（r4-app-3）。
         return {...base, prompts: {...base.prompts, workplace: '【工作区】'}};
@@ -366,7 +366,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
 
     it('不传 shouldBail：行为不变（预览等非 chip 消费方不受弃权影响）', async () => {
         const deps = makeStubDeps();
-        const definition = DefaultAgentDefinition.build('plain-agent');
+        const definition = AgentDefault.build('plain-agent');
         const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
@@ -438,7 +438,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
             ],
             vfsBodies: {[HUGE_PATH]: OVER_BUDGET_BODY},
         });
-        const definition = DefaultAgentDefinition.build('budget-agent');
+        const definition = AgentDefault.build('budget-agent');
 
         const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
@@ -507,7 +507,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
             ],
             vfsBodies: {[HEADER_PATH]: 'HEADER-BODY'},
         });
-        const baseDefinition = DefaultAgentDefinition.build('s0-agent');
+        const baseDefinition = AgentDefault.build('s0-agent');
         // 显式开 workplace 块：不开则组装短路，两集合恒为 []，本用例没有牙齿。
         const definition = {...baseDefinition, prompts: {...baseDefinition.prompts, workplace: '【工作区】'}};
 

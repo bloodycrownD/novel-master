@@ -10,8 +10,9 @@
 
 import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
-import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage, type MessageAttachment, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
+import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 import type { Session } from "@/api/model/session/session.js";
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -19,7 +20,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
-import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageChanges } from "@/api/model/message/message-changes.js";
 
 /** {@link MessageManager.complete} 的收口列：给了才写。 */
 export type MessageCompleteChanges = {
@@ -82,6 +83,18 @@ export class MessageManager extends BaseManager {
         return { provider: provider.value.protocol, modelName: savedModel.value.vendorModelId };
     }
 
+    /** 附件写侧校验：空数组归一为 undefined；非法形状返回 CHAT_INVALID_ARGUMENT（safeParse 走 Result，不抛）。 */
+    private validatedAttachments(attachments: readonly MessageAttachment[] | undefined): Result<readonly MessageAttachment[] | undefined, AppError> {
+        if (attachments != null && attachments.length > 0) {
+            const parsed = messageAttachmentsSchema.safeParse(attachments);
+            if (!parsed.success) {
+                return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `invalid attachments: ${parsed.error.message}` }));
+            }
+            return Result.ok(parsed.data);
+        }
+        return Result.ok(undefined);
+    }
+
     queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>> {
         return this.messageRepository.queryByParams(params);
     }
@@ -98,6 +111,10 @@ export class MessageManager extends BaseManager {
         if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
+        const attachments = this.validatedAttachments(message.attachments);
+        if (!attachments.ok) {
+            return Result.err(attachments.error);
+        }
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
         if (!maxSeq.ok) {
             return Result.err(maxSeq.error);
@@ -107,7 +124,7 @@ export class MessageManager extends BaseManager {
         const snapshot = message.role === "assistant" ? await this.resolveAssistantModelSnapshot(foundSession.value) : null;
         // New messages are visible by default；管理器补齐的列无条件覆盖入参里的同名字段。
         const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(seq).role(message.role).content(message.content).provider(snapshot?.provider ?? null).modelName(snapshot?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
-            .attachments(message.attachments?.length ? message.attachments : undefined).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
+            .attachments(attachments.value).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
         // 事务内必须经回调给的实例取仓储（绑事务连接）：在事务持有连接互斥锁期间
         // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
         const appended = await this.transactional(async (self) => {
@@ -137,6 +154,10 @@ export class MessageManager extends BaseManager {
         if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
+        const attachments = this.validatedAttachments(message.attachments);
+        if (!attachments.ok) {
+            return Result.err(attachments.error);
+        }
         const maxSeq = await this.messageRepository.maxSeqBySession(sessionId);
         if (!maxSeq.ok) {
             return Result.err(maxSeq.error);
@@ -144,7 +165,7 @@ export class MessageManager extends BaseManager {
         const createdAtMs = Date.now();
         const snapshot = message.role === "assistant" ? await this.resolveAssistantModelSnapshot(foundSession.value) : null;
         const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(message.role).content(message.content).provider(snapshot?.provider ?? null).modelName(snapshot?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
-            .attachments(message.attachments?.length ? message.attachments : undefined).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
+            .attachments(attachments.value).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
         const inserted = await this.transactional(async (self) => {
             const result = await self.messageRepository.insert(stored);
             if (!result.ok) {

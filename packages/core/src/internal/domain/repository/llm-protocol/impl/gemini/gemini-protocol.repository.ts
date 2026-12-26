@@ -16,6 +16,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import type { LlmListModelsResult } from "@/api/model/llm/index.js";
 import { ContentBlock, TextBlock, ThinkingBlock } from "@/api/model/message/content-block.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import { LlmProtocolOutcomeMapper } from "@/internal/domain/component/llm/llm-protocol.outcome.mapper.js";
@@ -24,8 +25,8 @@ import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
 import { GeminiChatRequestBody } from "@/internal/domain/model/llm/gemini-chat-request-body.js";
 import { GeminiExtraMapper } from "@/internal/domain/component/llm/gemini/gemini-extra.mapper.js";
 import { GeminiMapper } from "@/internal/domain/component/llm/gemini/gemini-content-mapper.js";
-import { GeminiReplyAccumulator } from "@/internal/domain/component/llm/gemini/gemini-reply.coalescer.js";
-import { GeminiReplyState } from "@/internal/domain/component/llm/gemini/gemini-reply-state.tracker.js";
+import { GeminiReplyCoalescer } from "@/internal/domain/component/llm/gemini/gemini-reply.coalescer.js";
+import { GeminiReplyStateTracker } from "@/internal/domain/component/llm/gemini/gemini-reply-state.tracker.js";
 
 /** 发给服务商的一次请求：地址、请求头、已序列化的请求体。 */
 
@@ -33,7 +34,8 @@ import { GeminiReplyState } from "@/internal/domain/component/llm/gemini/gemini-
 export class GeminiProtocolRepository implements LlmProtocolPort {
     readonly kind = "gemini" as const;
 
-    constructor(private readonly http: LlmHttpClient) {}
+    /** HTTP 客户端（取值属性：行体零参装配，测试经登记表 register 换假件）。 */
+    private get http(): LlmHttpClient { return CoreContainer.get("llmHttpClient"); }
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = `${HttpUtil.joinUrl(endpoint.baseUrl, "/models")}?key=${encodeURIComponent(endpoint.apiKey)}`;
@@ -78,14 +80,14 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
 
     // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
     private chatStream(req: LlmChatRequest, target: HttpRequest): InFlightRequest<LlmChatResult> {
-        const state = new GeminiReplyState();
-        const request = this.http.startPostSse(target, (chunk) => GeminiReplyAccumulator.absorb(state, chunk, req.onStream));
+        const state = new GeminiReplyStateTracker();
+        const request = this.http.startPostSse(target, (chunk) => GeminiReplyCoalescer.absorb(state, chunk, req.onStream));
         return LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
                 // 流可能在行中间结束：把最后半行补一个换行再读一遍
                 if (state.pendingLine !== "") {
-                    GeminiReplyAccumulator.absorb(state, "\n", req.onStream);
+                    GeminiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
                 const text = state.textParts.join("");
                 const thinking = state.thinkingParts.join("");
@@ -97,7 +99,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                     blocks.push(new TextBlock(text));
                 }
                 if (blocks.length > 0 || state.functionCalls.size > 0 || state.diagnostics.malformedLineCount === 0) {
-                    const result = GeminiReplyAccumulator.toResult(state, blocks, req.onStream, false);
+                    const result = GeminiReplyCoalescer.toResult(state, blocks, req.onStream, false);
                     req.onStream?.(new EndStreamEvent(result));
                     return Result.ok(result);
                 }
@@ -105,10 +107,10 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
             },
             () => {
                 if (state.pendingLine !== "") {
-                    GeminiReplyAccumulator.absorb(state, "\n", req.onStream);
+                    GeminiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
                 const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join(""), signature: state.signature }, req.onStream);
-                req.onStream?.(new EndStreamEvent(GeminiReplyAccumulator.toResult(state, blocks, req.onStream, true)));
+                req.onStream?.(new EndStreamEvent(GeminiReplyCoalescer.toResult(state, blocks, req.onStream, true)));
             },
         );
     }

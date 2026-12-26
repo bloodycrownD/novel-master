@@ -448,7 +448,9 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
         expect(texts.join()).toContain('用量详情');
         expect(texts.join()).toContain('gpt-x');
         // T-MS1：子会话 sheet 的占用行显示自取的 contextUsage（服务商档）。
-        expect(texts.join()).toContain('上下文占用服务商 = 3k / 32k (9%)');
+        // 行的 label/value 是两个 Text 节点（Row 组件形态），join 须用空串连才拼得上
+        // 「上下文占用」+「服务商 = …」（同波 metric-detail-sheet.test 的同款断言口径）。
+        expect(texts.join('')).toContain('上下文占用服务商 = 3k / 32k (9%)');
         act(() => {
             tree.unmount();
         });

@@ -35,13 +35,29 @@
 import assert from "node:assert/strict";
 import { AppErrorOps, STREAM_IDLE_TIMEOUT_MS, LogFactory, type LogRecord } from "@novel-master/core/common";
 import { TransportRegistry, type SseByteHandler } from "@novel-master/core/driver/transport";
-import { ChatMessageData } from "../../../packages/core/dist/api/model/message/message.js";
+import { NovelMasterChatMessage } from "../../../packages/core/dist/api/model/message/message.js";
 import { TextBlocks } from "../../../packages/core/dist/api/model/message/text-blocks.js";
 import { MobileTransport, type SseTransport } from "@/lib/driver/transport/mobile-transport";
 import { AnthropicProtocolRepository } from "../../../packages/core/dist/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import { DefaultLlmHttpClient } from "../../../packages/core/dist/internal/infra/http/llm-http-client.js";
+import { bindCoreContainer, type ContainerRegistry } from "../../../packages/core/dist/api/registry/core-container.js";
+import type { CoreSet } from "../../../packages/core/dist/api/registry/core-set.port.js";
 
 const SSE_URL = "https://api.example.com/v1/chat/completions";
+
+// 核心取件假登记（di 方案 bindCoreContainer 持有者形态）：repository 的 HTTP 客户端改类内
+// 取值属性（CoreContainer.get("llmHttpClient")），测试按 core 侧同款用例先例把真件交进
+// 假登记表——流式传输仍走 TransportRegistry（各用例自行登记），其余行名误取即抛。
+const llmHttpClient = new DefaultLlmHttpClient();
+const fakeRegistry: ContainerRegistry = {
+    get: <K extends keyof CoreSet>(name: K): CoreSet[K] => {
+        const value = name === "llmHttpClient" ? llmHttpClient : undefined;
+        if (value === undefined) throw new Error(`测试假登记缺条目：${String(name)}`);
+        return value as unknown as CoreSet[K];
+    },
+    openScoped: () => undefined,
+};
+bindCoreContainer(fakeRegistry);
 
 // 被测实例：postSse 三分支不经构造传入的 fetch（fetch 分支吃 params.fetchFn ?? globalThis.fetch），
 // 构造位给一个必炸替身——万一用例误触 fetch 成员立即暴露。
@@ -543,12 +559,13 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
         });
         TransportRegistry.register(new MobileTransport(fetchFn as unknown as typeof fetch));
 
-        const service = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        // repository 构造改零参（HTTP 客户端经 CoreContainer 取件，真件已在文件头交进假登记表）。
+        const service = new AnthropicProtocolRepository();
         const request = service.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
-            history: [ChatMessageData.builder().id("u1").sessionId("s1").seq(1).role("user").content(TextBlocks.fromText("hi")).provider(null).createdAtMs(0).hidden(false).build()],
+            history: [NovelMasterChatMessage.builder().id("u1").sessionId("s1").seq(1).role("user").content(TextBlocks.fromText("hi")).provider(null).createdAtMs(0).hidden(false).build()],
             stream: true,
         });
         await settleAsync();

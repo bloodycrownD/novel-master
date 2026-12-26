@@ -34,7 +34,7 @@ import type {AppearanceService} from './appearance/port/appearance.port';
 import type {AnnotateDraftService} from './chat/port/annotate-draft.port';
 import type {AnnotateDraftService as CoreAnnotateDraftService} from '@novel-master/core/service/chat';
 import type {ChatService} from './chat/port/chat.port';
-import type {ChatPromptTokenLabel} from './chat/port/chat-prompt-tokens.port';
+import type {ChatPromptTokenLabel} from './chat/port/chat-prompt-token-label.port';
 import type {ChatTranscriptEngine} from './chat/port/chat-transcript-engine.port';
 import type {ManualCompactionService} from './chat/port/manual-compaction.port';
 import type {MessageRollbackService} from './chat/port/message-rollback.port';

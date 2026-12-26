@@ -27,7 +27,7 @@ import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import type {SessionPromptScope} from '@/lib/service/chat/port/session-prompt-input.port';
-import type {TokenLabelOptions} from '@/lib/service/chat/port/chat-prompt-tokens.port';
+import type {TokenLabelOptions} from '@/lib/service/chat/port/chat-prompt-token-label.port';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const HOOK_PATH = join(

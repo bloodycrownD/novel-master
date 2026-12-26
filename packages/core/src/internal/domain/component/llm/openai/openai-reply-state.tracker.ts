@@ -1,6 +1,6 @@
 /**
  * 一条 OpenAI 流式回复的累积状态：只存数据，不做加工。
- * 写入一律走这里的写口方法（解析器认出的内容由调用方显式写入）；读字段直接读。组装结果见 OpenaiReplyAccumulator。
+ * 写入一律走这里的写口方法（解析器认出的内容由调用方显式写入）；读字段直接读。组装结果见 OpenaiReplyCoalescer。
  *
  * @module internal/domain/component/llm/openai/openai-reply-state.tracker
  */
@@ -14,7 +14,7 @@ export type ToolCallAccumulator = { id: string; name: string; argumentsJson: str
 /** 工具调用的参数首次拼成合法 JSON 时，随 `appendToolArguments` 交回、供调用方发 `CHAT:TOOL_USE`。 */
 export type ToolCallReady = { id: string; name: string; input: Record<string, unknown> };
 
-export class OpenaiReplyState {
+export class OpenaiReplyStateTracker {
     /** 上一片数据没切完的半行，留给下一片拼上。 */
     pendingLine = "";
     readonly diagnostics: SseParseDiagnostics = { malformedLineCount: 0 };

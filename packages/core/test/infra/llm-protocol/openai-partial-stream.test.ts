@@ -5,6 +5,7 @@ import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 /** 一片 SSE 线上格式数据：把 delta 包成解析器认的 data 行。 */
 function deltaChunk(delta: Record<string, unknown>): string {
@@ -28,7 +29,9 @@ async function driveOpenaiStream(
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new OpenaiProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
     for (const chunk of chunks) {
         emitChunk(chunk);

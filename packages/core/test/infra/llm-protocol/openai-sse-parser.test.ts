@@ -5,9 +5,10 @@ import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
-import { OpenaiReplyAccumulator } from "../../../src/internal/domain/component/llm/openai/openai-reply.coalescer.js";
-import { OpenaiReplyState } from "../../../src/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
+import { OpenaiReplyCoalescer } from "../../../src/internal/domain/component/llm/openai/openai-reply.coalescer.js";
+import { OpenaiReplyStateTracker } from "../../../src/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 /**
  * 用假 HTTP 客户端驱动真实仓储的流式路径：抓住 onChunk 手动喂片，手动让流落定，取回最终 outcome。
@@ -27,7 +28,9 @@ async function driveOpenaiStream(
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new OpenaiProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
     for (const chunk of chunks) {
         emitChunk(chunk);
@@ -179,7 +182,7 @@ describe("openai-sse-parser", () => {
     it("TU-01: tool-use after second arguments chunk before finish", () => {
         // 增量 tool-use 时序是累积器在 absorb 途中的行为：参数未拼完整不 emit、拼完整才 emit。
         // 这条逐片喂、看事件数 0→1 的跳变，故留在累积器级（真仓储驱动是一次性喂完，看不到中间态）；不做收尾。
-        const state = new OpenaiReplyState();
+        const state = new OpenaiReplyStateTracker();
         const toolUses: unknown[] = [];
         const onStream = (ev: LlmStreamEvent) => {
             if (ev.type === "CHAT:TOOL_USE") {
@@ -188,9 +191,9 @@ describe("openai-sse-parser", () => {
         };
         const chunk1 = JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "read", arguments: "{\"path\":" } }] } }] });
         const chunk2 = JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: "\"/z\"}" } }] } }] });
-        OpenaiReplyAccumulator.absorb(state, "data: " + chunk1 + "\n\n", onStream);
+        OpenaiReplyCoalescer.absorb(state, "data: " + chunk1 + "\n\n", onStream);
         assert.equal(toolUses.length, 0);
-        OpenaiReplyAccumulator.absorb(state, "data: " + chunk2 + "\n\n", onStream);
+        OpenaiReplyCoalescer.absorb(state, "data: " + chunk2 + "\n\n", onStream);
         assert.equal(toolUses.length, 1);
     });
 

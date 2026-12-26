@@ -13,10 +13,24 @@ import { assert } from "@/api/common/util/assert.js";
 import { DB_BACKUP_TABLES, type BackupTableName } from "@/api/model/backup/backup-tables.js";
 import { BackupSql } from "@/internal/generated/sql/backup/backup.mapper.generated.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import { BackupTableRegistry } from "./backup-table.registry.js";
 import type { BackupPort } from "../port/backup.port.js";
 
 const log = LogFactory.create("backup.repository");
+
+/** 一张备份表的清空规则：模板语句 + 固定参数（表名来自备份登记表常量）。 */
+interface BackupTableScrubRule {
+    readonly statement: string;
+    readonly params: Readonly<Record<string, unknown>>;
+}
+
+/** 备份登记表的清空规则表：`Record` 按表名穷尽，新表必须登记自己的清理规则。 */
+const BackupTableRegistry: Readonly<Record<BackupTableName, BackupTableScrubRule>> = {
+    secret: { statement: BackupSql.scrubBackupRows, params: { table: "secret" } },
+    llm_provider: { statement: BackupSql.scrubBackupRows, params: { table: "llm_provider" } },
+    llm_saved_model: { statement: BackupSql.scrubBackupRows, params: { table: "llm_saved_model" } },
+    mcp_server: { statement: BackupSql.scrubBackupRows, params: { table: "mcp_server" } },
+    web_site: { statement: BackupSql.scrubBackupRows, params: { table: "web_site" } },
+};
 
 /** 表名必须出现在备份登记表里（运行时白名单：`${table}` 只接受登记表中的常量）。 */
 function checkedBackupTable(table: BackupTableName): BackupTableName {

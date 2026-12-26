@@ -1,5 +1,5 @@
 /**
- * OpenAI 流式回复的累积器：无状态的一组函数，读写都经由入参里的 OpenaiReplyState。
+ * OpenAI 流式回复的累积器：无状态的一组函数，读写都经由入参里的 OpenaiReplyStateTracker。
  *
  * @module internal/domain/component/llm/openai/openai-reply.coalescer
  */
@@ -11,16 +11,16 @@ import { ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { OpenaiReplyState } from "./openai-reply-state.tracker.js";
+import { OpenaiReplyStateTracker } from "./openai-reply-state.tracker.js";
 import { OpenaiSseParser } from "./openai-sse-parser.js";
 
 type OnStream = ((event: LlmStreamEvent) => void) | undefined;
 
-export const OpenaiReplyAccumulator = {
+export const OpenaiReplyCoalescer = {
     /**
      * 喂一片数据。解析器只认内容；把认出的内容写进状态、通知界面，都在这里显式做。
      */
-    absorb(state: OpenaiReplyState, chunk: string, onStream: OnStream): void {
+    absorb(state: OpenaiReplyStateTracker, chunk: string, onStream: OnStream): void {
         const fed = OpenaiSseParser.feed(state.pendingLine, chunk);
         state.setPendingLine(fed.pendingLine);
         for (const piece of fed.pieces) {
@@ -47,7 +47,7 @@ export const OpenaiReplyAccumulator = {
      * 把状态连同已组好的正文 / 思考块组装成结果：补上工具调用块，没发过 `CHAT:TOOL_USE` 的工具调用补发。
      * `partial` 为 true（用户主动停止）时，解析不出的工具参数不标 `invalidArguments`。
      */
-    toResult(state: OpenaiReplyState, blocks: ContentBlock[], onStream: OnStream, partial: boolean): LlmChatResult {
+    toResult(state: OpenaiReplyStateTracker, blocks: ContentBlock[], onStream: OnStream, partial: boolean): LlmChatResult {
         const indices = [...state.toolCalls.keys()].sort((a, b) => a - b);
         for (const index of indices) {
             const acc = state.toolCalls.get(index)!;

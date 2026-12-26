@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
 import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
@@ -21,7 +22,9 @@ async function chatWithTools(toolNames: string[], responseToolName: string) {
         );
     });
     TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: () => Promise.reject(new Error("not used")) });
-    const repo = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+    const repo = new AnthropicProtocolRepository();
     const result = unwrap(await repo.chat({
         baseUrl: "https://api.anthropic.com",
         apiKey: "k",

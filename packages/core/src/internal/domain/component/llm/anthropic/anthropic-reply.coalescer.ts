@@ -1,5 +1,5 @@
 /**
- * Anthropic 流式回复的累积器：无状态的一组操作，读写都经由入参里的 AnthropicReplyState。
+ * Anthropic 流式回复的累积器：无状态的一组操作，读写都经由入参里的 AnthropicReplyStateTracker。
  *
  * @module internal/domain/component/llm/anthropic/anthropic-reply.coalescer
  */
@@ -12,12 +12,12 @@ import { ToolArguments } from "@/api/common/net/tool-arguments.js";
 import { StreamPartialBlocksBuilder } from "@/internal/domain/component/llm/stream-partial-blocks.builder.js";
 import { ANTHROPIC_USAGE_FIELDS, UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
 import type { AnthropicToolNameWire } from "@/internal/domain/model/llm/anthropic-chat-message.js";
-import { AnthropicReplyState } from "./anthropic-reply-state.tracker.js";
+import { AnthropicReplyStateTracker } from "./anthropic-reply-state.tracker.js";
 import { AnthropicSseParser } from "./anthropic-sse-parser.js";
 
 type OnStream = ((event: LlmStreamEvent) => void) | undefined;
 
-function flushActiveBlock(state: AnthropicReplyState, onStream: OnStream): void {
+function flushActiveBlock(state: AnthropicReplyStateTracker, onStream: OnStream): void {
     const active = state.active;
     if (active == null) {
         return;
@@ -58,7 +58,7 @@ function flushActiveBlock(state: AnthropicReplyState, onStream: OnStream): void 
     state.setActive(null);
 }
 
-function ensureActiveThinking(state: AnthropicReplyState, onStream: OnStream): void {
+function ensureActiveThinking(state: AnthropicReplyStateTracker, onStream: OnStream): void {
     if (state.active?.type === "thinking") {
         return;
     }
@@ -66,12 +66,12 @@ function ensureActiveThinking(state: AnthropicReplyState, onStream: OnStream): v
     state.setActive({ type: "thinking", text: [], signature: [] });
 }
 
-export const AnthropicReplyAccumulator = {
+export const AnthropicReplyCoalescer = {
     /**
      * 喂一片数据。解析器只认内容；把认出的内容写进状态、通知界面，都在这里显式做。
      * `toolNames` 透传给解析器，用于把 `tool_use` 块线上名转回规范名。
      */
-    absorb(state: AnthropicReplyState, chunk: string, onStream: OnStream, toolNames?: AnthropicToolNameWire): void {
+    absorb(state: AnthropicReplyStateTracker, chunk: string, onStream: OnStream, toolNames?: AnthropicToolNameWire): void {
         const fed = AnthropicSseParser.feed(state.pendingLine, chunk, toolNames);
         state.setPendingLine(fed.pendingLine);
         for (const piece of fed.pieces) {
@@ -144,7 +144,7 @@ export const AnthropicReplyAccumulator = {
      * 把状态里已组好的内容块连同用量、额外字段组装成结果。
      * `partial` 为 true（用户主动停止）时按旧规则用累积的内容块重建 partial 块并补发 `CHAT:TOOL_USE`。
      */
-    toResult(state: AnthropicReplyState, onStream: OnStream, partial: boolean): LlmChatResult {
+    toResult(state: AnthropicReplyStateTracker, onStream: OnStream, partial: boolean): LlmChatResult {
         const blocks = state.blocks;
         let resultBlocks = blocks;
         if (partial) {

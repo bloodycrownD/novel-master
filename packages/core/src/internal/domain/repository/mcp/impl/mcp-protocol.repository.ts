@@ -15,6 +15,7 @@ import type { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
 import type { McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { McpClientPort } from "@/internal/infra/mcp/ports/mcp-client.port.js";
 import type { McpProtocolPort } from "@/internal/domain/repository/mcp/port/mcp-protocol.port.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 
 /** 客户端失败按服务器配置归类：detail 取分类结果的原文，cause 保留分类结果供上层读 kind / action / status。 */
 function toFailure(server: McpServerDto, error: AppError): Failed {
@@ -23,7 +24,8 @@ function toFailure(server: McpServerDto, error: AppError): Failed {
 }
 
 export class McpProtocolRepository implements McpProtocolPort {
-    constructor(private readonly mcpClient: McpClientPort) {}
+    /** MCP 客户端（取值属性：行体零参装配，测试经登记表 register 换假件）。 */
+    private get mcpClient(): McpClientPort { return CoreContainer.get("mcpClient"); }
 
     /** 拉工具清单：有会话编号直接续用，没有就先握手；分页拉完拼成一份。返回新会话编号（有变化时）与工具定义。 */
     listTools(server: McpServerDto): InFlightRequest<Sessioned<readonly McpToolDefinition[]>> {

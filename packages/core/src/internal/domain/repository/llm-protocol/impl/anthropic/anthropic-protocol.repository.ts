@@ -14,6 +14,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { EndStreamEvent, LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "../../port/llm-protocol.port.js";
 import type { AnthropicToolNameWire } from "@/internal/domain/model/llm/anthropic-chat-message.js";
@@ -21,8 +22,8 @@ import { LlmProtocolOutcomeMapper } from "@/internal/domain/component/llm/llm-pr
 import { UsageParser } from "@/internal/domain/component/llm/usage.parser.js";
 import { AnthropicChatRequestBody } from "@/internal/domain/model/llm/anthropic-chat-request-body.js";
 import { AnthropicMapper } from "@/internal/domain/component/llm/anthropic/anthropic-content-mapper.js";
-import { AnthropicReplyAccumulator } from "@/internal/domain/component/llm/anthropic/anthropic-reply.coalescer.js";
-import { AnthropicReplyState } from "@/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.js";
+import { AnthropicReplyCoalescer } from "@/internal/domain/component/llm/anthropic/anthropic-reply.coalescer.js";
+import { AnthropicReplyStateTracker } from "@/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.js";
 
 const ANTHROPIC_API_VERSION = "2023-06-01";
 /** 部分 Anthropic 兼容网关（DeepSeek、一些代理）只接受这个范围内的工具名。 */
@@ -69,7 +70,8 @@ type AnthropicRequestTarget = { request: HttpRequest; toolNames: AnthropicToolNa
 export class AnthropicProtocolRepository implements LlmProtocolPort {
     readonly kind = "anthropic" as const;
 
-    constructor(private readonly http: LlmHttpClient) {}
+    /** HTTP 客户端（取值属性：行体零参装配，测试经登记表 register 换假件）。 */
+    private get http(): LlmHttpClient { return CoreContainer.get("llmHttpClient"); }
 
     listModels(endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {
         const url = HttpUtil.joinUrl(endpoint.baseUrl, "/v1/models");
@@ -106,17 +108,17 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
 
     // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
     private chatStream(req: LlmChatRequest, target: AnthropicRequestTarget): InFlightRequest<LlmChatResult> {
-        const state = new AnthropicReplyState();
-        const request = this.http.startPostSse(target.request, (chunk) => AnthropicReplyAccumulator.absorb(state, chunk, req.onStream, target.toolNames));
+        const state = new AnthropicReplyStateTracker();
+        const request = this.http.startPostSse(target.request, (chunk) => AnthropicReplyCoalescer.absorb(state, chunk, req.onStream, target.toolNames));
         return LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
                 if (state.pendingLine !== "") {
-                    AnthropicReplyAccumulator.absorb(state, "\n", req.onStream, target.toolNames);
+                    AnthropicReplyCoalescer.absorb(state, "\n", req.onStream, target.toolNames);
                 }
-                AnthropicReplyAccumulator.flushActiveBlock(state, req.onStream);
+                AnthropicReplyCoalescer.flushActiveBlock(state, req.onStream);
                 if (state.blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
-                    const result = AnthropicReplyAccumulator.toResult(state, req.onStream, false);
+                    const result = AnthropicReplyCoalescer.toResult(state, req.onStream, false);
                     req.onStream?.(new EndStreamEvent(result));
                     return Result.ok(result);
                 }
@@ -124,10 +126,10 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
             },
             () => {
                 if (state.pendingLine !== "") {
-                    AnthropicReplyAccumulator.absorb(state, "\n", req.onStream, target.toolNames);
+                    AnthropicReplyCoalescer.absorb(state, "\n", req.onStream, target.toolNames);
                 }
-                AnthropicReplyAccumulator.flushActiveBlock(state, req.onStream);
-                req.onStream?.(new EndStreamEvent(AnthropicReplyAccumulator.toResult(state, req.onStream, true)));
+                AnthropicReplyCoalescer.flushActiveBlock(state, req.onStream);
+                req.onStream?.(new EndStreamEvent(AnthropicReplyCoalescer.toResult(state, req.onStream, true)));
             },
         );
     }

@@ -17,7 +17,6 @@
 
 import { outcomeValue } from "../helpers/outcome-value.js";
 import { unwrap } from "../helpers/result-unwrap.js";
-import { getInternalRow } from "../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
@@ -213,23 +212,16 @@ describe("T-RB3: 截断点语义", () => {
     it("fork 后回滚，会话 meta 同样不被拨动", async () => {
         const projectId = checkpointTestId("rb3-fork-p");
         const srcSid = checkpointTestId("rb3-fork-src");
-        const tgtSid = checkpointTestId("rb3-fork-tgt");
         await db.createProject(projectId);
         await db.createSession(projectId, srcSid);
-        await db.createSession(projectId, tgtSid);
         await db.writeWorkplaceFile(projectId, srcSid, "story.md", "v1");
+        const anchorMsg = await db.appendMessage(srcSid, "assistant", "a1");
+        await db.messageCheckpoint.capture(srcSid, projectId, anchorMsg.id);
 
-        // fork 链 VFS + 播种段直调（真实 db.messages.fork 端到端由 fork-copy-parity
-        // T-F2 承载；本用例锁回滚侧语义：record 只含 workplace 相对路径 ⇒ 回滚不碰 meta）。
-        // 三个成员各自开事务，与生产 fork 链的边界一致。
-        const copied = await getInternalRow("vfsTreeManager").copy({ from: SessionFilesManager.workplaceRoot(projectId, srcSid), to: SessionFilesManager.workplaceRoot(projectId, tgtSid) });
-        if (!copied.ok) throw copied.error;
-        const seeder = getInternalRow("forkCopySeeder");
-        const prepared = await seeder.prepareTarget({ projectId, sourceSessionId: srcSid, targetSessionId: tgtSid });
-        if (!prepared.ok) throw prepared.error;
-        const forkMessage = { id: `${tgtSid}-m1`, sessionId: tgtSid, seq: 1, role: "user", content: [{ type: "text" as const, text: "m1" }], provider: null, modelName: null, providerId: null, raw: null, createdAtMs: Date.now(), hidden: false };
-        const seededMessages = await seeder.seedMessages({ projectId, targetSessionId: tgtSid, messages: [forkMessage] });
-        if (!seededMessages.ok) throw seededMessages.error;
+        // 端到端 fork（真实链：SQL 整段搬运 + 检查点按消息复制，锚点 record 的版本号
+        // 换发成副本新号；本用例锁回滚侧语义：record 只含 workplace 相对路径 ⇒ 回滚不碰 meta）。
+        const forked = unwrap(await db.messages.fork(srcSid, anchorMsg.id));
+        const tgtSid = forked.id;
 
         // fork 目标写 meta 文件 + 改写 workplace（真实链中 meta 不复制，这里是
         // fork 之后用户/智能体在 fork 会话里新建的 meta 内容）。
@@ -238,11 +230,13 @@ describe("T-RB3: 截断点语义", () => {
         if (!metaWrite.ok) throw metaWrite.error;
         await db.writeWorkplaceFile(projectId, tgtSid, "story.md", "v2");
 
-        // 回滚 fork 目标到播种锚点（undo_send：无 prior → 用 anchor 自身 record）。
-        await db.sessionFs.rollbackFilesToMessage(tgtSid, projectId, forkMessage.id);
+        // 回滚 fork 目标到搬运来的锚点（源锚点挂在对应消息上，undo_send：无 prior → 用锚点自身 record）。
+        const forkedMsgs = unwrap(await db.messages.queryByParams({ sessionId: tgtSid }));
+        assert.equal(forkedMsgs.length, 1, "fork 只搬锚点及之前的消息");
+        await db.sessionFs.rollbackFilesToMessage(tgtSid, projectId, forkedMsgs[0]!.id);
 
         assert.equal(unwrap(await db.vfs.read(forkMetaPath)).content, "fork-meta-note", "fork 后回滚不得拨动会话 meta");
-        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, tgtSid, "story.md"))).content, "v1", "workplace 文件应拨回播种版本");
+        assert.equal(unwrap(await db.vfs.read(SessionFilesManager.workplacePath(projectId, tgtSid, "story.md"))).content, "v1", "workplace 文件应拨回来源锚点版本");
     });
 });
 

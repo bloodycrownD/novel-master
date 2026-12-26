@@ -8,6 +8,7 @@ import {  OpenaiProtocolRepository  } from "../../src/internal/domain/repository
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { userMessage } from "../helpers/user-message.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -22,7 +23,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.listModels({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -44,7 +47,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -93,7 +98,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -121,7 +128,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         unwrap(
             await adapter.chat({
                 baseUrl: "https://api.openai.com/v1",
@@ -162,7 +171,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         const deltas: string[] = [];
         let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -204,7 +215,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -271,7 +284,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
         let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -308,7 +323,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
@@ -341,7 +358,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
@@ -365,7 +384,9 @@ describe("OpenaiProtocolRepository HTTP", () => {
         };
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
         const history: NovelMasterChatMessage[] = [
             {
                 id: "m1",

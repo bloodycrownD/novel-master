@@ -70,14 +70,14 @@ export class DefaultVfsIoService implements VfsIoService {
             }
             const relativePath = isDirectory ? entryName.replace(/\/+$/, "") : entryName;
             if (this.vfsImportManager.hasProjectsTopPrefix(relativePath)) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `cross-domain path prefix in ZIP entry: ${entryName}` }));
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: entryName, detail: `cross-domain path prefix in ZIP entry: ${entryName}` }));
             }
             if (relativePath.length > ZIP_MAX_ENTRY_PATH_LEN) {
                 return Result.err(new AppError("VFS_ZIP_PAYLOAD_TOO_LARGE", { detail: `ZIP entry path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${relativePath}` }));
             }
             const name = VfsEntryNameValidator.validateRelativePath(relativePath);
             if (!name.ok) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid ZIP entry path: ${entryName}` }));
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: entryName, descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid ZIP entry path: ${entryName}` }));
             }
             const logical = Path.join(target.value.targetPath, relativePath);
             if (!logical.ok) {
@@ -126,15 +126,15 @@ export class DefaultVfsIoService implements VfsIoService {
         let totalBytes = 0;
         for (const [relativePath, content] of parsed.value) {
             if (relativePath.length > ZIP_MAX_ENTRY_PATH_LEN) {
-                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `md tree path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${relativePath}` }));
+                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { path: relativePath, detail: `md tree path exceeds ${ZIP_MAX_ENTRY_PATH_LEN} characters: ${relativePath}` }));
             }
             const name = VfsEntryNameValidator.validateRelativePath(relativePath);
             if (!name.ok) {
-                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid character card path: ${relativePath}` }));
+                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { path: relativePath, descriptor: { key: name.error.messageKey ?? "error.vfs.invalid_name.blank" }, detail: `invalid character card path: ${relativePath}` }));
             }
             const logical = Path.join(target.value.targetPath, relativePath);
             if (!logical.ok) {
-                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: logical.error.message }));
+                return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { path: relativePath, detail: logical.error.message }));
             }
             const sizeBytes = Encoding.utf8ByteLength(content);
             totalBytes += sizeBytes;
@@ -208,10 +208,10 @@ export class DefaultVfsIoService implements VfsIoService {
         for (const file of exported.value.files) {
             const relative = Path.relative(p.baseDirectory, file.path);
             if (!relative.ok) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: relative.error.message }));
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: file.path, detail: relative.error.message }));
             }
             if (relative.value.length === 0) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `export base path is a file, not a directory: ${file.path}` }));
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: file.path, detail: `export base path is a file, not a directory: ${file.path}` }));
             }
             files.set(relative.value, file.content);
         }

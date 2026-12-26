@@ -144,7 +144,7 @@ export interface SessionRef {
     readonly projectId: string;
 }
 
-export interface SessionCreatePayload extends SessionRef {}
+export type SessionCreatePayload = SessionRef;
 
 /** SESSION:COPY 在复制的占位落库时发（后台搬运还没开始）。 */
 export interface SessionCopyPayload extends SessionRef {

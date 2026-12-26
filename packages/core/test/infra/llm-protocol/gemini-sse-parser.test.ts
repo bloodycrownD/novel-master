@@ -5,9 +5,10 @@ import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import { GeminiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
-import { GeminiReplyAccumulator } from "../../../src/internal/domain/component/llm/gemini/gemini-reply.coalescer.js";
-import { GeminiReplyState } from "../../../src/internal/domain/component/llm/gemini/gemini-reply-state.tracker.js";
+import { GeminiReplyCoalescer } from "../../../src/internal/domain/component/llm/gemini/gemini-reply.coalescer.js";
+import { GeminiReplyStateTracker } from "../../../src/internal/domain/component/llm/gemini/gemini-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 /** 一块带候选 parts 的 Gemini SSE 数据；`extra` 用来附 usageMetadata 等同级事件字段。 */
 function chunkOf(parts: unknown[], extra?: Record<string, unknown>): string {
@@ -32,7 +33,9 @@ async function driveGeminiStream(
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new GeminiProtocolRepository(http as unknown as ConstructorParameters<typeof GeminiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new GeminiProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
     for (const chunk of chunks) {
         emitChunk(chunk);
@@ -198,16 +201,16 @@ describe("gemini-sse-parser", () => {
     it("TU-02: midway tool-use when functionCall args complete", () => {
         // 增量 tool-use 时序是累积器在 absorb 途中的行为：参数完整即 emit、同键第二片不重发。
         // 逐片喂、看事件数 1→1 的不变，故留在累积器级（真仓储驱动一次性喂完，看不到中间态）；不做收尾。
-        const state = new GeminiReplyState();
+        const state = new GeminiReplyStateTracker();
         const toolUses: unknown[] = [];
         const onStream = (ev: LlmStreamEvent) => {
             if (ev.type === "CHAT:TOOL_USE") {
                 toolUses.push(ev);
             }
         };
-        GeminiReplyAccumulator.absorb(state, chunkOf([{ functionCall: { name: "write", args: { path: "/a" }, id: "c1" } }]), onStream);
+        GeminiReplyCoalescer.absorb(state, chunkOf([{ functionCall: { name: "write", args: { path: "/a" }, id: "c1" } }]), onStream);
         assert.equal(toolUses.length, 1);
-        GeminiReplyAccumulator.absorb(state, chunkOf([{ functionCall: { name: "write", args: { path: "/a", content: "hi" }, id: "c1" } }]), onStream);
+        GeminiReplyCoalescer.absorb(state, chunkOf([{ functionCall: { name: "write", args: { path: "/a", content: "hi" }, id: "c1" } }]), onStream);
         assert.equal(toolUses.length, 1);
     });
 
@@ -215,9 +218,9 @@ describe("gemini-sse-parser", () => {
         // ⚠️ 例外：这条不走真仓储。gemini 解析器只对对象 args 做 JSON.stringify（永远合法），
         // 字符串 args 一律归 undefined——非法 argsJson（"{bad"）从 SSE 线上根本造不出来，
         // 只能在累积器级直接置入状态、直调 toResult 验降级（传 [] 不组思考/正文块，不是收尾复刻）。
-        const state = new GeminiReplyState();
+        const state = new GeminiReplyStateTracker();
         state.setFunctionCall("c1", "read", "{bad", undefined);
-        const { blocks } = GeminiReplyAccumulator.toResult(state, [], undefined, false);
+        const { blocks } = GeminiReplyCoalescer.toResult(state, [], undefined, false);
         const toolUse = blocks.find((b) => b.type === "tool_use");
         assert.ok(toolUse && toolUse.type === "tool_use");
         assert.equal(toolUse.id, "c1");
@@ -227,17 +230,17 @@ describe("gemini-sse-parser", () => {
 
     it("T-M2: 每块 usageMetadata 累计值变化时 emit usage 事件；值不变不发", () => {
         // usage 事件是累积器在 absorb 途中逐块 emit 的行为，不涉及收尾 ⇒ 留在累积器级。
-        const state = new GeminiReplyState();
+        const state = new GeminiReplyStateTracker();
         const usageEvents: Array<{ completionTokens?: number }> = [];
         const onStream = (ev: LlmStreamEvent) => {
             if (ev.type === "CHAT:USAGE") {
                 usageEvents.push(ev.usage ?? {});
             }
         };
-        GeminiReplyAccumulator.absorb(state, chunkOf([{ text: "Hel" }], { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 3, totalTokenCount: 13 } }), onStream);
-        GeminiReplyAccumulator.absorb(state, chunkOf([{ text: "lo" }], { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 7, totalTokenCount: 17 } }), onStream);
+        GeminiReplyCoalescer.absorb(state, chunkOf([{ text: "Hel" }], { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 3, totalTokenCount: 13 } }), onStream);
+        GeminiReplyCoalescer.absorb(state, chunkOf([{ text: "lo" }], { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 7, totalTokenCount: 17 } }), onStream);
         // candidatesTokenCount 不变：不重发（仅 prompt 侧字段变化也不发）
-        GeminiReplyAccumulator.absorb(state, chunkOf([{ text: "!" }], { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 7, totalTokenCount: 17 } }), onStream);
+        GeminiReplyCoalescer.absorb(state, chunkOf([{ text: "!" }], { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 7, totalTokenCount: 17 } }), onStream);
         assert.deepEqual(
             usageEvents.map((u) => u.completionTokens),
             [3, 7],
@@ -245,15 +248,15 @@ describe("gemini-sse-parser", () => {
     });
 
     it("T-M2: 无候选内容的 usage-only 收尾块也 emit（用量片段先于 candidates 早退）", () => {
-        const state = new GeminiReplyState();
+        const state = new GeminiReplyStateTracker();
         const usageEvents: Array<{ completionTokens?: number }> = [];
         const onStream = (ev: LlmStreamEvent) => {
             if (ev.type === "CHAT:USAGE") {
                 usageEvents.push(ev.usage ?? {});
             }
         };
-        GeminiReplyAccumulator.absorb(state, chunkOf([{ text: "Hi" }], { usageMetadata: { candidatesTokenCount: 2, totalTokenCount: 12 } }), onStream);
-        GeminiReplyAccumulator.absorb(state, `data: ${JSON.stringify({ usageMetadata: { candidatesTokenCount: 9, totalTokenCount: 19 } })}\n\n`, onStream);
+        GeminiReplyCoalescer.absorb(state, chunkOf([{ text: "Hi" }], { usageMetadata: { candidatesTokenCount: 2, totalTokenCount: 12 } }), onStream);
+        GeminiReplyCoalescer.absorb(state, `data: ${JSON.stringify({ usageMetadata: { candidatesTokenCount: 9, totalTokenCount: 19 } })}\n\n`, onStream);
         assert.deepEqual(
             usageEvents.map((u) => u.completionTokens),
             [2, 9],
@@ -261,9 +264,9 @@ describe("gemini-sse-parser", () => {
     });
 
     it("T-M2: 块缺 usageMetadata 时不 emit 不报错", () => {
-        const state = new GeminiReplyState();
+        const state = new GeminiReplyStateTracker();
         let usageCount = 0;
-        GeminiReplyAccumulator.absorb(state, chunkOf([{ text: "x" }]), (ev) => {
+        GeminiReplyCoalescer.absorb(state, chunkOf([{ text: "x" }]), (ev) => {
             if (ev.type === "CHAT:USAGE") {
                 usageCount += 1;
             }

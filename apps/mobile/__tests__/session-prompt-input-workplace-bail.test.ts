@@ -16,8 +16,8 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
 import { TextBlocks } from '@novel-master/core/model/message';
-// DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
-import {DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
+// AgentDefault 已随 agent 存储重写改名（原 DefaultAgentDefinition，G-B 撤桶后收进 model/agent）：经 shim 直连 dist 深文件。
+import {AgentDefault, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreContainer, type ContainerRegistry} from '../../../packages/core/dist/api/registry/core-container.js';
 import type {CoreSet} from '../../../packages/core/dist/api/registry/core-set.port.js';
 import {AttachmentHydrator} from '../../../packages/core/dist/internal/domain/manager/chat/attachment-hydrator.manager.js';
@@ -104,7 +104,7 @@ async function buildManager(scope: {projectId: string; sessionId: string}, defin
 }
 
 function workplaceDefinition() {
-    const base = DefaultAgentDefinition.build('wp-agent');
+    const base = AgentDefault.build('wp-agent');
     return {
         ...base,
         prompts: {

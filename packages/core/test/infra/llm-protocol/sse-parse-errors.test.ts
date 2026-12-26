@@ -9,6 +9,7 @@ import { OpenaiProtocolRepository } from "../../../src/internal/domain/repositor
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 /** 捕获 sink：返回 records 与还原函数（finally 恢复，防污染同文件后续用例）。 */
 function captureLogs(): { readonly records: LogRecord[]; restore(): void } {
@@ -27,7 +28,9 @@ async function driveOpenaiStream(chunks: readonly string[]): Promise<Outcome<Llm
             return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
         },
     };
-    const repository = new OpenaiProtocolRepository(http as unknown as ConstructorParameters<typeof OpenaiProtocolRepository>[0]);
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", http as never);
+    const repository = new OpenaiProtocolRepository();
     const request = repository.chat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [], stream: true });
     for (const chunk of chunks) {
         emitChunk(chunk);

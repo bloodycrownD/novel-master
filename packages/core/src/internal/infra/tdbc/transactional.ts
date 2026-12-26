@@ -16,7 +16,6 @@ import { Result } from "@/api/common/errors/result.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { Pickup } from "@/api/registry/core-container.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 
 /** 入口自用的回滚信号（不许漏到调用方）：驱动事务只认抛错回滚——事务回调的返回值会被事务包装层无视，所以回调返回失败时把错误包在信号里抛出驱动 ROLLBACK；execute 的 catch 沿驱动包出来的 cause 链把信号解出，错误原样交还。 */
 class TxRollbackSignal extends Error {
@@ -32,16 +31,13 @@ type RowValue = ReturnType<Pickup["get"]>;
 /** 事务范围容器（execute 回调收到它）：按行名取，范围名单内的行给事务内实例（按需现造、回调内缓存），其余行给事务外实例。 */
 class TxScopeImpl implements Pickup {
     private readonly scopedRows = new Map<string, unknown>();
+    // 编译期断言：byName 按行名给对应行值，泛型签名留在 Pickup["get"] 上。
+    readonly get = ((name: RowName) => this.byName(name)) as Pickup["get"];
     private readonly container: Pickup;
 
     /** txConn 是事务连接：仓储行的事务内实例用它 new。 */
     constructor(private readonly txConn: TdbcConnection) {
-        // 编译期断言：byName 按行名给对应行值，泛型签名留在 Pickup["get"] 上。
-        this.container = { get: ((name: RowName) => this.byName(name)) as Pickup["get"] };
-    }
-
-    get<K extends keyof CoreSet>(name: K): CoreSet[K] {
-        return this.byName(name) as CoreSet[K];
+        this.container = { get: this.get };
     }
 
     private byName(name: RowName): RowValue {

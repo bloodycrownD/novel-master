@@ -24,7 +24,7 @@ import {  Result  } from "../../src/api/common/errors/result.js";
 // savedModels 走 noop 启用假件（run 前奏对悬空引用 fail-fast 后，findById→null 会在发请求前被拦）。
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
+import type { MessageRuntimeService } from "../../src/api/service/message/port/message-runtime.port.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";

@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 /**
  * C1-9：anthropic `max_tokens` 硬上限吃掉全部输出预算。
  *
@@ -35,7 +36,9 @@ async function captureAnthropicBody(
         );
     });
     TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-    const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+    ensureCoreContainerBound();
+    registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+    const adapter = new AnthropicProtocolRepository();
     unwrap(await adapter.chat({
         baseUrl: "https://api.anthropic.com",
         apiKey: "k",

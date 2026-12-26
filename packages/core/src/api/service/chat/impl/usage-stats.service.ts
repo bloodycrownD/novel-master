@@ -8,9 +8,10 @@
  */
 
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
+import { TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
 import type { SessionUsageDetail } from "@/internal/domain/model/chat/usage-stats.js";
 import type {
     UsageStatsBucket,
@@ -50,17 +51,24 @@ export class DefaultUsageStatsService implements UsageStatsService {
         return this.aggregator.listRequestUsage(filter, page);
     }
 
-    /** 会话维度详情：最近请求（账本）与会话累计（可见数/工具数/占用）并发直算。 */
+    /** 会话维度详情：最近请求（账本）与会话累计（可见数/工具数/占用）并发直算；会话行已物理删除时账本照读、内容侧读数归零、占用按空视图落估算档（SessionUsageDetail 空会话契约）。 */
     async getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>> {
         if (typeof sessionId === "string" && sessionId.length !== 0) {
             const [lastResult, summaryResult] = await Promise.all([this.usageRecordManager.lastRequest(sessionId), this.sessionUsageManager.sessionSummary(sessionId)]);
             if (!lastResult.ok) {
                 return Result.err(lastResult.error);
             }
-            if (!summaryResult.ok) {
+            if (summaryResult.ok) {
+                return Result.ok({ last: lastResult.value, ...summaryResult.value });
+            }
+            if (!AppErrorOps.is(summaryResult.error, "CHAT_NOT_FOUND")) {
                 return Result.err(summaryResult.error);
             }
-            return Result.ok({ last: lastResult.value, ...summaryResult.value });
+            const usage = await this.sessionUsageManager.contextUsage(sessionId, "", TokenFeatureBuckets.requestView({ system: "", history: [] }));
+            if (!usage.ok) {
+                return Result.err(usage.error);
+            }
+            return Result.ok({ last: lastResult.value, visibleMessageCount: 0, toolUseCount: 0, contextUsage: usage.value });
         }
         return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.usage.session_id_required", params: { value: String(sessionId) } } }));
     }

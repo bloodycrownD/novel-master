@@ -67,10 +67,13 @@ export {Release} from '../../../packages/core/dist/api/common/update-check/relea
 // 仅测试构造仍需，经本 shim 直连 dist 深文件（对齐 apps/desktop/test/core-shim.ts 同名条目）。
 // AgentDefinitionWire（存储 wire 有效性判定）同 barrel：表单替身的 assessStoredConfig
 // 委托真源（核心侧语义由 packages/core/test/agent/stored-config-validity.test.ts 锁定）。
-// AgentDefinitionWire / DefaultAgentDefinition 随存储 wire 有效性判定归位 api/model/agent
-// 退役（mobile 树零消费），shim 不再转出；布局校验（§一表 18，校验单源在核心）改直
-// model/agent 新址。
+// AgentDefinitionWire 随存储 wire 有效性判定归位 api/model/agent 退役（mobile 树零消费），
+// shim 不再转出；布局校验（§一表 18，校验单源在核心）改直 model/agent 新址。
 export {AgentPromptLayoutValidator} from '../../../packages/core/dist/api/model/agent/agent-prompt-layout.validator.js';
+// 默认模板构建件随 agent 存储重写改名 DefaultAgentDefinition → AgentDefault（同址
+// api/model/agent/agent-default.ts，build(name) 形状不变）：prompt-input 两个替身
+// 测试构造定义仍需，经本 shim 直连 dist 深文件。
+export {AgentDefault} from '../../../packages/core/dist/api/model/agent/agent-default.js';
 export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attachment-budget.tracker.js';
 export {MessageAttachmentSchema} from '../../../packages/core/dist/api/model/message/message-attachment.schema.js';
 export {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../../../packages/core/dist/api/common/i18n/keys.js';
@@ -84,3 +87,17 @@ export {DebugFetch} from '../../../packages/core/dist/api/common/net/debug-fetch
 // apps/desktop/test/session-prompt-input.service.test.ts 的直测口径）。
 export {SessionPromptInputManager} from '../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js';
 export type {SessionPromptInputManagerDeps, SessionPromptBuildOptions} from '../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js';
+
+/**
+ * 字符折算参考件（SillyTavern CHARACTERS_PER_TOKEN_RATIO 口径）。
+ *
+ * core 侧同类件（api/common/tokenizer/heuristic-token-counter）已随真分词器
+ * 退役删除；单元（session-stream-unit）的启发式兜底保留 `ceil(累计字符 / 3.35)`
+ * 口径（3.35 常量在单元内单源）。T-M7 以本件作全量单次计数的对拍参考——
+ * 「逐 delta 更新 === 全量 countText」的性质检查保持原断言不动。
+ */
+export class HeuristicTokenCounter {
+    async countText(text: string): Promise<{tokenCount: number; estimated: true}> {
+        return {tokenCount: Math.ceil(text.length / 3.35), estimated: true};
+    }
+}

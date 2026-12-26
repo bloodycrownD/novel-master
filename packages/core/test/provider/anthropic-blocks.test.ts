@@ -9,6 +9,7 @@ import { TextBlock } from "../../src/api/model/message/content-block.js";
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import { FetchTransportForTests } from "../helpers/fetch-transport.js";
 import { userMessage } from "../helpers/user-message.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 
 describe("anthropic content mapper", () => {
     it("drops empty text segments from API response", () => {
@@ -89,7 +90,9 @@ describe("AnthropicProtocolRepository blocks", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",

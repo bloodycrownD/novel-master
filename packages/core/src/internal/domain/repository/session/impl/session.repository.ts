@@ -11,7 +11,8 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Session } from "@/api/model/session/session.js";
 import { BaseRepository } from "../../common/base.repository.js";
-import type { SessionChanges, SessionFilter, SessionPort, SessionQuery, SessionUpdateFilter } from "../port/session.port.js";
+import type { SessionQuery } from "@/internal/domain/model/session/session.js";
+import type { SessionChanges, SessionFilter, SessionPort, SessionUpdateFilter } from "../port/session.port.js";
 import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
 
 function rowToSession(row: Row): Session {

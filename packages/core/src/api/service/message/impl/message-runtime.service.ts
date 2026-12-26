@@ -11,7 +11,7 @@ import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { MessageRuntimeService } from "../../chat/port/runtime-slice.port.js";
+import type { MessageRuntimeService } from "../port/message-runtime.port.js";
 
 /** run 时段消息读口门面：逐方法转调 messageManager。 */
 export class DefaultMessageRuntimeService implements MessageRuntimeService {

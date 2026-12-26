@@ -7,18 +7,7 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Session } from "@/api/model/session/session.js";
-
-/** 会话行查询条件：字段都可省略，传了才作为 WHERE 条件。 */
-export interface SessionQuery {
-    readonly id?: string;
-    readonly ids?: readonly string[];
-    readonly projectId?: string;
-    readonly projectIds?: readonly string[];
-    /** null 只取顶层会话（parent_session_id IS NULL）；字符串取指定父会话的子会话；省略不筛。 */
-    readonly parentSessionId?: string | null;
-    /** true 只看已标记删除的行；false 只看未标记删除的行；省略全部。 */
-    readonly deleted?: boolean;
-}
+import type { SessionQuery } from "@/internal/domain/model/session/session.js";
 
 /** 按 id 查询时附带的过滤条件（id 由 queryById 的第一个参数给出）。 */
 export type SessionFilter = Omit<SessionQuery, "id" | "ids">;

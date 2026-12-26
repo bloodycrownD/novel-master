@@ -112,7 +112,7 @@ import {Container} from '@/lib/container';
 import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
 import {StreamUnitStatus} from '../../../logic/chat/stream-unit-status';
-import type {IncrementalTokenCounter} from '@novel-master/core/common';
+import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import {RunFinishCalibrationProbe} from '../../../logic/chat/run-finish-calibration-probe';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
 import {ChatComposerDraft} from '../../../logic/chat/composer-draft';
@@ -1817,11 +1817,8 @@ export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory
         return CoreServices.get('agentService');
     }
 
-    private get estimatorStateManager(): CoreRows['tokenEstimatorStateManager'] {
-        return CoreServices.get('tokenEstimatorStateManager');
-    }
-
     createForSession(sessionId: string): IncrementalTokenCounter | null {
-        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, rates: this.estimatorStateManager}, sessionId);
+        // 权重读口走会话估算落点（chat-prompt-tokens 的读数回填；无读数时抛错走 prime 失败静默，本轮退启发式）。
+        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, rates: {rates: StreamTokenEstimator.ratesFromSessionStats}}, sessionId);
     }
 }

@@ -372,7 +372,6 @@ const MIGRATION_DEBT = new Map<string, string>([
     ["internal/domain/component/llm/anthropic/anthropic-content-mapper.ts -> @/internal/domain/component/tool/tool-result.formatter.js", "R2 跨主题：同上（Anthropic），暂记"],
     ["internal/domain/component/llm/gemini/gemini-content-mapper.ts -> @/internal/domain/component/tool/tool-result.formatter.js", "R2 跨主题：同上（Gemini），暂记"],
     ["internal/domain/component/llm/gemini/gemini-content-mapper.ts -> @/internal/domain/component/message/message-body-text-formatter.js", "R2 跨主题：Gemini 映射器把孤立的工具结果块退化成纯文本，消费 component/message 的正文文本格式化器（与上面 message → tool 条同族），暂记"],
-    ["internal/domain/model/session/session.ts -> @/internal/domain/repository/session/port/session.port.js", "向上引用：Session 模型引 repo/session port 的类型（结构性既有张力），待类型下沉 model 或抽窄读口后清偿，暂记"],
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {

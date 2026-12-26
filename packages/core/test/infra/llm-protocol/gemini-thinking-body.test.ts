@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
 import {  ThinkingBodyCodec  } from "../../../src/internal/domain/component/llm/thinking-body.codec.js";
@@ -55,7 +56,9 @@ describe("Gemini thinking body", () => {
 
         const transport: HttpTransport = { name: "test", fetch: fetchFn as typeof fetch, postSse: () => Promise.reject(new Error("streaming not covered by this test")) };
         TransportRegistry.register(transport);
-        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new GeminiProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "k",

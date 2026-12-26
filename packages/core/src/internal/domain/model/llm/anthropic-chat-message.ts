@@ -90,7 +90,7 @@ export class AnthropicAssistantMessage {
 }
 
 /** 请求里的一条消息，按角色分两种形状。 */
-export type AnthropicMessage = AnthropicUserMessage | AnthropicAssistantMessage;
+export type AnthropicChatMessage = AnthropicUserMessage | AnthropicAssistantMessage;
 
 /** 请求里声明的一个工具；`input_schema` 是参数的 JSON Schema。 */
 export class AnthropicToolDefinition {

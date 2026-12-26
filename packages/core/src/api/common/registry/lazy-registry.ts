@@ -19,8 +19,8 @@ import type { RegistryAccessor, RegistryRow } from "./registry.port.js";
 /** 取件器的两种运行时形态：生产 callable（call + pick）；测试档假件对象（{pick, get}，经 as unknown 强转入参）。 */
 type AccessorLike<TSet> = RegistryAccessor<TSet> | { pick: RegistryAccessor<TSet>["pick"]; get: (name: string) => unknown };
 
-/** 类型里标 ? 的键：这些名字没装是正常状态，不是装配错误。 */
-type OptionalKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? K : never }[keyof T];
+/** 类型里标 ? 的键：这些名字没装是正常状态，不是装配错误。Record<never, never> 是空对象类型（lint 禁 {}）的等价替身，extends 语义与 {} 逐项相同。 */
+type OptionalKeys<T> = { [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? K : never }[keyof T];
 
 /** 懒登记表：行表一行一个对象，条目整体替换与行缓存清空只发生在 install（常驻行缓存除外）。第二泛型 TEntries 是条目子集：给定时第三参（常驻行名单）的键约束收窄为「条目之外的行与内部行」，填条目名编译即红。 */
 export class LazyRegistry<TSet extends object, TEntries extends object = object> {

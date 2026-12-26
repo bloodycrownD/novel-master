@@ -31,7 +31,7 @@ export const SecretCipherStartup = {
     create(platform: string): Result<SecretCipher, AppError> {
         const name = cipherNameOf(platform);
         if (name == null) {
-            return Result.err(new AppError("INFRA_UNSUPPORTED_PLATFORM", { detail: `unsupported platform for secret cipher: ${platform}` }));
+            return Result.err(new AppError("INFRA_UNSUPPORTED_PLATFORM", { platform, detail: `unsupported platform for secret cipher: ${platform}` }));
         }
         return Result.ok(SecretCipherRegistry.resolve(name).createCipher());
     },

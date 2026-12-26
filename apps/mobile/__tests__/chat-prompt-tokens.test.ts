@@ -1,6 +1,6 @@
 import {TokenFormat, type TokenEstimateRates} from '@novel-master/core/common';
 import type {SessionTokenStats} from '@novel-master/core/model/tokenizer';
-import type {ChatPromptTokenLabel} from '@/lib/service/chat/port/chat-prompt-tokens.port';
+import type {ChatPromptTokenLabel} from '@/lib/service/chat/port/chat-prompt-token-label.port';
 import {Container} from '@/lib/container';
 
 // 计算单源在核心 PromptUsageService.estimateSession（基线查消息表 + 权重增量，

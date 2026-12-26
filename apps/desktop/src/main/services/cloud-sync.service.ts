@@ -77,9 +77,8 @@ function buildNodeStorage(config: S3StorageConfig): ObjectStoragePort {
     return S3ObjectStorage.create(config, { fileSystem: nodeFileSystem });
 }
 
-// nm-style: keep-public — 桌面云同步存储 IO 装配缝的收口 namespace（裸函数 gate p24）。
-// nm-style: keep-namespace — 装配缝收口的 TS namespace 形态；object namespace 会扩大公开面。
-export namespace DesktopCloudSyncIo {
+// nm-style: keep-public — 桌面云同步存储 IO 装配缝的收口（裸函数 gate p24 的 object namespace 形态）。
+export const DesktopCloudSyncIo = {
     /**
      * 组装桌面端云同步存储 IO 平台端口（装配段接缝）：
      *
@@ -91,8 +90,8 @@ export namespace DesktopCloudSyncIo {
      * - `probeStorage`：连接测试探针（HeadBucket 直探 → ListObjectsV2 兜底），存储侧
      *   故障映射保留在两端实现（core 探针端口口径）。
      */
-    // nm-style: keep-public — 装配缝收口（p24 裸函数 gate 的 namespace 形态）：唯一调用点 create-desktop-runtime.ts:106 是装配面，函数体 60 行闭包（密钥读取 + 探针错误映射）内联会散进 runtime 装配段。
-    export function createDesktopCloudSyncStorageIo(): { createStorage: (config: CloudSyncStorageConfig) => ObjectStoragePort; createStorageWithLocalSecret: DesktopCloudSyncStorageCreate; probeStorage: DesktopCloudSyncStorageProbe } {
+    // nm-style: keep-public — 装配缝收口（p24 裸函数 gate 的 object namespace 形态）：唯一调用点 create-desktop-runtime.ts:106 是装配面，函数体 60 行闭包（密钥读取 + 探针错误映射）内联会散进 runtime 装配段。
+    createDesktopCloudSyncStorageIo(): { createStorage: (config: CloudSyncStorageConfig) => ObjectStoragePort; createStorageWithLocalSecret: DesktopCloudSyncStorageCreate; probeStorage: DesktopCloudSyncStorageProbe } {
         const secretManager = CoreServices.get("secretManager");
         const createStorage = (config: CloudSyncStorageConfig): ObjectStoragePort => {
             const storageConfig: S3StorageConfig = {
@@ -153,8 +152,8 @@ export namespace DesktopCloudSyncIo {
             }
         };
         return { createStorage, createStorageWithLocalSecret, probeStorage };
-    }
-}
+    },
+} as const;
 
 class DesktopCloudSyncService {
     /**

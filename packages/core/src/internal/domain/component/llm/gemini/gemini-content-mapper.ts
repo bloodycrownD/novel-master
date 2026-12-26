@@ -11,16 +11,16 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { ContentBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import { GeminiContent, GeminiFunctionCallPart, GeminiFunctionResponsePart, GeminiPart, GeminiTextPart, GeminiThoughtPart } from "@/internal/domain/model/llm/gemini-chat-message.js";
+import { GeminiContent, GeminiFunctionCallPart, GeminiFunctionResponsePart, GeminiPart, GeminiTextPart, GeminiThoughtPart } from "@/internal/domain/model/llm/gemini-content.js";
 
 export const GeminiMapper = {
     /** tool_result 块 → functionResponse part；工具名缺失的孤立块退化为与 token 计数 / 提示词预览一致的纯文本。 */
     toolResultToPart(block: ToolResultBlock): GeminiPart {
-        if (block.tool !== "" && block.toolUseId.trim() !== "") {
-            return new GeminiFunctionResponsePart(block.tool, ToolResultFormatter.forLlm(block), block.toolUseId);
+        if (block.tool === "" || block.toolUseId.trim() === "") {
+            const text = MessageBodyText.fromBlocks([block]);
+            return new GeminiTextPart(text !== "" ? text : "[tool_result]");
         }
-        const text = MessageBodyText.fromBlocks([block]);
-        return new GeminiTextPart(text !== "" ? text : "[tool_result]");
+        return new GeminiFunctionResponsePart(block.tool, ToolResultFormatter.forLlm(block), block.toolUseId);
     },
 
     /** NM blocks → Gemini `parts` for one content turn. */

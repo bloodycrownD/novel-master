@@ -1,6 +1,6 @@
 /**
  * 一条 Gemini 流式回复的累积状态：只存数据，不做加工。
- * 写入一律走这里的写口方法（解析器认出的内容由调用方显式写入）；读字段直接读。组装结果见 GeminiReplyAccumulator。
+ * 写入一律走这里的写口方法（解析器认出的内容由调用方显式写入）；读字段直接读。组装结果见 GeminiReplyCoalescer。
  *
  * @module internal/domain/component/llm/gemini/gemini-reply-state.tracker
  */
@@ -11,7 +11,7 @@ import { SseMalformedLineTracker, type SseParseDiagnostics } from "@/internal/do
 /** 按 key 累积中的一个函数调用。 */
 type GeminiFunctionCallAccumulator = { id: string; name: string; argsJson: string; signature?: string };
 
-export class GeminiReplyState {
+export class GeminiReplyStateTracker {
     /** 上一片数据没切完的半行，留给下一片拼上。 */
     pendingLine = "";
     readonly diagnostics: SseParseDiagnostics = { malformedLineCount: 0 };

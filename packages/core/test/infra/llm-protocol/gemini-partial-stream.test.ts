@@ -1,8 +1,8 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  GeminiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
-import type { InFlightRequest } from "../../../src/api/common/cancel/in-flight-request.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
@@ -29,10 +29,11 @@ describe("gemini partial stream", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new GeminiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new GeminiProtocolRepository();
         let endResult: LlmChatResult | undefined;
-        let inFlight: InFlightRequest<LlmChatResult> | undefined;
-        inFlight = adapter.chat({
+        const inFlight = adapter.chat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
@@ -40,7 +41,7 @@ describe("gemini partial stream", () => {
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "CHAT:TEXT_DELTA") {
-                    inFlight!.abort();
+                    inFlight.abort();
                 }
                 if (ev.type === "CHAT:END") {
                     endResult = ev.result;

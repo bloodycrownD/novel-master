@@ -203,7 +203,6 @@ export const AbortScopeFactory = {
         const children = new Set<AbortScope>();
         const parentDetachers = new Set<() => void>();
         const attachedParents = new Set<AbortSignalView>();
-        let scope: AbortScope;
 
         // nm-style: keep-closure — buildScope 簇状态机核心：reason/timer/disposed/listeners/children 是单 scope 私有可变状态，参数化需发明 7 槽 holder 改写全簇引用，零复用收益。
         const abortInternal = (nextReason: AbortReason): void => {
@@ -327,7 +326,7 @@ export const AbortScopeFactory = {
             }
         };
 
-        scope = {
+        const scope: AbortScope = {
             signal,
             get reason() {
                 return reason;

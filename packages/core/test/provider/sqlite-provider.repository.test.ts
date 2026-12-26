@@ -4,7 +4,7 @@ import {  SqliteProviderRepository  } from "../../src/internal/domain/repository
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
-import {  ProviderChanges  } from "../../src/internal/domain/repository/provider/port/provider.port.js";
+import {  type ProviderChanges  } from "../../src/internal/domain/repository/provider/port/provider.port.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
@@ -118,7 +118,7 @@ describe("SqliteProviderRepository", () => {
         assert.deepEqual(read.bodyParams, bodyParams);
 
         // update 清空语义：显式空对象写回后读出 {}
-        unwrap(await repo.updateByParams(new ProviderChanges({ id: provider.id, bodyParams: {}, updatedAtMs: Date.now() })));
+        unwrap(await repo.updateByParams({ id: provider.id, bodyParams: {}, updatedAtMs: Date.now() }));
         const cleared = unwrap(await repo.queryById(provider.id));
         assert.ok(cleared != null);
         assert.deepEqual(cleared.bodyParams, {});

@@ -8,7 +8,7 @@ import { Guards } from "@/api/common/util/guards.js";
 import { ContentBlock, RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
-import { AnthropicAssistantMessage, AnthropicContent, AnthropicMessage, AnthropicRedactedThinkingContent, AnthropicTextContent, AnthropicThinkingContent, AnthropicToolResultContent, AnthropicToolUseContent, AnthropicUserMessage } from "@/internal/domain/model/llm/anthropic-chat-message.js";
+import { AnthropicAssistantMessage, AnthropicContent, AnthropicChatMessage, AnthropicRedactedThinkingContent, AnthropicTextContent, AnthropicThinkingContent, AnthropicToolResultContent, AnthropicToolUseContent, AnthropicUserMessage } from "@/internal/domain/model/llm/anthropic-chat-message.js";
 import type { AnthropicToolNameWire } from "@/internal/domain/model/llm/anthropic-chat-message.js";
 
 export const AnthropicMapper = {
@@ -82,8 +82,8 @@ export const AnthropicMapper = {
     },
 
     /** Session history ??Anthropic `messages[]` (tool_result ??user role). */
-    chatMessagesTo(messages: readonly NovelMasterChatMessage[], toolNames?: AnthropicToolNameWire): AnthropicMessage[] {
-        const out: AnthropicMessage[] = [];
+    chatMessagesTo(messages: readonly NovelMasterChatMessage[], toolNames?: AnthropicToolNameWire): AnthropicChatMessage[] {
+        const out: AnthropicChatMessage[] = [];
 
         for (const msg of messages) {
             const toolResults = msg.content.filter((b) => b.type === "tool_result");
@@ -103,7 +103,7 @@ export const AnthropicMapper = {
         }
 
         // 相邻 user 消息合并：content 按序拼接，tool_result 块前置（D2 规则，出站单向操作，不回写内部消息列表）。
-        const merged: AnthropicMessage[] = [];
+        const merged: AnthropicChatMessage[] = [];
         for (const msg of out) {
             const last = merged[merged.length - 1];
             const lastContent = last?.role === "user" ? last.content : null;

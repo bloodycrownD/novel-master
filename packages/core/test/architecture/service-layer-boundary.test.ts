@@ -113,10 +113,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
     "api/registry/core-rows.ts -> @/api/service/kkv/impl/kkv.service.js",
-    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/llm-protocol.service.js",
-    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/openai/openai-protocol.service.js",
-    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js",
-    "api/registry/core-rows.ts -> @/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js",
     "api/registry/core-rows.ts -> @/api/service/maintenance/impl/maintenance.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
@@ -129,12 +125,10 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/session-cache/impl/session-cache.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-fs/impl/session-fs.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
-    "api/registry/core-rows.ts -> @/api/service/skills/impl/skills.service.js",
     // 2026-12-26 对账登记：template / agent / skill 三个服务实现落进 core-rows 行表后的新装配边（账外即红，逐条登记；行号以扫描器为准）。
     "api/registry/core-rows.ts -> @/api/service/template/impl/template.service.js",
     "api/registry/core-rows.ts -> @/api/service/agent/impl/agent.service.js",
     "api/registry/core-rows.ts -> @/api/service/skills/impl/skill.service.js",
-    "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-parts.service.js",
     "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-rule.service.js",
     "api/registry/core-rows.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/file-history.service.js",
@@ -145,24 +139,20 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     // 每行一条 core-set.port.ts 对服务端口或「类型按产物写实现类」的实现类的真实 import
     // （2026-12-12 同步：agent-stream-registry 的端口面归位管理器后该条消失）。
     "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-parts.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-registry.port.js",
     "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-run-lifecycle.port.js",
     "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-turn.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/annotate-draft.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/chat-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/composer-scan.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/message/port/message-runtime.port.js",
     "api/registry/core-set.port.ts -> @/api/service/message/port/message-transcript-effects.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/presentation.port.js",
     "api/registry/core-set.port.ts -> @/api/service/project/port/project.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/chat/port/runtime-slice.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/session-runtime.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/usage-stats.port.js",
     "api/registry/core-set.port.ts -> @/api/service/cloud-sync/port/cloud-sync.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/llm-protocol.service.js",
-    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/openai/openai-protocol.service.js",
-    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/anthropic/anthropic-protocol.service.js",
-    "api/registry/core-set.port.ts -> @/api/service/llm-protocol/impl/gemini/gemini-protocol.service.js",
     "api/registry/core-set.port.ts -> @/api/service/maintenance/port/maintenance.port.js",
     "api/registry/core-set.port.ts -> @/api/service/message/port/message-checkpoint.port.js",
     "api/registry/core-set.port.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
@@ -170,8 +160,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt.service.js",
     "api/registry/core-set.port.ts -> @/api/service/mcp/port/mcp.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/model/port/model-request.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/provider/port/model-retry-policy.port.js",
     "api/registry/core-set.port.ts -> @/api/service/model/port/model.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/provider.port.js",
     "api/registry/core-set.port.ts -> @/api/service/website/port/website.port.js",
@@ -179,7 +167,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/session-fs/port/session-fs.port.js",
     "api/registry/core-set.port.ts -> @/api/service/session-run-state/port/session-run-state.port.js",
     "api/registry/core-set.port.ts -> @/api/service/skills/port/skill.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
     "api/registry/core-set.port.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/impl/file-history.service.js",
@@ -393,11 +380,16 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     // 登记键并带理由」入账，后续随管理器取件/取值属性改造清偿，清一项删一项。
     // - run-agent-turn 轮次编排经消息运行时服务读写消息（queryByParams 读、append 追加、
     //   delete 删除）：消息读写门面改造期保留的服务形态调用，非 this 自调用亦非端口字段转调。
-    // - prompt-orchestration 上下文组装经 queryByParams 读消息：同为门面改造期在途键。
+    // - prompt-orchestration 上下文组装经 queryByParams 读消息的一条已随 usage 收口清偿
+    //   （消息读取改打管理器，键不再命中；2026-12-27 复核删账）。
     ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.queryByParams ×1", "轮次编排经消息运行时服务读消息（queryByParams）：消息读写门面改造期保留的服务形态调用，非 this 自调用亦非端口字段转调；随管理器取件改造清偿"],
     ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.append ×1", "轮次编排经消息运行时服务追加消息（append）：同上，门面改造期在途键；随管理器取件改造清偿"],
     ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.delete ×1", "轮次编排经消息运行时服务删除消息（delete）：同上，门面改造期在途键；随管理器取件改造清偿"],
-    ["api/service/prompt/impl/prompt-orchestration.service.ts -> MessageRuntimeService.queryByParams ×1", "上下文组装经消息运行时服务读消息（queryByParams）：门面改造期在途键；随管理器取件改造清偿"],
+    // - run-agent-turn 轮次编排建子会话（createSubSession ×2）：chat 域 runtime 切片从
+    //   「SessionService 交集」改直接接口后成员宿主可解析，服务形态调用显形在途
+    //   （原交集形态解析不到宿主、扫描不到）；非 this 自调用亦非端口字段转调，
+    //   随管理器取件改造清偿。
+    ["api/service/agent/impl/run-agent-turn.service.ts -> SessionRuntimeService.createSubSession ×2", "轮次编排经会话运行时服务建子会话（createSubSession ×2）：runtime 切片改直接接口后显形的在途键；随管理器取件改造清偿"],
 ]);
 
 // —— 夹具 ——

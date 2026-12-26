@@ -120,7 +120,7 @@ export const ToolSummary = {
             if (site !== "") {
                 const params: Record<string, unknown> = Guards.isRecord(input.params) ? input.params : {};
                 const query = ["q", "query", "search_query"].map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
-                return ToolSummary.clampSummary(query == null ? site : `${site} 路 ${query.trim()}`);
+                return ToolSummary.clampSummary(query == null ? site : `${site} · ${query.trim()}`);
             }
             // site 缺失：回落公共尾巴（JSON 截断兜底）
         }

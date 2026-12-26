@@ -6,10 +6,10 @@
  * 大会话上一次复制 = N 次 parse + N 次 stringify 全程独占连接写锁。
  * 同域的 `fork` 早已治过（读在 `conn.transaction` 之外），copy 是漏网的那个。
  *
- * 同步复制（后台状态机退役后）：「事务外一次全量读、事务内只有写入面」的形状守卫
- * 对着 `SessionService.copy`：边界内的全量读在 `conn.transaction` 回调外恰发一次
- * （`queryByParams` 不带边界），事务内的 chat_message 语句只有 insertBatch 的
- * INSERT；fork 的对称口径不变。
+ * 同步复制（后台状态机退役后）改为事务内 SQL 整段搬运：copy 的消息面是
+ * `INSERT INTO chat_message … SELECT`（应用层零消息读），fork 在事务外保留一次
+ * 上界读做空集合守卫（`queryByParams` 带 `toSeq` 边界），两者的消息读都不落在
+ * 写事务回调之内。
  *
  * 三条验收（原始条款见 fix-spec/wave-c2.md §C2-3 验收表）：
  *  - **C1 事务内零全量读**：全量读的调用发生在 `conn.transaction` 回调**之外**；
@@ -181,9 +181,15 @@ function fullReads(trace: readonly SqlTrace[]): readonly ReadObservation[] {
  * `content_blob` 只留在 INSERT 列清单（恒绑 NULL），SELECT 已不含它——
  * 若仍以 CONTENT_ENCODING 为特征，事务外那次真读永远匹配不上，
  * 「窗口外必须有」的防恒真断言会反咬一口。
+ *
+ * ⚠️ copy/fork 的消息搬运已改成 SQL 侧 `INSERT INTO chat_message … SELECT`
+ * 整段搬运：这条语句同样含 FROM CHAT_MESSAGE / CONTENT_JSON / CACHE_READ_TOKENS
+ * 三个特征，但它是**写入面**不是读——观测面只认 SELECT 形态的读，INSERT 开头的
+ * 一律不算（否则搬运写会被误判成「事务内全量读」）。
  */
 function isFullMessageRead(sql: string): boolean {
     const norm = sql.replace(/\s+/g, " ").toUpperCase();
+    if (norm.startsWith("INSERT")) return false;
     return (
         norm.includes("FROM CHAT_MESSAGE") &&
         norm.includes("CONTENT_JSON") &&
@@ -252,7 +258,7 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
         );
     });
 
-    it("T-COPY-1: copy 的全量读恰一次且发生在事务回调之外", async () => {
+    it("T-COPY-1: copy 链应用层零消息全量读（SQL 侧整段搬运，无读可入事务）", async () => {
         const { sessionId } = await seedSession("c1");
         const { result, reads } = await observe(() => ctx.sessions.copy(sessionId));
         const copied = unwrap(result);
@@ -260,13 +266,8 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
         const listReads = reads.filter((r) => r.mouth === "queryByParams");
         assert.equal(
             listReads.length,
-            1,
-            `copy 应恰好做一次全量读，实际 ${JSON.stringify(reads)}`
-        );
-        assert.equal(
-            listReads[0]!.inTx,
-            false,
-            "全量读必须在 conn.transaction 回调之外（旧同步 copy 把读搬进写事务，那正是 CS-11 的病灶）"
+            0,
+            `copy 已改成事务内 INSERT…SELECT 整段搬运，应用层不再读消息，实际 ${JSON.stringify(reads)}`
         );
         assert.notEqual(copied.id, sessionId);
     });
@@ -284,13 +285,7 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
             "写事务内不得发出 21 列全量消息读（那正是 CS-11 的病灶）"
         );
 
-        // 窗口外必须有——否则本条退化成「压根没读」。
-        assert.ok(
-            trace.some((t) => !t.inTx && isFullMessageRead(t.sql)),
-            "事务外必须真的发出那次全量读（断言不是恒真）"
-        );
-
-        // 事务内的消息相关语句只有写入面（batchInsert 的 INSERT / seed 的读口）。
+        // 事务内的消息相关语句只有写入面（INSERT…SELECT 整段搬运的 INSERT）。
         const inTxChatStatements = trace.filter(
             (t) => t.inTx && /CHAT_MESSAGE/i.test(t.sql)
         );
@@ -302,6 +297,10 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
                 !norm.includes("CONTENT_ENCODING") || norm.startsWith("INSERT"),
                 `事务内不该出现带正文的读：${stmt.sql.slice(0, 120)}`
             );
+            assert.ok(
+                norm.startsWith("INSERT"),
+                `事务内的 chat_message 语句必须是搬运写入面：${stmt.sql.slice(0, 120)}`
+            );
         }
     });
 });
@@ -311,12 +310,11 @@ describe("C2-3 C1: copy 链事务内零全量读", () => {
 // ---------------------------------------------------------------------------
 
 describe("C2-3 C2: copy 链与 fork 的读/写顺序形状一致", () => {
-    it("T-COPY-3: copy 与 fork 都是「事务外读一次 → 事务内写」", async () => {
+    it("T-COPY-3: copy 与 fork 的读都不落在事务回调之内（copy 零读、fork 上界读在事务外）", async () => {
         const copySeed = await seedSession("sym-copy");
         const copyRun = await observe(() => ctx.sessions.copy(copySeed.sessionId));
         const copyReads = copyRun.reads.filter((r) => r.mouth === "queryByParams");
-        assert.equal(copyReads.length, 1, "copy 链：全量读恰一次");
-        assert.equal(copyReads[0]!.inTx, false, "copy 链：读在事务外");
+        assert.equal(copyReads.length, 0, "copy 链：SQL 侧整段搬运，应用层零消息读");
 
         const forkSeed = await seedSession("sym-fork");
         const forkRun = await observe(() =>
@@ -328,11 +326,16 @@ describe("C2-3 C2: copy 链与 fork 的读/写顺序形状一致", () => {
         assert.equal(forkReads.length, 1, "fork：上界读恰一次");
         assert.equal(forkReads[0]!.inTx, false, "fork：读在事务外");
 
-        // 形状对称：两者都恰好一次全量读、都发生在事务回调之外。
+        // 形状对称：两者的链路上都没有落在事务回调之内的消息读。
         assert.deepEqual(
-            copyReads.map((r) => r.inTx),
-            forkReads.map((r) => r.inTx),
-            "copy 链与 fork 的读位置必须一致（不对称就是漏网的病）"
+            copyRun.reads.filter((r) => r.inTx),
+            [],
+            "copy 链：事务内零读（不对称就是漏网的病）"
+        );
+        assert.deepEqual(
+            forkRun.reads.filter((r) => r.inTx),
+            [],
+            "fork：事务内零读（不对称就是漏网的病）"
         );
     });
 });
@@ -436,7 +439,7 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         assert.equal(Number(sourceRows[0]!.hidden), 1, "源行保持原状（hidden 仍置）");
     });
 
-    it("T-COPY-5: 空会话 copy 不抛，只发一次事务外读", async () => {
+    it("T-COPY-5: 空会话 copy 不抛，应用层零消息读", async () => {
         const project = unwrap(await ctx.projects.create(`P-c3b-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const { result, reads, trace } = await observe(() => ctx.sessions.copy(session.id));
@@ -444,8 +447,8 @@ describe("C2-3 C3: copy 结果等价（含 hidden / attachments / usage）", () 
         assert.ok(copied.id.length > 0);
         assert.deepEqual(
             reads.filter((r) => r.mouth === "queryByParams"),
-            [{ mouth: "queryByParams", inTx: false }],
-            "空会话也走一次事务外读（不得跳过读口直接开事务）"
+            [],
+            "空会话 copy 零消息读（SQL 侧整段搬运，无应用层读口）"
         );
         assert.deepEqual(
             trace.filter((t) => t.inTx && isFullMessageRead(t.sql)),

@@ -1,5 +1,5 @@
 /**
- * Gemini 流式回复的累积器：无状态的一组函数，读写都经由入参里的 GeminiReplyState。
+ * Gemini 流式回复的累积器：无状态的一组函数，读写都经由入参里的 GeminiReplyStateTracker。
  *
  * @module internal/domain/component/llm/gemini/gemini-reply.coalescer
  */
@@ -10,16 +10,16 @@ import { ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
-import { GeminiReplyState } from "./gemini-reply-state.tracker.js";
+import { GeminiReplyStateTracker } from "./gemini-reply-state.tracker.js";
 import { GeminiSseParser } from "./gemini-sse-parser.js";
 
 type OnStream = ((event: LlmStreamEvent) => void) | undefined;
 
-export const GeminiReplyAccumulator = {
+export const GeminiReplyCoalescer = {
     /**
      * 喂一片数据。解析器只认内容；把认出的内容写进状态、通知界面，都在这里显式做。
      */
-    absorb(state: GeminiReplyState, chunk: string, onStream: OnStream): void {
+    absorb(state: GeminiReplyStateTracker, chunk: string, onStream: OnStream): void {
         const fed = GeminiSseParser.feed(state.pendingLine, chunk);
         state.setPendingLine(fed.pendingLine);
         for (const piece of fed.pieces) {
@@ -69,7 +69,7 @@ export const GeminiReplyAccumulator = {
      * 把状态连同已组好的正文 / 思考块组装成结果：补上函数调用块，正常结束严格解析参数、只给首个调用块带签名，
      * 没发过 `CHAT:TOOL_USE` 的调用补发；`partial` 为 true（用户主动停止）时宽松解析参数、全部通知界面。
      */
-    toResult(state: GeminiReplyState, blocks: ContentBlock[], onStream: OnStream, partial: boolean): LlmChatResult {
+    toResult(state: GeminiReplyStateTracker, blocks: ContentBlock[], onStream: OnStream, partial: boolean): LlmChatResult {
         const extra = GeminiExtraMapper.build({
             finishReason: state.finishReason,
             finishMessage: state.finishMessage,

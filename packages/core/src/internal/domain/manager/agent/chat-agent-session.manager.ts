@@ -8,7 +8,7 @@ import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
-import type { MessageChanges } from "@/internal/domain/repository/message/port/message.port.js";
+import type { MessageChanges } from "@/api/model/message/message-changes.js";
 import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";

@@ -1,3 +1,4 @@
+import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
 import {  after, describe, it, mock  } from "node:test";
 import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import assert from "node:assert/strict";
@@ -24,7 +25,9 @@ describe("AnthropicProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         const result = unwrap(await adapter.listModels({
             baseUrl: "https://api.anthropic.com",
             apiKey: "sk-ant-test",
@@ -50,7 +53,9 @@ describe("AnthropicProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com/",
             apiKey: "key",
@@ -85,7 +90,9 @@ describe("AnthropicProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.deepseek.com/anthropic",
             apiKey: "key",
@@ -121,7 +128,9 @@ describe("AnthropicProtocolRepository HTTP", () => {
         });
 
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -161,7 +170,9 @@ describe("AnthropicProtocolRepository HTTP", () => {
 
         const toolUses: Array<{ input: Record<string, unknown> }> = [];
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
@@ -201,7 +212,9 @@ describe("AnthropicProtocolRepository HTTP", () => {
             [];
         let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
-        const adapter = new AnthropicProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new AnthropicProtocolRepository();
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",

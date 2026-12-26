@@ -12,7 +12,7 @@ import { Agent } from "../../src/api/model/agent/agent.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { SessionService } from "@novel-master/core/service/session";
 import type { ProjectService } from "@novel-master/core/service/project";
-import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
+import type { MessageRuntimeService } from "../../src/api/service/message/port/message-runtime.port.js";
 import {  type MessageCheckpointService  } from "@novel-master/core/service/message";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";

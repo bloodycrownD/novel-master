@@ -97,8 +97,7 @@ export const UsageStats = {
                 // DTO 镜像逐字段映射：deepEqual 同时钉死「无 undefined 字段」。
                 // last 空态 null 透传，cache 列 nullable 语义与 core 一致——缺失协议列 null
                 // 保真到展示层「—」。contextUsage 与指标条读数同源（core SessionUsageManager
-                // 同一次计算），弹窗占用行直接渲染本字段。会话累计输入/输出已随 totals
-                // 字段移除（2026-09-29 用户拍板）。
+                // 同一次计算），弹窗占用行直接渲染本字段。
                 const detail = data as SessionUsageDetail;
                 return {
                     last:

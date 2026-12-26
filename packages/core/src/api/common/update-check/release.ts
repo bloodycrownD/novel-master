@@ -13,13 +13,13 @@ import {Text} from "@/api/common/util/text.js";
 function parseParts(version: string): Result<[number, number, number], AppError> {
     const parts = version.split(".");
     if (parts.length !== 3) {
-        return Result.err(new AppError("FORMAT_INVALID_VERSION", { detail: `无效的版本号: ${version}` }));
+        return Result.err(new AppError("FORMAT_INVALID_VERSION", { version, detail: `无效的版本号: ${version}` }));
     }
     const nums: number[] = [];
     for (const p of parts) {
         const n = Number.parseInt(p, 10);
         if (!Number.isFinite(n) || n < 0) {
-            return Result.err(new AppError("FORMAT_INVALID_VERSION", { detail: `无效的版本号: ${version}` }));
+            return Result.err(new AppError("FORMAT_INVALID_VERSION", { version, detail: `无效的版本号: ${version}` }));
         }
         nums.push(n);
     }

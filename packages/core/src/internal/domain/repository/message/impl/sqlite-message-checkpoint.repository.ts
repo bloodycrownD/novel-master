@@ -80,15 +80,15 @@ export class SqliteMessageCheckpointRepository extends BaseRepository implements
     }
 
     async insertCopyRecords(records: ReadonlyArray<MessageCheckpointCopyRecord>): Promise<Result<void, AppError>> {
-        if (records.length === 0) {
-            return Result.ok(undefined);
-        }
+        // 空清单也要建表：随后的 copyBySession 无条件 JOIN 本表（空表 JOIN 出零行），缺表直接报 no such table。
         await this.tdbcTemplate.execute(DROP_CHECKPOINT_COPY_HASH_SQL, {});
         await this.tdbcTemplate.execute(CREATE_CHECKPOINT_COPY_HASH_SQL, {});
-        for (const { record } of records) {
-            await this.tdbcTemplate.execute(MessageCheckpointSql.insertRecordIgnore, record);
+        if (records.length > 0) {
+            for (const { record } of records) {
+                await this.tdbcTemplate.execute(MessageCheckpointSql.insertRecordIgnore, record);
+            }
+            await this.tdbcTemplate.insertMultiValues(MessageCheckpointSql.insertCopyHashes, records.map(({ oldHash, record }) => [oldHash, record.recordHash]));
         }
-        await this.tdbcTemplate.insertMultiValues(MessageCheckpointSql.insertCopyHashes, records.map(({ oldHash, record }) => [oldHash, record.recordHash]));
         return Result.ok(undefined);
     }
 

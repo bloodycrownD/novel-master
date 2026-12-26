@@ -42,9 +42,8 @@ jest.mock('@/lib/utils/mobile-secret-cipher', () => ({
     },
 }));
 
-jest.mock('@novel-master/tokenizer-driver-rn/native', () => ({
-    TokenizerRnRegister: {register: jest.fn()},
-}));
+// tokenizer-driver-rn 包已随分词器退役整包删除（import 守卫钉「驱动包零残留」），
+// 原 TokenizerRnRegister 的 native 桩随之失去被 mock 的模块，摘除。
 
 describe('mobile database file path', () => {
     beforeEach(() => {

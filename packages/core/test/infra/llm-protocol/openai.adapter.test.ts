@@ -8,6 +8,7 @@ import type { SsePostParams } from "../../../src/api/driver/transport.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 import { userMessage } from "../../helpers/user-message.js";
+import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 
 const sseChunks = [
     'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
@@ -43,7 +44,9 @@ describe("OpenAiProtocolService chatStream", () => {
             | { readonly type: "CHAT:END"; readonly result: LlmChatResult }
             | undefined;
 
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
 
         const result = unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
@@ -106,7 +109,9 @@ describe("OpenAiProtocolService extraBody 合并", () => {
     it("EX-1: extraBody 存在时原样合并进 body 顶层（含非标准字段）", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
 
         unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
@@ -130,7 +135,9 @@ describe("OpenAiProtocolService extraBody 合并", () => {
     it("EX-2: extraBody 与 sampling temperature 冲突时 extraBody 覆盖", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
 
         unwrap(await adapter.chat({
             baseUrl: "https://api.example.com/v1",
@@ -150,7 +157,9 @@ describe("OpenAiProtocolService extraBody 合并", () => {
     it("EX-3: 不传 extraBody 时 body 无多余字段（tool_stream 硬注入已移除）", async () => {
         postSseMock.mock.resetCalls();
 
-        const adapter = new OpenaiProtocolRepository(new DefaultLlmHttpClient());
+        ensureCoreContainerBound();
+        registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
+        const adapter = new OpenaiProtocolRepository();
 
         unwrap(await adapter.chat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",

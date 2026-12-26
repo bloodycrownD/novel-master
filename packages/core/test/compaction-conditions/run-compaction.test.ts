@@ -22,7 +22,7 @@ import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat
 // 属性行间取），测试直调改道本行；deps 桩（boomKkv / throwingMessages）经
 // registerInternalRow / CoreServices.register 盖行，finally 恢复。
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import type { MessageRuntimeService } from "../../src/api/service/chat/port/runtime-slice.port.js";
+import type { MessageRuntimeService } from "../../src/api/service/message/port/message-runtime.port.js";
 import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";

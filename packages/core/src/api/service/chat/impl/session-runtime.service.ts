@@ -15,7 +15,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
-import type { SessionRuntimeService } from "../port/runtime-slice.port.js";
+import type { SessionRuntimeService } from "../port/session-runtime.port.js";
 
 /**
  * run 时段会话读口门面：SessionService 端口面 ∪ createSubSession。
