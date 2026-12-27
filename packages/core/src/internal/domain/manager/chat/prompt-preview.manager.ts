@@ -4,7 +4,7 @@
  *
  * 链路（§二 R6）：resolveForProject → sessionPromptInput → 技能预算（与
  * run-agent-turn 发送编排同源：effectiveSkills 生效清单，复用不重写）→
- * sessionAgentConfig → previewThinkingContext → ThinkingContextFilter.applyForLlm →
+ * 会话兜底模型 → previewThinkingContext → ThinkingContextFilter.applyForLlm →
  * PromptBuilder.previewTurns。
  *
  * AssertionError 弃权通道归属预览链：预览固定不传 shouldBail，核心编排内
@@ -28,9 +28,9 @@ import { Result } from "@/api/common/errors/result.js";
 
 /** 预览思考上下文解析入参（只有调用时才知道的模型 id；偏好与 savedModel 仓储经本类取值属性现取）。 */
 export interface ResolvePreviewThinkingContextInput {
-    /** agent pin 模型（优先于会话覆盖）。 */
+    /** 智能体定义 pin 的模型（优先于会话记录的兜底模型）。 */
     readonly agentModelId?: string;
-    /** 会话级模型覆盖（`SessionAgentConfig` 的 `modelId`）。 */
+    /** 会话记录的兜底模型（定义没有 pin 模型时使用）。 */
     readonly sessionModelId?: string;
 }
 
@@ -48,8 +48,8 @@ export interface ResolvedPreviewThinkingContext {
  * 与 wire 侧同源（边界判定在 apply-thinking-context-for-llm 纯函数，本集合只
  * 负责喂给它之前的「偏好 + 档位 + 协议」快照）。
  *
- * - savedModelId 解析优先级与 wire 侧一致：agent pin 模型 → 会话 modelId 覆盖，
- *   再 savedModels.findById 读档位（`thinkingLevel !== "off"`）；取不到模型时按
+ * - savedModelId 解析优先级与 wire 侧一致：智能体定义 pin 的模型优先，会话记录的
+ *   modelId 兜底，再 savedModels.findById 读档位（`thinkingLevel !== "off"`）；取不到模型时按
  *   true 兜底（档位按开态参与判定）。
  * - 协议经 LlmProtocol.fromModelId 推断（manager/chat → manager/provider
  *   跨功能编排，R3 登记表放行）；savedModelId 缺失时兜底 anthropic。
@@ -129,13 +129,13 @@ export class PromptPreviewManager {
                     domain: s.domain,
                 }));
         }
-        // ④ 会话智能体配置（思考档位会话覆盖读数）。
+        // ④ 会话记录的兜底模型（思考档位读数）。
         const session = await CoreContainer.get("sessionManager").queryById(scope.sessionId);
         if (!session.ok) { return Result.err(session.error); }
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
         const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve({
             agentModelId: definition.model,
-            sessionModelId: session.value?.agentConfig?.modelId,
+            sessionModelId: session.value?.modelId ?? undefined,
         });
         if (!thinkingResult.ok) { return Result.err(thinkingResult.error); }
         const thinking = thinkingResult.value;

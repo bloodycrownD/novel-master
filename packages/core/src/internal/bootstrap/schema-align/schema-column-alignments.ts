@@ -37,8 +37,13 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
     },
     {
         table: "chat_session",
-        column: "agent_config_json",
-        addColumnSql: "ALTER TABLE chat_session ADD COLUMN agent_config_json TEXT NULL",
+        column: "agent_id",
+        addColumnSql: "ALTER TABLE chat_session ADD COLUMN agent_id TEXT NULL",
+    },
+    {
+        table: "chat_session",
+        column: "model_id",
+        addColumnSql: "ALTER TABLE chat_session ADD COLUMN model_id TEXT NULL",
     },
     {
         table: "chat_session",

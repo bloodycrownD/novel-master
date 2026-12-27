@@ -6,7 +6,7 @@
  */
 
 export const ChatSessionSql = {
-    queryByParams: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json, composer_draft_json
+    queryByParams: `SELECT id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_id, model_id, composer_draft_json
     FROM chat_session
     <where>
       <if test="id != null"> AND id = #{id}</if>
@@ -31,13 +31,14 @@ export const ChatSessionSql = {
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
 `,
-    insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json, composer_draft_json)
-    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{agentConfigJson}, #{composerDraftJson})
+    insert: `INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_id, model_id, composer_draft_json)
+    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{agentId}, #{modelId}, #{composerDraftJson})
 `,
     updateById: `UPDATE chat_session
     <trim prefix="SET " suffixOverrides=",">
       <if test="title !== undefined">title = #{title},</if>
-      <if test="agentConfigJson !== undefined">agent_config_json = #{agentConfigJson},</if>
+      <if test="agentId !== undefined">agent_id = #{agentId},</if>
+      <if test="modelId !== undefined">model_id = #{modelId},</if>
       <if test="composerDraftJson !== undefined">composer_draft_json = #{composerDraftJson},</if>
       <if test="deletedAtMs !== undefined">deleted_at_ms = #{deletedAtMs},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
@@ -57,11 +58,15 @@ export const ChatSessionSql = {
     FROM chat_session
     WHERE copy_status = 'copying'
 `,
+    listAgentConfigRows: `SELECT id, agent_config_json
+    FROM chat_session
+    WHERE agent_config_json IS NOT NULL AND agent_config_json != ''
+`,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const ChatSessionSqlFragments = {
-    selectColumns: `id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json, composer_draft_json
+    selectColumns: `id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_id, model_id, composer_draft_json
 `,
 } as const;
 
@@ -69,9 +74,10 @@ export const ChatSessionSqlFragments = {
 export const ChatSessionSqlParams = {
     queryByParams: ["id", "projectId", "parentSessionId"],
     count: ["id", "projectId", "parentSessionId"],
-    insert: ["id", "projectId", "title", "parentSessionId", "createdAtMs", "updatedAtMs", "deletedAtMs", "agentConfigJson", "composerDraftJson"],
-    updateById: ["title", "agentConfigJson", "composerDraftJson", "deletedAtMs", "updatedAtMs", "id"],
+    insert: ["id", "projectId", "title", "parentSessionId", "createdAtMs", "updatedAtMs", "deletedAtMs", "agentId", "modelId", "composerDraftJson"],
+    updateById: ["title", "agentId", "modelId", "composerDraftJson", "deletedAtMs", "updatedAtMs", "id"],
     deleteById: ["id"],
     deleteByProject: ["projectId"],
     listCopyingSessions: [],
+    listAgentConfigRows: [],
 } as const;

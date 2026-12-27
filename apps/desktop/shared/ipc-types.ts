@@ -64,9 +64,9 @@ export const IPC_CHANNELS = {
     SESSIONS_GET_COMPOSER_DRAFT: "nm:sessions/getComposerDraft",
     SESSIONS_SET_COMPOSER_DRAFT: "nm:sessions/setComposerDraft",
     SESSIONS_PROJECT_COMPOSER_STATUS: "nm:sessions/projectComposerStatus",
-    /** 会话级：绑定 agent 到会话（agentId=null 解绑回 follow）。 */
+    /** 会话级：绑定 agent 到会话（agentId=null 同步为 workspace 当前 agent）。 */
     SESSIONS_SET_AGENT_BINDING: "nm:sessions/setAgentBinding",
-    /** 会话级：覆盖模型（modelId=null 清除覆盖，mode/agentId 保持现状）。 */
+    /** 会话级：写会话记录的兜底模型（modelId=null 清除兜底，agentId 保持现状）。 */
     SESSIONS_SET_MODEL_OVERRIDE: "nm:sessions/setModelOverride",
 
     APP_UI_GET: "nm:app-ui/get",
@@ -402,14 +402,14 @@ export type SessionProjectComposerStatusRequest = {
 };
 
 /**
- * 会话级智能体配置 wire 形态（与 core 的 SessionAgentConfig 同型，避免双向映射）。
+ * 会话级智能体与模型绑定 wire 形态：两个独立可空字段。
  *
- * - `agentId`：固定到已定义 agent，必填（会话始终独立持有，不再 follow workspace）。
- * - `modelId`：可选，覆盖 agent pin 的模型。
+ * - `agentId`：会话绑定的智能体编号；会话始终独立持有（同步自 workspace 当前 agent 或直接指定）。
+ * - `modelId`：会话记录的兜底模型编号；智能体定义 pin 的模型优先，这里只在定义没有 pin 时兜底。
  */
-export type SessionAgentConfigDto = {
-    readonly agentId: string;
-    readonly modelId?: string;
+export type SessionBindingDto = {
+    readonly agentId: string | null;
+    readonly modelId: string | null;
 };
 
 export type SessionSetAgentBindingRequest = {
@@ -424,7 +424,7 @@ export type SessionSetAgentBindingRequest = {
 
 export type SessionSetModelOverrideRequest = {
     readonly sessionId: string;
-    /** `null` 表示清除模型覆盖；agentId 保持现状不动。 */
+    /** `null` 表示清除会话记录的兜底模型；agentId 保持现状不动。 */
     readonly modelId: string | null;
 };
 

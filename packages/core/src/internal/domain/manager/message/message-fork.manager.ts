@@ -78,12 +78,12 @@ export class MessageForkOps extends BaseManager {
         const forkBaseTitle = source.title?.trim() || "会话";
         const forkTitle = NumberedTitle.next(projectSessions.value.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
         return this.transactional(async (self) => {
-            const forked = new Session(source.projectId, forkTitle, null, source.agentConfig);
+            const forked = new Session(source.projectId, forkTitle, null, source.agentId, source.modelId);
             const sourceWorkplace = SessionFilesManager.workplaceRoot(source.projectId, source.id);
             const targetWorkplace = SessionFilesManager.workplaceRoot(source.projectId, forked.id);
             // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
             // 刻意不复制 composer_draft_json（维持现状）
-            // agent_config_json：继承源会话配置（与 copy 一致）；会话没有绑定智能体配置时为 NULL。
+            // agent_id / model_id：继承源会话的绑定与兜底模型（与 copy 一致）；源会话没有时为 NULL。
             const inserted = await self.sessionRepository.insert(forked);
             if (!inserted.ok) {
                 return Result.err(inserted.error);

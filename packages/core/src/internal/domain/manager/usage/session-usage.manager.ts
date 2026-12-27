@@ -42,7 +42,7 @@ export class SessionUsageManager extends BaseManager {
 
     /**
    * 会话累计：可见消息数、工具调用数（可见消息里的 `tool_use` 块现算）、
-   * 上下文占用。模型取会话当前模型（`definition.model ?? agentConfig.modelId`）。
+   * 上下文占用。模型取会话当前模型（智能体定义 pin 的模型优先，会话记录的 modelId 兜底）。
    */
     async sessionSummary(sessionId: string): Promise<Result<SessionUsageSummary, AppError>> {
         const sessionFound = await this.sessionRepository.queryById(sessionId);
@@ -57,7 +57,7 @@ export class SessionUsageManager extends BaseManager {
             }
             const bundle = built.value;
             assert(bundle != null, "sessionSummary：未传 shouldBail 的 build 不产生弃权产物");
-            const usage = await this.contextUsage(sessionId, bundle.definition.model ?? session.agentConfig?.modelId ?? null, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
+            const usage = await this.contextUsage(sessionId, bundle.definition.model ?? session.modelId, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
             if (!usage.ok) {
                 return Result.err(usage.error);
             }

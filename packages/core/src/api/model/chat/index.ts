@@ -7,7 +7,6 @@
  */
 
 export type { AnnotateDraft } from "./annotate-draft.schema.js";
-export type { SessionAgentConfig } from "./session-agent-config.js";
 export { ComposerDraftSchema } from "./composer-draft.schema.js";
 export type {
     /** Composer 草稿中的确认胶囊区间（`[start, end)`，UTF-16 码元偏移）。 */

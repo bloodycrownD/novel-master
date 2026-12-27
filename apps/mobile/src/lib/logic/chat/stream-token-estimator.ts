@@ -36,8 +36,8 @@ type ResultWire<T> = {readonly ok: true; readonly value: T} | {readonly ok: fals
 export interface StreamTokenEstimatorDeps {
     readonly sessions: {
         // ResultWire：core 的 Result 线上结构（`Result` 本体尚未进 public 面，三期收口）。
-        /** 会话行：所属项目与智能体绑定（agent 定义两层解析要先查项目层）。 */
-        queryById(id: string): Promise<ResultWire<{projectId: string; agentConfig: {agentId: string; modelId?: string | undefined} | null} | null>>;
+        /** 会话行：所属项目、绑定的智能体与兜底模型（agent 定义两层解析要先查项目层）。 */
+        queryById(id: string): Promise<ResultWire<{projectId: string; agentId: string | null; modelId: string | null} | null>>;
     };
     readonly agentService: {
         // 单条定义的两个读口（各只查本层）：读口已知失败走 Result（结构同 ResultWire）。
@@ -54,7 +54,7 @@ export interface StreamTokenEstimatorDeps {
 /** 会话级 rates 提示缓存（异步解析结果；上限防无界增长）。 */
 const RATES_HINT_CACHE_MAX = 32;
 /**
- * 提示条目存活时长：用户可能在会话内换模型（模型选择器改的是会话配置），
+ * 提示条目存活时长：用户可能在会话内换模型（模型选择器改的是会话记录的兜底模型），
  * 过期的提示会让人换模型后继续按旧权重估算、偏差静默发生。过期判定与
  * 淘汰都收在读口一处（见 `createForSession`），prime 不重复判时钟。
  */
@@ -89,9 +89,9 @@ class StreamTokenEstimatorStore {
         try {
             const session = await deps.sessions.queryById(sessionId);
             if (session.ok && session.value != null) {
-                let savedModelId = session.value.agentConfig?.modelId;
+                let savedModelId: string | null | undefined = session.value.modelId;
                 if (savedModelId == null || savedModelId.length === 0) {
-                    const agentId = session.value.agentConfig?.agentId ?? '';
+                    const agentId = session.value.agentId ?? '';
                     // 两层解析（同核心会话读口）：会话所属项目的项目层有定义则优先，没有再看全局层。
                     const fromProject = await deps.agentService.queryAgentFromProject(session.value.projectId, agentId);
                     const resolved = fromProject.ok && fromProject.value != null ? fromProject : await deps.agentService.queryAgentFromGlobal(agentId);

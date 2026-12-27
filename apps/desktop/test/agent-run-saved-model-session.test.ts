@@ -66,15 +66,13 @@ describe("resolveDesktopModelIdOrThrow session passthrough", () => {
             (err: unknown) => err instanceof Error
         );
 
-        // session modelId 覆盖 → 命中 sessionModelId（agentId 必填；旧的
-        // setSessionAgentConfig 写口已撤，会话级绑定经 updateByParams 整体替换
-        // agentConfig——与 Sessions handler 的 setModelOverride 同一写路径）。
+        // session 记录的兜底 modelId → 命中 sessionModelId（agentId 必填；会话级绑定
+        // 经 updateByParams 的 agentId / modelId 两个独立字段写入，与 Sessions handler
+        // 的 setModelOverride 同一写路径）。
         const bound = await rt.sessions.updateByParams({
             id: session.id,
-            agentConfig: {
-                agentId: "any-agent",
-                modelId: "session-model",
-            },
+            agentId: "any-agent",
+            modelId: "session-model",
         });
         if (!bound.ok) throw bound.error;
         const resolved = await AgentRunService.resolveModelIdOrThrow(

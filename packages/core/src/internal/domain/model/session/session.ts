@@ -4,8 +4,6 @@
  * @module domain/model/session/session
  */
 
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
-
 /** 会话行查询条件：字段都可省略，传了才作为 WHERE 条件（真源在 model，仓储端口与 DTO 别名共用）。 */
 export interface SessionQuery {
     readonly id?: string;
@@ -32,6 +30,8 @@ export interface SessionUpdateChanges {
     readonly title?: string;
     /** 传 null 清空草稿。只改草稿不动更新时间，否则打个草稿会话就跳到列表最前。 */
     readonly composerDraftJson?: string | null;
-    /** 整体覆盖智能体绑定；想清掉会话级的模型覆盖就不带 modelId。 */
-    readonly agentConfig?: SessionAgentConfig;
+    /** 会话绑定的智能体编号；给了才改，传 null 清空。 */
+    readonly agentId?: string | null;
+    /** 会话记录的兜底模型编号；给了才改，传 null 清空。 */
+    readonly modelId?: string | null;
 }

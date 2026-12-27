@@ -23,7 +23,7 @@ export interface SessionService {
     /** 新建会话并把项目模板复制进会话的文件域。`options.autoTitlePrefix` 传入时由核心按项目内现有命名起名去重编号（前缀由调用方按当前语言取译文）。 */
     create(projectId: string, options?: {title?: string | null; autoTitlePrefix?: string}): Promise<Result<Session, AppError>>;
 
-    /** 改会话行上的列：标题、输入框草稿、智能体绑定，给了哪个改哪个；返回改后的会话。 */
+    /** 改会话行上的列：标题、输入框草稿、智能体编号、兜底模型，给了哪个改哪个；返回改后的会话。 */
     updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>>;
 
     /**

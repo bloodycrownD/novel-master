@@ -2,7 +2,7 @@
  * 会话 token 读口（chip / 指标条读数的编排壳）：转调 {@link SessionUsageManager}。
  *
  * 读数出自一份计算：build（会话提示词输入组装）→ 模型解析链
- * （`definition.model ?? session.agentConfig.modelId`）→
+ * （`definition.model ?? session.modelId`）→
  * `SessionUsageManager.contextUsage`（provider 档基线真值 + 增量估算 /
  * heuristic 档整体估算）→ 权重随读数带出（两端流式指标条增量估算用）。
  * 读数单相，一次返回；弃权沿 null（run 在途，调用方保留旧读数）。
@@ -30,7 +30,7 @@ export class PromptUsageManager {
     /** 会话提示词输入组装（内部行 sessionPromptInputManager）。 */
     private get sessionPromptInputManager() { return CoreContainer.get("sessionPromptInputManager"); }
 
-    /** 会话行读口（内部行 sessionRepository；agentConfig 的模型段）。 */
+    /** 会话行读口（内部行 sessionRepository；会话记录的兜底模型）。 */
     private get sessionRepository() { return CoreContainer.get("sessionRepository"); }
 
     /** 会话累计读口（内部行 sessionUsageManager；占用计算的宿主）。 */
@@ -54,7 +54,7 @@ export class PromptUsageManager {
             if (!session.ok) {
                 return Result.err(session.error);
             }
-            const savedModelId = bundle.definition.model ?? session.value?.agentConfig?.modelId;
+            const savedModelId = bundle.definition.model ?? session.value?.modelId ?? undefined;
             const usage = await this.sessionUsageManager.contextUsage(params.sessionId, savedModelId ?? null, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
             if (!usage.ok) {
                 return Result.err(usage.error);

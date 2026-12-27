@@ -19,7 +19,7 @@ export interface SessionTokenStats {
     readonly contextWindow: number | undefined;
     readonly source: ContextUsageSource;
     /**
-   * 本轮读数针对的模型身份（`definition.model ?? session.agentConfig.modelId`
+   * 本轮读数针对的模型身份（`definition.model ?? session.modelId`
    * 解析链产物；无模型兜底路径恒 undefined）。
    */
     readonly savedModelId: string | undefined;

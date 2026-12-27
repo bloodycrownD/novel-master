@@ -16,8 +16,6 @@ import type { SessionChanges, SessionFilter, SessionPort, SessionUpdateFilter } 
 import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
 
 function rowToSession(row: Row): Session {
-    // 列里的 JSON 只会由校验过的写口写入，这里只取字段，不再校验一遍。
-    const agentConfigJson = JSON.parse(Coerce.nullableText(row.agent_config_json) ?? "{}") as { agentId?: unknown; modelId?: unknown };
     return new Session({
         id: String(row.id),
         projectId: String(row.project_id),
@@ -26,7 +24,8 @@ function rowToSession(row: Row): Session {
         createdAtMs: Number(row.created_at_ms),
         updatedAtMs: Number(row.updated_at_ms),
         deletedAtMs: row.deleted_at_ms == null ? null : Number(row.deleted_at_ms),
-        agentConfig: typeof agentConfigJson.agentId === "string" ? { agentId: agentConfigJson.agentId, ...(typeof agentConfigJson.modelId === "string" ? { modelId: agentConfigJson.modelId } : {}) } : null,
+        agentId: Coerce.nullableText(row.agent_id),
+        modelId: Coerce.nullableText(row.model_id),
         composerDraftJson: Coerce.nullableText(row.composer_draft_json),
     });
 }
@@ -43,7 +42,7 @@ function queryParams(query: SessionQuery): Record<string, unknown> {
 }
 
 function hasChanges(changes: SessionChanges): boolean {
-    return changes.title !== undefined || changes.agentConfigJson !== undefined || changes.composerDraftJson !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
+    return changes.title !== undefined || changes.agentId !== undefined || changes.modelId !== undefined || changes.composerDraftJson !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
 }
 
 function updateParams(id: string | undefined, ids: readonly string[] | undefined, changes: SessionChanges, filter?: SessionUpdateFilter): Record<string, unknown> {
@@ -51,7 +50,8 @@ function updateParams(id: string | undefined, ids: readonly string[] | undefined
         id,
         ids,
         title: changes.title,
-        agentConfigJson: changes.agentConfigJson,
+        agentId: changes.agentId,
+        modelId: changes.modelId,
         composerDraftJson: changes.composerDraftJson,
         deletedAtMs: changes.deletedAtMs,
         updatedAtMs: changes.updatedAtMs,
@@ -96,7 +96,8 @@ export class SessionRepository extends BaseRepository implements SessionPort {
             createdAtMs: session.createdAtMs,
             updatedAtMs: session.updatedAtMs,
             deletedAtMs: session.deletedAtMs,
-            agentConfigJson: session.agentConfig == null ? null : JSON.stringify(session.agentConfig),
+            agentId: session.agentId,
+            modelId: session.modelId,
             composerDraftJson: session.composerDraftJson,
         });
         return Result.ok(undefined);

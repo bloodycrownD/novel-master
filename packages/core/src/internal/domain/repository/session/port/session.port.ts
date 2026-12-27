@@ -15,7 +15,8 @@ export type SessionFilter = Omit<SessionQuery, "id" | "ids">;
 /** 会话行的选择性更新：调用方逐个字段填，填了哪个就写哪个。 */
 export interface SessionChanges {
     title?: string;
-    agentConfigJson?: string | null;
+    agentId?: string | null;
+    modelId?: string | null;
     composerDraftJson?: string | null;
     deletedAtMs?: number;
     updatedAtMs?: number;
@@ -37,7 +38,7 @@ export interface SessionPort {
     /** 按条件计数。 */
     count(query: SessionQuery): Promise<Result<number, AppError>>;
 
-    /** 插入一行；agentConfig 序列化后写进 agent_config_json 列。 */
+    /** 插入一行；agentId / modelId 直接写进 agent_id / model_id 两列。 */
     insert(session: Session): Promise<Result<void, AppError>>;
 
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */

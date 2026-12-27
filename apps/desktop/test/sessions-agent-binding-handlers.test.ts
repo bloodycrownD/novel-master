@@ -330,9 +330,8 @@ async function verifyBindingCommitted(
     const rtR = await DesktopRuntimeSingleton.get();
     if (!rtR.ok) throw rtR.error;
     const rt = rtR.value;
-    // 旧的 sessions.getSessionAgentConfig 读口已撤：会话级绑定现在挂在 Session.agentConfig
-    // 上，经 queryById 取整行再读 agentConfig（同一数据源，断言口径不变）。
+    // 会话级绑定挂在 Session.agentId 上，经 queryById 取整行再读 agentId（断言口径不变）。
     const read = await rt.sessions.queryById(sessionId);
     if (!read.ok) throw read.error;
-    assert.equal(read.value?.agentConfig?.agentId, expectedAgentId);
+    assert.equal(read.value?.agentId, expectedAgentId);
 }

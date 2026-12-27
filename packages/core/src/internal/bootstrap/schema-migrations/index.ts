@@ -15,6 +15,7 @@ import { ChatMessageDropLegacyColumnsV1 } from "./chat-message-drop-legacy-colum
 import { ChatMessageContentBlocksV2 } from "./chat-message-content-blocks-v2.js";
 import { ChatMessageAttachmentsPruneV1 } from "./chat-message-attachments-prune-v1.js";
 import { ChatSessionDropCopyColumnsV1 } from "./chat-session-drop-copy-columns-v1.js";
+import { ChatSessionSplitAgentModelV1 } from "./chat-session-split-agent-model-v1.js";
 import { SkillRegisterV1 } from "./skill-register-v1.js";
 import { SkillRegisterDropV1 } from "./skill-register-drop-v1.js";
 import { McpV1 } from "./mcp-v1.js";
@@ -50,7 +51,7 @@ const log = LogFactory.create("bootstrap.migrations");
  * 注：退役只针对本目录的 schema migration 注册表；
  * `infra/db-maintenance/` 下的后台维护任务各有独立生命周期条款。
  */
-export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1];
+export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1, ChatSessionSplitAgentModelV1];
 
 /**
  * schema migration runner 操作族。

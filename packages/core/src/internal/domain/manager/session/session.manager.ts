@@ -53,7 +53,7 @@ export class SessionManager extends BaseManager {
     }
 
     /**
-     * 新建会话：校验项目 → 读工作区当前绑定 → 事务里落会话行（带 agent config）并初始化工作区。
+     * 新建会话：校验项目 → 读工作区当前绑定 → 事务里落会话行（带 agentId / 兜底 modelId）并初始化工作区。
      * 工作区没选智能体时默认 general（有效文件）；general 缺失 / 损坏时回落到按 id 排序的第一个有效 agent。
      */
     async create(projectId: string, options?: { title?: string | null; autoTitlePrefix?: string }): Promise<Result<Session, AppError>> {
@@ -64,7 +64,7 @@ export class SessionManager extends BaseManager {
         if (foundProject.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
         }
-        // 新会话落库用的智能体绑定：workspace 当前的 agentId + modelId。state / agentManager 走另一套表，所以放在事务外读。
+        // 新会话落库用的智能体绑定：workspace 当前的 agentId + 兜底 modelId。state / agentManager 走另一套表，所以放在事务外读。
         const currentAgentId = await this.persistentStateRepository.getCurrentAgentId();
         if (!currentAgentId.ok) {
             return Result.err(currentAgentId.error);
@@ -73,24 +73,25 @@ export class SessionManager extends BaseManager {
         if (!currentModelId.ok) {
             return Result.err(currentModelId.error);
         }
-        const binding: { agentId: string; modelId?: string } = { agentId: currentAgentId.value ?? "", modelId: currentModelId.value || undefined };
-        if (binding.agentId === "") {
+        const modelId = currentModelId.value || null;
+        let agentId = currentAgentId.value ?? "";
+        if (agentId === "") {
             // 没配指针就是默认的 general：先看项目层，项目层没有再看全局层。
             const fromProject = await this.agentManager.queryAgentFromProject(projectId, GENERAL_AGENT_ID);
             if (!fromProject.ok) {
                 return Result.err(fromProject.error);
             }
             if (fromProject.value != null) {
-                binding.agentId = GENERAL_AGENT_ID;
+                agentId = GENERAL_AGENT_ID;
             } else {
                 const fromGlobal = await this.agentManager.queryAgentFromGlobal(GENERAL_AGENT_ID);
                 if (!fromGlobal.ok) {
                     return Result.err(fromGlobal.error);
                 }
-                binding.agentId = fromGlobal.value != null ? GENERAL_AGENT_ID : "";
+                agentId = fromGlobal.value != null ? GENERAL_AGENT_ID : "";
             }
         }
-        if (binding.agentId !== "") {
+        if (agentId !== "") {
             return this.transactional(async (self) => {
                 const sessionRepository = self.container.get("sessionRepository");
                 // 默认标题：传入 autoTitlePrefix（前缀由调用方按当前语言取译文）时由核心起名
@@ -100,7 +101,7 @@ export class SessionManager extends BaseManager {
                     return Result.err(listedSessions.error);
                 }
                 const titles = listedSessions.value.map((session) => session.title);
-                const session = new Session(projectId, options?.autoTitlePrefix != null ? NumberedTitle.next(titles, options.autoTitlePrefix, "", "") : options?.title ?? null, null, binding);
+                const session = new Session(projectId, options?.autoTitlePrefix != null ? NumberedTitle.next(titles, options.autoTitlePrefix, "", "") : options?.title ?? null, null, agentId, modelId);
                 const inserted = await sessionRepository.insert(session);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
@@ -138,7 +139,7 @@ export class SessionManager extends BaseManager {
 
     /** 改会话行上的列：给了哪个字段就改哪个。 */
     async updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>> {
-        const { id, title, composerDraftJson, agentConfig } = changes;
+        const { id, title, composerDraftJson, agentId, modelId } = changes;
         const row: SessionChanges = {};
         if (title != null) {
             row.title = title.trim();
@@ -150,8 +151,12 @@ export class SessionManager extends BaseManager {
         if (composerDraftJson !== undefined) {
             row.composerDraftJson = composerDraftJson;
         }
-        if (agentConfig != null) {
-            row.agentConfigJson = JSON.stringify(agentConfig);
+        if (agentId !== undefined) {
+            row.agentId = agentId;
+            row.updatedAtMs = Date.now();
+        }
+        if (modelId !== undefined) {
+            row.modelId = modelId;
             row.updatedAtMs = Date.now();
         }
         const updated = await this.sessionRepository.updateById(id, row, { deleted: false });
@@ -239,7 +244,7 @@ export class SessionManager extends BaseManager {
      *
      * 条目 / 版本 / 消息都走仓储上的 `INSERT … SELECT` 复制语句（版本号全局重发、条目 head_version
      * 回填映射新号，消息新 id 由 SQL 生成）；事务内任一步失败整体回滚，不留会话行或残留数据。
-     * 不复制 `session_kkv_entry`（新会话侧首次拼装重建）和 composer_draft_json；agent_config_json 直接复制源会话的。
+     * 不复制 `session_kkv_entry`（新会话侧首次拼装重建）和 composer_draft_json；agent_id / model_id 直接复制源会话的。
      */
     async copy(id: string): Promise<Result<Session, AppError>> {
         if (this.copyingIds.has(id)) {
@@ -263,7 +268,7 @@ export class SessionManager extends BaseManager {
             const titles = listedSessions.value.map((session) => session.title);
             const title = src.title == null ? null : NumberedTitle.next(titles, src.title);
             return this.transactional(async (self) => {
-                const copied = new Session(src.projectId, title, null, src.agentConfig);
+                const copied = new Session(src.projectId, title, null, src.agentId, src.modelId);
                 const sourceWorkplace = VfsRoots.sessionWorkplace(src.projectId, src.id);
                 const targetWorkplace = VfsRoots.sessionWorkplace(src.projectId, copied.id);
                 const inserted = await self.sessionRepository.insert(copied);

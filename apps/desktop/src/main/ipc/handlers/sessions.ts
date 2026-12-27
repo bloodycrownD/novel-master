@@ -7,7 +7,7 @@ import { Result } from "@novel-master/core/common";
 import type {
     IpcResult,
     MessageAttachmentDto,
-    SessionAgentConfigDto,
+    SessionBindingDto,
     SessionCreateRequest,
     SessionDeleteRequest,
     SessionDto,
@@ -167,21 +167,18 @@ export const Sessions = {
     },
 
 /**
- * 写会话级智能体绑定，整体覆盖：带上传入的 agentId 和会话当前的 modelId。
+ * 写会话级智能体绑定：只改 agentId，会话当前的兜底 modelId 原样保留。
  *
  * `agentId: null` 表示将该会话的 agentId 同步为 workspace 当前 agent（作为该会话
  * 的新默认值）；会话始终持有 agentId，这不是解绑/回退，而是「同步到当前默认」。
- * 具体 id 直接写入。返回最新 config，UI 拿到后可直接刷新本地状态（无需重新 GET）。
+ * 具体 id 直接写入。返回最新绑定，UI 拿到后可直接刷新本地状态（无需重新 GET）。
  */
-    setAgentBinding(req: SessionSetAgentBindingRequest): Promise<IpcResult<SessionAgentConfigDto>> {
+    setAgentBinding(req: SessionSetAgentBindingRequest): Promise<IpcResult<SessionBindingDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const session = await rt.sessions.queryById(req.sessionId);
-            if (!session.ok) return Result.err(session.error);
-            if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
             // null 表示同步到 workspace 当前 agent（state 优先，缺失用默认的 general）。
             // 会话始终持有 agentId，不存在「解绑」语义。
             let agentId = req.agentId;
@@ -193,30 +190,23 @@ export const Sessions = {
                     return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "同步 workspace agent 失败：workspace 未配置 Agent，也没有默认的 general" }));
                 }
             }
-            // 只换 agent，会话当前的 modelId 原样带着。
-            const binding = { agentId, modelId: session.value.agentConfig?.modelId };
-            return (await rt.sessions.updateByParams({ id: req.sessionId, agentConfig: binding })).map(() => binding);
+            return (await rt.sessions.updateByParams({ id: req.sessionId, agentId })).map((updated) => ({ agentId: updated.agentId, modelId: updated.modelId }));
         });
     },
 
 /**
- * 写会话级模型覆盖，整体覆盖：带上传入的 modelId 和会话当前的 agentId。
+ * 写会话记录的兜底模型：只改 modelId，agentId 保持现状不动。
  *
- * `modelId: null` 清除覆盖；agentId 保持现状不动。返回最新 config，UI 拿到后
- * 可直接刷新本地状态（无需重新 GET）。
+ * `modelId: null` 清除兜底模型（回到智能体定义 pin 的模型，定义没 pin 则未选择）。
+ * 返回最新绑定，UI 拿到后可直接刷新本地状态（无需重新 GET）。
  */
-    setModelOverride(req: SessionSetModelOverrideRequest): Promise<IpcResult<SessionAgentConfigDto>> {
+    setModelOverride(req: SessionSetModelOverrideRequest): Promise<IpcResult<SessionBindingDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const session = await rt.sessions.queryById(req.sessionId);
-            if (!session.ok) return Result.err(session.error);
-            if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
-            // modelId 为 null 是清除会话级覆盖。
-            const binding = { agentId: session.value.agentConfig?.agentId ?? "", modelId: req.modelId ?? undefined };
-            return (await rt.sessions.updateByParams({ id: req.sessionId, agentConfig: binding })).map(() => binding);
+            return (await rt.sessions.updateByParams({ id: req.sessionId, modelId: req.modelId })).map((updated) => ({ agentId: updated.agentId, modelId: updated.modelId }));
         });
     },
 } as const;

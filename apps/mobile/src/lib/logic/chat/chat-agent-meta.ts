@@ -2,7 +2,7 @@
  * Chat header meta: current agent name + resolved model label（PRD D4）。
  *
  * 解析链在本侧编排：查会话 → 按会话持有的 agentId 两层解析智能体（项目层优先、全局层兜底）
- * → 智能体绑定的模型优先于会话覆盖 → 只认启用的模型 → 服务商名前缀。
+ * → 智能体定义 pin 的模型优先、会话记录的兜底模型其次 → 只认启用的模型 → 服务商名前缀。
  */
 import {AppErrorOps} from '@novel-master/core/common';
 import {Result, AppError} from '@novel-master/core/common';
@@ -56,13 +56,13 @@ export const ChatAgentMeta = {
             if (session.value == null) {
                 return Result.err(new AppError('CHAT_NOT_FOUND', {detail: `session not found: ${sessionId}`, kind: 'session', id: sessionId}));
             }
-            const config = session.value.agentConfig;
-            const fromProject = await deps.agents.queryAgentFromProject(projectId, config?.agentId ?? '');
-            const resolved = fromProject.ok && fromProject.value != null ? fromProject : await deps.agents.queryAgentFromGlobal(config?.agentId ?? '');
+            const {agentId, modelId} = session.value;
+            const fromProject = await deps.agents.queryAgentFromProject(projectId, agentId ?? '');
+            const resolved = fromProject.ok && fromProject.value != null ? fromProject : await deps.agents.queryAgentFromGlobal(agentId ?? '');
             const definition = resolved.ok ? resolved.value : null;
-            if (config != null && definition != null) {
+            if (agentId != null && definition != null) {
                 let modelLabel = coreT({key: "ui.chat.no_model_selected"});
-                const savedModelId = definition.model ?? config.modelId;
+                const savedModelId = definition.model ?? modelId;
                 if (savedModelId != null && savedModelId !== '') {
                     const saved = await deps.models.queryById(savedModelId);
                     if (!saved.ok) {
@@ -78,7 +78,7 @@ export const ChatAgentMeta = {
                         modelLabel = ModelDisplayName.format(provider.value.displayName, saved.value.modelName);
                     }
                 }
-                return Result.ok({agentId: config.agentId, agentName: definition.name, modelLabel, tokenLabel: ''});
+                return Result.ok({agentId, agentName: definition.name, modelLabel, tokenLabel: ''});
             }
                 return Result.ok({agentId: null, agentName: coreT({key: "ui.session.agent_unconfigured"}), modelLabel: '—', tokenLabel: ''});
         } catch (error) {

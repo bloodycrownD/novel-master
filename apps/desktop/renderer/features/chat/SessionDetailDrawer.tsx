@@ -23,9 +23,9 @@
  *   失败 toast 用固定中文兜底文案，不透出 main 侧可能英文的 error message。
  *   项目智能体已下线，不再有 project-custom 分支。
  *
- * core 移除 workspace 回退后：会话始终持有 agentId（必填）+ modelId（可选），
- * 因此 agent picker 不允许 none；model picker 允许 none（清除会话覆盖，
- * 回退到 agent pin 指定的模型）。
+ * core 移除 workspace 回退后：会话始终持有 agentId（必填）+ modelId（可选兜底），
+ * 因此 agent picker 不允许 none；model picker 允许 none（清除会话记录的兜底模型，
+ * 模型回到智能体定义 pin 的模型）。
  */
 import {
     useCallback,
@@ -614,7 +614,7 @@ export function SessionDetailDrawer({
                         });
                     }}
                 />
-                {/* model 可清除会话覆盖 → 回退到 agent pin 指定的模型 */}
+                {/* model 可清除会话记录的兜底 → 回到智能体定义 pin 的模型 */}
                 <PickerModal
                     open={modelPickerOpen}
                     title={coreT({key: "ui.session.model_picker_title_aria", params: {name: meta?.modelLabel ?? "—"}})}

@@ -7,7 +7,7 @@
 -->
 <mapper namespace="chat_session">
 
-  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json, composer_draft_json</sql>
+  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_id, model_id, composer_draft_json</sql>
 
   <!-- 条件都可省略：parentSessionId 传 null 只取顶层会话、传字符串取子会话；deleted 传 false 只取未删除行、true 只取已删除行；按 created_at_ms 排序。 -->
   <select id="queryByParams">
@@ -39,10 +39,10 @@
     </where>
   </select>
 
-  <!-- 9 个命名参数与 selectColumns 顺序一一对应。 -->
+  <!-- 10 个命名参数与 selectColumns 顺序一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_session (<include ref="selectColumns"/>)
-    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{agentConfigJson}, #{composerDraftJson})
+    VALUES (#{id}, #{projectId}, #{title}, #{parentSessionId}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{agentId}, #{modelId}, #{composerDraftJson})
   </insert>
 
   <!-- 选择性更新：只改传了值的列；deleted 为 false/true 时限定更新未删除/已删除行。 -->
@@ -50,7 +50,8 @@
     UPDATE chat_session
     <trim prefix="SET " suffixOverrides=",">
       <if test="title !== undefined">title = #{title},</if>
-      <if test="agentConfigJson !== undefined">agent_config_json = #{agentConfigJson},</if>
+      <if test="agentId !== undefined">agent_id = #{agentId},</if>
+      <if test="modelId !== undefined">model_id = #{modelId},</if>
       <if test="composerDraftJson !== undefined">composer_draft_json = #{composerDraftJson},</if>
       <if test="deletedAtMs !== undefined">deleted_at_ms = #{deletedAtMs},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
@@ -76,5 +77,12 @@
     SELECT id, project_id AS projectId
     FROM chat_session
     WHERE copy_status = 'copying'
+  </select>
+
+  <!-- chat-session-split-agent-model-v1 迁移专用：列出旧 agent_config_json 非空的行，迁移体解析后搬进 agent_id / model_id 两列再删旧列。 -->
+  <select id="listAgentConfigRows">
+    SELECT id, agent_config_json
+    FROM chat_session
+    WHERE agent_config_json IS NOT NULL AND agent_config_json != ''
   </select>
 </mapper>

@@ -113,7 +113,7 @@ export class AgentResolveManager extends BaseManager {
     }
 
     /**
-   * 解析对话 Agent 的 savedModelId（agent pin → session 覆盖）。
+   * 解析对话 Agent 的 savedModelId（智能体定义 pin 的模型优先，会话记录的模型兜底）。
    *
    * workspace 层已移除：不再从 state.getCurrentModelId() 回退。返回的
    * `workspaceModelId` 仅用于下游压缩评估等消费方，由 state 读取后透传，
@@ -130,8 +130,8 @@ export class AgentResolveManager extends BaseManager {
         if (sessionId != null && sessionId !== "") {
             const session = await this.sessionManager.queryById(sessionId);
             if (!session.ok) { return Result.err(session.error); }
-            // modelId 可选；空串归一化为 undefined（与 workspaceModelId 同约束）
-            sessionModelId = session.value?.agentConfig?.modelId || undefined;
+            // 会话记录的兜底模型；空串归一化为 undefined（与 workspaceModelId 同约束）
+            sessionModelId = session.value?.modelId || undefined;
         }
         const resolved = definition.model ?? sessionModelId;
         if (resolved == null || resolved === "") {
@@ -146,7 +146,7 @@ export class AgentResolveManager extends BaseManager {
         if (!session.ok) {
             return Result.err(session.error);
         }
-        const agentId = session.value?.agentConfig?.agentId;
+        const agentId = session.value?.agentId;
         if (agentId != null) {
             const definition = await this.resolveDefinitionForProject(projectId, agentId);
             if (!definition.ok) {
@@ -160,7 +160,7 @@ export class AgentResolveManager extends BaseManager {
 
     /**
      * 会话现在该用的模型名（写 `chat_message.model_name` 列）：会话绑定的智能体有有效定义
-     * 就用定义上的模型，否则用会话自己记的模型，再按模型 id 取 vendorModelId。
+     * 就用定义上 pin 的模型，否则用会话记录的兜底模型，再按模型 id 取 vendorModelId。
      * 会话不存在、没配模型、解析不到都返回 null，不阻断消息落库。
      */
     async resolveModelNameForSession(sessionId: string): Promise<Result<string | null, AppError>> {
@@ -168,10 +168,10 @@ export class AgentResolveManager extends BaseManager {
         if (!foundSession.ok || foundSession.value == null) {
             return Result.ok(null);
         }
-        const { projectId, agentConfig } = foundSession.value;
-        const definition = agentConfig == null ? null : await this.agentManager.queryMergedById(projectId, agentConfig.agentId);
+        const { projectId, agentId, modelId: sessionModelId } = foundSession.value;
+        const definition = agentId == null ? null : await this.agentManager.queryMergedById(projectId, agentId);
         const pinnedModelId = definition?.ok === true ? definition.value?.model : undefined;
-        const modelId = pinnedModelId || agentConfig?.modelId;
+        const modelId = pinnedModelId || sessionModelId;
         if (modelId == null || modelId === "") {
             return Result.ok(null);
         }

@@ -73,9 +73,11 @@ const log = LogFactory.create("bootstrap");
  * - SQLite 的 CHECK 约束变更对已存在的表不生效，须配 migration rebuild（如规则表 sort_field 扩枚举）。
  * - chat_session 的 copy_status / copy_source_session_id / copy_source_seq 三列由 chat-session-drop-copy-columns-v1 清理 copying 占位后删除；
  *   同步复制不再有这些列。
+ * - chat_session 的 agent_config_json 由 chat-session-split-agent-model-v1 拆成 agent_id / model_id 两列后删除；
+ *   会话绑定与兜底模型分别读写这两列。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 36;
+export const SCHEMA_BOOT_VERSION = 37;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
@@ -169,10 +171,10 @@ const BASELINE_TOO_OLD_MESSAGE: CoreMessageDescriptor = {
    * ——本函数的全部探测分支都是 fail-fast 语义，「需走迁移的库拦下来」的意图与
    * 现有行为模式相反，照旧实现会把五域库拦死。下方实际 fail-fast 探测共 7 组，
    * 每组都只命中比五域更老的形态：① vfs_entry 缺 content_hash；② llm_saved_model 缺 id 列；
-   * ③ worktree_* 规则表残留；④ vfs_entry entry_id 非主键；⑤ chat_session 缺
-   * agent_config_json；⑥ vfs_revision 非 WITHOUT ROWID；⑦ chat_project.agent_config_json
-   * 残留。五域形态（entry_id 主键 + content_hash 列 + WITHOUT ROWID revision + 有
-   * agent_config_json）不命中任何一组。
+   * ③ worktree_* 规则表残留；④ vfs_entry entry_id 非主键；⑤ chat_session 既无
+   * agent_config_json 也无 agent_id；⑥ vfs_revision 非 WITHOUT ROWID；⑦
+   * chat_project.agent_config_json 残留。五域形态（entry_id 主键 + content_hash 列 +
+   * WITHOUT ROWID revision + 有 agent_config_json 或 agent_id）不命中任何一组。
    *
    * **vfs_entry 缺 content_hash 列的形态单列前置判定**（不在 `hasBaseline`
    * 短路之内）：见下方前置探测的注释——漏判就会拿裸 `no such column`
@@ -228,11 +230,11 @@ export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<
         }
     }
 
-    // `chat_session` 存在但缺 `agent_config_json` 列 → 未走 session-agent-config-v2（该迁移/DDL 在 v1.4.21 前后引入此列）。
+    // `chat_session` 存在但既无旧 `agent_config_json` 也无新 `agent_id` 列 → 未走 session-agent-config-v2（该迁移/DDL 在 v1.4.21 前后引入旧列；新版已拆成 agent_id / model_id）。正在升版、尚未跑迁移的库仍有旧列，不触发。
     const chatSessionTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "chat_session" });
     if (chatSessionTables.length > 0) {
         const chatSessionCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeChatSessionColumns, {});
-        if (!chatSessionCols.some((c) => c.name === "agent_config_json")) {
+        if (!chatSessionCols.some((c) => c.name === "agent_config_json" || c.name === "agent_id")) {
             return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
         }
     }

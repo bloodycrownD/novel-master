@@ -136,7 +136,7 @@ export class AgentsService implements CoreAgentPort {
         if (!picked.ok) {
             return Result.err(picked.error);
         }
-        return Result.ok({rows: AgentPickerRows.from(picked.value), selectedId: session.value?.agentConfig?.agentId});
+        return Result.ok({rows: AgentPickerRows.from(picked.value), selectedId: session.value?.agentId ?? undefined});
     }
 
     async selectWorkspaceAgent(agentId: string): Promise<void> {
@@ -144,10 +144,7 @@ export class AgentsService implements CoreAgentPort {
     }
 
     async selectSessionAgent(sessionId: string, agentId: string): Promise<void> {
-        const current = await this.sessionCoreService.queryById(sessionId);
-        if (current.ok && current.value != null) {
-            await this.sessionCoreService.updateByParams({id: sessionId, agentConfig: {agentId, modelId: current.value.agentConfig?.modelId}});
-        }
+        await this.sessionCoreService.updateByParams({id: sessionId, agentId});
     }
 
     /** 空指针回退首行（会话/工作区无选中时默认第一条）。 */
