@@ -104,6 +104,18 @@ export class Ok<T, E> {
     async andThenAsync<U>(fn: (value: T) => Promise<Result<U, E>>): Promise<Result<U, E>> {
         return fn(this.value);
     }
+
+    /**
+     * 确保成功值满足条件：值为 null / undefined 时转失败（predicate 不被调用），否则 predicate 为 true 通过、false 转失败；
+     * 失败侧原样透传（predicate 不被调用）。predicate 请写正向期望条件。通过的值一定非空，所以返回类型去掉了空值。
+     */
+    ensure(predicate: (value: NonNullable<T>) => boolean, error: E): Result<NonNullable<T>, E> {
+        const { value } = this;
+        if (value == null) {
+            return Result.err(error);
+        }
+        return predicate(value) ? (this as unknown as Ok<NonNullable<T>, E>) : Result.err(error);
+    }
 }
 
 /**
@@ -117,6 +129,13 @@ export class Err<T, E> {
     readonly ok = false as const;
 
     constructor(readonly error: E) {}
+
+    /** 失败分支无可校验的值，原样透传。 */
+    ensure(_predicate: (value: NonNullable<T>) => boolean, _error: E): Result<NonNullable<T>, E> {
+        void _predicate;
+        void _error;
+        return this as unknown as Err<NonNullable<T>, E>;
+    }
 
     /** JSON.stringify 钩子，兼显式序列化入口；Error 摊平成 name/message + own 可枚举字段（code、path 等判别与上下文），非 Error 原样。 */
     toJSON(): ResultWire<never> {
