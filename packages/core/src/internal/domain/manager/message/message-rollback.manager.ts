@@ -9,9 +9,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import { SESSION_KKV_COMPOSER_STATUS_DOMAINS } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { assert } from "@/api/common/util/assert.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { SessionFilesManager } from "./session-files.manager.js";
@@ -24,6 +22,7 @@ export class MessageRollbackManager extends BaseManager {
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
+    private get messageManager() { return this.container.get("messageManager"); }
 
     /**
      * 回滚到一条消息：工作区恢复到这条消息出现前的样子（它的快照），再删掉这条消息和它后面的全部消息。
@@ -56,12 +55,24 @@ export class MessageRollbackManager extends BaseManager {
                 if (record != null) {
                     const rewound = await self.vfsVersionManager.rewindTo(SessionFilesManager.workplaceRoot(projectId, sessionId), record.snapshotVersion);
                     if (!rewound.ok) {
-                        const detail = ErrorMessage.userOf(rewound.error) ?? rewound.error.message;
-                        return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId }));
+                        return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { sessionId, messageId, cause: rewound.error }));
                     }
                 }
             }
-            return self.deleteFrom(message);
+            const deleted = await self.messageManager.deleteFrom(sessionId, message.seq);
+            if (!deleted.ok) {
+                return Result.err(deleted.error);
+            }
+            // 真删到了行就清掉会话的输入框状态缓存（它是按当前消息算的）。
+            if (deleted.value > 0) {
+                for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
+                    const cleared = await self.container.get("sessionKkvRepository").clearDomain(sessionId, domain);
+                    if (!cleared.ok) {
+                        return Result.err(cleared.error);
+                    }
+                }
+            }
+            return Result.ok(undefined);
         });
     }
 
@@ -76,24 +87,21 @@ export class MessageRollbackManager extends BaseManager {
             if (!foundMessage.ok) {
                 return Result.err(foundMessage.error);
             }
-            return self.deleteFrom(foundMessage.value);
-        });
-    }
-
-    /** 删掉这条消息和它后面的；真删到了行就清掉所属会话的输入框状态缓存（它是按当前消息算的）。 */
-    private async deleteFrom(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {
-        const deleted = await this.messageRepository.deleteByParams({ sessionId: message.sessionId, fromSeq: message.seq });
-        if (!deleted.ok) {
-            return Result.err(deleted.error);
-        }
-        if (deleted.value > 0) {
-            for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
-                const cleared = await this.container.get("sessionKkvRepository").clearDomain(message.sessionId, domain);
-                if (!cleared.ok) {
-                    return Result.err(cleared.error);
+            const { sessionId, seq } = foundMessage.value;
+            const deleted = await self.messageManager.deleteFrom(sessionId, seq);
+            if (!deleted.ok) {
+                return Result.err(deleted.error);
+            }
+            // 真删到了行就清掉会话的输入框状态缓存（它是按当前消息算的）。
+            if (deleted.value > 0) {
+                for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
+                    const cleared = await self.container.get("sessionKkvRepository").clearDomain(sessionId, domain);
+                    if (!cleared.ok) {
+                        return Result.err(cleared.error);
+                    }
                 }
             }
-        }
-        return Result.ok(undefined);
+            return Result.ok(undefined);
+        });
     }
 }

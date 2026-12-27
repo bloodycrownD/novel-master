@@ -29,7 +29,7 @@ describe("formatIpcError", () => {
         });
         const payload = FormatIpcError.format(err);
         assert.equal(payload.code, "SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED");
-        assert.equal(payload.message, "工作区无法恢复：revision 缺失");
+        assert.equal(payload.message, "工作区无法恢复");
     });
 
     it("TOOL_FAILED 包 VFS AppError：解包 cause 并透传 VFS_ 前缀 key", () => {

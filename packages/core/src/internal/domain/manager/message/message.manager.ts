@@ -104,6 +104,11 @@ export class MessageManager extends BaseManager {
         return Result.ok(undefined);
     }
 
+    /** 删掉某个会话里从 fromSeq 起（含）往后的全部消息；返回删掉的行数。 */
+    async deleteFrom(sessionId: string, fromSeq: number): Promise<Result<number, AppError>> {
+        return this.messageRepository.deleteByParams({ sessionId, fromSeq });
+    }
+
     /** 更新一条消息（给了的字段才改）；改到行之后刷新会话的更新时间。 */
     async updateByParams(sessionId: string, id: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {
         const updated = await this.messageRepository.updateByParams(id, changes);
