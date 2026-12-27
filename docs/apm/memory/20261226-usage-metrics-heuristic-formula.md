@@ -286,3 +286,22 @@ user：
 
 assistant：
 两点都对。提交把 fork 并入 SessionManager（方法体原样搬过去，依赖补五个取值属性），MessageForkManager 文件与行登记删除；服务口照原 copy 的三层落位：SessionService、SessionRuntimeService 加 fork，MessageRuntimeService 摘掉；桌面 handler 改调 rt.sessions.fork，手机 hook 改调 Container.get('sessionService').fork，MessagesServicePort.fork 删除。标题查询加 deleted: false，恢复「只数未删除会话」的行为，不再在内存里过滤。构建、两端类型检查、公开面、CI 门禁通过；nm-style 对 SessionManager.fork 报同名五处（逐层转调，搬家前就有）。旧文件名留在 branch/dup/throw-audit 三份基线里，下次重写基线时自动清。
+
+
+## user：
+
+分叉里那一大段「取出检查点记录、按对照表换版本号重编码、换指针」是什么，能不能一条 SQL。随后连续追问并拍板：快照记的是相对路径、内容是共享的，没理由不能跨会话复用；版本表主键应该是 path + version 而不是全局 version；版本号不要 int，改 UUID；老数据的版本号不用动，改字段类型就行；解码时的 Number.parseInt、按版本号排序、拿最大版本号当并发指纹、「0 表示无版本」这四处都是自己想出来的约束，分别去掉、改按创建时间排、改成 null。文件缓存不管，云同步看着处理。vfs 都收敛在 manager/vfs 下，应该不麻烦。
+
+## assistant：
+
+先纠正两处自己讲错的地方。一，快照条目是「版本号 + 相对路径」，哈希对整串清单算；路径是相对的、内容按哈希共享，让分叉后的哈希不一样的只有版本号——最初把原因说成「哈希是对内容算的」不准确。二，`VfsVersionManager.reset` 不只是拨指针：清单内的文件改当前版本并把目标版本之后的版本行真删，清单外的路径连条目带版本行一起删。
+
+版本表当时是全局发号（主键 version），分叉复制时路径换前缀、版本号换新号，快照里的版本号跟着失效才要重算。负责人指出唯一键换成 (path, version) 后新路径可以沿用原版本号、快照直接复用，这条路成立且不用动数据：查找本来就都是路径带版本号；存量数据里 version 全局唯一，所以 (path, version) 本来就唯一。UUID 的代价只剩老数据重写；按负责人的四条改完后版本号成了不透明标识，老数据原样保留，读取时在仓储统一 String() 归一，「0 表示无版本」改成 null（head_version 0 → NULL）。
+
+提交 d1e37650d（76 文件，子代理做、主代理复核）：vfs_revision 重建为 PRIMARY KEY (path, version)、version 无类型、去掉 WITHOUT ROWID 用 rowid 当创建序；迁移 vfs-revision-path-version-v1（库版本 40），老行原样搬、版本号不改；发号改 Random.uuid()；排序走 rowid；reset 的 afterVersion 改 afterSeq（按目标行的创建序截断——这一点任务书最初只笼统写了「把当数字用的地方改掉」，是主代理读 reset 实现后补发的提醒）；回滚并发指纹改成子树版本行数；快照编解码去掉 parseInt；分叉删掉换号重编码整段，检查点指针随消息行原样复制；版本清理的保活改成路径感知。
+
+主代理复核时改了一处：子代理写的保活 SQL 对每一行候选版本都把「所有带快照的消息」逐个拿来拼会话路径比对，是平方级。改成从版本行路径的 /sessions/{id}/ 段解析出会话 id，直接配该会话自己的消息；用 node:sqlite 在内存库里跑七个场景验证（同会话被引用留、路径转义对得上、同号不同会话删、版本号前缀相同不算、版本号在但相对路径不同删、当前版本留、分叉会话共享同一份快照留）全部符合。
+
+回滚管理器为什么四百多行：主干四步，多出来的是「事务外算计划 + 进事务核对两个指纹 + 最多重试三次」、重复的版本预检、七种错误码与埋点。负责人拍板拆成 rollbackUser / rollbackAssistant 两个接口、简化后给他看代码；已派子代理：拆两个方法、算计划挪进事务删指纹重试、去掉重复预检、截尾两步写进回滚并删 TruncateTailManager 与 truncateMessagesAfter 死链（桌面 truncateAfter IPC 已删，它是唯一调用方）。
+
+未做与待办：老库升级路径与vfs_revision 表重建没有真机验证；除迁移测试外测试一轮未跑；回滚子代理结果待核对。
