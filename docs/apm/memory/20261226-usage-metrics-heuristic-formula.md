@@ -194,3 +194,21 @@ assistant:
 
 assistant:
 项目表确实还有 chat_project.agent_config_json，ProjectAgentConfig 标了 @deprecated、业务代码零读者，只在项目复制时原样抄。按拍板一并删除。子代理在主目录提交两笔：ba5fd56a2 会话拆分（chat_session 拆成 agent_id、model_id 两列，Session 上 agentId 与 modelId 两个可空字段，SessionAgentConfig 与 schema 删除，迁移 chat-session-split-agent-model-v1 解旧 JSON 搬值后删旧列，桌面 IPC 改为 SessionBindingDto {agentId, modelId}，手机五处改读独立字段）；e191d9361 项目级删除（列、类型、校验、Project.agentConfigJson、insert 第二参、启动探测，迁移 chat-project-drop-agent-config-json-v1）。SCHEMA_BOOT_VERSION 38。setSessionAgentConfig 早已并入 SessionService.updateByParams，参数拆成独立的 agentId / modelId。两条迁移测试已写并通过；其余测试没跑没修；手机端未实机验证。
+
+user:
+`agentId == null ? null : ...` 写得奇怪，agentId 有为空的可能吗？为空直接报错。
+
+assistant:
+改了：resolveModelNameForSession 返回 Result<string>，会话不存在报 CHAT_NOT_FOUND，没绑智能体报 AGENT_NOT_CONFIGURED，两边都没模型或模型查不到报 AGENT_MODEL_NOT_SET，仓储错误原样上抛，不再悄悄落空列。说明：新建会话一定会带 agentId（取不到时回落通用智能体），只有迁移来的老会话可能为空。核心包构建通过，测试没跑。
+
+user:
+resolveModelNameForSession 取 modelName 却返回 modelId？直接返回 model 实体更好，名字也不是 queryXxByXx 的风格。
+
+assistant:
+改了（edb314a28）：方法移到 ModelManager，命名 queryBySession(sessionId)，返回 Result<Model>；AgentResolveManager 里的 resolveModelNameForSession 与 modelRepository 依赖删除；MessageManager 的依赖从 agentResolveManager 换成 modelManager，三处调用改为取 .vendorModelId。核心包构建通过，测试没跑。说明：原方法返回的是 vendorModelId（即 chat_message.model_name 列存的值），不是模型行 id，名字与类型确实容易混。
+
+user:
+全部替换（凡是「给会话算当前模型」的地方都走 ModelManager.queryBySession）。
+
+assistant:
+子代理在主目录提交 3508e44e9：新增 ModelService.queryBySession 转调口；核心包的 resolveApplicationModelIdForRun（带 sessionId 时）、prompt-preview、prompt-usage、session-usage，桌面的 prompt.ts agentMeta，手机的 ModelPickerModal、chat-agent-meta、stream-token-estimator 全部改走 queryBySession。保留原路径（无会话或非会话规则）：桌面 agent.ts resolveCurrent（工作区当前智能体）、run-agent-turn 的 resolveChildModel（子代理 pin → 父模型）、智能体编辑表单初值。行为变化：带会话时查不到模型由静默回退改为报 CHAT_NOT_FOUND / AGENT_NOT_CONFIGURED / AGENT_MODEL_NOT_SET；无模型场景 usage/preview 回落默认，agentMeta/picker 显示未选择模型；模型行悬空与未选择不再区分；手机端 stream-token-estimator 原先优先级写反（会话模型压过智能体 pin）已修正。构建与三端类型检查通过，测试没跑没修。
