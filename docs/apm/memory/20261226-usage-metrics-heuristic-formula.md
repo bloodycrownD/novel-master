@@ -511,3 +511,12 @@ isVfsDegradable 查到的结论（没删，等负责人定）：它不是没人�
 ## assistant：
 
 三条都成立，方案改了。批注服务的调用点基本都在事件处理和副作用里，加 await 即可；内存副本去掉，服务就是仓储上面的异步薄壳。核实结果：user_vfs_pending 域在核心包里已经没有任何写方，只剩域名定义，是死域，整个删掉；file_cache 仍是活的工作区缓存，它的失效挪到回滚改文件的地方（rewindTo 成功后由缓存主人清），回滚管理器不再认识 kkv 域；SESSION_KKV_COMPOSER_STATUS_DOMAINS 删掉。新发现的真实代价在桌面端：批注存储现在在渲染进程里，持久化后渲染进程要走 IPC 读写，主进程改完要发事件让界面重读（仓库里 notify-composer-status-after-kkv-clear 是同款做法）。prd.md 已更新，等负责人拍板。
+
+
+## user：
+
+决定 v2 暂时不维护桌面端：把当前 version2 分支分出一份改名 archive-version-2-beta 作为保留 desktop 的存档分支，未来想再支持桌面端从它取；在 version2 上直接移除 desktop，CI 需要跟着更新。
+
+## assistant：
+
+archive-version-2-beta 已建在 1247e7e4f 并推到远端（网络重置重试三次才成；后台测试子代理的未提交改动不在存档里）。移除范围：apps/desktop、只有它在用的 packages/sksp-linux、sksp-mac、sksp-windows、仓库内的 novel-master-desktop-guide 技能；根 package.json、tsconfig.json、knip.json、.gitignore；ci.yml（blocking lint 步骤名与 check-ci-gates 登记表）、release.yml（desktop-windows、desktop-macos 两个 job、publish-release 的 needs、发布说明的下载节）；README、docs/release.md、nm-publish、nm-parallel-dev 的 script-patterns；package-lock 用 --package-lock-only 更新。保留 tdbc-driver-better-sqlite3（sksp-android、tdbc-conformance 与核心包测试在用）。已派后台子代理执行，不提交、不碰 packages/core/test 与 .openidea。输入框方案 prd.md 同步改成只涉及手机端（已提交）。
