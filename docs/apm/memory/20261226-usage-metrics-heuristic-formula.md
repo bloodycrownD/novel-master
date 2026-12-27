@@ -379,3 +379,12 @@ assistant：
 ## assistant：
 
 查实两件事：保护是错的，而且底下有真 bug——captureWorkplaceRecord 对空工作区返回 null，不记快照，消息于是继承上一条的旧快照，回滚会把用户已删掉的文件恢复出来。负责人拍板「历史数据不管，修代码」。已落地：空工作区也记一份空快照；回滚删掉空目标保护，连同错误码 SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET、文案、桌面端分支、错误守卫里的判断一起删除；记快照、路径换算按「单点使用即内联」并进调用处，SessionFilesManager 只剩 workplaceRoot。未处理项：AppErrorOps.firstDescriptorOf / toSnakeCase 两条 INLINE_CANDIDATE 是既有提示（有测试引用），本轮没动。
+
+
+## user：
+
+指出 reconcileVfsPaths 里到处用 TdbcTransaction.unwrapOrRollback 肯定不对，「事务内独立 IO 管线」的说法很怪；并问 vfs_revision 表有没有 status 字段。
+
+## assistant：
+
+查实 Transactional.execute 对回调返回的 Result.err 会自己抛回滚信号，所以在 transactional 回调里 return Result.err 就会回滚；「返回失败被包装层无视」说的是直接调 conn.transaction 的另一个助手。已改成普通 Result 写法并提交，try/catch 换成一次判断，restoreToRevision 并入 reconcileVfsPaths。中途试过把 reconcileVfsPaths 也内联，做错后撤回：它必须留成一个方法，因为整段恢复的所有失败要收成一个结果，调用点才能统一换成 SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED，两端界面靠这个错误码判断能否降级为只删对话。行为差异：恢复过程中的基础设施异常（非业务错误）以前也被包成 RESTORE_FAILED，现在原样上抛。vfs_revision 有 status（active / deleted），deleted 行 content_hash 为 NULL。
