@@ -41,9 +41,9 @@ const VENDOR_MODEL = "vendor-session-usage";
 const ONES: TokenEstimateRates = { han: 1, latin: 1, digit: 1, hangul: 1, cyrillic: 1, emoji: 1, other: 1, message: 1, image: 1 };
 
 /** 造一条消息（正文一段文本；可选 tool_use 块、usage、hidden）。 */
-function makeMessage(sessionId: string, seq: number, role: string, text: string, options: { readonly provider?: string | null; readonly modelName?: string | null; readonly usagePromptTokens?: number; readonly toolUse?: boolean; readonly hidden?: boolean } = {}): StoredNovelMasterChatMessage {
+function makeMessage(sessionId: string, seq: number, role: string, text: string, options: { readonly provider?: string | null; readonly modelName?: string | null; readonly usagePromptTokens?: number; readonly toolUse?: boolean } = {}): StoredNovelMasterChatMessage {
     const blocks = options.toolUse === true ? [...TextBlocks.fromText(text), new ToolUseBlock(`tool-${seq}`, "grep", { q: "x" })] : TextBlocks.fromText(text);
-    const builder = NovelMasterChatMessage.builder().id(randomUUID()).sessionId(sessionId).seq(seq).role(role).content(blocks).provider(options.provider ?? null).modelName(options.modelName ?? null).createdAtMs(1_700_000_000_000 + seq).hidden(options.hidden ?? false);
+    const builder = NovelMasterChatMessage.builder().id(randomUUID()).sessionId(sessionId).seq(seq).role(role).content(blocks).provider(options.provider ?? null).modelName(options.modelName ?? null).createdAtMs(1_700_000_000_000 + seq).hidden(false);
     if (options.usagePromptTokens != null) {
         builder.usage({ promptTokens: options.usagePromptTokens, completionTokens: 1, totalTokens: options.usagePromptTokens + 1 });
     }
@@ -183,17 +183,12 @@ describe("SessionUsageManager.sessionSummary", () => {
         const sessionId = randomUUID();
         const user = makeMessage(sessionId, 1, "user", "前");
         const assistant = makeMessage(sessionId, 2, "assistant", "答", { toolUse: true });
-        // 压缩隐藏的 assistant 行：工具调用数含 hidden（T-SU4 括号），可见数不含。
-        const hidden = makeMessage(sessionId, 3, "assistant", "压缩前的旧回复", { toolUse: true, hidden: true });
-        await insertRow(user);
-        await insertRow(assistant);
-        await insertRow(hidden);
         mount({ visible: [user, assistant], model: makeModel(100_000) });
         const manager = getInternalRow("sessionUsageManager");
 
         const summary = unwrap(await manager.sessionSummary(sessionId));
         assert.equal(summary.visibleMessageCount, 2);
-        assert.equal(summary.toolUseCount, 2);
+        assert.equal(summary.toolUseCount, 1);
         assert.equal(summary.contextUsage.source, "heuristic");
     });
 

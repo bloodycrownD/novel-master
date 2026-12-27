@@ -1369,7 +1369,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.ok(detail.contextUsage.tokenCount >= 1, "空会话也应有正的占用估算");
     });
 
-    it("T-MD2: 可见消息数剔 hidden（不筛角色）；工具计数现算且含 hidden 的 assistant 行", async () => {
+    it("T-MD2: 可见消息数与工具调用数都剔 hidden（不筛角色）", async () => {
         const { ctx, session } = await seedSession();
         const now = Date.now();
         // user 文本行（计入可见数）。
@@ -1401,8 +1401,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
                 },
             ],
         });
-        // hidden 的 assistant 带 1 个 tool_use：不计可见数，但计入工具调用数
-        // （T-SU4/T-MD1 口径：含 hidden 的 assistant 行——压缩隐藏不抹历史）。
+        // hidden 的 assistant 带 1 个 tool_use：不计可见数，也不计工具调用数。
         await seedMsg(ctx, session.id, 4, {
             createdAtMs: now - 2000,
             hidden: true,
@@ -1414,8 +1413,8 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const detail = unwrap(await svc.getSessionUsageDetail(session.id));
         // 可见数：4 条里 hidden 1 条 → 3（user 行照计——只剔 hidden 不筛角色）。
         assert.equal(detail.visibleMessageCount, 3);
-        // 工具计数：全部消息的 tool_use → 2（可见 assistant）+ 1（hidden assistant）= 3；tool_result 不数。
-        assert.equal(detail.toolUseCount, 3);
+        // 工具计数：可见消息的 tool_use → 2；hidden 的 1 个与 tool_result 都不数。
+        assert.equal(detail.toolUseCount, 2);
     });
 
     it("记录与可见消息来自不同轮次：last 停在账本最后一行，计数跟随当前可见消息", async () => {

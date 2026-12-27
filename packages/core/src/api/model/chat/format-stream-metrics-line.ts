@@ -46,7 +46,8 @@ export const StreamMetricsLine = {
 
     /** 构建 metrics 条文案切片（供 ChatStreamMetricsBar 与单测共用）。 */
     build(metrics: StreamMetricsLineInput): StreamMetricsLineParts {
-        const tokens = Number.charCount(metrics.completionTokens);
+        // 展示层四舍五入成整数：估算增量不取整，读值本身保持小数不动。
+        const tokens = Number.charCount(Math.round(metrics.completionTokens));
         if (metrics.tokensPerSecond != null) {
             // tok/s 数字格式（对齐统计页 formatTokensPerSecond 惯例：≥100 整数、否则
             // 1 位小数；整数值不带尾随 .0——与 T-M8 例文「45 tok/s」形态一致）。
