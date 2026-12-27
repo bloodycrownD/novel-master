@@ -39,12 +39,12 @@ export class MessageRollbackManager extends BaseManager {
     async rollbackTo(messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
             const found = await self.messageRepository.queryById(messageId);
-            const foundAnchor = found.ensure((message) => message != null, new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
-            if (!foundAnchor.ok) {
-                return Result.err(foundAnchor.error);
+            const foundMessage = found.ensure((message) => message != null, new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
+            if (!foundMessage.ok) {
+                return Result.err(foundMessage.error);
             }
-            const anchor = foundAnchor.value;
-            const { sessionId } = anchor;
+            const message = foundMessage.value;
+            const { sessionId } = message;
             const foundSession = await self.container.get("sessionRepository").queryById(sessionId);
             if (!foundSession.ok) {
                 return Result.err(foundSession.error);
@@ -52,7 +52,7 @@ export class MessageRollbackManager extends BaseManager {
             // 消息在而会话不在是库被改坏了，走不变量断言。
             assert(foundSession.value != null, `chat_session 缺失消息所属的会话: ${sessionId}`);
             const projectId = foundSession.value.projectId;
-            const recordHash = anchor.checkpointRecordHash;
+            const recordHash = message.checkpointRecordHash;
             const snapshot = recordHash == null ? Result.ok(new Map<string, string>()) : await self.snapshotTreeOf(projectId, sessionId, recordHash);
             if (!snapshot.ok) {
                 return Result.err(snapshot.error);
@@ -74,7 +74,7 @@ export class MessageRollbackManager extends BaseManager {
                 const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
                 return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId }));
             }
-            return self.deleteFrom(anchor);
+            return self.deleteFrom(message);
         });
     }
 
@@ -85,23 +85,23 @@ export class MessageRollbackManager extends BaseManager {
     async truncateFrom(messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
             const found = await self.messageRepository.queryById(messageId);
-            const foundAnchor = found.ensure((message) => message != null, new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
-            if (!foundAnchor.ok) {
-                return Result.err(foundAnchor.error);
+            const foundMessage = found.ensure((message) => message != null, new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
+            if (!foundMessage.ok) {
+                return Result.err(foundMessage.error);
             }
-            return self.deleteFrom(foundAnchor.value);
+            return self.deleteFrom(foundMessage.value);
         });
     }
 
     /** 删掉这条消息和它后面的；真删到了行就清掉所属会话的输入框状态缓存（它是按当前消息算的）。 */
-    private async deleteFrom(anchor: NovelMasterChatMessage): Promise<Result<void, AppError>> {
-        const deleted = await this.messageRepository.deleteByParams({ sessionId: anchor.sessionId, fromSeq: anchor.seq });
+    private async deleteFrom(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {
+        const deleted = await this.messageRepository.deleteByParams({ sessionId: message.sessionId, fromSeq: message.seq });
         if (!deleted.ok) {
             return Result.err(deleted.error);
         }
         if (deleted.value > 0) {
             for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
-                const cleared = await this.container.get("sessionKkvRepository").clearDomain(anchor.sessionId, domain);
+                const cleared = await this.container.get("sessionKkvRepository").clearDomain(message.sessionId, domain);
                 if (!cleared.ok) {
                     return Result.err(cleared.error);
                 }

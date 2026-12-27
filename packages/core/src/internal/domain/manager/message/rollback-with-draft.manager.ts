@@ -36,18 +36,18 @@ export class RollbackWithDraftManager {
     /** 先读这条消息（附件要在它被删前读出来），执行回滚；成功后用户消息的附件还原成草稿，其余清空该会话草稿。 */
     private async withDraft(messageId: string, run: () => Promise<Result<void, AppError>>): Promise<Result<void, AppError>> {
         const found = await this.messageRepository.queryById(messageId);
-        const foundAnchor = found.ensure((message) => message != null, new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
-        if (!foundAnchor.ok) {
-            return Result.err(foundAnchor.error);
+        const foundMessage = found.ensure((message) => message != null, new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
+        if (!foundMessage.ok) {
+            return Result.err(foundMessage.error);
         }
-        const anchor = foundAnchor.value;
-        const { sessionId } = anchor;
+        const message = foundMessage.value;
+        const { sessionId } = message;
         const rolled = await run();
         if (!rolled.ok) {
             return Result.err(rolled.error);
         }
-        if (anchor != null && ChatMessageClassifier.isUndoSendEligible(anchor)) {
-            for (const draft of AttachmentXmlCodec.decodeAnnotateDrafts(anchor.attachments)) {
+        if (message != null && ChatMessageClassifier.isUndoSendEligible(message)) {
+            for (const draft of AttachmentXmlCodec.decodeAnnotateDrafts(message.attachments)) {
                 this.chatAnnotateDraftStore.add(sessionId, draft);
             }
         } else {
