@@ -585,3 +585,14 @@ spec.md 已同步（只改文档）：「待负责人确认」改为「负责人
 ## assistant：
 
 采纳并写进 prd.md 与 spec.md：共三个域，各有仓储当主人——ComposerDraftRepository、FileCacheRepository、StreamMetricsRepository（stream_metrics 只有 session-run-unit.manager 一个使用方，顺手一起做）。session-kkv-domains.ts 整个删除，域名与键名挪进各自仓储文件当私有常量。规矩说准为：针对某个域的读写清一律走该域仓储；不区分域的整会话操作（clearSession、数据清理按域回收）留在裸仓库。核心包里十五个文件在用裸 session kkv，手机端四处直接用（useChatTabController、useChatTabMessageActions、workplace-block.service、project-composer-status），其中针对域的改走仓储。新增守卫：三个域的名字与键名在核心包里只出现在各自仓储文件里。
+
+
+## user：
+
+下次可以多派遣几个子代理干活，提高并发度。随后说：记得把所有 TODO 干完，我去休息了。
+
+## assistant：
+
+并发指示已写进 docs/apm/RULE.md「子代理与记忆」（同一波次并行派多个子代理，硬约束是同一波不改同一批文件，按目录划边界；有依赖的分波次）。当前只有一个后台子代理在跑（它同时占着核心包源码与测试目录），排队的事都要改同一批文件，所以暂时拆不开；它回来后按波次并行：核心实现、手机端、测试欠账、文档与工作流清理各自一个子代理。
+
+负责人离开期间自主推进 docs/TODO.md。两类不动：第六组「等负责人定的」是负责人的决定，不替他定；第四组实机验证需要连接手机，没有设备就跳过并在汇报里说明。
