@@ -7,7 +7,8 @@
  * - `thinking` / `tool_use` 的 `thinkingSignature` 改名 `signature`；
  * - `redacted_thinking` 去掉 `thinkingSignature`；
  * - 丢弃 `image` 块与全空白 `text` 块；
- * - assistant 行上（`provider` 为三家协议之一时）给文本/思考/工具调用块补 `protocol`。
+ * - assistant 行上（`provider` 为三家协议之一时）给文本/思考/工具调用块补 `protocol`；
+ *   列已被删掉的库（新库 / 删列后）跳过这一步。
  *
  * 按 `session_id, seq, id` 键集分页读行（每批 500 行），同会话（含本行先扫到的）`tool_use`
  * 攒成 `id → name` 表给 `tool_result` 回查。坏 JSON / 非对象 / `blocks` 非数组的行
@@ -32,7 +33,7 @@ type ContentBlocksRow = {
     session_id: string;
     seq: number;
     role: string;
-    provider: string | null;
+    provider?: string | null;
     content_json: string;
 };
 
@@ -45,6 +46,10 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
     id: "chat-message-content-blocks-v2",
     async up(tx: TdbcConnection): Promise<void> {
         const tdbcTemplate = new TdbcTemplate(tx);
+        // provider 列由 chat-message-drop-legacy-columns-v1 在本迁移之后删除；新库直接没有这列。
+        // 列在就投影它（给存量块补 protocol），不在就取同一批行的无 provider 版本。
+        const presentColumns = await tdbcTemplate.query<{ name: string }>(ChatMessageSql.listLegacyColumns, {});
+        const rowsSql = presentColumns.some((column) => column.name === "provider") ? ChatMessageSql.listContentBlocksRowsPage : ChatMessageSql.listContentBlocksRowsPageWithoutProvider;
         let currentSessionId: string | null = null;
         const toolNames = new Map<string, string>();
         let cursor: { sessionId: string; seq: number; id: string } | null = null;
@@ -56,7 +61,7 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
             } else {
                 params = { afterSessionId: cursor.sessionId, afterSeq: cursor.seq, afterId: cursor.id, limit: BATCH_SIZE };
             }
-            const rows: ContentBlocksRow[] = await tdbcTemplate.query<ContentBlocksRow>(ChatMessageSql.listContentBlocksRowsPage, params);
+            const rows: ContentBlocksRow[] = await tdbcTemplate.query<ContentBlocksRow>(rowsSql, params);
             if (rows.length === 0) {
                 break;
             }
@@ -66,8 +71,9 @@ export const ChatMessageContentBlocksV2: SchemaMigration = {
                     toolNames.clear();
                 }
                 let protocol: string | null = null;
-                if (row.role === "assistant" && (row.provider === "openai" || row.provider === "anthropic" || row.provider === "gemini")) {
-                    protocol = row.provider;
+                const provider = row.provider ?? null;
+                if (row.role === "assistant" && (provider === "openai" || provider === "anthropic" || provider === "gemini")) {
+                    protocol = provider;
                 }
                 let parsed: unknown;
                 try {

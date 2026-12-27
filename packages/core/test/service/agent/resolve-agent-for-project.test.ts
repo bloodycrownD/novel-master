@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { AppError, AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
-import { AgentRunShared } from "../../../src/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { AgentResolveManager } from "../../../src/internal/domain/manager/agent/agent-resolve.manager.js";
 import { bindCoreContainer } from "../../../src/api/registry/core-container.js";
 import { rejectsErr, unwrap } from "../../helpers/result-unwrap.js";
 
@@ -12,7 +12,7 @@ import { rejectsErr, unwrap } from "../../helpers/result-unwrap.js";
  * 已随「项目智能体下线」裁定退役，「按项目 + 会话解析运行时定义」的语义迁入共享
  * 管理器，且只剩会话分支——会话持有的 agentId 走全局层解析，旧库残留的项目 custom
  * 配置（agentConfigJson）从结构上不再被读取，无需种子即可验证忽略语义。
- * resolveCurrentId / definition / modelId 家族由 agent-run-shared 主测试钉，不在此重复。
+ * resolveCurrentId / definition / modelId 家族由 agent-resolve 主测试钉，不在此重复。
  */
 
 /** 本文件的假登记表：makeRuntime 逐用例覆盖同名行，其余名字误取即断言红。 */
@@ -25,7 +25,7 @@ bindCoreContainer({
 } as never);
 
 /** 被测实例（无内存状态，依赖经取值属性从上面的假登记表取）。 */
-const shared = new AgentRunShared();
+const shared = new AgentResolveManager();
 
 function definition(name: string): AgentDefinition {
     return { name, prompts: { persist: [], dynamic: [] } };

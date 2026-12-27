@@ -145,7 +145,7 @@ function turnService(runtime: TestRuntime) {
     const core = freshCore(runtime.conn);
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
-    // resolve 链（AgentRunShared）读的是 sessionManager 行而非 sessionRuntimeService：同一份桩登记到这两行，
+    // resolve 链（AgentResolveManager）读的是 sessionManager 行而非 sessionRuntimeService：同一份桩登记到这两行，
     // queryById 供 resolveDefinitionForSession / resolveApplicationModelIdForRun 取会话级 agentConfig。
     registerInternalRow("sessionManager", runtime.sessions as unknown as CoreSet["sessionManager"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);

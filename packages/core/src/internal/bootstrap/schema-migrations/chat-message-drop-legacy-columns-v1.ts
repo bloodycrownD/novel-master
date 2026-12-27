@@ -9,14 +9,17 @@ const DROP_COLUMN_SQL = {
     content_blob: "ALTER TABLE chat_message DROP COLUMN content_blob",
     raw_json: "ALTER TABLE chat_message DROP COLUMN raw_json",
     provider_id: "ALTER TABLE chat_message DROP COLUMN provider_id",
+    provider: "ALTER TABLE chat_message DROP COLUMN provider",
 } as const;
 
 /**
- * 删掉 chat_message 的四个历史列：
+ * 删掉 chat_message 的五个历史列：
  * - content_encoding / content_blob：正文早已只写明文（content_json），两列不再读写。
  *   压缩列还有非空行的老库不删这两列——读路径已经只认 content_json，这里只是不悄悄丢掉旧数据的最后一份。
  * - raw_json：已没有任何写入方。
  * - provider_id：账本行改由调用方直接给服务商配置 id，消息上不再存。
+ * - provider：协议快照已并入账本行（usage_record.provider），消息上不再存；本迁移必须排在
+ *   chat-message-content-blocks-v2 之后，那一步读这列给存量块补 protocol。
  */
 export const ChatMessageDropLegacyColumnsV1: SchemaMigration = {
     id: "chat-message-drop-legacy-columns-v1",

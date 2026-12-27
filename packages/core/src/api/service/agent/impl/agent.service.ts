@@ -1,5 +1,5 @@
 /**
- * {@link AgentService} facade：薄转调内部行 agentManager 与 agentRunShared。
+ * {@link AgentService} facade：薄转调内部行 agentManager 与 agentResolveManager。
  *
  * @module api/service/agent/impl/agent.service
  */

@@ -20,4 +20,7 @@ export interface UsageRecordPort {
 
     /** 会话最新一条账本行（created_at_ms 倒序取首行）；该会话还没有账本行返回 null。 */
     queryLatestBySessionId(sessionId: string): Promise<Result<Row | null, AppError>>;
+
+    /** 会话里 `model_name` 相等、`message_seq` 非空的最新一条账本行（created_at_ms 倒序取首行）；没有返回 null。 */
+    queryLatestWithModel(sessionId: string, modelName: string): Promise<Result<Row | null, AppError>>;
 }

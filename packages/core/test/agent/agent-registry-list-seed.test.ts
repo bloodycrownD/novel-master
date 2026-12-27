@@ -34,19 +34,19 @@ describe("general 落文件后的 AgentManager 语义（T-AG2）", () => {
     });
 
     it("空 agentId 回落链：state 为空时 resolveCurrentId 回落到 general", async () => {
-        const { AgentRunShared } = await import("../../src/internal/domain/manager/agent/agent-run-shared.manager.js");
+        const { AgentResolveManager } = await import("../../src/internal/domain/manager/agent/agent-resolve.manager.js");
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
-        // di 测试改道（对象装配拍板②）：AgentRunShared 的依赖是类内取值属性经
+        // di 测试改道（对象装配拍板②）：AgentResolveManager 的依赖是类内取值属性经
         // CoreContainer 取——state 假件登记进当代登记表（现行行名 persistentStateRepository），
         // agentManager 走当代真行（回落链要读 general 文件）。
         core.register("persistentStateRepository", { getCurrentAgentId: async () => ({ ok: true, value: undefined }) } as never);
-        const resolved = unwrap(await new AgentRunShared().resolveCurrentId("proj-general-test"));
+        const resolved = unwrap(await new AgentResolveManager().resolveCurrentId("proj-general-test"));
         assert.equal(resolved, GENERAL_AGENT_ID);
     });
 
     it("general 损坏标 invalid 时回落链不再命中它（现行契约只回 general，不退到下一个 agent）", async () => {
-        const { AgentRunShared } = await import("../../src/internal/domain/manager/agent/agent-run-shared.manager.js");
+        const { AgentResolveManager } = await import("../../src/internal/domain/manager/agent/agent-resolve.manager.js");
         const ctx = getNovelMasterTestContext();
         const manager = freshCore(ctx.conn).get("agentManager");
         const vfs = ctx.globalVfs();
@@ -61,7 +61,7 @@ describe("general 落文件后的 AgentManager 语义（T-AG2）", () => {
         // 回落链只认 general：general 无效 → undefined（旧「退到清单下一个真实 agent」契约已退役）。
         const core = freshCore(ctx.conn);
         core.register("persistentStateRepository", { getCurrentAgentId: async () => ({ ok: true, value: undefined }) } as never);
-        const resolved = unwrap(await new AgentRunShared().resolveCurrentId("proj-general-test"));
+        const resolved = unwrap(await new AgentResolveManager().resolveCurrentId("proj-general-test"));
         assert.equal(resolved, undefined);
 
         // 复原：删掉坏文件经启动段重种回来（下一个用例依赖干净的 general）。

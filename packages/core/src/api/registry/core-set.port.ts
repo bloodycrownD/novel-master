@@ -68,7 +68,7 @@ import type { MessageFloorOps } from "@/internal/domain/manager/message/message-
 import type { MessageForkOps } from "@/internal/domain/manager/message/message-fork.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import type { MessageRollbackManager } from "@/internal/domain/manager/message/message-rollback.manager.js";
-import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import type { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
@@ -315,8 +315,8 @@ export interface CoreContainerRows {
     /** R9 聊天链接点击意图三步编排（chatParts 行的路由本体）。 */
     readonly chatLinkRouter: ChatLinkRouter;
     // —— 以下为 manager/{agent,provider,prompt,tokenizer} 域装配线新增（同上先例：原静态对象 / 对象字面量补成类，行名 = 原对象名小驼峰）——
-    /** Agent run 共享 resolve 语义（原 AgentRunShared 对象字面量补成类）。 */
-    readonly agentRunShared: AgentRunShared;
+    /** Agent run 共享 resolve 语义（原共享 resolve 对象字面量补成类）。 */
+    readonly agentResolveManager: AgentResolveManager;
     /** Agent 工具策略过滤（原 AgentTools 对象字面量补成类）。 */
     readonly agentTools: AgentTools;
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */

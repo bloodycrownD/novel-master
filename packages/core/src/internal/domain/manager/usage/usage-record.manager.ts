@@ -7,7 +7,7 @@
 import type { Row } from "@/api/driver/tdbc.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { UsageRecord } from "@/internal/domain/component/usage/usage-record-builder.js";
+import { UsageRecord, type UsageRecordSource } from "@/internal/domain/component/usage/usage-record-builder.js";
 import type { SessionUsageLastRequest } from "@/internal/domain/model/chat/usage-stats.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
@@ -19,12 +19,12 @@ export class UsageRecordManager extends BaseManager {
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
 
     /** 消息上没有 token 真值、或消息已不存在时不记。 */
-    async record(messageId: string, providerId: string | null): Promise<Result<void, AppError>> {
+    async record(messageId: string, source: UsageRecordSource): Promise<Result<void, AppError>> {
         const found = await this.messageRepository.queryById(messageId);
         if (!found.ok) {
             return Result.err(found.error);
         }
-        const record = found.value == null ? null : UsageRecord.buildFromMessage(found.value, providerId);
+        const record = found.value == null ? null : UsageRecord.buildFromMessage(found.value, source);
         if (record != null) {
             const recorded = await this.usageRecordRepository.insert(record);
             return recorded.ok ? Result.ok(undefined) : Result.err(recorded.error);

@@ -2,7 +2,7 @@
 
 # —— zh-CN ——
 zh-CN:
-  # —— agent：定义校验 / 注册表 / 运行前置（validate-agent-definition、agent-definition.schema、agent-registry、agent-run-shared、run-agent-turn）——
+  # —— agent：定义校验 / 注册表 / 运行前置（validate-agent-definition、agent-definition.schema、agent-registry、agent-resolve、run-agent-turn）——
   agent:
     invalid_schema: Agent 定义格式不合法
     "invalid_schema.name_required": definition.name 必填且为非空字符串（写在 definition 顶层；工具参数 name 仅用于定位，不能替代）

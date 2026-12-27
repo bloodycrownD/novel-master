@@ -29,4 +29,9 @@ export class SqliteUsageRecordRepository extends BaseRepository implements Usage
         const rows = await this.tdbcTemplate.query<Row>(UsageRecordSql.queryLatestBySessionId, { sessionId });
         return Result.ok(rows[0] ?? null);
     }
+
+    async queryLatestWithModel(sessionId: string, modelName: string): Promise<Result<Row | null, AppError>> {
+        const rows = await this.tdbcTemplate.query<Row>(UsageRecordSql.queryLatestWithModel, { sessionId, modelName });
+        return Result.ok(rows[0] ?? null);
+    }
 }

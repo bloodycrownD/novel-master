@@ -8,16 +8,16 @@
  */
 
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
-/** run 解析链的已知失败集合：真源已随 R16 下沉 manager 层（agent-run-shared），本端口同居转出。 */
+/** run 解析链的已知失败集合：真源已随 R16 下沉 manager 层（agent-resolve），本端口同居转出。 */
 export { AGENT_RUN_RESOLVE_KEYS };
 
 /**
  * Agent 域规则零件服务契约：对 run 解析与会话解析的逐字转调；
- * 错误码与 Result 通道与原零件一致。本体（AgentRunShared）
+ * 错误码与 Result 通道与原零件一致。本体（AgentResolveManager）
  * 依赖已收进类内取值属性（对象装配拍板②），签名只剩数据参数。
  */
 export interface AgentRulesService {

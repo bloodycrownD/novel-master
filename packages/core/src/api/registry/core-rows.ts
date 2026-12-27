@@ -17,7 +17,7 @@ import { MessageCheckpointManager } from "@/internal/domain/manager/message/mess
 import { MessageRollbackManager } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
-import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
@@ -240,6 +240,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionFilesManager",
     "truncateTailManager",
     "agentManager",
+    "agentResolveManager",
     "skillManager",
     "smartSortRuleManager",
     "templateManager",
@@ -411,7 +412,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 内部行（manager/{agent,provider,prompt,tokenizer} 域：原静态对象 / 对象字面量补成类，
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；依赖在类内经取值
     // 属性取（对象装配拍板②）。
-    agentRunShared: () => new AgentRunShared(),
+    agentResolveManager: () => new AgentResolveManager(),
     agentTools: () => new AgentTools(),
     databaseBackupExport: () => new DatabaseBackupExport(),
     // 内部行（manager/db-backup 域）：服务商三表备份快照读写编排管理器（dump(conn) /

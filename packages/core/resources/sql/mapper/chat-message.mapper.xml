@@ -14,12 +14,12 @@
 -->
 <mapper namespace="chat_message">
 
-  <sql id="selectColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
+  <sql id="selectColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
 
-  <!-- 写侧 18 列，与读投影同列。列顺序与 message.repository.ts 的 toParams 对象键顺序一一对应，改一处必须同步另一处。 -->
-  <sql id="insertColumns">id, session_id, seq, role, content_json, provider, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
+  <!-- 写侧 17 列，与读投影同列。列顺序与 message.repository.ts 的 toParams 对象键顺序一一对应，改一处必须同步另一处。 -->
+  <sql id="insertColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
 
-  <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。hasUsage 只看带 usage（prompt_tokens 非空）的行。 -->
+  <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->
   <select id="queryByParams">
     SELECT <include ref="selectColumns"/>
     FROM chat_message
@@ -32,8 +32,6 @@
       <if test="fromSeq != null"> AND seq &gt;= #{fromSeq}</if>
       <if test="toSeq != null"> AND seq &lt;= #{toSeq}</if>
       <if test="beforeSeq != null"> AND seq &lt; #{beforeSeq}</if>
-      <if test="modelName != null"> AND model_name = #{modelName}</if>
-      <if test="hasUsage === true"> AND prompt_tokens IS NOT NULL</if>
     </where>
     ORDER BY seq <choose><when test="descending === true">DESC</when><otherwise>ASC</otherwise></choose>
     <if test="limit != null">LIMIT #{limit}</if>
@@ -54,13 +52,13 @@
   <!-- 命名参数与 insertColumns 顺序、个数一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{provider}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson})
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson})
   </insert>
 
   <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：? 的个数与顺序同 insertColumns。 -->
   <insert id="insertBatch">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
   <!-- 会话复制 / 分叉共用：先建会话内临时映射表（旧 id → SQL 内生成的 UUID v4 新 id，
@@ -81,7 +79,7 @@
   <!-- 按临时映射把来源消息复制到目标会话：seq 照抄，其余列照抄，id 用映射里的新 UUID。 -->
   <insert id="copyBySession">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.provider, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json
+    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json
       FROM chat_message m
       JOIN temp.tmp_message_copy_map map ON map.old_id = m.id
      WHERE m.session_id = #{fromSessionId}
@@ -94,7 +92,6 @@
       <if test="contentJson !== undefined">content_json = #{contentJson},</if>
       <if test="hidden !== undefined">hidden = #{hidden},</if>
       <if test="attachmentsJson !== undefined">attachments_json = #{attachmentsJson},</if>
-      <if test="provider !== undefined">provider = #{provider},</if>
       <if test="modelName !== undefined">model_name = #{modelName},</if>
       <if test="usageProvided === true">prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens}, total_tokens = #{totalTokens}, cache_read_tokens = #{cacheReadTokens}, cache_creation_tokens = #{cacheCreationTokens}, first_token_ms = #{firstTokenMs}, duration_ms = #{durationMs},</if>
       <if test="extraJson !== undefined">extra_json = #{extraJson},</if>
@@ -119,9 +116,9 @@
     </where>
   </delete>
 
-  <!-- chat-message-drop-legacy-columns-v1 迁移专用：content_encoding / content_blob / raw_json / provider_id 四个历史列里哪些还在。 -->
+  <!-- chat-message-drop-legacy-columns-v1 迁移专用：content_encoding / content_blob / raw_json / provider_id / provider 五个历史列里哪些还在。 -->
   <select id="listLegacyColumns">
-    SELECT name FROM pragma_table_info('chat_message') WHERE name IN ('content_encoding', 'content_blob', 'raw_json', 'provider_id')
+    SELECT name FROM pragma_table_info('chat_message') WHERE name IN ('content_encoding', 'content_blob', 'raw_json', 'provider_id', 'provider')
   </select>
 
   <!-- 同一迁移专用：压缩列还有非空行的库不删列，免得悄悄丢掉旧数据的最后一份。只在两列还在时执行。 -->
@@ -132,6 +129,20 @@
   <!-- chat-message-content-blocks-v2 迁移专用：按 (session_id, seq, id) 键集分页读行；迁移先于列对齐执行，不能引用对齐后才有的列（如 extra_json），投影只取稳定列。 -->
   <select id="listContentBlocksRowsPage">
     SELECT id, session_id, seq, role, provider, content_json
+    FROM chat_message
+    <where>
+      <if test="afterSessionId != null">
+        session_id &gt; #{afterSessionId}
+        OR (session_id = #{afterSessionId} AND (seq &gt; #{afterSeq} OR (seq = #{afterSeq} AND id &gt; #{afterId})))
+      </if>
+    </where>
+    ORDER BY session_id, seq, id
+    LIMIT #{limit}
+  </select>
+
+  <!-- 同上，但 provider 列已不存在（新库或删列后的库）时不投影该列。 -->
+  <select id="listContentBlocksRowsPageWithoutProvider">
+    SELECT id, session_id, seq, role, content_json
     FROM chat_message
     <where>
       <if test="afterSessionId != null">

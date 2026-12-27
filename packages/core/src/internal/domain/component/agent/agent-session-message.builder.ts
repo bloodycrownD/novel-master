@@ -3,7 +3,7 @@
  *
  * InMemoryAgentSession.append / begin 与 EphemeralOverlayAgentSession.append / begin
  * 的逐字段同构组装收敛为一份：由内存会话补齐 id / sessionId / seq / createdAtMs /
- * hidden，provider / modelName 缺省 null（真实落库由 MessageManager 从会话解析），
+ * hidden，modelName 缺省 null（真实落库由 MessageManager 从会话解析），
  * usage / attachments / extra 原样跟随传入实体，附件空数组按未给处理。
  *
  * @module domain/component/agent/agent-session-message.builder
@@ -32,7 +32,6 @@ export const AgentSessionMessageBuilder = {
             .seq(args.seq)
             .role(args.message.role)
             .content(args.message.content)
-            .provider(null)
             .modelName(null)
             .createdAtMs(Date.now())
             .hidden(false)

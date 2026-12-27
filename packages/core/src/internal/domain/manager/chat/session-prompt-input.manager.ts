@@ -72,7 +72,7 @@ export class SessionPromptInputManager {
         if (definition != null) {
             resolved = definition;
         } else {
-            const resolvedAgent = await CoreContainer.get("agentRunShared").resolveDefinitionForSession(scope.projectId, scope.sessionId);
+            const resolvedAgent = await CoreContainer.get("agentResolveManager").resolveDefinitionForSession(scope.projectId, scope.sessionId);
             if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
             resolved = resolvedAgent.value.definition;
         }

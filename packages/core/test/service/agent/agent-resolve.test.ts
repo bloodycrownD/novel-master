@@ -5,7 +5,7 @@ import { AppError, AppErrorOps } from "../../../src/api/common/errors/app-error.
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "../../../src/api/model/chat/session-agent-config.js";
 import { GENERAL_AGENT_ID } from "../../../src/api/model/agent/general-agent.js";
-import { AgentRunShared } from "../../../src/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { AgentResolveManager } from "../../../src/internal/domain/manager/agent/agent-resolve.manager.js";
 // di 测试改道（拍板⑪）：persistentStateRepository / agentManager / sessionManager 假件逐行登记进最小取件口假登记表
 //（本文件无 DB、不装完整登记表——不引 core-rows，避免把服务桶导出链拖进装配）。
 import { bindCoreContainer } from "../../../src/api/registry/core-container.js";
@@ -21,7 +21,7 @@ bindCoreContainer({
 } as never);
 
 /** 被测实例（无内存状态，依赖经取值属性从上面的假登记表取）。 */
-const shared = new AgentRunShared();
+const shared = new AgentResolveManager();
 
 const sampleDefinition: AgentDefinition = {
     name: "Test",
@@ -66,7 +66,7 @@ function makeRuntime(overrides: {
     });
 }
 
-describe("agent-run-shared", () => {
+describe("agent-resolve", () => {
     it("resolveCurrentId prefers state over registry fallback", async () => {
         makeRuntime({ currentAgentId: "from-state" });
         assert.equal(unwrap(await shared.resolveCurrentId()), "from-state");

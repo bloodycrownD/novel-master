@@ -38,7 +38,7 @@ export const AgentRunService = {
    * 防止后来者把它当裸值 getter 用。
    */
     async resolveCurrentDefinitionOrThrow(runtime: DesktopNovelMasterRuntime): Promise<{ agentId: string; definition: AgentDefinition }> {
-        // 本体（AgentRunShared）依赖已收类内取值属性（对象装配拍板②），签名只剩数据参数；
+        // 本体（AgentResolveManager）依赖已收类内取值属性（对象装配拍板②），签名只剩数据参数；
         // runtime 形参保留（取 agentRules 行），调用方与测试 mock 的签名不变。
         return mapResolveError(() => runtime.agentRules.resolveCurrentDefinition());
     },

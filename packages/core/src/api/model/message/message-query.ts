@@ -16,10 +16,6 @@ export interface MessageQuery {
     readonly toSeq?: number;
     /** seq < beforeSeq。 */
     readonly beforeSeq?: number;
-    /** model_name 精确匹配。 */
-    readonly modelName?: string;
-    /** true 只看带 usage（prompt_tokens 非空）的行。 */
-    readonly hasUsage?: boolean;
     readonly limit?: number;
     readonly offset?: number;
     /** true 按 seq 降序；否则升序。 */

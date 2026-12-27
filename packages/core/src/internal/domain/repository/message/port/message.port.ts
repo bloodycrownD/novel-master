@@ -47,9 +47,6 @@ export interface MessagePort {
     /** 按 id 取一行；不存在返回 null。 */
     queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>>;
 
-    /** 会话里 model_name 相同、带 usage、未隐藏的最新一条助手消息（seq 最大）；没有返回 null。 */
-    queryLatestWithUsage(sessionId: string, modelName: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>>;
-
     /** 会话内最大 seq；空会话返回 0（发号由调用方 +1）。 */
     maxSeqBySession(sessionId: string): Promise<Result<number, AppError>>;
 

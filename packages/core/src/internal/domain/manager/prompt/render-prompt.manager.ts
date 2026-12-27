@@ -74,7 +74,6 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
         seq: 0,
         role,
         content: TextBlocks.fromText(body),
-        provider: null,
         createdAtMs: 0,
         hidden: false,
     };
@@ -490,7 +489,7 @@ export class PromptBuilder {
    *
    * @remarks 本方法**不能**由 assembly 段转出（刻意保留独立实现）：`PromptLlmInput.messages`
    * 是 `NovelMasterChatMessage`，而 assembly 段是面向预览的文本投影——段里没有 `sessionId` /
-   * `content`（blocks 结构）/ `provider` / `modelName` /
+   * `content`（blocks 结构）/ `modelName` /
    * `createdAtMs` / `hidden` / `attachments` / `usage`；`MessageBodyText.formatForCliPreview`
    * 还会 trim 文本、默认丢弃 thinking、把 tool_result 段 unshift 到消息段首，并且
    * 只含 thinking 的可见消息产出 0 段。按段反推消息必然失真。两处 gating 的语义

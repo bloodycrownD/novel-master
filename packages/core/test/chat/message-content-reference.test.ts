@@ -53,7 +53,7 @@ function makeManager(): { readonly manager: MessageManager; readonly captured: C
             queryById: async () => Result.ok(existing),
         },
         usageRecordRepository: { insert: async () => Result.ok(true) },
-        agentRunShared: {
+        agentResolveManager: {
             resolveDefinitionForSession: async () => Result.err(new AppError("CHAT_NOT_FOUND", { detail: "stub" })),
             resolveApplicationModelIdForRun: async () => Result.err(new AppError("AGENT_MODEL_NOT_SET")),
         },

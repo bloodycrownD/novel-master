@@ -94,7 +94,7 @@ export const Prompt = {
             if (!session.ok) return Result.err(session.error);
             if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
             const config = session.value.agentConfig;
-            // 先取项目层定义，项目层没有再取全局定义（同核心 AgentRunShared.resolveDefinitionForProject）。
+            // 先取项目层定义，项目层没有再取全局定义（同核心 AgentResolveManager.resolveDefinitionForProject）。
             const fromProject = await rt.agentService.queryAgentFromProject(req.projectId, config?.agentId ?? "");
             const fromGlobal = fromProject.ok && fromProject.value != null ? fromProject : await rt.agentService.queryAgentFromGlobal(config?.agentId ?? "");
             const definition = fromGlobal.ok ? fromGlobal.value : null;

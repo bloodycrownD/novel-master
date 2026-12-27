@@ -757,7 +757,7 @@ export class DefaultAgentRunner {
                             if (block.type === "tool_use") return new ToolUseBlock(block.id, block.name, block.input, { protocol, signature: block.signature, invalidArguments: block.invalidArguments });
                             return block;
                         })
-                    // 来源快照（provider/modelName）不再由运行器传：MessageManager 在
+                    // 来源快照（modelName）不再由运行器传：MessageManager 在
                     // append / begin / complete 落库时按会话自己解析。运行器只带正文、
                     // 用量与 extra。耗时随 usage 一并落库；result.usage 缺失时仅含两个
                     // 耗时字段，token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
@@ -786,10 +786,14 @@ export class DefaultAgentRunner {
                         if (!appended.ok) { return finishRunFailure(appended.error); }
                         assistantMessageId = appended.value.id;
                     }
-                    // 用量账本与写消息分开：消息落库后再记。服务商配置 id 只在这里用
-                    // （写入时快照，服务商后续改名/删除不回写历史行）。不落库的会话查不到这条消息，不记。
+                    // 用量账本与写消息分开：消息落库后再记。协议 / 服务商配置 id / 模型名
+                    // 取本轮运行解析出的快照（不走已删的 chat_message.provider，服务商后续改名/删除不回写历史行）。不落库的会话查不到这条消息，不记。
                     if (persistMessages) {
-                        const usageRecorded = await this.usageRecords.record(assistantMessageId, savedModel.providerId);
+                        const usageRecorded = await this.usageRecords.record(assistantMessageId, {
+                            provider: provider.protocol,
+                            providerId: savedModel.providerId,
+                            modelName: savedModel.vendorModelId,
+                        });
                         if (!usageRecorded.ok) { return finishRunFailure(usageRecorded.error); }
                     }
                     assistantAppendedInRun = true;

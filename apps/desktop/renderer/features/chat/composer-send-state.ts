@@ -38,7 +38,6 @@ export function chatMessageFromDto(dto: ChatMessageDto): NovelMasterChatMessage 
         seq: dto.seq,
         hidden: dto.hidden,
         createdAtMs: dto.createdAtMs,
-        provider: null,
         content: dto.contentBlocks
                 .map(blockFromDto)
                 .filter((b): b is ContentBlock => b != null),

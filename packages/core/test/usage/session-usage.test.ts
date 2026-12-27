@@ -1,17 +1,18 @@
 /**
- * SessionUsageManager（读取链）：provider 档基线 + 增量、heuristic 档整体
- * 估算、无模型、contextWindow 未设置为 null、传入 prompt 视图的增量过滤、
+ * SessionUsageManager（读取链）：provider 档基线（账本 usage_record）+ 增量、
+ * heuristic 档整体估算、无模型、contextWindow 未设置为 null、传入 prompt 视图的
+ * 增量过滤、锚点失效（回滚截尾 / 压缩隐藏 / 账本无匹配行 / message_seq 为空）、
  * sessionSummary 的可见消息数与工具调用数现算。
  *
- * 消息行走共享内存真库（queryLatestWithUsage 真查询，T-SU1/T-SU3）；
+ * 账本走共享内存真库（SqliteUsageRecordRepository 真查询，T-SU1/T-SU3）；
  * 会话行 / 模型行 / build 产物 / 累加器权重用登记行假件——build 全链
  * （workplace / VFS / prepare）不在本文件覆盖面内。
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { SessionUsageManager } from "../../src/internal/domain/manager/usage/session-usage.manager.js";
-import { MessageRepository } from "../../src/internal/domain/repository/message/impl/message.repository.js";
+import { SqliteUsageRecordRepository } from "../../src/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
+import type { UsageRecordInsert } from "../../src/internal/domain/model/usage/usage-record.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
@@ -40,14 +41,10 @@ const VENDOR_MODEL = "vendor-session-usage";
 /** 全 1 权重：估算值 = 九桶特征计数之和，断言直观。 */
 const ONES: TokenEstimateRates = { han: 1, latin: 1, digit: 1, hangul: 1, cyrillic: 1, emoji: 1, other: 1, message: 1, image: 1 };
 
-/** 造一条消息（正文一段文本；可选 tool_use 块、usage、hidden）。 */
-function makeMessage(sessionId: string, seq: number, role: string, text: string, options: { readonly provider?: string | null; readonly modelName?: string | null; readonly usagePromptTokens?: number; readonly toolUse?: boolean } = {}): StoredNovelMasterChatMessage {
+/** 造一条消息（正文一段文本；可选 tool_use 块、hidden）。 */
+function makeMessage(sessionId: string, seq: number, role: string, text: string, options: { readonly toolUse?: boolean; readonly hidden?: boolean } = {}): StoredNovelMasterChatMessage {
     const blocks = options.toolUse === true ? [...TextBlocks.fromText(text), new ToolUseBlock(`tool-${seq}`, "grep", { q: "x" })] : TextBlocks.fromText(text);
-    const builder = NovelMasterChatMessage.builder().id(randomUUID()).sessionId(sessionId).seq(seq).role(role).content(blocks).provider(options.provider ?? null).modelName(options.modelName ?? null).createdAtMs(1_700_000_000_000 + seq).hidden(false);
-    if (options.usagePromptTokens != null) {
-        builder.usage({ promptTokens: options.usagePromptTokens, completionTokens: 1, totalTokens: options.usagePromptTokens + 1 });
-    }
-    return builder.build() as StoredNovelMasterChatMessage;
+    return NovelMasterChatMessage.builder().id(randomUUID()).sessionId(sessionId).seq(seq).role(role).content(blocks).createdAtMs(1_700_000_000_000 + seq).hidden(options.hidden ?? false).build() as StoredNovelMasterChatMessage;
 }
 
 function makeModel(contextWindowTokens: number): Model {
@@ -59,97 +56,135 @@ function makeBundle(visible: readonly StoredNovelMasterChatMessage[]): SessionPr
     return { definition, layout: definition.prompts, ctx: { workplaceDisplay: "", messages: visible }, input: { messages: visible } };
 }
 
-/** 换装本轮依赖：会话 / 模型 / build 产物 / 权重假件 + 绑测试库的消息仓储。 */
+interface LedgerSeed {
+    readonly sessionId: string;
+    readonly messageSeq?: number | null;
+    readonly provider?: string | null;
+    readonly modelName?: string | null;
+    readonly promptTokens?: number | null;
+    readonly completionTokens?: number | null;
+    readonly cacheReadTokens?: number | null;
+    readonly cacheCreationTokens?: number | null;
+    readonly createdAtMs?: number;
+}
+
+/** 直接落一条账本行（provider 列存协议名）；字段给才写，缺省 NULL。 */
+async function insertLedger(seed: LedgerSeed): Promise<void> {
+    const record: UsageRecordInsert = {
+        sessionId: seed.sessionId,
+        messageSeq: seed.messageSeq ?? null,
+        provider: seed.provider ?? null,
+        providerId: null,
+        modelName: seed.modelName ?? null,
+        promptTokens: seed.promptTokens ?? null,
+        completionTokens: seed.completionTokens ?? null,
+        totalTokens: null,
+        cacheReadTokens: seed.cacheReadTokens ?? null,
+        cacheCreationTokens: seed.cacheCreationTokens ?? null,
+        firstTokenMs: null,
+        durationMs: null,
+        createdAtMs: seed.createdAtMs ?? 1_700_000_000_000,
+    };
+    unwrap(await new SqliteUsageRecordRepository(new TdbcTemplate(getNovelMasterTestContext().conn)).insert(record));
+}
+
+/** 换装本轮依赖：会话 / 模型 / build 产物 / 权重假件 + 绑测试库的账本仓储。 */
 function mount(options: { readonly visible: readonly StoredNovelMasterChatMessage[]; readonly model: Model | null }): void {
-    registerInternalRow("messageRepository", new MessageRepository(new TdbcTemplate(getNovelMasterTestContext().conn)));
+    registerInternalRow("usageRecordRepository", new SqliteUsageRecordRepository(new TdbcTemplate(getNovelMasterTestContext().conn)));
     registerInternalRow("sessionRepository", { queryById: async () => Result.ok(new Session(PROJECT_ID, null, null, { agentId: "agent-x", modelId: MODEL_ID })) } as unknown as SessionRepository);
     registerInternalRow("modelRepository", { queryById: async () => Result.ok(options.model) } as unknown as SqliteModelRepository);
     registerInternalRow("sessionPromptInputManager", { build: async () => Result.ok(makeBundle(options.visible)) } as unknown as SessionPromptInputManager);
     registerInternalRow("tokenEstimatorStateManager", { rates: async () => ONES } as unknown as TokenEstimatorStateManager);
 }
 
-async function insertRow(message: StoredNovelMasterChatMessage): Promise<void> {
-    unwrap(await new MessageRepository(new TdbcTemplate(getNovelMasterTestContext().conn)).insert(message));
-}
-
 describe("SessionUsageManager.contextUsage", () => {
     it("provider 档：基线归一输入 + 基线序号起可见消息的增量（T-SU1）", async () => {
         const sessionId = randomUUID();
-        const anchor = makeMessage(sessionId, 1, "assistant", "锚", { provider: "openai", modelName: VENDOR_MODEL, usagePromptTokens: 50_000 });
+        const anchor = makeMessage(sessionId, 1, "assistant", "锚");
         const fresh = makeMessage(sessionId, 2, "user", "中".repeat(10));
-        await insertRow(anchor);
-        await insertRow(fresh);
+        await insertLedger({ sessionId, messageSeq: 1, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1 });
         mount({ visible: [anchor, fresh], model: makeModel(100_000) });
         const manager = getInternalRow("sessionUsageManager");
 
         const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
         // 增量 = 锚点回复（1 han + 1 message）+ user（10 han + 1 message）= 13（全 1 权重）。
         assert.equal(usage.source, "provider");
-        assert.equal(usage.tokenCount, 50_000 + 13);
+        assert.equal(usage.tokenCount, 50_013);
         assert.equal(usage.contextWindow, 100_000);
+    });
+
+    it("provider 档：取该会话该模型 created_at_ms 最新的账本行，别会话与 message_seq 空的行不参与", async () => {
+        const sessionId = randomUUID();
+        const otherSessionId = randomUUID();
+        const older = makeMessage(sessionId, 1, "assistant", "旧");
+        const newer = makeMessage(sessionId, 2, "assistant", "锚");
+        await insertLedger({ sessionId, messageSeq: 1, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 10_000, completionTokens: 1, createdAtMs: 1_700_000_000_001 });
+        await insertLedger({ sessionId, messageSeq: 2, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1, createdAtMs: 1_700_000_000_002 });
+        await insertLedger({ sessionId: otherSessionId, messageSeq: 2, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 99_999, completionTokens: 1, createdAtMs: 1_700_000_000_003 });
+        await insertLedger({ sessionId, messageSeq: null, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 88_888, completionTokens: 1, createdAtMs: 1_700_000_000_004 });
+        mount({ visible: [older, newer], model: makeModel(100_000) });
+        const manager = getInternalRow("sessionUsageManager");
+
+        const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
+        // 命中最新的 seq2 行（50 000）：增量只算锚点自身（1 han + 1 message）= 2。
+        assert.equal(usage.source, "provider");
+        assert.equal(usage.tokenCount, 50_002);
     });
 
     it("provider 档：锚点序号之前的可见消息已含在基线里，不进增量", async () => {
         const sessionId = randomUUID();
-        const anchor = makeMessage(sessionId, 2, "assistant", "锚", { provider: "openai", modelName: VENDOR_MODEL, usagePromptTokens: 50_000 });
-        await insertRow(anchor);
+        await insertLedger({ sessionId, messageSeq: 2, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1 });
         const earlier = makeMessage(sessionId, 0, "user", "前");
         const between = makeMessage(sessionId, 1, "user", "前");
+        const anchor = makeMessage(sessionId, 2, "assistant", "锚");
         mount({ visible: [earlier, between, anchor], model: makeModel(100_000) });
         const manager = getInternalRow("sessionUsageManager");
 
         const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
-        // 增量只算锚点自身（1 han + 1 message）；seq 0/1 已含在基线 50_000 里。
+        // 增量只算锚点自身（1 han + 1 message）；seq 0/1 已含在基线 50 000 里。
         assert.equal(usage.source, "provider");
         assert.equal(usage.tokenCount, 50_002);
     });
 
     it("provider 档：传入 prompt 视图时增量按 prompt.messages 过滤锚点序号", async () => {
         const sessionId = randomUUID();
-        const anchor = makeMessage(sessionId, 1, "assistant", "锚", { provider: "openai", modelName: VENDOR_MODEL, usagePromptTokens: 50_000 });
-        await insertRow(anchor);
+        await insertLedger({ sessionId, messageSeq: 1, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1 });
+        const anchor = makeMessage(sessionId, 1, "assistant", "锚");
         mount({ visible: [anchor], model: makeModel(100_000) });
         const manager = getInternalRow("sessionUsageManager");
-        const prompt: TokenEstimateRequestView = { messages: [makeMessage(sessionId, 2, "user", "中".repeat(10))] };
+        const prompt: TokenEstimateRequestView = { messages: [makeMessage(sessionId, 0, "user", "前"), anchor, makeMessage(sessionId, 2, "user", "中".repeat(10))] };
 
         const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID, prompt));
-        // 增量只算 prompt 里的那条 user（10 han + 1 message）= 11。
+        // 增量只算锚点（1 han + 1 message）+ prompt 里后续 user（10 han + 1 message）= 13；seq 0 已含在基线里。
         assert.equal(usage.source, "provider");
-        assert.equal(usage.tokenCount, 50_011);
-    });
-
-    it("heuristic 档：消息表没有该模型的带 usage 行，对可见上下文整体估算（T-SU2）", async () => {
-        const sessionId = randomUUID();
-        mount({ visible: [makeMessage(sessionId, 1, "user", "中".repeat(10))], model: makeModel(100_000) });
-        const manager = getInternalRow("sessionUsageManager");
-
-        const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
-        assert.equal(usage.source, "heuristic");
-        assert.equal(usage.tokenCount, 11);
-        assert.equal(usage.contextWindow, 100_000);
+        assert.equal(usage.tokenCount, 50_013);
     });
 
     it("provider 档基线按 model_name 匹配：换模型后不沿用（T-SU3）", async () => {
         const sessionId = randomUUID();
-        const anchor = makeMessage(sessionId, 1, "assistant", "锚", { provider: "openai", modelName: "别的模型", usagePromptTokens: 99_999 });
-        await insertRow(anchor);
-        mount({ visible: [makeMessage(sessionId, 2, "user", "中".repeat(10))], model: makeModel(100_000) });
+        await insertLedger({ sessionId, messageSeq: 1, provider: "openai", modelName: "别的模型", promptTokens: 99_999, completionTokens: 1 });
+        const anchor = makeMessage(sessionId, 1, "assistant", "锚");
+        const fresh = makeMessage(sessionId, 2, "user", "中".repeat(10));
+        mount({ visible: [anchor, fresh], model: makeModel(100_000) });
         const manager = getInternalRow("sessionUsageManager");
 
         const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
+        // 账本行模型名不匹配：整段可见上下文重估 = 2 + 11 = 13。
         assert.equal(usage.source, "heuristic");
-        assert.equal(usage.tokenCount, 11);
+        assert.equal(usage.tokenCount, 13);
     });
 
     it("基线 usage 归一失败（占位 0）按不可用处理，落 heuristic 档", async () => {
         const sessionId = randomUUID();
-        const anchor = makeMessage(sessionId, 1, "assistant", "锚", { provider: "openai", modelName: VENDOR_MODEL, usagePromptTokens: 0 });
-        await insertRow(anchor);
-        mount({ visible: [makeMessage(sessionId, 2, "user", "中".repeat(10))], model: makeModel(100_000) });
+        await insertLedger({ sessionId, messageSeq: 1, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 0, completionTokens: 1 });
+        const anchor = makeMessage(sessionId, 1, "assistant", "锚");
+        const fresh = makeMessage(sessionId, 2, "user", "中".repeat(10));
+        mount({ visible: [anchor, fresh], model: makeModel(100_000) });
         const manager = getInternalRow("sessionUsageManager");
 
         const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
         assert.equal(usage.source, "heuristic");
+        assert.equal(usage.tokenCount, 13);
     });
 
     it("无模型：heuristic 档、contextWindow null", async () => {
@@ -163,18 +198,71 @@ describe("SessionUsageManager.contextUsage", () => {
         assert.equal(usage.contextWindow, null);
     });
 
-    it("contextWindow 未设置（0）→ null，provider 档读数不受影响", async () => {
+    it("contextWindow 未设置（0）→ null；输入 token 按账本 provider 列协议归一（anthropic 含缓存列）", async () => {
         const sessionId = randomUUID();
-        const anchor = makeMessage(sessionId, 1, "assistant", "锚", { provider: "anthropic", modelName: VENDOR_MODEL, usagePromptTokens: 50_000 });
-        await insertRow(anchor);
+        await insertLedger({ sessionId, messageSeq: 1, provider: "anthropic", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1, cacheReadTokens: 100, cacheCreationTokens: 50 });
+        const anchor = makeMessage(sessionId, 1, "assistant", "锚");
         const fresh = makeMessage(sessionId, 2, "user", "中".repeat(10));
-        await insertRow(fresh);
         mount({ visible: [anchor, fresh], model: makeModel(0) });
         const manager = getInternalRow("sessionUsageManager");
 
         const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
+        // anthropic 加法项：50 000 + 100 + 50 = 50 150；增量 13。
         assert.equal(usage.source, "provider");
+        assert.equal(usage.tokenCount, 50_163);
         assert.equal(usage.contextWindow, null);
+    });
+});
+
+describe("SessionUsageManager.contextUsage 锚点失效（全部落 heuristic 档整体估算）", () => {
+    it("回滚截尾后锚点消息已不在可见消息里", async () => {
+        const sessionId = randomUUID();
+        // 账本里仍留着截尾前那次请求的基线（seq 2）；回滚截尾后可见消息只到 seq 1。
+        await insertLedger({ sessionId, messageSeq: 2, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1 });
+        mount({ visible: [makeMessage(sessionId, 1, "user", "中".repeat(10))], model: makeModel(100_000) });
+        const manager = getInternalRow("sessionUsageManager");
+
+        const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
+        // 整体估算 = 10 han + 1 message = 11。
+        assert.equal(usage.source, "heuristic");
+        assert.equal(usage.tokenCount, 11);
+        assert.equal(usage.contextWindow, 100_000);
+    });
+
+    it("压缩把锚点那条响应隐藏后，锚点序号不在可见消息里", async () => {
+        const sessionId = randomUUID();
+        await insertLedger({ sessionId, messageSeq: 2, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1 });
+        const visible = makeMessage(sessionId, 1, "user", "中".repeat(10));
+        const compressedAnchor = makeMessage(sessionId, 2, "assistant", "锚", { hidden: true });
+        // 压缩后可见上下文已剔除 hidden 的锚点响应，账本行仍在。
+        mount({ visible: [visible, compressedAnchor].filter((message) => !message.hidden), model: makeModel(100_000) });
+        const manager = getInternalRow("sessionUsageManager");
+
+        const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
+        assert.equal(usage.source, "heuristic");
+        assert.equal(usage.tokenCount, 11);
+    });
+
+    it("账本里没有匹配的行（T-SU2）", async () => {
+        const sessionId = randomUUID();
+        mount({ visible: [makeMessage(sessionId, 1, "user", "中".repeat(10))], model: makeModel(100_000) });
+        const manager = getInternalRow("sessionUsageManager");
+
+        const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
+        assert.equal(usage.source, "heuristic");
+        assert.equal(usage.tokenCount, 11);
+        assert.equal(usage.contextWindow, 100_000);
+    });
+
+    it("账本匹配行的 message_seq 为空", async () => {
+        const sessionId = randomUUID();
+        await insertLedger({ sessionId, messageSeq: null, provider: "openai", modelName: VENDOR_MODEL, promptTokens: 50_000, completionTokens: 1 });
+        mount({ visible: [makeMessage(sessionId, 1, "user", "中".repeat(10))], model: makeModel(100_000) });
+        const manager = getInternalRow("sessionUsageManager");
+
+        const usage = unwrap(await manager.contextUsage(sessionId, MODEL_ID));
+        assert.equal(usage.source, "heuristic");
+        assert.equal(usage.tokenCount, 11);
     });
 });
 

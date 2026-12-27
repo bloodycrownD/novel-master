@@ -2596,9 +2596,9 @@
       "form": "guard",
       "line": 57
     },
-    "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts#agentId == null || agentId === \"\"": {
+    "packages/core/src/internal/domain/manager/agent/agent-resolve.manager.ts#agentId == null || agentId === \"\"": {
       "form": "guard",
-      "line": 101
+      "line": 81
     },
     "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#userOnStream == null": {
       "form": "guard",

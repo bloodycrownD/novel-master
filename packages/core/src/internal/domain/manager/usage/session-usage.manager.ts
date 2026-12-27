@@ -2,14 +2,15 @@
  * 会话累计读口：可见消息数、工具调用数（现算）、上下文占用。
  *
  * 占用的算法（与弹窗、指标条、压缩阈值共用同一份计算）：
- * - 基线：消息表里该会话最新一条可见、带 usage、`model_name` 等于当前模型
- *   vendor id 的助手消息（`messageRepository.queryLatestWithUsage`，直接查表，
- *   无缓存、无失效挂点）；
- * - 查到基线 → `provider` 档：`tokenCount = 归一输入 token + 基线序号起可见
- *   消息的增量估算`（基线的 usage 是那次请求的输入真值，回复正文从基线序号
- *   起计入增量）；
- * - 查不到 → `heuristic` 档：对传入 prompt（缺省重建会话当前可见上下文）
- *   整体估算；
+ * - 基线：用量账本 `usage_record` 里该会话最新一条 `model_name` 等于当前模型
+ *   vendor id、`message_seq` 非空的记录（`usageRecordRepository.queryLatestWithModel`，
+ *   直接查账本、无缓存、无失效挂点）；`message_seq` 是那次响应消息自己的序号，拿它当锚点；
+ * - 查到基线且锚点序号仍在可见消息里 → `provider` 档：`tokenCount = 归一输入
+ *   token + 锚点序号起可见消息的增量估算`（基线的 usage 是那次请求的输入真值，
+ *   归一协议取账本行的 `provider` 列；回复正文从锚点序号起计入增量）；
+ * - 锚点失效（账本没有匹配行、`message_seq` 为空，或锚点序号在可见消息里已经
+ *   找不到——回滚、截尾、压缩隐藏都会造成）→ `heuristic` 档：对传入 prompt
+ *   （缺省重建会话当前可见上下文）整体估算；
  * - 权重按模型向 {@link TokenEstimatorStateManager.rates} 要（没学过即 gpt
  *   起点权重）；`contextWindow` 取模型设置，没有模型或未设置为 null。
  *
@@ -21,7 +22,7 @@
 
 import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
 import { ModelSettings } from "@/api/model/provider/model-settings.js";
-import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { ContextUsage, SessionUsageSummary } from "@/internal/domain/model/chat/usage-stats.js";
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -34,7 +35,8 @@ export class SessionUsageManager extends BaseManager {
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get modelRepository() { return this.container.get("modelRepository"); }
-    private get messageRepository() { return this.container.get("messageRepository"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     private get sessionPromptInputManager() { return this.container.get("sessionPromptInputManager"); }
     private get tokenEstimatorStateManager() { return this.container.get("tokenEstimatorStateManager"); }
 
@@ -71,10 +73,10 @@ export class SessionUsageManager extends BaseManager {
     }
 
     /**
-   * 上下文占用读数。`prompt` 传了就用（调用方拿到的「本轮实际要发的请求视图」，
-   * 含 tools 段时与 API 口径可比）；缺省重建会话当前可见上下文。归一失败
-   * （usage 脏数据）的基线按不可用处理，落 heuristic 档。
-   */
+     * 上下文占用读数。`prompt` 传了就用（调用方拿到的「本轮实际要发的请求视图」，
+     * 含 tools 段时与 API 口径可比）；缺省重建会话当前可见上下文。归一失败
+     * （usage 脏数据）或锚点序号已不在可见消息里的基线按不可用处理，落 heuristic 档。
+     */
     async contextUsage(sessionId: string, savedModelId: string | null, prompt?: TokenEstimateRequestView): Promise<Result<ContextUsage, AppError>> {
         const modelFound = savedModelId == null ? Result.ok(null) : await this.modelRepository.queryById({ id: savedModelId });
         if (!modelFound.ok) {
@@ -103,22 +105,19 @@ export class SessionUsageManager extends BaseManager {
             }
         }
         const rates = savedModelId != null ? await this.tokenEstimatorStateManager.rates(savedModelId) : TOKEN_ESTIMATE_START_RATES;
-        let anchor: StoredNovelMasterChatMessage | null = null;
-        if (model != null) {
-            const anchorFound = await this.messageRepository.queryLatestWithUsage(sessionId, model.vendorModelId);
-            if (!anchorFound.ok) {
-                return Result.err(anchorFound.error);
-            }
-            anchor = anchorFound.value;
+        const anchorFound = model == null ? Result.ok(null) : await this.usageRecordRepository.queryLatestWithModel(sessionId, model.vendorModelId);
+        if (!anchorFound.ok) {
+            return Result.err(anchorFound.error);
         }
-        if (anchor != null && anchor.usage != null) {
-            const base = TokenEstimatorSolver.normalizeInputTokens(anchor.provider ?? "", anchor.usage);
-            if (base != null) {
-                const anchorSeq = anchor.seq;
-                const tail = view.messages.filter((m) => m.seq != null && m.seq >= anchorSeq);
-                const delta = Math.round(TokenFeatureBuckets.estimateFeatures(TokenFeatureBuckets.extractFeatures({ messages: tail }), rates));
-                return Result.ok({ tokenCount: base + delta, contextWindow, source: "provider" });
-            }
+        const anchor = anchorFound.value;
+        const anchorSeq = anchor != null && anchor.message_seq != null ? Number(anchor.message_seq) : null;
+        const usage = anchor == null ? undefined : MessageUsage.fromRow(anchor);
+        const protocol = anchor == null || anchor.provider == null ? "" : String(anchor.provider);
+        const base = usage != null ? TokenEstimatorSolver.normalizeInputTokens(protocol, usage) : null;
+        if (anchorSeq != null && base != null && view.messages.some((m) => m.seq === anchorSeq)) {
+            const tail = view.messages.filter((m) => m.seq != null && m.seq >= anchorSeq);
+            const delta = Math.round(TokenFeatureBuckets.estimateFeatures(TokenFeatureBuckets.extractFeatures({ messages: tail }), rates));
+            return Result.ok({ tokenCount: base + delta, contextWindow, source: "provider" });
         }
         const tokenCount = Math.max(1, Math.round(TokenFeatureBuckets.estimateFeatures(TokenFeatureBuckets.extractFeatures(view), rates)));
         return Result.ok({ tokenCount, contextWindow, source: "heuristic" });

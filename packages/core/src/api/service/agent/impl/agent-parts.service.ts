@@ -19,15 +19,15 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { AgentRulesService } from "../port/agent-parts.port.js";
 
-/** Agent 规则零件服务：无状态转调面（实例经登记表 agentRules 行取；本体经内部行 agentRunShared 取，依赖束随拍板②退役）。 */
+/** Agent 规则零件服务：无状态转调面（实例经登记表 agentRules 行取；本体经内部行 agentResolveManager 取，依赖束随拍板②退役）。 */
 export class DefaultAgentRulesService implements AgentRulesService {
     resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
-        return CoreContainer.get("agentRunShared").resolveCurrentId(projectId);
+        return CoreContainer.get("agentResolveManager").resolveCurrentId(projectId);
     }
     resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
-        return CoreContainer.get("agentRunShared").resolveCurrentDefinition(projectId);
+        return CoreContainer.get("agentResolveManager").resolveCurrentDefinition(projectId);
     }
     resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
-        return CoreContainer.get("agentRunShared").resolveApplicationModelIdForRun(definition, sessionId);
+        return CoreContainer.get("agentResolveManager").resolveApplicationModelIdForRun(definition, sessionId);
     }
 }

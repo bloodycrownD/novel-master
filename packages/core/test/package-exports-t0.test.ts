@@ -8,7 +8,7 @@ import * as coreMain from "@novel-master/core";
 // /factory 出；现在查什么：CoreServices 与 SecretCipherStartup 从 /registry 出，防泄漏断言原样保留）。
 import {  CoreServices, SecretCipherStartup  } from "@novel-master/core/registry";
 // AgentProjectResolver / ResolvedAgentForProject 的导出契约用例已删：项目智能体 v1
-// 退役后该管理器整体删除，resolve 语义由 AgentRunShared.resolveDefinitionForSession
+// 退役后该管理器整体删除，resolve 语义由 AgentResolveManager.resolveDefinitionForSession
 // 承接（其导出面契约见 package-exports/ 快照组）。
 // sessionAgentConfigSchema 与两个 type 不同源文件：schema 在 .schema.ts，类型在 .ts。
 // （本文件在 test/ 根、depth 1：源模块相对路径是一层 ../；plan §7 里的 ../../ 是按子目录层级笔误。）

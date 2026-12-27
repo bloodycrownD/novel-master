@@ -191,7 +191,7 @@ async function makeRuntime(overrides: {
 function turnService(runtime: AgentTurnRuntime) {
     const core = freshCore(runtime.conn);
     registerInternalRow("persistentStateService", runtime.state);
-    // resolve 链已改会话级 agentId（R16）：AgentRunShared.resolveDefinitionForSession 经 sessionManager 行
+    // resolve 链已改会话级 agentId（R16）：AgentResolveManager.resolveDefinitionForSession 经 sessionManager 行
     // 读会话行的 agentConfig.agentId。旧测试用 sessions 行的 getSessionAgentConfig 桩返回 {agentId:"a1"}——
     // 等价迁移到这里：假会话行的 agentId 与 makeRuntime 的种子 "a1" 同值，definition 仍走真 agentManager 两层解析。
     // 必须登记在这一代（freshCore 每次 install 清上一代的行缓存，makeRuntime 里登记的不作数）。

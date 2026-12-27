@@ -1121,7 +1121,7 @@
       "packages/core/src/api/service/website/impl/website.service.ts:68",
       "packages/core/src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-table-rebuild.ts:288",
       "packages/core/src/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.ts:59",
-      "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts:164",
+      "packages/core/src/internal/domain/manager/agent/agent-resolve.manager.ts:144",
       "packages/core/src/internal/domain/manager/agent/agent.manager.ts:56",
       "packages/core/src/internal/domain/manager/chat/chat-annotate-draft-store.manager.ts:124",
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.ts:260",
@@ -1294,8 +1294,8 @@
       "packages/core/src/api/service/agent/impl/agent-parts.service.ts:24",
       "packages/core/src/api/service/agent/impl/agent-parts.service.ts:27",
       "packages/core/src/api/service/agent/impl/agent.service.ts:21",
-      "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts:74",
-      "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts:97",
+      "packages/core/src/internal/domain/manager/agent/agent-resolve.manager.ts:54",
+      "packages/core/src/internal/domain/manager/agent/agent-resolve.manager.ts:77",
       "packages/core/src/internal/domain/manager/agent/agent.manager.ts:32"
     ],
     "(: Agent)": [
@@ -1999,7 +1999,7 @@
     ],
     "(: AgentDefinition, sessionId?: string)": [
       "packages/core/src/api/service/agent/impl/agent-parts.service.ts:30",
-      "packages/core/src/internal/domain/manager/agent/agent-run-shared.manager.ts:145"
+      "packages/core/src/internal/domain/manager/agent/agent-resolve.manager.ts:125"
     ],
     "(: SessionRunAcceptInput)": [
       "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts:326",

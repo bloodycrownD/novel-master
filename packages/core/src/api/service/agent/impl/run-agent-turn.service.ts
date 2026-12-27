@@ -866,7 +866,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
 
             stage = "resolve-agent";
-            const definition = (await mapResolveError(() => CoreContainer.get("agentRunShared").resolveDefinitionForSession(scope.projectId, scope.sessionId))).definition;
+            const definition = (await mapResolveError(() => CoreContainer.get("agentResolveManager").resolveDefinitionForSession(scope.projectId, scope.sessionId))).definition;
 
             const hasInput = trimmed !== "" || composerAttachOnly.length > 0 || hasAnnotateDrafts;
 
@@ -896,7 +896,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const {
                 savedModelId,
                 workspaceModelId
-            } = await mapResolveError(() => CoreContainer.get("agentRunShared").resolveApplicationModelIdForRun(definition, scope.sessionId));
+            } = await mapResolveError(() => CoreContainer.get("agentResolveManager").resolveApplicationModelIdForRun(definition, scope.sessionId));
             // 镜像到 try 之外的变量：catch 块要把它当 onRunFailed 的入参，而它声明在
             // try 内、与 catch 不同作用域。catch 只在 runnerEntered 为真时才读它，
             // 那时该值必然已赋值（`` ?? "" `` 是纯类型兜底，不可达）。

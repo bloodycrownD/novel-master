@@ -1,16 +1,15 @@
 /**
- * Shared agent-run resolve helpers for mobile and desktop runtimes.
+ * Agent run resolve helper for mobile and desktop runtimes.
  *
- * @module domain/manager/agent/agent-run-shared
+ * @module domain/manager/agent/agent-resolve
  */
 
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { Session } from "@/api/model/session/session.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 /**
  * run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND /
@@ -33,42 +32,23 @@ export const AGENT_RUN_RESOLVE_KEYS = {
 } as const;
 
 /**
- * Agent run resolve 语义的声明式依赖（`sessions` / `agentManager` / `state`）。
- *
- * `sessions` 用来读会话级智能体配置（`SessionAgentConfig`），service 层保证
- * 列 NULL 已被 migration 回填，调用方拿到的永远是规范化后的对象（会话不存在
- * 走 `Result.err`，NULL 不变量破坏仍 throw）。
+ * Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用，登记内部行
+ * agentResolveManager）：依赖经类内取值属性取，无内存状态。
  */
-export interface AgentRunDeps {
-    readonly state: {
-        getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
-        getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
-    };
-    /** 两层清单的窄切片：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
-    readonly agentManager: {
-        queryAgentFromProject(projectId: string, agentId: string): Promise<Result<AgentDefinition | null, AppError>>;
-        queryAgentFromGlobal(agentId: string): Promise<Result<AgentDefinition | null, AppError>>;
-    };
-    readonly sessions: {
-        queryById(id: string): Promise<Result<Session | null, AppError>>;
-    };
-}
+export class AgentResolveManager extends BaseManager {
+    protected readonly row = "agentResolveManager";
 
-/**
- * Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用；原
- * AgentRunShared 对象字面量补成类，登记内部行 agentRunShared）：依赖构造参数
- * 改取值属性（对象装配拍板②）——state / agentManager / sessions 切片在用的
- * 时候才取，无内存状态，与原单例语义一致。
- */
-export class AgentRunShared {
-    /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentStateService 结构满足）。 */
-    private get persistentStateRepository(): AgentRunDeps["state"] { return CoreContainer.get("persistentStateRepository"); }
+    /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentState 结构满足）。 */
+    private get persistentStateRepository() { return this.container.get("persistentStateRepository"); }
 
     /** 两层清单窄切片（agentManager 行：项目层覆盖全局）。 */
-    private get agentManager(): AgentRunDeps["agentManager"] { return CoreContainer.get("agentManager"); }
+    private get agentManager() { return this.container.get("agentManager"); }
 
-    /** 会话级智能体配置读口切片（sessions 行）。 */
-    private get sessionManager(): AgentRunDeps["sessions"] { return CoreContainer.get("sessionManager"); }
+    /** 会话级智能体配置读口（sessionManager 行）。 */
+    private get sessionManager() { return this.container.get("sessionManager"); }
+
+    /** 已保存模型读口（解析助手消息的 vendorModelId 快照）。 */
+    private get modelRepository() { return this.container.get("modelRepository"); }
 
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
@@ -175,16 +155,38 @@ export class AgentRunShared {
             }
             return Result.ok({ source: "session", agentId, definition: definition.value });
         }
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${sessionId}`, kind: "session", id: sessionId }));
+        return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${sessionId}`, kind: "session", id: sessionId }));
+    }
+
+    /**
+     * 助手消息的模型名快照：按项目 + 会话解析运行时定义，再走 run 的模型解析链
+     * （智能体 pin 优先、其次会话 modelId；工作区默认模型不参与），最后取已保存
+     * 模型的 vendorModelId（写 `chat_message.model_name` 列）。
+     * 解析不到（未配模型 / 旧会话无 agentConfig 等）返回 null，由调用方落空列。
+     */
+    async resolveModelNameForSession(projectId: string, sessionId: string): Promise<Result<string | null, AppError>> {
+        const definition = await this.resolveDefinitionForSession(projectId, sessionId);
+        if (!definition.ok) {
+            return Result.ok(null);
+        }
+        const modelId = await this.resolveApplicationModelIdForRun(definition.value.definition, sessionId);
+        if (!modelId.ok) {
+            return Result.ok(null);
+        }
+        const savedModel = await this.modelRepository.queryById({ id: modelId.value.savedModelId });
+        if (!savedModel.ok) {
+            return Result.ok(null);
+        }
+        return Result.ok(savedModel.value?.vendorModelId ?? null);
     }
 }
 
-/** {@link AgentRunShared.resolveDefinitionForSession} 的解析结果；runner 仅消费 definition。 */
+/** {@link AgentResolveManager.resolveDefinitionForSession} 的解析结果；runner 仅消费 definition。 */
 export type ResolvedAgentForSession = {
     readonly source: "session";
     readonly agentId: string;
     readonly definition: AgentDefinition;
 };
 
-/** {@link AgentRunShared.resolveApplicationModelIdForRun} 的解析结果：savedModelId 参与请求，workspaceModelId 供压缩评估透传。 */
+/** {@link AgentResolveManager.resolveApplicationModelIdForRun} 的解析结果：savedModelId 参与请求，workspaceModelId 供压缩评估透传。 */
 type ResolvedRunModelIds = { savedModelId: string; workspaceModelId: string };

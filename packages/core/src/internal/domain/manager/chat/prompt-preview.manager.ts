@@ -98,7 +98,7 @@ export class PromptPreviewManager {
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(scope: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① resolveForProject（Err 并进本编排通道）。
-        const resolvedAgent = await CoreContainer.get("agentRunShared").resolveDefinitionForSession(scope.projectId, scope.sessionId);
+        const resolvedAgent = await CoreContainer.get("agentResolveManager").resolveDefinitionForSession(scope.projectId, scope.sessionId);
         if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
         const definition = resolvedAgent.value.definition;
         // ② 会话提示词输入组装（预览不传 shouldBail）。

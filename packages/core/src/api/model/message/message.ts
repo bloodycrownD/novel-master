@@ -24,7 +24,6 @@ type NovelMasterChatMessageFields = {
     seq: number;
     role: string;
     content: MessageContent;
-    provider: string | null;
     modelName?: string | null;
     createdAtMs: number;
     hidden: boolean;
@@ -40,7 +39,6 @@ export class NovelMasterChatMessage {
     readonly seq?: number;
     readonly role: string;
     readonly content: MessageContent;
-    readonly provider?: string | null;
     /**
      * 产生本条 assistant 消息的厂商模型 id（`llm_saved_model.vendor_model_id`，
      * 映射 `chat_message.model_name` 列）。老消息缺列/NULL → `null`。
@@ -71,7 +69,6 @@ export class NovelMasterChatMessage {
         this.seq = builder.fields.seq;
         this.role = builder.fields.role;
         this.content = builder.fields.content;
-        this.provider = builder.fields.provider;
         if (builder.fields.modelName != null) {
             this.modelName = builder.fields.modelName;
         }
@@ -117,7 +114,6 @@ export class NovelMasterChatMessage {
             .seq(Number(row.seq))
             .role(String(row.role))
             .content(blocks)
-            .provider(Coerce.nullableText(row.provider))
             .modelName(Coerce.nullableText(row.model_name))
             .createdAtMs(Number(row.created_at_ms))
             .hidden(Number(row.hidden) === 1)
@@ -137,7 +133,6 @@ export type StoredNovelMasterChatMessage = NovelMasterChatMessage & {
     readonly id: string;
     readonly sessionId: string;
     readonly seq: number;
-    readonly provider: string | null;
     readonly createdAtMs: number;
     readonly hidden: boolean;
 };
@@ -150,7 +145,6 @@ class NovelMasterChatMessageBuilder {
         seq: 0,
         role: "",
         content: [],
-        provider: null,
         createdAtMs: 0,
         hidden: false,
     };
@@ -188,13 +182,6 @@ class NovelMasterChatMessageBuilder {
     content(content: MessageContent | undefined) {
         if (content !== undefined) {
             this.fields.content = content;
-        }
-        return this;
-    }
-
-    provider(provider: string | null | undefined) {
-        if (provider !== undefined) {
-            this.fields.provider = provider;
         }
         return this;
     }
