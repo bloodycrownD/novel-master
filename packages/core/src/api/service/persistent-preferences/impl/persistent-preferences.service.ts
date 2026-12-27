@@ -53,7 +53,7 @@ export class DefaultPersistentPreferences implements PersistentPreferences {
         return this.manager.getUserVfsUnifiedToolTurn();
     }
 
-    /** nm-style: keep-public — PersistentPreferences 端口方法；CLI preferences-cmd 与桌面 IPC preferences 表两处写入消费。 */
+    /** nm-style: keep-public — PersistentPreferences 端口方法；原 CLI preferences-cmd 与桌面 IPC 两处写入均已删除，仓内现无生产消费（仅测试引用），撤口需连动 port 与测试（待统一退役）。 */
     setUserVfsUnifiedToolTurn(enabled: boolean): Promise<Result<void, AppError>> {
         return this.manager.setUserVfsUnifiedToolTurn(enabled);
     }

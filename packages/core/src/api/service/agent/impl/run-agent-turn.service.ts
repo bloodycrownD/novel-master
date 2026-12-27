@@ -163,10 +163,10 @@ export function applyWebsiteToolAvailability(toolNames: Set<string>, websiteCtx:
 /**
  * resolve 链失败转码（Result 入参，五期门⑦）：本函数是 Result → throw 的转码
  * 边界——失败原样抛 `result.error`（AppError 自带 key/messageKey）。在 turn 内
- * 抛出的由下方 catch 的 `AppError → Result.err` 收口；desktop 的 `OrThrow`
- * 包装（mapResolveError 的直接消费方）保留 rejection 契约。
+ * 抛出的由下方 catch 的 `AppError → Result.err` 收口；经 `api/service/agent`
+ * 出口消费的 resolve 包装沿用 rejection 契约。
  */
-// nm-style: keep-public — desktop agent-run.service 的 resolve 包装直接消费（三端同一转码口径）。
+// nm-style: keep-public — 消费方为本文件 turn loop 自身（resolveDefinitionForSession / resolveApplicationModelIdForRun 的 mapResolveError 包装）与 api/service/agent 出口的 resolve 包装（同一转码口径）。
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
 export async function mapResolveError<T>(fn: () => Promise<Result<T, AppError>>): Promise<T> {
     const result = await fn();
@@ -307,8 +307,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     // —— R14：run 生命周期与 run 态持久化（编排住 run 单元管理器，服务逐方法转调）——
 
-    // nm-style: keep-public — R14 端口成员：唯一生产调用方在 apps/desktop IPC（经
-    // AgentTurnService 端口消费），agentAbortRegistry 是 core 内部依赖不出端口，
+    // nm-style: keep-public — R14 端口成员：生产调用方在 core 受理门禁（session-run-unit.manager
+    // 经 agentTurn 行读）与手机端 run 仓储（apps/mobile/src/lib/repository/run/impl/run.repository.ts
+    // 包装后供流单元/占用标签消费），agentAbortRegistry 是 core 内部依赖不出端口，
     // 转发即跨层协议转换（isRunActive → registry.has）。
     isRunActive(sessionId: string): boolean {
         return this.agentAbortRegistry.has(sessionId);

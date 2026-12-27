@@ -274,7 +274,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 行内装配（仓储按 conn 现造、管理器组装、kkv / sessionKkv 行间取、取消登记表
     // 实例内 memo）收进 DefaultProviderService / DefaultModelService
     // 类内取值属性（对象装配拍板②），行为与 bundle 同代一致。
-    // nm-style: keep-public — 两端组装根 get('providerService') 等短名取值（create-desktop-runtime.ts 等）；按字符串键计数不可见。
+    // nm-style: keep-public — 组装根 get('providerService') 等短名取值（mobile create-mobile-runtime.ts 与手机端 api/provider 等）；按字符串键计数不可见。
     providerService: () => new DefaultProviderService(),
     modelService: () => new DefaultModelService(),
 
@@ -321,7 +321,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 方案行表内公开常驻行（复核整改由内部行升公开行，主代理裁决）：原模块级单例
     // DefaultAgentRunLifecycleService（Agent run 生命周期判定，纯判定无状态）改行——
-    // 行为与原进程级单例一致；桌面 renderer 经 @shared/logic/agent 转出取用。
+    // 行为与原进程级单例一致；原消费方 desktop renderer 已随桌面端删除，仓内现无生产消费（撤行待统一退役）。
     agentRunLifecycleService: () => new DefaultAgentRunLifecycleServiceImpl(),
 
     // 方案行表「由转取行变成真行」：原 chatBundle 行（ChatServiceFactory.createBundle，api/factory/chat/chat-service-factory.ts）删除，
@@ -336,7 +336,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // composerDraft 逐方法转调内部行 composerDraftManager，chatParts / chatAttachmentScan / chatPresentation
     // 逐方法转调 internal/domain/component/chat 零件本体（服务规则整改已收口，实现即薄类）。
     // 常驻行：install 换代不清缓存，与今天的进程级单例一致（chatParts 的 R9 路由挂载跨代保留）。
-    // nm-style: keep-public — 两端经 CoreServices.get(行名) 取值（桌面 messages.ts / mobile chat.repository.ts 等）；按字符串键计数不可见。
+    // nm-style: keep-public — 手机端经 CoreServices.get(行名) 取值（create-mobile-runtime.ts 的 chatParts / annotate-draft 仓储的 composerDraft / chat.repository 的 attachmentScan 等）；按字符串键计数不可见。
     composerDraftService: () => new DefaultComposerDraftService(),
     chatPartsService: () => new DefaultChatPartsService(),
     chatAttachmentScanService: () => new DefaultChatAttachmentScanService(),
@@ -476,7 +476,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 单例改行（单例导出随装配改造删除）；实现是逐方法转调零件 / 管理器本体的薄类。
     // 常驻行（CORE_STICKY_KEYS）：install 换代不清缓存，与今天的进程级单例一致
     // （prompt 的 R6/R7 编排挂载状态跨代保留；agentActivity 的计数经内部行 agentActivityTracker）。
-    // nm-style: keep-public — 两端经 CoreServices.get(行名) 取值（desktop handlers / mobile service 层）；按字符串键计数不可见。
+    // nm-style: keep-public — 手机端经 CoreServices.get(行名) 取值（mobile prompt.repository / agents.service / agent-activity.repository 等）；按字符串键计数不可见。
     promptService: () => new DefaultPromptService(),
     agentRulesService: () => new DefaultAgentRulesService(),
     agentActivityService: () => new AgentActivityService(),
@@ -503,7 +503,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 工厂目录退役后先行内联进行体）：方案行表「promptOrchestration 行补成类
     // PromptOrchestration」，行体只剩 new；会话读口的依赖挂载随读口收窄退役
     // （PromptUsageManager 的依赖改行间取，构造不再挂载）。
-    // nm-style: keep-public — 桌面组装根唯一取行位 get('promptOrchestration')（create-desktop-runtime.ts；spec §两端组装根点名「这一行不填契约也没有行体消费它」，漏取要到运行期才红）；行体零消费 + 按名计数不可见。
+    // nm-style: keep-public — 原桌面组装根唯一取行位 get('promptOrchestration')（create-desktop-runtime.ts）已随桌面端删除，行现零生产消费；撤行需连动 CoreSet 端口与登记面快照测试，待统一退役。行体零消费 + 按名计数不可见。
     promptOrchestration: () => new PromptOrchestration(),
 
 

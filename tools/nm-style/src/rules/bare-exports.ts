@@ -5,7 +5,7 @@
  * HEAD 同名导出兜底（HEAD 已有的名不算新增，防跨 hunk 移动/行尾重写误报）。
  * 全域口径以 worktree scripts/list-bare-exports.mjs（基线生成器）为权威（spec §3.5.3）：
  *   扫描域 = git ls-files packages apps（含 --others 未跟踪）∩ packages/<包>/src +
- *   apps/(desktop|mobile)/src，排除 .d.ts、dist/node_modules 与
+ *   apps/mobile/src，排除 .d.ts、dist/node_modules 与
  *   test 目录（--include-tests 才收）；同名重载去重保留首行。
  * 豁免唯一通道是源码内 `nm-style: keep-bare` 注释——不吃 KFP/suppress（spec §3.3），gate 新增即红。
  */
@@ -22,11 +22,11 @@ const KEEP_BARE_MARK = "nm-style: keep-bare";
 /** 顶层裸 export function 必须直接进 namespace；确需裸导出加 nm-style: keep-bare 注释。 */
 const BARE_EXPORT_DETAIL = "p24 期间新增顶层 export function 必须直接进 namespace；确需裸导出加 nm-style: keep-bare 注释";
 
-/** bare-exports 全域：packages/<包>/src 与 apps/(desktop|mobile)/src 下的 .ts/.tsx（排除 .d.ts、dist、node_modules）。 */
+/** bare-exports 全域：packages/<包>/src 与 apps/mobile/src 下的 .ts/.tsx（排除 .d.ts、dist、node_modules；desktop 端已从仓库删除）。 */
 export function isInBareDomain(rel: string): boolean {
     const posix = toPosix(rel);
     if (!(posix.endsWith(".ts") || posix.endsWith(".tsx")) || posix.endsWith(".d.ts")) return false;
-    if (!/^packages\/[^/]+\/src\//.test(posix) && !/^apps\/(desktop|mobile)\/src\//.test(posix)) return false;
+    if (!/^packages\/[^/]+\/src\//.test(posix) && !/^apps\/mobile\/src\//.test(posix)) return false;
     const segs = posix.split("/");
     return !segs.includes("dist") && !segs.includes("node_modules");
 }
@@ -82,10 +82,10 @@ export function bucketOf(rel: string): string {
         const seg = m[1].split("/");
         return ["domain", "service", "infra", "presentation"].includes(seg[0]) && seg[1] ? `core/${seg[0]}/${seg[1]}` : `core/${seg[0]}`;
     }
-    m = /^apps\/(mobile|desktop)\/(.+)$/.exec(rel);
+    m = /^apps\/mobile\/(.+)$/.exec(rel);
     if (m) {
-        const seg = m[2].split("/");
-        return seg[0] === "src" && seg[1] ? `${m[1]}/src/${seg[1]}` : `${m[1]}/${seg[0]}`;
+        const seg = m[1].split("/");
+        return seg[0] === "src" && seg[1] ? `mobile/src/${seg[1]}` : `mobile/${seg[0]}`;
     }
     m = /^packages\/([^/]+)\//.exec(rel);
     return m ? `packages/${m[1]}` : "other";

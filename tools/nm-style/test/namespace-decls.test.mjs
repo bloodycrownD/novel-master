@@ -139,7 +139,7 @@ const REPO_SRC = {
   "packages/core/src/clean.ts": REPO_CLEAN,
   "packages/core/src/legacy.ts": REPO_NS,
   "packages/core/test/skip.test.ts": "namespace TestOnly {}\n",
-  "apps/desktop/dist/skip.ts": "namespace DistOnly {}\n",
+  "apps/mobile/dist/skip.ts": "namespace DistOnly {}\n",
 };
 
 test("T-NS7 CLI：write-baseline → gate 全绿；新增未登记 namespace → exit 1；清理存量 → gate 更绿显改善；用法错误 exit 2", () => {

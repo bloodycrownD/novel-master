@@ -33,7 +33,7 @@ export const ChatLinkResolver = {
 
     /**
      * 判定 href 是否为 http(s) 外部链接。
-     * nm-style: keep-public — 三端共用的 http(s) 外跳判定单源（HTTPS_PATTERN 常量在本模块，mobile RN / desktop renderer / desktop main 共享同一口径）；唯一生产调用方 api/service/chat 的 chat-parts.service（跨端转出口）只透传结果。
+     * nm-style: keep-public — http(s) 外跳判定单源（HTTPS_PATTERN 常量在本模块，core 与 mobile RN 共享同一口径）；唯一生产调用方 api/service/chat 的 chat-parts.service（跨层转出口）只透传结果。
      */
     isHttp(href: string): boolean {
         return HTTPS_PATTERN.test(href);

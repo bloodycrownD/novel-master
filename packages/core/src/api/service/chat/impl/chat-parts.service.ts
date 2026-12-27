@@ -83,7 +83,7 @@ export class DefaultChatPartsService implements ChatPartsService {
         return ChatLinkResolver.resolve(href);
     }
 
-    // nm-style: keep-public — R4 跨层唯一入口：ChatLinkResolver 住 core internal，生产调用方在 desktop main 与 mobile repo/logic 经端口消费，薄门面保留。
+    // nm-style: keep-public — R4 跨层唯一入口：ChatLinkResolver 住 core internal，生产调用方在 mobile repo/logic（chat-link-nav 外跳分流）经端口消费，薄门面保留。
     isHttpLink(url: string): boolean {
         return ChatLinkResolver.isHttp(url);
     }
@@ -93,7 +93,7 @@ export class DefaultChatPartsService implements ChatPartsService {
     }
 
     /** R9 链接点击意图三步：逐方法转调 ChatLinkRouter（根推导与探测都在管理器内部；探测通道由管理器经 vfs 行取值属性自取，装配期挂载已取消）。 */
-    // nm-style: keep-public — R4 跨层唯一入口：唯一生产调用方在 desktop IPC（messages.ts 经端口消费），ChatLinkRouter 住 core internal，物理上无法内联。
+    // nm-style: keep-public — R4 跨层唯一入口：原唯一生产调用方在 desktop IPC（messages.ts 经端口消费），已随桌面端删除、现无生产消费；撤口需连动 port 成员与 chatLinkRouter 行登记（core-rows.test 有登记断言），待统一退役。ChatLinkRouter 住 core internal。
     chatLinkRoute(params: ChatLinkRouteParams): Promise<Result<ChatLinkRoute, AppError>> {
         return CoreContainer.get("chatLinkRouter").route(params);
     }
@@ -110,7 +110,7 @@ export class DefaultChatPartsService implements ChatPartsService {
         return MessageBodyText.fromBlocks(blocks);
     }
 
-    // nm-style: keep-public — R4 跨层唯一入口：VfsToolFilePath 住 core internal，生产调用方在 desktop IPC 与 mobile repo 经端口消费，薄门面保留。
+    // nm-style: keep-public — R4 跨层唯一入口：VfsToolFilePath 住 core internal，生产调用方在 mobile（ToolCallCard 经 chat.repository 端口）消费，薄门面保留。
     toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined) {
         return VfsToolFilePath.resolve(toolName, input);
     }

@@ -183,7 +183,7 @@ export interface CoreRows {
     readonly agentManager: AgentManager;
     readonly agentService: AgentService;
     readonly agentTurnService: AgentTurnService;
-    /** Agent run 生命周期判定（常驻公开行：原模块级单例 DefaultAgentRunLifecycleService，判定无状态；桌面 renderer 经 @shared/logic/agent 转出取用——复核整改由内部行升公开行，主代理裁决）。 */
+    /** Agent run 生命周期判定（常驻公开行：原模块级单例 DefaultAgentRunLifecycleService，判定无状态；原消费方 desktop renderer 已随桌面端删除，仓内现无生产消费——撤行需连动 CORE_STICKY_KEYS 与登记面测试，待统一退役）。 */
     readonly agentRunLifecycleService: AgentRunLifecycleService;
     readonly projectService: ProjectService;
     readonly sessionRuntimeService: SessionRuntimeService;

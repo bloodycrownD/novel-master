@@ -104,7 +104,7 @@ export const LogFactory = {
     },
 
     /** 追加一个 sink，返回摘除函数（与 EventSubscription 同构）。 */
-    // nm-style: keep-public — mobile / desktop 注入文件 sink 的入口（core 内无消费者）。
+    // nm-style: keep-public — mobile 注入文件 sink 的入口（log-sink.mobile.ts；core 内无消费者）。
     addSink(sink: LogSink): () => void {
         extraSinks.add(sink);
         return () => {

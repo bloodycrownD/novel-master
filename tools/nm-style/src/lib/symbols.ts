@@ -95,11 +95,11 @@ export interface SymbolIndex {
     readonly containerNames: ReadonlySet<string>;
 }
 
-/** 生产路径判定（沿旧 find-fake-exports 口径）：非 test、非 core 对外面（api）、且位于 packages|apps 的 src 下。 */
+/** 生产路径判定（沿旧 find-fake-exports 口径）：非 test、非 core 对外面（api）、且位于 packages|apps 的 src 下（desktop 端及其 renderer/shared 面已随桌面端删除）。 */
 export function isProductionPath(rel: string): boolean {
     if (isTestPath(rel)) return false;
     if (rel.startsWith("packages/core/src/api/")) return false;
-    return /^packages\/[^/]+\/src\//.test(rel) || /^apps\/[^/]+\/src\//.test(rel) || /^apps\/desktop\/(renderer|shared|src)\//.test(rel);
+    return /^packages\/[^/]+\/src\//.test(rel) || /^apps\/[^/]+\/src\//.test(rel);
 }
 
 /**

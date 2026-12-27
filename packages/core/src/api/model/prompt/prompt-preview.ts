@@ -57,7 +57,7 @@ export interface PromptTextCardData {
 }
 
 /**
- * nm-style: keep-public — desktop IPC handler 经 inline `import("@novel-master/core/prompt")` 类型消费；find-fake-exports 不统计 ImportTypeNode。
+ * nm-style: keep-public — 原 desktop IPC handler 经 inline `import("@novel-master/core/prompt")` 类型消费，已随桌面端删除；现仅同文件 PromptWorkplaceCardData.files 成员形态与 api/model/prompt barrel 再导出使用，撤导出需连动 barrel（待统一退役）。
  * workplace 单文件格：块内正文（**cards 已剥行号**）+ 展示档。
  */
 export interface PromptWorkplaceFileCardData {

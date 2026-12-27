@@ -85,7 +85,7 @@ test("T-TA2 白名单：tdbc 驱动层 / 事务回调（文件名与 .transactio
   // error-matrix-final W5：三类控制流哨兵类退役（CoordinatedWriteRollback→INFRA_ROLLBACK_DEGRADED、
   // DatabaseReplaced→DB_BACKUP_REPLACE_INCOMPLETE、ChatPromptBuildBailed→null 哨兵），control-signal
   // 白名单清空——同名形态不再享豁免，按普通矩阵判（plain 无 catch → VIOLATION-B）。
-  const signal = throwSitesOfText("apps/desktop/src/main/x.ts", "function sync(r: unknown): void { if (r.error instanceof DatabaseReplacedError) throw r.error; }")[0];
+  const signal = throwSitesOfText("apps/mobile/src/main/x.ts", "function sync(r: unknown): void { if (r.error instanceof DatabaseReplacedError) throw r.error; }")[0];
   assert.equal(signal.verdict, "VIOLATION-B", "control-signal 白名单已清空，退役类形态不再豁免");
   assert.equal(signal.allow, null);
   // 事务回调 AST 判定：文件名不带 in-transaction，throw 在 conn.transaction 回调内 → ALLOWED（总纲 §五例外 2）。
@@ -168,7 +168,7 @@ function runCli(args, cwd) {
 
 const REPO_SRC = {
   "packages/core/src/ok.ts": "function clean(): number { return 1; }\n",
-  "apps/desktop/dist/skip.ts": "function distThrow(): number { throw new Error('dist 不在扫描面'); }\n",
+  "apps/mobile/dist/skip.ts": "function distThrow(): number { throw new Error('dist 不在扫描面'); }\n",
   "packages/core/test/x.test.ts": "function testThrow(): void { throw new Error('test 默认不扫'); }\n",
   "packages/core/src/throw.ts": "function leaky(x: unknown): number { if (!x.ok) throw x.error; return x; }\n",
 };

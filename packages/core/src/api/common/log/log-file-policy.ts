@@ -48,7 +48,7 @@ export const LogFilePolicy = {
    * 3. 保留按 **mtime 降序**取最新 `keep` 份（不能按文件名字典序：`.` < `l`，
    *    会把基础文件排到分段文件之后），其余按 mtime 从旧到新进 `deleteNames`。
    */
-    // nm-style: keep-public — 三端文件 sink（mobile / desktop / CLI）共用同一份轮转策略，core 内部无消费者。
+    // nm-style: keep-public — 手机端文件 sink（apps/mobile/src/lib/service/storage/impl/log-sink.mobile.ts）消费同一份轮转策略，core 内部无消费者。
     planWrite(input: {
         readonly now: Date;
         readonly existing: readonly LogFileEntry[];

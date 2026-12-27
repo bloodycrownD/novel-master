@@ -274,7 +274,8 @@ alpha();
     assert.equal(index.publicNames.has("nope"), false);
     // isProductionPath 口径抽检
     assert.equal(isProductionPath("packages/demo/src/a.ts"), true);
-    assert.equal(isProductionPath("apps/desktop/renderer/main.ts"), true);
+    assert.equal(isProductionPath("apps/mobile/src/logic/x.ts"), true);
+    assert.equal(isProductionPath("apps/desktop/renderer/main.ts"), false);
     assert.equal(isProductionPath("packages/core/src/api/reexport.ts"), false);
     assert.equal(isProductionPath("packages/demo/test/e.test.ts"), false);
     assert.equal(isProductionPath("scripts/tool.mjs"), false);

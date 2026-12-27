@@ -73,7 +73,7 @@ export class AgentResolveManager extends BaseManager {
     }
 
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。带 projectId 时项目层定义优先于全局层同名身份。 */
-    // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service）与 desktop 的 OrThrow 壳双端消费，是多消费方的跨层单一入口。
+    // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service，mobile agents.service 经其消费），是多消费方的跨层单一入口。
     async resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
         const resolvedId = await this.resolveCurrentId(projectId);
         if (!resolvedId.ok) { return Result.err(resolvedId.error); }
@@ -123,7 +123,7 @@ export class AgentResolveManager extends BaseManager {
    * 五期门⑦：state / sessions 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，
    * 由 turn loop（mapResolveError）/ 调用端点收口。
    */
-    // nm-style: keep-public — resolve 语义族成员（api 门面 agent-parts.service 与 desktop OrThrow 壳双端消费），跨层单一入口保留。
+    // nm-style: keep-public — resolve 语义族成员（core turn loop 的 mapResolveError 包装与 api 门面 agent-parts.service 消费），跨层单一入口保留。
     async resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
         const currentModel = await this.persistentStateRepository.getCurrentModelId();
         if (!currentModel.ok) { return Result.err(currentModel.error); }

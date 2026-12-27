@@ -75,7 +75,7 @@ export const S3ObjectStorage = {
                     ) {
                         return { exists: false };
                     }
-                    // nm-throw: keep — 平台强制：ObjectStoragePort.head 契约为 throw 通道（接口在 core、返回 Promise 非 Result，跨包协议）；coordinator 的 readRemoteStatus 不接它，实际由桌面云同步 handler 的 doPull catch 收口（apps/desktop/src/main/ipc/handlers/cloud-sync.ts）。
+                    // nm-throw: keep — 平台强制：ObjectStoragePort.head 契约为 throw 通道（接口在 core、返回 Promise 非 Result，跨包协议）；coordinator 的 readRemoteStatus 不接它，实际由手机端云同步装配缝 CloudSyncPlatformIo.mapStorageThrow 收口转 CLOUD_SYNC_* AppError（apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-platform-io.ts），最终进核心 flow manager 的取消/失败分流。
                     throw error;
                 }
             },

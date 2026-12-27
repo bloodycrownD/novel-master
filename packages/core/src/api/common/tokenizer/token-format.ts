@@ -1,5 +1,5 @@
 /**
- * 紧凑的 token 数量、usage 标签与统计页展示格式化（跨端共用）。
+ * 紧凑的 token 数量、usage 标签与统计页展示格式化（core 与手机端共用）。
  *
  * 大数值会用 K / M 后缀压缩（例如 2500 → "2.5K"），避免 UI 上挤一长串数字。
  * `TokenFormat.contextUsageLabel` 在已知 context window 时会输出「记号 =/≈ 计数
@@ -9,20 +9,17 @@
  * `TokenFormat.sourceBadge`（占用来源 → 记号 + 连接符）是这套标签的唯一事实
  * 来源：实现放在本文件（common）是为了让 mobile 在整体 mock `core/provider`
  * 的 jest 套件里也能经 `core/common` 直取真实现，`public/provider` 只是它的
- * 具名再导出。本文件住 `api/common/tokenizer/`。
- *
- * desktop renderer 因 X1 门禁不能 import core，那边在
- * `apps/desktop/shared/logic/format-token-count.ts`（`TokenFormat.count`）与
- * `apps/desktop/shared/logic/usage-stats-format.ts`（`TokenFormat.contextUsageLabel` /
- * `TokenFormat.sourceBadge`）维护等价镜像，改动本文件时须同步那两份（注释互指）。
+ * 具名再导出。消费方：mobile 占用标签（chat-prompt-tokens）与统计页
+ * （apps/mobile/src/lib/logic/usage-stats/format.ts 等）。本文件住 `api/common/tokenizer/`。
  */
 
 /**
- * nm-style: keep-public — 导出标签函数的 badge 参数契约，跨端构造占用徽标时使用。
- *
- * 来源记号：`mark`（源/家族展示名）+ `connector`（精确 = / 估算 ≈）。
+ * 标签函数的 badge 参数形状（`TokenFormat.sourceBadge` 的返回、`contextUsageLabel`
+ * 的入参）：来源记号 `mark`（源/家族展示名）+ `connector`（精确 = / 估算 ≈）。
+ * 消费方经结构化类型使用（`sourceBadge(...)` 的返回值直接传入，无具名 import），
+ * 不再公开导出。
  */
-export interface TokenSourceBadge {
+interface TokenSourceBadge {
     readonly mark: string;
     readonly connector: "=" | "≈";
 }

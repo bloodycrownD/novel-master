@@ -59,7 +59,7 @@ export interface ChatPartsService {
     /** 识别聊天链接 href 是否指向工作区文件（归一化逻辑路径；非工作区目标 null）。 */
     resolve(href: string): string | null;
 
-    /** http(s) 外跳判定（R9 纯展示判定成员，桌面窗口导航策略消费）。 */
+    /** http(s) 外跳判定（R9 纯展示判定成员，mobile chat-link-nav 外跳分流消费）。 */
     isHttpLink(url: string): boolean;
 
     /** 聊天路径链接未命中的提示文案（descriptor，宿主 translator 渲染）。 */
