@@ -1,14 +1,15 @@
 /**
- * restore-path resetHead 语义测试（T-W1 / T-W2）：
- *  - T-W1: 回滚到 checkpoint 后 revision 表行数不变（对比回滚前后 COUNT）
- *  - T-W2: 同文短路仍生效，不产生冗余 version 行（V12）
+ * 回滚后的版本表与 head 行为（快照截断点模型）：
+ *  - 回滚不 append 新版本行——它只删掉截断点之后的版本，并把条目 head / 内容指回剩下的最新版本；
+ *  - 同内容写入 / 同内容 capture 不产生冗余版本行（普通 write 不记版本，capture 复用已有版本）。
  *
  * @module test/message/restore-path-reset-head
  */
 
 import assert from "node:assert/strict";
-import {  after, before, describe, it  } from "node:test";
-import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
+import { after, before, describe, it } from "node:test";
+import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 
 let db: CheckpointDb;
 
@@ -20,67 +21,65 @@ after(async () => {
     await db.conn.close();
 });
 
-async function revisionCount(): Promise<number> {
-    const rows = await db.conn.query<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM vfs_revision");
-    return Number(rows[0]!.cnt);
+async function revisionsOf(path: string) {
+    return unwrap(await db.revisionRepo.queryByParams({ path }));
 }
 
-describe("restore-path resetHead semantics", () => {
-    it("T-W1: 回滚到 checkpoint 后 revision 表行数不变", async () => {
+describe("restore path / reset head semantics（快照截断点）", () => {
+    it("回滚不新增版本行，只删掉截断点之后的版本并恢复内容", async () => {
         const pid = checkpointTestId("w1-p");
         const sid = checkpointTestId("w1-s");
         await db.createProject(pid);
         await db.createSession(pid, sid);
+        const path = `/projects/${pid}/sessions/${sid}/workplace/file.md`;
 
-        // 写若干 version
-        await db.writeWorkplaceFile(pid, sid, "file.md", "v1");
-        await db.writeWorkplaceFile(pid, sid, "file.md", "v2");
-        await db.writeWorkplaceFile(pid, sid, "file.md", "v3");
+        unwrap(await db.vfs.write(path, "v1"));
+        const [v1] = unwrap(await db.versions.record([path], "user", "valid"));
+        assert.ok(v1 != null);
+        const msg = await db.appendMessage(sid, "user", "checkpoint");
+        unwrap(await db.messageCheckpoint.capture(sid, pid, msg.id));
+        assert.equal(await db.snapshotVersionOf(msg.id), v1);
 
-        // capture checkpoint
-        const assistant = await db.appendMessage(sid, "assistant", "checkpoint-1");
-        await db.messageCheckpoint.capture(sid, pid, assistant.id);
+        unwrap(await db.vfs.write(path, "v2"));
+        unwrap(await db.versions.record([path], "user", "valid"));
+        unwrap(await db.vfs.write(path, "v3"));
+        unwrap(await db.versions.record([path], "user", "valid"));
+        const before = await revisionsOf(path);
+        assert.equal(before.length, 3, "夹具前置：截断点之后还有两版");
 
-        // 再写新 version
-        await db.writeWorkplaceFile(pid, sid, "file.md", "v4");
-        await db.writeWorkplaceFile(pid, sid, "file.md", "v5");
+        unwrap(await db.sessionFs.rollbackTo(msg.id));
 
-        // rollback 到 checkpoint（回滚的指针拨回那一半不产生版本；行数不增）
-        const countBeforeRollback = await revisionCount();
-        await db.rollback.rollbackToMessage(sid, pid, assistant.id);
-
-        // Step 4/5 过渡形态：被撤销轮次的版本交由 version-cleanup（Step 7 接线）
-        // 收走，本断言只锁「回滚的拨回那一半不 append 新 revision」——行数不变。
-        const countAfterRollback = await revisionCount();
-        assert.equal(countAfterRollback, countBeforeRollback, `rollback 不应新增 revision 行（前 ${countBeforeRollback} 后 ${countAfterRollback}）`);
-
-        // 内容已恢复到 v3（head 拨回 capture 时点的版本）
-        const result = await db.vfs.read(`/projects/${pid}/sessions/${sid}/workplace/file.md`);
-        if (!result.ok) throw result.error;
-        assert.equal(result.value.content, "v3", "rollback 后文件内容应恢复到 v3");
+        const after = await revisionsOf(path);
+        assert.deepEqual(after.map((row) => row.version), [v1], "回滚只保留截断点之前（含）的版本，没有新增行");
+        assert.equal(unwrap(await db.entryRepo.queryByPath(path))?.version, v1, "条目 head 回到截断点版本");
+        assert.equal(unwrap(await db.vfs.read(path)).content, "v1", "内容回到截断点版本");
     });
 
-    it("T-W2: 同文短路仍生效，不产生冗余 version 行（V12）", async () => {
+    it("同内容写入 / capture 不产生冗余版本行", async () => {
         const pid = checkpointTestId("w2-p");
         const sid = checkpointTestId("w2-s");
         await db.createProject(pid);
         await db.createSession(pid, sid);
+        const path = `/projects/${pid}/sessions/${sid}/workplace/short-circuit.md`;
 
         await db.writeWorkplaceFile(pid, sid, "short-circuit.md", "hello");
-        const first = await db.vfs.read(`/projects/${pid}/sessions/${sid}/workplace/short-circuit.md`);
-        if (!first.ok) throw first.error;
-        const countAfterFirst = await revisionCount();
+        assert.equal((await revisionsOf(path)).length, 0, "普通 write 不记版本");
+        const msg1 = await db.appendMessage(sid, "user", "first");
+        unwrap(await db.messageCheckpoint.capture(sid, pid, msg1.id));
+        const rowsAfterFirst = await revisionsOf(path);
+        assert.equal(rowsAfterFirst.length, 1);
+        const version = rowsAfterFirst[0]!.version;
+        assert.equal(await db.snapshotVersionOf(msg1.id), version);
 
-        // 连续写相同内容——不新增 revision 行、head version 不推进（全局发号下
-        // version 是全库计数，断言「不推进」而非写死 1）
+        // 相同内容再写一次：write 不记版本，capture 复用已有版本。
         await db.writeWorkplaceFile(pid, sid, "short-circuit.md", "hello");
-        assert.equal(await revisionCount(), countAfterFirst, "同文写入不应新增 revision 行");
-        const second = await db.vfs.read(`/projects/${pid}/sessions/${sid}/workplace/short-circuit.md`);
-        if (!second.ok) throw second.error;
-        assert.equal(second.value.version, first.value.version, "同文短路后 head version 不应推进");
-        assert.equal(second.value.content, "hello", "内容应保持不变");
-
-        await db.writeWorkplaceFile(pid, sid, "short-circuit.md", "hello");
-        assert.equal(await revisionCount(), countAfterFirst, "多次同文写入不应新增 revision 行（V12）");
+        assert.equal((await revisionsOf(path)).length, 1, "同文写入不新增版本行");
+        const msg2 = await db.appendMessage(sid, "user", "second");
+        unwrap(await db.messageCheckpoint.capture(sid, pid, msg2.id));
+        assert.equal((await revisionsOf(path)).length, 1, "同内容 capture 复用版本行");
+        assert.equal(await db.snapshotVersionOf(msg2.id), version);
+        const read = unwrap(await db.vfs.read(path));
+        assert.equal(read.version, version, "head 版本不推进");
+        assert.equal(read.content, "hello");
     });
 });

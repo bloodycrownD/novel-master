@@ -5,7 +5,7 @@
  * 失败项保留软删标记等下一轮）从 BackgroundPurge 收敛进清理体后原样保留：
  *  - **中途失败一项**：清理体吞失败分支继续（失败通道为日志 + 保留标记），另一项已清。
  *  - **被打断后重启续清**：失败后重跑只清剩余项、已清项重复清为空操作。
- *  - **清理体全貌（变更点 34）**：删 checkpoint 锚点行 + 按会话路径前缀删
+ *  - **清理体全貌（变更点 34）**：删消息（连同消息行上的快照截断点）+ 按会话路径前缀删
  *    vfs_revision 行 + 按前缀删 vfs_entry 行 + 消息 / kkv / workplace 各步不变；
  *    整体删除不走保留上限（上限压到 1 也不影响前缀删除的全量）。
  *  - **返回值**：runAll 返回删掉的项目数（失败项不计入；T-MT3 的逐批进度回调随
@@ -47,7 +47,7 @@ async function seedSessionWithData(prefix: string): Promise<{ projectId: string;
     await db.createProject(projectId);
     await db.createSession(projectId, sessionId);
     await db.writeWorkplaceFile(projectId, sessionId, "bp.md", "v1");
-    const message = await db.appendMessage(sessionId, "assistant", "bp");
+    const message = await db.appendMessage(sessionId, "user", "bp");
     await db.messageCheckpoint.capture(sessionId, projectId, message.id);
     return { projectId, sessionId };
 }
@@ -89,7 +89,7 @@ async function assertSessionGone(projectId: string, sessionId: string): Promise<
     const prefix = `/projects/${projectId}/sessions/${sessionId}`;
     assert.equal(await countRows("SELECT COUNT(*) AS n FROM chat_session WHERE id = ?", [sessionId]), 0, "会话行已删");
     assert.equal(await countRows("SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [sessionId]), 0, "消息已清");
-    assert.equal(await countRows("SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [sessionId]), 0, "检查点锚点已清");
+    assert.equal(await countRows("SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [sessionId]), 0, "消息快照截断点随消息一并清掉");
     assert.equal(await countRows("SELECT COUNT(*) AS n FROM vfs_entry WHERE path >= ? AND path < ?", [prefix, `${prefix}0`]), 0, "VFS 会话前缀 entry 已清");
     assert.equal(await countRows("SELECT COUNT(*) AS n FROM vfs_revision WHERE path >= ? AND path < ?", [prefix, `${prefix}0`]), 0, "会话前缀 revision 已整体删除");
 }

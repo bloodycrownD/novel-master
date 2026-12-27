@@ -2,10 +2,13 @@
  * 回滚的时间倒流行为测试：工作区退回快照那一刻，消息与输入框状态缓存一起处理。
  *
  * 覆盖：
- *  1. rollbackTo：快照记下的截断点就是当时文件的当前版本；快照之后改过的文件退回、
+ *  1. rollbackTo（正常截断点）：快照记下的截断点就是当时文件的当前版本；快照之后改过的文件退回、
  *     新建的文件消失；目标消息及它之后的全部删除；输入框状态缓存按域清空，别的域不动；
- *  2. truncateFrom：只删消息、工作区不动，缓存同样清空；
- *  3. 工作区恢复失败（版本管理器返回错误）：报 SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED、带 cause，
+ *  2. rollbackTo（NULL 快照）：只删消息，工作区保持现状；
+ *  3. rollbackTo（空串快照）：空串截断点读回不丢，回滚清空工作区；
+ *  4. truncateFrom：只删消息、工作区不动，缓存同样清空；
+ *  5. append 继承上一条的截断点；
+ *  6. 工作区恢复失败（版本管理器返回错误）：报 SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED、带 cause，
  *     文案不带内层细节。
  *
  * @module test/message/rollback-time-travel.test
@@ -91,6 +94,67 @@ describe("rollback-time-travel", () => {
         assert.equal(unwrap(await svfs.read(`${wp}/b.md`)).content, "new", "工作区不动");
         assert.deepEqual(await messageIds(ctx, session.id), [first.id], "目标及它之后全删");
         assert.deepEqual(await cacheDomains(ctx, session.id), ["unrelated"], "只删对话也清输入框缓存");
+    });
+
+    it("NULL 快照只删消息，不动工作区", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const svfs = ctx.sessionVfs(project.id, session.id);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
+
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("first")).build()));
+        assert.equal((unwrap(await ctx.messages.queryById(first.id))).snapshotVersion ?? null, null, "未拍快照的消息没有截断点");
+        await svfs.write(`${wp}/a.md`, "draft");
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("second")).build()));
+        await svfs.write(`${wp}/a.md`, "changed");
+        await svfs.write(`${wp}/b.md`, "new");
+
+        unwrap(await ctx.sessionFs.rollbackTo(first.id));
+
+        assert.deepEqual(await messageIds(ctx, session.id), [], "目标及之后的消息全删");
+        assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "changed", "NULL 快照不动文件");
+        assert.equal(unwrap(await svfs.read(`${wp}/b.md`)).content, "new");
+    });
+
+    it("空串快照：读回仍是空串，回滚清空工作区", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const svfs = ctx.sessionVfs(project.id, session.id);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
+
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("empty")).build()));
+        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, first.id));
+        const readBack = unwrap(await ctx.messages.queryById(first.id));
+        assert.ok(readBack != null);
+        assert.equal(readBack.snapshotVersion, "", "空串截断点读出来不被丢，也不是 null");
+
+        await svfs.write(`${wp}/a.md`, "later");
+        await svfs.write(`${wp}/sub/b.md`, "nested");
+
+        unwrap(await ctx.sessionFs.rollbackTo(first.id));
+
+        assert.deepEqual(await messageIds(ctx, session.id), []);
+        assert.equal((await svfs.read(`${wp}/a.md`)).ok, false, "空串快照回滚清空工作区");
+        assert.equal((await svfs.read(`${wp}/sub/b.md`)).ok, false);
+    });
+
+    it("append 新消息继承上一条的截断点", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const svfs = ctx.sessionVfs(project.id, session.id);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await svfs.write(`${wp}/a.md`, "v1");
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("first")).build()));
+        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, first.id));
+        const snapshot = unwrap(await ctx.messages.queryById(first.id)).snapshotVersion;
+        assert.ok(snapshot != null && snapshot.length > 0);
+
+        const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("second")).build()));
+        const secondRead = unwrap(await ctx.messages.queryById(second.id));
+        assert.equal(secondRead.snapshotVersion, snapshot, "新消息沿用上一条的截断点");
     });
 
     it("工作区恢复失败：报专用错误码、带 cause，文案不带内层细节", async () => {

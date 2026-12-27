@@ -4,8 +4,8 @@
  * 覆盖：
  * - (a) session workplace 子树文件/目录/内容与 project template 一致，且 revision 已 seed
  * - (b) worktree 规则经 copyRules 前缀复制到 session workplace
- * - (c) SessionWorkspaceInit.initialize(clearCheckpoints=false) 不清 checkpoint；
- *      (clearCheckpoints=true) 清空 checkpoint
+ * - (c) SessionWorkspaceInit.initialize(clearCheckpoints=false) 不清消息快照截断点；
+ *      (clearCheckpoints=true) 清空消息快照截断点
  * - (d) 事务回滚：workspace 初始化后出错不残留（session.create 事务边界原子性）
  * - (e) 技能重定位后无排除项：project workplace 全部带入 session，技能天然不在
  *       project workplace（T-SR2）
@@ -15,14 +15,12 @@
  */
 
 import {  unwrap  } from "../../helpers/result-unwrap.js";
-import { hasCheckpoint } from "../../helpers/checkpoint-db.js";
 import { Skill } from "../../../src/api/model/skills/skill.js";
 import { SkillFrontMatterParser } from "../../../src/api/model/skills/skill-front-matter.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
-import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsRuleCodec } from "../../../src/internal/domain/component/vfs/vfs-rule-codec.js";
@@ -129,27 +127,31 @@ describe("session create / workspace initialize (core 层)", () => {
         unwrap(await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/x.md`, "X"));
         const session = unwrap(await ctx.sessions.create(project.id));
         const toRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("wrote")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("wrote")).build()));
         unwrap(await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(await hasCheckpoint(checkpoints, session.id, assistant.id), true);
+        const snapshotOf = async (): Promise<string | null> => {
+            const rows = await ctx.conn.query<{ snapshot_version: string | null }>("SELECT snapshot_version FROM chat_message WHERE id = ?", [assistant.id]);
+            return rows[0]?.snapshot_version ?? null;
+        };
+        const snapshotBefore = await snapshotOf();
+        assert.ok(snapshotBefore != null && snapshotBefore.length > 0, "capture 应写入非空快照截断点");
 
-        // 分支1：create 语义（clearCheckpoints=false）不清 checkpoint。
+        // 分支1：create 语义（clearCheckpoints=false）不清截断点。
         // pull 自己开事务、返回 Result（方法签名不带事务参数）。
         unwrap(await getInternalRow("templateManager").pull(project.id, session.id, { clearCheckpoints: false }));
         assert.equal(
-            await hasCheckpoint(checkpoints, session.id, assistant.id),
-            true,
-            "clearCheckpoints=false 不得清 checkpoint",
+            await snapshotOf(),
+            snapshotBefore,
+            "clearCheckpoints=false 不得清截断点",
         );
 
-        // 分支2：pull 语义（clearCheckpoints=true）清 checkpoint
+        // 分支2：pull 语义（clearCheckpoints=true）清截断点
         unwrap(await getInternalRow("templateManager").pull(project.id, session.id, { clearCheckpoints: true }));
         assert.equal(
-            await hasCheckpoint(checkpoints, session.id, assistant.id),
-            false,
-            "clearCheckpoints=true 应清 checkpoint",
+            await snapshotOf(),
+            null,
+            "clearCheckpoints=true 应清截断点",
         );
     });
 

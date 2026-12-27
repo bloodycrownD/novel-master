@@ -30,11 +30,12 @@ function percentile(values: readonly number[], p: number): number {
 
 async function seedFiles(
     vfs: VfsService,
+    root: string,
     count: number,
     namePrefix = "file",
 ): Promise<void> {
     for (let i = 0; i < count; i++) {
-        await vfs.write(`/${namePrefix}-${i}.txt`, `body-${i}`);
+        await vfs.write(`${root}/${namePrefix}-${i}.txt`, `body-${i}`);
     }
 }
 
@@ -47,7 +48,8 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
         const project = unwrap(await ctx.projects.create(`Perf-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await seedFiles(svfs, FILE_COUNT);
+        const workplaceRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await seedFiles(svfs, workplaceRoot, FILE_COUNT);
 
         const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "capture" }]).build()));
 
@@ -73,8 +75,9 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             const project = unwrap(await ctx.projects.create(`Perf-${run}`));
             const session = unwrap(await ctx.sessions.create(project.id));
             const svfs = ctx.sessionVfs(project.id, session.id);
+            const workplaceRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
             const prefix = `file-${run}`;
-            await seedFiles(svfs, FILE_COUNT, prefix);
+            await seedFiles(svfs, workplaceRoot, FILE_COUNT, prefix);
 
             const anchorAssistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "anchor" }]).build()));
             await ctx.messageCheckpoint.capture(
@@ -88,7 +91,7 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             }
 
             for (let i = 0; i < FILE_COUNT; i++) {
-                await svfs.write(`/${prefix}-${i}.txt`, `mutated-${run}-${i}`);
+                await svfs.write(`${workplaceRoot}/${prefix}-${i}.txt`, `mutated-${run}-${i}`);
             }
             const tailAssistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "tail" }]).build()));
             await ctx.messageCheckpoint.capture(
@@ -98,11 +101,7 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             );
 
             const start = performance.now();
-            await ctx.sessionFs.rollbackFilesToMessage(
-                session.id,
-                project.id,
-                anchorAssistant.id,
-            );
+            unwrap(await ctx.sessionFs.rollbackTo(anchorAssistant.id));
             durations.push(performance.now() - start);
         }
 

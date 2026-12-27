@@ -2,14 +2,11 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
-import { CheckpointPayload } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
@@ -30,28 +27,7 @@ function makeToolContext(
     };
 }
 
-/**
- * 树读口翻修：loadRecordTree 已收进 message-checkpoint.manager 私有段（仓储只留行级读口），
- * 测试照同语义自组树——锚点（sessionId + messageId）→ recordHash → 记录行 payload 解码。
- */
-async function loadRecordTree(
-    repo: SqliteMessageCheckpointRepository,
-    sessionId: string,
-    messageId: string,
-): Promise<Map<string, number> | null> {
-    const anchors = unwrap(await repo.queryByParams({ sessionId, messageIds: [messageId] }));
-    if (anchors.length === 0) {
-        return null;
-    }
-    const recordHash = anchors[0]!.recordHash;
-    const records = unwrap(await repo.queryRecordsByParams({ recordHashes: [recordHash] }));
-    assert.equal(records.length, 1, `checkpoint_record 缺失锚点引用的行: ${recordHash}`);
-    const tree = new Map<string, number>();
-    for (const entry of CheckpointPayload.decode(records[0]!.payload)) {
-        tree.set(entry.path, entry.version);
-    }
-    return tree;
-}
+
 
 describe("ToolRunner.runParallel", () => {
     it("R6: parallel writes to three paths yield one checkpoint tree with three entries", async () => {
@@ -60,7 +36,7 @@ describe("ToolRunner.runParallel", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "write three" }]).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([{ type: "text", text: "write three" }]).build()));
 
         mountToolRegistry();
         BuiltinTools.ensure();
@@ -79,13 +55,19 @@ describe("ToolRunner.runParallel", () => {
 
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
 
-        const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        const tree = await loadRecordTree(repo, session.id, assistant.id);
-        assert.ok(tree);
-        assert.equal(tree.size, 3);
-        assert.equal(tree.has("a.md"), true);
-        assert.equal(tree.has("b.md"), true);
-        assert.equal(tree.has("c.md"), true);
+        const snapshotVersion = unwrap(await ctx.messages.queryById(assistant.id))?.snapshotVersion ?? null;
+        assert.ok(snapshotVersion != null && snapshotVersion.length > 0, "并行写后消息应有非空快照截断点");
+        const revisionRows = await ctx.conn.query<{ path: string }>(
+            "SELECT path FROM vfs_revision WHERE path >= ? AND path < ?",
+            [wp, `${wp}0`],
+        );
+        const relativePaths = revisionRows.map((row) => row.path.slice(wp.length + 1)).sort();
+        assert.deepEqual(relativePaths, ["a.md", "b.md", "c.md"], "快照记录应恰含三个写入文件");
+        const maxRows = await ctx.conn.query<{ v: string | null }>(
+            "SELECT MAX(version) AS v FROM vfs_revision WHERE path >= ? AND path < ?",
+            [wp, `${wp}0`],
+        );
+        assert.equal(snapshotVersion, maxRows[0]?.v, "截断点应等于工作区根下最大版本");
     });
 
     it("R7: parallel same-path writes last-write-wins in checkpoint", async () => {
@@ -94,7 +76,7 @@ describe("ToolRunner.runParallel", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "race" }]).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([{ type: "text", text: "race" }]).build()));
 
         mountToolRegistry();
         BuiltinTools.ensure();
@@ -123,13 +105,13 @@ describe("ToolRunner.runParallel", () => {
         assert.equal(live.content, "second");
 
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const repo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        const tree = await loadRecordTree(repo, session.id, assistant.id);
-        assert.ok(tree);
-        // 检查点记的是该路径当前 head 版本号（每次写入 / 编辑记一版已退役，不能再拿 vfs.read 的 version 字段比）。
+        const snapshotVersion = unwrap(await ctx.messages.queryById(assistant.id))?.snapshotVersion ?? null;
+        assert.ok(snapshotVersion != null && snapshotVersion.length > 0);
+        // capture 为当前 head（second 内容）补录一版，并把它当作截断点：
+        // 同一路径的并行写不产生旧版，只落后一个 head 版本。
         const stat = unwrap(await CoreContainer.get("vfsVersionManager").stat(`${wp}/race.md`));
-        assert.equal(tree.get("race.md"), stat.current.version);
-        assert.equal(unwrap(await CoreContainer.get("vfsVersionManager").readVersion(`${wp}/race.md`, tree.get("race.md")!)).content, "second");
+        assert.equal(snapshotVersion, stat.current.version);
+        assert.equal(unwrap(await CoreContainer.get("vfsVersionManager").readVersion(`${wp}/race.md`, snapshotVersion)).content, "second");
     });
 
     it("runs read-only tools in parallel without error", async () => {
@@ -140,6 +122,7 @@ describe("ToolRunner.runParallel", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${wp}/x.md`, "x");
         await vfs.write(`${wp}/y.md`, "y");
+        const userMessage = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([{ type: "text", text: "read-only" }]).build()));
 
         mountToolRegistry();
         BuiltinTools.ensure();
@@ -157,16 +140,14 @@ describe("ToolRunner.runParallel", () => {
         assert.equal(outcomes.length, 3);
         assert.ok(outcomes.every((o) => o.ok));
 
-        // 只读工具不产生检查点锚点（紧凑记录形态下锚点即全部状态）。
-        // 旧 hasCheckpoint 读口已退役（收进管理器私有段）——改按消息 id 查锚点行断言为空。
-        const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        const ghostAnchors = unwrap(await checkpoints.queryByParams({ sessionId: session.id, messageIds: ["no-such-message"] }));
-        assert.equal(ghostAnchors.length, 0, "无检查点的消息不应有锚点行");
-        const anchors = await ctx.conn.query<{ n: number }>(
-            "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?",
+        // 只读工具不产生快照：消息上的 snapshot_version 仍为空，会话内没有任何带截断点的消息。
+        const readOnlyMessage = unwrap(await ctx.messages.queryById(userMessage.id));
+        assert.equal(readOnlyMessage?.snapshotVersion ?? null, null, "只读工具轮不应产生快照截断点");
+        const snapshotted = await ctx.conn.query<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL",
             [session.id],
         );
-        assert.equal(Number(anchors[0]!.n), 0);
+        assert.equal(Number(snapshotted[0]!.n), 0);
     });
 
     it("respects concurrency limit", async () => {

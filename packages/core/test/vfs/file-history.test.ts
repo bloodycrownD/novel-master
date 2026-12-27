@@ -7,7 +7,7 @@
  *
  * - T-FH1：三层（全局 / 项目 / 会话）按 path 列版本序列（时间序、source、当前标记）；
  *   相邻同 content_hash 合并展示（组保留最新版本）；墓碑独立成条；不存在的路径返回空。
- * - T-FH2：还原是一次新的保存（产生新版本），只改该文件、不碰消息与检查点锚点；
+ * - T-FH2：还原是一次新的保存（产生新版本），只改该文件、不碰消息与消息快照截断点；
  *   对墓碑版本的还原 = 恢复已删除文件（取墓碑前最近一个有效版本的内容）。
  * - T-FH3：超保留上限清理后，当前内容与最近若干版不受影响、更早无引用版本被清，
  *   且历史条目仍可还原（合并组指向组内最新版本）。
@@ -26,6 +26,8 @@ import { outcomeValue } from "../helpers/outcome-value.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import type { VfsRevisionSource } from "../../src/internal/domain/model/vfs/vfs-revision.js";
 import { Hash } from "../../src/api/common/util/hash.js";
+import { Random } from "../../src/api/common/util/random.js";
+import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 
 let db: CheckpointDb;
 let projectId: string;
@@ -43,7 +45,7 @@ after(async () => {
 });
 
 /** 会话 workplace 内某相对路径的绝对路径。 */
-const wp = (rel: string): string => SessionFilesManager.workplacePath(projectId, sessionId, rel);
+const wp = (rel: string): string => `${VfsRoots.sessionWorkplace(projectId, sessionId)}/${rel}`;
 
 const fileHistoryService = () => freshCore(db.conn).get("fileHistoryService");
 const versionManager = () => getInternalRow("vfsVersionManager");
@@ -56,19 +58,19 @@ async function historyOf(path: string) {
 }
 
 /** 写入并记一版：普通 write 自己不记版，用户保存 / 智能体落盘之后才经版本记录入口记版。 */
-async function saveVersion(path: string, content: string, source: VfsRevisionSource = "user"): Promise<number> {
+async function saveVersion(path: string, content: string, source: VfsRevisionSource = "user"): Promise<string> {
     unwrap(await db.vfs.write(path, content));
     return unwrap(await versionManager().record([path], source, "valid"))[0]!;
 }
 
 /** 直接追加一条有效版本行：造「相邻同内容」这种存量库里才有的历史（现在的记录入口遇到同内容会沿用上一版，不新增）。 */
-async function appendActiveRow(path: string, version: number, content: string): Promise<void> {
+async function appendActiveRow(path: string, version: string, content: string): Promise<void> {
     unwrap(await db.revisionRepo.insert([{ version, path, contentHash: Hash.sha256Hex(content), status: "active", mtimeMs: Date.now(), source: "user" }]));
 }
 
 /** 给某路径连写 n 个不同内容版本，返回版本序列。 */
-async function writeVersions(path: string, contents: readonly string[]): Promise<number[]> {
-    const versions: number[] = [];
+async function writeVersions(path: string, contents: readonly string[]): Promise<string[]> {
+    const versions: string[] = [];
     for (const content of contents) {
         versions.push(await saveVersion(path, content));
     }
@@ -110,7 +112,7 @@ describe("T-FH1 文件历史查看", () => {
         const path = wp("fh-merge.md");
         // v1(A) → v2(A)（相邻同 hash）→ v3(B)。
         const first = await saveVersion(path, "A");
-        await appendActiveRow(path, first + 1, "A");
+        await appendActiveRow(path, Random.uuid(), "A");
         await writeVersions(path, ["B"]);
         const rows = unwrap(await db.revisionRepo.queryByParams({ path }));
         assert.equal(rows.length, 3, "夹具前置：相邻同 hash 链未造出");
@@ -171,13 +173,14 @@ describe("T-FH2 单文件还原", () => {
         assert.ok(other.ok && other.value.content === "keep", "只改该文件，其他文件不受影响");
     });
 
-    it("还原不碰消息链：消息与检查点锚点在还原前后一致", async () => {
+    it("还原不碰消息链：消息与快照截断点在还原前后一致", async () => {
         const path = wp("fh-restore-quiet.md");
         const versions = await writeVersions(path, ["q1", "q2"]);
-        const message = await db.appendMessage(sessionId, "assistant", "fh-quiet");
-        await db.messageCheckpoint.capture(sessionId, projectId, message.id);
+        const message = await db.appendMessage(sessionId, "user", "fh-quiet");
+        unwrap(await db.messageCheckpoint.capture(sessionId, projectId, message.id));
         const messagesBefore = unwrap(await db.messages.queryByParams({ sessionId: sessionId }));
-        const anchorsBefore = [...unwrap(await db.checkpointRepo.listAliveRecordHashes())].sort();
+        const snapshotBefore = await db.snapshotVersionOf(message.id);
+        assert.ok(snapshotBefore != null && snapshotBefore.length > 0, "夹具前置：capture 应写入非空截断点");
 
         const restored = await fileHistoryService().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `restore failed: ${restored.ok ? "" : restored.error.message}`);
@@ -185,8 +188,8 @@ describe("T-FH2 单文件还原", () => {
         const messagesAfter = unwrap(await db.messages.queryByParams({ sessionId: sessionId }));
         assert.equal(messagesAfter.length, messagesBefore.length, "消息不动：还原不截断消息");
         assert.deepEqual(messagesAfter.map((m) => m.id), messagesBefore.map((m) => m.id));
-        const anchorsAfter = [...unwrap(await db.checkpointRepo.listAliveRecordHashes())].sort();
-        assert.deepEqual(anchorsAfter, anchorsBefore, "检查点锚点不动：还原不新建、不删除锚点");
+        const after = unwrap(await db.messages.queryById(message.id));
+        assert.equal(after?.snapshotVersion, snapshotBefore, "快照截断点不动：还原不新建、不删除快照");
     });
 
     it("当前内容与所选版本相同时，还原沿用那一版、不新增版本行", async () => {
@@ -220,14 +223,24 @@ describe("T-FH2 单文件还原", () => {
     it("还原不存在的版本报 VFS_NOT_FOUND", async () => {
         const path = wp("fh-restore-missing.md");
         await writeVersions(path, ["m1"]);
-        const restored = await fileHistoryService().restoreToVersion(path, 999999);
+        const restored = await fileHistoryService().restoreToVersion(path, "00000000-0000-7000-8000-000000000000");
         assert.ok(!restored.ok && restored.error.key === "VFS_NOT_FOUND");
     });
 });
 
 describe("T-FH3 超保留上限清理后的文件历史", () => {
+    /** T-FH3 用独立无快照会话：有快照会话的工作区版本按截断上限规则清理，不走 limit。 */
+    async function isolatedSession(prefix: string): Promise<{ pid: string; sid: string; path: (rel: string) => string }> {
+        const pid = checkpointTestId(`${prefix}-p`);
+        const sid = checkpointTestId(`${prefix}-s`);
+        await db.createProject(pid);
+        await db.createSession(pid, sid);
+        return { pid, sid, path: (rel) => `${VfsRoots.sessionWorkplace(pid, sid)}/${rel}` };
+    }
+
     it("清理后当前内容与最近若干版保留、更早无引用版本被清且条目仍可还原", async () => {
-        const path = wp("fh-cleanup.md");
+        const iso = await isolatedSession("fh-cleanup");
+        const path = iso.path("fh-cleanup.md");
         const versions = await writeVersions(path, ["c1", "c2", "c3", "c4"]);
         const prefs = freshCore(db.conn).get("persistentPreferences");
         unwrap(await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "2"));
@@ -254,10 +267,11 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
     });
 
     it("合并条目指向组内最新版本：清理收走组内旧版本后条目仍可还原", async () => {
-        const path = wp("fh-cleanup-merge.md");
+        const iso = await isolatedSession("fh-cleanup-merge");
+        const path = iso.path("fh-cleanup-merge.md");
         // v1(A) → v2(A)：相邻同 hash 组，合并后组代表是 v2；再写 v3(B) 让 v1、v2 都成为无引用版本。
         const first = await saveVersion(path, "A");
-        await appendActiveRow(path, first + 1, "A");
+        await appendActiveRow(path, Random.uuid(), "A");
         await writeVersions(path, ["B"]);
         const prefs = freshCore(db.conn).get("persistentPreferences");
         unwrap(await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1"));

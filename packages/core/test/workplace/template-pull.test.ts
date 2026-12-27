@@ -7,7 +7,6 @@ import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/mes
 
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { WorkplaceEval } from "../../src/api/common/workplace/workplace-eval.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
@@ -134,14 +133,15 @@ describe("template pull", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`${sroot}/only.md`, "local");
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("wrote")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("wrote")).build()));
         await svfs.write(`${sroot}/x.md`, "snap");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(
-            (unwrap(await checkpointRepo.queryByParams({ sessionId: session.id, messageIds: [assistant.id] }))).length > 0,
-            true,
-        );
+        const snapshotOf = async (): Promise<string | null> => {
+            const rows = await ctx.conn.query<{ snapshot_version: string | null }>("SELECT snapshot_version FROM chat_message WHERE id = ?", [assistant.id]);
+            return rows[0]?.snapshot_version ?? null;
+        };
+        const snapshotBefore = await snapshotOf();
+        assert.ok(snapshotBefore != null && snapshotBefore.length > 0, "capture 应写入非空快照截断点");
 
         await ctx.projectVfs(project.id).write(`${proot}/x.md`, "NEW");
         await pullSessionTemplate(session.id);
@@ -153,9 +153,9 @@ describe("template pull", () => {
         assert.equal(unwrap(await svfs.read(`${sroot}/x.md`)).content, "NEW");
         assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length, 2);
         assert.equal(
-            (unwrap(await checkpointRepo.queryByParams({ sessionId: session.id, messageIds: [assistant.id] }))).length,
-            0,
-            "拉取后检查点锚点应被清掉（紧凑记录形态下锚点即检查点全部状态）",
+            await snapshotOf(),
+            null,
+            "拉取后消息上的快照截断点应被清掉",
         );
     });
 

@@ -7,7 +7,6 @@ import { type MessageContent } from "@novel-master/core/model/message";
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type {  MessageManager  } from "../../src/internal/domain/manager/message/message.manager.js";
 import type {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
@@ -25,13 +24,10 @@ function firstTextBlock(content: MessageContent): string {
     return block!.type === "text" ? block.text : "";
 }
 
-/** 检查点锚点是否存在：旧 hasCheckpoint 读口已随仓储收成并入条件查询（queryByParams）。 */
-async function hasCheckpoint(
-    repo: SqliteMessageCheckpointRepository,
-    sessionId: string,
-    messageId: string,
-): Promise<boolean> {
-    return unwrap(await repo.queryByParams({ sessionId, messageIds: [messageId] })).length > 0;
+/** 读一条消息行上的快照截断点（NULL 返回 null，空串原样返回）。 */
+async function snapshotVersionOf(conn: TdbcConnection, messageId: string): Promise<string | null> {
+    const rows = await conn.query<{ snapshot_version: string | null }>("SELECT snapshot_version FROM chat_message WHERE id = ?", [messageId]);
+    return rows[0]?.snapshot_version ?? null;
 }
 
 /** 统一路径坐标：项目/会话 workplace 根（fixture 的 ctx 五 vfs 方法都是同一棵单树，入参即绝对路径）。 */
@@ -42,12 +38,12 @@ function sessionWorkplaceRoot(projectId: string, sessionId: string): string {
     return `/projects/${projectId}/sessions/${sessionId}/workplace`;
 }
 
-/** 会话文件面残留 = 锚点行未清（紧凑记录形态下指针表已退役，锚点即唯一残留源）。 */
+/** 会话文件面残留 = 消息行上的快照截断点未清（独立快照表已退役，截断点是唯一残留源）。 */
 async function assertNoSessionFsData(
     conn: TdbcConnection,
     sessionId: string,
 ): Promise<void> {
-    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [sessionId]), 0);
+    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [sessionId]), 0);
 }
 
 
@@ -201,32 +197,6 @@ describe("Chat services", () => {
         unwrap(await messageManagerFor(ctx).truncateAfter(session.id, null));
         const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(list.length, 0, "session 被清空");
-    });
-
-    it("message truncateAfter 同步清掉被删消息的 checkpoint 指针", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const u1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build()));
-        const a1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("partial")).build()));
-
-        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        await checkpointRepo.insert({
-            sessionId: session.id,
-            messageId: a1.id,
-            createdAtMs: Date.now(),
-            record: { recordHash: "empty-tree", payload: "" },
-        });
-        assert.equal(await hasCheckpoint(checkpointRepo, session.id, a1.id), true);
-
-        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, u1.id));
-        assert.equal(
-            await hasCheckpoint(checkpointRepo, session.id, a1.id),
-            false,
-            "被删 assistant 的 checkpoint 指针应同步清掉",
-        );
-        const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
-        assert.equal(list.length, 1);
     });
 
     it("message updateContent replaces text", async () => {
@@ -403,28 +373,29 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("checkpoint")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
+        const snapshotBefore = await snapshotVersionOf(ctx.conn, assistant.id);
+        assert.ok(snapshotBefore != null && snapshotBefore.length > 0, "夹具前置：capture 应写入非空截断点");
 
         unwrap(await ctx.sessions.deleteByParams({ ids: [session.id] }));
-        assert.equal(await hasCheckpoint(checkpointRepo, session.id, assistant.id), true, "会话删除后数据仍在（不再自动安排清理）");
+        assert.equal(await snapshotVersionOf(ctx.conn, assistant.id), snapshotBefore, "会话删除后消息与快照仍在（不再自动安排清理）");
         await purgeSoftDeleted();
-        assert.equal(await hasCheckpoint(checkpointRepo, session.id, assistant.id), false, "显式跑清理后 checkpoint 清掉");
+        assert.equal(await snapshotVersionOf(ctx.conn, assistant.id), null, "显式跑清理后消息与快照一起清掉");
         await assertNoSessionFsData(ctx.conn, session.id);
 
         // 项目删除同样：数据留到显式跑清理才级联清掉。
         // capture 空树不建点——先给会话写一个文件，锚点行才真实存在，「数据仍在」才有断言对象。
         const project2 = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session2 = unwrap(await ctx.sessions.create(project2.id));
-        const msg2 = unwrap(await ctx.messages.append(session2.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("checkpoint")).build()));
+        const msg2 = unwrap(await ctx.messages.append(session2.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
         await ctx.sessionVfs(project2.id, session2.id).write(`${sessionWorkplaceRoot(project2.id, session2.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session2.id, project2.id, msg2.id));
         unwrap(await ctx.projects.deleteByIds([project2.id]));
-        assert.equal(await hasCheckpoint(checkpointRepo, session2.id, msg2.id), true, "项目删除后数据仍在");
+        assert.ok((await snapshotVersionOf(ctx.conn, msg2.id)) != null, "项目删除后数据仍在");
         await purgeSoftDeleted();
-        assert.equal(await hasCheckpoint(checkpointRepo, session2.id, msg2.id), false, "显式跑清理后级联清掉 checkpoint");
+        assert.equal(await snapshotVersionOf(ctx.conn, msg2.id), null, "显式跑清理后级联清掉快照");
     });
 
     it("session delete 标记后数据保留，purgeDeleted 清掉 checkpoint", async () => {
@@ -432,28 +403,17 @@ describe("Chat services", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("checkpoint")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
-        const checkpointRepo = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(
-            await hasCheckpoint(checkpointRepo, session.id, assistant.id),
-            true,
-        );
-        assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [session.id]) > 0, "capture 落锚点行");
+        const snapshotBefore = await snapshotVersionOf(ctx.conn, assistant.id);
+        assert.ok(snapshotBefore != null && snapshotBefore.length > 0, "capture 落非空截断点");
+        assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [session.id]) > 0, "消息行带快照截断点");
 
         unwrap(await ctx.sessions.deleteByParams({ ids: [session.id] }));
-        assert.equal(
-            await hasCheckpoint(checkpointRepo, session.id, assistant.id),
-            true,
-            "标记阶段不清数据",
-        );
+        assert.equal(await snapshotVersionOf(ctx.conn, assistant.id), snapshotBefore, "标记阶段不清数据");
         await purgeSoftDeleted();
-        assert.equal(
-            await hasCheckpoint(checkpointRepo, session.id, assistant.id),
-            false,
-            "purge 后 checkpoint 清掉",
-        );
+        assert.equal(await snapshotVersionOf(ctx.conn, assistant.id), null, "purge 后消息与快照清掉");
         await assertNoSessionFsData(ctx.conn, session.id);
     });
 
@@ -463,7 +423,7 @@ describe("Chat services", () => {
         const s1 = unwrap(await ctx.sessions.create(project.id));
         const s2 = unwrap(await ctx.sessions.create(project.id));
         for (const session of [s1, s2]) {
-            const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("checkpoint")).build()));
+            const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
             await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
             unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         }
@@ -559,7 +519,7 @@ async function assertProjectPurged(ctx: ReturnType<typeof getNovelMasterTestCont
     assert.equal(await conn.query("SELECT id FROM chat_project WHERE id = ?", [projectId]).then((r) => r.length), 0, "项目行");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM chat_session WHERE project_id = ?", [projectId]), 0, "会话行");
     assert.equal(await countRows(conn, `SELECT COUNT(*) AS n FROM chat_message WHERE session_id IN (${placeholders})`, sessionIds), 0, "消息");
-    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id IN (" + placeholders + ")", sessionIds), 0, "检查点");
+    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id IN (" + placeholders + ") AND snapshot_version IS NOT NULL", sessionIds), 0, "快照截断点");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_file_cache_entry WHERE session_id IN (" + placeholders + ")", sessionIds), 0, "文件缓存引用");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_kkv_entry WHERE session_id IN (" + placeholders + ")", sessionIds), 0, "会话 kkv");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${projectId}/%`]), 0, "VFS 项目子树（workplace/meta/sessions）的 entry");
@@ -817,7 +777,7 @@ describe("session soft delete / sync copy", () => {
         const conn = ctx.conn;
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM chat_session WHERE id = ?", [sessionId]), 0, "会话行");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [sessionId]), 0, "消息");
-        assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [sessionId]), 0, "检查点");
+        assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [sessionId]), 0, "快照截断点");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_file_cache_entry WHERE session_id = ?", [sessionId]), 0, "文件缓存引用");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_kkv_entry WHERE session_id = ?", [sessionId]), 0, "会话 kkv");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${projectId}/sessions/${sessionId}/%`]), 0, "VFS 会话子树的 entry");
@@ -1011,11 +971,11 @@ describe("session soft delete / sync copy", () => {
         const msgsA = unwrap(await ctx.messages.queryByParams({ sessionId: copyA.id }));
         assert.equal(msgsA.length, 3, "消息数 = 来源的全部条数");
         assert.deepEqual(msgsA.map((m) => m.seq), [1, 2, 3], "保留来源 seq");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyA.id]), 3, "来源锚点随 copy 搬到副本对应消息（每条一个）");
+        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [copyA.id]), 3, "来源快照截断点随 copy 搬到副本对应消息（每条一个）");
         assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${withFile.id}/sessions/${copyA.id}/%`]) > 0, "VFS 前缀复制");
         const copiedEntry = unwrap(await ctx.sessionVfs(withFile.id, copyA.id).ls(sessionWorkplaceRoot(withFile.id, copyA.id))).find((e) => e.path === `${sessionWorkplaceRoot(withFile.id, copyA.id)}/cp.md`)!;
         assert.equal(copiedEntry.rule.kind === "file" ? copiedEntry.rule.inclusionMode : null, "hide", "条目规则随树复制到副本");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?", [copyB.id]), 0, "来源无锚点时副本 checkpoint 恒为 0");
+        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [copyB.id]), 0, "来源无快照时副本截断点恒为 0");
         const msgsB = unwrap(await ctx.messages.queryByParams({ sessionId: copyB.id }));
         assert.equal(msgsB.length, 1);
         assert.equal(firstTextBlock(msgsB[0]!.content), "only");
@@ -1046,7 +1006,7 @@ describe("session soft delete / sync copy", () => {
         const before = {
             sessions: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_session WHERE project_id = ?", [project.id]),
             messages: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message"),
-            checkpoints: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint"),
+            checkpoints: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE snapshot_version IS NOT NULL"),
             vfsEntries: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${project.id}/%`]),
             revisions: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_revision WHERE path LIKE ?", [`/projects/${project.id}/%`]),
             blobs: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_content_blob"),
@@ -1059,7 +1019,7 @@ describe("session soft delete / sync copy", () => {
         assert.equal(failed.ok, false, "批写入失败应整体返回 err");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_session WHERE project_id = ?", [project.id]), before.sessions, "不留半截会话行");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message"), before.messages, "不留副本消息");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM message_checkpoint"), before.checkpoints, "不留副本检查点");
+        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE snapshot_version IS NOT NULL"), before.checkpoints, "不留副本快照截断点");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${project.id}/%`]), before.vfsEntries, "不留副本 VFS 条目");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_revision WHERE path LIKE ?", [`/projects/${project.id}/%`]), before.revisions, "不留副本版本行");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_content_blob"), before.blobs, "不留孤儿 blob");

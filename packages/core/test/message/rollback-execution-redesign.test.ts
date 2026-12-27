@@ -1,67 +1,78 @@
 /**
- * message-rollback-execution-redesign must-fix 测例：
- * T-RB-STABLE-CP。
- * （T-RB-SQL-ONCE 随紧凑记录形态退役——它 mock 的 listDistinctCheckpointPointersForSession /
- * deleteExceptReachable / deleteUnreferencedUnderScope 三个 API 已删除，「回滚热路径
- * 不做全局扫描」的守护由 rollback-unified 的 T-LS3 SQL 计数断言承接。T-RB-PARTIAL-WRITE
- * 随回滚强制回退退役——reset 不再按同版本 / 同内容哈希短路，每个目标路径都实质拨回。）
+ * 回滚执行顺序（快照截断点模型）：多次拍快照后可以逐级往回滚，每一级恢复对应截断点的内容；
+ * truncateFrom 只删对话，之后仍能回滚到保留的较早快照。
+ *
+ * @module test/message/rollback-execution-redesign
  */
-import {  outcomeValue  } from "../helpers/outcome-value.js";
-import { loadRecordTree, hasCheckpoint } from "../helpers/checkpoint-db.js";
-import {  unwrap  } from "../helpers/result-unwrap.js";
+
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
-import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { describe, it } from "node:test";
+import { TextBlocks, NovelMasterChatMessage } from "@novel-master/core/model/message";
+import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
+import { unwrap } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
-describe("rollback execution redesign", () => {
-    it("T-RB-STABLE-CP: 截断后仍可回滚到更早保留 checkpoint，正文正确", async () => {
+type Ctx = ReturnType<typeof getNovelMasterTestContext>;
+
+const appendUser = (ctx: Ctx, sessionId: string, text: string) =>
+    ctx.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).build());
+
+async function seedThreeSnapshots(ctx: Ctx, prefix: string) {
+    const project = unwrap(await ctx.projects.create(`P-${prefix}-${testIsolationSuffix()}`));
+    const session = unwrap(await ctx.sessions.create(project.id));
+    const svfs = ctx.sessionVfs(project.id, session.id);
+    const path = `/projects/${project.id}/sessions/${session.id}/workplace/stable.md`;
+
+    const messages: string[] = [];
+    for (const chapter of ["chapter-1", "chapter-2", "chapter-3"]) {
+        await svfs.write(path, chapter);
+        const message = unwrap(await appendUser(ctx, session.id, `write ${chapter}`));
+        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, message.id));
+        messages.push(message.id);
+    }
+    return { session, svfs, path, messages };
+}
+
+describe("rollback execution（快照截断点）", () => {
+    it("多级快照可逐级回滚：内容与消息都退到对应层级", async () => {
         const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const checkpoints = new SqliteMessageCheckpointRepository(new TdbcTemplate(ctx.conn));
-        const stablePath = `/projects/${project.id}/sessions/${session.id}/workplace/stable.md`;
+        const { session, svfs, path, messages } = await seedThreeSnapshots(ctx, "redesign-multi");
+        const [m1, m2, m3] = messages as [string, string, string];
+        const snapshot1 = unwrap(await ctx.messages.queryById(m1)).snapshotVersion;
+        const snapshot2 = unwrap(await ctx.messages.queryById(m2)).snapshotVersion;
+        const snapshot3 = unwrap(await ctx.messages.queryById(m3)).snapshotVersion;
+        assert.ok(snapshot1 != null && snapshot2 != null && snapshot3 != null);
+        assert.ok(snapshot1 < snapshot2 && snapshot2 < snapshot3, "三次 capture 的截断点依次递增");
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        const assistant1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "cp1" }]).build()));
-        await svfs.write(stablePath, "chapter-1");
-        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
+        unwrap(await ctx.sessionFs.rollbackTo(m3));
+        assert.equal(unwrap(await svfs.read(path)).content, "chapter-3", "回滚到第 3 条快照：内容不变");
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: session.id })).map((m) => m.id), [m1, m2], "只删第 3 条");
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
-        const assistant2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "cp2" }]).build()));
-        await svfs.write(stablePath, "chapter-2");
-        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
+        unwrap(await ctx.sessionFs.rollbackTo(m2));
+        assert.equal(unwrap(await svfs.read(path)).content, "chapter-2", "回滚到第 2 条快照");
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: session.id })).map((m) => m.id), [m1], "只保留第 1 条之前的消息");
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3")).build()));
-        const assistant3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "cp3" }]).build()));
-        await svfs.write(stablePath, "chapter-3");
-        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant3.id));
+        unwrap(await ctx.sessionFs.rollbackTo(m1));
+        assert.equal(unwrap(await svfs.read(path)).content, "chapter-1", "回滚到第 1 条快照");
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: session.id })), []);
+    });
 
-        await ctx.sessionFs.rollbackFilesToMessage(
-            session.id,
-            project.id,
-            assistant2.id,
-        );
-        assert.equal(unwrap(await svfs.read(stablePath)).content, "chapter-2");
-        assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length, 4);
-        assert.ok(await hasCheckpoint(checkpoints, session.id, assistant1.id));
-        assert.ok(await hasCheckpoint(checkpoints, session.id, assistant2.id));
-        assert.equal(await hasCheckpoint(checkpoints, session.id, assistant3.id), false);
+    it("truncateFrom 后仍可回滚到保留的较早快照", async () => {
+        const ctx = getNovelMasterTestContext();
+        const { session, svfs, path, messages } = await seedThreeSnapshots(ctx, "redesign-truncate");
+        const [m1, m2, m3] = messages as [string, string, string];
 
-        await ctx.sessionFs.rollbackFilesToMessage(
-            session.id,
-            project.id,
-            assistant1.id,
-        );
-        assert.equal(unwrap(await svfs.read(stablePath)).content, "chapter-1");
-        assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length, 2);
-        assert.ok(await hasCheckpoint(checkpoints, session.id, assistant1.id));
-        assert.equal(await hasCheckpoint(checkpoints, session.id, assistant2.id), false);
+        unwrap(await ctx.sessionFs.truncateFrom(m3));
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: session.id })).map((m) => m.id), [m1, m2]);
+        assert.equal(unwrap(await svfs.read(path)).content, "chapter-3", "truncateFrom 不动工作区");
+
+        unwrap(await ctx.sessionFs.rollbackTo(m2));
+        assert.equal(unwrap(await svfs.read(path)).content, "chapter-2", "仍能回滚到保留的第 2 条快照");
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: session.id })).map((m) => m.id), [m1]);
+
+        unwrap(await ctx.sessionFs.rollbackTo(m1));
+        assert.equal(unwrap(await svfs.read(path)).content, "chapter-1");
+        assert.deepEqual(unwrap(await ctx.messages.queryByParams({ sessionId: session.id })), []);
     });
 });
-
