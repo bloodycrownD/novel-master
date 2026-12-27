@@ -543,12 +543,7 @@ export class PromptBuilder {
     return Result.ok(assembled.value.map((segment) => ({ id: segment.id, role: segment.role, title: segment.title, body: segment.body })));
   }
 
-  /**
-   * CLI 预览与 token 计数用的 role 前缀纯文本。
-   *
-   * 跨包契约：public/tokenizer 入口以 `serializePromptLlmInput` 转发本方法，
-   * 三端 token 面（含 tokenizer-driver-node/rn）消费。
-   */
+  /** CLI 预览与 token 计数用的 role 前缀纯文本。 */
   async cliText(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>> {
     const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
     if (!assembled.ok) {

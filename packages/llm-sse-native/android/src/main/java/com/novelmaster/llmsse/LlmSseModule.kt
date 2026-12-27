@@ -623,10 +623,10 @@ class LlmSseModule(reactContext: ReactApplicationContext) :
   /**
    * 仅 debuggable 构建输出的一行计数日志（abort 次数 / timeout 次数 / 标记残留数）。
    *
-   * 本包**没有** JVM 测试基建（仓内只有 `tokenizer-driver-rn` 有 android/src/test），
-   * 为这两个方法新建 Robolectric 基建不划算 ⇒ 「不建基建」不等于「不加日志」：
-   * 真机 logcat 核对是本条验收（用户 abort 仍静默、callTimeout 必须发 Error、
-   * userAborted 三种路径各一次后不残留）的唯一可观测面。
+   * 本包**没有** JVM 测试基建，为这两个方法新建 Robolectric 基建不划算 ⇒
+   * 「不建基建」不等于「不加日志」：真机 logcat 核对是本条验收（用户 abort
+   * 仍静默、callTimeout 必须发 Error、userAborted 三种路径各一次后不残留）
+   * 的唯一可观测面。
    *
    * 用 ApplicationInfo.FLAG_DEBUGGABLE 而非 BuildConfig.DEBUG：本 Android library
    * 模块未开 `buildConfig` feature，引用模块 BuildConfig 需要额外的 gradle 改动。

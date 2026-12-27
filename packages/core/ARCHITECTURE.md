@@ -83,7 +83,7 @@ domain/
 - **`bootstrap/` 是核心层的组装根**：装配用显式函数、由启动链调用，不用 import 副作用。内置维护任务由 `bootstrap/novel-master-bootstrap.ts` 的启动维护段内联装配（在驱动注册之后、`Maintenance.runAllAtStartup` 之前执行：五个静态任务循环注册，version-cleanup 读取口在装配时注入；按 `Maintenance.registeredIds()` 幂等——登记表已有的任务跳过）。service 下的 *-factory 工厂（`agent-service-factory`、`chat-service-factory` 等把各处零件拼起来的装配）同样落 bootstrap。
 - **`infra/abort/`** — `AbortError` 的类型与构造工厂：取消是控制信号不是业务错误，infra（cloud-sync、llm-protocol）与 domain 共用。
 - **`infra/config/`**（feature-flags）与 **`infra/task-scheduler/`**（maintenance-registry 调度机制）— 读 `process.env` 与调度是机制；内置维护任务的装配在 `bootstrap/novel-master-bootstrap.ts` 的启动维护段内联（按 registeredIds 幂等注册）。
-- **`infra/tokenizer/` 留任四件**（encoding-registry、chunk-splitter、count-text-with-tokenizer、incremental-token-counter）与 **`infra/llm-protocol/` 传输段**（SSE / 看门狗 / 调试抓包 / 注册表辅助，约 12 件）— 纯机制，对 model 契约零引用；分词器的契约与实现在 `domain/{model,component,repo,manager}/tokenizer`，驱动注册经 `public/nmtp` 入口。
+- **`infra/token-estimator/`** — 启发式 token 估算的岭回归累加器、求解器与 JSON 编解码（纯机制，对 model 契约零引用）；九桶特征与无状态估算在 `api/common/token-estimate/`。
 - **`infra/mcp/`** — 仅 HTTP/SSE 传输、官方客户端、请求头构造、帧解析；配置存取 / OAuth 在 `repo/mcp`，连接管理在 `manager/mcp`。
 - **`infra/sql-template/generated/` 已删除**——机制 / 探针 / 迁移生成物与业务表 mapper 一起收敛到顶层 `generated/` 专区（见上文「生成物专区」），`infra/sql-template/` 只剩引擎与模板解析。
 - **`infra/db-backup/sqlite-backup-header.ts`**、`infra/db-maintenance/` 的 port — 机制件留 infra；三表快照 / 清洗在 `repo/provider`，备份与维护编排分别在 `manager/provider`、`manager/maintenance`。
@@ -123,15 +123,13 @@ infra/<capability>/
 |--------|------|
 | `tdbc/` | driver / connection 机制端口、open、registry、template-helper、normalize-bindings |
 | `llm-protocol/` | 仅传输 / SSE / 看门狗 / 调试抓包 / 注册表辅助（约 12 件）；认识聊天消息的 adapter、content mapper、tool-definitions、`adapter.port` 已迁 `domain/repo/llm` 与 `domain/model/llm` |
-| `tokenizer/` | 留任四件（encoding-registry、chunk-splitter、count-text-with-tokenizer、incremental-token-counter）；其余迁 `domain/{model,component,repo,manager}/tokenizer` |
+| `token-estimator/` | 岭回归累加器、求解器、JSON 编解码（启发式 token 估算的拟合机制） |
 | `sql-template/` | 模板引擎（parser / evaluator / tags / placeholder）；mapper 与 schema 生成物已归顶层 `generated/` |
 | `content-cache/`、`cloud-sync/`、`log/`、`mcp/`（传输段）、`abort/`、`config/`、`task-scheduler/`、`db-backup/`（header）、`db-maintenance/`（port） | 机制 / 中间件 |
 
-认识业务的契约与实例归 domain（合 D2：机制归 infra）——例如泛型 `create-driver-registry.ts` 留 infra，TokenizerRegistry 实例化点在 `manager/tokenizer`。
+认识业务的契约与实例归 domain（合 D2：机制归 infra）——例如泛型 `driver-registry.ts` 留 infra，TDBC / SecretCipher / ObjectStorage 驱动登记表实例在 `api/driver/*`。
 
 **密钥保管（sksp）是 domain 功能，不是基础设施**（用户 2026-12-06 拍板：它是有自有表 `sksp_secrets` 的功能，SQLite 引擎 / 连接 / 事务才是基础设施）：契约与类型在 `model/sksp`（SecretStore、SkspCryptoStrategy、SkspError）、不碰 IO 的纯逻辑在 `component/sksp`（ref-to-env、env-override、platform、registry、row-binary）、`sksp_secrets` 表访问在 `repo/sksp`、策略编排与工厂在 `manager/sksp`（SkspFactory；Node 平台加密件 AesGcm / SkspNodeFactory 因依赖 `node:crypto` 也在 manager——component 层 T-L6 禁 node: 内置，且 manager 已有引 node:fs/zlib 的先例）。对外入口 `./sksp`、`./sksp-node` 迁 `public/`（键与导出符号不动）；Node 加密件只经 `./sksp-node` 暴露，`./sksp` 依赖闭包零 node: 内置（守卫断言）。平台驱动包（sksp-android / linux / mac / windows）仍经这两个入口拿契约与注册。
-
-**External NMTP drivers** (zero native deps in core): `@novel-master/tokenizer-driver-node` (CLI / Electron), `@novel-master/tokenizer-driver-rn` (Android RN + Kotlin `TokenizerModule`)。驱动包经 `@novel-master/core/nmtp` / `./tokenizer` 入口拿类型与注册（键不动）。
 
 ### Library 型（纯函数 / 解析器，无 port）
 

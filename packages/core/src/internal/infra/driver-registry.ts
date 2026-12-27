@@ -1,5 +1,5 @@
 /**
- * Generic driver registry factory shared by the SKSP / TDBC / NMTP registries.
+ * Generic driver registry factory shared by the TDBC / SecretCipher / ObjectStorage registries.
  *
  * @module internal/infra/driver-registry
  */
@@ -7,7 +7,7 @@
 import { assert } from "@/api/common/util/assert.js";
 
 interface CreateDriverRegistryOptions {
-    /** Registry label used in invariant messages ("Tokenizer" / "SKSP" / "TDBC"). */
+    /** Registry label used in invariant messages ("TDBC" / "SecretCipher" / "ObjectStorage"). */
     readonly label: string;
     /** Optional registration hint appended to invariant messages. */
     readonly hint?: string;
@@ -29,7 +29,7 @@ export interface DriverRegistry<T extends { readonly name: string }> {
  * registered driver is returned. Every other outcome is an invariant
  * violation and fails through {@link assert}.
  *
- * nm-style: keep-bare — nmtp/sksp/tdbc 三个 registry 共用的通用驱动注册表工厂（单文件单函数、跨域多点消费），p23 重复组与 p24 主体桶均不在收口范围。
+ * nm-style: keep-bare — tdbc / secret-cipher / cloud-sync 三个 registry 共用的通用驱动注册表工厂（单文件单函数、跨域多点消费）。
  */
 export function createDriverRegistry<T extends { readonly name: string }>(opts: CreateDriverRegistryOptions): DriverRegistry<T> {
     const { label, hint } = opts;

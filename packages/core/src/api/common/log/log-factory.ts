@@ -1,7 +1,7 @@
 /**
  * 跨端日志运行时：`LogFactory.create(scope)` + sink 注入。
  *
- * 与 `common/i18n.ts`、`tokenizer-driver-*` 同构：core 出运行时与脱敏契约，
+ * 与 `common/i18n` 同构：core 出运行时与脱敏契约，
  * 「写到哪」由调用方注入。两个 sink 入口分工明确：
  * - {@link LogFactory.addSink} 只追加（mobile / desktop 注入文件 sink，内置 console
  *   sink 继续在，终端/logcat 通道不断流）；

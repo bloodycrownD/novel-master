@@ -305,7 +305,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
     // 装配（store 现造 + provider 读口接线 + PromptTokenUsage.resolve 参数组装）收进
     // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 models /
-    // promptTokenUsage 行间取，分词家族经 TokenizerRegistry 驱动登记表取），行体只剩 new
+    // promptTokenUsage 行间取），行体只剩 new
     compactionConditionsService: () => new DefaultCompactionConditionsService(),
 
     // 来自 CompactionFactory.createRunService（api/factory/compaction-conditions/compaction-factory.ts）；

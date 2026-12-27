@@ -12,7 +12,7 @@
 |------|------|------|
 | 主入口 | `@novel-master/core` | 应用/bootstrap、TDBC、Tool、PersistentState、serde 等横切能力 |
 | Public 收口 | `@novel-master/core/{agent,chat,...}` | 按领域划分的 **12** 个子模块（见 `src/public/*`） |
-| 辅助子路径 | `./kkv`、`./stored-config-validity`、`./tdbc`、`./sksp`、`./nmtp` | 偏好存储、落库配置健康判定、驱动直连等 |
+| 辅助子路径 | `./registry`、`./common`（含 i18n catalog 两深键）、`./service/*`、`./model/*`、`./driver/*` | 装配登记表、公共工具、按域服务/模型出口与驱动直连等 |
 
 主入口 **不** re-export 各 public 子入口的工厂函数（见 `test/package-exports-t0.test.ts` denylist）。
 
@@ -21,11 +21,11 @@
 ## 2. 主入口职责（摘要）
 
 - **数据库 / bootstrap**：`bootstrapNovelMaster`、`NOVEL_MASTER_SCHEMA_STATEMENTS`
-- **TDBC**：`open`、`registerDriver`、`TdbcError` 等（驱动实现请用 `./tdbc` 或主入口均可）
+- **TDBC**：`open`、`registerDriver`、`TdbcError` 等（驱动实现请用 `./driver/tdbc` 或主入口均可）
 - **Tool 运行时**：`ToolRegistry`、`ToolRunner`、`registerBuiltinTools`、`createVfsTools` 等
 - **持久化**：`createPersistentState`、`createPersistentPreferences`
 - **云同步 / 备份**：`CloudSyncCoordinator`、`dumpProviderTableSnapshot` 等
-- **KKV 错误类型**：`KkvError`（**工厂** `createKkvService` 在 `./kkv`，不在主入口）
+- **KKV 错误类型**：`KkvError`（`createKkvService` 不在主入口，实例经 `./registry` 取）
 - **Sql 模板**：`SqlTemplateParser`、`executeTemplate` 等
 
 主入口 **不得** 导出：`createKkvService`、各 `create*Service` 工厂、以及 `SimpleEventBus`、`readTokenCounterModeFromPreferences`（内部实现细节）。
@@ -57,9 +57,11 @@
 
 | 路径 | 说明 |
 |------|------|
-| `./kkv` | App 级键值偏好（`createKkvService`） |
-| `./stored-config-validity` | 落库配置健康判定（zod 解码评估、失效码、schema 版本常量）；表单层已迁 apps/mobile/src/config-forms 与 apps/desktop/shared/config-forms 本地副本 |
-| `./tdbc` / `./sksp` / `./nmtp` | SQLite / SKSP / NMTP 驱动注册与底层 API |
+| `./registry` | 装配登记表与启动入口 |
+| `./common` | 公共工具、错误通道与横向纯件（含 `./common/i18n/catalog/{chat,settings}` 两深键） |
+| `./service/*` | 按域服务出口 |
+| `./model/*` | 按域数据契约（含 `./model/chat/presentation/*` 三桶） |
+| `./driver/*` | TDBC / SecretCipher / ObjectStorage / Transport 驱动注册与底层 API（含 `./driver/driver-kit/*`） |
 
 ---
 
@@ -69,7 +71,6 @@
 |------|-----------|--------|
 | depth slice 工具 | `@novel-master/core/compaction` | — |
 | feature-flags（user VFS unified tool turn） | `@novel-master/core/feature-flags` | `@novel-master/core/provider` |
-| tokenizer 驱动注册 | `@novel-master/core/nmtp` | `@novel-master/core/provider` |
 | agent 编辑器块操作 | 已迁出 core：apps/mobile/src/config-forms 与 apps/desktop/shared/config-forms 各持本地副本 | `@novel-master/core/config-forms/agent`、`@novel-master/core/prompt` |
 | front matter 解析 | `@novel-master/core/workplace` | `@novel-master/core/front-matter`（已删除 export） |
 | message checkpoint | `@novel-master/core/message-checkpoint` | `@novel-master/core/session-fs` |

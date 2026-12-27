@@ -132,12 +132,6 @@ const EXCEPTIONS = [
     why: "zip 解析/构建是 VFS 导入导出能力的对外面；zip 九件按共用纯件独立成主题（变更点 5 落位），公开出口随 vfs 域（VfsZipBuild/VfsZipParse 生产零消费已撤面）",
   },
   {
-    face: "service/tokenizer",
-    domains: ["domain/manager/prompt", "infra/tokenizer"],
-    symbols: ["serializePromptLlmInput", "TokenizerTextCount"],
-    why: "token 计数 parity 取值点（PromptBuilder.cliText）按 R1-04 收口与 PromptBuilder 同居 manager/prompt；TokenizerTextCount 是 infra 留任读件——tokenizer 读口是驱动包与三端的统一出口（manager:tokenizer -> manager:prompt 走 R3 登记）",
-  },
-  {
     face: "service/maintenance",
     domains: ["domain/manager/provider", "domain/repo/provider"],
     symbols: ["DatabaseBackupExport", "ProviderTableSnapshotIo"],

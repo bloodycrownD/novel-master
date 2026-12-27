@@ -51,9 +51,8 @@ export class DefaultCompactionConditionsService implements CompactionConditionsS
         }
         const triggers: CompactionConditionTrigger[] = [];
         if (conditions.value.tokenRatio != null) {
-            // 触发器的读口接线已收进触发器本体（models / promptTokenUsage
-            // 经登记表行间取；家族注册中心直用 TokenizerRegistry 常量——对象装配拍板②），构造 options 只剩
-            // 两个配置值；原注入的两个 resolve 回调随读口接线归位删除（触发器不再消费）。
+            // 触发器的读口接线已收进触发器本体（models / promptTokenUsage 经登记表行间取，
+            // 对象装配拍板②），构造 options 只需配置值。
             triggers.push(new TokenRatioConditionTrigger({ tokenRatio: conditions.value.tokenRatio }));
         }
         if (conditions.value.visibleFloor != null) {
