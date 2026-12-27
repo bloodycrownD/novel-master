@@ -12,8 +12,8 @@
 
 import { Path } from "@/api/common/util/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { MessageSnapshotCut } from "@/internal/domain/repository/message/port/message.port.js";
-import type { VfsRevisionPathVersionPair } from "@/internal/domain/repository/vfs/port/vfs-revision.port.js";
+
+type VfsRevisionPathVersionPair = { readonly path: string; readonly version: string };
 
 function pairKey(row: VfsRevisionPathVersionPair): string {
     return `${row.path}\u0000${row.version}`;
@@ -62,7 +62,7 @@ function keptVersions(versions: ReadonlyArray<VfsRevisionPathVersionPair>, sorte
 // nm-style: keep-public — 候选现算判据独立于任务编排，version-cleanup.manager 只消费 victim 集合；内联会把分桶与截断规则埋进任务主链。
 export const VfsVersionRetentionCalculator = {
     // nm-style: keep-public — 同对象级判据说明：候选现算纯段，生产调用方 version-cleanup.manager 只消费返回值。
-    collectExcessVersions(rows: ReadonlyArray<{ readonly path: string; readonly version: string }>, currentVersions: ReadonlyArray<VfsRevisionPathVersionPair>, cuts: ReadonlyArray<MessageSnapshotCut>, limit: number): VfsRevisionPathVersionPair[] {
+    collectExcessVersions(rows: ReadonlyArray<{ readonly path: string; readonly version: string }>, currentVersions: ReadonlyArray<VfsRevisionPathVersionPair>, cuts: ReadonlyArray<{ readonly sessionId: string; readonly projectId: string; readonly cut: string }>, limit: number): VfsRevisionPathVersionPair[] {
         const currentKeys = new Set(currentVersions.map(pairKey));
         const cutsBySession = new Map<string, string[]>();
         for (const item of cuts) {
