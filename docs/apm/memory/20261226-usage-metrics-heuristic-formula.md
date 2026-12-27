@@ -264,3 +264,12 @@ assistant：
 truncateAfter 是「删掉某条消息之后的内容，传空清空会话」，但整条链没有调用方：桌面的 messages/truncateAfter IPC 渲染层只登记没人调，运行器会话层的 truncateAfterMessage 三个实现也没人调；回滚和撤销发送直接调 TruncateTailManager。提交 26f63872b 删掉 MessageManager.truncateAfter、服务口、桌面 IPC（处理函数、通道常量、请求类型、invoke 登记、client 导出）和三个会话实现的方法。改桌面处理文件时我按「方法以 4 空格加右花括号结尾」找边界，而它写在对象字面量里以「},」结尾，没找到边界把文件内容写重了一份，靠 git diff 的行数发现后从 HEAD 恢复重做；教训：按文本切块前先看结尾形态，改完必看 numstat。
 
 附件校验：主线提交 9a800ad0d 的说明已写明「附件不再在 append 里做 zod 校验」，到达 append 时类型已是 MessageAttachment[]，不可信入口（输入框草稿 composer-draft.schema、迁移）各自校验过；validatedAttachments 是与本分支对拍时留下的矛盾物。提交 bef554dcb 删除，append 直接存 message.attachments。影响：message-attachments.round-trip.test.ts 里「非法附件走 Result.err」的用例会在集中处理测试时随之删除。
+
+user：
+message.manager.ts 比最开始清爽多了吧？你还记得它的简化思路吗？创建一个 skill nm simplify rule，然后把 packages/core/src/internal/domain/manager/message 下的所有 manager，除了 message.manager.ts，都尝试简化。
+
+assistant：
+message.manager.ts 从 377 行（67112d416）减到 128 行，18 笔提交。思路四条：不做「确认存在」的垫步（改 0 行即不存在）；一条语句不需要事务；一模一样的东西只留一份（begin/append、complete/updateByParams/updateContent、纯转发层、抄签名的接口）；内部路径上不做重复校验（附件 zod、Stored 类型）；外加没有调用方的代码直接删。
+技能落在 .agents/skills/nm-simplify-rule/SKILL.md（提交 ebdf590e6，74 行），含「怎么过一遍」「改文本时先看结尾」「不要简化的东西」。
+其余八个管理器由两路子代理并行简化（文件不重叠、公开签名不许变、只做类型检查不构建），提交后目录 1163 → 1083 行：message-rollback 494 → 423（删恒为 0 的统计字段与未用的 plan.anchor、两段手写祖先目录循环换 Path.ancestorDirectories、合并 loadRecordTree 与 absoluteTree、数组表达式替循环），其余六个合计只少 14 行（清来历注释、单行 if、转手与外壳；检查点指针写入改走 MessageManager.updateByParams 以带出会话时间刷新），truncate-tail 未改。结论：这一组本来就没有多少垫步，回滚剩下的 423 行是真实逻辑。
+需要动外部才能做的（未做，待负责人定）：分叉与 SessionManager 的会话复制流程高度重复；setMessageFloorAtMessage 的 _projectId 参数没人用；SessionFilesManager.workplaceRoot/workplacePath 是静态门面；MessageCheckpointManager.isVfsDegradable 是单行转发。
