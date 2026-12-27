@@ -30,7 +30,6 @@ export class MessagesService implements MessagesServicePort {
     queryByParams(params: Parameters<MessagesServicePort['queryByParams']>[0]): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.messages.queryByParams(params);
     }
-    readonly fork: MessagesServicePort['fork'] = (sessionId, upToMessageId) => this.messages.fork(sessionId, upToMessageId);
     readonly updateByParams: MessagesServicePort['updateByParams'] = (sessionId, messageId, changes) => this.messages.updateByParams(sessionId, messageId, changes);
     /** 取消在途手动压缩：直派 abortRegistry 改道经 compactionRepository 的核心 cancelManualCompaction（R21 手动压缩取消编排成员，ABORT_KEY.compaction 登记随编排进核心）。 */
     readonly abortCompaction: MessagesServicePort['abortCompaction'] = sessionId => this.compactionRepository.cancelManualCompaction(sessionId);

@@ -56,6 +56,10 @@ export class SessionService implements CoreSessionPort {
         return this.sessionCoreService.deleteByParams(params);
     }
 
+    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
+        return this.sessionCoreService.fork(sessionId, upToMessageId);
+    }
+
     stop(sessionId: string): Result<void, AppError> {
         this.sessionStreamUnitManager.stop(sessionId);
         return Result.ok(undefined);

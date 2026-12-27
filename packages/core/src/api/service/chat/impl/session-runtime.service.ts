@@ -66,4 +66,9 @@ export class DefaultSessionRuntimeService implements SessionRuntimeService {
         }
         return created;
     }
+
+    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
+        return this.manager.fork(sessionId, upToMessageId);
+    }
+
 }

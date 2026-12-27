@@ -64,7 +64,6 @@ import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt
 import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import type { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
 import type { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
-import type { MessageForkManager } from "@/internal/domain/manager/message/message-fork.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import type { MessageRollbackManager } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import type { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
@@ -308,7 +307,6 @@ export interface CoreContainerRows {
     /** 消息置位楼层 ops（messageTranscriptEffectsManager 的 hide/show 补偿编排）。 */
     readonly messageFloorOps: MessageFloorOps;
     /** 会话分叉状态机（MessageManager.fork 的收口本体）。 */
-    readonly messageForkManager: MessageForkManager;
     /** R9 聊天链接点击意图三步编排（chatParts 行的路由本体）。 */
     readonly chatLinkRouter: ChatLinkRouter;
     // —— 以下为 manager/{agent,provider,prompt,tokenizer} 域装配线新增（同上先例：原静态对象 / 对象字面量补成类，行名 = 原对象名小驼峰）——

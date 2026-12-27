@@ -6,7 +6,6 @@
  */
 
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -15,7 +14,6 @@ import type { MessageRuntimeService } from "../port/message-runtime.port.js";
 /** run 时段消息读口门面：逐方法转调 messageManager。 */
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
     private get manager() { return CoreContainer.get("messageManager"); }
-    private get forkManager() { return CoreContainer.get("messageForkManager"); }
 
     queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.manager.queryByParams(params);
@@ -37,10 +35,6 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.delete(id);
     }
 
-
-    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
-        return this.forkManager.fork(sessionId, upToMessageId);
-    }
 
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {
         return this.manager.updateHiddenRange(sessionId, fromSeq, toSeq, hidden);

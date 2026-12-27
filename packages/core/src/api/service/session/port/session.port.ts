@@ -32,4 +32,8 @@ export interface SessionService {
      * 任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌的会话 id）。
      */
     deleteByParams(params: SessionDeleteParams): Promise<Result<void, AppError>>;
+
+    /** 分叉：新建一个会话，带上源会话到锚点消息为止的目录条目、文件版本、消息与检查点。 */
+    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>>;
+
 }

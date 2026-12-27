@@ -104,7 +104,6 @@ import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-prev
 import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
 import { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
-import { MessageForkManager } from "@/internal/domain/manager/message/message-fork.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import { TruncateTailManager } from "@/internal/domain/manager/message/truncate-tail.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
@@ -230,7 +229,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "usageRecordManager",
     "sessionUsageManager",
     "tokenEstimatorStateManager",
-    "messageForkManager",
     "messageTranscriptEffectsManager",
     "messageCheckpointManager",
     "messageRollbackManager",
@@ -403,7 +401,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionPromptInputManager: () => new SessionPromptInputManager(),
     rollbackWithDraftManager: () => new RollbackWithDraftManager(),
     messageFloorOps: () => new MessageFloorOps(),
-    messageForkManager: () => new MessageForkManager(),
     chatLinkRouter: () => new ChatLinkRouter(),
 
     // 内部行（manager/{agent,provider,prompt,tokenizer} 域：原静态对象 / 对象字面量补成类，

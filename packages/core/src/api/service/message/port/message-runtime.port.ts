@@ -10,7 +10,6 @@
  */
 
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
@@ -35,7 +34,6 @@ export interface MessageRuntimeService {
     delete(id: string): Promise<Result<void, AppError>>;
 
     /** 从指定消息分叉出新会话。 */
-    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>>;
 
     /** 按 seq 区间切换隐藏状态（CAS）；返回受影响行数。 */
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;

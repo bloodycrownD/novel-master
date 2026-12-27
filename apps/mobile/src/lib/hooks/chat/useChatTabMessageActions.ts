@@ -159,7 +159,7 @@ export function useChatTabMessageActions({
                 return;
             }
             try {
-                const forked = await Container.get('chatMessages').fork(sessionId, messageId);
+                const forked = await Container.get('sessionService').fork(sessionId, messageId);
                 if (!forked.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.fork_failed"}), forked.error), {kind: 'error'});
                     return;

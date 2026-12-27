@@ -59,4 +59,9 @@ export class DefaultSessionService implements SessionService {
         }
         return deleted.map(() => undefined);
     }
+
+    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
+        return this.manager.fork(sessionId, upToMessageId);
+    }
+
 }
