@@ -20,7 +20,6 @@ import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/bui
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { MessageCheckpointManager } from "@/internal/domain/manager/message/message-checkpoint.manager.js";
 import { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
@@ -125,7 +124,7 @@ export interface AgentRunnerPreferences {
  * Executes agent loops: conditions → LLM → tools → repeat up to maxSteps.
  *
  * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（eventBus / sessionKkv / tokenEstimatorStateManager / skills / preferences /
- * messageCheckpoint / compactionConditions / toolRunner）一律类内取值属性经
+ * compactionConditions / toolRunner）一律类内取值属性经
  * CoreContainer 行间取；每 run 数据（session / toolNames / toolCtx /
  * includeCompactionOrchestrator）是调用那一刻才知道的值，收成 run 方法的参数
  * （AgentRunOptions 四字段）。原 AgentRunnerDepsAssembler.assemble 的装配职责
@@ -161,9 +160,6 @@ export class DefaultAgentRunner {
 
     /** 思考上下文偏好窄切片（preferences 行，PersistentPreferences 结构满足切片；两轨装配恒传，与原行为一致）。 */
     private get preferences(): AgentRunnerPreferences { return CoreContainer.get("persistentPreferences"); }
-
-    /** mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run（messageCheckpoint 行切片；两轨装配恒传，与原行为一致）。 */
-    private get messageCheckpoint(): Pick<MessageCheckpointManager, "capture"> { return CoreContainer.get("messageCheckpointManager"); }
 
     /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
     private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }
@@ -909,23 +905,6 @@ export class DefaultAgentRunner {
                     const outcome = outcomes[i]!;
                     return new ToolResultBlock(tu.id, tu.name, outcome.ok ? Result.ok(outcome.output) : Result.err(outcome.error));
                 });
-
-                if (vfsMutated && persistMessages && assistantMessageId != null && this.messageCheckpoint != null) {
-                    const captured = await this.messageCheckpoint.capture(sessionId, projectId, assistantMessageId);
-                    if (!captured.ok) {
-                        log.error("checkpoint_capture_failed", {
-                            stage: "checkpoint_capture",
-                            sessionId,
-                            projectId,
-                            messageId: assistantMessageId,
-                            error: captured.error,
-                        });
-                        // capture 失败交统一失败收尾（FAILED 事件 / 失败消息落库 / AppError
-                        // 分流）；capture 失败恰逢 signal 已中止时由收尾入口的取消优先路由
-                        // 按取消处理（与改前冒到主 catch 的 handleAbort("catch_abort") 同款）。
-                        return finishRunFailure(captured.error);
-                    }
-                }
 
                 if (signal?.aborted) {
                     await handleAbort("after_tool_checkpoint");

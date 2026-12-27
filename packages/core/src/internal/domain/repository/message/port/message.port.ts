@@ -29,7 +29,8 @@ export interface MessageTail {
 export interface MessageDeleteQuery {
     readonly id?: string;
     readonly sessionId?: string;
-    readonly afterSeq?: number;
+    /** 从这个序号起（含）。 */
+    readonly fromSeq?: number;
 }
 
 /** 会话复制 / 分叉搬消息的参数：来源 / 目标会话，可选只搬 `seq <= toSeq`。 */

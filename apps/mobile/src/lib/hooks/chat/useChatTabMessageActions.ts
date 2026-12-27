@@ -251,11 +251,9 @@ export function useChatTabMessageActions({
                     showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), error), {kind: 'error'});
                 };
                 try {
-                    // 回滚事务与按锚点角色的批注草稿处理都在核心完成，失败时草稿一律不动；
+                    // 回滚事务与按消息角色的批注草稿处理都在核心完成，失败时草稿一律不动；
                     // 端上只留投影恢复（applyComposerRestore）与状态条刷新。
-                    const rollbackResult = mode === 'undo_send'
-                        ? await Container.get('sessionFs').rollbackUser(sessionId, targetMessageId, options)
-                        : await Container.get('sessionFs').rollbackAssistant(sessionId, targetMessageId, options);
+                    const rollbackResult = await Container.get('sessionFs').rollbackTo(sessionId, targetMessageId, options);
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);

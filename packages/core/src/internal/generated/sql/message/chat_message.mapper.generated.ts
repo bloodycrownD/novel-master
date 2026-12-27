@@ -81,7 +81,7 @@ export const ChatMessageSql = {
     <where>
       <if test="id != null"> AND id = #{id}</if>
       <if test="sessionId != null"> AND session_id = #{sessionId}</if>
-      <if test="afterSeq != null"> AND seq > #{afterSeq}</if>
+      <if test="fromSeq != null"> AND seq >= #{fromSeq}</if>
     </where>
 `,
     listLegacyColumns: `SELECT name FROM pragma_table_info('chat_message') WHERE name IN ('content_encoding', 'content_blob', 'raw_json', 'provider_id', 'provider')
@@ -147,7 +147,7 @@ export const ChatMessageSqlParams = {
     updateByParams: ["contentJson", "hidden", "attachmentsJson", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "checkpointRecordHash", "id"],
     updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq"],
     clearCheckpointRecordHashesBySession: ["sessionId"],
-    deleteByParams: ["id", "sessionId", "afterSeq"],
+    deleteByParams: ["id", "sessionId", "fromSeq"],
     listLegacyColumns: [],
     countLegacyContentBlobRows: [],
     listContentBlocksRowsPage: ["afterSessionId", "afterSeq", "afterId", "limit"],

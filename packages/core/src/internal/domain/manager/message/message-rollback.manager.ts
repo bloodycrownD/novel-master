@@ -1,9 +1,10 @@
 /**
  * Message rollback manager.
  *
- * 回滚到锚点消息：事务内解析目标快照、恢复会话工作区、截断尾消息并清理输入框状态缓存。
+ * 回滚到一条消息：事务内把会话工作区恢复到这条消息的快照，再删掉这条消息和它后面的全部消息，
+ * 并清理输入框状态缓存。
  *
- * @module domain/manager/message/message-rollback.manager
+ * @module domain/manager/message/message-rollback
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -16,54 +17,20 @@ import { Path } from "@/api/common/util/path.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
-import { RollbackAnchor } from "@/internal/domain/component/message/rollback-anchor-resolver.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SessionFilesManager } from "./session-files.manager.js";
 
 /** 回滚可选参数。 */
 export type RollbackOptions = {
-    /** 跳过 VFS reconcile，仅截断 tail 消息与 checkpoint。 */
+    /** 跳过工作区恢复，只删消息。 */
     readonly skipVfsReconcile?: boolean;
 };
 
-/** 空目标快照护栏的文案键。 */
-type EmptyTargetKey =
-    | "error.session_fs.rollback_undo_send_empty_target.rewind"
-    | "error.session_fs.rollback_undo_send_empty_target.undo_send";
-
-/** 锚点上下文：会话所属项目、实际锚点与从点击位置起的消息。 */
-type RollbackAnchorContext = {
-    readonly projectId: string;
-    readonly anchor: NovelMasterChatMessage;
-    readonly messagesFromClicked: NovelMasterChatMessage[];
-};
-
-/** 事务内执行回滚所需的输入。 */
-type RollbackExecution = {
-    readonly sessionId: string;
-    readonly projectId: string;
-    readonly anchorMessageId: string;
-    readonly truncateAfterSeq: number;
-    readonly messagesFromClicked: readonly NovelMasterChatMessage[];
-    readonly targetTree: Map<string, string>;
-    readonly emptyTargetKey: EmptyTargetKey;
-    readonly options?: RollbackOptions;
-};
-
-/** 工作区 reconcile 的输入。 */
-type VfsReconcileParams = {
-    readonly projectId: string;
-    readonly sessionId: string;
-    readonly targetTree: ReadonlyMap<string, string>;
-    readonly tailDerivedDeletePaths: ReadonlySet<string>;
-};
-
-/** 回滚到锚点消息的事务管理器。 */
+/** 回滚到一条消息的事务管理器。 */
 export class MessageRollbackManager extends BaseManager {
     protected readonly row = "messageRollbackManager";
 
     private get messageRepository() { return this.container.get("messageRepository"); }
-    private get messageManager() { return this.container.get("messageManager"); }
     private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
@@ -72,118 +39,62 @@ export class MessageRollbackManager extends BaseManager {
     private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
 
     /**
-     * 回滚到助手消息：保留这条消息，删掉它后面的；工作区恢复到这条消息的快照。
+     * 回滚到一条消息：工作区恢复到这条消息出现前的样子（它的快照），再删掉这条消息和它后面的全部消息。
      */
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
-    async rollbackAssistant(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
-        return this.rollbackFrom(sessionId, anchorMessageId, (anchorSeq) => anchorSeq, "error.session_fs.rollback_undo_send_empty_target.rewind", options);
-    }
-
-    /**
-     * 撤销发送的用户消息：连同它的回复一起删掉；工作区恢复到这条消息发出前的样子，
-     * 也就是这条消息自己的快照（快照在每一轮发送前记）。
-     */
-    // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
-    async rollbackUser(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
-        return this.rollbackFrom(sessionId, anchorMessageId, (anchorSeq) => anchorSeq - 1, "error.session_fs.rollback_undo_send_empty_target.undo_send", options);
-    }
-
-    /** 回滚到锚点消息：删掉 truncateAfterSeq 之后的消息，工作区恢复到锚点的快照。 */
-    private async rollbackFrom(sessionId: string, anchorMessageId: string, truncateAfterSeqOf: (anchorSeq: number) => number, emptyTargetKey: EmptyTargetKey, options?: RollbackOptions): Promise<Result<void, AppError>> {
+    async rollbackTo(sessionId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const loaded = await self.loadAnchorContext(sessionId, anchorMessageId);
-            if (!loaded.ok) {
-                return Result.err(loaded.error);
+            const found = await self.messageRepository.queryById(messageId);
+            if (!found.ok) {
+                return Result.err(found.error);
             }
-            const { projectId, anchor, messagesFromClicked } = loaded.value;
+            const anchor = found.value;
+            if (anchor == null) {
+                const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
+            }
+            if (anchor.sessionId !== sessionId) {
+                const descriptor = { key: "error.session_fs.rollback_message_session_mismatch", params: { message_id: messageId } } as const;
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH", { descriptor, messageId, sessionId }));
+            }
+            const foundSession = await self.container.get("sessionRepository").queryById(sessionId);
+            if (!foundSession.ok) {
+                return Result.err(foundSession.error);
+            }
+            if (foundSession.value == null) {
+                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
+            }
+            const projectId = foundSession.value.projectId;
             const recordHash = anchor.checkpointRecordHash;
             const snapshot = recordHash == null ? Result.ok(new Map<string, string>()) : await self.snapshotTreeOf(projectId, sessionId, recordHash);
             if (!snapshot.ok) {
                 return Result.err(snapshot.error);
             }
-            return self.applyRollback({
-                sessionId,
-                projectId,
-                anchorMessageId,
-                truncateAfterSeq: truncateAfterSeqOf(anchor.seq),
-                messagesFromClicked,
-                targetTree: snapshot.value,
-                emptyTargetKey,
-                options,
-            });
+            return self.applyRollback(sessionId, projectId, anchor, snapshot.value, options);
         });
     }
 
-    private async loadAnchorContext(sessionId: string, anchorMessageId: string): Promise<Result<RollbackAnchorContext, AppError>> {
-        const clickedResult = await this.messageRepository.queryById(anchorMessageId);
-        if (!clickedResult.ok) {
-            return Result.err(clickedResult.error);
-        }
-        const clicked = clickedResult.value;
-        if (clicked == null) {
-            const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: anchorMessageId } } as const;
-            return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId: anchorMessageId }));
-        }
-        if (clicked.sessionId !== sessionId) {
-            const descriptor = { key: "error.session_fs.rollback_message_session_mismatch", params: { message_id: anchorMessageId } } as const;
-            return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH", { descriptor, messageId: anchorMessageId, sessionId }));
-        }
-        const sessionResult = await this.container.get("sessionRepository").queryById(sessionId);
-        if (!sessionResult.ok) {
-            return Result.err(sessionResult.error);
-        }
-        if (sessionResult.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        const messagesRead = await this.messageManager.queryByParams({ sessionId, fromSeq: clicked.seq });
-        if (!messagesRead.ok) {
-            return Result.err(messagesRead.error);
-        }
-        const messagesFromClicked = messagesRead.value;
-        return Result.ok({
-            projectId: sessionResult.value.projectId,
-            anchor: RollbackAnchor.resolve(messagesFromClicked, anchorMessageId) ?? clicked,
-            messagesFromClicked,
-        });
-    }
-
-    private async applyRollback(execution: RollbackExecution): Promise<Result<void, AppError>> {
-        const { sessionId, projectId, anchorMessageId, truncateAfterSeq, messagesFromClicked, targetTree, emptyTargetKey, options } = execution;
+    /** 删掉锚点及其后的消息；除非跳过，先把工作区恢复到目标快照。 */
+    private async applyRollback(sessionId: string, projectId: string, anchor: NovelMasterChatMessage, targetTree: Map<string, string>, options?: RollbackOptions): Promise<Result<void, AppError>> {
         if (!options?.skipVfsReconcile) {
+            // 快照是空的却要清空一个有文件的工作区，多半是快照丢了，拒绝执行。
             if (targetTree.size === 0) {
                 const liveHeads = await this.sessionFilesManager.listHeads(projectId, sessionId);
                 if (!liveHeads.ok) {
                     return Result.err(liveHeads.error);
                 }
                 if (liveHeads.value.length > 0) {
-                    return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor: { key: emptyTargetKey }, sessionId, messageId: anchorMessageId }));
-                }
-            }
-            const tailMessages = messagesFromClicked.filter((message) => message.seq > truncateAfterSeq);
-            const hashes = [...new Set(tailMessages.map((message) => message.checkpointRecordHash).filter((hash): hash is string => hash != null))];
-            const tailDerivedDeletePaths = new Set<string>();
-            if (hashes.length > 0) {
-                const records = await this.checkpointRecordRepository.queryRecordsByParams({ recordHashes: hashes });
-                if (!records.ok) {
-                    return Result.err(records.error);
-                }
-                for (const row of records.value) {
-                    for (const entry of CheckpointPayload.decode(row.payload)) {
-                        const logicalPath = SessionFilesManager.workplacePath(projectId, sessionId, entry.path);
-                        if (!targetTree.has(logicalPath)) {
-                            tailDerivedDeletePaths.add(logicalPath);
-                        }
-                    }
+                    return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor: { key: "error.session_fs.rollback_undo_send_empty_target" }, sessionId, messageId: anchor.id }));
                 }
             }
             try {
-                await this.reconcileVfsPaths({ projectId, sessionId, targetTree, tailDerivedDeletePaths });
+                await this.reconcileVfsPaths({ projectId, sessionId, targetTree });
             } catch (cause) {
                 const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId }));
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchor.id }));
             }
         }
-        const deleted = await this.messageRepository.deleteByParams({ sessionId, afterSeq: truncateAfterSeq });
+        const deleted = await this.messageRepository.deleteByParams({ sessionId, fromSeq: anchor.seq });
         if (!deleted.ok) {
             return Result.err(deleted.error);
         }
@@ -199,8 +110,8 @@ export class MessageRollbackManager extends BaseManager {
     }
 
     // nm-style: keep-local — 事务内独立 IO 管线（live 快照 + 先删后恢复的顺序不变量）。
-    private async reconcileVfsPaths(params: VfsReconcileParams): Promise<void> {
-        const { projectId, sessionId, targetTree, tailDerivedDeletePaths } = params;
+    private async reconcileVfsPaths(params: { readonly projectId: string; readonly sessionId: string; readonly targetTree: ReadonlyMap<string, string> }): Promise<void> {
+        const { projectId, sessionId, targetTree } = params;
         const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
         const liveEntries = TdbcTransaction.unwrapOrRollback(await this.vfsEntryRepository.queryByPrefix(workplaceRoot));
         const liveFiles = liveEntries.filter((entry) => entry.entryKind === "file");
@@ -209,11 +120,6 @@ export class MessageRollbackManager extends BaseManager {
         for (const entry of liveFiles) {
             if (!targetTree.has(entry.path)) {
                 removedPaths.add(entry.path);
-            }
-        }
-        for (const logicalPath of tailDerivedDeletePaths) {
-            if (!targetTree.has(logicalPath)) {
-                removedPaths.add(logicalPath);
             }
         }
         const neededDirs = new Set<string>([workplaceRoot]);

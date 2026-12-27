@@ -169,11 +169,11 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     }
 
     async deleteByParams(params: MessageDeleteQuery): Promise<Result<number, AppError>> {
-        if (params.id != null || params.sessionId != null || params.afterSeq != null) {
+        if (params.id != null || params.sessionId != null || params.fromSeq != null) {
             const result = await this.tdbcTemplate.execute(ChatMessageSql.deleteByParams, {
                 id: params.id,
                 sessionId: params.sessionId,
-                afterSeq: params.afterSeq,
+                fromSeq: params.fromSeq,
             });
             return Result.ok(result.changes);
         }

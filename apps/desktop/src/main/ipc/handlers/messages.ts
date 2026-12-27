@@ -222,11 +222,7 @@ export const Messages = {
             const rollbackOptions = {
                 ...(req.skipVfsReconcile ? { skipVfsReconcile: true as const } : {}),
             };
-            const anchor = await rt.messages.queryById(req.messageId);
-            if (!anchor.ok) return Result.err(anchor.error);
-            const rolled = anchor.value != null && ChatParts.isUndoSendEligible(anchor.value)
-                ? await rt.sessionFs.rollbackUser(req.sessionId, req.messageId, rollbackOptions)
-                : await rt.sessionFs.rollbackAssistant(req.sessionId, req.messageId, rollbackOptions);
+            const rolled = await rt.sessionFs.rollbackTo(req.sessionId, req.messageId, rollbackOptions);
             if (!rolled.ok) return Result.err(rolled.error);
             await ComposerStatusRefresh.afterSessionKkvCleared({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(undefined);

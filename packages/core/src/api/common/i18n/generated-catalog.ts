@@ -186,8 +186,6 @@ const ZH_CN: MessageCatalog<CoreMessageKey> = {
   "error.session_fs.rollback_no_checkpoint": "该消息无回滚点",
   "error.session_fs.restore_revision_missing": "恢复所需 revision 缺失：{logical_path} v{revision_version}",
   "error.session_fs.rollback_undo_send_empty_target": "回滚目标为空，缺少可用的 baseline 快照，无法清空会话工作区",
-  "error.session_fs.rollback_undo_send_empty_target.rewind": "rewind 缺少可用的 baseline 快照，拒绝清空会话工作区",
-  "error.session_fs.rollback_undo_send_empty_target.undo_send": "undo_send 缺少可用的 baseline 快照，拒绝清空会话工作区",
   "error.session_fs.vfs_restore_failed": "工作区无法恢复：{detail}",
   "error.skill.missing_domain": "写入技能 {skill_name} 须显式指定 domain（global / project）",
   "error.skill.missing_project_id": "project 域操作须提供 projectId（技能 {skill_name}）",
