@@ -491,3 +491,14 @@ isVfsDegradable 查到的结论（没删，等负责人定）：它不是没人�
 补写 spec.md 后派 1 个全局评审 + 2 个模块评审（只读、互盲），结论 No-Go，查出人家方案里的硬错误：记快照不能去掉 record（write/edit 不记版本，那是唯一补录点）；清理规则上一轮改成「取最小截断点」是改错了，会保留最早快照之后的全部版本、空串底线让整个会话永不清理，正确的是取最大；vfs-unified-path-v1 在受支持的 v1.5.23 五域老库上会真正执行并依赖 checkpoint_record，需要它自己建表；改名不随消息回滚是既有行为。按用户指示不再送审，直接改文档（d08d6ab6a）并开工。
 
 核心代码由子代理实现并提交（9937302a1）：core typecheck 通过，desktop typecheck 通过，新增迁移测试 5/5。packages/core/test 下约 18 个运行时测试文件仍引用已删除的仓储/表而无法加载，尚未改写。用户在派测试子代理时叫停，问测试能否后置。
+
+
+## user：
+
+连着问 rollback-with-draft.manager 是干什么的、chatAnnotateDraftStore 存在哪（是不是 session kkv）。然后提出：应该做一个完整对象统一处理输入框（文本草稿/批注/附件），全部统一持久化；回滚管理器里裸用 sessionKkvRepository.clearDomain 是分层漏洞，记得有 persistentStateRepo，想搞个 SessionPersistentStateRepo。最后说「就是一个专门的 repo 处理草稿+批注？给我个方案看看，SESSION_KKV_COMPOSER_STATUS_DOMAINS 可以更改」。
+
+## assistant：
+
+说明 RollbackWithDraftManager 是回滚的收尾：回滚成功后把可撤销发送的用户消息附件还原成批注草稿，否则清空；回滚失败草稿不动。chatAnnotateDraftStore 不是 session kkv，是纯进程内存 Map（重启即丢），文本草稿在 chat_session.composer_draft_json，附件标记是 file_cache / user_vfs_pending 两个 kkv 域的投影。
+
+评估：赞成统一对象与持久化；附件是投影不并进来；persistentStateRepository 是全局工作区指针，不建议做包罗万象的 SessionPersistentStateRepo，而是让输入框对象自己拥有 resetAfterRollback。方案落盘 docs/Iterations/composer-state-unify/prd.md：一个值 ComposerDraft（text/attachments/tokenRanges/annotates）、一个 ComposerDraftRepository（session kkv 域 composer 键 draft，整份 JSON 写）、一个 ComposerDraftService（内存为准、写穿落盘，对外保持同步，只有 load 异步）；两个 kkv 域归各自主人暴露 clear；删 SESSION_KKV_COMPOSER_STATUS_DOMAINS；迁移把 composer_draft_json 搬进 kkv 后删列（存草稿不再拨动会话 updated_at_ms）。等负责人拍板。
