@@ -32,7 +32,7 @@ import type {AgentRunService} from './agents/port/agent-run.port';
 import type {AgentsService} from '@/api/agents/agents.service';
 import type {AppearanceService} from './appearance/port/appearance.port';
 import type {AnnotateDraftService} from './chat/port/annotate-draft.port';
-import type {AnnotateDraftService as CoreAnnotateDraftService} from '@novel-master/core/service/chat';
+import type {AnnotateDraftRepositoryPort} from '@/lib/repository/annotate-draft/port/annotate-draft.port';
 import type {ChatService} from './chat/port/chat.port';
 import type {ChatPromptTokenLabel} from './chat/port/chat-prompt-token-label.port';
 import type {ChatTranscriptEngine} from './chat/port/chat-transcript-engine.port';
@@ -156,9 +156,9 @@ export interface ServiceRows {
     readonly chat: ChatService;
     /** 消息/运行侧服务：runtime.messages 五口 + 压缩取消 + 手动压缩编排 + 流式单元管理器出口 + MCP 后台补连。 */
     readonly chatMessages: MessagesService;
-    /** 会话侧直引面：sessions get/listByProject/rename + agent meta 装载 + 全屏编辑草稿落库。 */
+    /** 会话侧直引面：sessions get/listByProject/rename + agent meta 装载 + 输入框草稿四口（read/save/clear/subscribe）。 */
     readonly chatSessionsApi: SessionsApi;
-    /** 批注草稿：core 有状态单例的静态薄委托（annotate-draft.service 同名常量）。 */
+    /** 批注草稿：core ComposerDraftService 的薄委托（批注并入整份草稿持久化，全部异步 Result）。 */
     readonly annotateDraft: AnnotateDraftService;
     /** 会话 token 占用标签读口（单相，含 isAgentRunInFlight / primeModelHint 薄委托，§5.2）。 */
     readonly chatPromptTokens: ChatPromptTokenLabel;
@@ -183,10 +183,9 @@ export interface ServiceRows {
     readonly providerService: ProviderService;
     /** 已保存模型服务：核心包模型端口的手机端实现，外加把拉取结果等出来、算展示文本两件事。 */
     readonly modelService: ModelService;
-    /** Composer 状态条投影：core 单例薄委托（字面量保留，§2.4）。 */
-    /** Composer 状态条投影管理器（类 ProjectComposerStatusManager 的实例；投影编排逻辑本体，projectComposerStatus 行改薄壳转调，vfs/scope 域服务消费，同层依赖整改②）。 */
+    /** Composer 状态条投影管理器（类 ProjectComposerStatusManager 的实例；仅 annotate chip 一路，forSession 转调 annotateDraftRepository.chips）。 */
     readonly projectComposerStatusManager: ProjectComposerStatusManager;
-    /** Composer 状态条投影：core 单例薄委托（逻辑本体住 projectComposerStatusManager，同层依赖整改②）。 */
+    /** Composer 状态条投影：projectComposerStatusManager 的逐方法薄转调壳。 */
     readonly projectComposerStatus: ProjectComposerStatusService;
     /** 持久层项目/会话指针与内存 scope 的调和面。 */
     readonly scope: ScopeService;
@@ -235,8 +234,8 @@ export interface ServiceRows {
     /** 外观偏好仓储类（uiPrefRepository 行经类内取值属性现取）。 */
     readonly appearancePrefRepository: AppearancePrefPort;
     // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepository 等合计 11 行，行名与 spec §3.2 逐一对照）——
-    /** annotateDraft 仓储（core 常驻行逐成员转调，红线 R7 单例语义住核心行缓存；annotateDraft/projectComposerStatus 两行的核心触点通道）。 */
-    readonly annotateDraftRepository: CoreAnnotateDraftService;
+    /** annotateDraft 仓储（core composerDraftService 行逐成员转调：批注并入整份草稿持久化后的核心触点通道；annotateDraft/projectComposerStatus 两行经它取件）。 */
+    readonly annotateDraftRepository: AnnotateDraftRepositoryPort;
     /** prompt 仓储（core prompt 常驻行逐成员转调；promptPreview/sessionPromptInput 的 R6/R7 核心读口通道）。 */
     readonly promptRepository: PromptService;
     /** token 用量计数实例（createPromptUsage() 每代一份；chatPromptTokens 的计数读口）。 */
@@ -260,7 +259,5 @@ export interface ServiceSet extends RuntimeEntries, ServiceRows {}
 export type {UpdateCheckResultKind, UpdateCheckSideEffects, CloudSyncProgressUiState};
 // 跨域依赖类型的根枢纽出口（§2.1）：cloudSync 行的 deps.dbBackup 经这里取 storage 域端口类型。
 export type {DbBackupService};
-// workplaceBlock 行的 deps.projectComposerStatus 经这里取 projects 域端口类型（§2.1）。
-export type {ProjectComposerStatusService};
 export type {CloudSyncConfigInput} from '@novel-master/core/model/cloud-sync';
 export type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';

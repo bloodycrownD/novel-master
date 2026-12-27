@@ -184,7 +184,7 @@ describe('云同步配置（核心 config manager 经服务直构）默认装载
 });
 
 describe('云同步配置 KKV 持久化往返', () => {
-    it('saveConfig 写入后读回：trim、前缀归一化、SK 只进 secretStore、deviceId UUIDv4 且稳定', async () => {
+    it('saveConfig 写入后读回：trim、前缀归一化、SK 只进 secretStore、deviceId UUIDv7 且稳定', async () => {
         const {service, kkv, secretStore} = makeRuntime();
         const saved: CloudSyncConfig = await thenable(service.saveConfig(validInput()));
         expect(saved.endpoint).toBe('https://s3.example.com');
@@ -196,7 +196,7 @@ describe('云同步配置 KKV 持久化往返', () => {
         expect(saved.deviceLabel).toBe('Pixel');
         expect(saved.hasSecretKey).toBe(true);
         expect(saved.deviceId).not.toBe('');
-        expect(saved.deviceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        expect(saved.deviceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
         // SK 明文不落 KKV，只写 SKSP
         expect(await secretStore.get(CLOUD_SYNC_SECRET_REF)).toBe('SK-plain');
@@ -229,7 +229,7 @@ describe('云同步配置 KKV 持久化往返', () => {
         expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'pathPrefix')).toBe('backup/');
         expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'accessKeyId')).toBe('AKID');
         expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'forcePathStyle')).toBe('true');
-        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceId')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceId')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
         expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceLabel')).toBe('Pixel');
         // 五个记账键留给核心 flow manager 写（pull/push 收口）；本文件只锚字面量载体存在性——
         // 经损坏注入路径验证解析回落（见容错组）。

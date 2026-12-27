@@ -7,7 +7,8 @@
  * 承接（原 Step 3/4 期间曾进 chat-conversation 文档，输入框原生化后回到 RN）。
  * 留在本 hook 的职责：
  * 1. **发送决策**（`executeRun` / `send` 三分支 / `resolveComposerSendIntent`）；
- * 2. **草稿三订阅链**（水化 / `subscribeChatComposerDraft` / `chatAnnotateDraftStore.subscribe`）；
+ * 2. **草稿链**（异步水化 / `subscribeComposerDraft` 订阅重读，真源是核心
+ *    ComposerDraftService 背后的 session kkv，无内存副本）；
  * 另有 **Picker 状态机**（`pickerOpen` / `skillPickerOpen` 与 confirm 回调）
  * 与 **token 插入 / 胶囊区间维护链**（`insertSkillToken` / `insertTokensIntoComposer` 一族）。
  *
@@ -44,7 +45,6 @@ import type { AgentTurnScope } from "@/lib/service/agents";
 
 import {Container} from '@/lib/container';
 import {FormatError} from '@/lib/errors/format-error';
-import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
 import {ComposerHighlight} from '../../logic/chat/composer-highlight';
 import { TokenRanges } from "../../logic/chat/token-ranges";
@@ -62,36 +62,6 @@ const composerLog = AppLog.create('chat.composer');
 function filterValidTokenRanges(plain: string, ranges: readonly ComposerDraftTokenRange[]): readonly ComposerDraftTokenRange[] {
     const kept = ranges.filter(range => ComposerHighlight.isValidTokenRangeText(plain, range));
     return kept.length === ranges.length ? ranges : kept;
-}
-
-/**
- * 草稿水化链（挂载 / 换会话一轮）：DB 草稿水化 → 投影状态附件替换 → 回灌编辑器。
- * isCancelled 由 effect 清理翻转，翻转后任何一步都不再写状态。
- * 水化经 chatSessionsApi 的 hydrateComposerDraftFromDb 薄委托（spec §7.2），
- * sessions 持久化句柄由服务内部注入。
- */
-async function hydrateComposerDraft(sessionId: string, syncFromDraft: () => void, isCancelled: () => boolean): Promise<void> {
-    // 草稿水化失败：沿用内存缓存里的初值，不阻断 dock 渲染
-    const hydrated = await Container.get('chatSessionsApi').hydrateComposerDraftFromDb(sessionId);
-    if (!hydrated.ok) {
-        return;
-    }
-    if (isCancelled()) {
-        return;
-    }
-    try {
-        const status = await Container.get('projectComposerStatus').forSession(sessionId);
-        if (isCancelled()) {
-            return;
-        }
-        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments: status, annotateDraft: Container.get('annotateDraft')});
-    } catch {
-        // 投影失败时仍用已水化的 attach+text
-    }
-    if (isCancelled()) {
-        return;
-    }
-    syncFromDraft();
 }
 
 /**
@@ -225,8 +195,9 @@ export function useChatComposerController({
     const insets = useSafeAreaInsets();
     const {sessionId} = scope;
 
-    const initial = ChatComposerDraft.readState(sessionId);
-    const [text, setText] = useState(initial.text);
+    // 首帧空态（负责人拍板：不设内存副本）：切会话 / 重启后输入框先空，
+    // syncFromDraft 异步读到草稿后回填（一次 SQLite 单键读取）。
+    const [text, setText] = useState('');
     /**
    * 胶囊确认区间（语义见 `ChatComposerController.tokenRanges`）。
    *
@@ -235,16 +206,14 @@ export function useChatComposerController({
    * 兜底结果由 `syncFromDraft` 写回固化。历史上的「水化全扫」在此退役——
    * 那会把尾追内容重新吞进胶囊、把半截手输升格。
    */
-    const [tokenRanges, setTokenRanges] = useState<readonly ComposerDraftTokenRange[]>(() =>
-        initial.tokenRanges != null ? filterValidTokenRanges(initial.text, initial.tokenRanges) : TokenRanges.scanTokensToRanges(initial.text),
-    );
+    const [tokenRanges, setTokenRanges] = useState<readonly ComposerDraftTokenRange[]>([]);
     const [cursor, setCursor] = useState(0);
-    const [attachments, setAttachments] = useState<MessageAttachment[]>([...initial.attachments]);
+    const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
     const [error, setError] = useState<string | undefined>();
     const [pickerOpen, setPickerOpen] = useState(false);
     const [skillPickerOpen, setSkillPickerOpen] = useState(false);
-    /** 文件批注 store 变更时 bump，驱动 hasAnnotateDrafts 重算。 */
-    const [annotateEpoch, setAnnotateEpoch] = useState(0);
+    /** 有无未发送批注（随草稿读取更新，发送门禁与空发判定用它）。 */
+    const [hasAnnotateDrafts, setHasAnnotateDrafts] = useState(false);
     /** 键盘态（纪律 B：只在布尔翻转时 setState）。 */
     const [keyboardUp, setKeyboardUp] = useState(false);
 
@@ -257,6 +226,14 @@ export function useChatComposerController({
     /** tokenRanges 的镜像 ref：打字/写入回调内即时重映射，不等 React 提交。 */
     const tokenRangesRef = useRef(tokenRanges);
     tokenRangesRef.current = tokenRanges;
+    /** chips 的镜像 ref：persistDraft 随保存携带（核心侧只留 attach 源，chips 混入无害）。 */
+    const attachmentsRef = useRef(attachments);
+    attachmentsRef.current = attachments;
+    /**
+   * 草稿读取序号：每次 syncFromDraft 自增，await 返回后比对——旧请求（切会话 /
+   * 有更新读跟进）的结果直接丢弃，防止旧会话的异步读覆盖新状态。
+   */
+    const readSeqRef = useRef(0);
     /**
    * 编辑前选区右缘镜像（D11 删除锚，与组件侧 `selectionRef` 同款）。
    *
@@ -286,9 +263,6 @@ export function useChatComposerController({
     const setComposerTextRef = useRef(setComposerText);
     setComposerTextRef.current = setComposerText;
 
-    const hasAnnotateDrafts = Container.get('annotateDraft').has(sessionId);
-    void annotateEpoch;
-
     /* ------------------------------------------------------------------ *
    * 键盘态派生（纪律 B）
    * ------------------------------------------------------------------ */
@@ -310,36 +284,63 @@ export function useChatComposerController({
    * 草稿链
    * ------------------------------------------------------------------ */
 
+    /** fire-and-forget 落库失败仅告警，不产生 unhandled rejection。 */
+    const warnPersistFailure = useCallback((error: unknown): void => {
+        composerLog.warn('persist draft failed', {error});
+    }, []);
+
     const persistDraft = useCallback(
         (nextText: string) => {
-            // D1 落库咽喉点：带上当前确认区间（含 `[]` = 确认无胶囊）。状态条不在此
-            // 落库——attach 恒空，缓存侧 chips 由 writeComposerDraft（服务内注入
-            // sessions 句柄）保留现状，与 state 经 syncFromDraft 同步的不变量一致。
-            Container.get('chatSessionsApi').writeComposerDraft(sessionId, nextText, tokenRangesRef.current);
+            // D1 落库咽喉点：带上当前确认区间（含 `[]` = 确认无胶囊）。chips 一并
+            // 携带无害——核心 serializeJson 只保留 attach 源，annotates 由核心保留。
+            // 打字不阻塞 UI：fire-and-forget，核心按会话队列保序。
+            Container.get('chatSessionsApi').saveComposerDraft(sessionId, {text: nextText, attachments: attachmentsRef.current, tokenRanges: tokenRangesRef.current})
+                .then(r => {
+                    if (!r.ok) warnPersistFailure(r.error);
+                })
+                .catch(warnPersistFailure);
         },
-        [sessionId],
+        [sessionId, warnPersistFailure],
     );
 
     /**
-   * 草稿重读进本地 state（水化链与 `subscribeChatComposerDraft` 共用一条路径）。
+   * 草稿重读进本地 state（水化 effect 与 `subscribeComposerDraft` 订阅共用一条路径）。
+   *
+   * 真源是核心 ComposerDraftService 背后的 session kkv（无内存副本），每次直读：
+   * `readSeqRef` 序号比对丢弃旧请求（切会话 / 有更新读跟进），读失败沿用当前
+   * 输入框内容，不阻断 dock 渲染。
    *
    * 文本真变或确认区间真变时同步经命令式通道下发（D8：水化不等转录 webview
    * 的 ready 握手，两链并行；见 `commitComposerText` 与 options.setComposerText
    * 注释）。ranges 变化也要下发：同文本不同确认状态的会话切换（A 确认胶囊 /
    * B 同串手输）只改区间不改文本，漏发会让输入框渲染上一会话的胶囊。
-   * 状态条整表替换（`applyComposerStatusAttachmentsReplace`）也广播到这里，
-   * 文本与区间都未变就重写输入框是无谓的 `setValue`，还会打断 IME 组合态。
-   *
-   * **D4 三跳**：第三参携带的必须与 `setTokenRanges` 的 state 是**同一份数组**
-   * （`nextRanges`）——组件侧对第三参跳 remap 直写，prop 收敛 effect 再按内容
-   * 相等短路，不会用旧 state 覆盖。
+   * chips = 草稿真实附件 ∪ annotate chip（projectComposerStatus 投影，拉取失败
+   * 降级为空）；批注增删改的变更信号也会走到这里，重读后 chips 自然更新。
    */
-    const syncFromDraft = useCallback(() => {
-        const draft = ChatComposerDraft.readState(sessionId);
+    const syncFromDraft = useCallback(async () => {
+        const seq = readSeqRef.current + 1;
+        readSeqRef.current = seq;
+        const hydrated = await Container.get('chatSessionsApi').readComposerDraft(sessionId);
+        if (!hydrated.ok) {
+            return;
+        }
+        if (seq !== readSeqRef.current) {
+            return;
+        }
+        const draft = hydrated.value;
         const textChanged = draft.text !== textRef.current;
         setText(draft.text);
         textRef.current = draft.text;
-        setAttachments([...draft.attachments]);
+        // chips：草稿真实附件（attach 源）∪ annotate chip；投影失败降级为空。
+        const chips = await Container.get('projectComposerStatus').forSession(sessionId)
+            .then(r => (r.ok ? r.value : []))
+            .catch(() => []);
+        if (seq !== readSeqRef.current) {
+            return;
+        }
+        const merged = [...draft.attachments, ...chips];
+        setAttachments(merged);
+        setHasAnnotateDrafts(draft.annotates.length > 0);
         // D1 持久化优先：草稿带 `tokenRanges`（含 `[]`）直接采用；仅 `undefined`
         // （旧草稿 / 全屏回填未给值 / undo_send 恢复）才做一次正则兜底扫描。
         // ranges 的更新按**内容**比较而非挂在 textChanged 上——同文本不同会话
@@ -387,7 +388,7 @@ export function useChatComposerController({
         if ((draftRanges === undefined || rangesDropped) && draft.text !== '') {
             // 兜底扫描结果 / 自愈过滤结果写回固化（仅此一次）：text 与 ranges 均空（空会话）跳过，
             // 避免每次水化写一次 null 的无害写放大。persistDraft 读的是刚推进过的
-            // tokenRangesRef，落库即固化本次扫描值。
+            // tokenRangesRef，落库即固化本次扫描值（只存文本不发信号，不会再进本函数）。
             persistDraft(draft.text);
         }
     }, [sessionId, persistDraft]);
@@ -419,31 +420,20 @@ export function useChatComposerController({
     );
 
     useEffect(() => {
-        let cancelled = false;
-        void hydrateComposerDraft(sessionId, syncFromDraft, () => cancelled);
-        return () => {
-            cancelled = true;
-        };
+        // 挂载 / 换会话 / undo_send 回填令牌：异步重读草稿（首帧空态，读到后回填）。
+        void syncFromDraft();
     }, [sessionId, draftRestoreToken, syncFromDraft]);
 
     useEffect(() => {
-        return ChatComposerDraft.subscribe(changedSessionId => {
+        // 单一订阅（批注增删改、清空、回滚重置都广播；只存文本不广播）：
+        // 收到变更信号后重读，文本/chips/批注标记一并刷新。
+        return Container.get('chatSessionsApi').subscribeComposerDraft(changedSessionId => {
             if (changedSessionId !== sessionId) {
                 return;
             }
-            syncFromDraft();
+            void syncFromDraft();
         });
     }, [sessionId, syncFromDraft]);
-
-    useEffect(() => {
-        return Container.get('annotateDraft').subscribe(changedSessionId => {
-            if (changedSessionId !== sessionId) {
-                return;
-            }
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
-            setAnnotateEpoch(n => n + 1);
-        });
-    }, [sessionId]);
 
     /* ------------------------------------------------------------------ *
    * web 上行消费
@@ -486,6 +476,14 @@ export function useChatComposerController({
         async (content: string, allowResumeWithoutInput: boolean) => {
             setError(undefined);
 
+            // 发送前先读整份草稿（annotates 真源在核心，无内存缓存）：读失败 run 不受理。
+            const draftRead = await Container.get('chatSessionsApi').readComposerDraft(sessionId);
+            if (!draftRead.ok) {
+                setError(FormatError.format(draftRead.error));
+                return;
+            }
+            const annotateDrafts = draftRead.value.annotates;
+
             // D9 掩码二段式（发送侧，R8 经 chat 服务行 scanForSend）：区间下标相对
             // **未 trim** 的草稿原文，区间扫描 ∪ 掩码全量 → mergeByPath 三段链在核心
             // 编排内完成（发送正文沿用历史口径 `content = text.trim()`）；区间为空
@@ -505,20 +503,25 @@ export function useChatComposerController({
             const sendAttachments = tokenRangesRef.current.length > 0 ? sendScan.value.attachments : chatService.scanAttachments(content);
 
             // 有正文 / 批注草稿 → 成功后清输入
-            // annotate 仅在 onUserMessageAppended 清 store（与正文分轨可并存于回调）
-            const shouldClearComposer = content.trim() !== '' || hasAnnotateDrafts;
+            const shouldClearComposer = content.trim() !== '' || annotateDrafts.length > 0;
             let composerCleared = false;
             const clearComposerNow = () => {
                 if (composerCleared) {
                     return;
                 }
                 composerCleared = true;
-                Container.get('chatSessionsApi').clearComposerDraft(sessionId);
+                // 整份草稿（含批注）一起清；fire-and-forget，失败只告警。
+                Container.get('chatSessionsApi').clearComposerDraft(sessionId)
+                    .then(r => {
+                        if (!r.ok) warnPersistFailure(r.error);
+                    })
+                    .catch(warnPersistFailure);
                 setText('');
                 textRef.current = '';
                 tokenRangesRef.current = [];
                 setTokenRanges([]);
                 setAttachments([]);
+                setHasAnnotateDrafts(false);
                 // 清空同样走 M7 命令式通道：本地 state 归零之外显式把输入框清掉，
                 // 不依赖 value effect 的下一轮回程。
                 setComposerTextRef.current?.('', 0);
@@ -533,7 +536,6 @@ export function useChatComposerController({
                     return;
                 }
                 const stream = streamPref.value;
-                const annotateDrafts = Container.get('annotateDraft').list(sessionId);
                 // 门禁由 manager 的 per-session 单元拒绝（返回明确错误），run 本体
                 // fire-and-forget；refcount 与收尾归 manager。
                 const manager = Container.get('chatMessages').streamUnits();
@@ -550,8 +552,8 @@ export function useChatComposerController({
                     excludedScanRanges: sendScan.value.excludedScanRanges.length > 0 ? sendScan.value.excludedScanRanges : undefined,
                     annotateDrafts: annotateDrafts.length > 0 ? annotateDrafts : undefined,
                     onUserMessageAppended: () => {
-                        // append 成功后再清输入 + 批注，避免失败时丢草稿
-                        Container.get('annotateDraft').clear(sessionId);
+                        // append 成功后再清输入：clearComposerNow 已把整份草稿（含批注）
+                        // 清掉，避免失败时丢草稿。
                         clearComposerNow();
                         void Promise.resolve(streamHandlersRef.current.onMessagesChanged()).catch(() => undefined);
                     },
@@ -560,16 +562,6 @@ export function useChatComposerController({
                         if (shouldClearComposer) {
                             clearComposerNow();
                         }
-                        // 以投影为准刷新 chip（仅 annotate）
-                        void Container.get('projectComposerStatus').forSession(sessionId)
-                            .then(status => {
-                                ChatComposerDraft.applyComposerStatusAttachmentsReplace({
-                                    sessionId,
-                                    attachments: status,
-                                    annotateDraft: Container.get('annotateDraft'),
-                                });
-                            })
-                            .catch(() => undefined);
                         // 再刷一次列表：切走 / 无面板场景的补刷；停留当前面板时与
                         // 单元消息管线的收尾 reload 双刷幂等（代价是多一次 DB 读，可接受）。
                         void Promise.resolve(streamHandlersRef.current.onMessagesChanged()).catch(() => undefined);
@@ -595,7 +587,7 @@ export function useChatComposerController({
                 setError(FormatError.format(err));
             }
         },
-        [scope, sessionId, hasAnnotateDrafts],
+        [scope, sessionId, warnPersistFailure],
     );
 
     const sendIntent = useMemo(

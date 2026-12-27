@@ -9,6 +9,8 @@ import {join} from 'node:path';
 import {CoreServices} from '@novel-master/core/registry';
 import {Tokens} from '@/ui/theme/tokens';
 import {fakeServices} from '../test-utils/fake-services';
+import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
+import {createMemoryComposerDraftService, type MemoryComposerDraftService} from '../test-utils/memory-composer-draft';
 
 type RecogitoSelector = {readonly quote: string; readonly start: number; readonly end: number};
 type RecogitoAnnotation = {readonly id: string; readonly target: {readonly selector: readonly RecogitoSelector[]}};
@@ -35,12 +37,22 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 // 树内批注草稿改经登记表取件（Container.get('annotateDraft')）：槽给真服务实例
-// （服务改类后零参构造，依赖经类内取值属性现取）；annotateDraftRepository 槽给核心
-// 常驻行实例（端口 = core AnnotateDraftService 全镜像，与测试数据准备共享同一份
-// 状态真源，红线 R7 单例语义不变，spec §10.1）。
-fakeServices('annotateDraftRepository', CoreServices.get('annotateDraftService'));
+// （服务改类后零参构造，依赖经类内取值属性现取）；annotateDraftRepository 槽给仓储
+// 行实例——核心 composerDraftService 行注入内存替身（批注已并入整份草稿持久化），
+// 与测试数据准备共享同一份状态真源（spec §10.1）。
+const composerDraftCoreService: MemoryComposerDraftService = createMemoryComposerDraftService();
+CoreServices.install({composerDraftService: composerDraftCoreService});
+fakeServices('annotateDraftRepository', new AnnotateDraftRepository());
 fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
+
+/** 批注异步重读的尾巴排空：两个宏任务边界让 effect 链落定。 */
+async function flushDraftLoad(): Promise<void> {
+    await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise(resolve => setTimeout(resolve, 0));
+    });
+}
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (cb: () => void) => cb(),
@@ -125,11 +137,11 @@ describe('T-RG2 无插锚预览主路径', () => {
   it('MD 预览 html 为干净渲染，不含 nm-annotate-anchor', async () => {
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    CoreServices.get('annotateDraftService').resetForTests();
+    composerDraftCoreService.drafts.clear();
     const sessionId = 's-rg2';
     const path = '/a.md';
     const content = 'hello world\n';
-    CoreServices.get('annotateDraftService').add(sessionId, {
+    await composerDraftCoreService.addAnnotate(sessionId, {
       id: 'x',
       path,
       originalText: 'hello',
@@ -158,7 +170,7 @@ describe('T-RG2 无插锚预览主路径', () => {
     expect(String(last.html ?? '')).toContain('hello world');
     expect(String(last.html ?? '')).not.toContain('nm-annotate-anchor');
     expect(String(last.html ?? '')).not.toContain('data-annotate-id');
-    CoreServices.get('annotateDraftService').resetForTests();
+    composerDraftCoreService.drafts.clear();
   });
 });
 
@@ -189,7 +201,7 @@ describe('T-RG3 Mobile Recogito 初始化与草稿映射接线', () => {
   it('MD annotateEnabled 向 WebView 传 annotations（render 坐标）', async () => {
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    CoreServices.get('annotateDraftService').resetForTests();
+    composerDraftCoreService.drafts.clear();
     const sessionId = 's-rg3';
     const path = '/note.md';
     const content = `---
@@ -197,7 +209,7 @@ title: T
 ---
 hello world
 `;
-    CoreServices.get('annotateDraftService').add(sessionId, {
+    await composerDraftCoreService.addAnnotate(sessionId, {
       id: 'a1',
       path,
       originalText: 'hello',
@@ -235,7 +247,7 @@ hello world
         renderEnd: 5,
       },
     ]);
-    CoreServices.get('annotateDraftService').resetForTests();
+    composerDraftCoreService.drafts.clear();
   });
 });
 
@@ -244,16 +256,16 @@ describe('T-RG4 plain 无批注', () => {
     mockReadEngine.mockReset();
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    CoreServices.get('annotateDraftService').resetForTests();
+    composerDraftCoreService.drafts.clear();
   });
 
   afterEach(() => {
-    CoreServices.get('annotateDraftService').resetForTests();
+    composerDraftCoreService.drafts.clear();
   });
 
   it('txt Tab 即使 annotateEnabled 也不挂 RichDocumentWebView / Recogito', async () => {
     const sessionId = 's-rg4';
-    CoreServices.get('annotateDraftService').add(sessionId, {
+    await composerDraftCoreService.addAnnotate(sessionId, {
       id: 'a1',
       path: '/note.md',
       originalText: 'hello',

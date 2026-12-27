@@ -12,15 +12,11 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 
-import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {Container} from '@/lib/container';
 import type {ManualCompactionHooks} from '@/lib/service/chat';
 import {AppConfirm} from '@/lib/app-confirm';
 import type { SnapshotCompleteSignal } from '@/lib/model/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
-import {AppLog} from '@/lib/utils/app-log';
-
-const rollbackLog = AppLog.create('chat.rollback');
 
 type UseChatTabMessageActionsParams = {
     projectId: string | undefined;
@@ -122,10 +118,6 @@ export function useChatTabMessageActions({
                 onSucceeded: async () => {
                     await reloadMessages(true);
                     void refreshChatTokenLabel();
-                    await Container.get('projectComposerStatus').refreshAfterFloorOrCompaction({
-                        projectId,
-                        sessionId,
-                    });
                     showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
                 },
             };
@@ -204,8 +196,8 @@ export function useChatTabMessageActions({
             const restoreText = Container.get('chat').editableText(target);
 
             const applyComposerRestore = async () => {
-                // 批注消息（restoreText 为 null）也要走反投影——仅在正文非空时才写 draft，
-                // 批注反投影由核心回滚方法独立执行。
+                // 仅 undo_send 回填正文；批注由核心 resetAfterRollback 恢复进整份草稿
+                // （save 保留已有 annotates），端上不再反投影。
                 if (mode !== 'undo_send') {
                     return;
                 }
@@ -214,15 +206,8 @@ export function useChatTabMessageActions({
                     // D1 带外路径：恢复文本没有确认区间 → **不传 tokenRanges**（undefined，
                     // 非 `[]`），允许下一次水化兜底扫描一次。恢复的通常是完整历史明文，
                     // 扫描升格面与旧行为相同，记入已知限制。
-                    const restoreDraft = {text: restoreText, attachments: []};
-                    Container.get('chatSessionsApi').writeComposerState(sessionId, restoreDraft);
+                    await Container.get('chatSessionsApi').saveComposerDraft(sessionId, {text: restoreText, attachments: []});
                 }
-                const status = await Container.get('projectComposerStatus').forSession(sessionId);
-                ChatComposerDraft.applyComposerStatusAttachmentsReplace({
-                    sessionId,
-                    attachments: status,
-                    annotateDraft: Container.get('annotateDraft'),
-                });
                 setDraftRestoreToken(t => t + 1);
             };
 
@@ -232,24 +217,14 @@ export function useChatTabMessageActions({
                     showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), error), {kind: 'error'});
                 };
                 try {
-                    // 回滚事务与按消息角色的批注草稿处理都在核心完成，失败时草稿一律不动；
-                    // 端上只留投影恢复（applyComposerRestore）与状态条刷新。
+                    // 回滚事务、快照回退后的文件缓存清理与按消息角色的整份草稿重置
+                    // （undo_send 恢复批注 / rewind 清空）都在核心完成，失败时草稿一律不动；
+                    // 端上只留正文恢复（applyComposerRestore）。
                     const rollbackResult = await Container.get('sessionFs').rollbackTo(targetMessageId);
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);
                         return;
-                    }
-                    // DB 截断事务已提交成功，后续刷新链（流式显示重置、tail
-                    // reload、composer 恢复、toast）不允许被 composer 状态刷新
-                    // 失败阻断——失败只记日志，列表照常刷新。
-                    try {
-                        await Container.get('projectComposerStatus').refreshAfterSessionKkvCleared({
-                            projectId,
-                            sessionId,
-                        });
-                    } catch (err) {
-                        rollbackLog.warn('composer status refresh failed', {error: err});
                     }
                     resetStreamingDisplay();
                     await reloadMessages(true);
@@ -301,10 +276,6 @@ export function useChatTabMessageActions({
                     await reloadMessages(true);
                     bumpWorktreeUiToken();
                     void refreshChatTokenLabel();
-                    await Container.get('projectComposerStatus').refreshAfterFloorOrCompaction({
-                        projectId,
-                        sessionId,
-                    });
                     const changed = result.value.hiddenCount + result.value.shownCount;
                     showToast(changed > 0 ? coreT({key: "ui.chat.set_floor_done"}) : coreT({key: "ui.chat.context_up_to_date"}), changed > 0 ? {kind: 'success'} : {kind: 'info'});
                 } catch (error) {

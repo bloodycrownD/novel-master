@@ -13,26 +13,27 @@ import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat
 // 与 Result 通道透传。isLocked/isModelLocked/isDeleted 纯函数用例随新契约走
 // （agentId == null 即待重选判据，不再有 source 字段）。
 
-/** deps 替身：会话默认带 agentConfig；智能体两层默认都查不到（null）。 */
+/** deps 替身：会话默认带顶层 agentId（load 直接解构）；智能体两层默认都查不到（null）。 */
 function makeDeps(overrides: {
     sessionResult?: {ok: true; value: unknown} | {ok: false; error: AppError};
     fromProjectResult?: {ok: true; value: unknown};
     fromGlobalResult?: {ok: true; value: unknown};
-    modelResult?: {ok: true; value: unknown};
+    modelResult?: {ok: true; value: unknown} | {ok: false; error: AppError};
     providerResult?: {ok: true; value: unknown};
 } = {}) {
-    const sessionQueryById = jest.fn(() => overrides.sessionResult ?? Result.ok({id: 'sess-1', agentConfig: {agentId: 'agent-a'}}));
+    const sessionQueryById = jest.fn(() => overrides.sessionResult ?? Result.ok({id: 'sess-1', agentId: 'agent-a'}));
     const queryAgentFromProject = jest.fn(() => overrides.fromProjectResult ?? Result.ok(null));
     const queryAgentFromGlobal = jest.fn(() => overrides.fromGlobalResult ?? Result.ok(null));
-    const modelQueryById = jest.fn(() => overrides.modelResult ?? Result.ok(null));
+    // 缺省 = 会话没有可用模型（AGENT_MODEL_NOT_SET 已知失败）→ load 折「未选择模型」文案。
+    const queryBySession = jest.fn(() => overrides.modelResult ?? Result.err(new AppError('AGENT_MODEL_NOT_SET', {detail: 'no model'})));
     const providerQueryById = jest.fn(() => overrides.providerResult ?? Result.ok(null));
     const deps = {
         sessionService: {queryById: sessionQueryById},
         agents: {queryAgentFromProject, queryAgentFromGlobal},
-        models: {queryById: modelQueryById},
+        models: {queryBySession},
         providers: {queryById: providerQueryById},
     } as never;
-    return {deps, sessionQueryById, queryAgentFromProject, queryAgentFromGlobal, modelQueryById, providerQueryById};
+    return {deps, sessionQueryById, queryAgentFromProject, queryAgentFromGlobal, queryBySession, providerQueryById};
 }
 
 describe('ChatAgentMeta.load（壳侧编排形态）', () => {
@@ -61,22 +62,21 @@ describe('ChatAgentMeta.load（壳侧编排形态）', () => {
         expect(loaded.value.agentId).toBe('agent-a');
     });
 
-    it('agent pin 优先于会话 modelId 覆盖：启用模型 → 服务商/模型名拼接', async () => {
+    it('queryBySession 命中启用模型 → 服务商/模型名拼接（pin 优先于会话覆盖的取舍在核心解析）', async () => {
         const d = makeDeps({
-            sessionResult: {ok: true, value: {id: 'sess-1', agentConfig: {agentId: 'agent-a', modelId: 'model-session'}}},
             fromProjectResult: {ok: true, value: {name: '助手', model: 'model-pin'}},
             modelResult: {ok: true, value: {id: 'model-pin', providerId: 'p1', modelName: 'gpt-x', enabled: true}},
             providerResult: {ok: true, value: {displayName: '网关'}},
         });
         const loaded = await ChatAgentMeta.load(d.deps, 'proj-1', 'sess-1');
-        // pin 优先：查的是智能体 pin 的模型，不是会话覆盖的 model-session。
-        expect(d.modelQueryById).toHaveBeenCalledWith('model-pin');
+        // 模型解析单口收在 queryBySession（会话现在该用的模型）；命中后查服务商拼标签。
+        expect(d.queryBySession).toHaveBeenCalledWith('sess-1');
         expect(d.providerQueryById).toHaveBeenCalledWith('p1');
         if (!loaded.ok) throw loaded.error;
         expect(loaded.value.modelLabel).toBe(ModelDisplayName.format('网关', 'gpt-x'));
     });
 
-    it('pin 的模型已禁用或查不到：文案「模型不存在」，不再查服务商', async () => {
+    it('解析出的模型已禁用：文案「模型不存在」，不再查服务商', async () => {
         const d = makeDeps({
             fromProjectResult: {ok: true, value: {name: '助手', model: 'model-pin'}},
             modelResult: {ok: true, value: {id: 'model-pin', providerId: 'p1', modelName: 'gpt-x', enabled: false}},

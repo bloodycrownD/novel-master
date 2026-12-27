@@ -656,7 +656,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'screens/usage-stats')).sort()).toEqual(['DetailTab.tsx', 'RequestsTab.tsx', 'StatsFilterBar.tsx', 'SummaryTab.tsx', 'TokenUsageStatsScreen.tsx']);
         // 2026-12 服务层形态收口：chat 域根只有 port/ 与 impl/，落位清单锁 impl/。
         const serviceChatImpl = readdirSync(join(SRC, 'lib/service/chat/impl')).sort();
-        for (const file of ['chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts']) {
+        for (const file of ['chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'prompt-preview.service.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts']) {
             expect(serviceChatImpl).toContain(file);
         }
         expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx']);
@@ -742,7 +742,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // 并入核心 McpProtocolRepository 删除（7bcf7c3b4），两目录退役、清单同步收缩。
         expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'cloud-sync', 'icon-tile', 'main-tab-bar', 'preference', 'providers', 'rich-content', 'skills', 'smart-sort', 'storage', 'updates', 'usage-stats', 'vfs', 'webview-host']);
         expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'prompt-macro-input.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-agent-meta.ts', 'chat-conversation-update-plan.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-selection-menu.ts', 'chat-transcript-telemetry.ts', 'composer-draft.ts', 'composer-highlight.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-paging.ts', 'prepare-stream-tail-html.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'send-button.ts', 'session-stream-webview-adapter.ts', 'snapshot-chunk-bounds.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-unit-status.ts', 'stream-wire-queue.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-agent-meta.ts', 'chat-conversation-update-plan.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-selection-menu.ts', 'chat-transcript-telemetry.ts', 'composer-highlight.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-paging.ts', 'prepare-stream-tail-html.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'send-button.ts', 'session-stream-webview-adapter.ts', 'snapshot-chunk-bounds.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-unit-status.ts', 'stream-wire-queue.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
         // service-rules §1.1 边界①：纯展示件两端各持本地拷贝（金样测试防漂移见 §八 T9）。
         expect(readdirSync(join(SRC, 'lib/logic/smart-sort')).sort()).toEqual(['parse-pattern-input.ts', 'split-smart-sort-highlight-segments.ts']);
         // 2026-12 类型归家：chat 域桥层与数据契约类型住 lib/model/chat（19 件，多件少件都红）；
@@ -1129,13 +1129,13 @@ function mobileServiceRowNames(): Set<string> {
 const GET_WHITELIST_NAME = 'messageTranscriptEffects';
 const GET_WHITELIST_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
 const GET_WHITELIST_MEMBERS = new Set(['setMessageFloorAtMessage']);
-/** 规则十一③白名单第二条（service-rules「sessions 行」主代理裁决）：rollbackWithDraft 经 runtime
- *  条目取用——core 把 rollbackWithDraft 挪进 sessionFs 服务（desktop 同款 rt.sessionFs.rollbackWithDraft）
- *  后取用对象随结构改为 sessionFs 条目；取用面仍锁到唯一消费文件与唯一成员，
- *  其余文件对该条目的任意取用仍然红（仓储行不进取用面的口径不变）。 */
+/** 规则十一③白名单第二条（service-rules「sessions 行」主代理裁决）：会话回滚经 runtime
+ *  条目取用（desktop 同款 rt.sessionFs）：核心 RollbackWithDraftManager 改名
+ *  SessionRollbackManager 后取用成员同步改 rollbackTo；取用面仍锁到唯一消费文件与
+ *  唯一成员，其余文件对该条目的任意取用仍然红（仓储行不进取用面的口径不变）。 */
 const GET_WHITELIST_SESSION_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
 const GET_WHITELIST_SESSION_NAME = 'sessionFs';
-const GET_WHITELIST_SESSION_MEMBERS = new Set(['rollbackWithDraft']);
+const GET_WHITELIST_SESSION_MEMBERS = new Set(['rollbackTo']);
 /** 规则十一③放行的核心条目行：state 是当前模型/服务商指针的只读事实源，界面直接经 Container 取（非服务行）。 */
 const GET_ALLOWED_ENTRY_NAMES = new Set(['state']);
 /** 规则十二④/规则十三成员访问：语句级抽取（剥行/块注释）。 */
@@ -2013,7 +2013,7 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
 
     it('规则八：src/lib/common 解散不复辟，搬家件新址在位（utils 六件 / logic 五件 / hooks common 登记）', () => {
         expect(commonDirViolations(srcRel => existsSync(join(SRC, srcRel)))).toEqual([]);
-        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'i18n', 'icons', 'llm-native-fetch-shim.ts', 'mobile-secret-cipher.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'setup-llm-fetch.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
+        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'i18n', 'icons', 'llm-native-fetch-shim.ts', 'mobile-secret-cipher.ts', 'navigation-container-ref.ts', 'setup-llm-fetch.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
         // logic 五件：html 与 atomic-range-delete 同进 composer-input，model-key 进
         // providers，reboot-waiter 进 app，vfs-row-mapper 进 vfs（vfs 目录另有存量
         // 纯函数，用 toContain 防丢失）。

@@ -149,7 +149,24 @@ function createHarness(options?: {
     const storeForCore = options?.runStateService ?? memoryStore;
     const sharedAbortRegistry = new CoreAbortRegistry();
     const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
-    const coreRunUnit = new SessionRunUnitManager({store: storeForCore, agentAbortRegistry});
+    // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreContainer 内部行现取：
+    // 逐行登记假件（缺行会让收尾写速率抛错、跳过 refcount decrement——T-U5 的红点）。
+    const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
+    registerInternalRow('sessionRunStateService', {
+        async upsert(state: unknown) {
+            return storeForCore.upsert(state as never);
+        },
+        async listByStatuses(statuses: readonly string[]) {
+            return storeForCore.listByStatuses(statuses);
+        },
+    });
+    registerInternalRow('streamMetricsRepository', {
+        query: async () => ({ok: true as const, value: null}),
+        save: async () => ({ok: true as const, value: undefined}),
+        clear: async () => ({ok: true as const, value: undefined}),
+    });
+    registerInternalRow('agentTurnService', {isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
+    const coreRunUnit = new SessionRunUnitManager();
     const runRepository = {
         isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
         abortRun: async (sessionId: string) => {

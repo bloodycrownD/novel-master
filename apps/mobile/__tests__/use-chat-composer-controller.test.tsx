@@ -1,5 +1,7 @@
 /**
- * `useChatComposerController` 行为测试（chat-webview-unify Step 7）。
+ * `useChatComposerController` 行为测试（chat-webview-unify Step 7；批注并入整份
+ * 草稿持久化后真源换核心 ComposerDraftService——测试注入内存替身，chatSessionsApi
+ * 槽走真实 SessionsApi 生产链）。
  *
  * 断言面按 spec §composerState 字段表 + §RN 侧组件重组接口表挑**本 hook 独有**的部分
  * （`ChatConversationWebView` 的下行协议由 `chat-conversation-webview.test.tsx` 覆盖，
@@ -17,32 +19,20 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {__setKeyboardHeightForTests} from '../test-utils/react-native-keyboard-controller-mock';
-import {Result} from '@novel-master/core/common';
 import { type MessageAttachment } from '@novel-master/core/model/message'
-import { type ComposerDraftTokenRange } from '@novel-master/core/model/chat';
+import { type ComposerDraft, type ComposerDraftTokenRange } from '@novel-master/core/model/chat';
 import {fakeServices} from '../test-utils/fake-services';
+import {CoreServices} from '@novel-master/core/registry';
+import {createMemoryComposerDraftService, type MemoryComposerDraftService} from '../test-utils/memory-composer-draft';
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 24, left: 0, right: 0}),
 }));
 
-// 打点桩：本文件只关心行为，run-timing 的 console 输出会把断言日志淹掉。
-jest.mock('../src/lib/utils/run-timing', () => ({
-    resetRunTiming: () => undefined,
-    timingLog: () => undefined,
-    resetRollbackTiming: () => undefined,
-    rollbackTimingLog: () => undefined,
-    bootTimingLog: () => undefined,
-}));
-
-const mockProjectComposerStatus = jest.fn(async () => [] as unknown[]);
 // useChatComposerController 已切 registry 取件（Container.get('chatSessionsApi' / 'chatConfig' /
-// 'chatMessages' / 'projectComposerStatus')）：测试按槽供替身（spec §10.1）——
-// chatSessionsApi 槽走真实草稿链（ChatComposerDraft.hydrateFromDb / write / clear 是真实现），
-// 持久化窄口打在 mockDraftPersistence；chatMessages / chatConfig / projectComposerStatus 三槽给薄假件。
-jest.mock('@/lib/container', () => ({
-    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
-}));
+// 'chatMessages' / 'projectComposerStatus' / 'chat')）：测试按槽供替身（spec §10.1）——
+// chatSessionsApi 槽走真实 SessionsApi（草稿四口转调核心 composerDraftService 行，
+// 核心行注入内存替身）；chatMessages / chatConfig / projectComposerStatus 三槽给薄假件。
 
 // token-ranges 探针：D1 水化优先的验收点是「持久化 ranges 生效时**不**扫描」，
 // 行为断言之外再用调用探针钉一次（spec T-CA2）。
@@ -65,28 +55,16 @@ const mockStartRun = jest.fn(
 );
 const mockStopRun = jest.fn();
 
-/** 草稿 DB 侧窄口替身：ChatComposerDraft 的持久化数据原语（writeState/write 的第三参），打在 mockDraftDb 上。
- *  ComposerDraftPersistence 现走 queryById / updateByParams（session 查询口），草稿 JSON 存取在 composerDraftJson 字段。
- *  返回值走 Result.ok 构造（Result 的 Ok 分支带方法，裸对象不满足 ComposerDraftPersistence）。 */
-const mockDraftPersistence = {
-    queryById: jest.fn(async (id: string) => Result.ok({id, composerDraftJson: mockDraftDb.get(id) ?? null})),
-    updateByParams: jest.fn(async (changes: {id: string; composerDraftJson?: string | null}) => {
-        const json = changes.composerDraftJson ?? null;
-        mockDraftDb.set(changes.id, json);
-        return Result.ok({id: changes.id, composerDraftJson: json});
-    }),
-};
 /** streamUnits 假件：hook 只调 startRun（同步受理结果）与 stop(agent key)。 */
 const mockStreamUnitManager = {startRun: mockStartRun, stop: mockStopRun};
 const mockGetLlmStreamEnabled = jest.fn(async () => ({ok: true as const, value: true}));
-/** 草稿三薄委托假件：签名照 chatSessionsApi 端口，转调 ChatComposerDraft 真实现，窄口注入替身。 */
-const mockChatSessionsApi = {
-    hydrateComposerDraftFromDb: (sessionId: string) => ChatComposerDraft.hydrateFromDb(sessionId, mockDraftPersistence),
-    writeComposerDraft: (sessionId: string | undefined, text: string, tokenRanges?: readonly ComposerDraftTokenRange[]): void => ChatComposerDraft.write(sessionId, text, mockDraftPersistence, tokenRanges),
-    clearComposerDraft: (sessionId: string | undefined): void => ChatComposerDraft.clear(sessionId, mockDraftPersistence),
-};
 const mockChatConfig = {preferences: {getLlmStreamEnabled: mockGetLlmStreamEnabled}};
 const mockChatMessages = {streamUnits: () => mockStreamUnitManager};
+// Container.get 全量接 fakeGet：槽没填即抛（漏配依赖一秒定位）；核心行 composerDraftService
+// 也经同一张槽表给内存替身（SessionsApi 草稿四口在 mock 容器下同样走 fakeGet）。
+jest.mock('@/lib/container', () => ({
+    Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 import {useChatComposerController} from '../src/lib/hooks/chat/useChatComposerController';
 
@@ -94,25 +72,22 @@ type ChatComposerController = ReturnType<typeof useChatComposerController>;
 type UseChatComposerControllerOptions = Parameters<
     typeof useChatComposerController
 >[0];
-import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
-import {CoreServices} from '@novel-master/core/registry';
+import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 
-// 四槽替身登记（spec §10.1）：槽是模块级静态假件（对象引用恒定），beforeEach 只重置
+// 草稿真源替身（内存）：读写清经真实 SessionsApi 落进这张表，save 保留 annotates、
+// 不带 tokenRanges 字段的写法与核心 serializeJson 一致。
+const composerDraftCoreService: MemoryComposerDraftService = createMemoryComposerDraftService();
+
+// 槽替身登记（spec §10.1）：槽是模块级静态假件（对象引用恒定），beforeEach 只重置
 // jest.fn 的实现与计数，槽不用重填。
-// 批注草稿经登记表取件（Container.get('annotateDraft')）：核心 annotateDraft 常驻行实例
-// 放 annotateDraftRepository 槽（手机端薄类经它转调，resetForTests 直达草稿真源），annotateDraft
-// 槽给手机端无参薄类实例——对象装配后服务/仓储都无构造参数，union 即类内转调（spec §10.1）。
-const coreAnnotateDraft = CoreServices.get('annotateDraftService');
 const chatRepository = new ChatRepository();
-fakeServices('annotateDraftRepository', coreAnnotateDraft);
-const mobileAnnotateDraft = new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)();
-fakeServices('annotateDraft', mobileAnnotateDraft);
 fakeServices('chatMessages', mockChatMessages);
-fakeServices('chatSessionsApi', mockChatSessionsApi);
+fakeServices('chatSessionsApi', new SessionsApi());
 fakeServices('chatConfig', mockChatConfig);
-fakeServices('projectComposerStatus', {forSession: mockProjectComposerStatus});
+fakeServices('projectComposerStatus', {forSession: jest.fn()});
+fakeServices('composerDraftService', composerDraftCoreService);
 // chat 服务行槽（spec §3.3 改道）：hook 经 Container.get('chat') 调发送链扫描/门闩与
 // `@`/`$` 检测。核心出口单例退役后改经手机端 ChatRepository（chatRepository 行同类，类内
 // 取值属性现取核心 chatAttachmentScan / chatParts 行），成员逐字同参，行为与真链一致。
@@ -168,7 +143,7 @@ async function mount(
     await act(async () => {
         tree = TestRenderer.create(<Harness {...props} />);
     });
-    // 必须登记并在 afterEach 卸载：草稿 store / 单元 manager / mock 函数都是**模块级
+    // 必须登记并在 afterEach 卸载：草稿真源 / 单元 manager / mock 函数都是**模块级
     // 单例**，上一棵没卸载的树会继续订阅、继续重渲染，并把模块级 `latest` 抢走——
     // 症状是「单跑绿、全跑红」，且红的位置和真正的缺陷毫无关系。
     mountedTrees.push(tree);
@@ -185,28 +160,34 @@ async function flush(): Promise<void> {
     });
 }
 
-/** 草稿的 DB 侧窄口（回填链要「写后读」一致，故必须真有存储，不能恒返回 null）。 */
-const mockDraftDb = new Map<string, string | null>();
+/** 预置草稿（等价旧 ChatComposerDraft.writeState：直接落真源表）。 */
+function seedDraft(sessionId: string, draft: Partial<ComposerDraft>): void {
+    composerDraftCoreService.drafts.set(sessionId, {text: '', attachments: [], annotates: [], ...draft});
+}
+
+/** 读真源里的草稿（等价旧 mockDraftDb JSON 读侧；缺行返回 undefined）。 */
+function readDraft(sessionId: string): ComposerDraft | undefined {
+    return composerDraftCoreService.drafts.get(sessionId);
+}
 
 beforeEach(() => {
     latest = null;
     latestRenderCount = 0;
-    mockDraftDb.clear();
+    // 核心草稿真源换内存替身（chatParts / chatAttachmentScan 等粘性行不受 install 影响）。
+    CoreServices.install({composerDraftService: composerDraftCoreService});
+    composerDraftCoreService.drafts.clear();
     mockStartRun.mockClear().mockImplementation(() => ({ok: true}));
     mockStopRun.mockClear();
-    mockProjectComposerStatus.mockReset().mockResolvedValue([]);
-    ChatComposerDraft.clear('s1');
-    coreAnnotateDraft.resetForTests();
+    (Container_get('projectComposerStatus').forSession as jest.Mock).mockReset().mockResolvedValue({ok: true, value: []});
     __setKeyboardHeightForTests(0);
     // 错误通道迁移二期后草稿读写走 Result wire（`!ok` 即 throw）；流偏好读默认 ok:true。
     mockGetLlmStreamEnabled.mockReset().mockResolvedValue({ok: true as const, value: true});
-    mockDraftPersistence.queryById.mockReset().mockImplementation(async (id: string) => Result.ok({id, composerDraftJson: mockDraftDb.get(id) ?? null}));
-    mockDraftPersistence.updateByParams.mockReset().mockImplementation(async (changes: {id: string; composerDraftJson?: string | null}) => {
-        const json = changes.composerDraftJson ?? null;
-        mockDraftDb.set(changes.id, json);
-        return Result.ok({id: changes.id, composerDraftJson: json});
-    });
 });
+
+/** fake-services 槽读取（测试文件内便捷取用）。 */
+function Container_get(name: string): never {
+    return require('../test-utils/fake-services').fakeGet(name) as never;
+}
 
 afterEach(async () => {
     for (const tree of mountedTrees.splice(0)) {
@@ -214,6 +195,8 @@ afterEach(async () => {
             tree.unmount();
         });
     }
+    // spyOn 计数探针（save 不写回断言）还原真实现，防跨用例叠 mock。
+    jest.restoreAllMocks();
     __setKeyboardHeightForTests(0);
 });
 
@@ -269,18 +252,13 @@ describe('useChatComposerController · send 三分支路由', () => {
     });
 
     it('T-CA9 ①: 贴邻两颗技能 $A$$B$ → 区间扫描两颗都进 attachments，掩码区间同步透传', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '$agent-config$$节拍成章$',
-                attachments: [],
-                tokenRanges: [
-                    {start: 0, end: 14},
-                    {start: 14, end: 20},
-                ],
-            },
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {
+            text: '$agent-config$$节拍成章$',
+            tokenRanges: [
+                {start: 0, end: 14},
+                {start: 14, end: 20},
+            ],
+        });
         await mount();
         expect(current().tokenRanges).toEqual([
             {start: 0, end: 14},
@@ -313,18 +291,13 @@ describe('useChatComposerController · send 三分支路由', () => {
     });
 
     it('T-CA9 ②: @docs/a.md@$写作$ → 路径无污染 + 技能各挂各的', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '@docs/a.md@$写作$',
-                attachments: [],
-                tokenRanges: [
-                    {start: 0, end: 11},
-                    {start: 11, end: 15},
-                ],
-            },
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {
+            text: '@docs/a.md@$写作$',
+            tokenRanges: [
+                {start: 0, end: 11},
+                {start: 11, end: 15},
+            ],
+        });
         await mount();
 
         await act(async () => {
@@ -388,18 +361,13 @@ describe('useChatComposerController · send 三分支路由', () => {
     });
 
     it('T-CA9 ③b: 区间外手输 token 仍经掩码全量扫描挂载（二段式的第 2 段）', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '$A$$B$ 手输 $C 与 @notes/a.md',
-                attachments: [],
-                tokenRanges: [
-                    {start: 0, end: 3},
-                    {start: 3, end: 6},
-                ],
-            },
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {
+            text: '$A$$B$ 手输 $C 与 @notes/a.md',
+            tokenRanges: [
+                {start: 0, end: 3},
+                {start: 3, end: 6},
+            ],
+        });
         await mount();
 
         await act(async () => {
@@ -443,18 +411,13 @@ describe('useChatComposerController · send 三分支路由', () => {
 
     it('T-CA9 ④: 草稿首带空白 + 区间 → trimStart 换算不错位', async () => {
         // 草稿两端带空白：tokenRanges 相对原文，发送正文是 text.trim()。
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '  $agent-config$$节拍成章$ ',
-                attachments: [],
-                tokenRanges: [
-                    {start: 2, end: 16},
-                    {start: 16, end: 22},
-                ],
-            },
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {
+            text: '  $agent-config$$节拍成章$ ',
+            tokenRanges: [
+                {start: 2, end: 16},
+                {start: 16, end: 22},
+            ],
+        });
         await mount();
         expect(current().text).toBe('  $agent-config$$节拍成章$ ');
         expect(current().tokenRanges).toEqual([
@@ -581,8 +544,9 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
         await act(async () => {
             current().onChangeText('hello');
         });
+        await flush();
 
-        expect(ChatComposerDraft.readState('s1').text).toBe('hello');
+        expect(readDraft('s1')?.text).toBe('hello');
         expect(current().text).toBe('hello');
     });
 
@@ -593,8 +557,9 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
         await act(async () => {
             current().onChangeText('看这里 $写作 ');
         });
+        await flush();
 
-        expect(ChatComposerDraft.readState('s1').text).toBe('看这里 $写作 ');
+        expect(readDraft('s1')?.text).toBe('看这里 $写作 ');
     });
 
     it('同值回声（命令式写入后宿主的 onComposerChangeText）不重复落库', async () => {
@@ -603,56 +568,52 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
         await act(async () => {
             current().onChangeText('abc');
         });
-        const persisted = mockDraftPersistence.updateByParams;
-        persisted.mockClear();
+        await flush();
+        const saveSpy = jest.spyOn(composerDraftCoreService, 'save');
 
         // 宿主 M7 通道写完会回调 onComposerChangeText(text) —— 同值，必须早退。
         await act(async () => {
             current().onChangeText('abc');
         });
+        await flush();
 
-        expect(persisted).not.toHaveBeenCalled();
+        expect(saveSpy).not.toHaveBeenCalled();
         expect(current().text).toBe('abc');
     });
 
     it('全屏回填链：写草稿 + bump draftRestoreToken → 文本被拉回（再经宿主下发）', async () => {
-        // 这条就是 ChatTabScreen 的 ⛶ 退出回填链：`writeChatComposerDraft` **不**广播
-        // 订阅（只有水化 / 状态条整表替换才广播），真正的重读驱动是
-        // `draftRestoreToken` 递增——水化 effect 把它列在依赖里。测试照这条链走，
-        // 别用「指望 writeChatComposerDraft 广播」写，那条路根本不存在。
+        // 这条就是 ChatTabScreen 的 ⛶ 退出回填链：`saveComposerDraft` **不**广播
+        // 订阅（只存文本不发信号），真正的重读驱动是 `draftRestoreToken` 递增——
+        // 水化 effect 把它列在依赖里。测试照这条链走，
+        // 别用「指望 saveComposerDraft 广播」写，那条路根本不存在。
         const tree = await mount();
         await act(async () => {
-            ChatComposerDraft.write('s1', '回填后的文本', mockDraftPersistence);
+            seedDraft('s1', {text: '回填后的文本'});
         });
         await act(async () => {
             tree.update(<Harness draftRestoreToken={1} />);
         });
         await flush();
 
-        expect(ChatComposerDraft.readState('s1').text).toBe('回填后的文本');
+        expect(readDraft('s1')?.text).toBe('回填后的文本');
         expect(current().text).toBe('回填后的文本');
     });
 
-    it('状态条整表替换（applyComposerStatusAttachmentsReplace）经订阅链同步 chips', async () => {
-        await mount();
-        await act(async () => {
-            ChatComposerDraft.write('s1', 'x');
-            ChatComposerDraft.applyComposerStatusAttachmentsReplace({
-                sessionId: 's1',
-                attachments: [
-                    {
-                        id: 'c1',
-                        source: 'workplace',
-                        action: 'read',
-                        label: '工作区文件',
-                    } as never,
-                ],
-                annotateDraft: mobileAnnotateDraft,
-            });
+    it('chips = 草稿真实附件 ∪ annotate chip（projectComposerStatus 投影）', async () => {
+        (Container_get('projectComposerStatus').forSession as jest.Mock).mockResolvedValue({
+            ok: true,
+            value: [{id: 'c1', source: 'user_ops', action: 'annotate', path: '/n.md', name: '/n.md', type: 'text', content: null}],
         });
+        // 草稿（带真实附件）先落真源再挂载：走真实水化链，别绕订阅。
+        seedDraft('s1', {
+            text: 'x',
+            attachments: [{id: 'c2', source: 'attach', action: undefined, path: '/a.md', name: '/a.md', type: 'text', content: null} as unknown as MessageAttachment],
+        });
+        await mount();
         await flush();
 
-        expect(current().composerState.chips.map(c => (c as MessageAttachment & {id?: string}).id)).toEqual(['c1']);
+        const ids = current().composerState.chips.map(c => (c as MessageAttachment & {id?: string}).id);
+        expect(ids).toEqual(['c2', 'c1']);
     });
 });
 
@@ -673,12 +634,13 @@ describe('useChatComposerController · Picker 路径（M7 命令式通道）', (
         await act(async () => {
             current().onAtPickerConfirm(['@docs/a.md']);
         });
+        await flush();
 
         expect(setComposerText).toHaveBeenCalledTimes(1);
         const [text, cursor] = setComposerText.mock.calls[0]!;
         expect(text).toBe('看这里@docs/a.md@');
         expect(cursor).toBe((text as string).length);
-        expect(ChatComposerDraft.readState('s1').text).toBe('看这里@docs/a.md@');
+        expect(readDraft('s1')?.text).toBe('看这里@docs/a.md@');
         expect(current().pickerOpen).toBe(true); // 关闭由宿主 Modal 自己驱动
         // 插入咽喉点（CR-fix-04）：落文同时登记插入 token 的确认区间——
         // '@docs/a.md@' 落在 [3, 14)（'看这里' 之后，含终止符），打字改中段前它就是胶囊。
@@ -700,9 +662,10 @@ describe('useChatComposerController · Picker 路径（M7 命令式通道）', (
         await act(async () => {
             current().onSkillPickerConfirm('写作');
         });
+        await flush();
 
         expect(setComposerText).toHaveBeenCalledWith('$写作$', 4);
-        expect(ChatComposerDraft.readState('s1').text).toBe('$写作$');
+        expect(readDraft('s1')?.text).toBe('$写作$');
         // 插入咽喉点（CR-fix-04）：空草稿插入 $技能$，登记区间 [0, 4)（含两端
         // 触发符，'$写作$' 共 4 字符）。
         expect(current().tokenRanges).toEqual([{start: 0, end: 4}]);
@@ -719,6 +682,7 @@ describe('useChatComposerController · Picker 路径（M7 命令式通道）', (
         await act(async () => {
             current().onAtPickerConfirm(['@docs/ab.md']);
         });
+        await flush();
 
         expect(setComposerText).toHaveBeenCalledWith('@docs/ab.md@', 12);
     });
@@ -751,6 +715,7 @@ describe('useChatComposerController · Picker 路径（M7 命令式通道）', (
         await act(async () => {
             current().onSkillPickerConfirm('节拍成章');
         });
+        await flush();
 
         expect(setComposerText).toHaveBeenLastCalledWith(
             '$agent-config$$节拍成章$',
@@ -778,6 +743,7 @@ describe('useChatComposerController · Picker 路径（M7 命令式通道）', (
         await act(async () => {
             current().onAtPickerConfirm(['@docs/b.md']);
         });
+        await flush();
 
         expect(setComposerText).toHaveBeenLastCalledWith(
             '@docs/a.md@@docs/b.md@',
@@ -825,14 +791,10 @@ describe('useChatComposerController · composerState 组装', () => {
  * 三条，插入登记两条已并入上方 Picker 用例。
  */
 describe('useChatComposerController · tokenRanges 四咽喉点', () => {
-    /** 预置带 token 的初始草稿（controller 初值对它做一次正则全扫引导）。 */
-    function seedDraft(sessionId: string, text: string) {
-        ChatComposerDraft.write(sessionId, text, mockDraftPersistence);
-    }
-
     it('打字咽喉点：差分重映射（头部插入右移 / 中段改动摘除）', async () => {
-        seedDraft('s1', '$时序图大纲$');
+        seedDraft('s1', {text: '$时序图大纲$'});
         await mount();
+        // 首次水化：草稿无区间 → 兜底扫描引导一次（固化写回同样发生在本轮）。
         expect(current().tokenRanges).toEqual([{start: 0, end: 7}]);
 
         // 头部插入：区间整体右移保留
@@ -849,18 +811,13 @@ describe('useChatComposerController · tokenRanges 四咽喉点', () => {
     });
 
     it('T-CA10: 相邻胶囊 $A$$B$ 删左颗 → 幸存区间保留且落库 payload 同值（D11 controller 跳）', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '$A$$B$',
-                attachments: [],
-                tokenRanges: [
-                    {start: 0, end: 3},
-                    {start: 3, end: 6},
-                ],
-            },
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {
+            text: '$A$$B$',
+            tokenRanges: [
+                {start: 0, end: 3},
+                {start: 3, end: 6},
+            ],
+        });
         await mount();
         expect(current().tokenRanges).toEqual([
             {start: 0, end: 3},
@@ -875,14 +832,12 @@ describe('useChatComposerController · tokenRanges 四咽喉点', () => {
         await act(async () => {
             current().onChangeText('$B$');
         });
+        await flush();
 
         // 没有 prevCursor 时差分对齐会把删除点咬进 B 内部、两颗一起摘除；
         // controller 补传之后 A 被摘、B 平移幸存为 [0,3)。
         expect(current().tokenRanges).toEqual([{start: 0, end: 3}]);
-        const payload = JSON.parse(mockDraftDb.get('s1')!) as {
-            tokenRanges?: unknown;
-        };
-        expect(payload.tokenRanges).toEqual([{start: 0, end: 3}]);
+        expect(readDraft('s1')?.tokenRanges).toEqual([{start: 0, end: 3}]);
     });
 
     it('T-CA10 水化对称：syncFromDraft 把编辑前光标落到文本尾，相邻删除不被旧选区污染', async () => {
@@ -895,17 +850,13 @@ describe('useChatComposerController · tokenRanges 四咽喉点', () => {
 
         // 切到 s2：水化带区间草稿 `$A$$A$`。组件侧水化会把选区落到文本尾（6），
         // controller 的编辑前光标必须同拍对齐。
-        mockDraftDb.set(
-            's2',
-            JSON.stringify({
-                text: '$A$$A$',
-                attachments: [],
-                tokenRanges: [
-                    {start: 0, end: 3},
-                    {start: 3, end: 6},
-                ],
-            }),
-        );
+        seedDraft('s2', {
+            text: '$A$$A$',
+            tokenRanges: [
+                {start: 0, end: 3},
+                {start: 3, end: 6},
+            ],
+        });
         await act(async () => {
             tree.update(<Harness scope={{projectId: 'p1', sessionId: 's2'}} />);
         });
@@ -922,23 +873,19 @@ describe('useChatComposerController · tokenRanges 四咽喉点', () => {
         await act(async () => {
             current().onChangeText('$A$');
         });
+        await flush();
 
         expect(current().tokenRanges).toEqual([{start: 0, end: 3}]);
-        const payload = JSON.parse(mockDraftDb.get('s2')!) as {
-            text?: string;
-            tokenRanges?: unknown;
-        };
-        expect(payload.text).toBe('$A$');
-        expect(payload.tokenRanges).toEqual([{start: 0, end: 3}]);
+        expect(readDraft('s2')?.text).toBe('$A$');
+        expect(readDraft('s2')?.tokenRanges).toEqual([{start: 0, end: 3}]);
     });
 
     it('水化/切换会话咽喉点：rerender 换 sessionId 后 tokenRanges 重扫', async () => {
-        seedDraft('s1', '');
         const tree = await mount();
         expect(current().tokenRanges).toEqual([]);
 
         // s2 有带 token 的草稿：换 scope 触发水化 effect 的引导扫描
-        seedDraft('s2', '换个会话 $技能$');
+        seedDraft('s2', {text: '换个会话 $技能$'});
         await act(async () => {
             tree.update(<Harness scope={{projectId: 'p2', sessionId: 's2'}} />);
         });
@@ -949,7 +896,7 @@ describe('useChatComposerController · tokenRanges 四咽喉点', () => {
     });
 
     it('发送咽喉点：append 成功后 tokenRanges 归空', async () => {
-        seedDraft('s1', '$时序图大纲$');
+        seedDraft('s1', {text: '$时序图大纲$'});
         await mount({setComposerText: jest.fn()});
         expect(current().tokenRanges).toEqual([{start: 0, end: 7}]);
 
@@ -979,37 +926,15 @@ describe('useChatComposerController · tokenRanges 四咽喉点', () => {
 /**
  * D1 草稿 tokenRanges 持久化优先（T-CA2/T-CA3/T-CA4/T-CA8 · mobile controller）。
  *
- * 验收路径必须走**真实水化链**（hydrateChatComposerDraftFromDb →
- * projectComposerStatusForSession → applyComposerStatusAttachmentsReplace →
- * syncFromDraft）：statusBar 投影重建缓存条目时丢字段的缺陷（R2 P0-2）只有
- * 走整链才抓得到，controller spy 之间的一致性不算数。
+ * 验收路径必须走**真实链**（readComposerDraft（真 SessionsApi）→ projectComposerStatus
+ * 投影 → syncFromDraft 回灌）：投影链丢字段的缺陷（R2 P0-2）只有走整链才抓得到，
+ * controller spy 之间的一致性不算数。
  */
 describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
-    /** 直接预置 DB 行（绕开 store，模拟旧版本落下的 JSON）。 */
-    function seedDbJson(sessionId: string, payload: unknown): void {
-        mockDraftDb.set(sessionId, JSON.stringify(payload));
-    }
-
-    function readDbPayload(sessionId: string): Record<string, unknown> {
-        const raw = mockDraftDb.get(sessionId);
-        if (raw == null) {
-            throw new Error(`session ${sessionId} 没有草稿 JSON`);
-        }
-        return JSON.parse(raw) as Record<string, unknown>;
-    }
-
     it('T-CA3: 持久化旧区间被水化自愈丢弃并写回 []（不回退扫描）', async () => {
-        // 缓存与 DB 双侧都带**旧格式**区间（`$技能` 无尾终止符，已被新正则判废）：
-        // 初始 state 与 syncFromDraft 都要丢弃，且丢弃不是回退扫描。
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '$技能尾追',
-                attachments: [],
-                tokenRanges: [{start: 0, end: 3}],
-            },
-            mockDraftPersistence,
-        );
+        // 真源带**旧格式**区间（`$技能` 无尾终止符，已被新正则判废）：
+        // syncFromDraft 要丢弃，且丢弃不是回退扫描。
+        seedDraft('s1', {text: '$技能尾追', tokenRanges: [{start: 0, end: 3}]});
         mockScanTokensToRanges.mockClear();
 
         await mount();
@@ -1018,54 +943,46 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
         expect(current().text).toBe('$技能尾追');
         expect(current().tokenRanges).toEqual([]);
         expect(mockScanTokensToRanges).not.toHaveBeenCalled();
-        // 自愈要写回草稿：DB 里的旧区间必须被 `[]` 覆盖，否则下次水化还会循环。
-        expect(readDbPayload('s1').tokenRanges).toEqual([]);
+        // 自愈要写回草稿：真源里的旧区间必须被 `[]` 覆盖，否则下次水化还会循环。
+        expect(readDraft('s1')?.tokenRanges).toEqual([]);
     });
 
-    it('T-CA8: 水化真实链（DB → hydrate → project → apply → sync）带 ranges 生效且不回写扫描值', async () => {
-        // 只预置 DB：首帧缓存为空，水化链才是 ranges 的唯一来源。
-        seedDbJson('s1', {
-            text: '$技能$尾追',
-            attachments: [],
-            tokenRanges: [{start: 0, end: 4}],
-        });
+    it('T-CA8: 水化真实链带 ranges 生效且不回写扫描值', async () => {
+        // 只预置真源：首帧空态，水化链才是 ranges 的唯一来源。
+        seedDraft('s1', {text: '$技能$尾追', tokenRanges: [{start: 0, end: 4}]});
 
         await mount();
         await flush();
 
         expect(current().text).toBe('$技能$尾追');
         expect(current().tokenRanges).toEqual([{start: 0, end: 4}]);
-        // 带值分支不做兜底写回，DB 保持原值（没有被投影链抹成 undefined/[]）。
-        expect(readDbPayload('s1').tokenRanges).toEqual([{start: 0, end: 4}]);
+        // 带值分支不做兜底写回，真源保持原值（没有被投影链抹成 undefined/[]）。
+        expect(readDraft('s1')?.tokenRanges).toEqual([{start: 0, end: 4}]);
     });
 
     it('T-CA8/P0-2: 水化 {手输$foo$, tokenRanges: []} 经投影链后仍为 []，不触发扫描升格', async () => {
-        seedDbJson('s1', {
-            text: '手输$foo$',
-            attachments: [],
-            tokenRanges: [],
-        });
+        seedDraft('s1', {text: '手输$foo$', tokenRanges: []});
 
         await mount();
         await flush();
 
         // `[]` = 确认无胶囊：全扫会得到 [{2,6}]，这里必须保持空。
         expect(current().tokenRanges).toEqual([]);
-        expect(readDbPayload('s1').tokenRanges).toEqual([]);
+        expect(readDraft('s1')?.tokenRanges).toEqual([]);
         expect(current().text).toBe('手输$foo$');
     });
 
     it('T-CA3: 旧草稿 tokenRanges undefined → 兜底扫描一次并写回固化', async () => {
         // 旧格式明文（无尾终止符）在新正则下不再被识别成 token：兜底扫描结果为空，
         // 空结果同样写回固化（`tokenRanges: []` = 确认无胶囊）。
-        seedDbJson('s1', {text: '$技能尾追', attachments: []});
+        seedDraft('s1', {text: '$技能尾追'});
 
         await mount();
         await flush();
 
         expect(current().tokenRanges).toEqual([]);
         // 写回固化：下一次水化就有值（`[]`），不再进入扫描分支。
-        expect(readDbPayload('s1').tokenRanges).toEqual([]);
+        expect(readDraft('s1')?.tokenRanges).toEqual([]);
     });
 
     /**
@@ -1074,37 +991,26 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
    * 负例（`$技能尾追` → `[]`）挡不住「正则永不命中」的实现，正例才是那条防线。
    */
     it('T-CA3: 回滚链正例 `帮我$写文档$总结` → 兜底扫描只认一颗胶囊并写回', async () => {
-        seedDbJson('s1', {text: '帮我$写文档$总结', attachments: []});
+        seedDraft('s1', {text: '帮我$写文档$总结'});
 
         await mount();
         await flush();
 
         expect(current().tokenRanges).toEqual([{start: 2, end: 7}]);
-        expect(readDbPayload('s1').tokenRanges).toEqual([{start: 2, end: 7}]);
+        expect(readDraft('s1')?.tokenRanges).toEqual([{start: 2, end: 7}]);
     });
 
     it('T-CA3: 空草稿水化跳过写回（不产生空会话 null 写放大）', async () => {
+        const saveSpy = jest.spyOn(composerDraftCoreService, 'save');
         await mount();
         await flush();
 
-        expect(mockDraftPersistence.updateByParams).not.toHaveBeenCalled();
+        expect(saveSpy).not.toHaveBeenCalled();
     });
 
     it('T-CA3: 同文本不同 ranges 切会话 → 各自归位（不按 textChanged 短路）', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '$技能$尾追',
-                attachments: [],
-                tokenRanges: [{start: 0, end: 4}],
-            },
-            mockDraftPersistence,
-        );
-        ChatComposerDraft.writeState(
-            's2',
-            {text: '$技能$尾追', attachments: [], tokenRanges: []},
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {text: '$技能$尾追', tokenRanges: [{start: 0, end: 4}]});
+        seedDraft('s2', {text: '$技能$尾追', tokenRanges: []});
 
         const tree = await mount();
         expect(current().tokenRanges).toEqual([{start: 0, end: 4}]);
@@ -1120,46 +1026,34 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
     });
 
     it('T-CA4: 尾追打字 remap 保持区间不增长，落库 payload 带当前 ranges', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {text: '$技能$', attachments: [], tokenRanges: [{start: 0, end: 4}]},
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {text: '$技能$', tokenRanges: [{start: 0, end: 4}]});
         await mount();
 
         await act(async () => {
             current().onChangeText('$技能$z');
         });
+        await flush();
 
         // 贴右缘尾追不并入胶囊（区间不增长），且落库带同一份区间。
         expect(current().tokenRanges).toEqual([{start: 0, end: 4}]);
-        const payload = readDbPayload('s1');
-        expect(payload.text).toBe('$技能$z');
-        expect(payload.tokenRanges).toEqual([{start: 0, end: 4}]);
+        expect(readDraft('s1')?.text).toBe('$技能$z');
+        expect(readDraft('s1')?.tokenRanges).toEqual([{start: 0, end: 4}]);
     });
 
     it('T-CA4: 删除与胶囊相交 → 区间摘除并落库 []（不是缺字段）', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {
-                text: '$技能$尾追',
-                attachments: [],
-                tokenRanges: [{start: 0, end: 4}],
-            },
-            mockDraftPersistence,
-        );
+        seedDraft('s1', {text: '$技能$尾追', tokenRanges: [{start: 0, end: 4}]});
         await mount();
 
         // 删掉胶囊中段的「能」：区间与编辑区相交 → 整条摘除。
         await act(async () => {
             current().onChangeText('$技$尾追');
         });
+        await flush();
 
         expect(current().tokenRanges).toEqual([]);
-        const payload = readDbPayload('s1');
-        expect(payload.text).toBe('$技$尾追');
-        expect(payload.tokenRanges).toEqual([]);
-        expect(Object.prototype.hasOwnProperty.call(payload, 'tokenRanges')).toBe(
+        expect(readDraft('s1')?.text).toBe('$技$尾追');
+        expect(readDraft('s1')?.tokenRanges).toEqual([]);
+        expect(Object.prototype.hasOwnProperty.call(readDraft('s1'), 'tokenRanges')).toBe(
             true,
         );
     });
@@ -1173,20 +1067,16 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
         await act(async () => {
             current().onSkillPickerConfirm('写作');
         });
+        await flush();
 
         // '看这里$写作$'（chip 模型：无补空格）：'$写作$' 落在 [3, 7)。
         expect(current().tokenRanges).toEqual([{start: 3, end: 7}]);
-        const payload = readDbPayload('s1');
-        expect(payload.text).toBe('看这里$写作$');
-        expect(payload.tokenRanges).toEqual([{start: 3, end: 7}]);
+        expect(readDraft('s1')?.text).toBe('看这里$写作$');
+        expect(readDraft('s1')?.tokenRanges).toEqual([{start: 3, end: 7}]);
     });
 
-    it('T-CA4: 发送清空 → DB 置 NULL（下次水化 undefined + 空文本，扫描必空）', async () => {
-        ChatComposerDraft.writeState(
-            's1',
-            {text: '$技能$', attachments: [], tokenRanges: [{start: 0, end: 4}]},
-            mockDraftPersistence,
-        );
+    it('T-CA4: 发送清空 → 整份草稿从真源删除（下次水化空文本，扫描必空）', async () => {
+        seedDraft('s1', {text: '$技能$', tokenRanges: [{start: 0, end: 4}]});
         await mount({setComposerText: jest.fn()});
         mockStartRun.mockImplementation((...args: unknown[]) => {
             const opts = args[3] as
@@ -1205,7 +1095,7 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
         });
         await flush();
 
-        expect(mockDraftDb.get('s1')).toBeNull();
+        expect(composerDraftCoreService.drafts.has('s1')).toBe(false);
         expect(current().text).toBe('');
         expect(current().tokenRanges).toEqual([]);
     });

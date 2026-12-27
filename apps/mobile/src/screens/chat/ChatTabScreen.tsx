@@ -21,7 +21,7 @@ import type {MainTabParamList, RootStackParamList} from '@/lib/hooks/common/type
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {TokenRanges} from '@/lib/logic/chat/token-ranges';
 import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
-import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
+import {AppLog} from '@/lib/utils/app-log';
 import {Container} from '@/lib/container';
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import {ChatSubrow} from '@/components/chat/ChatSubrow';
@@ -38,6 +38,9 @@ import {type VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {chatTabStyles as styles} from '@/styles/screens/chat/ChatTabScreen.styles';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
+
+/** 全屏编辑草稿回填的落库失败告警通道（fire-and-forget，不阻断回填链）。 */
+const composerDraftLog = AppLog.create('chat.composer-fullscreen');
 
 /** 打开会话：持久化当前会话指针，命中 view cache 即同步采纳进 manager 的 idle 消息面防闪，再切到会话子视图。 */
 async function openSessionConversation(session: Session, projectId: string, setCurrentSession: (sessionId: string) => Promise<void>, ctx: ReturnType<typeof useChatTabContext>): Promise<void> {
@@ -269,7 +272,7 @@ function ChatTabScreenContent() {
                 return;
             }
             // composer 变体没有保存按钮：编辑器卸载（返回/手势）即回填——写入会话草稿
-            // （内联输入 onChangeText 落的是同一条 store），再 bump 草稿恢复令牌触发
+            // （内联输入 onChangeText 落的是同一条持久化），再 bump 草稿恢复令牌触发
             // 下游从草稿重读（undo_send 同款回填链路）。
             //
             // D1 带外路径：全屏编辑器只改文本不改区间，退出回填时用正式编辑前的旧草稿
@@ -277,32 +280,44 @@ function ChatTabScreenContent() {
             // `tokenRanges` 为 undefined → **原样写 undefined**（不传字段、不做扫描
             // 预处理），允许下一次水化兜底扫描一次（与旧版本草稿同语义）。
             promptEditorOnSavedSlot.set(text => {
-                const previous = ChatComposerDraft.readState(targetSessionId);
-                Container.get('chatSessionsApi').writeComposerDraft(targetSessionId, text, previous.tokenRanges !== undefined ? TokenRanges.remapTokenRanges({prev: previous.text, next: text, ranges: previous.tokenRanges}) : undefined);
-                setDraftRestoreToken(token => token + 1);
+                void (async () => {
+                    // 读失败按无草稿回填（只写正文、区间不带，允许下次水化兜底扫描）。
+                    const previous = await Container.get('chatSessionsApi').readComposerDraft(targetSessionId);
+                    const previousDraft = previous.ok ? previous.value : null;
+                    const ranges = previousDraft?.tokenRanges !== undefined ? TokenRanges.remapTokenRanges({prev: previousDraft.text, next: text, ranges: previousDraft.tokenRanges}) : undefined;
+                    const saved = await Container.get('chatSessionsApi').saveComposerDraft(targetSessionId, {text, attachments: previousDraft?.attachments ?? [], tokenRanges: ranges});
+                    if (!saved.ok) {
+                        composerDraftLog.warn('fullscreen draft persist failed', {error: saved.error});
+                    }
+                    setDraftRestoreToken(token => token + 1);
+                })();
             });
             // D10 全屏守卫：进入全屏时的确认胶囊区间随路由带入（与 initialText 同一
             // 坐标系）。全屏内新插入的区间由屏幕自身累积；这里只负责把进屏前的
             // 草稿区间交过去，避免「已有胶囊贴尾 → 再插一颗」在无守卫时被整颗替换。
             // 正常路径下 payload.text 与草稿文本一致（打字/插入都同步落草稿），
             // remap 只是把「万一不一致」的坐标系对齐，相等时是恒等拷贝。
-            const entryDraft = ChatComposerDraft.readState(targetSessionId);
-            // 水化自愈落点③：区间必须以 **remap 后的 payload.text** 为基准逐条校验
-            //（entryDraft.text 与 payload.text 可能不同，用错基准会把合法区间判成越界）。
-            // 不合法的（旧格式 / 半截 / 越界）就地丢弃，全屏侧无需额外改动。
-            let remappedRanges: ReturnType<typeof TokenRanges.remapTokenRanges> | undefined;
-            if (entryDraft.tokenRanges !== undefined) {
-                remappedRanges = TokenRanges.remapTokenRanges({prev: entryDraft.text, next: payload.text, ranges: entryDraft.tokenRanges}).filter(range => ComposerHighlight.isValidTokenRangeText(payload.text, range));
-            }
-            navigation.navigate('PromptEditor', {
-                title: coreT({key: "ui.chat.edit_message_title"}),
-                initialText: payload.text,
-                variant: 'composer',
-                // @/$ tag 的选择器需要 scope（技能合并视图 / 会话工作区）
-                projectId: ctx.projectId,
-                sessionId: targetSessionId,
-                tokenRanges: remappedRanges,
-            });
+            void (async () => {
+                // 读失败按无草稿导航（initialText: payload.text、tokenRanges 不带）。
+                const entryRead = await Container.get('chatSessionsApi').readComposerDraft(targetSessionId);
+                const entryDraft = entryRead.ok ? entryRead.value : null;
+                // 水化自愈落点③：区间必须以 **remap 后的 payload.text** 为基准逐条校验
+                //（entryDraft.text 与 payload.text 可能不同，用错基准会把合法区间判成越界）。
+                // 不合法的（旧格式 / 半截 / 越界）就地丢弃，全屏侧无需额外改动。
+                let remappedRanges: ReturnType<typeof TokenRanges.remapTokenRanges> | undefined;
+                if (entryDraft?.tokenRanges !== undefined) {
+                    remappedRanges = TokenRanges.remapTokenRanges({prev: entryDraft.text, next: payload.text, ranges: entryDraft.tokenRanges}).filter(range => ComposerHighlight.isValidTokenRangeText(payload.text, range));
+                }
+                navigation.navigate('PromptEditor', {
+                    title: coreT({key: "ui.chat.edit_message_title"}),
+                    initialText: payload.text,
+                    variant: 'composer',
+                    // @/$ tag 的选择器需要 scope（技能合并视图 / 会话工作区）
+                    projectId: ctx.projectId,
+                    sessionId: targetSessionId,
+                    tokenRanges: remappedRanges,
+                });
+            })();
         },
         [ctx.projectId, ctx.sessionId, setDraftRestoreToken, navigation],
     );

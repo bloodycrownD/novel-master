@@ -12,9 +12,11 @@ describe('rollback-confirm-copy (mobile)', () => {
         expect(message).toMatch(/撤销相关文件修改/);
     });
 
-    it('rewind primary 含「之后」但不含「及之后」', () => {
+    it('rewind primary 与 undo_send 同文案：含「及之后」与「撤销相关文件修改」', () => {
+        // rollbackTo 语义收口后两种模式都删「此消息及之后」，文案并成同一句（核心 catalog 为准）。
         const message = chatTranslator(RollbackConfirmView.descriptor('rewind', 'primary'));
         expect(message).toMatch(/之后/);
-        expect(message).not.toMatch(/及之后/);
+        expect(message).toMatch(/及之后/);
+        expect(message).toMatch(/撤销相关文件修改/);
     });
 });

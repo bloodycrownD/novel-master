@@ -27,7 +27,6 @@ import { type ChatMessageData } from '@novel-master/core/model/message';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge'
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {SnapshotChunkBounds} from '@/lib/logic/chat/snapshot-chunk-bounds'
-import {resetRollbackTiming} from '@/lib/utils/run-timing';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
@@ -407,7 +406,6 @@ describe('快照分片字节预算（T-R3 组件半）', () => {
             .spyOn(console, 'log')
             .mockImplementation(() => undefined);
         try {
-            resetRollbackTiming();
             logSpy.mockClear();
 
             const messages = bigMessages(200);

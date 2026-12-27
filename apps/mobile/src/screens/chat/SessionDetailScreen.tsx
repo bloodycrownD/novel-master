@@ -160,10 +160,6 @@ export function SessionDetailScreen() {
                     showToast(error === undefined ? ToastMessage.toast(coreT({key: "ui.common.compact_failed"})) : ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                 },
                 onSucceeded: async () => {
-                    await Container.get('projectComposerStatus').refreshAfterFloorOrCompaction({
-                        projectId,
-                        sessionId,
-                    });
                     showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
                     // 通知聊天页刷新消息列表（压缩后旧消息 hidden 已置 true，聊天页需
                     // reload 才能渲染降透明度；chip 顺带走常规两阶段刷新）。

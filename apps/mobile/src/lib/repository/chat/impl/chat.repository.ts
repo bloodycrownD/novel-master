@@ -61,7 +61,7 @@ export class ChatRepository implements ChatRepository {
         return this.chatPartsCoreService.applyTextEdit(message, editedText);
     }
 
-    descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor {
+    descriptor(mode: RollbackMode, kind: 'primary' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor {
         return this.chatPartsCoreService.descriptor(mode, kind, ctx);
     }
 

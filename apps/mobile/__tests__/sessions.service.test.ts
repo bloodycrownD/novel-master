@@ -78,15 +78,6 @@ describe('session.service 装配', () => {
         expect(coreSessions.create).toHaveBeenCalledWith('p1', {autoTitlePrefix: 'label.chat.new_session'});
     });
 
-    it('copy 转发给核心服务并原样返回结果', async () => {
-        const {coreSessions, service} = makeHarness();
-
-        const copied = await service.copy('s1');
-
-        expect(coreSessions.copy).toHaveBeenCalledWith('s1');
-        expect(copied.ok).toBe(true);
-    });
-
     it('deleteByParams 把整批 ids 原样交给 core；core 拒绝的 SESSION_BUSY 原样透传', async () => {
         const {coreSessions, service} = makeHarness();
         const removed = await service.deleteByParams({ids: ['s1', 's2']});

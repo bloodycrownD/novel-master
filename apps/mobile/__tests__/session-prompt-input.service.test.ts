@@ -87,7 +87,7 @@ type WorkplaceStatus = 'full' | 'header' | 'filename';
 /** 段界观察点汇总（条目表的 jest 桩引用 + prepare 段入口计数）。 */
 type StubDeps = {
     readonly messages: {readonly queryByParams: jest.Mock};
-    readonly sessionKkv: {readonly getMany: jest.Mock};
+    readonly fileCache: {readonly getMany: jest.Mock};
     readonly prepareEntries: () => number;
 };
 
@@ -100,7 +100,7 @@ type StubDeps = {
  *
  * @param options.workplaceFiles 非空时开 workplace 块并让组装段真跑
  *   （r4-app-3）：`workplace.evaluateRuleView` 给出这批 file 行、
- *   `sessionKkv.getMany` 直接命中 file_cache 预取（不触 vfs、不排后台
+ *   `fileCacheRepository.getMany` 直接命中 file_cache 预取（不触 vfs、不排后台
  *   回填），组装内按文件粒度的 checkpoint 检查点因此真实发生。
  * @param options.workplaceStatuses 逐文件覆盖展示档位（缺省全 `full`）。
  *   与 `evaluateRuleView` 的 displayState、`file_cache` 预取键（`{status}:{path}`）
@@ -174,7 +174,6 @@ function makeStubDeps(options?: {
     // 构造后 build 立即调 promptAssembler.prepare（组装/消息段不读，段界观察点等价）。
     const sessionKkv = {
         get: jest.fn(async () => ({ok: true as const, value: null})),
-        getMany: jest.fn(async () => ({ok: true as const, value: prefetched})),
         set: jest.fn(async () => undefined),
         delete: jest.fn(async () => ({ok: true as const, value: undefined})),
     };
@@ -186,6 +185,15 @@ function makeStubDeps(options?: {
     coreEntries.set('messageRuntimeService', messages);
     coreEntries.set('vfsManager', vfs);
     coreEntries.set('sessionKkv', sessionKkv);
+    // file_cache 域读已收进核心仓储行 fileCacheRepository（workplace 组装的批量预取口，
+    // 原 sessionKkv.getMany 的预取观察点随之挪到本行的 getMany）。
+    const fileCache = {
+        // 单键读（load-or-fill 的缓存探测）：恒未命中 → 保守走原路径填充（与旧 sessionKkv.get 同口径）。
+        get: jest.fn(async () => ({ok: true as const, value: null})),
+        getMany: jest.fn(async () => ({ok: true as const, value: prefetched})),
+        set: jest.fn(async () => ({ok: true as const, value: undefined})),
+    };
+    coreEntries.set('fileCacheRepository', fileCache);
     // workplaceManager 内部行（零参真行，rootPath 逐方法首参）：本链路唯一消费
     // evaluateRuleView，行值转 mock holder；组装段执行与否落在它的调用计数上。
     coreEntries.set('workplaceManager', {
@@ -206,7 +214,7 @@ function makeStubDeps(options?: {
     });
     return {
         messages,
-        sessionKkv,
+        fileCache,
         prepareEntries: () => promptPrepare.mock.calls.length,
     };
 }
@@ -284,7 +292,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
             prepare: () => deps.prepareEntries(),
             // 组装段的 file_cache 批量预取次数（> 0 即证明组装真跑进了文件循环）。
             prefetch: () =>
-                (deps.sessionKkv.getMany as jest.Mock).mock.calls.length,
+                (deps.fileCache.getMany as jest.Mock).mock.calls.length,
         };
         const shouldBail = () => {
             calls += 1;
@@ -318,7 +326,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         // 前提：组装段真的跑了（否则总数退化成 4，断言就不表达「组装参与」了）。
         // 计数落在组装段对 workplaceManager 行的唯一消费 evaluateRuleView 上。
         expect(mockEvaluateRuleView).toHaveBeenCalledTimes(1);
-        expect(deps.sessionKkv.getMany as jest.Mock).toHaveBeenCalledTimes(1);
+        expect(deps.fileCache.getMany as jest.Mock).toHaveBeenCalledTimes(1);
     });
 
     it('第 1 段翻真（agent 解析后）：返回 null 哨兵，消息段未执行', async () => {

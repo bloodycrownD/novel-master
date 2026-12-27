@@ -1,17 +1,12 @@
 /**
- * T-CR5：置位/压缩 refresh 推仅 annotate 投影；Undo 路径仍可先空。
+ * T-MB5：Composer 状态条投影只剩 annotate chip 一路，forSession 经
+ * annotateDraftRepository.chips（核心 ComposerDraftService 投影）返回 Result。
+ * 置位/压缩/回滚后的 refresh 方法已随「批注并入整份草稿持久化」删除——chip 由
+ * 输入框控制器订阅变更信号后重读，投影不再有推送面。
  */
-import {beforeEach, describe, expect, it, jest} from '@jest/globals';
+import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {CoreServices} from '@novel-master/core/registry';
-
-const mockReplace = jest.fn();
-
-jest.mock('@/lib/logic/chat/composer-draft', () => ({
-    ChatComposerDraft: {
-        applyComposerStatusAttachmentsReplace: (...args: unknown[]) =>
-            mockReplace(...args),
-    },
-}));
+import {createMemoryComposerDraftService} from '../test-utils/memory-composer-draft';
 
 // 树内组件已切 registry 取件：Container.get 接 fake-services 槽（spec §10.1）。
 jest.mock('@/lib/container', () => ({
@@ -22,46 +17,31 @@ import {fakeServices} from '../test-utils/fake-services';
 import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service'
 import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager'
 
-// 对象装配后服务/管理器均无构造参数：核心 annotateDraft 常驻行实例放 annotateDraftRepository 槽
-// （resetForTests/add 断言面直达草稿真源），manager 槽给无参真类，薄壳无参构造——
-// 装配与生产登记行同源。
-const annotateDraftService = CoreServices.get('annotateDraftService');
-fakeServices('annotateDraftRepository', annotateDraftService);
-fakeServices('projectComposerStatusManager', new ProjectComposerStatusManager());
+const annotateDraftCoreService = createMemoryComposerDraftService();
+const manager = new ProjectComposerStatusManager();
 const service = new ProjectComposerStatusService();
 
-describe('composer status after kkv clear (T-CR5)', () => {
-    beforeEach(() => {
-        mockReplace.mockClear();
-        annotateDraftService.resetForTests();
-    });
+beforeEach(() => {
+    CoreServices.install({composerDraftService: annotateDraftCoreService});
+    fakeServices('annotateDraftRepository', new (require('@/lib/repository/annotate-draft/impl/annotate-draft.repository').AnnotateDraftRepository)());
+    fakeServices('projectComposerStatusManager', manager);
+});
 
-    it('Undo/手动：refreshComposerStatusAfterSessionKkvCleared 以空 attachments 替换', async () => {
-        await service.refreshAfterSessionKkvCleared({
-            projectId: 'p',
-            sessionId: 's1',
-        });
-        expect(mockReplace).toHaveBeenCalledWith({
-            sessionId: 's1',
-            attachments: [],
-            annotateDraft: annotateDraftService,
-        });
-    });
+afterEach(() => {
+    annotateDraftCoreService.drafts.clear();
+});
 
-    it('T-CR5: 置位/压缩 refreshComposerStatusAfterFloorOrCompaction 推仅 annotate 投影（非强制 []）', async () => {
-        annotateDraftService.add('s1', {
+describe('composer status projection (T-MB5)', () => {
+    it('forSession 经 annotateDraftRepository.chips 投影 annotate chip（Result）', async () => {
+        await annotateDraftCoreService.addAnnotate('s1', {
             id: 'a-keep',
             path: '/keep.md',
             originalText: 'k',
             userAnnotation: '批注',
         });
-        await service.refreshAfterFloorOrCompaction({
-            projectId: 'p',
-            sessionId: 's1',
-        });
-        expect(mockReplace).toHaveBeenCalledWith({
-            sessionId: 's1',
-            attachments: [
+        await expect(service.forSession('s1')).resolves.toEqual({
+            ok: true,
+            value: [
                 {
                     name: '/keep.md',
                     source: 'user_ops',
@@ -71,7 +51,13 @@ describe('composer status after kkv clear (T-CR5)', () => {
                     action: 'annotate',
                 },
             ],
-            annotateDraft: annotateDraftService,
         });
+    });
+
+    it('无批注会话投影为空数组；管理器与服务同源', async () => {
+        await expect(manager.forSession('s2')).resolves.toEqual({ok: true, value: []});
+        const chips = await manager.forSession('s1');
+        expect(chips.ok).toBe(true);
+        await expect(service.forSession('s2')).resolves.toEqual({ok: true, value: []});
     });
 });

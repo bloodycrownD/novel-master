@@ -34,7 +34,7 @@ export interface ChatService {
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序（transcript 线消费）。 */
     applyTextEdit(message: NovelMasterChatMessage, editedText: string): Result<NovelMasterChatMessage, AppError>;
     /** 回滚确认 Alert descriptor（RollbackConfirmView 吸收成员，transcript 线消费）。 */
-    descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
+    descriptor(mode: RollbackMode, kind: 'primary' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
     /** 聊天链接「路径不存在」文案 descriptor（子会话屏消费）。 */
     notFoundMessage(path: string): CoreMessageDescriptor;
     /** 识别聊天链接 href 是否指向工作区文件（核心 ChatParts.resolve 逐字，chat-link-nav 链路消费）。 */

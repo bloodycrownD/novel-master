@@ -5,7 +5,8 @@
  * （按会话统计下发的九桶权重估）；计数器的固化/尾窗语义归 core
  * `incremental-token-counter` 测试，本套件锁端上三件事：
  * - `create(rates)` 建出的计数器按权重计数（确定性断言，不再对拍编码表真值）；
- * - savedModelId 两层解析链（会话 modelId → 项目层定义 → 全局层定义）；
+ * - savedModelId 解析链（三层会话/项目/全局解析已下沉核心 ModelManager.queryBySession，
+ *   端上只锁映射语义：命中 → id，读失败/抛错 → null）；
  * - 会话级 rates 提示缓存的命中 / 未就绪用 gpt 起点权重 / TTL 过期淘汰。
  *
  * @module test/stream-token-estimator
@@ -18,12 +19,6 @@ import {TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates
 const HAN_ONLY_RATES: TokenEstimateRates = {han: 2, latin: 0, digit: 0, hangul: 0, cyrillic: 0, emoji: 0, other: 0, message: 0, image: 0};
 /** 另一组权重（TTL 用例区分新旧提示）。 */
 const LATIN_ONLY_RATES: TokenEstimateRates = {han: 0, latin: 1, digit: 0, hangul: 0, cyrillic: 0, emoji: 0, other: 0, message: 0, image: 0};
-
-/** 测试工厂：两层解析都空手的智能体读口（解析链用例里不参与命中的那半边）。 */
-const emptyAgentService = (): StreamTokenEstimatorDeps['agentService'] => ({
-    queryAgentFromProject: async () => ({ok: true as const, value: null}),
-    queryAgentFromGlobal: async () => ({ok: true as const, value: null}),
-});
 
 describe('实时 token 估算器（九桶权重尾窗增量）', () => {
     it('create(rates)：计数按权重×桶计数（han=2 时四个汉字 = 8）', () => {
@@ -51,66 +46,35 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
         expect(b.tokens).toBe(0);
     });
 
-    it('savedModelId 解析链：会话 modelId 优先，缺省走项目层定义', async () => {
+    it('savedModelId 解析链：queryBySession 命中 → id；读失败 / 抛错 → null 不抛', async () => {
+        // 三层解析（会话 → 项目 → 全局）已下沉核心 ModelManager.queryBySession；
+        // 端上单测锁映射语义：命中带 id，失败与异常都折返 null（估算退 gpt 起点权重）。
         const directDeps: StreamTokenEstimatorDeps = {
-            sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1', modelId: 'saved-direct'}}})},
-            agentService: emptyAgentService(),
+            models: {queryBySession: async () => ({ok: true as const, value: {id: 'saved-direct'}})},
             rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         expect(await StreamTokenEstimator.resolveSavedModelId(directDeps, 's1')).toBe('saved-direct');
 
-        const viaAgentDeps: StreamTokenEstimatorDeps = {
-            sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1'}}})},
-            agentService: {
-                queryAgentFromProject: async () => ({ok: true as const, value: {model: 'saved-project'}}),
-                queryAgentFromGlobal: async () => ({ok: false as const, error: {message: 'x'} as never}),
-            },
+        const failedDeps: StreamTokenEstimatorDeps = {
+            models: {queryBySession: async () => ({ok: false as const, error: {message: 'no model'} as never})},
             rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
-        expect(await StreamTokenEstimator.resolveSavedModelId(viaAgentDeps, 's2')).toBe('saved-project');
-    });
-
-    it('savedModelId 解析链：项目层空手落全局层，两层都空 / 读失败 → null 不抛', async () => {
-        const viaGlobalDeps: StreamTokenEstimatorDeps = {
-            sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1'}}})},
-            agentService: {
-                // 项目层空手（无定义）→ 全局层命中。
-                queryAgentFromProject: async () => ({ok: true as const, value: null}),
-                queryAgentFromGlobal: async () => ({ok: true as const, value: {model: 'saved-global'}}),
-            },
-            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
-        };
-        expect(await StreamTokenEstimator.resolveSavedModelId(viaGlobalDeps, 's3')).toBe('saved-global');
-
-        const noneDeps: StreamTokenEstimatorDeps = {
-            sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1'}}})},
-            agentService: emptyAgentService(),
-            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
-        };
-        expect(await StreamTokenEstimator.resolveSavedModelId(noneDeps, 's4')).toBeNull();
+        expect(await StreamTokenEstimator.resolveSavedModelId(failedDeps, 's2')).toBeNull();
 
         const brokenDeps: StreamTokenEstimatorDeps = {
-            sessions: {
-                queryById: async () => {
+            models: {
+                queryBySession: async () => {
                     throw new Error('session missing');
                 },
             },
-            agentService: {
-                queryAgentFromProject: async () => ({ok: false as const, error: {message: 'x'} as never}),
-                queryAgentFromGlobal: async () => ({ok: false as const, error: {message: 'x'} as never}),
-            },
             rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
-        expect(await StreamTokenEstimator.resolveSavedModelId(brokenDeps, 's5')).toBeNull();
+        expect(await StreamTokenEstimator.resolveSavedModelId(brokenDeps, 's3')).toBeNull();
     });
 
     it('会话估算器：prime 落地后按会话权重建计数器（han=2 可判别）', async () => {
         const deps: StreamTokenEstimatorDeps = {
-            sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1', modelId: 'saved-1'}}})},
-            agentService: {
-                queryAgentFromProject: async () => ({ok: true as const, value: null}),
-                queryAgentFromGlobal: async () => ({ok: true as const, value: null}),
-            },
+            models: {queryBySession: async () => ({ok: true as const, value: {id: 'saved-1'}})},
             rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         StreamTokenEstimator.primeModelHint(deps, 'session-rates');
@@ -124,15 +88,11 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
 
     it('未预热（或该会话无模型）：createForSession 用 gpt 起点权重建，不抛错', async () => {
         const deps: StreamTokenEstimatorDeps = {
-            sessions: {
-                // 会话读口先抛 → resolveSavedModelId catch 兜底 null（rates 口本用例不消费）。
-                queryById: async () => {
+            models: {
+                // 模型读口先抛 → resolveSavedModelId catch 兜底 null（rates 口本用例不消费）。
+                queryBySession: async () => {
                     throw new Error('session missing');
                 },
-            },
-            agentService: {
-                queryAgentFromProject: async () => ({ok: false as const, error: {message: 'x'} as never}),
-                queryAgentFromGlobal: async () => ({ok: false as const, error: {message: 'x'} as never}),
             },
             rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
@@ -150,8 +110,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
 
     it('rates 未到位：多次 push 的增量累计等于 estimateRaw(全文, TOKEN_ESTIMATE_START_RATES)', async () => {
         const deps: StreamTokenEstimatorDeps = {
-            sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1', modelId: 'saved-unready'}}})},
-            agentService: emptyAgentService(),
+            models: {queryBySession: async () => ({ok: true as const, value: {id: 'saved-unready'}})},
             rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
         const counter = StreamTokenEstimator.createForSession(deps, 'session-unready');
@@ -170,7 +129,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
  * 会话级 rates 提示缓存的时效（cr-fix-spec metrics/C-2 口径沿用）。
  *
  * `ratesBySession` 是实例私有 Map、没有 `__test__` 导出，因此走**可观测代理**：
- * 观察「createForSession 建出的计数器按哪组权重计数」与「deps.sessions.queryById
+ * 观察「createForSession 建出的计数器按哪组权重计数」与「deps.models.queryBySession
  * 的调用计数」。
  */
 describe('会话级 rates 提示缓存的 TTL', () => {
@@ -181,27 +140,23 @@ describe('会话级 rates 提示缓存的 TTL', () => {
     /** 造一个仓储口径的声明式依赖对象；`setRates` 用于模拟「权重随观测更新 / 换模型」。 */
     function createRuntime(initialRates: TokenEstimateRates): {
         readonly deps: StreamTokenEstimatorDeps;
-        readonly queryById: jest.Mock<() => Promise<{ok: true; value: {projectId: string; agentConfig: {agentId: string}} | null}>>;
+        readonly queryBySession: jest.Mock<() => Promise<{ok: true; value: {id: string}}>>;
         readonly setRates: (rates: TokenEstimateRates) => void;
     } {
         let rates = initialRates;
-        // 会话行读口：agentConfig 直接带 modelId（解析链第一读口）；prime 重跑时
-        // 计数 +1，用作「过期条目已淘汰」的可观测代理。
-        const queryById = jest.fn(async () => ({
+        // 模型读口（解析链唯一读口，三层解析在核心）；prime 重跑时计数 +1，
+        // 用作「过期条目已淘汰」的可观测代理。
+        const queryBySession = jest.fn(async () => ({
             ok: true as const,
-            value: {projectId: 'p1', agentConfig: {agentId: 'a1', modelId: 'saved-1'}},
+            value: {id: 'saved-1'},
         }));
         const deps: StreamTokenEstimatorDeps = {
-            sessions: {queryById},
-            agentService: {
-                queryAgentFromProject: async () => ({ok: true as const, value: null}),
-                queryAgentFromGlobal: async () => ({ok: true as const, value: null}),
-            },
+            models: {queryBySession},
             rates: {rates: async () => ({ok: true as const, value: rates})},
         };
         return {
             deps,
-            queryById,
+            queryBySession,
             setRates: next => {
                 rates = next;
             },
@@ -241,12 +196,12 @@ describe('会话级 rates 提示缓存的 TTL', () => {
         }
     });
 
-    it('过期条目已从 Map 淘汰：读口之后 queryById 计数 +1（代理断言）', async () => {
+    it('过期条目已从 Map 淘汰：读口之后 queryBySession 计数 +1（代理断言）', async () => {
         const runtime = createRuntime(HAN_ONLY_RATES);
         StreamTokenEstimator.primeModelHint(runtime.deps, 'session-ttl-delete');
         await new Promise(resolve => setTimeout(resolve, 0));
         // 预热已解析过一轮，计数为 1；此后不再有仓储调用。
-        expect(runtime.queryById).toHaveBeenCalledTimes(1);
+        expect(runtime.queryBySession).toHaveBeenCalledTimes(1);
 
         const realNowMs = Date.now();
         const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(realNowMs + 11 * 60_000);
@@ -255,10 +210,10 @@ describe('会话级 rates 提示缓存的 TTL', () => {
             StreamTokenEstimator.createForSession(runtime.deps, 'session-ttl-delete');
             await new Promise(resolve => setTimeout(resolve, 0));
 
-            // `queryById` 只在 `resolveSavedModelId` 里被调（解析链第一读口），
+            // `queryBySession` 只在 `resolveSavedModelId` 里被调（解析链唯一读口），
             // 而 prime 的早退守卫是 `has()`。计数 +1 ⟺ 过期条目已从 Map 里 delete
             // ⟺ has() 放行了。删掉 `createForSession` 里的 delete，这条必红。
-            expect(runtime.queryById).toHaveBeenCalledTimes(2);
+            expect(runtime.queryBySession).toHaveBeenCalledTimes(2);
         } finally {
             nowSpy.mockRestore();
         }

@@ -21,18 +21,13 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-// useChatTabMessageActions 已切 registry 取件（Container.get('messageTranscriptEffects') 与
-// Container.get('projectComposerStatus')）：测试按槽供替身（spec §10.1）；本套件只钉置位编排链，
-// 投影刷新给静默桩即可。旧 RuntimeHolder.set 注入与 message-rollback impl mock 已随迁移删除
-// （hook 全树不再经 runtime-holder 取件，message-rollback 只经登记表行互引）。
+// useChatTabMessageActions 已切 registry 取件（Container.get('messageTranscriptEffects')）：
+// 测试按槽供替身（spec §10.1）。置位后的文件缓存清理在核心置位链内完成、批注 chip 由
+// 订阅链自刷新——旧 projectComposerStatus 槽已随 refresh 方法删除退役。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 require('../test-utils/fake-services').fakeServices('messageTranscriptEffects', {setMessageFloorAtMessage: mockSetMessageFloorAtMessage});
-require('../test-utils/fake-services').fakeServices('projectComposerStatus', {
-    refreshAfterFloorOrCompaction: jest.fn(async () => undefined),
-    refreshAfterSessionKkvCleared: jest.fn(async () => undefined),
-});
 
 // 确认弹窗桥替身：自动按「置位」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
 const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<'confirm' | 'middle' | 'cancel' | null>>();
@@ -93,7 +88,7 @@ describe('useChatTabMessageActions set-floor', () => {
         mockRefreshChatTokenLabel.mockResolvedValue(undefined);
     });
 
-    it('T-SF1: runSetFloor 链 setMessageFloor → reload → bump（kkv 由 Core clearDomain）', async () => {
+    it('T-SF1: runSetFloor 链 setMessageFloor → reload → bump（文件缓存由核心置位链清理）', async () => {
         const api = mountActions();
 
         await act(async () => {
@@ -102,7 +97,8 @@ describe('useChatTabMessageActions set-floor', () => {
             await Promise.resolve();
         });
 
-        expect(mockSetMessageFloorAtMessage).toHaveBeenCalledWith('p1', 's1', 'm1');
+        // 置位签名收窄：projectId 是 Core 按会话自查的事实，不再让调用方传（两参）。
+        expect(mockSetMessageFloorAtMessage).toHaveBeenCalledWith('s1', 'm1');
         expect(mockReloadMessages).toHaveBeenCalledWith(true);
         expect(mockBumpWorktreeUiToken).toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledWith('已置位', {kind: 'success'});

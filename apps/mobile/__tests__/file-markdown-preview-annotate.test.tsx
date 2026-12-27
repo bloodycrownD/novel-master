@@ -1,5 +1,6 @@
 /**
  * 预览批注接线：Recogito MD-only（annotations 投影；plain 禁用；无插锚 HTML）。
+ * 批注真源在核心 ComposerDraftService（内存替身注入），组件挂载/订阅信号后异步重读。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
@@ -7,7 +8,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {CoreServices} from '@novel-master/core/registry';
 import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
-import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
+import {createMemoryComposerDraftService, type MemoryComposerDraftService} from '../test-utils/memory-composer-draft';
 import type {VfsMarkdownPreviewEngine} from '@/lib/service/files';
 import {Tokens, type ThemeTokens} from '@/ui/theme/tokens';
 import {fakeServices} from '../test-utils/fake-services';
@@ -21,14 +22,13 @@ jest.mock('@/components/app/novel-master-context', () => ({
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-// 树内批注草稿改经登记表取件（Container.get('annotateDraft')）：对象装配改道后两行都
-// 零参直造——annotateDraftRepository 槽给仓储行实例（类内现取核心 annotateDraft 行），壳槽给
-// 服务行实例（类内现取 annotateDraftRepository 槽）；状态真源是核心 annotateDraft 常驻行
-//（跨 runtime 换代保留，resetForTests 直达）。
+
+// 树内批注草稿改经登记表取件：annotateDraftRepository 槽给仓储行实例（类内现取核心
+// composerDraftService 行），壳槽给服务行实例；状态真源是注入的内存替身（install 后
+// 每代取到的都是它）。
+const composerDraftCoreService: MemoryComposerDraftService = createMemoryComposerDraftService();
 fakeServices('annotateDraftRepository', new AnnotateDraftRepository());
 fakeServices('annotateDraft', new AnnotateDraftService());
-// 测试直接触达的状态真源：核心 annotateDraft 行实例（原核心包出口单例随对象装配退役）。
-const annotateDraftService = CoreServices.get('annotateDraftService');
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({
@@ -91,16 +91,25 @@ const tokens: ThemeTokens = {
     textTertiary: '#666',
 };
 
+/** 批注异步重读的尾巴排空：两个宏任务边界让 effect 链落定。 */
+async function flushDraftLoad(): Promise<void> {
+    await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise(resolve => setTimeout(resolve, 0));
+    });
+}
+
 describe('FileMarkdownPreview annotate wiring (Recogito MD-only)', () => {
     beforeEach(() => {
+        CoreServices.install({composerDraftService: composerDraftCoreService});
         mockReadEngine.mockReset();
         mockReadEngine.mockResolvedValue('webview');
         mockRichDocumentWebView.mockClear();
-        annotateDraftService.resetForTests();
+        composerDraftCoreService.drafts.clear();
     });
 
     afterEach(() => {
-        annotateDraftService.resetForTests();
+        composerDraftCoreService.drafts.clear();
     });
 
     it('annotateEnabled=false 不传批注 props', async () => {
@@ -119,14 +128,12 @@ body here
                 />,
             );
         });
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await flushDraftLoad();
         const last = mockRichDocumentWebView.mock.calls.at(-1)?.[0];
         expect(last?.annotateEnabled).toBe(false);
     });
 
-    it('MD annotateEnabled 传 annotations + onRecogitoCreate；html 无插锚；chip 可联动', async () => {
+    it('MD annotateEnabled 传 annotations + onRecogitoCreate；html 无插锚；chip 可投影', async () => {
         const sessionId = 's-preview-ann';
         const path = '/note.md';
         const content = `---
@@ -134,7 +141,7 @@ title: T
 ---
 hello world
 `;
-        annotateDraftService.add(sessionId, {
+        await composerDraftCoreService.addAnnotate(sessionId, {
             id: 'a1',
             path,
             originalText: 'hello',
@@ -155,9 +162,7 @@ hello world
                 />,
             );
         });
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await flushDraftLoad();
 
         const last = mockRichDocumentWebView.mock.calls.at(-1)?.[0] as Record<
             string,
@@ -177,8 +182,9 @@ hello world
         expect(String(last?.html ?? '')).not.toContain('data-annotate-id');
         expect(String(last?.html ?? '')).not.toContain('nm-annotate-anchor');
 
-        expect(annotateDraftService.chips(sessionId)).toHaveLength(1);
-        expect(annotateDraftService.chips(sessionId)[0]?.action).toBe('annotate');
+        const chips = await composerDraftCoreService.annotateChips(sessionId);
+        expect(chips.value).toHaveLength(1);
+        expect(chips.value[0]?.action).toBe('annotate');
     });
 
     it('缺 render 坐标的草稿不投影到 annotations', async () => {
@@ -189,7 +195,7 @@ title: T
 ---
 hello world
 `;
-        annotateDraftService.add(sessionId, {
+        await composerDraftCoreService.addAnnotate(sessionId, {
             id: 'legacy',
             path,
             originalText: 'hello',
@@ -210,9 +216,7 @@ hello world
                 />,
             );
         });
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await flushDraftLoad();
 
         const last = mockRichDocumentWebView.mock.calls.at(-1)?.[0] as Record<
             string,
@@ -231,7 +235,7 @@ title: T
 ---
 hello world hello
 `;
-        annotateDraftService.add(sessionId, {
+        await composerDraftCoreService.addAnnotate(sessionId, {
             id: 'a1',
             path,
             originalText: 'hello',
@@ -239,7 +243,7 @@ hello world hello
             renderStart: 0,
             renderEnd: 5,
         });
-        annotateDraftService.add(sessionId, {
+        await composerDraftCoreService.addAnnotate(sessionId, {
             id: 'a2',
             path,
             originalText: 'hello',
@@ -260,9 +264,7 @@ hello world hello
                 />,
             );
         });
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await flushDraftLoad();
 
         const last = mockRichDocumentWebView.mock.calls.at(-1)?.[0] as {
             annotations?: {id: string}[];
@@ -285,29 +287,49 @@ hello world hello
                 />,
             );
         });
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await flushDraftLoad();
         expect(mockRichDocumentWebView.mock.calls.length).toBe(0);
     });
 
-    it('写入 annotate store 后 refreshComposerAnnotateChips 合并进状态条', () => {
-        const sessionId = 's-sel-chip';
+    it('订阅信号到达后重读：新增批注进 annotations', async () => {
+        const sessionId = 's-signal';
         const path = '/c.md';
-        annotateDraftService.add(sessionId, {
-            id: 'from-sel',
-            path,
-            originalText: 'alpha',
-            userAnnotation: 'ok',
+        const content = `---
+title: T
+---
+alpha text
+`;
+        let root: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            root = TestRenderer.create(
+                <FileMarkdownPreview
+                    path={path}
+                    content={content}
+                    tokens={tokens}
+                    renderKind="markdown"
+                    annotateEnabled
+                    sessionId={sessionId}
+                />,
+            );
         });
-        ChatComposerDraft.refreshComposerAnnotateChips(sessionId, annotateDraftService);
+        await flushDraftLoad();
+        expect(mockRichDocumentWebView.mock.calls.at(-1)?.[0] as {annotations?: unknown[]}).toMatchObject({annotations: []});
 
-        expect(annotateDraftService.chips(sessionId)).toHaveLength(1);
-        expect(
-            ChatComposerDraft.readState(sessionId).attachments.some(
-                a => a.action === 'annotate' && a.path === path,
-            ),
-        ).toBe(true);
+        // 组件外写批注（核心广播）→ 订阅置 draftTick → effect 重读。
+        await act(async () => {
+            await composerDraftCoreService.addAnnotate(sessionId, {
+                id: 'from-sel',
+                path,
+                originalText: 'alpha',
+                userAnnotation: 'ok',
+                renderStart: 0,
+                renderEnd: 5,
+            });
+        });
+        await flushDraftLoad();
+
+        const last = mockRichDocumentWebView.mock.calls.at(-1)?.[0] as {annotations?: {id: string}[]};
+        expect(last?.annotations?.map(a => a.id)).toEqual(['from-sel']);
     });
 
     it('T-UL1: 同 session 两 path 草稿，切换 preview 时仅当前 path 进 annotations', async () => {
@@ -324,7 +346,7 @@ title: B
 ---
 beta text
 `;
-        annotateDraftService.add(sessionId, {
+        await composerDraftCoreService.addAnnotate(sessionId, {
             id: 'da',
             path: pathA,
             originalText: 'alpha',
@@ -332,7 +354,7 @@ beta text
             renderStart: 0,
             renderEnd: 5,
         });
-        annotateDraftService.add(sessionId, {
+        await composerDraftCoreService.addAnnotate(sessionId, {
             id: 'db',
             path: pathB,
             originalText: 'beta',
@@ -354,6 +376,7 @@ beta text
                 />,
             );
         });
+        await flushDraftLoad();
 
         const propsA = mockRichDocumentWebView.mock.calls.at(-1)?.[0] as {
             annotations?: {id: string}[];
@@ -376,6 +399,7 @@ beta text
                 />,
             );
         });
+        await flushDraftLoad();
 
         const propsB = mockRichDocumentWebView.mock.calls.at(-1)?.[0] as {
             annotations?: {id: string}[];

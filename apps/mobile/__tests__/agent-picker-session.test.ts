@@ -20,9 +20,9 @@ function agentRow(id: string, name: string): Agent {
     return {id, valid: true, definition: {name, mode: 'primary'}} as unknown as Agent;
 }
 
-// core 移除 workspace 回退层后，SessionAgentConfig = { agentId, modelId? }。
-function service(sessionAgentConfig: {agentId: string; modelId?: string}) {
-    mockSessionQueryById.mockResolvedValue({ok: true, value: {id: 'sess-1', agentConfig: sessionAgentConfig}});
+// 会话行直接带顶层 agentId（agentConfig 包装随核心行收敛退役）。
+function service(agentId: string) {
+    mockSessionQueryById.mockResolvedValue({ok: true, value: {id: 'sess-1', agentId}});
     mockQueryMerged.mockResolvedValue({
         ok: true,
         value: [agentRow('agent-a', '显示名-agent-a'), agentRow('workspace-agent', '显示名-workspace-agent')],
@@ -51,7 +51,7 @@ describe('session 级 agent picker', () => {
     });
 
     it('loadSessionPickerRows：selectedId 直接取会话 agentId', async () => {
-        const {svc} = service({agentId: 'agent-a'});
+        const {svc} = service('agent-a');
         const loaded = await svc.loadSessionPickerRows('sess-1');
         if (!loaded.ok) throw loaded.error;
         const result = loaded.value;
@@ -65,11 +65,11 @@ describe('session 级 agent picker', () => {
     });
 
     it('selectSessionAgent：写会话 agentId，不动 workspace 全局指针', async () => {
-        const {svc} = service({agentId: 'agent-b'});
+        const {svc} = service('agent-b');
         await svc.selectSessionAgent('sess-1', 'agent-a');
         expect(mockSessionUpdateByParams).toHaveBeenCalledWith({
             id: 'sess-1',
-            agentConfig: {agentId: 'agent-a', modelId: undefined},
+            agentId: 'agent-a',
         });
         // 不该碰 workspace 全局 state：selectSessionAgent 只触达会话行。
         expect(mockGetCurrentAgentId).not.toHaveBeenCalled();

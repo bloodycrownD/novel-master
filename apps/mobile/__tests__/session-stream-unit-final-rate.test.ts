@@ -6,11 +6,11 @@
  * - 同 tick 多 delta：实时速率不爆表（core 采样器同刻去重的 mobile 侧交叉验收）；
  * - 收尾冻结：settle 取末值（窗口以最后样本时刻收尾）、随 settled 投影
  *   常驻，单元宽限销毁后仍可读且**不随时刻衰减**；
- * - session KKV 落库：settle 写 `stream_metrics/finalRate`（值可解析）；
+ * - stream_metrics 落库：settle 经 streamMetricsRepository 写 `finalRate`（值可解析）；
  * - 跨重启：新 manager + 同 KKV 数据水合 settled 行后，投影带回速率；
  * - 水合 runId 一致性校验（B-1 加固）：旧格式值（无 runId）照常采用速率，
  *   runId 与 settled 行不一致的残留快照当缺值（不显示 tok/s）；
- * - 极简 runtime（无 sessionKkv）：退化为内存冻结值，不抛错。
+ * - 极简 runtime（无 streamMetricsRepository）：退化为内存冻结值，不抛错。
  *
  * @module test/session-stream-unit-final-rate
  */
@@ -18,10 +18,6 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TEXT_DELTA} from '@novel-master/core/model/events';
 import {Result, SimpleEventBus, TOKEN_ESTIMATE_START_RATES, type AppError} from '@novel-master/core/common';
 import {StreamFinalRate} from '@novel-master/core/model/chat';
-import {
-    SESSION_KKV_DOMAIN_STREAM_METRICS,
-    STREAM_METRICS_FINAL_RATE_KEY,
-} from '@novel-master/core/model/session-kkv';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 // R14 run 生命周期通道的真身（readPath：hydrateRunStates 的 KKV 读回 / runId 判定 /
@@ -82,37 +78,46 @@ function createFakeRunStateStore() {
     return store;
 }
 
-/** 内存版 session KKV（同步落 Map，供落库/回读断言）。 */
-function createFakeSessionKkv() {
+/** 内存版速率仓储（session kkv stream_metrics 域收进核心 StreamMetricsRepository 后的替身：按会话单键存序列化快照）。 */
+function createFakeStreamMetricsRepository() {
     const values = new Map<string, string>();
-    const cacheKey = (sessionId: string, domain: string, key: string) =>
-        `${sessionId}|${domain}|${key}`;
     return {
         values,
-        read: (sessionId: string) =>
-            values.get(cacheKey(sessionId, SESSION_KKV_DOMAIN_STREAM_METRICS, STREAM_METRICS_FINAL_RATE_KEY)),
+        read: (sessionId: string) => values.get(sessionId),
         service: {
-            async get(sessionId: string, domain: string, key: string) {
-                return Result.ok(values.get(cacheKey(sessionId, domain, key)) ?? null);
+            async query(sessionId: string) {
+                return Result.ok(values.get(sessionId) ?? null);
             },
-            async set(sessionId: string, domain: string, key: string, value: string) {
-                values.set(cacheKey(sessionId, domain, key), value);
+            async save(sessionId: string, value: string) {
+                values.set(sessionId, value);
                 return Result.ok(undefined);
             },
-            async delete(sessionId: string, domain: string, key: string) {
-                values.delete(cacheKey(sessionId, domain, key));
-                return Result.ok(undefined);
-            },
-            async clearDomain() {
+            async clear(sessionId: string) {
+                values.delete(sessionId);
                 return Result.ok(undefined);
             },
         },
     };
 }
 
+/** 缺省替身（无持久层）：读写全空、恒成功——writeFinalRate 的尾写不抛错即可。 */
+function noopStreamMetricsRepository() {
+    return {
+        async query() {
+            return Result.ok(null);
+        },
+        async save() {
+            return Result.ok(undefined);
+        },
+        async clear() {
+            return Result.ok(undefined);
+        },
+    };
+}
+
 function buildHarness(options?: {
     runStateStore?: TestRunStateStore;
-    sessionKkv?: ReturnType<typeof createFakeSessionKkv>['service'];
+    streamMetrics?: ReturnType<typeof createFakeStreamMetricsRepository>['service'];
 }) {
     const eventBus = new SimpleEventBus();
     const runAgentTurn = jest.fn(
@@ -120,9 +125,9 @@ function buildHarness(options?: {
     );
     // runRepository：core SessionRunUnitManager 真桥（AgentTurnService 成员名适配）。
     // KKV 序列化、水合读回、runId 一致性判定全走 core 真实现。
-    // store / sessionKkv / agentTurn 三依赖已上收核心内部行（构造参数随对象装配
-    // 退役）：逐行登记替身（条目优先于行，register 只盖同名）；sessionKkv 缺省
-    // null = 内存模式（writeFinalRate no-op）。
+    // store / streamMetricsRepository / agentTurn 三依赖已上收核心内部行（构造参数随对象装配
+    // 退役）：逐行登记替身（条目优先于行，register 只盖同名）；速率仓储缺省给空转替身
+    //（读写恒空恒成功 = 无持久层，writeFinalRate 尾写 no-op 不抛错）。
     const runUnit = new SessionRunUnitManager();
     CoreServices.register('sessionRunStateService', (options?.runStateStore ?? {
         async upsert() {
@@ -132,7 +137,7 @@ function buildHarness(options?: {
             return Result.ok([]);
         },
     }) as never);
-    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('sessionKkv', options?.sessionKkv ?? null);
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('streamMetricsRepository', options?.streamMetrics ?? noopStreamMetricsRepository());
     CoreServices.register('agentTurnService', {isRunActive: () => false} as never);
     const runRepository = {
         canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),
@@ -353,10 +358,10 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     });
 
     it('settle 把末值速率写入 session KKV（stream_metrics/finalRate，值可解析）', async () => {
-        const kkv = createFakeSessionKkv();
+        const kkv = createFakeStreamMetricsRepository();
         // R14 后 KKV 读写都收口核心 run 单元管理器（经 runRepository），写入门控是
         // 「有持久层」——本用例同时给 store 与 kkv，与生产有持久层装配同形。
-        const h = buildHarness({runStateStore: createFakeRunStateStore(), sessionKkv: kkv.service});
+        const h = buildHarness({runStateStore: createFakeRunStateStore(), streamMetrics: kkv.service});
         // 有持久层时投影读口受水合门禁约束：先等首次水合完成再跑本轮 run。
         await h.manager.hydrate();
         driveRun(h.eventBus, h.manager);
@@ -375,9 +380,9 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     });
 
     it('跨重启水合：新 manager 从 session KKV 读回冻结速率到 settled 投影', async () => {
-        const kkv = createFakeSessionKkv();
+        const kkv = createFakeStreamMetricsRepository();
         const store = createFakeRunStateStore();
-        const first = buildHarness({runStateStore: store, sessionKkv: kkv.service});
+        const first = buildHarness({runStateStore: store, streamMetrics: kkv.service});
         // 有持久层时投影读口受水合门禁约束：先等首次水合完成再跑本轮 run。
         await first.manager.hydrate();
         driveRun(first.eventBus, first.manager);
@@ -387,7 +392,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         expect(frozen).not.toBeNull();
 
         // 「重启」：新 manager 实例 + 同 run_state 行 + 同 session KKV 数据。
-        const second = buildHarness({runStateStore: store, sessionKkv: kkv.service});
+        const second = buildHarness({runStateStore: store, streamMetrics: kkv.service});
         await second.manager.hydrate();
         const projection = second.manager.getSettledProjection('s1');
         expect(projection).not.toBeNull();
@@ -397,7 +402,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         second.manager.dispose();
     });
 
-    it('极简 runtime（无 sessionKkv）：冻结值仍走内存投影，不抛错', () => {
+    it('极简 runtime（无速率持久层）：冻结值仍走内存投影，不抛错', () => {
         const h = buildHarness();
         driveRun(h.eventBus, h.manager);
         finishRun(h.eventBus);
@@ -411,7 +416,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     });
 
     it('子会话（消费型 run）：也产出 settled 投影与冻结速率，且不写持久层/KKV', async () => {
-        const kkv = createFakeSessionKkv();
+        const kkv = createFakeStreamMetricsRepository();
         const store = createFakeRunStateStore();
         const settleCalls: string[] = [];
         const spyStore: TestRunStateStore = {
@@ -421,7 +426,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
                 return store.settle(input);
             },
         };
-        const h = buildHarness({runStateStore: spyStore, sessionKkv: kkv.service});
+        const h = buildHarness({runStateStore: spyStore, streamMetrics: kkv.service});
         // 有持久层时投影读口受水合门禁约束：先等首次水合完成。
         await h.manager.hydrate();
         // 子会话 run：不经 manager.startRun 发起，事件到达时 lazy 建消费型单元。
@@ -467,9 +472,9 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     });
 
     it('零输出 run 收尾删掉上一轮 KKV 速率：水合不再拼出凭空造数的 tok/s（B-1）', async () => {
-        const kkv = createFakeSessionKkv();
+        const kkv = createFakeStreamMetricsRepository();
         const store = createFakeRunStateStore();
-        const first = buildHarness({runStateStore: store, sessionKkv: kkv.service});
+        const first = buildHarness({runStateStore: store, streamMetrics: kkv.service});
         await first.manager.hydrate();
         // 第一轮：有流量的 run 把末值速率落进 KKV。
         driveRun(first.eventBus, first.manager);
@@ -503,7 +508,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         // 「重启」：新 manager + 同一份 run_state 行与 KKV 数据水合。
         const restarted = buildHarness({
             runStateStore: store,
-            sessionKkv: kkv.service,
+            streamMetrics: kkv.service,
         });
         await restarted.manager.hydrate();
         const hydrated = restarted.manager.getSettledProjection('s1');
@@ -524,18 +529,13 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     });
 
     it('旧格式快照（无 runId）水合仍正常显示速率：缺字段不判坏数据（B-1 加固的向后兼容）', async () => {
-        const kkv = createFakeSessionKkv();
+        const kkv = createFakeStreamMetricsRepository();
         const store = createFakeRunStateStore();
         // settled 行是本轮 run（r2）的，KKV 里是加固前写下的旧格式值：只有
         // rate/tokens/atMs 三个字段，没有任何 run 身份。
         await seedSettledRow(store, {runId: 'r2', completionTokens: 90});
         const legacyRaw = '{"rate":42.5,"tokens":90,"atMs":4000}';
-        await kkv.service.set(
-            's1',
-            SESSION_KKV_DOMAIN_STREAM_METRICS,
-            STREAM_METRICS_FINAL_RATE_KEY,
-            legacyRaw,
-        );
+        await kkv.service.save('s1', legacyRaw);
 
         // 编解码侧：缺 runId 的旧值照常解析成功（不因缺字段判坏数据）。
         const parsedLegacy = StreamFinalRate.parseSnapshot(legacyRaw);
@@ -544,7 +544,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         expect(parsedLegacy!.runId).toBeUndefined();
 
         // 水合侧：无 runId 可比对 → 走兼容路径，速率照常带进 settled 投影与文案。
-        const h = buildHarness({runStateStore: store, sessionKkv: kkv.service});
+        const h = buildHarness({runStateStore: store, streamMetrics: kkv.service});
         await h.manager.hydrate();
         const projection = h.manager.getSettledProjection('s1');
         expect(projection).not.toBeNull();
@@ -556,10 +556,10 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     });
 
     it('水合 runId 不一致（上一轮快照残留）：当缺值，不显示速率（B-1 加固）', async () => {
-        const kkv = createFakeSessionKkv();
+        const kkv = createFakeStreamMetricsRepository();
         const store = createFakeRunStateStore();
         // 第一轮 run r1 走真实收尾链路：row 与 KKV 都是 r1，快照带上 runId。
-        const first = buildHarness({runStateStore: store, sessionKkv: kkv.service});
+        const first = buildHarness({runStateStore: store, streamMetrics: kkv.service});
         await first.manager.hydrate();
         driveRun(first.eventBus, first.manager);
         finishRun(first.eventBus);
@@ -575,7 +575,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         // 没有校验的话，重启会把 r1 的速度拼到 r2 的「上次生成」上。
         await seedSettledRow(store, {runId: 'r2', completionTokens: 0});
 
-        const restarted = buildHarness({runStateStore: store, sessionKkv: kkv.service});
+        const restarted = buildHarness({runStateStore: store, streamMetrics: kkv.service});
         await restarted.manager.hydrate();
         const projection = restarted.manager.getSettledProjection('s1');
         expect(projection).not.toBeNull();

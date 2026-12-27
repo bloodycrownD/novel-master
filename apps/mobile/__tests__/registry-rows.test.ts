@@ -263,7 +263,14 @@ function signatureKeyword(back: string): string | null {
     const colon = tail.lastIndexOf(':');
     if (colon >= 0) tail = tail.slice(0, colon);
     tail = tail.trimEnd();
-    if (!tail.endsWith(')')) return null;
+    if (!tail.endsWith(')')) {
+        // 参数类型注解 + 返回类型注解并存（`name(x: T): R {`）：参数冒号截断后括号不闭合，
+        // 改截最后一个 `):`（参数表收括号紧跟返回注解冒号）保住闭合再判——不然方法签名
+        // 整段漏剥，签名文本（如薄门面的 `subscribe(` 方法名）会假阳性命中副作用符号表。
+        const parenColon = tail.lastIndexOf('):');
+        if (parenColon < 0) return null;
+        tail = tail.slice(0, parenColon + 1);
+    }
     let depth = 0;
     let parenOpen = -1;
     for (let k = tail.length - 1; k >= 0 && parenOpen < 0; k--) {
@@ -313,7 +320,7 @@ function directStatements(body: string): string {
         }
         if (c !== '{') { out += c; continue; }
         const back = body.slice(0, i).replace(/\/\*[\s\S]*?\*\/\s*$/, '').trimEnd();
-        if (/=>$/.test(back) || />$/.test(back)) { i = blockClose(body, i); out += ' '; continue; } // 箭头块体 / 返回类型注解后的签名体：闭包，剥除
+        if (/=>$/.test(back)) { i = blockClose(body, i); out += ' '; continue; } // 箭头块体：闭包，剥除（带返回类型注解的方法签名以 > 结尾但不以 => 结尾，交给下方 signatureKeyword 剥签名+体）
         const keyword = signatureKeyword(back);
         if (keyword != null) {
             if (['if', 'for', 'while', 'switch', 'catch', 'constructor'].includes(keyword)) { out += '{'; continue; } // 控制流块 / class 构造体：内部是直接语句，保留（class 工厂的构造期执行体 = constructor 体 + 字段初始化式，§3.4 第 2 条的扫描对象）
@@ -386,6 +393,7 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
             const file = resolveFactoryFile(factory, imports);
             expect(file).not.toBeNull(); // 行表加行必须能让本扫描定位到工厂源文件，定位缺失红出来修
             const body = findFactoryBody(readFileSync(file!, 'utf8'), factory.includes('.') ? factory.split('.')[1] : factory);
+            if (process.env.NM_DBG_ROW === 'annotateDraft') console.error('DBGBODY name=' + name + ' file=' + file + ' hasAsyncList=' + String(body).includes('async list') + ' head=' + JSON.stringify(String(body).slice(0, 160)));
             expect(body).not.toBeNull(); // 工厂签名形态变了定位规则跟不上时红出来修，不许静默跳过
             const direct = directStatements(body!);
             const hits = FORBIDDEN_CONSTRUCTOR_TOKENS.filter(([pattern]) => pattern.test(direct)).map(([, label]) => label);

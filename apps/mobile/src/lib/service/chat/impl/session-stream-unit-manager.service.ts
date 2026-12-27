@@ -114,7 +114,6 @@ import {StreamUnitStatus} from '../../../logic/chat/stream-unit-status';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import {RunFinishCalibrationProbe} from '../../../logic/chat/run-finish-calibration-probe';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
-import {ChatComposerDraft} from '../../../logic/chat/composer-draft';
 import {ChatTranscriptScrollCache} from '../../../logic/chat/chat-transcript-scroll-cache';
 import {ScopeKeyCache, type LruMap} from '../../../logic/chat/scope-key-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
@@ -211,6 +210,10 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /** 进程级 Agent 运行标记（引用计数；核心行 agentActivity，跨 install 换代保留）。 */
     private get agentActivityCoreService(): AgentActivityService {
         return CoreServices.get('agentActivityService');
+    }
+    /** core 输入框草稿服务（核心行 composerDraftService）：删除事件清会话草稿的通道。 */
+    private get composerDraftCoreService(): CoreRows['composerDraftService'] {
+        return CoreServices.get('composerDraftService');
     }
     private readonly units = new Map<string, SessionStreamUnit>();
     private subscriptions: EventSubscription[] = [];
@@ -442,7 +445,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         this.subscriptions.push(bus.subscribe(EVENT_PROJECT_DELETE, ({projectIds, sessionIds}) => {
             for (const id of sessionIds) {
                 this.forgetSession(id);
-                ChatComposerDraft.clear(id, this.sessions);
+                // 删除事件即清该会话整份草稿（异步、失败只告警，不阻断事件循环）。
+                this.composerDraftCoreService.clear(id)
+                    .then(r => {
+                        if (!r.ok) log.warn('composer draft clear failed', {sessionId: id, err: r.error});
+                    })
+                    .catch((err: unknown) => log.warn('composer draft clear threw', {sessionId: id, err}));
                 this.notifications.stopKeepAliveService(id);
             }
             for (const id of projectIds) {
@@ -457,7 +465,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             for (const {sessionId, projectId} of sessions) {
                 this.forgetSession(sessionId);
                 SessionViewCache.clear(SessionViewCache.key(projectId, sessionId));
-                ChatComposerDraft.clear(sessionId, this.sessions);
+                // 删除事件即清该会话整份草稿（异步、失败只告警，不阻断事件循环）。
+                this.composerDraftCoreService.clear(sessionId)
+                    .then(r => {
+                        if (!r.ok) log.warn('composer draft clear failed', {sessionId, err: r.error});
+                    })
+                    .catch((err: unknown) => log.warn('composer draft clear threw', {sessionId, err}));
                 this.notifications.stopKeepAliveService(sessionId);
             }
         }));

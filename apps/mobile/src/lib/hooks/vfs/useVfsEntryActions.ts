@@ -7,7 +7,6 @@ import {useCallback, useState} from 'react';
 import {Path, WorkplaceEval} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import type {VfsEntryRule} from '@novel-master/core/model/vfs';
-import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {FormatError} from '@/lib/errors/format-error';
@@ -99,13 +98,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         submitPromise.then(() => reloadVfsListOnly()).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), err), {kind: 'error'}));
     }, [prompt, reloadVfsListOnly, showToast]);
 
-    /** 批次结束后补一次状态条投影（仅 annotate，无净 diff）；只在会话子树里调用。 */
-    const refreshComposerStatus = useCallback(async (targetSessionId: string): Promise<void> => {
-        const attachments = await Container.get('projectComposerStatusManager').forSession(targetSessionId);
-        const annotateDraft = Container.get('annotateDraftRepository');
-        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId: targetSessionId, attachments, annotateDraft});
-    }, []);
-
     /** 批量删除主体：逐项删除（单项失败 toast 即止），全部成功退出批量并刷新列表。 */
     const deleteBatchPaths = useCallback(async (paths: string[]) => {
         try {
@@ -116,15 +108,12 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     return;
                 }
             }
-            if (sessionId != null) {
-                await refreshComposerStatus(sessionId);
-            }
             batch.exit();
             await reloadVfsListOnly();
         } catch (err) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'});
         }
-    }, [batch, reloadVfsListOnly, refreshComposerStatus, sessionId, showToast, vfs]);
+    }, [batch, reloadVfsListOnly, showToast, vfs]);
 
     const confirmBatchDelete = useCallback(() => {
         const paths = [...batch.selectedIds];
@@ -201,9 +190,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 setCurrentPath(Path.remapUnderDir(currentPath, sourcePath, targets.get(sourcePath)!));
             }
         }
-        if (movedPaths.length > 0 && sessionId != null) {
-            await refreshComposerStatus(sessionId);
-        }
         batch.exit();
         await reloadVfsListOnly();
         const movedCount = movedPaths.length;
@@ -213,7 +199,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } else if (movedCount > 0) {
             showToast(coreT({key: "ui.vfs.moved_count", params: {count: movedCount}}), {kind: 'success'});
         }
-    }, [batch, rows, sessionId, currentPath, reloadVfsListOnly, refreshComposerStatus, showToast, isProtectedPath, setCurrentPath, vfs]);
+    }, [batch, rows, sessionId, currentPath, reloadVfsListOnly, showToast, isProtectedPath, setCurrentPath, vfs]);
 
     // 行菜单目标行：rows 即当前目录全集（listDir / ls 直接子项），行菜单只对列表行打开。
     const menuRow = menuPath != null ? rows.find(row => row.path === menuPath) : undefined;
@@ -225,11 +211,8 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
             return;
         }
-        if (sessionId != null) {
-            await refreshComposerStatus(sessionId);
-        }
         await reloadVfsListOnly();
-    }, [reloadVfsListOnly, refreshComposerStatus, sessionId, showToast, vfs]);
+    }, [reloadVfsListOnly, showToast, vfs]);
 
     const handleEntityAction = useCallback(async (action: string) => {
         if (!menuPath || !menuRow) {
@@ -310,9 +293,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                                 showToast(FormatError.format(renamed.error), {kind: 'error'});
                                 return;
                             }
-                            if (sessionId != null) {
-                                await refreshComposerStatus(sessionId);
-                            }
                             if (menuRow.kind === 'dir' && (currentPath === menuPath || currentPath.startsWith(`${menuPath}/`))) {
                                 setCurrentPath(Path.remapUnderDir(currentPath, menuPath, newPath));
                             }
@@ -349,7 +329,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
         }
-    }, [menuPath, menuRow, isProtectedPath, showToast, vfs, workplaceRootPath, currentPath, openPrompt, sessionId, refreshComposerStatus, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm, deleteMenuEntry]);
+    }, [menuPath, menuRow, isProtectedPath, showToast, vfs, workplaceRootPath, currentPath, openPrompt, sessionId, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm, deleteMenuEntry]);
 
     /** 打开目录规则 sheet：从条目元信息读当前规则换算表单初值。 */
     const openDirRuleSheet = useCallback(async () => {
@@ -396,9 +376,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error), {kind: 'error'});
                         return;
                     }
-                    if (sessionId != null) {
-                        await refreshComposerStatus(sessionId);
-                    }
                     await reloadVfsListOnly();
                 },
             });
@@ -420,9 +397,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     if (!created.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error), {kind: 'error'});
                         return;
-                    }
-                    if (sessionId != null) {
-                        await refreshComposerStatus(sessionId);
                     }
                     if (workplaceRootPath != null) {
                         await reloadAfterRuleChange();
@@ -457,7 +431,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
             }
             runExport('zip', currentPath, selected);
         }
-    }, [openPrompt, currentPath, sessionId, refreshComposerStatus, showToast, reloadVfsListOnly, workplaceRootPath, reloadAfterRuleChange, root, runExport, openImportSheet, batch, rows, openDirRuleSheet, vfs]);
+    }, [openPrompt, currentPath, sessionId, showToast, reloadVfsListOnly, workplaceRootPath, reloadAfterRuleChange, root, runExport, openImportSheet, batch, rows, openDirRuleSheet, vfs]);
 
     /** 目录规则 sheet 保存：写规则 → 记初值 → 刷新 + 规则快照；失败 toast 后返回 false（面板保持打开）。 */
     const saveDirRule = useCallback(async (rule: VfsEntryRule): Promise<boolean> => {

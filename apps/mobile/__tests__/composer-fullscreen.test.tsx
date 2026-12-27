@@ -78,6 +78,8 @@ const mockNavigation = {
 
 /** 草稿持久层的窄口：内存 Map 保证「写后读」一致（回填链路要重读草稿）。 */
 const mockDraftJsonBySession = new Map<string, string | null>();
+/** save 调用探针（beforeEach 重装；写盘断言面 = 它的入参 + 真源行读）。 */
+let saveSpy: jest.Mock;
 
 const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,
@@ -309,11 +311,11 @@ fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => und
 // chatSessionsApi 槽：薄委托面走真工厂（草稿读写经 mockSessionsDeps，写盘调用
 // 记录是回填断言面）；getCurrentModelId / resolveModelDisplayLabel 是树内 hook
 // 已调用、impl 尚未真化的两个方法，先按调用面供桩（Result 形态，恒放行）。
-fakeServices('chatSessionsApi', {
-    ...new SessionsApi(),
+fakeServices('chatSessionsApi', Object.assign(new SessionsApi(), {
     getCurrentModelId: jest.fn(async () => ({ok: true as const, value: 'openai/gpt-4o-mini'})),
     resolveModelDisplayLabel: jest.fn(async () => ({exists: true})),
-});
+}));
+fakeServices('composerDraftService', composerDraftCoreService);
 // chat 槽（service-rules 新行）：真类 + 真 ChatRepository（依赖改类内取值属性后
 // 零参构造；核心 ChatParts/扫描单例是纯零件，jest 可加载；resolveSessionAgentMeta
 // 的 agentRegistry 依赖走核心行——本套件断言面只触 isPlainUserText 一类纯判定，
@@ -345,11 +347,10 @@ jest.mock('@/lib/service/chat/impl/chat-transcript-engine.service', () => ({
 // 树内已切 registry 取件（Container.get('projectComposerStatus')）：按槽供替身（spec §10.4）。
 fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
 
-// 树内批注草稿改经登记表取件（Container.get('annotateDraft')）：impl 改类（§五 5.5）
-// 且零参构造（依赖经类内取值属性现取），槽给真类实例 + annotateDraftRepository 槽给核心
-// 常驻行（原核心包出口单例随「两端不引核心包实例」退役），行为与旧 impl 直引零差分
-// （spec §10.1 槽版替身）。
-fakeServices('annotateDraftRepository', require('@novel-master/core/registry').CoreServices.get('annotateDraftService'));
+// 批注并入整份草稿持久化：annotateDraft 槽给手机端薄类实例（类内取值属性现取
+// annotateDraftRepository 行），仓储行给真类（零参构造，经核心 composerDraftService
+// 行读整份草稿的 annotates——核心行已在本文件 beforeEach 注入内存替身）。
+fakeServices('annotateDraftRepository', new (require('@/lib/repository/annotate-draft/impl/annotate-draft.repository').AnnotateDraftRepository)());
 fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
 
 jest.mock('@/lib/errors/format-error', () => {
@@ -426,7 +427,12 @@ jest.mock('@/components/skills/SkillPicker', () => ({
 (global as any).__DEV__ = false;
 
 import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
-import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
+import {CoreServices} from '@novel-master/core/registry';
+import {createMemoryComposerDraftService, type MemoryComposerDraftService} from '../test-utils/memory-composer-draft';
+
+// 草稿真源换核心 ComposerDraftService（批注并入整份草稿持久化）：套件注入内存替身，
+// chatSessionsApi 真工厂的草稿四口经它读写；写盘断言面换成 save 调用记录 + 真源行读。
+const composerDraftCoreService: MemoryComposerDraftService = createMemoryComposerDraftService();
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 
 /**
@@ -540,7 +546,9 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         mockGoBack.mockClear();
         mockBeforeRemoveHandlers.length = 0;
         mockDraftJsonBySession.clear();
-        ChatComposerDraft.clear('s1');
+        CoreServices.install({composerDraftService: composerDraftCoreService});
+        composerDraftCoreService.drafts.clear();
+        saveSpy = jest.spyOn(composerDraftCoreService, 'save');
         resetMockCalls();
         // 模块级回调不留残留（各用例自行 set）。
         promptEditorOnSavedSlot.take();
@@ -576,6 +584,8 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         await flush();
 
         pressFullscreen(tree.root);
+        // 读草稿异步化（readComposerDraft 经真源）后 navigate 落在微任务里，先排空再断言。
+        await flush();
 
         // 复用 PromptEditor（与智能体配置同一屏同一组件），变体决定「无保存、退出回填」。
         // projectId/sessionId 是 @/$ tag typeahead/选择器的 scope（纯数据，可序列化）。
@@ -602,13 +612,15 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         // 否则 remap 会因「编辑区相交」直接摘空，断的就不是这道 filter 了。
         typeComposerText(tree.root, '$技能尾追');
         await flush();
-        ChatComposerDraft.writeState('s1', {
+        composerDraftCoreService.drafts.set('s1', {
             text: '$技能尾追',
             attachments: [],
+            annotates: [],
             tokenRanges: [{start: 0, end: 5}],
         });
 
         pressFullscreen(tree.root);
+        await flush();
 
         expect(mockNavigate).toHaveBeenCalledWith(
             'PromptEditor',
@@ -621,13 +633,15 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         typeComposerText(tree.root, '$技能$');
         await flush();
         // 旧草稿多一个前缀字符 → remap 把 [{1,5}] 平移到 [{0,4}]，在 payload.text 上合法。
-        ChatComposerDraft.writeState('s1', {
+        composerDraftCoreService.drafts.set('s1', {
             text: 'x$技能$',
             attachments: [],
+            annotates: [],
             tokenRanges: [{start: 1, end: 5}],
         });
 
         pressFullscreen(tree.root);
+        await flush();
 
         expect(mockNavigate).toHaveBeenCalledWith(
             'PromptEditor',
@@ -652,7 +666,7 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         });
         await flush();
 
-        expect(ChatComposerDraft.readState('s1').text).toBe('全屏改完的文本');
+        expect(composerDraftCoreService.drafts.get('s1')?.text).toBe('全屏改完的文本');
         // controller 从草稿重读（draftRestoreToken bump → 水化链）→ 外部文本真变 →
         // M7 命令式通道 ref.setText → 输入组件 setValue（合成 markdown；无 token 时
         // 与明文同形）。旧「宿主下行 setText」桥消息已随 D4b 退役，断言面换到
@@ -672,33 +686,27 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         tokenRanges?: unknown;
     }[] {
         return (
-            mockSessionsDeps.updateByParams.mock.calls as unknown as [
-                {id: string; composerDraftJson?: string | null},
+            saveSpy.mock.calls as unknown as [
+                string,
+                {text: string; tokenRanges?: unknown},
             ][]
         )
-            .map(([changes]) =>
-                changes.composerDraftJson == null ? null : JSON.parse(changes.composerDraftJson),
-            )
-            .filter(
-                (payload): payload is {text: string; tokenRanges?: unknown} =>
-                    payload != null && payload.text === text,
-            );
+            .map(([, input]) => input)
+            .filter(payload => payload.text === text);
     }
 
     it('T-CA8: 全屏退出回填按旧草稿 remap 保真写入 tokenRanges', async () => {
         // 带确认胶囊的草稿：`$技能$` 是新格式确认胶囊（终止符计入区间，[{0,4}]）。
-        mockDraftJsonBySession.set(
-            's1',
-            JSON.stringify({
-                text: '$技能$',
-                attachments: [],
-                tokenRanges: [{start: 0, end: 4}],
-            }),
-        );
+        composerDraftCoreService.drafts.set('s1', {
+            text: '$技能$',
+            attachments: [],
+            annotates: [],
+            tokenRanges: [{start: 0, end: 4}],
+        });
         const tree = await mountConversation();
         await flush();
-        expect(ChatComposerDraft.readState('s1').text).toBe('$技能$');
-        expect(ChatComposerDraft.readState('s1').tokenRanges).toEqual([
+        expect(composerDraftCoreService.drafts.get('s1')?.text).toBe('$技能$');
+        expect(composerDraftCoreService.drafts.get('s1')?.tokenRanges).toEqual([
             {start: 0, end: 4},
         ]);
 
@@ -718,26 +726,20 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         expect(written.length).toBeGreaterThan(0);
         expect(written[0]!.tokenRanges).toEqual([{start: 2, end: 6}]);
 
-        const payload = JSON.parse(mockDraftJsonBySession.get('s1')!) as {
-            text: string;
-            tokenRanges?: unknown;
-        };
-        expect(payload.text).toBe('前缀$技能$');
-        expect(payload.tokenRanges).toEqual([{start: 2, end: 6}]);
-        expect(ChatComposerDraft.readState('s1').tokenRanges).toEqual([
+        expect(composerDraftCoreService.drafts.get('s1')?.text).toBe('前缀$技能$');
+        expect(composerDraftCoreService.drafts.get('s1')?.tokenRanges).toEqual([{start: 2, end: 6}]);
+        expect(composerDraftCoreService.drafts.get('s1')?.tokenRanges).toEqual([
             {start: 2, end: 6},
         ]);
     });
 
     it('T-CA8: 全屏里在胶囊后尾追 → 回填 remap 不升格（区间保持，不并入尾追文本）', async () => {
-        mockDraftJsonBySession.set(
-            's1',
-            JSON.stringify({
-                text: '$技能$',
-                attachments: [],
-                tokenRanges: [{start: 0, end: 4}],
-            }),
-        );
+        composerDraftCoreService.drafts.set('s1', {
+            text: '$技能$',
+            attachments: [],
+            annotates: [],
+            tokenRanges: [{start: 0, end: 4}],
+        });
         const tree = await mountConversation();
         await flush();
 
@@ -757,13 +759,12 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         expect(written.length).toBeGreaterThan(0);
         expect(written[0]!.tokenRanges).toEqual([{start: 0, end: 4}]);
 
-        expect(ChatComposerDraft.readState('s1').tokenRanges).toEqual([
+        expect(composerDraftCoreService.drafts.get('s1')?.tokenRanges).toEqual([
             {start: 0, end: 4},
         ]);
-        expect(
-            (JSON.parse(mockDraftJsonBySession.get('s1')!) as {tokenRanges?: unknown})
-                .tokenRanges,
-        ).toEqual([{start: 0, end: 4}]);
+        expect(composerDraftCoreService.drafts.get('s1')?.tokenRanges).toEqual([
+            {start: 0, end: 4},
+        ]);
     });
 
     it('T-CA8: 旧草稿无 tokenRanges → 回填 payload 无该字段（undefined 而非 []）', async () => {
@@ -777,18 +778,14 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
             onExit!('$技能');
         });
 
-        // 退出回填本身不预处理：payload 无 tokenRanges 自有键。
+        // 退出回填本身不预处理：ranges undefined 原样进 save 入参（不做扫描升格）。
         const writes = writtenDraftsForText('$技能');
         expect(writes.length).toBeGreaterThan(0);
-        expect('tokenRanges' in writes[0]!).toBe(false);
+        expect(writes[0]!.tokenRanges).toBeUndefined();
 
         // 回填不预处理：水化链随后兜底扫描一次并写回固化；旧格式明文
         // `$技能`（无尾终止符）在新正则下不再命中，扫描结果为 `[]`（确认无胶囊）。
         await flush();
-        expect(ChatComposerDraft.readState('s1').tokenRanges).toEqual([]);
-        expect(
-            (JSON.parse(mockDraftJsonBySession.get('s1')!) as {tokenRanges?: unknown})
-                .tokenRanges,
-        ).toEqual([]);
+        expect(composerDraftCoreService.drafts.get('s1')?.tokenRanges).toEqual([]);
     });
 });

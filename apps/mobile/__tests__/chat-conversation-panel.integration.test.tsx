@@ -176,8 +176,12 @@ jest.mock('@/ui/toast/toast-context', () => ({
 
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
-import {ComposerDraftSchema} from '@novel-master/core/model/chat';
+import {CoreServices} from '@novel-master/core/registry';
+import {createMemoryComposerDraftService, type MemoryComposerDraftService} from '../test-utils/memory-composer-draft';
+
+// 草稿真源换核心 ComposerDraftService（批注并入整份草稿持久化）：套件注入内存替身，
+// chatSessionsApi 真工厂的草稿四口经它读写。
+const composerDraftCoreService: MemoryComposerDraftService = createMemoryComposerDraftService();
 import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
 import {Tokens} from '@/ui/theme/tokens';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -225,7 +229,7 @@ function installFakeServices(): void {
     // sessionStreamUnitManager（abortRegistry 随登记表收核心撤除）。
     fakeServices('chatMessages', new MessagesService());
     fakeServices('chatConfig', new ChatConfigService());
-    fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
+    fakeServices('projectComposerStatus', {forSession: jest.fn(async () => ({ok: true as const, value: []}))});
     // chat 槽（service-rules 新行）：真类 + 真 chatRepository 行（resolveSessionAgentMeta 的
     // agentRegistry 依赖按调用面在核心登记表给最小 stub）。
     fakeServices('chatRepository', new (require('../src/lib/repository/chat/impl/chat.repository').ChatRepository)());
@@ -405,7 +409,8 @@ function flushPromises(): Promise<void> {
 
 beforeEach(() => {
     installFakeServices();
-    ChatComposerDraft.clear('s1');
+    CoreServices.install({composerDraftService: composerDraftCoreService});
+    composerDraftCoreService.drafts.clear();
     mockVfsLifecycle.length = 0;
     mockSessionId = 's1';
     mockWebViewPropsList.length = 0;
@@ -880,7 +885,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
             (lastComposerProps().onComposerChangeText as (text: string) => void)('hello');
         });
 
-        expect(ChatComposerDraft.readState('s1').text).toBe('hello');
+        expect(composerDraftCoreService.drafts.get('s1')?.text).toBe('hello');
         expect(lastComposerProps().value).toBe('hello');
     });
 
@@ -918,7 +923,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         // 清空走 M7 命令式通道（clearComposerNow → ref.setText('', 0)）；面板
         // 回调恒三参透传（D4），未给 ranges 时第三参为 undefined。
         expect(mockComposerSetText).toHaveBeenCalledWith('', 0, undefined);
-        expect(ChatComposerDraft.readState('s1').text).toBe('');
+        expect(composerDraftCoreService.drafts.has('s1')).toBe(false);
     });
 
     it('chipLabels 由状态条附件经 core AttachmentChip.fromAttachment + coreT 派生', async () => {
@@ -933,14 +938,14 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
             action: 'read',
             label: '工作区文件',
         } as never;
+        // chips 的状态条投影改走 projectComposerStatus 行（annotate chip 经它带出）：
+        // 真源草稿里没有这颗附件，投影槽给 Result 线形的单条返回。
+        ((require('../test-utils/fake-services').fakeGet('projectComposerStatus').forSession) as jest.Mock).mockResolvedValue({
+            ok: true as const,
+            value: [attachment],
+        });
         await act(async () => {
-            ChatComposerDraft.applyComposerStatusAttachmentsReplace({
-                sessionId: 's1',
-                attachments: [attachment],
-                // annotateDraftRepository 缝随装配改道取登记行真仓储（原核心静态单例随
-                // 「不许模块级导出实例」退役；union 芯片合并行为同源不变）。
-                annotateDraft: require('../test-utils/fake-services').fakeGet('annotateDraftRepository'),
-            });
+            tree = TestRenderer.create(<TestHost />);
             await flushPromises();
         });
 
@@ -950,17 +955,10 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
     });
 
     it('恢复链并行（D8）：草稿水化经 ref.setText 进框，不等转录 webview ready', async () => {
-        // DB 侧预置草稿：水化链经 queryById 读 composerDraftJson，再经 syncFromDraft → 命令式通道进框。
-        // 本文件的 ChatConversationWebView mock 从不触发 onReady（webview 链永未
-        // ready），composer 链照常完成水化——两链并行、无握手依赖的直接证据。
-        mockSessionsDeps.queryById = jest.fn(async () => ({
-            ok: true as const,
-            value: {
-                id: 's1',
-                projectId: 'p1',
-                composerDraftJson: ComposerDraftSchema.serializeJson({text: '草稿正文', attachments: []}),
-            },
-        }));
+        // 真源预置草稿：水化链经 composerDraftService 读整份草稿，再经 syncFromDraft →
+        // 命令式通道进框。本文件的 ChatConversationWebView mock 从不触发 onReady
+        //（webview 链永未 ready），composer 链照常完成水化——两链并行、无握手依赖的直接证据。
+        composerDraftCoreService.drafts.set('s1', {text: '草稿正文', attachments: [], annotates: []});
 
         await act(async () => {
             tree = TestRenderer.create(<TestHost />);
@@ -979,18 +977,12 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         // 真实下发路径断言（R2 P0-2）：面板 → controller.syncFromDraft → 面板
         // setComposerText → composerRef.setText。controller spy 注入自己的 spy 会
         // 绕过面板箭头、抓不到丢参缺陷，所以必须在这里断言。
-        mockSessionsDeps.queryById = jest.fn(async () => ({
-            ok: true as const,
-            value: {
-                id: 's1',
-                projectId: 'p1',
-                composerDraftJson: ComposerDraftSchema.serializeJson({
-                    text: '$技能$尾追',
-                    attachments: [],
-                    tokenRanges: [{start: 0, end: 4}],
-                }),
-            },
-        }));
+        composerDraftCoreService.drafts.set('s1', {
+            text: '$技能$尾追',
+            attachments: [],
+            annotates: [],
+            tokenRanges: [{start: 0, end: 4}],
+        });
 
         await act(async () => {
             tree = TestRenderer.create(<TestHost />);
@@ -1007,21 +999,14 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
     });
 
     it('F-A5 自愈：持久化旧格式区间（`$技能尾追` + [{0,3}]）→ 丢弃并写回 []', async () => {
-        // 草稿落库口已收敛 updateByParams({id, composerDraftJson})：写回记录打在它身上。
-        const draftWrite = jest.fn(async () => ({ok: true as const, value: {id: 's1'}}));
-        mockSessionsDeps.updateByParams = draftWrite;
-        mockSessionsDeps.queryById = jest.fn(async () => ({
-            ok: true as const,
-            value: {
-                id: 's1',
-                projectId: 'p1',
-                composerDraftJson: ComposerDraftSchema.serializeJson({
-                    text: '$技能尾追',
-                    attachments: [],
-                    tokenRanges: [{start: 0, end: 3}],
-                }),
-            },
-        }));
+        // 草稿落库口已收口核心 composerDraftService.save：写回记录打在内存真源上。
+        const saveSpy = jest.spyOn(composerDraftCoreService, 'save');
+        composerDraftCoreService.drafts.set('s1', {
+            text: '$技能尾追',
+            attachments: [],
+            annotates: [],
+            tokenRanges: [{start: 0, end: 3}],
+        });
 
         await act(async () => {
             tree = TestRenderer.create(<TestHost />);
@@ -1035,11 +1020,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
             [],
         );
         expect(lastComposerProps().tokenRanges).toEqual([]);
-        // 并且过滤结果写回草稿，坏区间不会在 store 里永久循环
-        const lastCall = draftWrite.mock.calls.at(-1) as unknown[] | undefined;
-        const writtenJson = (lastCall?.[0] as {composerDraftJson?: string | null} | undefined)
-            ?.composerDraftJson;
-        expect(writtenJson).toBeTruthy();
-        expect(JSON.parse(writtenJson as string).tokenRanges).toEqual([]);
+        // 并且过滤结果写回草稿，坏区间不会在真源里永久循环
+        expect(composerDraftCoreService.drafts.get('s1')?.tokenRanges).toEqual([]);
     });
 });

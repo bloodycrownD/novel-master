@@ -6,9 +6,9 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import React from 'react';
-import { CoreServices } from '@novel-master/core/registry';
-// 出口单例已随「不许模块级导出实例」退役：经核心常驻行 annotateDraft 现取（构造不读条目）。
-const annotateDraftService = CoreServices.get('annotateDraftService');
+import { createMemoryComposerDraftService } from '../test-utils/memory-composer-draft';
+// 批注并入整份草稿持久化后，真源是核心 ComposerDraftService——测试只需要清场能力，注入内存替身。
+const annotateDraftCoreService = createMemoryComposerDraftService();
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
@@ -257,11 +257,11 @@ describe('reportRecogitoCreateFromSelection（mobile/B-1 / G-1）', () => {
 describe('T-SA8b 原生菜单 + Recogito 投影', () => {
     beforeEach(() => {
         mockWebViewProps.length = 0;
-        annotateDraftService.resetForTests();
+        annotateDraftCoreService.drafts.clear();
     });
 
     afterEach(() => {
-        annotateDraftService.resetForTests();
+        annotateDraftCoreService.drafts.clear();
         delete (global as {document?: unknown}).document;
         delete (global as {window?: unknown}).window;
     });

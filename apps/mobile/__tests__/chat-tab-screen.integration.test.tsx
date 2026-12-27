@@ -18,6 +18,11 @@ import {AnnotateDraftService} from '../src/lib/service/chat/impl/annotate-draft.
 // 对象装配改道（原核心包出口单例 annotateDraftService 随「两端不引核心包实例」退役）：
 // 仓储槽给核心登记表 annotateDraft 常驻行实例（状态真源不变）。
 import {CoreServices} from '@novel-master/core/registry';
+import {createMemoryComposerDraftService, type MemoryComposerDraftService} from '../test-utils/memory-composer-draft';
+import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
+
+// 草稿真源内存替身（beforeEach install 进核心登记表，草稿读写全走它）。
+const composerDraftCoreService: MemoryComposerDraftService = createMemoryComposerDraftService();
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
@@ -478,10 +483,12 @@ fakeServices('sessionService', {
 // 取值属性后两行体零参构造，chatRepository 槽给真仓储）。
 fakeServices('chatRepository', new ChatRepository());
 fakeServices('chat', new DefaultChatService());
-// annotateDraft 槽：真链路实例（壳 class 零参构造，annotateDraftRepository 槽给核心常驻行，
-// 状态真源 annotateDraft 行不变）。
-fakeServices('annotateDraftRepository', CoreServices.get('annotateDraftService'));
+// annotateDraft 槽：真链路实例（壳 class 零参构造，annotateDraftRepository 行给真仓储——
+// 批注并入整份草稿持久化后经核心 composerDraftService 行读 annotates，核心行在
+// beforeEach 注入内存替身）。
+fakeServices('annotateDraftRepository', new AnnotateDraftRepository());
 fakeServices('annotateDraft', new AnnotateDraftService());
+fakeServices('composerDraftService', composerDraftCoreService);
 // chatMessages 槽：streamUnits 延迟解引用 harness manager（beforeEach 每用例重建），
 // Provider 挂载期的连接口与压缩/分叉三口给薄假件（本套件不驱动这些路径）。
 fakeServices('chatMessages', {
@@ -500,11 +507,10 @@ fakeServices('state', mockRuntime.state);
 fakeServices('agentRegistry', {});
 fakeServices('coreProviders', {});
 fakeServices('models', {});
-fakeServices('chatSessionsApi', {
-    ...new SessionsApi(),
+fakeServices('chatSessionsApi', Object.assign(new SessionsApi(), {
     getCurrentModelId: async () => ({ok: true as const, value: await mockRuntime.state.getCurrentModelId()}),
     resolveModelDisplayLabel: jest.fn(async () => ({exists: true})),
-});
+}));
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 // 手机端单服务：useChatTabScope 链接探测直接取 vfsService 行；本套件不驱动 VFS 探测，给空壳。
@@ -681,6 +687,8 @@ describe('ChatTabScreen integration', () => {
     }
 
     beforeEach(() => {
+        CoreServices.install({composerDraftService: composerDraftCoreService});
+        composerDraftCoreService.drafts.clear();
         jest.useFakeTimers();
         mockFocusInvoked = false;
         mockBackHandlerState = null;
@@ -1040,13 +1048,6 @@ describe('ChatTabScreen integration', () => {
         });
         expect(mockRuntime.sessions.rename).toHaveBeenCalledWith('s1', 'S1 改名');
 
-        // copy：走同步 service.copy
-        mockRuntime.sessions.copy.mockClear();
-        await act(async () => {
-            panel.props.onCopySession('s1');
-        });
-        expect(mockRuntime.sessions.copy).toHaveBeenCalledWith('s1');
-
         // delete：停在确认弹窗这一步（不直删）
         mockRuntime.sessions.delete.mockClear();
         await act(async () => {
@@ -1080,23 +1081,18 @@ describe('ChatTabScreen integration', () => {
         await act(async () => {
             panel.props.onBatchLongPress('s1');
         });
-        // 胶囊出现且勾上的那一项让删除 / 复制可点。
+        // 胶囊出现且勾上的那一项让删除可点（copy 操作项随会话复制收口核心退役）。
         const capsuleNode = () => tree!.root.findByProps({testID: 'chat-session-batch-capsule'});
         expect(capsuleNode()).toBeDefined();
-        for (const key of ['delete', 'copy']) {
-            const action = tree!.root.findByProps({testID: `chat-session-batch-${key}`});
-            expect(action.props.accessibilityState.disabled).toBe(false);
-            expect(typeof action.props.onPress).toBe('function');
-        }
-        // 再取消勾选到 0：删除 / 复制置灰（处理器卸掉，点不动）。
+        const deleteAction = tree!.root.findByProps({testID: 'chat-session-batch-delete'});
+        expect(deleteAction.props.accessibilityState.disabled).toBe(false);
+        expect(typeof deleteAction.props.onPress).toBe('function');
+        // 再取消勾选到 0：删除置灰（处理器卸掉，点不动）。
         await act(async () => {
             sessionListPanel(tree!.root).props.onToggleSelect('s1');
         });
-        for (const key of ['delete', 'copy']) {
-            const action = tree!.root.findByProps({testID: `chat-session-batch-${key}`});
-            expect(action.props.accessibilityState.disabled).toBe(true);
-            expect(action.props.onPress).toBeUndefined();
-        }
+        expect(tree!.root.findByProps({testID: 'chat-session-batch-delete'}).props.accessibilityState.disabled).toBe(true);
+        expect(tree!.root.findByProps({testID: 'chat-session-batch-delete'}).props.onPress).toBeUndefined();
         await act(async () => {
             sessionListPanel(tree!.root).props.onToggleSelect('s1');
         });

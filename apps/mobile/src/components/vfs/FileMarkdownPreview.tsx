@@ -11,7 +11,6 @@ import type {AnnotateDraft} from '@novel-master/core/model/chat';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
 
-import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
@@ -80,7 +79,7 @@ function PreviewScrollWrap({previewFill, children}: {previewFill: boolean; child
 
 export function FileMarkdownPreview({path, content, tokens, previewFill = false, renderKind = 'markdown', annotateEnabled = false, sessionId}: FileMarkdownPreviewProps) {
     const [previewEngine, setPreviewEngine] = useState(Container.get('vfsMarkdownPreview').default());
-    /** store 变更时递增，驱动 pathDrafts 同步重算（禁止仅靠滞后 useEffect 派生）。 */
+    /** store 变更时递增，驱动 pathDrafts 异步重读（订阅只发信号不带数据）。 */
     const [draftTick, setDraftTick] = useState(0);
     const [clearAnnotateSelectionSignal, setClearAnnotateSelectionSignal] = useState(0);
     const [addVisible, setAddVisible] = useState(false);
@@ -106,14 +105,28 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
     useFocusEffect(onScreenFocus);
 
     /**
-   * path/session 变化时在 render 期同步派生当前文件草稿。
-   * 避免 useEffect 滞后一帧导致新 path 错配旧 path 的 annotations。
+   * 当前文件的批注草稿（真源在核心 ComposerDraftService 背后的 session kkv，无内存
+   * 副本）：挂载 / path·session 变化 / draftTick（订阅信号）时异步重读。首帧空态
+   * 接受——读到后回填；重读请求带 cancelled 保护，旧结果不覆盖新状态。
    */
-    const pathDrafts = useMemo((): AnnotateDraft[] => {
+    const [pathDrafts, setPathDrafts] = useState<AnnotateDraft[]>([]);
+
+    useEffect(() => {
         if (!annotateEnabled || sessionId == null || sessionId === '') {
-            return [];
+            setPathDrafts([]);
+            return;
         }
-        return Container.get('annotateDraft').list(sessionId).filter(d => d.path === path);
+        let cancelled = false;
+        void (async () => {
+            const drafts = await Container.get('annotateDraft').list(sessionId);
+            if (cancelled || !drafts.ok) {
+                return;
+            }
+            setPathDrafts(drafts.value.filter(d => d.path === path));
+        })();
+        return () => {
+            cancelled = true;
+        };
     }, [annotateEnabled, sessionId, path, draftTick]);
 
     // 仅成对 renderStart/renderEnd 的草稿可投影（R8）。
@@ -164,7 +177,8 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                 return;
             }
             const range = pendingRenderRange;
-            Container.get('annotateDraft').add(sessionId, {
+            // 写失败不收尾：订阅收不到变更信号，列表维持原状（弹窗由 onClose 收口）。
+            await Container.get('annotateDraft').add(sessionId, {
                 id: newAnnotateId(),
                 path,
                 originalText: pendingOriginalText,
@@ -176,8 +190,6 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                         }
                     : {}),
             });
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
-            setPendingRenderRange(null);
         },
         [annotateEnabled, sessionId, path, pendingOriginalText, pendingRenderRange],
     );
@@ -198,12 +210,12 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
         [pathDrafts],
     );
 
-    const handleDetailDelete = useCallback(() => {
+    const handleDetailDelete = useCallback(async () => {
         if (!sessionId || !detailDraft) {
             return;
         }
-        Container.get('annotateDraft').remove(sessionId, detailDraft.id);
-        ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
+        // 删失败弹窗保持打开（订阅收不到信号，列表维持原状），用户可重试或关闭。
+        await Container.get('annotateDraft').remove(sessionId, detailDraft.id);
         setDetailVisible(false);
         setDetailDraft(null);
     }, [sessionId, detailDraft]);
@@ -222,8 +234,8 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
             if (!sessionId || !editingDraft) {
                 return;
             }
-            Container.get('annotateDraft').update(sessionId, editingDraft.id, {userAnnotation});
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Container.get('annotateDraft'));
+            // 改失败弹窗保持打开（订阅收不到信号，列表维持原状），用户可重试或取消。
+            await Container.get('annotateDraft').update(sessionId, editingDraft.id, {userAnnotation});
             setEditingDraft(null);
         },
         [sessionId, editingDraft],

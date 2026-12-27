@@ -194,18 +194,18 @@ function createHarness(options?: {
     const sharedAbortRegistry = new CoreAbortRegistry();
     const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
     // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreContainer 内部行现取
-    // （sessionRunState / agentTurn.isRunActive / sessionKkv）：按 core 测试 fresh-core
-    // registerInternalRow 先例（同一引擎实例、register 只盖同名）登记假件——
+    // （sessionRunState / agentTurn.isRunActive / streamMetricsRepository）：按 core 测试
+    // fresh-core registerInternalRow 先例（同一引擎实例、register 只盖同名）登记假件——
     // sessionRunState 给本用例的内存 store；agentTurn 只露 isRunActive，读同一份共享
-    // abort registry（与下方 mobile runRepository 适配器同源，生产装配同语义）；sessionKkv
-    // 给空读写假件（速率段缺失即省略，走「KKV 缺失」分支）。
+    // abort registry（与下方 mobile runRepository 适配器同源，生产装配同语义）；
+    // streamMetricsRepository 给空读写假件（速率段缺失即省略，走「快照缺失」分支）。
     const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
     registerInternalRow('sessionRunStateService', options.runStateStore);
     registerInternalRow('agentTurnService', {isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
-    registerInternalRow('sessionKkv', {
-        get: async () => ({ok: true as const, value: null}),
-        set: async () => ({ok: true as const, value: undefined}),
-        delete: async () => ({ok: true as const, value: undefined}),
+    registerInternalRow('streamMetricsRepository', {
+        query: async () => ({ok: true as const, value: null}),
+        save: async () => ({ok: true as const, value: undefined}),
+        clear: async () => ({ok: true as const, value: undefined}),
     });
     const coreRunUnit = new SessionRunUnitManager();
     const runRepository = {

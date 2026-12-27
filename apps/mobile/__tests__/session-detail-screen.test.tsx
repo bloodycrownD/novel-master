@@ -583,10 +583,7 @@ describe('T-M5 picker select 分流', () => {
         await new AgentsService().selectSessionAgent('s1', 'agent-a');
         expect(mockSessionRuntimeUpdateByParams).toHaveBeenCalledWith({
             id: 's1',
-            agentConfig: {
-                agentId: 'agent-a',
-                modelId: 'model-session',
-            },
+            agentId: 'agent-a',
         });
         expect(mockStateGetCurrentAgentId).not.toHaveBeenCalled();
     });

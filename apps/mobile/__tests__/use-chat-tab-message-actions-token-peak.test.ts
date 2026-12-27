@@ -19,7 +19,7 @@ import {SnapshotCompleteSignal} from '../src/lib/logic/chat/snapshot-complete-si
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {fakeServices} from '../test-utils/fake-services';
 
-const mockRollbackWithDraft = jest.fn<(...args: unknown[]) => Promise<{ok: boolean; value?: unknown}>>();
+const mockRollbackTo = jest.fn<(messageId: string) => Promise<{ok: boolean; value?: unknown; error?: unknown}>>();
 const mockReloadMessages = jest.fn<(force?: boolean) => Promise<unknown>>();
 const mockSetDraftRestoreToken = jest.fn<(updater: number | ((t: number) => number)) => void>();
 const mockShowToast = jest.fn();
@@ -30,30 +30,23 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-// 回滚链经登记表现取（R20 后 Container.get('sessions').rollbackWithDraft + 'chat' 行 +
-// 'projectComposerStatus'/'chatSessionsApi'）：测试 mock 登记表按槽给
-// 替身（spec §10.1），读未填槽即抛；sessions 槽直连上面的 mockRollbackWithDraft，
-// 断言不变；chat 槽给真装配（判定/文案/编辑规则逐字转调核心单例）；失败沿 toast 出口。
+// 回滚链经登记表现取：测试 mock 登记表按槽给替身（spec §10.1），读未填槽即抛；
+// chat 槽给真装配（判定/文案/编辑规则逐字转调核心单例）；失败沿 toast 出口。
+// 批注并入整份草稿持久化后，回滚事务与按角色的草稿重置都在核心完成，端上只剩
+// undo_send 的正文回填（chatSessionsApi.saveComposerDraft，静默桩即可）——
+// 旧 rollbackWithDraft / projectComposerStatus / annotateDraft 槽随功能退役。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-// 回滚事务通道（R20 两端一份后收 sessionFs 行）：hook 经 Container.get('sessionFs')
-// .rollbackWithDraft 触达核心回滚——断言面保持打在 mockRollbackWithDraft 上。
-fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
+// 回滚事务通道（sessionFs 行）：hook 经 Container.get('sessionFs').rollbackTo 触达核心
+// SessionRollbackManager——断言面保持打在 mockRollbackTo 上。
+fakeServices('sessionFs', {rollbackTo: mockRollbackTo});
 // 对象装配改道（服务/仓储改类内取值属性后零参构造，依赖调用时经登记表现取）：
-// chat 槽给真服务、chatRepository 槽给真仓储（核心四常驻行经 CoreServices 现取，零装配）。
+// chat 槽给真服务、chatRepository 槽给真仓储（核心常驻行经 CoreServices 现取，零装配）。
 fakeServices('chatRepository', new (require('@/lib/repository/chat/impl/chat.repository').ChatRepository)());
 fakeServices('chat', new (require('@/lib/service/chat/impl/chat.service').DefaultChatService)());
-fakeServices('projectComposerStatus', {
-    forSession: async () => [],
-    refreshAfterSessionKkvCleared: async () => undefined,
-});
-fakeServices('chatSessionsApi', {writeComposerState: () => undefined});
-// applyComposerRestore 的状态条合并（Bug3：批注消息也走反投影）经 annotateDraft 槽，
-// 给核心登记表 annotateDraft 常驻行实例（生产 annotateDraftRepository 行同源，union 形状
-// 兼容 chip store 口径；原核心包出口单例随「两端不引核心包实例」退役）。
-fakeServices('annotateDraft', require('@novel-master/core/registry').CoreServices.get('annotateDraftService'));
+fakeServices('chatSessionsApi', {saveComposerDraft: async () => ({ok: true, value: undefined})});
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场。
 const mockAppConfirm = jest.fn<(...args: unknown[]) => Promise<'confirm' | 'middle' | 'cancel' | null>>();
@@ -120,7 +113,7 @@ describe('token 刷新错峰（T-R5 hook 半）', () => {
         jest.clearAllMocks();
         jest.useRealTimers();
         mockAppConfirm.mockResolvedValue('confirm');
-        mockRollbackWithDraft.mockResolvedValue({ok: true, value: undefined});
+        mockRollbackTo.mockResolvedValue({ok: true, value: undefined});
         mockReloadMessages.mockResolvedValue([]);
         mockSetDraftRestoreToken.mockImplementation(
             (updater: number | ((t: number) => number)) => {
@@ -146,7 +139,7 @@ describe('token 刷新错峰（T-R5 hook 半）', () => {
         });
 
         // 回滚/重载/toast 已完成，但 token 重算仍等快照完成信号。
-        expect(mockRollbackWithDraft).toHaveBeenCalled();
+        expect(mockRollbackTo).toHaveBeenCalled();
         expect(mockReloadMessages).toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalled();
         expect(mockRefreshChatTokenLabel).not.toHaveBeenCalled();
