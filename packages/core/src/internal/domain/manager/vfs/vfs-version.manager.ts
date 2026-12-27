@@ -246,19 +246,20 @@ export class VfsVersionManager extends BaseManager {
      * 再让文件条目和剩下的版本行对齐（快照之后新建的文件消失、被删的回来、改过的退回旧版本）。
      * 版本号按生成时间递增且分叉时原样抄走，所以截断点在任何副本里都是同一条时间线上的位置。
      */
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async rewindTo(rootPath: string, cutVersion: string): Promise<Result<void, AppError>> {
         return this.transactional(async (versions) => {
             const resolved = Path.normalize(rootPath);
             if (!resolved.ok) {
                 return Result.err(resolved.error);
             }
-            const scope = { rootPath: resolved.value, rangeEnd: Path.subtreeRangeEnd(resolved.value) };
-            const cut = await versions.revisionRepository.deleteAfterVersion({ ...scope, cutVersion });
+            const root = resolved.value;
+            const rangeEnd = Path.subtreeRangeEnd(root);
+            const cut = await versions.revisionRepository.deleteAfterVersion({ rootPath: root, rangeEnd, cutVersion });
             if (!cut.ok) {
                 return Result.err(cut.error);
             }
-            return versions.entryRepository.alignWithRevisions(scope);
+            return versions.entryRepository.alignWithRevisions({ rootPath: root, rangeEnd });
         });
     }
 }
