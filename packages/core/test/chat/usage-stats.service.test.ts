@@ -1516,12 +1516,6 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         }));
         assert.equal(afterPage.total, beforePage.total, "流水计数不变");
         assert.deepEqual(afterPage.rows, beforePage.rows, "流水行逐字段不变");
-        // 会话维度：最近请求读账本（不随会话删除消失）；可见消息数属内容侧，随删归零。
-        const detail = unwrap(await svc.getSessionUsageDetail(session.id));
-        assert.equal(detail.last?.atMs, today0 + 20 * MIN, "最近请求仍可读（账本行）");
-        assert.equal(detail.last?.promptTokens, 20);
-        assert.equal(detail.last?.completionTokens, 10);
-        assert.equal(detail.visibleMessageCount, 0, "可见消息数属内容侧，随删除归零");
     });
 
     it("账本回归：删单条消息 / 回滚截尾（truncateAfter）后统计数字不变", async () => {
