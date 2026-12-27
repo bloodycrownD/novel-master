@@ -370,3 +370,12 @@ assistant：
 ## assistant：
 
 用 TypeScript 编译器把文件解析成语法树，在同一个语句块里找相邻四个节点：带 await 的取数、`!x.ok` 判断、取 `.value`、判空判断。扫 1648 个文件命中 10 处：6 处可以直接改（返回的是 Result.err），4 处不能改（判空后不是报错，而是给默认值、直接返回、抛断言、或转去走另一条路径）。只检索未改动，脚本在临时目录、没进仓库。
+
+
+## user：
+
+质疑回滚里「快照是空的却要清空有文件的工作区就拒绝」这条保护：删光文件后再导入一批文件也是合法场景。
+
+## assistant：
+
+查实两件事：保护是错的，而且底下有真 bug——captureWorkplaceRecord 对空工作区返回 null，不记快照，消息于是继承上一条的旧快照，回滚会把用户已删掉的文件恢复出来。负责人拍板「历史数据不管，修代码」。已落地：空工作区也记一份空快照；回滚删掉空目标保护，连同错误码 SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET、文案、桌面端分支、错误守卫里的判断一起删除；记快照、路径换算按「单点使用即内联」并进调用处，SessionFilesManager 只剩 workplaceRoot。未处理项：AppErrorOps.firstDescriptorOf / toSnakeCase 两条 INLINE_CANDIDATE 是既有提示（有测试引用），本轮没动。
