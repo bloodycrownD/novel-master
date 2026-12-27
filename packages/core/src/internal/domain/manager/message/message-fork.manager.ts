@@ -23,14 +23,12 @@ export class MessageForkManager extends BaseManager {
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get messageRepository() { return this.container.get("messageRepository"); }
-    private get messageManager() { return this.container.get("messageManager"); }
     private get vfsManager() { return this.container.get("vfsManager"); }
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
     private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
-    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
 
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
@@ -57,12 +55,12 @@ export class MessageForkManager extends BaseManager {
         if (upTo == null || upTo.sessionId !== sessionId) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${upToMessageId}`, kind: "message", id: upToMessageId, sessionId, messageId: upToMessageId }));
         }
-        // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向，锚点之后的
-        // 整条尾巴是纯浪费。旧形态是全量读 + 事务内 filter 丢弃。
-        const allRead = await this.messageManager.queryByParams({ sessionId, toSeq: upTo.seq });
-        if (!allRead.ok) { return Result.err(allRead.error); }
-        const all = allRead.value;
-        if (all.length === 0) {
+        // 上界读口：fork 的消费都落在「锚点及更早」方向，锚点之后的尾巴不读不复制。
+        const allRead = await this.messageRepository.queryByParams({ sessionId, toSeq: upTo.seq });
+        if (!allRead.ok) {
+            return Result.err(allRead.error);
+        }
+        if (allRead.value.length === 0) {
             // 空集合守卫**必须在开事务之前**：上界读口在事务外，锚点之前的消息一条都
             // 没有时直接拒绝，不为一个必然回滚的动作开事务。
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "No messages to fork up to the given id" }));
@@ -102,7 +100,7 @@ export class MessageForkManager extends BaseManager {
             if (!revisionMap.ok) {
                 return Result.err(revisionMap.error);
             }
-            // seq 原样保留（不再重排成 1..N），只按锚点上界收窄；hidden 等列照抄。
+            // seq 原样保留，只按锚点上界收窄；hidden 等列照抄。
             const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: upTo.seq });
             if (!messagesCopied.ok) {
                 return Result.err(messagesCopied.error);
@@ -121,7 +119,7 @@ export class MessageForkManager extends BaseManager {
             if (!checkpointsCopied.ok) {
                 return Result.err(checkpointsCopied.error);
             }
-return Result.ok(forked);
+            return Result.ok(forked);
         });
     }
 }

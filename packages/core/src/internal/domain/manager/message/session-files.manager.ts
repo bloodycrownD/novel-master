@@ -52,8 +52,7 @@ export class SessionFilesManager extends BaseManager {
             return Result.err(heads.error);
         }
         if (heads.value.length > 0) {
-            const entries = heads.value.map((head) => ({ path: head.path.slice(root.length + 1), version: head.version }));
-            return Result.ok(CheckpointPayload.encode(entries));
+            return Result.ok(CheckpointPayload.encode(heads.value.map((head) => ({ path: head.path.slice(root.length + 1), version: head.version }))));
         }
         return Result.ok(null);
     }

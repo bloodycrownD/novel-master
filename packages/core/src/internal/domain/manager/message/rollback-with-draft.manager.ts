@@ -46,26 +46,28 @@ export class RollbackWithDraftManager {
    * 执行回滚并在成功后处理批注草稿存储；回滚失败时草稿一律不动。
    */
     async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
+        const { sessionId, projectId, messageId, mode, options } = params;
         // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
-        let anchor: NovelMasterChatMessage | null = null;
-        if (params.mode === "undo-send") {
-            const found = await this.messageRepository.queryById(params.messageId);
+        let anchorAttachments: NovelMasterChatMessage["attachments"] | null = null;
+        if (mode === "undo-send") {
+            const found = await this.messageRepository.queryById(messageId);
             if (!found.ok) {
                 return Result.err(found.error);
             }
-            anchor = found.value;
+            anchorAttachments = found.value?.attachments ?? null;
         }
-        const anchorAttachments = anchor?.attachments ?? null;
         // b. 回滚事务：失败原样返回错误，草稿一律不动。
-        const rolled = await this.rollback.rollbackToMessage(params.sessionId, params.projectId, params.messageId, params.options);
-        if (!rolled.ok) { return rolled; }
+        const rolled = await this.rollback.rollbackToMessage(sessionId, projectId, messageId, options);
+        if (!rolled.ok) {
+            return Result.err(rolled.error);
+        }
         // c. 成功后按锚点角色处理草稿存储（净结果 = 两端现状：保留未发送草稿 +
         //    反投影附件草稿并存 / rewind 清空）。
-        if (params.mode === "rewind") {
-            this.chatAnnotateDraftStore.clear(params.sessionId);
-        } else if (anchorAttachments != null && anchorAttachments.length > 0) {
+        if (mode === "rewind") {
+            this.chatAnnotateDraftStore.clear(sessionId);
+        } else {
             for (const draft of AttachmentXmlCodec.decodeAnnotateDrafts(anchorAttachments)) {
-                this.chatAnnotateDraftStore.add(params.sessionId, draft);
+                this.chatAnnotateDraftStore.add(sessionId, draft);
             }
         }
         return Result.ok(undefined);

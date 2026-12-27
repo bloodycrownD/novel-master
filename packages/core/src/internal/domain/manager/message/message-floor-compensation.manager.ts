@@ -1,7 +1,5 @@
 /**
- * 消息置位（hide 前缀 + show 后缀）的补偿编排（message-transcript-effects
- * 的 setMessageFloorAtMessage 收口；原 createMessageFloorOps 闭包工厂补成类
- * MessageFloorOps，依赖改取值属性）。
+ * 消息置位（hide 前缀 + show 后缀）的补偿编排。
  *
  * 四步跨资源写（updateHiddenRange×4 / clearDomain×2）底下没有真正的数据库
  * 事务可用（messages 与 kkv 各自独立），用 `CoordinatedWrite` 的补偿式回滚：
@@ -34,21 +32,14 @@ export class MessageFloorOps {
         const { sessionId, messageId } = params;
         const messages = this.messages;
         const sessionKkv = this.sessionKkv;
-        // 读路径：不全量读（大会话连解压秒级）
-        // ——锚点单行 queryById，MAX(seq) 用尾部一条（含
-        // hidden、按 seq 取最大，与全量口径一致）。
+        // 读路径不全量读（大会话连解压秒级）：锚点读单行，MAX(seq) 取尾部一条（含 hidden，按 seq 最大）。
         const anchorResult = await messages.queryById(messageId);
         if (!anchorResult.ok) {
             return Result.err(anchorResult.error);
         }
         const anchor = anchorResult.value;
-        if (anchor == null) {
-            // queryById 的 not-found 不带会话上下文，包回原错误形态（含 sessionId）。
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, sessionId, messageId }));
-        }
-        // 锚点必须归属本会话：queryById 全局按 id 查，跨会话传入他会话的合法消息 id
-        // 会拿他会话的 seq 对本会话错误范围执行 hide/show，按旧实现的 404 口径拦下。
-        if (anchor.sessionId !== sessionId) {
+        // 锚点必须存在且归属本会话：queryById 全局按 id 查，跨会话 id 会拿他会话的 seq 对本会话执行 hide/show。
+        if (anchor == null || anchor.sessionId !== sessionId) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, sessionId, messageId }));
         }
         if (anchor.role !== "user") {
@@ -56,9 +47,10 @@ export class MessageFloorOps {
         }
 
         const tailRead = await messages.queryByParams({ sessionId, limit: 1, descending: true });
-        if (!tailRead.ok) { return Result.err(tailRead.error); }
-        const tail = tailRead.value;
-        const sessionMaxSeq = tail.length > 0 ? tail[0]!.seq : 0;
+        if (!tailRead.ok) {
+            return Result.err(tailRead.error);
+        }
+        const sessionMaxSeq = tailRead.value[0]?.seq ?? 0;
         const hidePrefix = anchor.seq > 1 ? { fromSeq: 1 as const, toSeq: anchor.seq - 1 } : null;
         const showSuffix = anchor.seq <= sessionMaxSeq ? { fromSeq: anchor.seq, toSeq: sessionMaxSeq } : null;
 
@@ -71,14 +63,18 @@ export class MessageFloorOps {
                 name: "hide-prefix",
                 execute: async () => {
                     const r = await messages.updateHiddenRange(sessionId, hidePrefix.fromSeq, hidePrefix.toSeq, true);
-                    // 步骤已知失败沿 Result 回传（四期门⑦），协调器触发逆序补偿。
-                    if (!r.ok) { return Result.err(r.error); }
+                    // 步骤已知失败沿 Result 回传，协调器触发逆序补偿。
+                    if (!r.ok) {
+                        return Result.err(r.error);
+                    }
                     hiddenCount = r.value;
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
                     const r = await messages.updateHiddenRange(sessionId, hidePrefix.fromSeq, hidePrefix.toSeq, false);
-                    if (!r.ok) { return Result.err(r.error); }
+                    if (!r.ok) {
+                        return Result.err(r.error);
+                    }
                     return Result.ok(undefined);
                 },
             });
@@ -88,31 +84,33 @@ export class MessageFloorOps {
                 name: "show-suffix",
                 execute: async () => {
                     const r = await messages.updateHiddenRange(sessionId, showSuffix.fromSeq, showSuffix.toSeq, false);
-                    if (!r.ok) { return Result.err(r.error); }
+                    if (!r.ok) {
+                        return Result.err(r.error);
+                    }
                     shownCount = r.value;
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
                     const r = await messages.updateHiddenRange(sessionId, showSuffix.fromSeq, showSuffix.toSeq, true);
-                    if (!r.ok) { return Result.err(r.error); }
+                    if (!r.ok) {
+                        return Result.err(r.error);
+                    }
                     return Result.ok(undefined);
                 },
             });
         }
         write.register({
             name: "clear-file-cache",
-            execute: async () => {
-                const cleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
-                if (!cleared.ok) { return Result.err(cleared.error); }
-                return Result.ok(undefined);
-            },
+            execute: async () => sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE),
             rollback: async () => {
                 // file_cache 同为缓存，best-effort 不补偿。
                 return Result.ok(undefined);
             },
         });
         const ran = await write.run();
-        if (!ran.ok) { return Result.err(ran.error); }
+        if (!ran.ok) {
+            return Result.err(ran.error);
+        }
 
         return Result.ok({ hiddenCount, shownCount });
     }

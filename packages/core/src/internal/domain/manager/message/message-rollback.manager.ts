@@ -6,7 +6,6 @@
  * @module domain/manager/message/message-rollback.manager
  */
 
-import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -37,10 +36,9 @@ export type RollbackProbe = (
     detail?: Record<string, number | string>
 ) => void;
 
-/** 回滚计划：模式、anchor、tail、删候选、目标树与双重乐观锁快照。 */
+/** 回滚计划：模式、tail、删候选、目标树与双重乐观锁快照。 */
 type RollbackPlan = {
     mode: RollbackMode;
-    anchor: NovelMasterChatMessage;
     truncateAfterSeq: number;
     /** afterSeq 之后的消息 id 序列，事务内重读逐 id 比对。 */
     tailMessageIds: string[];
@@ -59,8 +57,6 @@ const ROLLBACK_OPTIMISTIC_RETRY_LIMIT = 3;
 
 /** 事务内 VFS reconcile 的统计结果（探针与返回值共用）。 */
 type VfsReconcileStats = {
-    skippedSameVersion: number;
-    skippedSameContentHash: number;
     restored: number;
     deleted: number;
 };
@@ -102,10 +98,7 @@ export class MessageRollbackManager extends BaseManager {
     }
 
     private probeIfEnabled(label: string, detail: Record<string, number | string>): void {
-        const probe = this.sessionFsOptions?.probe;
-        if (probe != null) {
-            probe(label, detail);
-        }
+        this.sessionFsOptions?.probe?.(label, detail);
     }
 
     // nm-style: keep-local — 回滚重试循环与事务边界（plan 解析、乐观锁重试、reconcile、截断）是独立事务/IO 管线。
@@ -117,40 +110,29 @@ export class MessageRollbackManager extends BaseManager {
             }
             const plan = planResult.value;
 
-            if (!options?.skipVfsReconcile && plan.targetTree.size === 0) {
-                const liveHeads = await this.sessionFilesManager.listHeads(projectId, sessionId);
-                if (!liveHeads.ok) {
-                    return Result.err(liveHeads.error);
-                }
-                if (liveHeads.value.length > 0) {
-                    let descriptor: { key: "error.session_fs.rollback_undo_send_empty_target.rewind" | "error.session_fs.rollback_undo_send_empty_target.undo_send" };
-                    if (plan.mode === "rewind") {
-                        descriptor = { key: "error.session_fs.rollback_undo_send_empty_target.rewind" };
-                    } else {
-                        descriptor = { key: "error.session_fs.rollback_undo_send_empty_target.undo_send" };
-                    }
-                    return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor, sessionId, messageId: anchorMessageId }));
-                }
-            }
-
             if (!options?.skipVfsReconcile) {
-                const pathsToDetect = [...plan.targetTree].filter(([, version]) => version > 0).map(([path]) => path);
-                const pairs: Array<{ path: string; version: number }> = [];
-                for (const logicalPath of pathsToDetect) {
-                    const targetVersion = plan.targetTree.get(logicalPath);
-                    if (targetVersion != null) {
-                        pairs.push({ path: logicalPath, version: targetVersion });
+                if (plan.targetTree.size === 0) {
+                    const liveHeads = await this.sessionFilesManager.listHeads(projectId, sessionId);
+                    if (!liveHeads.ok) {
+                        return Result.err(liveHeads.error);
+                    }
+                    if (liveHeads.value.length > 0) {
+                        let descriptor: { key: "error.session_fs.rollback_undo_send_empty_target.rewind" | "error.session_fs.rollback_undo_send_empty_target.undo_send" };
+                        if (plan.mode === "rewind") {
+                            descriptor = { key: "error.session_fs.rollback_undo_send_empty_target.rewind" };
+                        } else {
+                            descriptor = { key: "error.session_fs.rollback_undo_send_empty_target.undo_send" };
+                        }
+                        return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor, sessionId, messageId: anchorMessageId }));
                     }
                 }
-                let missing: string[] = [];
-                if (pairs.length > 0) {
-                    const metas = await this.vfsRevisionRepository.queryByParams({ pairs });
-                    if (!metas.ok) {
-                        return Result.err(metas.error);
-                    }
-                    const existing = new Set(metas.value.map((row) => `${row.path}:${row.version}`));
-                    missing = pairs.filter((pair) => !existing.has(`${pair.path}:${pair.version}`)).map((pair) => pair.path);
+                const pairs = [...plan.targetTree].filter(([, version]) => version > 0).map(([path, version]) => ({ path, version }));
+                const metas = await this.vfsRevisionRepository.queryByParams({ pairs });
+                if (!metas.ok) {
+                    return Result.err(metas.error);
                 }
+                const existing = new Set(metas.value.map((row) => `${row.path}:${row.version}`));
+                const missing = pairs.filter((pair) => !existing.has(`${pair.path}:${pair.version}`)).map((pair) => pair.path);
                 if (missing.length > 0) {
                     return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { sessionId, messageId: anchorMessageId, logicalPath: missing.join(", ") }));
                 }
@@ -176,11 +158,7 @@ export class MessageRollbackManager extends BaseManager {
                 if (!options?.skipVfsReconcile) {
                     try {
                         const reconcileStats = await self.reconcileVfsPaths(plan);
-                        self.probeIfEnabled("rollback.tx.reconcile-done", {
-                            restored: reconcileStats.restored,
-                            deleted: reconcileStats.deleted,
-                            skipped: reconcileStats.skippedSameVersion + reconcileStats.skippedSameContentHash,
-                        });
+                        self.probeIfEnabled("rollback.tx.reconcile-done", { restored: reconcileStats.restored, deleted: reconcileStats.deleted, skipped: 0 });
                     } catch (cause) {
                         const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
                         return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId }));
@@ -192,10 +170,7 @@ export class MessageRollbackManager extends BaseManager {
                     return Result.err(actualTailRead.error);
                 }
                 const actualTailIds = actualTailRead.value.map((message) => message.id);
-                let sameTail = actualTailIds.length === plan.tailMessageIds.length;
-                for (let i = 0; sameTail && i < actualTailIds.length; i++) {
-                    sameTail = actualTailIds[i] === plan.tailMessageIds[i];
-                }
+                const sameTail = actualTailIds.length === plan.tailMessageIds.length && actualTailIds.every((id, index) => id === plan.tailMessageIds[index]);
                 if (sameTail) {
                     const truncation = await self.truncateTailManager.truncate({ sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq });
                     if (!truncation.ok) {
@@ -210,8 +185,7 @@ export class MessageRollbackManager extends BaseManager {
                 return Result.err(new AppError("SESSION_FS_ROLLBACK_TAIL_DRIFT", { descriptor: { key: "error.session_fs.rollback_tail_drift", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } }, expectedMessageCount: plan.tailMessageIds.length, actualMessageCount: actualTailIds.length, sessionId, messageId: anchorMessageId }));
             });
             if (!txOutcome.ok) {
-                const isConflict = txOutcome.error.key === "SESSION_FS_ROLLBACK_CONFLICT";
-                if (!isConflict || attempt >= ROLLBACK_OPTIMISTIC_RETRY_LIMIT) {
+                if (txOutcome.error.key !== "SESSION_FS_ROLLBACK_CONFLICT" || attempt >= ROLLBACK_OPTIMISTIC_RETRY_LIMIT) {
                     return Result.err(txOutcome.error);
                 }
                 continue;
@@ -224,7 +198,6 @@ export class MessageRollbackManager extends BaseManager {
 
     // nm-style: keep-local — 独立只读 IO 阶段（多次 await 读）装配不可变 RollbackPlan，与重试/事务编排分离。
     private async resolveRollbackPlan(sessionId: string, projectId: string, anchorMessageId: string): Promise<Result<RollbackPlan, AppError>> {
-        const probe = this.sessionFsOptions?.probe;
         const clickedResult = await this.messageRepository.queryById(anchorMessageId);
         if (!clickedResult.ok) {
             return Result.err(clickedResult.error);
@@ -240,99 +213,84 @@ export class MessageRollbackManager extends BaseManager {
         }
 
         const messagesRead = await this.messageManager.queryByParams({ sessionId, fromSeq: clicked.seq });
-        // nm-style: keep-branch — 失败分支原样交还，后一分支是未发起 abort 时不可达的中断断言。
+        // nm-style: keep-branch — 失败分支原样交还。
         if (!messagesRead.ok) {
             return Result.err(messagesRead.error);
         }
         const messagesFromClicked = messagesRead.value;
-        if (probe != null) {
-            let contentBytes = 0;
-            for (const message of messagesFromClicked) {
-                contentBytes += JSON.stringify({ blocks: message.content }).length;
-            }
-            this.probeIfEnabled("rollback.plan.messages", {
-                rows: messagesFromClicked.length,
-                contentBytes,
-                fromSeq: clicked.seq,
-            });
+        if (this.sessionFsOptions?.probe != null) {
+            const contentBytes = messagesFromClicked.reduce((sum, message) => sum + JSON.stringify({ blocks: message.content }).length, 0);
+            this.probeIfEnabled("rollback.plan.messages", { rows: messagesFromClicked.length, contentBytes, fromSeq: clicked.seq });
         }
         const anchor = RollbackAnchor.resolve(messagesFromClicked, anchorMessageId) ?? clicked;
-        const undoSendEligible = ChatMessageClassifier.isUndoSendEligible(anchor);
-        const mode: RollbackMode = undoSendEligible ? "undo_send" : "rewind";
+        const mode: RollbackMode = ChatMessageClassifier.isUndoSendEligible(anchor) ? "undo_send" : "rewind";
         const truncateAfterSeq = mode === "undo_send" ? anchor.seq - 1 : anchor.seq;
-        let tail: NovelMasterChatMessage[];
-        if (mode === "undo_send") {
-            tail = messagesFromClicked.filter((message) => message.seq >= anchor.seq);
-        } else {
-            tail = messagesFromClicked.filter((message) => message.seq > anchor.seq);
-        }
+        const tail = messagesFromClicked.filter((message) => message.seq > truncateAfterSeq);
         const tailMessageIds = tail.map((message) => message.id);
 
-        let targetTree: Map<string, number>;
+        let targetTree: Map<string, number> = new Map();
         let hasDirectTargetTree: boolean;
         if (mode === "undo_send") {
             const priorMessageId = await this.messageRepository.queryCheckpointMessageIdAtOrBefore(sessionId, anchor.seq - 1);
             if (!priorMessageId.ok) {
                 return Result.err(priorMessageId.error);
             }
-            let priorRecord: Map<string, number> | null = null;
             if (priorMessageId.value != null) {
-                const loadedPrior = await this.loadRecordTree(sessionId, priorMessageId.value);
-                if (!loadedPrior.ok) {
-                    return Result.err(loadedPrior.error);
+                const priorRecord = await this.loadAbsoluteRecordTree(projectId, sessionId, priorMessageId.value);
+                if (!priorRecord.ok) {
+                    return Result.err(priorRecord.error);
                 }
-                priorRecord = loadedPrior.value;
+                if (priorRecord.value != null) {
+                    targetTree = priorRecord.value;
+                }
             }
-            targetTree = priorRecord == null ? new Map() : this.absoluteTree(projectId, sessionId, priorRecord);
             if (targetTree.size === 0) {
-                const anchorRecord = await this.loadRecordTree(sessionId, anchor.id);
+                const anchorRecord = await this.loadAbsoluteRecordTree(projectId, sessionId, anchor.id);
                 if (!anchorRecord.ok) {
                     return Result.err(anchorRecord.error);
                 }
                 if (anchorRecord.value != null) {
-                    targetTree = this.absoluteTree(projectId, sessionId, anchorRecord.value);
+                    targetTree = anchorRecord.value;
                 }
             }
             hasDirectTargetTree = true;
         } else {
-            const directTargetRecord = await this.loadRecordTree(sessionId, anchor.id);
+            const directTargetRecord = await this.loadAbsoluteRecordTree(projectId, sessionId, anchor.id);
             if (!directTargetRecord.ok) {
                 return Result.err(directTargetRecord.error);
             }
             hasDirectTargetTree = directTargetRecord.value != null;
             if (directTargetRecord.value != null) {
-                targetTree = this.absoluteTree(projectId, sessionId, directTargetRecord.value);
+                targetTree = directTargetRecord.value;
             } else {
                 const priorMessageId = await this.messageRepository.queryCheckpointMessageIdAtOrBefore(sessionId, anchor.seq);
                 if (!priorMessageId.ok) {
                     return Result.err(priorMessageId.error);
                 }
-                if (priorMessageId.value == null) {
-                    targetTree = new Map();
-                } else {
-                    const priorRecord = await this.loadRecordTree(sessionId, priorMessageId.value);
+                if (priorMessageId.value != null) {
+                    const priorRecord = await this.loadAbsoluteRecordTree(projectId, sessionId, priorMessageId.value);
                     if (!priorRecord.ok) {
                         return Result.err(priorRecord.error);
                     }
-                    targetTree = priorRecord.value == null ? new Map() : this.absoluteTree(projectId, sessionId, priorRecord.value);
+                    if (priorRecord.value != null) {
+                        targetTree = priorRecord.value;
+                    }
                 }
             }
         }
 
         const tailDerivedDeletePaths = new Set<string>();
-        if (tail.length > 0) {
-            const hashes = [...new Set(tail.map((message) => message.checkpointRecordHash).filter((hash): hash is string => hash != null))];
-            if (hashes.length > 0) {
-                const records = await this.checkpointRecordRepository.queryRecordsByParams({ recordHashes: hashes });
-                if (!records.ok) {
-                    return Result.err(records.error);
-                }
-                for (const row of records.value) {
-                    for (const entry of CheckpointPayload.decode(row.payload)) {
-                        const logicalPath = SessionFilesManager.workplacePath(projectId, sessionId, entry.path);
-                        if (!targetTree.has(logicalPath)) {
-                            tailDerivedDeletePaths.add(logicalPath);
-                        }
+        const hashes = [...new Set(tail.map((message) => message.checkpointRecordHash).filter((hash): hash is string => hash != null))];
+        if (hashes.length > 0) {
+            const records = await this.checkpointRecordRepository.queryRecordsByParams({ recordHashes: hashes });
+            if (!records.ok) {
+                return Result.err(records.error);
+            }
+            for (const row of records.value) {
+                for (const entry of CheckpointPayload.decode(row.payload)) {
+                    const logicalPath = SessionFilesManager.workplacePath(projectId, sessionId, entry.path);
+                    if (!targetTree.has(logicalPath)) {
+                        tailDerivedDeletePaths.add(logicalPath);
                     }
                 }
             }
@@ -346,7 +304,6 @@ export class MessageRollbackManager extends BaseManager {
         return Result.ok({
             mode,
             truncateAfterSeq,
-            anchor,
             tailMessageIds,
             hasDirectTargetTree,
             tailDerivedDeletePaths,
@@ -363,15 +320,8 @@ export class MessageRollbackManager extends BaseManager {
         const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
         const liveEntries = TdbcTransaction.unwrapOrRollback(await this.vfsEntryRepository.queryByPrefix(workplaceRoot));
         const liveFiles = liveEntries.filter((entry) => entry.entryKind === "file");
-        const entriesToRestore: Array<{ readonly path: string; readonly version: number }> = [];
-        const removedPaths = new Set<string>();
-        for (const [logicalPath, version] of targetTree) {
-            if (version > 0) {
-                entriesToRestore.push({ path: logicalPath, version });
-            } else {
-                removedPaths.add(logicalPath);
-            }
-        }
+        const entriesToRestore = [...targetTree].filter(([, version]) => version > 0).map(([path, version]) => ({ path, version }));
+        const removedPaths = new Set([...targetTree].filter(([, version]) => version <= 0).map(([path]) => path));
         if (hasDirectTargetTree) {
             for (const entry of liveFiles) {
                 if (!targetTree.has(entry.path)) {
@@ -385,13 +335,10 @@ export class MessageRollbackManager extends BaseManager {
             }
             const neededDirs = new Set<string>([workplaceRoot]);
             for (const item of entriesToRestore) {
-                let current = Path.dirname(item.path);
-                while (current.ok && current.value !== "/" && Path.hasPrefix(current.value, workplaceRoot)) {
-                    neededDirs.add(current.value);
-                    if (current.value === workplaceRoot) {
-                        break;
+                for (const dir of TdbcTransaction.unwrapOrRollback(Path.ancestorDirectories(item.path))) {
+                    if (Path.hasPrefix(dir, workplaceRoot)) {
+                        neededDirs.add(dir);
                     }
-                    current = Path.dirname(current.value);
                 }
             }
             for (const entry of liveEntries) {
@@ -403,11 +350,10 @@ export class MessageRollbackManager extends BaseManager {
         let restored = 0;
         let deleted = 0;
         for (const item of entriesToRestore) {
-            const restoreResult = await this.restoreToRevision(item.path, item.version);
-            const outcome = TdbcTransaction.unwrapOrRollback(restoreResult);
+            const outcome = TdbcTransaction.unwrapOrRollback(await this.restoreToRevision(item.path, item.version));
             if (outcome === "restored") {
                 restored += 1;
-            } else if (outcome === "deleted") {
+            } else {
                 deleted += 1;
             }
         }
@@ -416,7 +362,7 @@ export class MessageRollbackManager extends BaseManager {
             TdbcTransaction.unwrapOrRollback(reset);
             deleted += removedPaths.size;
         }
-        return { skippedSameVersion: 0, skippedSameContentHash: 0, restored, deleted };
+        return { restored, deleted };
     }
 
     // nm-style: keep-local — 事务内单路径恢复管线（版本行校验、父目录链补齐、vfs 服务原子语义），内联进 reconcile 会混进删集合计算。
@@ -434,20 +380,11 @@ export class MessageRollbackManager extends BaseManager {
                 }
                 return Result.ok("deleted");
             }
-            const normalized = Path.normalize(logicalPath);
-            if (!normalized.ok) {
-                return Result.err(normalized.error);
+            const ancestors = Path.ancestorDirectories(logicalPath);
+            if (!ancestors.ok) {
+                return Result.err(ancestors.error);
             }
-            const dirs: string[] = [];
-            let current = Path.dirname(normalized.value);
-            while (current.ok && current.value !== "/") {
-                dirs.unshift(current.value);
-                current = Path.dirname(current.value);
-            }
-            if (!current.ok) {
-                return Result.err(current.error);
-            }
-            for (const dir of dirs) {
+            for (const dir of ancestors.value.filter((dir) => dir !== "/")) {
                 const made = await this.vfsManager.mkdir(dir);
                 if (!made.ok && made.error.key !== "VFS_ALREADY_EXISTS") {
                     return Result.err(made.error);
@@ -462,7 +399,7 @@ export class MessageRollbackManager extends BaseManager {
         return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
     }
 
-    private async loadRecordTree(sessionId: string, messageId: string): Promise<Result<Map<string, number> | null, AppError>> {
+    private async loadAbsoluteRecordTree(projectId: string, sessionId: string, messageId: string): Promise<Result<Map<string, number> | null, AppError>> {
         const messages = await this.messageRepository.queryByParams({ sessionId, ids: [messageId] });
         if (!messages.ok) {
             return Result.err(messages.error);
@@ -477,18 +414,10 @@ export class MessageRollbackManager extends BaseManager {
             assert(records.value.length === 1, `checkpoint_record 缺失消息行指针引用的行: ${recordHash}`);
             const tree = new Map<string, number>();
             for (const entry of CheckpointPayload.decode(records.value[0]!.payload)) {
-                tree.set(entry.path, entry.version);
+                tree.set(SessionFilesManager.workplacePath(projectId, sessionId, entry.path), entry.version);
             }
             return Result.ok(tree);
         }
         return Result.ok(null);
-    }
-
-    private absoluteTree(projectId: string, sessionId: string, recordTree: ReadonlyMap<string, number>): Map<string, number> {
-        const tree = new Map<string, number>();
-        for (const [relativePath, version] of recordTree) {
-            tree.set(SessionFilesManager.workplacePath(projectId, sessionId, relativePath), version);
-        }
-        return tree;
     }
 }
