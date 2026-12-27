@@ -60,6 +60,8 @@
 
 ## 协作红线
 
+**默认直接在主目录 `D:/Dev/Js/novel-master` 上改，不新建 worktree**（用户 2026-12-27 拍板，起因是几十个文件的重构被我自作主张开了独立 worktree 还套了工作流）。只有用户明确要求时才新建 worktree 或用工作流。配套的做法：小任务自己直接做，稍大的派子代理；执行期间只保证构建与类型检查，测试留到之后一起处理，不跑全量门禁。
+
 **任何设备（真机/模拟器/任何机器）永远禁止卸载 com.novelmaster、清除应用数据或任何形式的删除应用操作（用户拍板，2026-09-29 事故）**：装测试包一律 `adb install -r -d` 覆盖安装（`-r` 保数据、`-d` 放行 debug 包降级）；安装因降级/冲突被拦时停下报告用户、由用户决定，绝不允许以 `adb uninstall`/`pm uninstall` 绕过。事故经过：agent 按 2026-09-28 测试流程「先卸载再全新装」在用户日常真机上执行了 uninstall，应用连同应用内全部数据（聊天库等）被删除，仅靠用户前一晚自备份（/sdcard/Documents/nmbackup.db）可恢复。教训：不可逆删除命令执行前必须逐次向用户确认，规则文本不能替代对目标设备的判断。
 
 merge 到 main、push、发版等改变共享状态的操作，必须等用户明确指令才可执行，不得基于「合理的下一步」自行推进。**迭代产物一律落在迭代 worktree 分支上，不得直接改主仓工作区**（含 CHANGELOG——2026-09-29 实锤：agent 在主仓 main 工作区写 CHANGELOG 被用户纠正，而当时主仓已被并行会话推进到新 HEAD（cuo 迭代合并）；纠正时先核对目标版本归属、确认未抹掉他人未提交改动）。迭代文档（prd/spec/cache/spike-notes/acceptance）按既有惯例落主仓 `docs/Iterations/` 供用户阅读，其提交动作由用户决定，agent 不自行提交主仓。记忆的 `user:` 字段只记用户实际表达过的原话或其摘要，禁止添加用户未表达的内容（尤其不得把 agent 自己的推断写成用户指令倒填进记忆）。git 提交前必须确认当前分支（`git branch --show-current`）——主仓可能有并行会话切走分支，看都不看就提交会把改动落到别人的分支上。
@@ -158,6 +160,8 @@ merge 到 main、push、发版等改变共享状态的操作，必须等用户�
 - **搜索工具与引擎模板（v3 定形，v1.5.49 发布）**：内置 `search` 工具只有两个入参——`engine?`（钉死单引擎，缺省按启用引擎串行降级）与自由 `params`；搜索词按 `q` / `query` / `search_query` 三键探测（trim 空白跳过、非字符串忽略），条数 `count` / `max_results` / `maxResults`，其余参数原样透传（模板引擎 POST 走 `{...defaultBody, ...params}` 浅合并、GET 并入 query string）。引擎 = 一份模板 `name/method/url/headers/defaultBody?/paramHint`；`{{apiKey}}` 占位只在执行器内部替换（明文仅请求时从 SKSP 现读），UI 用认证三态下拉（`Authorization: Bearer` / 自定义头名 / 无认证）表达，不让用户手写宏；六份出厂模板（bocha/tavily/brave/searxng/deepseek/zhipu）名称/端点/参数说明出厂只读（SearXNG 的 URL 是实例地址例外可编辑），DDG 是唯一保留的代码适配器（HTML 解析兜底、无详情页）。响应不做字段映射：递归取最长对象数组、50KB 内 JSON 文本直出 agent，无数组按失败降级（接住业务码失败如 bocha 200+code 401）。工具描述 = 静态通用段 + 逐引擎 paramHint（装配期快照拼装，`paramHint` 不限长）。测试搜索（testEngine）整链已退役，可用性只看 `canRun`（需 key / 需 baseUrl / 需实例地址）。→ `packages/core/src/domain/tool/builtin/search/`（`search-tool.ts` / `engines/template-engine.ts` / `preset-templates.ts`）、双端配置页：`apps/mobile/src/screens/stack/SearchEngine*.tsx` + `apps/desktop/renderer/features/settings/SearchEngine*`、迭代：`docs/Iterations/web-search-curl/`（v3 口径见 `spec-v2-passthrough.md` §9）
 
 ## 协作红线
+
+**默认直接在主目录 `D:/Dev/Js/novel-master` 上改，不新建 worktree**（用户 2026-12-27 拍板，起因是几十个文件的重构被我自作主张开了独立 worktree 还套了工作流）。只有用户明确要求时才新建 worktree 或用工作流。配套的做法：小任务自己直接做，稍大的派子代理；执行期间只保证构建与类型检查，测试留到之后一起处理，不跑全量门禁。
 
 **任何设备（真机/模拟器/任何机器）永远禁止卸载 com.novelmaster、清除应用数据或任何形式的删除应用操作（用户拍板，2026-09-29 事故）**：装测试包一律 `adb install -r -d` 覆盖安装（`-r` 保数据、`-d` 放行 debug 包降级）；安装因降级/冲突被拦时停下报告用户、由用户决定，绝不允许以 `adb uninstall`/`pm uninstall` 绕过。事故经过：agent 按 2026-09-28 测试流程「先卸载再全新装」在用户日常真机上执行了 uninstall，应用连同应用内全部数据（聊天库等）被删除，仅靠用户前一晚自备份（/sdcard/Documents/nmbackup.db）可恢复。教训：不可逆删除命令执行前必须逐次向用户确认，规则文本不能替代对目标设备的判断。
 
