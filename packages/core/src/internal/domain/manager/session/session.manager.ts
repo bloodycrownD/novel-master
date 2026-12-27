@@ -125,7 +125,7 @@ export class SessionManager extends BaseManager {
 
     /** 改会话行上的列：给了哪个字段就改哪个。 */
     async updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>> {
-        const { id, title, composerDraftJson, agentId, modelId } = changes;
+        const { id, title, agentId, modelId } = changes;
         const row: SessionChanges = {};
         if (title != null) {
             row.title = title.trim();
@@ -133,9 +133,6 @@ export class SessionManager extends BaseManager {
                 return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "session title must not be empty" }));
             }
             row.updatedAtMs = Date.now();
-        }
-        if (composerDraftJson !== undefined) {
-            row.composerDraftJson = composerDraftJson;
         }
         if (agentId !== undefined) {
             row.agentId = agentId;

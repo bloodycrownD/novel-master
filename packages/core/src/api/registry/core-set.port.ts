@@ -16,6 +16,9 @@ import type { AgentRepository } from "@/internal/domain/repository/agent/impl/ag
 import type { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
+import type { StreamMetricsRepository } from "@/internal/domain/repository/session-run-state/impl/stream-metrics.repository.js";
+import type { ComposerDraftRepository } from "@/internal/domain/repository/chat/impl/composer-draft.repository.js";
+import type { FileCacheRepository } from "@/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
 import type { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
 import type { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -42,11 +45,11 @@ import type { MessageRuntimeService } from "@/api/service/message/port/message-r
 import type { SessionRuntimeService } from "@/api/service/chat/port/session-runtime.port.js";
 import type { ProjectService } from "@/api/service/project/port/project.port.js";
 import type { UsageStatsService } from "@/api/service/chat/port/usage-stats.port.js";
-import type { AnnotateDraftService } from "@/api/service/chat/port/annotate-draft.port.js";
+import type { ComposerDraftService } from "@/api/service/chat/port/composer-draft.port.js";
 import type { ChatAttachmentScanService } from "@/api/service/chat/port/composer-scan.port.js";
 import type { ChatPresentationService } from "@/api/service/chat/port/presentation.port.js";
 import type { ChatPartsService } from "@/api/service/chat/port/chat-parts.port.js";
-import type { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import type { ComposerDraftManager } from "@/internal/domain/manager/chat/composer-draft.manager.js";
 import type { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
@@ -60,7 +63,7 @@ import type { SessionManager } from "@/internal/domain/manager/session/session.m
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import type { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
+import type { SessionRollbackManager } from "@/internal/domain/manager/chat/session-rollback.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import type { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
@@ -187,7 +190,7 @@ export interface CoreRows {
     readonly messageRuntimeService: MessageRuntimeService;
     readonly usageStatsService: UsageStatsService;
     /** 常驻行（CORE_STICKY_KEYS）：今天以模块级单例存在的对象，install 换代不清缓存。 */
-    readonly annotateDraftService: AnnotateDraftService;
+    readonly composerDraftService: ComposerDraftService;
     readonly chatPartsService: ChatPartsService;
     readonly chatAttachmentScanService: ChatAttachmentScanService;
     readonly chatPresentationService: ChatPresentationService;
@@ -230,8 +233,8 @@ export interface CoreContainerRows {
     readonly sessionKkv: SessionKkvPort;
     /** 连接绑定的 SQL 模板对象（总容器绑 conn 条目；事务范围容器造绑事务连接的实例，登记在 CORE_SCOPE_KEYS）。 */
     readonly tdbcTemplate: TdbcTemplate;
-    /** 批注草稿进程内 store（常驻内部行：状态与监听器集合跨 install 换代保留）。类型写实现类 ChatAnnotateDraftStore（类名带 Impl 后缀避开存储名单守卫）。 */
-    readonly chatAnnotateDraftStore: ChatAnnotateDraftStore;
+    /** 内部行：输入框草稿管理器（常驻内部行：订阅者集合跨 install 换代保留；草稿值不缓存）。 */
+    readonly composerDraftManager: ComposerDraftManager;
     /** 压缩执行服务（常驻内部行：原模块级单例 DefaultCompactionRunService，两参 runCompaction 兼容面）。 */
     readonly compactionRunService: CompactionRunService;
     /** Agent 运行活动计数 tracker（常驻内部行：引用计数与订阅者集合跨 install 换代保留；agentActivity 行与 maintenance 守卫经它取同一实例）。 */
@@ -260,6 +263,12 @@ export interface CoreContainerRows {
     /** 消息仓储（构造多收 yieldFn 可选条目；事务内外共用同一具名行）。 */
     readonly messageRepository: MessageRepository;
     readonly sessionKkvRepository: SqliteSessionKkvRepository;
+    /** 输入框整份草稿仓储（session kkv composer 域 draft 键的主人）。 */
+    readonly composerDraftRepository: ComposerDraftRepository;
+    /** 文件缓存仓储（session kkv file_cache 域的主人）。 */
+    readonly fileCacheRepository: FileCacheRepository;
+    /** 流式指标仓储（session kkv stream_metrics 域的主人）。 */
+    readonly streamMetricsRepository: StreamMetricsRepository;
     readonly kkvRepository: SqliteKkvRepository;
     readonly dbMaintenanceRepository: SqliteDbMaintenanceRepository;
     readonly usageStatsRepository: SqliteUsageStatsRepository;
@@ -288,8 +297,8 @@ export interface CoreContainerRows {
     readonly promptPreviewManager: PromptPreviewManager;
     /** 会话提示词输入组装管理器（prompt / promptOrchestration 行与 promptPreviewManager 共用）。 */
     readonly sessionPromptInputManager: SessionPromptInputManager;
-    /** 回滚 + 批注草稿处理合并管理器（sessionFs 行回滚链的编排本体）。 */
-    readonly rollbackWithDraftManager: RollbackWithDraftManager;
+    /** 会话回滚编排（sessionFs 行回滚链的编排本体：读消息 → 检查点回滚 → 清文件缓存 → 草稿重置）。 */
+    readonly sessionRollbackManager: SessionRollbackManager;
     /** 会话分叉状态机（MessageManager.fork 的收口本体）。 */
     /** R9 聊天链接点击意图三步编排（chatParts 行的路由本体）。 */
     readonly chatLinkRouter: ChatLinkRouter;

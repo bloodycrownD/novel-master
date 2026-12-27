@@ -6,7 +6,6 @@
 
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { Path } from "@/api/common/util/path.js";
@@ -151,12 +150,12 @@ export const WorkplaceDisplayAssembler = {
             return stopped;
         }
 
-        // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreContainer
-        // 取值属性取当代实例；workplace / vfs 是调用方按根/按轮现造的实例，仍是数据参数。
-        const sessionKkv = CoreContainer.get("sessionKkv");
+        // 对象装配拍板②：file_cache 域的读经它的仓储行（fileCacheRepository）取值属性取
+        // 当代实例；workplace / vfs 是调用方按根/按轮现造的实例，仍是数据参数。
+        const fileCache = CoreContainer.get("fileCacheRepository");
         // 批量预取 file_cache：两条 IN 查询（entries + blobs）替代每文件两跳串行 SQL。
         const cacheKeys = entries.map((entry) => FileCacheCodec.fileCacheKey(entry.status, entry.path));
-        const prefetchedResult = await sessionKkv.getMany(kkvSessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKeys);
+        const prefetchedResult = await fileCache.getMany(kkvSessionId, cacheKeys);
         if (!prefetchedResult.ok) {
             return new Failed(prefetchedResult.error);
         }

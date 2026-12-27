@@ -4,8 +4,9 @@
  * file_cache 域分流到 `session_file_cache_entry` + `session_file_cache_blob`
  * 两张新表（storage-cache-dedup-and-cleanup feature A）：同 body 全库单份
  * blob、会话侧只存轻量引用，`SessionKkvPort` 六方法签名与语义不变。
- * 其余域（user_vfs_pending 等）保持
- * `session_kkv_entry` 原表原逻辑。
+ * 其余域保持 `session_kkv_entry` 原表原逻辑；三个业务域（composer /
+ * file_cache / stream_metrics）的日常读写清由各自的仓储当主人，本仓储只留
+ * 裸键值面、整会话清与 blob 回收。
  *
  * @module domain/repo/session-kkv/sqlite-session-kkv.repository
  */
@@ -17,7 +18,6 @@ import { BaseRepository } from "../../common/base.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SessionKkvEntry } from "../../../model/session-kkv/session-kkv-entry.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCacheBlobCodec } from "../../../component/session-kkv/file-cache-blob-codec.js";
 import { decodedContentCache } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
 import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
@@ -25,6 +25,9 @@ import type { SessionKkvRepository } from "../port/session-kkv.port.js";
 
 /** getMany IN 子句分片大小（双驱动绑参上限的保守值）。 */
 const GET_MANY_CHUNK_SIZE = 400;
+
+/** file_cache 域（分流常量；域的读写清主人是 workplace 的 FileCacheRepository，本仓储只留裸键值面与分流存储）。 */
+const SESSION_KKV_DOMAIN_FILE_CACHE = "file_cache" as const;
 
 /**
  * 基于 TDBC 的 `session_kkv_entry` 仓储。

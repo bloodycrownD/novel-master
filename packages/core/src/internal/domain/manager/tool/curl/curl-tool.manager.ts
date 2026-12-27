@@ -9,8 +9,8 @@
 import { z } from "zod";
 import { Encoding } from "@/api/common/util/encoding.js";
 import { Text } from "@/api/common/util/text.js";
-import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { OverflowSinkContext } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
@@ -140,7 +140,7 @@ export interface CurlToolContext {
     readonly sessionId: string;
     readonly vfs: Pick<VfsManager, "write">;
     /** 可选：超预算落盘后 upsert `file_cache`（经 OverflowSink）。 */
-    readonly sessionKkv?: Pick<SessionKkvPort, "set">;
+    readonly fileCache?: OverflowSinkContext["fileCache"];
     /** 网络入口；缺省回落 `globalThis.fetch`（双端一致）。 */
     readonly fetchFn?: typeof globalThis.fetch;
     /** 回合级取消信号：用户点停止 / 回合中断时 abort。 */

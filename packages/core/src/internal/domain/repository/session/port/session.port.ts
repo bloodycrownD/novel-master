@@ -17,7 +17,6 @@ export interface SessionChanges {
     title?: string;
     agentId?: string | null;
     modelId?: string | null;
-    composerDraftJson?: string | null;
     deletedAtMs?: number;
     updatedAtMs?: number;
 }

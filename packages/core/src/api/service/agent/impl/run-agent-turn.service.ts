@@ -291,7 +291,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     /** MCP 管理器行（内部行 mcpManager，满足 {listEnabledTools} 窄切片）。 */
     private get mcp() { return CoreContainer.get("mcpManager"); }
     /** 会话 KKV（内部行；同一代共享行实例）。 */
-    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
+    private get fileCacheRepository() { return CoreContainer.get("fileCacheRepository"); }
 
     // —— 类内内存状态与行间取（拍板③：自己的内存状态可存字段；管理器一律经行取，
     //    行缓存保证同代一份，与原「每个服务实例一份」的装配语义一致）——
@@ -302,7 +302,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     /** Agent 管理器（agentManager 行；定义存储 / 两层合并 / 写回编排已收进 AgentManager 类内取值属性）。 */
     private get agentManager(): Pick<AgentManager, "queryMergedByProjectId"> { return CoreContainer.get("agentManager"); }
 
-    /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
+    /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ streamMetricsRepository（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
     private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
 
     // —— R14：run 生命周期与 run 态持久化（编排住 run 单元管理器，服务逐方法转调）——
@@ -591,7 +591,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             sessionId: childSessionId,
             // 子回合的取消信号（由父 scope 派生）：取消竞速 + 长请求 abort。
             signal: childAbortScope.signal,
-            sessionKkv: this.sessionKkv,
+            fileCache: this.fileCacheRepository,
             // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
             ...(skillsCtx != null ? {skills: skillsCtx} : {}),
             // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + website 可用性的产物。
@@ -1180,7 +1180,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // 回合取消信号：ToolRunner 用它做取消竞速（所有工具的兜底），
                 // curl / website 还把它透传给 fetch，让在途请求同步 abort。
                 signal: parentSignal,
-                sessionKkv: this.sessionKkv,
+                fileCache: this.fileCacheRepository,
                 // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
                 ...(skillsCtx != null ? {skills: skillsCtx} : {}),
                 // website 工具读取：站点读口 + 请求管理器 + 装配期站点描述快照。

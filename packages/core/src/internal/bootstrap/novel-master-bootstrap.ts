@@ -76,6 +76,8 @@ const log = LogFactory.create("bootstrap");
  *   会话绑定与兜底模型分别读写这两列。
  * - chat_project 的 agent_config_json 由 chat-project-drop-agent-config-json-v1 删除；
  *   项目级智能体配置已下线，列里只是残留数据。
+ * - chat_session 的 composer_draft_json 由 composer-draft-unify-v1 搬进 session kkv
+ *   （composer/draft）后删除；输入框草稿与批注合并持久化，存草稿不再经过会话更新口。
  * - chat_message.snapshot_version 记录消息快照截断点（旧 checkpoint_record 表与消息指针列由
  *   checkpoint-record-retire-v1 退役）；新库直接由 DDL 建出。
  * - vfs_revision 主键从全局 version 改为 (path, version) 复合键（版本号改 UUID、保留存量整数），
@@ -83,7 +85,7 @@ const log = LogFactory.create("bootstrap");
  *   新装库 canonical DDL 直接是新形态，该迁移对已新形态库为 no-op。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 43;
+export const SCHEMA_BOOT_VERSION = 44;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [

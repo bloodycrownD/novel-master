@@ -4,7 +4,6 @@
  * @module domain/manager/chat/clear-session-prompt-caches
  */
 
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -25,13 +24,12 @@ export const SessionPromptCaches = {
    * best-effort）。
    */
     async clear(sessionId: string): Promise<void> {
-        // 对象装配拍板②：会话 KKV 是登记表内部行，方法签名里的依赖参数改类内经
-        // CoreContainer 取值（无状态 helper 对象，取值收在方法体内）。
-        const sessionKkv = CoreContainer.get("sessionKkv");
+        // file_cache 域的清一律经它的仓储行（fileCacheRepository）；无状态 helper 对象，
+        // 取值收在方法体内。
         try {
-            const fileCleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
-            if (!fileCleared.ok) {
-                log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error: fileCleared.error });
+            const cleared = await CoreContainer.get("fileCacheRepository").clear(sessionId);
+            if (!cleared.ok) {
+                log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error: cleared.error });
             }
         } catch (error) {
             log.warn(`best-effort 清空提示词缓存失败（session=${sessionId}）`, { error });
@@ -40,11 +38,6 @@ export const SessionPromptCaches = {
 
     /** 只清该 session 的 `file_cache` 域，失败沿 Result 交还。 */
     async clearFileCache(sessionId: string): Promise<Result<void, AppError>> {
-        const sessionKkv = CoreContainer.get("sessionKkv");
-        const cleared = await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
-        if (!cleared.ok) {
-            return Result.err(cleared.error);
-        }
-        return Result.ok(undefined);
+        return CoreContainer.get("fileCacheRepository").clear(sessionId);
     },
 } as const;

@@ -4,10 +4,9 @@
  * agent-runner / 手动压缩直调本模块（hide-message + kkv 清理收拢在一个入口），
  * 不经事件编排器。api 门面
  * `service/compaction-conditions/impl/run-compaction.service` 的 Compaction
- * namespace 与 CompactionRunService 端口签名不变（§8.2 B1-2 ②，desktop 每次
- * 现拼调端口零改动）；压缩运行时元组（sessionKkv + messages）在
- * {@link CompactionOps} 类内经取值属性取（对象装配拍板②），deps 类型真源同迁本文件
- * （§8.2 B 组总纲 ①，manager 不引 api/service 的端口类型）。
+ * namespace 与 CompactionRunService 端口签名不变；清 file_cache 走它的仓储行
+ *（fileCacheRepository），messages 读删走内部行 messageRuntimeService，都在
+ * {@link CompactionOps} 类内经取值属性取。
  *
  * 行为口径：
  * 1. 按 `hideStartDepth` 构造 open-ended depth slice，调用 hide-message；
@@ -34,9 +33,7 @@ import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-m
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
@@ -54,12 +51,6 @@ export type CompactionTrigger = "manual" | "auto";
 export interface RunCompactionMessages {
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
-}
-
-/** runCompaction 的运行时依赖（两参兼容面的形参类型；CompactionOps 类内已改行间取，本类型随兼容面保留）。 */
-export interface RunCompactionDeps {
-    readonly sessionKkv: SessionKkvPort;
-    readonly messages: RunCompactionMessages;
 }
 
 /** runCompaction 的调用参数。 */
@@ -101,12 +92,12 @@ function cancelledResult(hooks?: LongTaskHooks): RunCompactionResult | null {
 
 /**
  * 压缩执行 ops（原 createCompactionOps 闭包工厂补成类，对象装配红线「不许工厂函数
- * 造对象」）：sessionKkv / messages 经取值属性取（内部行 sessionKkv、行 messages——
- * 行实例一代一套，与原「deps 绑死闭包」的绑定语义一致）；持有者 DefaultAgentRunner
+ * 造对象」）：file_cache 仓储与 messages 经取值属性取（内部行 fileCacheRepository、
+ * 行 messageRuntimeService——行实例一代一套）；持有者 DefaultAgentRunner
  * 与手动压缩编排各自现造本类（无状态，行为不变）。
  */
 export class CompactionOps {
-    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
+    private get fileCacheRepository() { return CoreContainer.get("fileCacheRepository"); }
 
     /** 压缩消费的消息读删窄切片：messages 行的运行时段读口（MessageRuntimeService 结构满足本切片）。 */
     private get messages(): RunCompactionMessages { return CoreContainer.get("messageRuntimeService"); }
@@ -173,7 +164,7 @@ export class CompactionOps {
         // 清不掉最多多读一次 VFS，不能把「压缩成功」翻成「压缩失败」。
         if ((params.trigger ?? "auto") === "manual") {
             try {
-                const cleared = await this.sessionKkv.clearDomain(params.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+                const cleared = await this.fileCacheRepository.clear(params.sessionId);
                 if (!cleared.ok) {
                     log.warn(`手动压缩后 best-effort 清空 file_cache 失败（session=${params.sessionId}）`, { error: cleared.error });
                 }

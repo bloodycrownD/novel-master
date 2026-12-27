@@ -1,6 +1,6 @@
 /**
  * 批注回合态草稿（→ `runAgentTurn` 入参）。
- * 允许进程内 store API（`chat-annotate-draft-store`）；禁止写入 `composer_draft_json`。
+ * 允许进程内随 ComposerDraft 持久化（由 ComposerDraftService 统一读写 session kkv）。
  *
  * @module domain/model/chat/annotate-draft.schema
  */

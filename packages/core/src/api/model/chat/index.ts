@@ -9,6 +9,10 @@
 export type { AnnotateDraft } from "./annotate-draft.schema.js";
 export { ComposerDraftSchema } from "./composer-draft.schema.js";
 export type {
+    /** Composer 草稿（正文 + 附件 + 确认胶囊区间 + 未发送批注的整份未发送状态）。 */
+    ComposerDraft,
+    /** save 写侧入参：只改正文/附件/区间，annotates 由服务保留。 */
+    ComposerDraftSaveInput,
     /** Composer 草稿中的确认胶囊区间（`[start, end)`，UTF-16 码元偏移）。 */
     ComposerDraftTokenRange,
 } from "./composer-draft.schema.js";

@@ -12,7 +12,6 @@ CREATE TABLE IF NOT EXISTS chat_session (
     id TEXT NOT NULL PRIMARY KEY,
     project_id TEXT NOT NULL,
     title TEXT,
-    composer_draft_json TEXT NULL,
     agent_id TEXT NULL,
     model_id TEXT NULL,
     parent_session_id TEXT NULL,

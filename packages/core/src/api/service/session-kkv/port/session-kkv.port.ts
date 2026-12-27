@@ -12,12 +12,12 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /**
- * 会话生命周期内的键值存储（文件缓存 / user_vfs_pending 等域）。
+ * 会话生命周期内的键值存储（裸键值面；三个业务域 composer / file_cache /
+ * stream_metrics 各有专门的仓储当主人，应用不再直接经本端口读写某个域）。
  *
  * @remarks
  * - {@link get} 缺失时返回 `Result.ok(null)`（不抛错），便于调用方按 miss 处理。
  * - 会话删除整表清在清理链路经仓储执行。
- * - 置位成功改为 {@link clearDomain}(`file_cache`)，保留 pending（压缩仅手动 trigger 清、自动不清——见 run-compaction 头注释）。
  * - 分叉出的会话**不**复制本表行。
  */
 export interface SessionKkvPort {
@@ -33,6 +33,6 @@ export interface SessionKkvPort {
 
     delete(sessionId: string, domain: string, key: string): Promise<Result<void, AppError>>;
 
-    /** 清空指定 domain（如 file_cache / user_vfs_pending）。 */
+    /** 清空指定 domain（整域清理；业务域日常读写清走各自的仓储）。 */
     clearDomain(sessionId: string, domain: string): Promise<Result<void, AppError>>;
 }

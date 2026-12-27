@@ -8,7 +8,7 @@ import type { MessageAttachment } from "@/api/model/message/message-attachment.s
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
+import type { OverflowSinkContext } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import type { Agent } from "@/api/model/agent/agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
@@ -115,8 +115,8 @@ export type BuiltinToolContext = {
     readonly vfs: VfsManager;
     readonly projectId: string;
     readonly sessionId: string;
-    /** 可选：`write` 成功后 upsert `file_cache` `full:{path}`；`edit` / delete / rename / move 不读写此字段。 */
-    readonly sessionKkv?: SessionKkvPort;
+    /** 可选：`write` 成功后经 file_cache 仓储回写 `full:{path}`；`edit` / delete / rename / move 不读写此字段。 */
+    readonly fileCache?: OverflowSinkContext["fileCache"];
     /**
      * 可选：VFS 内允许访问的路径前缀白名单（全树绝对路径前缀，如 `/projects/{pid}/meta`）。
      * `ToolPathPolicy` 在 schema 校验之后从 input 抽取路径做第二道闸，越界报 `TOOL_FORBIDDEN`；

@@ -17,7 +17,6 @@ interface SessionRow {
     readonly deletedAtMs: number | null;
     readonly agentId: string | null;
     readonly modelId: string | null;
-    readonly composerDraftJson?: string | null;
 }
 
 /** 项目内的一个会话。 */
@@ -39,8 +38,6 @@ export class Session {
     readonly agentId: string | null;
     /** 会话记录的兜底模型编号：智能体定义上 pin 的模型优先，这里只在定义没有 pin 时兜底；null 表示没有兜底模型。 */
     readonly modelId: string | null;
-    /** `composer_draft_json` 列原始 JSON；未设置时为 null。 */
-    readonly composerDraftJson?: string | null;
 
     /** 新建一行：id 现生成，两个时间都取当前；agentId / modelId 不给就是没有绑定 / 没有兜底模型。 */
     constructor(projectId: string, title: string | null, parentSessionId: string | null, agentId?: string | null, modelId?: string | null);
@@ -57,7 +54,6 @@ export class Session {
             this.deletedAtMs = projectIdOrRow.deletedAtMs;
             this.agentId = projectIdOrRow.agentId;
             this.modelId = projectIdOrRow.modelId;
-            this.composerDraftJson = projectIdOrRow.composerDraftJson ?? null;
             return;
         }
         this.id = Random.uuid();
@@ -69,6 +65,5 @@ export class Session {
         this.deletedAtMs = null;
         this.agentId = agentId ?? null;
         this.modelId = modelId ?? null;
-        this.composerDraftJson = null;
     }
 }

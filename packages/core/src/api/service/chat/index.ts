@@ -1,8 +1,8 @@
 /**
  * chat 域服务出口（`@novel-master/core/service/chat`）：chat 域全部端口类型。
  * 服务实例不再经本出口交付——全部进登记表行（方案「核心包行表」）：三真行
- * sessions / messages / usageStats、常驻行 annotateDraft / chatParts /
- * chatAttachmentScan / chatPresentation、内部行 chatAnnotateDraftStore；应用经
+ * sessions / messages / usageStats、常驻行 composerDraft / chatParts /
+ * chatAttachmentScan / chatPresentation、内部行 composerDraftManager；应用经
  * `CoreServices.get(行名)` 取值，两端不再 import 核心包的实例。项目服务的端口
  * 类型与实现在 `api/service/project`，出口是 `@novel-master/core/service/project`。
  * 服务规则整改后，原 `@novel-master/core/common` 直接导出的 chat 零件
@@ -36,7 +36,7 @@ export type {
     UsageStatsRequestPageQuery,
     SessionUsageDetail,
 } from "./port/usage-stats.port.js";
-export type { AnnotateDraftService } from "./port/annotate-draft.port.js";
+export type { ComposerDraftService } from "./port/composer-draft.port.js";
 // chat 零件服务端口：composer `@路径` / chip、聊天链接（resolve / isHttpLink /
 // notFoundMessage / R9 chatLinkRoute）、技能卡、消息值判定、元数据读取、回滚
 // 确认 descriptor、正文提取（fromBlocks）、R18 消息编辑合并（applyTextEdit）、

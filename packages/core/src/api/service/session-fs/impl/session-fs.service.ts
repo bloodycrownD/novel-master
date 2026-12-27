@@ -9,10 +9,10 @@ import type { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SessionFsService } from "../port/session-fs.port.js";
 
-/** SessionFsService 门面：两个回滚方法逐层转调 RollbackWithDraftManager。 */
+/** SessionFsService 门面：两个回滚方法逐层转调 SessionRollbackManager。 */
 export class DefaultSessionFsService implements SessionFsService {
     private get rollbackManager(): SessionFsService {
-        return CoreContainer.get("rollbackWithDraftManager");
+        return CoreContainer.get("sessionRollbackManager");
     }
 
     async rollbackTo(messageId: string): Promise<Result<void, AppError>> {

@@ -13,7 +13,6 @@
  * 下次重新回填。
  */
 
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { FileCacheCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/session-kkv/file-cache-codec.js";
@@ -84,9 +83,9 @@ type FileMetaProbe = {
     readonly mtimeMs: number | undefined;
 };
 
-/** file_cache 写回（延迟 / 立即两分支共用）：sessionKkv 按 FileCacheCodec 序列化写入（会话 KKV 经登记表内部行现取）。 */
+/** file_cache 写回（延迟 / 立即两分支共用）：经 fileCacheRepository 行按 FileCacheCodec 序列化写入。 */
 const writeFileCache = async (deps: LoadOrFillFileCacheDeps, key: string, payload: FileCachePayload): Promise<void> => {
-    await CoreContainer.get("sessionKkv").set(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload(payload));
+    await CoreContainer.get("fileCacheRepository").set(deps.sessionId, key, FileCacheCodec.serializeFileCachePayload(payload));
 };
 
 export const FileCache = {
@@ -95,9 +94,8 @@ export const FileCache = {
    *
    * ⚠️ 占位 payload **不写 file_cache**（降级来源一律不落库，见 {@link FillResult.degraded}）：
    * `file_cache` 命中无条件返回、**无 mtime 校验**，改写它的只有改规则后
-   * 的缓存清空 / 手动压缩 / 置位 / 回滚（回滚清
-   * `SESSION_KKV_COMPOSER_STATUS_DOMAINS`，含本域）/ 会话删除（自动压缩不清，
-   * 见 run-compaction 头注释）⇒ 一次偶发读失败就会
+   * 的缓存清空 / 手动压缩 / 置位 / 回滚（快照回退了文件才清，见 session-rollback
+   * 头注释）/ 会话删除（自动压缩不清，见 run-compaction 头注释）⇒ 一次偶发读失败就会
    * 让该 path 在本会话余下所有轮次都渲染成 `(missing)`，且再也不会自愈。
    * 这与同域「超大文件占位符不写 cache」的既有决策自相矛盾。
    *
@@ -106,11 +104,11 @@ export const FileCache = {
    */
     // nm-style: keep-public — 「cache 命中即返回、miss 回填」是 file_cache 域的读策略契约：生产入口在 chat 域 attachment-hydrator（跨域唯一读入口，assemble 路径走 fillFromVfs 是另一条「已自行查过 cache」的管线）；内联会把本域读策略搬进 chat 域调用点，14 处测试也以它为入口验证命中/回填/降级语义。
     async loadOrFill(deps: LoadOrFillFileCacheDeps): Promise<FileCachePayload> {
-        // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreContainer
-        // 取值属性取当代实例；sessionId / vfs / path / status 仍是数据参数。
-        const sessionKkv = CoreContainer.get("sessionKkv");
+        // 对象装配拍板②：file_cache 域的读写都经它的仓储行（fileCacheRepository），deps 里的
+        // 服务参数不携带；sessionId / vfs / path / status 仍是数据参数。
+        const fileCache = CoreContainer.get("fileCacheRepository");
         const key = FileCacheCodec.fileCacheKey(deps.status, deps.path);
-        const rawResult = await sessionKkv.get(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
+        const rawResult = await fileCache.get(deps.sessionId, key);
         if (rawResult.ok && rawResult.value != null) {
             const parsed = FileCacheCodec.parseFileCachePayload(rawResult.value);
             if (parsed.ok) {

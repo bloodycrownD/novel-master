@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  composer-draft-unify-v1 迁移专用语句：把 chat_session.composer_draft_json 里的旧草稿
+  搬进 session_kkv_entry（composer/draft）、清掉 user_vfs_pending 死域残留。
+  删列走 DDL 通道豁免 mapper（ALTER TABLE 在迁移文件内的常量里）。
+-->
+<mapper namespace="composer_draft_unify_v1">
+
+  <!-- 列出仍带旧草稿 JSON 的会话行（迁移体逐行解析后写入 session kkv）。 -->
+  <select id="listComposerDraftRows">
+    SELECT id, composer_draft_json
+    FROM chat_session
+    WHERE composer_draft_json IS NOT NULL AND composer_draft_json != ''
+  </select>
+
+  <!-- 清掉 user_vfs_pending 死域的全部残留行（无写方的老域，幂等）。 -->
+  <delete id="deleteUserVfsPending">
+    DELETE FROM session_kkv_entry WHERE domain = 'user_vfs_pending'
+  </delete>
+
+</mapper>

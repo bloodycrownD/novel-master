@@ -50,7 +50,7 @@ export class SqliteSessionKkv implements SessionKkvPort {
         return Result.ok(undefined);
     }
 
-    /** 清空指定 domain（如 file_cache / user_vfs_pending）。 */
+    /** 清空指定 domain（整域清理；业务域日常读写清走各自的仓储）。 */
     clearDomain(sessionId: string, domain: string): Promise<Result<void, AppError>> {
         return this.sessionKkvRepository.clearDomain(sessionId, domain);
     }

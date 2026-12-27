@@ -14,7 +14,6 @@ import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { SetMessageFloorResult } from "@/api/model/message/message-floor.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
@@ -31,7 +30,7 @@ export class MessageManager extends BaseManager {
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get modelManager() { return this.container.get("modelManager"); }
-    private get sessionKkv() { return this.container.get("sessionKkv"); }
+    private get fileCacheRepository() { return this.container.get("fileCacheRepository"); }
 
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.messageRepository.queryByParams(params);
@@ -184,7 +183,7 @@ export class MessageManager extends BaseManager {
         if (!written.ok) {
             return Result.err(written.error);
         }
-        const cleared = await this.sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+        const cleared = await this.fileCacheRepository.clear(sessionId);
         if (!cleared.ok) {
             log.warn("set-floor 提交后清 file_cache 失败（缓存多读一次盘，不影响置位结果）", { sessionId, detail: cleared.error.message });
         }

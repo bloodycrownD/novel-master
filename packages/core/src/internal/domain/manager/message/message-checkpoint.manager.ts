@@ -7,7 +7,6 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { assert } from "@/api/common/util/assert.js";
-import { SESSION_KKV_COMPOSER_STATUS_DOMAINS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { Path } from "@/api/common/util/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -71,15 +70,6 @@ export class MessageCheckpointManager extends BaseManager {
             if (!deleted.ok) {
                 return Result.err(deleted.error);
             }
-            // 真删到了行就清掉会话的输入框状态缓存（它是按当前消息算的）。
-            if (deleted.value > 0) {
-                for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
-                    const cleared = await self.container.get("sessionKkvRepository").clearDomain(sessionId, domain);
-                    if (!cleared.ok) {
-                        return Result.err(cleared.error);
-                    }
-                }
-            }
             return Result.ok(undefined);
         });
     }
@@ -115,15 +105,6 @@ export class MessageCheckpointManager extends BaseManager {
             const deleted = await self.messageManager.deleteFrom(sessionId, message.seq);
             if (!deleted.ok) {
                 return Result.err(deleted.error);
-            }
-            // 真删到了行就清掉会话的输入框状态缓存（它是按当前消息算的）。
-            if (deleted.value > 0) {
-                for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
-                    const cleared = await self.container.get("sessionKkvRepository").clearDomain(sessionId, domain);
-                    if (!cleared.ok) {
-                        return Result.err(cleared.error);
-                    }
-                }
             }
             return Result.ok(undefined);
         });

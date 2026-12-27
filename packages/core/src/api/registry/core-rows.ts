@@ -86,7 +86,8 @@ import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/bui
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
-import { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import { ComposerDraftManager } from "@/internal/domain/manager/chat/composer-draft.manager.js";
+import { SessionRollbackManager } from "@/internal/domain/manager/chat/session-rollback.manager.js";
 import { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
@@ -99,7 +100,6 @@ import { SessionManager } from "@/internal/domain/manager/session/session.manage
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -124,7 +124,7 @@ import { DefaultSessionRuntimeService } from "@/api/service/chat/impl/session-ru
 import { DefaultMessageRuntimeService } from "@/api/service/message/impl/message-runtime.service.js";
 import { DefaultUsageStatsService } from "@/api/service/chat/impl/usage-stats.service.js";
 import { DefaultMessageTranscriptEffectsService } from "@/api/service/message/impl/message-transcript-effects.service.js";
-import { AnnotateDraftServiceImpl } from "@/api/service/chat/impl/annotate-draft.service.js";
+import { DefaultComposerDraftService } from "@/api/service/chat/impl/composer-draft.service.js";
 import { DefaultChatPartsService } from "@/api/service/chat/impl/chat-parts.service.js";
 import { DefaultChatAttachmentScanService } from "@/api/service/chat/impl/composer-scan.service.js";
 import { DefaultChatPresentationService } from "@/api/service/chat/impl/presentation.service.js";
@@ -146,6 +146,9 @@ import { repositoryRow, type RegistryAccessor, type RegistryRow } from "@/api/co
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
+import { StreamMetricsRepository } from "@/internal/domain/repository/session-run-state/impl/stream-metrics.repository.js";
+import { ComposerDraftRepository } from "@/internal/domain/repository/chat/impl/composer-draft.repository.js";
+import { FileCacheRepository } from "@/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
 import { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
 import { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -171,7 +174,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn"] as const;
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraftService", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "chatAnnotateDraftStore", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["composerDraftManager", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -211,6 +214,9 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "vfsContentRepository",
     "messageRepository",
     "sessionKkvRepository",
+    "composerDraftRepository",
+    "fileCacheRepository",
+    "streamMetricsRepository",
     "kkvRepository",
     "dbMaintenanceRepository",
     "usageStatsRepository",
@@ -327,19 +333,19 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     usageStatsService: () => new DefaultUsageStatsService(),
 
     // 方案行表「新增（公开）」：原 api/service/chat/impl 各文件的模块级单例改行（单例导出随装配改造删除）；
-    // annotateDraft 逐方法转调内部行 chatAnnotateDraftStore，chatParts / chatAttachmentScan / chatPresentation
+    // composerDraft 逐方法转调内部行 composerDraftManager，chatParts / chatAttachmentScan / chatPresentation
     // 逐方法转调 internal/domain/component/chat 零件本体（服务规则整改已收口，实现即薄类）。
-    // 常驻行：install 换代不清缓存，与今天的进程级单例一致（批注草稿状态、chatParts 的 R9 路由挂载跨代保留）。
+    // 常驻行：install 换代不清缓存，与今天的进程级单例一致（chatParts 的 R9 路由挂载跨代保留）。
     // nm-style: keep-public — 两端经 CoreServices.get(行名) 取值（桌面 messages.ts / mobile chat.repository.ts 等）；按字符串键计数不可见。
-    annotateDraftService: () => new AnnotateDraftServiceImpl(),
+    composerDraftService: () => new DefaultComposerDraftService(),
     chatPartsService: () => new DefaultChatPartsService(),
     chatAttachmentScanService: () => new DefaultChatAttachmentScanService(),
     chatPresentationService: () => new DefaultChatPresentationService(),
 
-    // 内部行（方案行表「内部行」）：批注草稿进程内 store（ChatAnnotateDraftStore，类名带 Impl 后缀避开存储名单守卫）——常驻行，
-    // bySession 状态与 listeners 集合跨 install 换代保留；annotateDraft 行与 manager 层
-    // rollback-with-draft 经取值属性取同一实例。
-    chatAnnotateDraftStore: () => new ChatAnnotateDraftStore(),
+    // 内部行（manager/chat 域）：输入框整份草稿的读写清 / 批注 CRUD / 订阅广播编排
+    // （ComposerDraftManager）——常驻行，订阅者集合跨 install 换代保留（草稿值不缓存，
+    // 每次直读 session kkv）；composerDraft 行与 session-rollback 编排经取值属性取同一实例。
+    composerDraftManager: () => new ComposerDraftManager(),
 
     // 内部行（manager/chat 域：原静态对象 / 对象字面量 / 闭包工厂补成类，行名 = 原对象名小驼峰）。
     // 行体只剩 new；依赖在类内经取值属性取，事务回调内用回调给的实例取。
@@ -364,6 +370,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     vfsContentRepository: repositoryRow(SqliteVfsContentRepository),
     messageRepository: messageRepositoryRow,
     sessionKkvRepository: repositoryRow(SqliteSessionKkvRepository),
+    composerDraftRepository: repositoryRow(ComposerDraftRepository),
+    fileCacheRepository: repositoryRow(FileCacheRepository),
+    streamMetricsRepository: repositoryRow(StreamMetricsRepository),
     kkvRepository: repositoryRow(SqliteKkvRepository),
     dbMaintenanceRepository: repositoryRow(SqliteDbMaintenanceRepository),
     usageStatsRepository: repositoryRow(SqliteUsageStatsRepository),
@@ -385,7 +394,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     usageStatsAggregator: () => new UsageStatsAggregator(),
     promptPreviewManager: () => new PromptPreviewManager(),
     sessionPromptInputManager: () => new SessionPromptInputManager(),
-    rollbackWithDraftManager: () => new RollbackWithDraftManager(),
+    sessionRollbackManager: () => new SessionRollbackManager(),
     chatLinkRouter: () => new ChatLinkRouter(),
 
     // 内部行（manager/{agent,provider,prompt,tokenizer} 域：原静态对象 / 对象字面量补成类，

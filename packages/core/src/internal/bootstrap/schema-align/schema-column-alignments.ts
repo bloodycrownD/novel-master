@@ -32,11 +32,6 @@ export type SchemaColumnAlignment = {
 export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
     {
         table: "chat_session",
-        column: "composer_draft_json",
-        addColumnSql: "ALTER TABLE chat_session ADD COLUMN composer_draft_json TEXT NULL",
-    },
-    {
-        table: "chat_session",
         column: "agent_id",
         addColumnSql: "ALTER TABLE chat_session ADD COLUMN agent_id TEXT NULL",
     },

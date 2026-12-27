@@ -1,5 +1,5 @@
 /**
- * nm-workspace-state KKV 键名 SSoT（kkv 域的键约定，与 session-kkv-domains 同级）。
+ * nm-workspace-state KKV 键名 SSoT（kkv 域的键约定）。
  *
  * @module domain/model/kkv/workspace-state-keys
  */

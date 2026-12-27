@@ -26,7 +26,6 @@ function rowToSession(row: Row): Session {
         deletedAtMs: row.deleted_at_ms == null ? null : Number(row.deleted_at_ms),
         agentId: Coerce.nullableText(row.agent_id),
         modelId: Coerce.nullableText(row.model_id),
-        composerDraftJson: Coerce.nullableText(row.composer_draft_json),
     });
 }
 
@@ -42,7 +41,7 @@ function queryParams(query: SessionQuery): Record<string, unknown> {
 }
 
 function hasChanges(changes: SessionChanges): boolean {
-    return changes.title !== undefined || changes.agentId !== undefined || changes.modelId !== undefined || changes.composerDraftJson !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
+    return changes.title !== undefined || changes.agentId !== undefined || changes.modelId !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
 }
 
 function updateParams(id: string | undefined, ids: readonly string[] | undefined, changes: SessionChanges, filter?: SessionUpdateFilter): Record<string, unknown> {
@@ -52,7 +51,6 @@ function updateParams(id: string | undefined, ids: readonly string[] | undefined
         title: changes.title,
         agentId: changes.agentId,
         modelId: changes.modelId,
-        composerDraftJson: changes.composerDraftJson,
         deletedAtMs: changes.deletedAtMs,
         updatedAtMs: changes.updatedAtMs,
         deleted: filter?.deleted,
@@ -98,7 +96,6 @@ export class SessionRepository extends BaseRepository implements SessionPort {
             deletedAtMs: session.deletedAtMs,
             agentId: session.agentId,
             modelId: session.modelId,
-            composerDraftJson: session.composerDraftJson,
         });
         return Result.ok(undefined);
     }

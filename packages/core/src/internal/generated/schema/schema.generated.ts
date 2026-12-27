@@ -20,7 +20,6 @@ export const CHAT_SCHEMA_STATEMENTS: readonly string[] = [
     id TEXT NOT NULL PRIMARY KEY,
     project_id TEXT NOT NULL,
     title TEXT,
-    composer_draft_json TEXT NULL,
     agent_id TEXT NULL,
     model_id TEXT NULL,
     parent_session_id TEXT NULL,

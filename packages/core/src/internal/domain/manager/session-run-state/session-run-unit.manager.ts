@@ -21,8 +21,6 @@
 
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
-import { SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -63,8 +61,8 @@ export class SessionRunUnitManager {
     /** `session_run_state` 持久层窄口：sessionRunState 行的 upsert / listByStatuses 面（服务实现是仓储的逐字转发，行为与原构造注入的仓储一致）。 */
     private get store(): SessionRunStateStore { return CoreContainer.get("sessionRunStateService"); }
 
-    /** 速率读回（水合 settled 行）用：内部行 sessionKkv。 */
-    private get sessionKkv(): SessionKkvPort { return CoreContainer.get("sessionKkv"); }
+    /** 冻结末值速率的读写清（stream_metrics 域的主人）：内部行 streamMetricsRepository。 */
+    private get streamMetricsRepository() { return CoreContainer.get("streamMetricsRepository"); }
 
     /** per-session run 状态登记（内存状态机：受理 starting → running → settled；替换吸收=覆盖 set）。 */
     private readonly statuses = new Map<string, SessionRunStatus>();
@@ -220,12 +218,9 @@ export class SessionRunUnitManager {
         }
         const settledRows: SessionRunHydratedSettled[] = [];
         for (const row of settledResult.value) {
-            // 冻结末值速率从 session KKV 读回；KKV 缺失/解析失败即省略速率段。
-            let rawRate: string | null = null;
-            if (this.sessionKkv != null) {
-                const rateResult = await this.sessionKkv.get(row.sessionId, METRICS_DOMAIN, FINAL_RATE_KEY);
-                rawRate = rateResult.ok ? rateResult.value : null;
-            }
+            // 冻结末值速率从 stream_metrics 仓储读回；缺行/解析失败即省略速率段。
+            const rateResult = await this.streamMetricsRepository.query(row.sessionId);
+            const rawRate = rateResult.ok ? rateResult.value : null;
             // 快照没带 runId（旧格式/身份未知）→ 兼容采用；带 runId 但与 settled
             // 行不一致（settled 行被新 run 覆盖、KKV 还留着上一轮残留的竞态窗口）
             // → 视为缺值，不把上一轮的速度拼到本轮「上次生成」上。
@@ -247,17 +242,14 @@ export class SessionRunUnitManager {
      * 身份加固字段——水合读回时与 settled 行 runId 比对，空串省略该字段，写出
      * 即旧格式值）；payload 空 = 删掉上一轮残留（本轮无速率时必须清，否则水合
      * 按 sessionId 读回会把旧速率拼到本轮「上次生成」上）。展示派生值——写
-     * 失败只丢速率段，吞错留日志（端上同款）。KKV 未注入（内存模式）no-op。
+     * 失败只丢速率段，吞错留日志（端上同款）。
      */
-    // nm-style: keep-public — 生产活代码：run-agent-turn.service.ts:452 writeSessionFinalRate 经实例字段 runUnitManager（声明类型即本类）调用，检测器按名计数漏计该调用点。
+    // nm-style: keep-public — 生产活代码：run-agent-turn.service.ts writeSessionFinalRate 经实例字段 runUnitManager（声明类型即本类）调用，检测器按名计数漏计该调用点。
     writeFinalRate(sessionId: string, payload: {readonly rate: number; readonly tokens: number; readonly atMs: number; readonly runId?: string} | null): void {
-        if (this.sessionKkv == null) {
-            return;
-        }
         if (payload == null) {
-            this.sessionKkv.delete(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY).then((deleted) => {
-                if (!deleted.ok) {
-                    log.warn("final rate delete failed", {sessionId, err: deleted.error});
+            this.streamMetricsRepository.clear(sessionId).then((cleared) => {
+                if (!cleared.ok) {
+                    log.warn("final rate delete failed", {sessionId, err: cleared.error});
                 }
             }).catch(err => {
                 log.warn("final rate delete failed", {sessionId, err});
@@ -265,7 +257,7 @@ export class SessionRunUnitManager {
             return;
         }
         const serialized = StreamFinalRate.serializeSnapshot(payload);
-        this.sessionKkv.set(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY, serialized).then((saved) => {
+        this.streamMetricsRepository.save(sessionId, serialized).then((saved) => {
             if (!saved.ok) {
                 log.warn("final rate persist failed", {sessionId, err: saved.error});
             }
