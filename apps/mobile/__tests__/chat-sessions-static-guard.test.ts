@@ -1463,9 +1463,8 @@ const GB_COMMON_BARREL_FROM = /from\s*['"]@novel-master\/core\/common['"]/;
 // 2026-12-18 common 归位（common 归位线）：api/common 散文件并入子目录、errors/either→errors/result、
 // Outcome 数据类导出落地，桶面按现状重钉（排序后逐行一致）。
 // 2026-12-27 启发式 token 估算重构（收口落共享文件）：真分词器退役，摘 tokenizer 七行
-// （CHARACTERS_PER_TOKEN_RATIO / ChunkCount / EncodingRegistry / HeuristicTokenCounter /
-// OpenAiStyleMessageCount / TokenizerFamilyResolver / TokenizerTextCount），补 token-estimate
-// 两行（TokenFeatureBuckets + TOKEN_ESTIMATE_BUCKETS 值行与五类型 type 行）。
+// （旧的字符折算与分词器系列符号），补 token-estimate 两行（TokenFeatureBuckets +
+// TOKEN_ESTIMATE_BUCKETS + TOKEN_ESTIMATE_START_RATES 值行与五类型 type 行）。
 const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export type { EventSubscription } from \"../model/events/event-subscription.js\";",
     "export type { InFlightRequest } from \"./cancel/in-flight-request.js\";",
@@ -1513,7 +1512,7 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { TdbcBindings } from \"./tdbc/tdbc-bindings.js\";",
     "export { TdbcOpen, type ParsedTdbcUrl } from \"./tdbc/tdbc-open.js\";",
     "export { Text } from \"./util/text.js\";",
-    "export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS } from \"./token-estimate/token-feature-buckets.js\";",
+    "export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS, TOKEN_ESTIMATE_START_RATES } from \"./token-estimate/token-feature-buckets.js\";",
     "export { TokenFormat } from \"./tokenizer/token-format.js\";",
     "export { ToolArguments } from \"./net/tool-arguments.js\";",
     "export { UpdateCheck, type FetchFn, type UpdateCheckData } from \"./update-check/update-check.js\";",

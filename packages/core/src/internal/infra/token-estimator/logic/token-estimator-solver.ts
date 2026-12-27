@@ -8,7 +8,7 @@
  * @module internal/infra/token-estimator/logic/token-estimator-solver
  */
 
-import { TOKEN_ESTIMATE_BUCKETS, TokenFeatureBuckets, type TokenEstimateRates, type TokenFeatureVector } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_BUCKETS, TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates, type TokenFeatureVector } from "@/api/common/token-estimate/token-feature-buckets.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { TokenEstimatorState } from "./token-estimator-accumulator.js";
 
@@ -17,11 +17,7 @@ const BUCKET_COUNT = TOKEN_ESTIMATE_BUCKETS.length;
 /** 消元主元阈值：绝对值低于它视为奇异列，该未知数解保持 0。 */
 const PIVOT_EPSILON = 1e-12;
 
-/** 起点权重（token-calibrator 的 gpt 条目，另补 `message` / `image` 两桶）：所有模型的先验与零样本兜底。 */
-const GPT_START_RATES: TokenEstimateRates = { han: 0.9369, latin: 0.2272, digit: 0.8867, hangul: 0.7902, cyrillic: 0.2831, emoji: 2.2016, other: 0.1561, message: 4, image: 1000 };
-
 export const TokenEstimatorSolver = {
-    GPT_START_RATES,
     /** 指数遗忘因子：0.97 ≈ 跟踪最近约 30 轮观测。 */
     OBSERVE_FORGETTING: 0.97,
     /** 岭正则力度：约一轮千字符量级的样本才能把某桶权重拉离先验。 */
@@ -40,7 +36,7 @@ export const TokenEstimatorSolver = {
             const g = state.g.slice();
             for (let j = 0; j < BUCKET_COUNT; j++) {
                 a[j]![j]! += TokenEstimatorSolver.PRIOR_STRENGTH;
-                g[j]! += TokenEstimatorSolver.PRIOR_STRENGTH * TokenEstimatorSolver.GPT_START_RATES[TOKEN_ESTIMATE_BUCKETS[j]!];
+                g[j]! += TokenEstimatorSolver.PRIOR_STRENGTH * TOKEN_ESTIMATE_START_RATES[TOKEN_ESTIMATE_BUCKETS[j]!];
             }
             const m = a.map((row, i) => [...row, g[i]!]);
             for (let col = 0; col < BUCKET_COUNT; col++) {
@@ -69,7 +65,7 @@ export const TokenEstimatorSolver = {
             }
             return rates;
         }
-        return { ...GPT_START_RATES };
+        return { ...TOKEN_ESTIMATE_START_RATES };
     },
 
     /**

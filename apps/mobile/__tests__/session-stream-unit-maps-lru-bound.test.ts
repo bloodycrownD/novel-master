@@ -13,9 +13,10 @@
  * 不能被同文件首条用例消费掉。
  */
 import {describe, expect, it, jest, afterEach} from '@jest/globals';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 
 /** 与 manager 两张常驻表的 500 LRU 上限同值。 */
@@ -76,7 +77,7 @@ function createManager(opts: {
     // 持久化段生产恒启用（构造参数整改：原 runStateService 开关哨兵随纯内存死分支删除，
     // 触达一律经 runRepository 假件）。
     Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-    Container.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     liveManagers.push(manager);
     if (opts.skipHydrate !== true) {

@@ -194,7 +194,7 @@ export function ConversationPanel({
     const metricsRunKey = `${sessionId}:${activeRunId ?? ''}`;
     // 流式增量估算的九桶权重（主进程随统计响应下发）：会话切换拉一拍读口，
     // run 终态推送再更新（同通道）；run 起手用当刻权重建估算器（见 hook 注释）。
-    const [streamRates, setStreamRates] = useState<TokenEstimateRates | null>(null);
+    const [streamRates, setStreamRates] = useState<TokenEstimateRates | undefined>(undefined);
     useEffect(() => {
         let cancelled = false;
         void ipcPromptChatTokenLabel({ projectId, sessionId })

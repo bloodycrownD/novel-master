@@ -13,12 +13,12 @@
  * - 增量估算（②）：`createDesktopStreamTokenEstimator(rates)` 建尾窗计数器
  *   （正文/思考各一条），encode 为九桶权重估算（`estimateRaw`）。权重由主进程
  *   随统计响应下发（`PromptChatTokenStatsResponse.rates`），每个 run 起手用
- *   当时的权重建一套；权重还没到位（首个会话首轮、读口未回）时本轮增量记 0，
- *   usage 到达照常重锚，下一个 run 起手即用上新权重。
+ *   当时的权重建一套；权重还没到位（首个会话首轮、读口未回）时用 gpt 起点权重
+ *   建，usage 到达照常重锚，下一个 run 起手即用上新权重。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SlidingTokenRate, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounterInstance, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
-import type { TokenEstimateRates } from "@shared/logic/token-estimate";
+import { TOKEN_ESTIMATE_START_RATES, type TokenEstimateRates } from "@shared/logic/token-estimate";
 import { createDesktopStreamTokenEstimator } from "@/hooks/stream-token-estimator";
 
 /**
@@ -112,8 +112,8 @@ type LastRunSnapshot = {
  * 先例）。缺省不传时退化为纯 running 边沿语义。
  *
  * `rates`（②）：主进程随统计响应下发的九桶权重。每个 run 起手用当刻的权重
- * 建一套增量估算器（正文/思考各一条）；还没到位（null / undefined）时本轮
- * 增量记 0，usage 到达照常重锚——run 途中权重到达不重建（重建会丢已累计的
+ * 建一套增量估算器（正文/思考各一条）；还没到位（undefined）时用 gpt 起点
+ * 权重，usage 到达照常重锚——run 途中权重到达不重建（重建会丢已累计的
  * 尾窗），下一个 run 起手即用上。
  */
 // nm-style: keep-local — React hook 本身是状态边界（acc/估算器/采样序列的 ref 生命周期与 250ms tick），use-agent-stream-metrics-hook.test.tsx 动态 import 渲染验证；内联进组件会拆散状态机并破坏测试锁名。
@@ -125,14 +125,25 @@ type AgentStreamMetricsHook = {
     readonly noteUsage: (completionTokens: number) => void;
 };
 
-export function useAgentStreamMetrics(running: boolean, runKey?: string | null, rates?: TokenEstimateRates | null): AgentStreamMetricsHook {
+type StreamEstimatorPair = {
+    text: IncrementalTokenCounterInstance;
+    thinking: IncrementalTokenCounterInstance;
+};
+
+export function useAgentStreamMetrics(running: boolean, runKey?: string | null, rates?: TokenEstimateRates): AgentStreamMetricsHook {
     const accRef = useRef<MetricsAcc>(emptyAcc());
     /** 权重可能随统计响应晚到：用 ref 取最新值，run 起手现读，不进 effect 依赖。 */
-    const ratesRef = useRef<TokenEstimateRates | null | undefined>(rates);
+    const ratesRef = useRef<TokenEstimateRates | undefined>(rates);
     ratesRef.current = rates;
-    /** 实时 token 估算器（正文/思考各一条；权重未到位为 null，本轮增量记 0）。 */
-    const textEstimatorRef = useRef<IncrementalTokenCounterInstance | null>(null);
-    const thinkingEstimatorRef = useRef<IncrementalTokenCounterInstance | null>(null);
+    /** 实时 token 估算器（正文/思考各一条；默认按起点权重，run 起手换当刻权重）。 */
+    const estimatorsRef = useRef<StreamEstimatorPair | null>(null);
+    if (estimatorsRef.current === null) {
+        estimatorsRef.current = {
+            text: createDesktopStreamTokenEstimator(TOKEN_ESTIMATE_START_RATES),
+            thinking: createDesktopStreamTokenEstimator(TOKEN_ESTIMATE_START_RATES),
+        };
+    }
+    const estimators: StreamEstimatorPair = estimatorsRef.current;
     /**
    * 速率采样序列（core 共用采样器，经 tokenizer 计量服务构造）：token 变化
    * 才记样本，校正点重 seed（source 翻转与窗口折叠两种情形；翻转/折叠前
@@ -152,15 +163,10 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
     const [lastRun, setLastRun] = useState<LastRunSnapshot | null>(null);
     const [tick, setTick] = useState(0);
 
-    /** 当前增量估算（不含基线）：正文+思考尾窗估算之和；权重未到位为 0。 */
+    /** 当前增量估算（不含基线）：正文+思考尾窗估算之和。 */
     const estimateIncrementTokens = useCallback((): number => {
-        const text = textEstimatorRef.current;
-        const thinking = thinkingEstimatorRef.current;
-        if (text != null && thinking != null) {
-            return text.tokens + thinking.tokens;
-        }
-        return 0;
-    }, []);
+        return estimators.text.tokens + estimators.thinking.tokens;
+    }, [estimators]);
 
     /** 重算 `completionTokens = max(0, 基线 + 增量估算)`（delta 归账后调用）。 */
     const recomputeCompletionTokens = useCallback((): void => {
@@ -171,10 +177,10 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
     useEffect(() => {
         if (running) {
             accRef.current = { ...emptyAcc(), startedAtMs: Date.now() };
-            // 新 run：用当刻权重建估算器、采样序列一起重 seed（防跨 run 差分污染首个窗口）。
-            const currentRates = ratesRef.current;
-            textEstimatorRef.current = currentRates == null ? null : createDesktopStreamTokenEstimator(currentRates);
-            thinkingEstimatorRef.current = currentRates == null ? null : createDesktopStreamTokenEstimator(currentRates);
+            // 新 run：用当刻权重（未到位用起点权重）建估算器、采样序列一起重 seed（防跨 run 差分污染首个窗口）。
+            const currentRates = ratesRef.current ?? TOKEN_ESTIMATE_START_RATES;
+            estimators.text = createDesktopStreamTokenEstimator(currentRates);
+            estimators.thinking = createDesktopStreamTokenEstimator(currentRates);
             rateSampler.reset();
             setLastRun(null);
             const id = setInterval(() => setTick((t) => t + 1), 250);
@@ -200,11 +206,11 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
             }
             const acc = accRef.current;
             acc.textChars += delta.length;
-            textEstimatorRef.current?.push(delta);
+            estimators.text.push(delta);
             recomputeCompletionTokens();
             rateSampler.sample(acc.completionTokens, acc.tokenSource, Date.now());
         },
-        [rateSampler, recomputeCompletionTokens]
+        [estimators, rateSampler, recomputeCompletionTokens]
     );
 
     const noteThinkingDelta = useCallback(
@@ -214,11 +220,11 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
             }
             const acc = accRef.current;
             acc.thinkingChars += delta.length;
-            thinkingEstimatorRef.current?.push(delta);
+            estimators.thinking.push(delta);
             recomputeCompletionTokens();
             rateSampler.sample(acc.completionTokens, acc.tokenSource, Date.now());
         },
-        [rateSampler, recomputeCompletionTokens]
+        [estimators, rateSampler, recomputeCompletionTokens]
     );
 
     const noteUsage = useCallback(

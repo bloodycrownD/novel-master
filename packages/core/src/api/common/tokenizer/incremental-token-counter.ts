@@ -1,7 +1,7 @@
 /**
- * 尾窗增量 token 计数器（stream-metrics-native ②）：把「逐 delta 的实时 token
- * 估算」从 `ceil(chars / 3.35)` 启发式升级为真 BPE 计数，且**不持有全文**、
- * **不每次全量重算**。
+ * 尾窗增量 token 计数器（stream-metrics-native ②）：给「逐 delta 的实时 token
+ * 估算」一个**不持有全文**、**不每次全量重算**的尾窗计数器；encode 由调用方
+ * 注入（现为九桶权重估算 `estimateRaw`）。
  *
  * 背景与取舍（实测数字为 Node v22 + js-tiktoken 1.0.21 / cl100k_base）：
  * - 全量重算不可行：12,000 字符的纯中文无空白串单次 encode 约 88s（cl100k 的

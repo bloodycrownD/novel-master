@@ -12,13 +12,14 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {AppState} from 'react-native';
 import {EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortScopeFactory, SimpleEventBus} from '@novel-master/core/common';
+import {AbortScopeFactory, SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {RUN_FINISH_CALIBRATION_INTERVAL_MS, RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS, RunFinishCalibrationProbe} from '@/lib/logic/chat/run-finish-calibration-probe'
 import {
     SessionStreamUnitManager,
 } from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 
 // R14：受理门禁/在途判定的真源收核心——dist 直构真 SessionRunUnitManager + 真 agent
 // abort registry（与生产装配同源，session-stream-unit-persist.test 同款 harness）。
@@ -228,7 +229,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         // 消息读口已收敛 queryByParams 单口（返回 Result 空集；旧 listBySession/Tail/Page 已退役）。
         Container.register('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))} as never);
         Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-        Container.register('tokenEstimatorFactory', {createForSession: () => null});
+        Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
         const manager = new SessionStreamUnitManager();
         manager.markHydrated();
         liveManagers.push(manager);

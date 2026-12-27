@@ -19,7 +19,7 @@
  * @module domain/manager/usage/session-usage
  */
 
-import { TokenFeatureBuckets, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
 import { ModelSettings } from "@/api/model/provider/model-settings.js";
 import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { ContextUsage, SessionUsageSummary } from "@/internal/domain/model/chat/usage-stats.js";
@@ -102,7 +102,7 @@ export class SessionUsageManager extends BaseManager {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
             }
         }
-        const rates = savedModelId != null ? await this.tokenEstimatorStateManager.rates(savedModelId) : TokenEstimatorSolver.GPT_START_RATES;
+        const rates = savedModelId != null ? await this.tokenEstimatorStateManager.rates(savedModelId) : TOKEN_ESTIMATE_START_RATES;
         let anchor: StoredNovelMasterChatMessage | null = null;
         if (model != null) {
             const anchorFound = await this.messageRepository.queryLatestWithUsage(sessionId, model.vendorModelId);

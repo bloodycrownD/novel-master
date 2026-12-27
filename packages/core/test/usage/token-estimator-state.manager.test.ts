@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TextBlocks, NovelMasterChatMessage } from "@novel-master/core/model/message";
-import { TokenFeatureBuckets, type TokenEstimateRequestView } from "../../src/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRequestView } from "../../src/api/common/token-estimate/token-feature-buckets.js";
 import { Model } from "../../src/api/model/provider/model.js";
 import type { ModelChanges } from "../../src/internal/domain/repository/model/port/model.port.js";
 import { ModelDefaultSettingsFactory } from "../../src/internal/domain/component/model/model-default-settings.factory.js";
@@ -59,18 +59,18 @@ function view(text: string): TokenEstimateRequestView {
 
 /** 按起点权重现算与估算同量级的观测值（比率 ≈ 1，落在离群带宽内）。 */
 function inBandTokens(text: string): number {
-    return Math.max(1, Math.round(TokenFeatureBuckets.estimateRaw(text, TokenEstimatorSolver.GPT_START_RATES)));
+    return Math.max(1, Math.round(TokenFeatureBuckets.estimateRaw(text, TOKEN_ESTIMATE_START_RATES)));
 }
 
 describe("TokenEstimatorStateManager.rates", () => {
     it("无累加器记录 → gpt 起点权重", async () => {
-        assert.deepEqual(await managerWith(fakeModelRepository()).rates("est-model"), TokenEstimatorSolver.GPT_START_RATES);
+        assert.deepEqual(await managerWith(fakeModelRepository()).rates("est-model"), TOKEN_ESTIMATE_START_RATES);
     });
 
     it("坏 JSON（解析失败 / 结构不对）→ gpt 起点权重", async () => {
         const manager = managerWith(fakeModelRepository({ "est-model": "not-json{", "est-bad-shape": JSON.stringify({ garbage: true }) }));
-        assert.deepEqual(await manager.rates("est-model"), TokenEstimatorSolver.GPT_START_RATES);
-        assert.deepEqual(await manager.rates("est-bad-shape"), TokenEstimatorSolver.GPT_START_RATES);
+        assert.deepEqual(await manager.rates("est-model"), TOKEN_ESTIMATE_START_RATES);
+        assert.deepEqual(await manager.rates("est-bad-shape"), TOKEN_ESTIMATE_START_RATES);
     });
 
     it("正常累加器记录 → 解出的当前权重", async () => {
@@ -142,6 +142,6 @@ describe("TokenEstimatorStateManager.observe", () => {
         const manager = managerWith(repo);
         const model = makeModel();
         await assert.doesNotReject(() => manager.observe(model, view("hello"), 10));
-        assert.deepEqual(await manager.rates("est-model"), TokenEstimatorSolver.GPT_START_RATES);
+        assert.deepEqual(await manager.rates("est-model"), TOKEN_ESTIMATE_START_RATES);
     });
 });

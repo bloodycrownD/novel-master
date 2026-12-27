@@ -19,10 +19,9 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_USAGE, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
-import {IncrementalTokenCounter, SimpleEventBus} from '@novel-master/core/common';
+import {IncrementalTokenCounter, SimpleEventBus, TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
-import {HeuristicTokenCounter} from '../test-utils/core-shim';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
@@ -37,6 +36,16 @@ const SESSION_STREAM_APPLY_INTERVAL_MS = 64;
 /** 时钟起点（fake timers 的 Date.now 从此起算，断言可精确）。 */
 const CLOCK_START_MS = 1_000_000;
 
+/** 按 gpt 起点权重的估算值（未预热/无工厂时的默认口径）。 */
+function startTokens(text: string): number {
+    return TokenFeatureBuckets.estimateRaw(text, TOKEN_ESTIMATE_START_RATES);
+}
+
+/** 按 gpt 起点权重建实时估算器的测试工厂。 */
+function createStartEstimator(): IncrementalTokenCounterContract {
+    return IncrementalTokenCounter.create({encode: (text: string) => startTokens(text)});
+}
+
 /** 推过两段缓冲（32ms 合并 + 64ms apply）所需的全部时间。 */
 function advanceStreamTimers(extraMs = 10): void {
     jest.advanceTimersByTime(
@@ -48,9 +57,7 @@ function advanceStreamTimers(extraMs = 10): void {
 
 function createHarness(options?: {
     readonly settledGraceMs?: number;
-    readonly tokenEstimatorFactory?: (
-        sessionId: string,
-    ) => IncrementalTokenCounterContract | null;
+    readonly tokenEstimatorFactory?: (sessionId: string) => IncrementalTokenCounterContract;
 }) {
     const eventBus = new SimpleEventBus();
     const abortRegistry = {
@@ -104,7 +111,7 @@ function createHarness(options?: {
     // 构造参数整改：旋钮与估算器工厂收进登记行（原构造参数 tokenEstimatorFactory 仍由
     // options 供给——本文件专测估算口径，经行数据注入；settledGraceMs 同）。
     Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
-    Container.register('tokenEstimatorFactory', {createForSession: (sessionId: string) => (options?.tokenEstimatorFactory ?? (() => null))(sessionId)});
+    Container.register('tokenEstimatorFactory', {createForSession: (sessionId: string) => (options?.tokenEstimatorFactory ?? createStartEstimator)(sessionId)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, abortRegistry, sessions, projects, runAgentTurn, manager};
@@ -258,11 +265,11 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         const snap = h.manager.snapshot('a');
         expect(snap?.partialText).toBe('Hello world');
         expect(snap?.partialThinking).toBe('hmm');
-        // heuristic 折算：ceil((11+3)/3.35) = 5
+        // 起点权重折算：Hello world + hmm 的九桶估算之和（latin：10 + 3 个非空白字符）
         expect(snap?.metrics).toEqual({
             textChars: 11,
             thinkingChars: 3,
-            completionTokens: 5,
+            completionTokens: startTokens('Hello world') + startTokens('hmm'),
             tokenSource: 'heuristic',
         });
         expect(snap?.startedAtMs).toBe(CLOCK_START_MS);
@@ -275,7 +282,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         expect(afterStep?.metrics).toEqual({
             textChars: 11,
             thinkingChars: 3,
-            completionTokens: 5,
+            completionTokens: startTokens('Hello world') + startTokens('hmm'),
             tokenSource: 'heuristic',
         });
 
@@ -641,7 +648,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
         expect(after?.metrics).toEqual({
             textChars: 3,
             thinkingChars: 0,
-            completionTokens: 1, // ceil(3/3.35)
+            completionTokens: startTokens('abc'),
             tokenSource: 'heuristic',
         });
         expect(after?.startedAtMs).toBe(before?.startedAtMs);
@@ -660,7 +667,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
         expect(settled?.metrics).toEqual({
             textChars: 3,
             thinkingChars: 0,
-            completionTokens: 1,
+            completionTokens: startTokens('abc'),
             tokenSource: 'heuristic',
         });
         expect(settled?.partialText).toBe('abc'); // settle 冲刷落地
@@ -672,7 +679,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
         expect(frozen?.metrics).toEqual({
             textChars: 3,
             thinkingChars: 0,
-            completionTokens: 1,
+            completionTokens: startTokens('abc'),
             tokenSource: 'heuristic',
         });
         expect(frozen?.elapsedMs).toBe(5000);
@@ -693,13 +700,13 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
         expect(snapA?.metrics).toEqual({
             textChars: 3,
             thinkingChars: 2,
-            completionTokens: 2, // ceil(5/3.35)
+            completionTokens: startTokens('aaa') + startTokens('cc'),
             tokenSource: 'heuristic',
         });
         expect(snapB?.metrics).toEqual({
             textChars: 2,
             thinkingChars: 0,
-            completionTokens: 1, // ceil(2/3.35)
+            completionTokens: startTokens('bb'),
             tokenSource: 'heuristic',
         });
         expect(snapA?.partialText).toBe('aaa');
@@ -888,13 +895,13 @@ describe('T-U13: 跨项目并行等价', () => {
         expect(snapA?.metrics).toEqual({
             textChars: 5,
             thinkingChars: 2,
-            completionTokens: 3, // ceil(7/3.35)
+            completionTokens: startTokens('alpha') + startTokens('aa'),
             tokenSource: 'heuristic',
         });
         expect(snapB?.metrics).toEqual({
             textChars: 4,
             thinkingChars: 0,
-            completionTokens: 2, // ceil(4/3.35)
+            completionTokens: startTokens('beta'),
             tokenSource: 'heuristic',
         });
         expect(snapA?.pendingChildren).toEqual(['ca']);
@@ -1064,33 +1071,30 @@ describe('token 化指标（T-M5/T-M7）', () => {
         new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
-    it('T-M7: heuristic 按累计字符长度取 ceil——逐 delta 更新与 HeuristicTokenCounter.countText 全量计数严格一致', async () => {
+    it('T-M7: 未预热按 gpt 起点权重估算——逐 delta 更新与 estimateRaw 累计严格一致', () => {
         const h = createHarness();
         startRunningRun(h, 'a', 'r1');
 
         // 分多条 delta（含正文/思考交替）逐次核对折算值。
         const chunks = ['abc', '中文内容', 'de', '更多思考'];
-        let textLen = 0;
-        let thinkingLen = 0;
+        let text = '';
+        let thinking = '';
         chunks.forEach((chunk, index) => {
             if (index % 2 === 0) {
                 publishTextDelta(h.eventBus, 'a', 'r1', chunk);
-                textLen += chunk.length;
+                text += chunk;
             } else {
                 publishThinkingDelta(h.eventBus, 'a', 'r1', chunk);
-                thinkingLen += chunk.length;
+                thinking += chunk;
             }
             const metrics = h.manager.snapshot('a')?.metrics;
             expect(metrics?.tokenSource).toBe('heuristic');
-            expect(metrics?.completionTokens).toBe(
-                Math.ceil((textLen + thinkingLen) / 3.35),
-            );
+            expect(metrics?.completionTokens).toBe(startTokens(text) + startTokens(thinking));
         });
 
-        // 与全量计数严格一致（单次 countText 口径，非逐 delta 浮点累加）。
-        const counter = new HeuristicTokenCounter();
+        // 与起点权重全量估算严格一致（单次 estimateRaw 口径）。
         expect(h.manager.snapshot('a')?.metrics.completionTokens).toBe(
-            (await counter.countText('x'.repeat(textLen + thinkingLen))).tokenCount,
+            startTokens('abcde') + startTokens('中文内容更多思考'),
         );
     });
 
@@ -1100,7 +1104,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
 
         publishTextDelta(h.eventBus, 'a', 'r1', 'abcdef');
         expect(h.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 2, tokenSource: 'heuristic'}),
+            expect.objectContaining({completionTokens: startTokens('abcdef'), tokenSource: 'heuristic'}),
         );
 
         // usage 事件（run 级累计真值）到达：重锚基线 → 读值 = 真值。
@@ -1109,28 +1113,28 @@ describe('token 化指标（T-M5/T-M7）', () => {
             expect.objectContaining({completionTokens: 999, tokenSource: 'usage'}),
         );
 
-        // 后续 delta 继续叠加增量（基线 997 + ceil(10/3.35)=3 → 1000）：不再被
+        // 后续 delta 继续叠加增量（基线 997.6368 + 10 字符估算 2.272 = 999.9088）：不再被
         // 「真值后 heuristic 不回写」的门拦死（①多步 run 冻结缺陷的修复点）。
         publishTextDelta(h.eventBus, 'a', 'r1', 'ghij');
         expect(h.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 1000, tokenSource: 'usage'}),
+            expect.objectContaining({completionTokens: 999.9088, tokenSource: 'usage'}),
         );
 
         // step 边界：token 与字数同为 run 级累计，不清零。
         publishStepCommitted(h.eventBus, 'a', 'r1');
         expect(h.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 1000, tokenSource: 'usage'}),
+            expect.objectContaining({completionTokens: 999.9088, tokenSource: 'usage'}),
         );
 
         // 第二条 usage（多 step 累计真值）到达：重锚到新真值，此后继续叠加
-        // （基线 1231 + ceil(11/3.35)=4 → 1235）。
+        // （基线 1231.728 + 11 字符估算 3.2089 = 1234.9369000000002）。
         publishUsage(h.eventBus, 'a', 'r1', 1234);
         expect(h.manager.snapshot('a')?.metrics).toEqual(
             expect.objectContaining({completionTokens: 1234, tokenSource: 'usage'}),
         );
         publishTextDelta(h.eventBus, 'a', 'r1', '一');
         expect(h.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 1235, tokenSource: 'usage'}),
+            expect.objectContaining({completionTokens: 1234.9369000000002, tokenSource: 'usage'}),
         );
     });
 
@@ -1180,7 +1184,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
     });
 
     it('②注入估算器：token 由估算器给出（非字符折算），usage 重锚后增量继续叠加', () => {
-        // 假估算器：1 字符 = 1 token（与 ceil(chars/3.35) 可区分）；每条通道
+        // 假估算器：1 字符 = 1 token（与起点权重可区分）；每条通道
         // 一条独立实例（正文/思考分别累计）。
         const createFakeEstimator = (): IncrementalTokenCounterContract => {
             let text = '';
@@ -1203,7 +1207,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
         const h = createHarness({tokenEstimatorFactory: () => createFakeEstimator()});
         startRunningRun(h, 'a', 'r1');
 
-        // 正文 4 字符 → 估算 4 tok（启发式会是 2 tok）。
+        // 正文 4 字符 → 估算 4 tok（起点权重会是 0.9088）。
         publishTextDelta(h.eventBus, 'a', 'r1', 'abcd');
         expect(h.manager.snapshot('a')?.metrics).toEqual(
             expect.objectContaining({completionTokens: 4, tokenSource: 'heuristic'}),
@@ -1238,10 +1242,10 @@ describe('token 化指标（T-M5/T-M7）', () => {
         const h = createHarness();
         startRunningRun(h, 'a', 'r1');
 
-        // openai 流中零事件段：heuristic 估算撑住显示（ceil(13/3.35)=4）。
+        // openai 流中零事件段：起点权重估算撑住显示（13 个非空白 latin 字符 → 2.4992）。
         publishTextDelta(h.eventBus, 'a', 'r1', 'step one body');
         expect(h.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 4, tokenSource: 'heuristic'}),
+            expect.objectContaining({completionTokens: startTokens('step one body'), tokenSource: 'heuristic'}),
         );
         publishStepCommitted(h.eventBus, 'a', 'r1');
 
@@ -1266,60 +1270,29 @@ describe('token 化指标（T-M5/T-M7）', () => {
         publishFinished(h.eventBus, 'a', 'r1');
         publishUsage(h.eventBus, 'a', 'r1', 700);
         expect(h.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 1, tokenSource: 'heuristic'}),
+            expect.objectContaining({completionTokens: startTokens('abc'), tokenSource: 'heuristic'}),
         );
     });
 
-    it('注入降级：工厂返回 null 与「只建其一成功」都整条回退启发式（G-2）', () => {
-        // 场景一：工厂恒返回 null（编码不可用，不抛错）→ 整条回退启发式。
-        const nullFactory = createHarness({tokenEstimatorFactory: () => null});
-        startRunningRun(nullFactory, 'a', 'r1');
-        // ceil(13/3.35) = 4
-        publishTextDelta(nullFactory.eventBus, 'a', 'r1', 'step one body');
-        expect(nullFactory.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 4, tokenSource: 'heuristic'}),
-        );
-        publishThinkingDelta(nullFactory.eventBus, 'a', 'r1', '一二三四五');
-        // 累计 18 字符 → ceil(18/3.35) = 6
-        expect(nullFactory.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 6, tokenSource: 'heuristic'}),
-        );
-        nullFactory.manager.dispose();
-
-        // 场景二：只建其一成功（第一条计数器建成、第二条返回 null）——代码刻意
-        // 「两条都建成才启用」，半套状态会让正文/思考的增量口径不一致，整体回退。
-        let calls = 0;
-        const halfBuilt = createHarness({
+    it('注入工厂抛错：单元回落 gpt 起点权重估算器（不打断 run 受理）', () => {
+        const h = createHarness({
             tokenEstimatorFactory: () => {
-                calls += 1;
-                if (calls === 1) {
-                    let text = '';
-                    return {
-                        push(delta: string) {
-                            text += delta;
-                        },
-                        get tokens() {
-                            return text.length;
-                        },
-                        get unencodableChars() {
-                            return 0;
-                        },
-                        reset() {
-                            text = '';
-                        },
-                    };
-                }
-                return null;
+                throw new Error('estimator unavailable');
             },
         });
-        startRunningRun(halfBuilt, 'a', 'r1');
-        expect(calls).toBe(2);
-        publishTextDelta(halfBuilt.eventBus, 'a', 'r1', 'step one body');
-        // 半套未生效：读值是启发式 4（若误启用会是 1 字符 = 1 token 的 13）。
-        expect(halfBuilt.manager.snapshot('a')?.metrics).toEqual(
-            expect.objectContaining({completionTokens: 4, tokenSource: 'heuristic'}),
+        startRunningRun(h, 'a', 'r1');
+        publishTextDelta(h.eventBus, 'a', 'r1', 'step one body');
+        expect(h.manager.snapshot('a')?.metrics).toEqual(
+            expect.objectContaining({completionTokens: startTokens('step one body'), tokenSource: 'heuristic'}),
         );
-        halfBuilt.manager.dispose();
+        publishThinkingDelta(h.eventBus, 'a', 'r1', '一二三四五');
+        expect(h.manager.snapshot('a')?.metrics).toEqual(
+            expect.objectContaining({
+                completionTokens: startTokens('step one body') + startTokens('一二三四五'),
+                tokenSource: 'heuristic',
+            }),
+        );
+        h.manager.dispose();
     });
 
     it('注入跨 run：同会话二次 start 首读为 0，不带上一 run 的估算（G-2）', () => {
@@ -1345,7 +1318,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
             },
         });
         startRunningRun(h, 'a', 'r1');
-        // 首个 run 累计 8 tok（1 字符 = 1 token 的假估算器，启发式只会给 3）。
+        // 首个 run 累计 8 tok（1 字符 = 1 token 的假估算器，起点权重只会给 1.8176）。
         publishTextDelta(h.eventBus, 'a', 'r1', 'abcdefgh');
         expect(h.manager.snapshot('a')?.metrics.completionTokens).toBe(8);
         expect(created).toHaveLength(2);
@@ -1439,7 +1412,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
                 pendingChildren: [],
             }),
         ).toBe(true);
-        // 水合读值照旧（防御性重锚等价于 `读值 − ceil(chars/3.35)`）。
+        // 水合读值照旧（防御性重锚用默认起点权重估算器算增量，不写回 4321）。
         expect(h.manager.snapshot('hydrated')?.metrics.completionTokens).toBe(4_321);
         expect(factory).not.toHaveBeenCalled();
 

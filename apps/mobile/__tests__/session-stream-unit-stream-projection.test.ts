@@ -13,10 +13,11 @@
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_TOOL_USE} from '@novel-master/core/model/events';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {LogFactory} from '@novel-master/core/common';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
@@ -105,9 +106,9 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
     Container.register('agentRunManager', {run: () => new Promise(() => undefined)} as never);
     // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
-    // 随行数据给），估算器工厂恒 null 保持启发式口径。
+    // 随行数据给），估算器工厂给 gpt 起点权重。
     Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
-    Container.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, db, messages, manager};

@@ -207,7 +207,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行，负责人
     // 2026-12-13 口径；原拟的 runStateService 行随「纯内存模式」死分支删除退役）——
     // 实时 token 估算器工厂（原组装根 app-entry 注入的 tokenEstimatorFactory 收进本行；
-    // 估算器本体在单元 begin() 时按会话模型解析权重，提示未就绪返回 null 走单元启发式兜底）。行体只剩 new
+    // 估算器本体在单元 begin() 时按会话模型解析权重，没拿到时用 gpt 起点权重）。行体只剩 new
     // TokenEstimatorFactory（对象装配红线「不许工厂函数造对象」，原 makeTokenEstimatorFactory
     // 行体工厂补成类，类名 = 去掉 make 前缀）。
     tokenEstimatorFactory: () => new TokenEstimatorFactory(),

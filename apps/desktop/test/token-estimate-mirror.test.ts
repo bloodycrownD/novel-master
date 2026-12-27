@@ -9,8 +9,8 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TOKEN_ESTIMATE_BUCKETS, TokenFeatureBuckets, type TokenEstimateRates } from "@novel-master/core/common";
-import { estimateRaw } from "../shared/logic/token-estimate.js";
+import { TOKEN_ESTIMATE_BUCKETS, TOKEN_ESTIMATE_START_RATES as CORE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates } from "@novel-master/core/common";
+import { estimateRaw, TOKEN_ESTIMATE_START_RATES as MIRROR_START_RATES } from "../shared/logic/token-estimate.js";
 
 /** 镜像件应认识的九桶（顺序与 core TOKEN_ESTIMATE_BUCKETS 一致，键集断言用）。 */
 const MIRROR_BUCKETS = ["han", "latin", "digit", "hangul", "cyrillic", "emoji", "other", "message", "image"] as const;
@@ -49,6 +49,10 @@ const NEGATIVE: TokenEstimateRates = { han: -3, latin: 0.5, digit: 0, hangul: 1,
 describe("T-DS5: token-estimate 镜像与 core 同名同义", () => {
     it("桶集合与顺序同源（九桶名字面量一致）", () => {
         assert.deepEqual([...MIRROR_BUCKETS], [...TOKEN_ESTIMATE_BUCKETS]);
+    });
+
+    it("gpt 起点权重与 core 同值", () => {
+        assert.deepEqual(MIRROR_START_RATES, CORE_START_RATES);
     });
 
     it("estimateRaw：语料全量对拍（全一权重与加权两组）", () => {

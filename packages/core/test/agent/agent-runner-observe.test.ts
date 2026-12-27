@@ -26,7 +26,7 @@ import type { LlmProtocolManager } from "../../src/internal/domain/manager/model
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
-import { TokenEstimatorSolver } from "../../src/internal/infra/token-estimator/logic/token-estimator-solver.js";
+import { TOKEN_ESTIMATE_START_RATES } from "../../src/api/common/token-estimate/token-feature-buckets.js";
 import { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { BUILTIN_PROVIDER_UUID_OPENAI } from "../../src/internal/domain/model/provider/builtin-providers.js";
@@ -100,7 +100,7 @@ async function runnerDeps(deps: { readonly session: InMemoryAgentSession; readon
     } as unknown as ProviderManager);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     registerInternalRow("tokenEstimatorStateManager", {
-        rates: async () => ({ ...TokenEstimatorSolver.GPT_START_RATES }),
+        rates: async () => ({ ...TOKEN_ESTIMATE_START_RATES }),
         observe: async (savedModel: Model, view: ObservedCall["view"], inputTokens: number) => { deps.observations.push({ savedModel, view, inputTokens }); },
     } as unknown as CoreSet["tokenEstimatorStateManager"]);
     const registry: ToolRegistry = mountToolRegistry();

@@ -12,7 +12,7 @@ import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
@@ -21,6 +21,7 @@ import {
 } from '@novel-master/core/model/events';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {fakeServices} from '../test-utils/fake-services';
 
 // 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：manager 与本套件都经核心常驻行取进程级 Agent 运行标记（同一实例，跨 install 换代保留）。
@@ -119,7 +120,7 @@ function buildHarness(): {
     fakeServices('agentRunManager', {run: mockRunAgentTurn});
     fakeServices('runRepository', runRepository);
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
-    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, eventBus};
@@ -250,8 +251,8 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
 
         const line = renderMetricsLine(false, 's1');
         expect(line).toContain('上次生成');
-        // 工厂桩返回 null → 单元走启发式兜底 ceil(5/3.35)=2（新口径只改注入路径）。
-        expect(line).toContain('输出 2 tok');
+        // 无模型权重 → 单元用起点权重估 abcde = 1.136 → 展示取整 1。
+        expect(line).toContain('输出 1 tok');
         expect(line).not.toContain('0.0s'); // 历时 ≥ 1096ms，非零起点
     });
 
@@ -283,7 +284,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
 
         const line = renderMetricsLine(false, 's1');
         expect(line).toContain('上次生成');
-        expect(line).toContain('输出 90 tok'); // 兜底 ceil(300/3.35)
+        expect(line).toContain('输出 68 tok'); // 起点权重 300 个 latin × 0.2272 = 68.16
         // 末值速率段（此前冻结态整段省略）：有样本即显示，且不是衰减后的零头。
         expect(line).toMatch(/\d+(\.\d)? tok\/s/);
         expect(line).not.toMatch(/(^| )0 tok\/s/);
@@ -309,8 +310,8 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
 
         const line = renderMetricsLine(true, 's1');
         expect(line).toContain('生成中');
-        // 兜底 ceil(5/3.35)=2（首秒样本不足省略速率段）。
-        expect(line).toContain('输出 2 tok');
+        // 起点权重 abcde = 1.136 → 展示取整 1（首秒样本不足省略速率段）。
+        expect(line).toContain('输出 1 tok');
     });
 
     it('无单元且无 settled 投影：不渲染指标条', () => {
@@ -356,7 +357,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
         }
         const beforeCorrection = readLine();
         expect(beforeCorrection).toContain('生成中');
-        expect(beforeCorrection).toContain('输出 6 tok'); // 兜底 ceil(18/3.35)
+        expect(beforeCorrection).toContain('输出 4 tok'); // 起点权重 18 个 latin × 0.2272 = 4.0896
 
         // usage 校正：真值跳变到 1200（中文低估约半的典型幅度）。
         h.eventBus.publish(EVENT_AGENT_STREAM_USAGE, {

@@ -19,7 +19,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import {Result} from '@novel-master/core/common';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
@@ -28,6 +28,7 @@ import {
 } from '@novel-master/core/model/events';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import type { ChatMessageData } from '@novel-master/core/model/message';
 import type {SessionStreamMessageProjection, SessionStreamUnitView} from '../src/lib/service/chat/port/session-stream-unit-manager.port';
 
@@ -194,9 +195,9 @@ function buildHarness(): {
     fakeServices('agentRunManager', {run: jest.fn()});
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
     // 构造参数整改：旋钮与估算器工厂收进登记槽（yieldQuantum 同步 mock——fake timers
-    // 下无需真实定时器；宽限期钉住 30s；估算器恒 null 保持启发式口径）。
+    // 下无需真实定时器；宽限期钉住 30s；估算器工厂给 gpt 起点权重）。
     fakeServices('streamUnitTuning', {settledGraceMs: 30_000, yieldQuantum: async () => undefined});
-    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, eventBus};
@@ -312,8 +313,8 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
 
         const {texts, unmount} = await renderScreen();
         expect(texts.join(' | ')).toContain('生成中');
-        // 工厂桩返回 null → 启发式兜底 ceil(150/3.35)=45。
-        expect(texts.join(' | ')).toContain('输出 45 tok');
+        // 起点权重：150 个 latin × 0.2272 = 34.08 → 展示取整 34。
+        expect(texts.join(' | ')).toContain('输出 34 tok');
         expect(texts.join(' | ')).not.toContain('上次生成');
         unmount();
     });
@@ -327,7 +328,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
         const {texts, unmount} = await renderScreen();
         const line = texts.join(' | ');
         expect(line).toContain('上次生成');
-        expect(line).toContain('输出 90 tok'); // 兜底 ceil(300/3.35)
+        expect(line).toContain('输出 68 tok'); // 起点权重 300 个 latin × 0.2272 = 68.16
         expect(line).toMatch(/\d+(\.\d)? tok\/s/);
         expect(line).not.toContain('生成中');
         unmount();

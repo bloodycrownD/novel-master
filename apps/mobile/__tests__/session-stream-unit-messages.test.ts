@@ -31,9 +31,10 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortScopeFactory, SimpleEventBus} from '@novel-master/core/common';
+import {AbortScopeFactory, SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {SESSION_STREAM_MESSAGES_PAGE_SIZE} from '@/lib/service/chat/impl/session-stream-unit';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {
@@ -199,7 +200,7 @@ function createHarness(options?: {
     // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
     // 随行数据给；原 runStateService 持久层开关随纯内存死分支删除，触达一律经 runRepository 假件）。
     Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
-    Container.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, manager, db, messages, runAgentTurn};

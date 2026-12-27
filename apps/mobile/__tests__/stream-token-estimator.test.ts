@@ -6,13 +6,13 @@
  * `incremental-token-counter` 测试，本套件锁端上三件事：
  * - `create(rates)` 建出的计数器按权重计数（确定性断言，不再对拍编码表真值）；
  * - savedModelId 两层解析链（会话 modelId → 项目层定义 → 全局层定义）；
- * - 会话级 rates 提示缓存的命中 / 未就绪回退 null（调用方退启发式）/ TTL 过期淘汰。
+ * - 会话级 rates 提示缓存的命中 / 未就绪用 gpt 起点权重 / TTL 过期淘汰。
  *
  * @module test/stream-token-estimator
  */
 import {describe, expect, it, jest, afterEach} from '@jest/globals';
 import {type StreamTokenEstimatorDeps, StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
-import type {TokenEstimateRates} from '@novel-master/core/common';
+import {TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates} from '@novel-master/core/common';
 
 /** 让「按权重计数」可判别的特征权重：han 桶 2、其余 0。 */
 const HAN_ONLY_RATES: TokenEstimateRates = {han: 2, latin: 0, digit: 0, hangul: 0, cyrillic: 0, emoji: 0, other: 0, message: 0, image: 0};
@@ -118,12 +118,11 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
         await new Promise(resolve => setTimeout(resolve, 0));
 
         const counter = StreamTokenEstimator.createForSession(deps, 'session-rates');
-        expect(counter).not.toBeNull();
-        counter!.push('你好');
-        expect(counter!.tokens).toBe(4);
+        counter.push('你好');
+        expect(counter.tokens).toBe(4);
     });
 
-    it('未预热（或该会话无模型）：createForSession 返回 null（调用方退启发式），不抛错', async () => {
+    it('未预热（或该会话无模型）：createForSession 用 gpt 起点权重建，不抛错', async () => {
         const deps: StreamTokenEstimatorDeps = {
             sessions: {
                 // 会话读口先抛 → resolveSavedModelId catch 兜底 null（rates 口本用例不消费）。
@@ -137,10 +136,33 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
             },
             rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
         };
-        expect(StreamTokenEstimator.createForSession(deps, 'session-broken')).toBeNull();
-        // 后台 prime 已被踢起（解析失败缓存 null），落地后仍 null——不反复打仓储。
+        const first = StreamTokenEstimator.createForSession(deps, 'session-broken');
+        first.push('你好');
+        expect(first.tokens).toBe(TokenFeatureBuckets.estimateRaw('你好', TOKEN_ESTIMATE_START_RATES));
+        expect(first.tokens).toBe(1.8738);
+        // 后台 prime 已被踢起（解析失败缓存 null），落地后仍按起点权重——不反复打仓储。
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(StreamTokenEstimator.createForSession(deps, 'session-broken')).toBeNull();
+        const second = StreamTokenEstimator.createForSession(deps, 'session-broken');
+        second.push('abc');
+        expect(second.tokens).toBe(TokenFeatureBuckets.estimateRaw('abc', TOKEN_ESTIMATE_START_RATES));
+        expect(second.tokens).toBe(0.6816);
+    });
+
+    it('rates 未到位：多次 push 的增量累计等于 estimateRaw(全文, TOKEN_ESTIMATE_START_RATES)', async () => {
+        const deps: StreamTokenEstimatorDeps = {
+            sessions: {queryById: async () => ({ok: true as const, value: {projectId: 'p1', agentConfig: {agentId: 'a1', modelId: 'saved-unready'}}})},
+            agentService: emptyAgentService(),
+            rates: {rates: async () => ({ok: true as const, value: HAN_ONLY_RATES})},
+        };
+        const counter = StreamTokenEstimator.createForSession(deps, 'session-unready');
+        let full = '';
+        for (const chunk of ['你', '好', '世', '界']) {
+            counter.push(chunk);
+            full += chunk;
+            expect(counter.tokens).toBe(TokenFeatureBuckets.estimateRaw(full, TOKEN_ESTIMATE_START_RATES));
+        }
+        expect(counter.tokens).toBe(3.7476);
+        await new Promise(resolve => setTimeout(resolve, 0));
     });
 });
 
@@ -186,13 +208,13 @@ describe('会话级 rates 提示缓存的 TTL', () => {
         };
     }
 
-    it('过期条目不被采信：读口回退 null（启发式兜底），重新 prime 后取到新权重', async () => {
+    it('过期条目不被采信：读口按 gpt 起点权重估，重新 prime 后取到新权重', async () => {
         const runtime = createRuntime(HAN_ONLY_RATES);
         StreamTokenEstimator.primeModelHint(runtime.deps, 'session-ttl');
         await new Promise(resolve => setTimeout(resolve, 0));
 
         // TTL 内：提示被采信，按 han=2 计数。
-        const before = StreamTokenEstimator.createForSession(runtime.deps, 'session-ttl')!;
+        const before = StreamTokenEstimator.createForSession(runtime.deps, 'session-ttl');
         before.push('你好');
         expect(before.tokens).toBe(4);
 
@@ -202,13 +224,16 @@ describe('会话级 rates 提示缓存的 TTL', () => {
         const realNowMs = Date.now();
         const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(realNowMs + 11 * 60_000);
         try {
-            // 读口判定过期 → 不采信旧提示 → 本轮退启发式（null），并顺手踢一次 prime。
-            expect(StreamTokenEstimator.createForSession(runtime.deps, 'session-ttl')).toBeNull();
+            // 读口判定过期 → 不采信旧提示 → 本轮用 gpt 起点权重，并顺手踢一次 prime。
+            const expired = StreamTokenEstimator.createForSession(runtime.deps, 'session-ttl');
+            expired.push('hello');
+            expect(expired.tokens).toBe(TokenFeatureBuckets.estimateRaw('hello', TOKEN_ESTIMATE_START_RATES));
+            expect(expired.tokens).toBe(1.1360000000000001);
 
             // 重新 prime 落地后（条目已被淘汰，prime 的 has 守卫放行）取到新权重
             // ——与过期前那条计数器读值不同 ⟺ 换权重真的被看见了。
             await new Promise(resolve => setTimeout(resolve, 0));
-            const fresh = StreamTokenEstimator.createForSession(runtime.deps, 'session-ttl')!;
+            const fresh = StreamTokenEstimator.createForSession(runtime.deps, 'session-ttl');
             fresh.push('hello');
             expect(fresh.tokens).toBe(5);
         } finally {

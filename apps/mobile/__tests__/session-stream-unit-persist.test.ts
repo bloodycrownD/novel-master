@@ -21,11 +21,12 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA} from '@novel-master/core/model/events';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortScopeFactory, Result, SimpleEventBus, type AppError} from '@novel-master/core/common';
+import {AbortScopeFactory, Result, SimpleEventBus, TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/lib/logic/chat/run-state-writethrough'
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
@@ -251,7 +252,7 @@ function createHarness(options?: {
     fakeServices('agentRunManager', {run: runAgentTurn});
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     fakeServices('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: options?.yieldQuantum ?? (async () => undefined)} as never);
-    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     return {eventBus, runRepository, sessions, projects, runAgentTurn, manager};
 }
@@ -678,8 +679,8 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         expect(projection?.metrics).toEqual({
             textChars: 2,
             thinkingChars: 2,
-            // heuristic 兜底折算：ceil((2+2)/3.35) = 2
-            completionTokens: 2,
+            // 起点权重估算：正文 2 汉字 + 思考 2 汉字 = 3.7476
+            completionTokens: TokenFeatureBuckets.estimateRaw('正文', TOKEN_ESTIMATE_START_RATES) + TokenFeatureBuckets.estimateRaw('思考', TOKEN_ESTIMATE_START_RATES),
             tokenSource: 'heuristic',
         });
         expect(projection?.settledAtMs).toBeGreaterThanOrEqual(CLOCK_START_MS);
@@ -889,7 +890,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         expect(projection?.metrics).toEqual({
             textChars: 10,
             thinkingChars: 0,
-            completionTokens: 3, // ceil(10/3.35)
+            completionTokens: TokenFeatureBuckets.estimateRaw('second-run', TOKEN_ESTIMATE_START_RATES),
             tokenSource: 'heuristic',
         });
     });

@@ -24,7 +24,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
 import type { AgentStreamMetricsView } from "@/hooks/useAgentStreamMetrics";
 import type { UseAgentStreamCallbacks } from "@/hooks/useAgentStream";
-import type { TokenEstimateRates } from "@shared/logic/token-estimate";
+import { TOKEN_ESTIMATE_START_RATES, estimateRaw, type TokenEstimateRates } from "@shared/logic/token-estimate";
 import type { ReactTestRenderer } from "react-test-renderer";
 
 // 见文件头：先注册解析钩子，再动态导入 react 家族与 hook（整棵依赖树统一根副本）。
@@ -95,8 +95,8 @@ type MetricsHostProps = {
     readonly runKey: string;
     /** 帧号：note* 不发 state，读新累计值要靠显式 update 触发重渲染。 */
     readonly frame: number;
-    /** 注入的九桶权重（②；缺省/null = 权重未到位，本轮增量记 0）。 */
-    readonly rates?: TokenEstimateRates | null | undefined;
+    /** 注入的九桶权重（②；缺省 = 权重未到位，按 gpt 起点权重估算）。 */
+    readonly rates?: TokenEstimateRates | undefined;
 };
 
 function MetricsHost({ box, running, runKey, rates }: MetricsHostProps) {
@@ -104,7 +104,7 @@ function MetricsHost({ box, running, runKey, rates }: MetricsHostProps) {
     return null;
 }
 
-function createMetricsHarness(rates?: TokenEstimateRates | null) {
+function createMetricsHarness(rates?: TokenEstimateRates) {
     const box: { api: MetricsHookApi | null } = { api: null };
     let renderer: ReactTestRenderer | undefined;
     const element = (running: boolean, runKey: string, frame: number) => (
@@ -308,22 +308,55 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
         }
     });
 
-    it("权重未到位（null）：本轮增量记 0，usage 到达照常重锚", async () => {
-        // 首个会话首轮的窗口：统计读口还没回来，hook 没有 rates 可建估算器。
-        const h = createMetricsHarness(null);
+    it("权重未到位（undefined）：按 gpt 起点权重估算，usage 到达照常重锚", async () => {
+        // 首个会话首轮的窗口：统计读口还没回来，hook 用起点权重建估算器。
+        const h = createMetricsHarness(undefined);
         try {
             await h.render(true, "s1:r1");
             const api = h.api();
-            api.noteTextDelta("字".repeat(335));
+            const text = "字".repeat(335);
+            api.noteTextDelta(text);
             await h.refresh(true, "s1:r1", 1);
-            assert.equal(h.api().metrics?.completionTokens, 0);
+            assert.equal(h.api().metrics?.completionTokens, estimateRaw(text, TOKEN_ESTIMATE_START_RATES));
+            assert.equal(h.api().metrics?.completionTokens, 313.8615);
             assert.equal(h.api().metrics?.tokenSource, "heuristic");
 
-            // usage 到达照常重锚（增量 0 → 基线 = 真值），读值不被卡在 0。
+            // usage 到达照常重锚（基线 = 真值 − 当前增量估算），读值 = 真值。
             api.noteUsage(777);
             await h.refresh(true, "s1:r1", 2);
             assert.equal(h.api().metrics?.completionTokens, 777);
             assert.equal(h.api().metrics?.tokenSource, "usage");
+        } finally {
+            await h.unmount();
+        }
+    });
+
+    it("权重未到位（undefined）：多次 delta 的增量累计 = estimateRaw(正文/思考全文, 起点权重) 之和", async () => {
+        const h = createMetricsHarness(undefined);
+        try {
+            await h.render(true, "s1:r1");
+            const api = h.api();
+            let text = "";
+            let thinking = "";
+            let frame = 0;
+            for (const chunk of ["你", "好"]) {
+                text += chunk;
+                api.noteTextDelta(chunk);
+                frame += 1;
+                await h.refresh(true, "s1:r1", frame);
+                assert.equal(h.api().metrics?.completionTokens, estimateRaw(text, TOKEN_ESTIMATE_START_RATES));
+            }
+            for (const chunk of ["思", "考"]) {
+                thinking += chunk;
+                api.noteThinkingDelta(chunk);
+                frame += 1;
+                await h.refresh(true, "s1:r1", frame);
+                assert.equal(
+                    h.api().metrics?.completionTokens,
+                    estimateRaw(text, TOKEN_ESTIMATE_START_RATES) + estimateRaw(thinking, TOKEN_ESTIMATE_START_RATES),
+                );
+            }
+            assert.equal(h.api().metrics?.completionTokens, 3.7476);
         } finally {
             await h.unmount();
         }

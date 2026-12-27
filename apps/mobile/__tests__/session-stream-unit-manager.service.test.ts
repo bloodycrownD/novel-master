@@ -16,11 +16,12 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_PROJECT_DELETE} from '@novel-master/core/model/events';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import type { MessageAttachment } from '@novel-master/core/model/message';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {Platform} from 'react-native';
@@ -107,9 +108,9 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
     fakeServices('agentRunManager', {run: runAgentTurn as never});
     fakeServices('notifications', new AgentFinishedNotification());
     // 构造参数整改：旋钮与估算器工厂收进登记槽（yieldQuantum 同步 mock——fake timers
-    // 下无需真实定时器；估算器恒 null 保持启发式口径）。
+    // 下无需真实定时器；估算器工厂给 gpt 起点权重）。
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
-    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     liveManagers.push(manager);
     if (options?.skipHydrate !== true) {
@@ -350,7 +351,7 @@ describe('SessionStreamUnitManager', () => {
         // 构造参数整改：原持久层开关参数随纯内存死分支删除（受理即写 starting 行恒生效），
         // 旋钮收进 streamUnitTuning 槽。
         fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
-        fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+        fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
         const manager = new SessionStreamUnitManager();
         liveManagers.push(manager);
         manager.markHydrated();

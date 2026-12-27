@@ -47,13 +47,11 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
  * @module lib/service/chat/impl/session-stream-unit
  */
 import type { StoredNovelMasterChatMessage, MessageQuery } from '@novel-master/core/model/message';
-import {type Outcome, Result, type AppError} from '@novel-master/core/common';
+import {IncrementalTokenCounter, LogFactory, Result, SlidingTokenRate, TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type AppError, type Outcome} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
-import {SlidingTokenRate} from '@novel-master/core/common';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
 import type {TokenRateSampler} from '@novel-master/core/model/chat';
 import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
-import {LogFactory} from '@novel-master/core/common';
 import type {StreamWireChunk, StreamWireKind} from '../../../logic/chat/stream-wire-queue';
 import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
 import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
@@ -78,8 +76,10 @@ const SESSION_STREAM_APPLY_INTERVAL_MS = 64;
 /** 消息管线分页大小（对齐蓝本 useChatTabMessages 的 CHAT_PAGE_SIZE）。 */
 export const SESSION_STREAM_MESSAGES_PAGE_SIZE = 40;
 
-/** 启发式兜底的字符折算比（SillyTavern 口径）：未注入实时估算器时按 ceil(累计字符 / 该值) 折算。 */
-const CHARACTERS_PER_TOKEN_RATIO = 3.35;
+/** 按 gpt 起点权重建一条实时估算器（未注入工厂或工厂不可用时的恒定落点）。 */
+function createStartEstimator(): IncrementalTokenCounterContract {
+    return IncrementalTokenCounter.create({encode: text => TokenFeatureBuckets.estimateRaw(text, TOKEN_ESTIMATE_START_RATES)});
+}
 
 /** 单元内部流式 step 记录（不暴露原始结构，只经 streamRows 投影）。 */
 type StreamStepRecord = {
@@ -119,13 +119,11 @@ interface SessionStreamUnitOptions {
     /**
    * 实时 token 估算器工厂（stream-metrics-native ②）：由 runtime 装配方注入
    * （按会话模型权重估），单元为正文/思考各建一条独立估算器。
-   * **不注入 = 旧启发式行为**（`ceil(totalChars / 3.35)`），**未收到 usage 前**
-   * 与旧口径严格一致；usage 到达后按 ①「基线 + 增量」口径。工厂返回 null
-   * （权重提示未就绪 / 该会话无模型）同样回退。
+   * 未注入时单元按 gpt 起点权重建估算器；usage 到达后按 ①「基线 + 增量」口径。
    */
     readonly tokenEstimatorFactory?: (
         sessionId: string,
-    ) => IncrementalTokenCounterContract | null;
+    ) => IncrementalTokenCounterContract;
     /** run 终态回调（由 manager 的事件收尾路径触发，吞错）。 */
     readonly onSettled?: (status: SessionStreamRunSettledStatus) => void;
     /** settled(finished|failed) 的宽限销毁时长；缺省用模块默认值。 */
@@ -193,14 +191,14 @@ export class SessionStreamUnit {
    * 实时 token 估算器（stream-metrics-native ②）：正文/思考各一条独立尾窗
    * 计数器（`IncrementalTokenCounter.create` 的宿主绑定由装配方经
    * `tokenEstimatorFactory` 注入）。工厂不在构造函数里调、在 `begin()` 里
-   * 调（会话切换时的权重预热多半已就绪，这里命中缓存）；两条都建不起来
-   * （未注入/提示未就绪）时保持 null，走启发式兜底——投影形状与既有行为不变。
+   * 调（会话切换时的权重预热多半已就绪，这里命中缓存）；未注入或工厂抛错
+   * 时用 gpt 起点权重建的默认估算器。
    */
     private readonly tokenEstimatorFactory:
-        | ((sessionId: string) => IncrementalTokenCounterContract | null)
+        | ((sessionId: string) => IncrementalTokenCounterContract)
         | undefined;
-    private textTokenEstimator: IncrementalTokenCounterContract | null = null;
-    private thinkingTokenEstimator: IncrementalTokenCounterContract | null = null;
+    private textTokenEstimator: IncrementalTokenCounterContract = createStartEstimator();
+    private thinkingTokenEstimator: IncrementalTokenCounterContract = createStartEstimator();
     /**
    * 实时速率采样器（stream-metrics-tokens）：token 每变一次记一样本，
    * 渲染侧只读（rateTokensPerSecond）；收尾时 freeze 出「上次生成」的
@@ -289,10 +287,9 @@ export class SessionStreamUnit {
         this.onProjectionChanged = options.onProjectionChanged;
         const fallbackGraceMs = SESSION_STREAM_SETTLED_GRACE_PERIOD_MS;
         this.settledGraceMs = options.settledGraceMs ?? fallbackGraceMs;
-        // 实时 token 估算器**不在这里建**（构造时机＝会话切换时空闲预热，未就绪
-        // 时在 `begin()` 同步兜底，见下）：放在构造函数里会让「启动水合 / 子会话
-        // 懒建」白付一次解析（会话/智能体/权重三读口）。两条都建成才启用估算器
-        // 路径——半套状态会让正文/思考的增量口径不一致，不如整体回退。
+        // 实时 token 估算器工厂**不在这里调**（构造时机＝会话切换时空闲预热，
+        // 字段默认的起点权重估算器已可直接用；工厂在 `begin()` 里同步调用，见下）：
+        // 放在构造函数里会让「启动水合 / 子会话懒建」白付一次解析（会话/智能体/权重三读口）。
         this.tokenEstimatorFactory = options.tokenEstimatorFactory;
         // 进程级单调序号（同一毫秒建两个 unit 也不撞 streamId；见模块顶部注释）。
         this.streamEpoch = ++streamUnitEpochCounter.current;
@@ -315,22 +312,18 @@ export class SessionStreamUnit {
         this.status = 'starting';
         this.startedAtMsValue = Date.now();
         // 估算器在此建（不在构造函数）：会话切换时的空闲预热多半已备好权重、
-        // 这里命中缓存；没备好这轮退启发式。必须在请求发出前完成，
-        // 不推迟首个 delta。水合 / 中断单元不经 `begin()`，天然免付这一次。
-        // 两条都建成才启用——半套状态会让正文/思考的增量口径不一致，宁可整条
-        // 回退启发式；工厂抛错同样吞掉（构造失败只是「这次退启发式」，不该把
-        // run 受理打断）。
+        // 这里命中缓存；没备好时工厂自身用 gpt 起点权重兜底。必须在请求发出前完成，
+        // 不推迟首个 delta。水合 / 中断单元不经 `begin()`，用字段默认的起点权重估算器。
+        // 工厂抛错同样吞掉并回落到起点权重估算器（构造失败不该把 run 受理打断）。
         const factory = this.tokenEstimatorFactory;
         if (factory != null) {
             try {
-                const text = factory(this.sessionId);
-                const thinking = text == null ? null : factory(this.sessionId);
-                if (text != null && thinking != null) {
-                    this.textTokenEstimator = text;
-                    this.thinkingTokenEstimator = thinking;
-                }
+                this.textTokenEstimator = factory(this.sessionId);
+                this.thinkingTokenEstimator = factory(this.sessionId);
             } catch (err) {
-                log.warn('token estimator init failed, fallback to heuristic', {err});
+                log.warn('token estimator init failed, using start rates', {err});
+                this.textTokenEstimator = createStartEstimator();
+                this.thinkingTokenEstimator = createStartEstimator();
             }
         }
         // 新 run：速率采样序列重 seed（防跨 run 差分污染首个窗口）；token 基线
@@ -461,9 +454,7 @@ export class SessionStreamUnit {
         this.metricsAcc = {...state.metrics};
         // 防御性重锚：回填的 completionTokens 是「中断时的最终读值」（可能含
         // usage 真值），基线锚成 `读值 − 当前增量估算`，保证水合后读值不被估算
-        // 口径切换改写。本单元未经 `begin()`（构造时已不同步建估算器），故没有
-        // 估算器、`estimateIncrementTokens()` 走的是启发式分支——重锚等价于
-        // `读值 − ceil(chars/3.35)`。
+        // 口径切换改写。本单元未经 `begin()`，用字段默认的起点权重估算器算增量。
         this.reanchorBase(state.metrics.completionTokens);
         // 回填的完整字符串直接充当物化缓存（无分段历史，无需 join）。
         this.partialTextSegments = [];
@@ -563,20 +554,9 @@ export class SessionStreamUnit {
         this.rateSampler.sample(completionTokens, tokenSource, Date.now());
     }
 
-    /**
-   * 当前增量估算（不含基线）：注入估算器时 = 正文估算 + 思考估算（两条尾窗
-   * 计数器各自累计）；未注入时 = 启发式 `ceil(totalChars /
-   * CHARACTERS_PER_TOKEN_RATIO)`（对**累计**字符取 ceil——逐 delta 浮点
-   * 累加 len/3.35 再取整与全量 ceil 不等价）。
-   */
+    /** 当前增量估算（不含基线）：正文估算 + 思考估算（两条尾窗计数器各自累计）。 */
     private estimateIncrementTokens(): number {
-        const text = this.textTokenEstimator;
-        const thinking = this.thinkingTokenEstimator;
-        if (text != null && thinking != null) {
-            return text.tokens + thinking.tokens;
-        }
-        const chars = this.metricsAcc.textChars + this.metricsAcc.thinkingChars;
-        return Math.ceil(chars / CHARACTERS_PER_TOKEN_RATIO);
+        return this.textTokenEstimator.tokens + this.thinkingTokenEstimator.tokens;
     }
 
     /**
@@ -1264,16 +1244,15 @@ export class SessionStreamUnit {
         }
         if (kind === 'text') {
             this.metricsAcc.textChars += text.length;
-            this.textTokenEstimator?.push(text);
+            this.textTokenEstimator.push(text);
         } else {
             this.metricsAcc.thinkingChars += text.length;
-            this.thinkingTokenEstimator?.push(text);
+            this.thinkingTokenEstimator.push(text);
         }
         // token 估算（stream-metrics-native ①②）：每个 delta 归账后重算
-        // `基线 + 增量估算`。注入估算器时增量来自尾窗真 BPE 计数（正文/思考各
-        // 一条）；未注入时是旧启发式 `ceil(累计字符 / 3.35)`（基线为 0 时与既有
-        // 行为严格一致）。usage 真值成为基线后增量继续叠加——数字持续增长，
-        // 不再停在上一条 usage 的累计值上（多步 run 冻结缺陷的修复点）。
+        // `基线 + 增量估算`。增量来自正文/思考两条尾窗计数器（九桶权重估算）。
+        // usage 真值成为基线后增量继续叠加——数字持续增长，不再停在上一条
+        // usage 的累计值上（多步 run 冻结缺陷的修复点）。
         const increment = this.estimateIncrementTokens();
         const tokens = StreamTokenAnchor.composeTokens(this.baseTokens, increment);
         this.metricsAcc.completionTokens = tokens;

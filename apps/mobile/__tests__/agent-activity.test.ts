@@ -1,10 +1,11 @@
 import {readFileSync} from 'fs';
 import {join} from 'path';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 
 // 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：进程级 Agent 运行标记经核心
 // 常驻行取（计数跨 install 换代保留）；写入口（increment/decrement/setActive）只在核心行
@@ -131,7 +132,7 @@ describe('agent-activity', () => {
             // （旧 listBySessionTail/Page 两读口随核心消息口收敛退役）。
             Container.register('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))} as never);
             Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-            Container.register('tokenEstimatorFactory', {createForSession: () => null});
+            Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
             const manager = new SessionStreamUnitManager();
             manager.markHydrated();
             return {eventBus, runAgentTurn, manager};

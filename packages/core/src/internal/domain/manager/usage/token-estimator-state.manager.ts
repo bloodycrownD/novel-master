@@ -12,7 +12,7 @@
  * @module domain/manager/usage/token-estimator-state
  */
 
-import { TokenFeatureBuckets, type TokenEstimateRates, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import type { Model } from "@/api/model/provider/model.js";
 import { TokenEstimatorAccumulator } from "@/internal/infra/token-estimator/logic/token-estimator-accumulator.js";
@@ -38,7 +38,7 @@ export class TokenEstimatorStateManager extends BaseManager {
         const found = await this.modelRepository.queryEstimatorById(savedModelId);
         if (!found.ok) {
             log.error("token_estimator_read_failed", { stage: "rates", savedModelId, error: found.error });
-            return { ...TokenEstimatorSolver.GPT_START_RATES };
+            return { ...TOKEN_ESTIMATE_START_RATES };
         }
         return TokenEstimatorSolver.solve(TokenEstimatorJson.parse(found.value));
     }

@@ -141,6 +141,7 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * （TokenFeatureBuckets / TOKEN_ESTIMATE_BUCKETS / TokenEstimateBucket /
  * TokenEstimateRates / TokenFeatureVector / TokenEstimateToolView /
  * TokenEstimateRequestView）。`./driver/nmtp` 收敛契约随之整体退役。
+ * 另随录 TOKEN_ESTIMATE_START_RATES（gpt 起点权重公开给两端流式估算兜底）。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
@@ -210,6 +211,7 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "TdbcBindings",
         "TdbcOpen",
         "TOKEN_ESTIMATE_BUCKETS",
+        "TOKEN_ESTIMATE_START_RATES",
         "Text",
         "TokenEstimateBucket",
         "TokenEstimateRates",

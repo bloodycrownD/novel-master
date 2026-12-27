@@ -78,7 +78,7 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { TokenFormat } from \"./tokenizer/token-format.js\";",
     // 启发式 token 估算段（波次一算法库）：九桶分类、特征提取与无状态估算；
     // 桌面渲染层经 shared/logic/token-estimate.ts 镜像消费，core 桶面照常钉样。
-    "export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS } from \"./token-estimate/token-feature-buckets.js\";",
+    "export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS, TOKEN_ESTIMATE_START_RATES } from \"./token-estimate/token-feature-buckets.js\";",
     "export type { TokenEstimateBucket, TokenEstimateRates, TokenFeatureVector, TokenEstimateToolView, TokenEstimateRequestView } from \"./token-estimate/token-feature-buckets.js\";",
     "export { FrontMatter } from \"./util/front-matter.js\";",
     "export { assert, AssertionError } from \"./util/assert.js\";",

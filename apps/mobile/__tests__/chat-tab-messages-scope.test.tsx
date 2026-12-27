@@ -14,9 +14,10 @@
 import {readFileSync} from 'fs';
 import {join} from 'path';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {Container} from '../src/lib/container';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import type { ChatMessageData } from '@novel-master/core/model/message';
 
 function makeMessage(sid: string, seq: number): ChatMessageData {
@@ -73,7 +74,7 @@ function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
     Container.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-    Container.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, runtime};

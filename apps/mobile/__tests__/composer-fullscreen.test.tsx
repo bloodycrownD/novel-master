@@ -35,7 +35,7 @@ import {StyleSheet} from 'react-native';
 import type {ViewStyle} from 'react-native';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {AgentFinishedNotification} from '../src/lib/manager/agent-finished-notification.manager';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
@@ -46,6 +46,7 @@ import {ChatConfigService} from '../src/lib/service/chat-config/impl/chat-config
 import {NativeChatComposer} from '@/components/chat/NativeChatComposer';
 import {mockCalls, resetMockCalls} from '../test-utils/enriched-markdown-mock';
 import {fakeServices} from '../test-utils/fake-services';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 
 // —— mock 前缀变量（jest.mock 工厂只能引用 mock* 前缀标识符）——
 
@@ -147,7 +148,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
     fakeServices('agentRunManager', {run: mockRunAgentTurn});
     fakeServices('notifications', new AgentFinishedNotification());
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
-    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     // harness 无持久层：显式放行水合（snapshot 可读）。
     manager.markHydrated();

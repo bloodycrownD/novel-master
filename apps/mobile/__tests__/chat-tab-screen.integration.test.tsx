@@ -2,7 +2,7 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
@@ -19,6 +19,7 @@ import {AnnotateDraftService} from '../src/lib/service/chat/impl/annotate-draft.
 // 仓储槽给核心登记表 annotateDraft 常驻行实例（状态真源不变）。
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
 import {
@@ -227,7 +228,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
     // 通知与保活走真类实例（生产同款；notifee 经 jest 全局映射走 mock）。
     fakeServices('notifications', new AgentFinishedNotification());
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
-    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     // chatSessions / chatMessages 两行的判活与投影口经本槽取 harness manager
     //（与 mockRuntime.sessionStreamUnitManager 同一实例，断言面不变）。

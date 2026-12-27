@@ -31,6 +31,12 @@ export const TOKEN_ESTIMATE_BUCKETS: readonly TokenEstimateBucket[] = ["han", "l
 /** 每桶 token 权重（`other` 桶的权重单位是「每 UTF-8 字节」）。 */
 export type TokenEstimateRates = Record<TokenEstimateBucket, number>;
 
+/**
+ * 起点权重（token-calibrator 的 gpt 条目，另补 `message` / `image` 两桶）：
+ * 所有模型的先验、零样本兜底，以及流式指标条在模型权重未就位时的增量估算权重。
+ */
+export const TOKEN_ESTIMATE_START_RATES: TokenEstimateRates = { han: 0.9369, latin: 0.2272, digit: 0.8867, hangul: 0.7902, cyrillic: 0.2831, emoji: 2.2016, other: 0.1561, message: 4, image: 1000 };
+
 /** 一次请求的特征向量（桶计数）。 */
 export type TokenFeatureVector = Record<TokenEstimateBucket, number>;
 

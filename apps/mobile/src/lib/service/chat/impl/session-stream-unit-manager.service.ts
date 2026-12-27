@@ -247,15 +247,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private get tuning(): SessionStreamUnitTuning {
         return Container.get('streamUnitTuning');
     }
-    /** 实时 token 估算器工厂（登记行 tokenEstimatorFactory；单元走启发式兜底的缺省形态 = 行未装配）。 */
-    private get tokenEstimatorFactory(): SessionStreamTokenEstimatorFactory | undefined {
-        return Container.get('tokenEstimatorFactory');
-    }
-
-    /** 单元 options 的估算器工厂入参：把登记行对象的 createForSession 适配成 (sessionId) => counter 形态（行未装配 = undefined，单元走启发式兜底）。 */
-    private unitTokenEstimatorFactory(): ((sessionId: string) => IncrementalTokenCounter | null) | undefined {
-        const factory = this.tokenEstimatorFactory;
-        return factory == null ? undefined : (sessionId: string) => factory.createForSession(sessionId);
+    /** 单元 options 的估算器工厂入参：把登记行对象的 createForSession 适配成 (sessionId) => counter 形态。 */
+    private unitTokenEstimatorFactory(): (sessionId: string) => IncrementalTokenCounter {
+        return sessionId => Container.get('tokenEstimatorFactory').createForSession(sessionId);
     }
 
     /** settled 投影常驻 map（独立于单元生命周期，见接口注释）。挂 500 LRU 防无界增长。 */
@@ -1807,7 +1801,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 }
 
-/** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析权重，提示未就绪返回 null 走单元启发式兜底。 */
+/** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析权重，没拿到时用 gpt 起点权重。 */
 export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory {
     private get sessionRuntimeCoreService(): CoreRows['sessionRuntimeService'] {
         return CoreServices.get('sessionRuntimeService');
@@ -1817,8 +1811,8 @@ export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory
         return CoreServices.get('agentService');
     }
 
-    createForSession(sessionId: string): IncrementalTokenCounter | null {
-        // 权重读口走会话估算落点（chat-prompt-tokens 的读数回填；无读数时抛错走 prime 失败静默，本轮退启发式）。
+    createForSession(sessionId: string): IncrementalTokenCounter {
+        // 权重读口走会话估算落点（chat-prompt-tokens 的读数回填；无读数时 prime 失败静默，本轮按起点权重估）。
         return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, rates: {rates: savedModelId => StreamTokenEstimator.ratesFromSessionStats(savedModelId)}}, sessionId);
     }
 }

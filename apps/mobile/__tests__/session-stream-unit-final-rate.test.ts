@@ -16,7 +16,7 @@
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TEXT_DELTA} from '@novel-master/core/model/events';
-import {Result, SimpleEventBus, type AppError} from '@novel-master/core/common';
+import {Result, SimpleEventBus, TOKEN_ESTIMATE_START_RATES, type AppError} from '@novel-master/core/common';
 import {StreamFinalRate} from '@novel-master/core/model/chat';
 import {
     SESSION_KKV_DOMAIN_STREAM_METRICS,
@@ -31,6 +31,7 @@ import type {SessionRunStateSettleInput} from '@novel-master/core/service/sessio
 import {SessionRunUnitManager} from '../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 
@@ -161,7 +162,7 @@ function buildHarness(options?: {
     Container.register('agentRunManager', {run: runAgentTurn} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     Container.register('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: async () => undefined} as never);
-    Container.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     // 无持久层：水合手动标记完成（settled 投影读口受 hydrated 门禁约束）；
     // 有持久层：交给构造 kick 的 hydrate（跨重启用例显式 await）。
@@ -289,8 +290,8 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
             });
         }
         const batchTokens = h.manager.snapshot('s1')!.metrics.completionTokens;
-        expect(batchTokens).toBe(90); // ceil(300 / 3.35)
-        // 旧实现（同刻不去重）的爆表形态 = 整批增量 ÷ 几毫秒：本批 90 tok ÷ 5ms 即
+        expect(batchTokens).toBe(68.16); // 300 个 latin × 0.2272（起点权重）
+        // 旧实现（同刻不去重）的爆表形态 = 整批增量 ÷ 几毫秒：本批 68.16 tok ÷ 5ms 即
         // 万级 tok/s（旧实现此处实际读数 15000 tok/s——窗口首样本是批内首条 15 tok）。
         // 本用例的判据就是这种形态不能出现。
         const burstForm = (batchTokens * 1_000) / 5;
@@ -449,7 +450,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         // 单元被 LRU 淘汰后由投影兜底（子会话屏「上次生成」不断源）。
         const atSettle = h.manager.getSettledProjection(childId);
         expect(atSettle).not.toBeNull();
-        expect(atSettle!.metrics.completionTokens).toBe(90); // ceil(300/3.35)
+        expect(atSettle!.metrics.completionTokens).toBe(68.16); // 300 个 latin × 0.2272（起点权重）
         const frozenRate = atSettle!.rateTokensPerSecond;
         expect(frozenRate).not.toBeNull();
         jest.advanceTimersByTime(TEST_SETTLED_GRACE_MS + 1_000);

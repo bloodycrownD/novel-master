@@ -2,14 +2,14 @@
  * 启发式 token 估算的桌面渲染层镜像件（X1：renderer 严禁 import core）。
  *
  * 与 core `api/common/token-estimate/token-feature-buckets.ts` 的
- * `TokenEstimateBucket` / `TokenEstimateRates` / `estimateRaw`
- * 同名同义；分类口径与权重语义逐字对齐（镜像一致性测试
+ * `TokenEstimateBucket` / `TokenEstimateRates` / `TOKEN_ESTIMATE_START_RATES` /
+ * `estimateRaw` 同名同义；分类口径与权重语义逐字对齐（镜像一致性测试
  * `test/token-estimate-mirror.test.ts` 钉住两边同输入同结果）。
  * 改任一份必须同步另一份。
  *
- * 权重不在本层定：`TokenEstimateRates` 由主进程随统计响应下发
- * （`PromptChatTokenStatsResponse.rates`，模型累加器解出、没学过时是 gpt 起点权重），
- * 渲染层只拿权重做流式增量估算。
+ * 权重来源：`TokenEstimateRates` 由主进程随统计响应下发
+ * （`PromptChatTokenStatsResponse.rates`，模型累加器解出、没学过时是 gpt 起点权重）；
+ * 渲染层在权重未到位时直接用 `TOKEN_ESTIMATE_START_RATES` 做流式增量估算。
  */
 
 /** 特征桶名；前七项是字符桶（`other` 按 UTF-8 字节计），后两项是结构开销。 */
@@ -17,6 +17,9 @@ export type TokenEstimateBucket = "han" | "latin" | "digit" | "hangul" | "cyrill
 
 /** 每桶 token 权重（`other` 桶的权重单位是「每 UTF-8 字节」）。 */
 export type TokenEstimateRates = Record<TokenEstimateBucket, number>;
+
+/** 起点权重（与 core `TOKEN_ESTIMATE_START_RATES` 同一份）：权重未到位时的增量估算权重。 */
+export const TOKEN_ESTIMATE_START_RATES: TokenEstimateRates = { han: 0.9369, latin: 0.2272, digit: 0.8867, hangul: 0.7902, cyrillic: 0.2831, emoji: 2.2016, other: 0.1561, message: 4, image: 1000 };
 
 /** 码点闭区间表（[下界, 上界]）。 */
 type CodePointRange = readonly [number, number];

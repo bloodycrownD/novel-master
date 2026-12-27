@@ -8,7 +8,7 @@
  *   单元、agentActive refcount 归零）；stop→runRepository.abortRun（R14 中止单源在核心）。
  */
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
@@ -18,6 +18,7 @@ import {
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
 const mockRunAgentTurn = jest.fn(
@@ -69,7 +70,7 @@ function buildHarness(): {
     // 持久化段生产恒启用（构造参数整改：原 runStateService 开关哨兵随纯内存死分支删除，
     // 受理即走 runRepository.acceptRun 登记，stop 的在途判定链路成立；触达一律经 runRepository 假件）。
     Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
-    Container.register('tokenEstimatorFactory', {createForSession: () => null});
+    Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, eventBus, runRepository};

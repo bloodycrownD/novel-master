@@ -50,6 +50,7 @@
   "TdbcOpen",
   "Text",
   "TOKEN_ESTIMATE_BUCKETS",
+  "TOKEN_ESTIMATE_START_RATES",
   "TokenFeatureBuckets",
   "TokenFormat",
   "ToolArguments",

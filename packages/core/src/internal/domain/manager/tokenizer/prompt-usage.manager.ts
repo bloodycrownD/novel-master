@@ -10,9 +10,8 @@
  * @module domain/manager/tokenizer/prompt-usage.manager
  */
 
-import { TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
-import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -60,7 +59,7 @@ export class PromptUsageManager {
             if (!usage.ok) {
                 return Result.err(usage.error);
             }
-            const rates = savedModelId != null ? await this.tokenEstimatorStateManager.rates(savedModelId) : TokenEstimatorSolver.GPT_START_RATES;
+            const rates = savedModelId != null ? await this.tokenEstimatorStateManager.rates(savedModelId) : TOKEN_ESTIMATE_START_RATES;
             return Result.ok({ tokenCount: usage.value.tokenCount, contextWindow: usage.value.contextWindow ?? undefined, source: usage.value.source, savedModelId, rates });
         }
         return Result.ok(null);

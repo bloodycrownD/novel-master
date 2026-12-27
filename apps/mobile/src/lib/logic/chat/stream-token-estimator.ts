@@ -9,8 +9,8 @@
  * - 读取会话/智能体/权重是异步的，单元创建是同步的：解析结果落**会话级 rates
  *   提示缓存**（带 10 分钟 TTL，换模型后不沿用旧权重），装配方在会话切换时
  *   预热（`primeModelHint`）；没赶上（或该会话没有模型）时 `createForSession`
- *   返回 null，调用方（SessionStreamUnit）回退启发式，usage 真值到达后仍会
- *   重锚基线；
+ *   直接用 gpt 起点权重（`TOKEN_ESTIMATE_START_RATES`）建估算器，usage 真值
+ *   到达后仍会重锚基线；
  * - 权重在估算器创建时**一次定死**，run 中途不切换（换权重会让累计值跳变、
  *   污染速率窗口）；要换只能等下一个 run。
  *
@@ -22,7 +22,7 @@
  * @module lib/logic/chat/stream-token-estimator
  */
 
-import {IncrementalTokenCounter, TokenFeatureBuckets, type TokenEstimateRates} from '@novel-master/core/common';
+import {IncrementalTokenCounter, TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates} from '@novel-master/core/common';
 import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
 
 /** core Result 的线上结构（`Result` 本体尚未进 public 面，三期收口时换真类型）。 */
@@ -68,8 +68,8 @@ class StreamTokenEstimatorStore {
     /**
      * 会话估算带出的权重落点（savedModelId → 最近一次读数随行的 rates）：生产装配
      * 的权重读口从这里取，写入点只有 chat-prompt-tokens 的会话占用读数。落点为空
-     * （该模型还没读过）时读口返回已知失败，prime 对失败不落提示缓存——本轮退
-     * 启发式，读数落地后由 prime 回填提示缓存。无 TTL：权重随会话读数刷新，FIFO 上限与提示
+     * （该模型还没读过）时读口返回已知失败，prime 对失败不落提示缓存——本轮用
+     * 起点权重，读数落地后由 prime 回填提示缓存。无 TTL：权重随会话读数刷新，FIFO 上限与提示
      * 缓存同预算（落点同样只是「首轮少猜一次权重」，丢旧无害）。
      */
     private readonly ratesByModel = new Map<string, TokenEstimateRates>();
@@ -109,8 +109,8 @@ class StreamTokenEstimatorStore {
     /**
      * 预热会话的 rates 提示（装配方在会话切换时调用；幂等、在途去重）。
      * 结果落会话级缓存，供该会话的 run 创建估算器时同步取用；会话没有模型时
-     * 缓存 null（单元走启发式，且不再反复打仓储），读口失败（该模型还没有
-     * 会话读数）不落缓存，下一轮 run 再解析。
+     * 缓存 null（估算走 gpt 起点权重，且不再反复打仓储），读口失败（该模型
+     * 还没有会话读数）不落缓存，下一轮 run 再解析。
      */
     primeModelHint(deps: StreamTokenEstimatorDeps, sessionId: string): void {
         if (this.ratesBySession.has(sessionId) || this.ratesInFlight.has(sessionId)) {
@@ -144,25 +144,25 @@ class StreamTokenEstimatorStore {
     /**
      * 为某会话建实时 token 估算器（`SessionStreamUnit` 的
      * `tokenEstimatorFactory` 落点）：用会话级提示缓存里的 rates 建计数器；
-     * 缓存未就绪/已过期/该会话无模型时返回 null（调用方回退启发式），
-     * 同时踢一次解析（下一轮 run 用得上）。
+     * 缓存未就绪/已过期/该会话无模型时用 gpt 起点权重建（并踢一次解析，
+     * 下一轮 run 用得上）。
      */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言 hint 缓存/TTL 语义，测试锁名
-    createForSession(deps: StreamTokenEstimatorDeps, sessionId: string): IncrementalTokenCounterContract | null {
+    createForSession(deps: StreamTokenEstimatorDeps, sessionId: string): IncrementalTokenCounterContract {
         const entry = this.ratesBySession.get(sessionId);
         // **过期即淘汰**：判定过期时直接 `delete`，让 prime 的 `has` 早退守卫放行、
         // 重新解析一次；条目留在 map 里会让 prime 被 `has()` 挡死、该会话此后永久
-        // 退回启发式（直到被 32 上限 FIFO 偶然淘汰）——TTL 就成了摆设。
+        // 用起点权重（直到被 32 上限 FIFO 偶然淘汰）——TTL 就成了摆设。
         if (entry !== undefined && Date.now() - entry.atMs > RATES_HINT_TTL_MS) {
             this.ratesBySession.delete(sessionId);
         }
-        const rates = this.ratesBySession.get(sessionId)?.rates;
-        if (rates === undefined) {
-            // 首轮没赶上预热：本轮按单元启发式兜底，同时踢一次解析（下一轮用得上）。
+        const cached = this.ratesBySession.get(sessionId);
+        if (cached === undefined) {
+            // 首轮没赶上预热：本轮用起点权重估，同时踢一次解析（下一轮用得上）。
             this.primeModelHint(deps, sessionId);
-            return null;
+            return this.create(TOKEN_ESTIMATE_START_RATES);
         }
-        return rates != null ? this.create(rates) : null;
+        return this.create(cached.rates ?? TOKEN_ESTIMATE_START_RATES);
     }
 
     /**
@@ -184,7 +184,7 @@ class StreamTokenEstimatorStore {
     /**
      * 生产装配的权重读口（deps 的 `rates` 成员实现）：从会话估算落点按
      * savedModelId 取。没读到（该模型还没有会话读数）返回已知失败
-     * （ResultWire 结构），prime 对失败不落提示缓存，本轮退启发式。
+     * （ResultWire 结构），prime 对失败不落提示缓存，本轮用起点权重。
      */
     // nm-style: keep-public — chat-prompt-tokens.service 与 TokenEstimatorFactory 两处生产装配共用的 deps.rates 成员
     async ratesFromSessionStats(savedModelId: string): Promise<ResultWire<TokenEstimateRates>> {

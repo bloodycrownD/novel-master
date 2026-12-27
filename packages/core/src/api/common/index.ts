@@ -36,7 +36,7 @@ export type { SessionKkvPort } from "../model/session-kkv/session-kkv.js";
 export { TokenFormat } from "./tokenizer/token-format.js";
 // —— 启发式 token 估算段（api/common/token-estimate）：九桶分类、特征提取与
 // 无状态估算，两端可用；在线拟合住 internal/infra/token-estimator，不进公开面。
-export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS } from "./token-estimate/token-feature-buckets.js";
+export { TokenFeatureBuckets, TOKEN_ESTIMATE_BUCKETS, TOKEN_ESTIMATE_START_RATES } from "./token-estimate/token-feature-buckets.js";
 export type { TokenEstimateBucket, TokenEstimateRates, TokenFeatureVector, TokenEstimateToolView, TokenEstimateRequestView } from "./token-estimate/token-feature-buckets.js";
 export { FrontMatter } from "./util/front-matter.js";
 export { assert, AssertionError } from "./util/assert.js";

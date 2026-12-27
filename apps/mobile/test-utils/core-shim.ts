@@ -87,17 +87,3 @@ export {DebugFetch} from '../../../packages/core/dist/api/common/net/debug-fetch
 // apps/desktop/test/session-prompt-input.service.test.ts 的直测口径）。
 export {SessionPromptInputManager} from '../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js';
 export type {SessionPromptInputManagerDeps, SessionPromptBuildOptions} from '../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js';
-
-/**
- * 字符折算参考件（SillyTavern CHARACTERS_PER_TOKEN_RATIO 口径）。
- *
- * core 侧同类件（api/common/tokenizer/heuristic-token-counter）已随真分词器
- * 退役删除；单元（session-stream-unit）的启发式兜底保留 `ceil(累计字符 / 3.35)`
- * 口径（3.35 常量在单元内单源）。T-M7 以本件作全量单次计数的对拍参考——
- * 「逐 delta 更新 === 全量 countText」的性质检查保持原断言不动。
- */
-export class HeuristicTokenCounter {
-    async countText(text: string): Promise<{tokenCount: number; estimated: true}> {
-        return {tokenCount: Math.ceil(text.length / 3.35), estimated: true};
-    }
-}

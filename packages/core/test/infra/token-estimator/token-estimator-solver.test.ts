@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TOKEN_ESTIMATE_BUCKETS, type TokenEstimateRates, type TokenFeatureVector } from "../../../src/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_BUCKETS, TOKEN_ESTIMATE_START_RATES, type TokenEstimateRates, type TokenFeatureVector } from "../../../src/api/common/token-estimate/token-feature-buckets.js";
 import { MessageUsage } from "../../../src/api/model/message/message-usage.js";
 import { TokenEstimatorAccumulator, type TokenEstimatorState } from "../../../src/internal/infra/token-estimator/logic/token-estimator-accumulator.js";
 import { TokenEstimatorSolver } from "../../../src/internal/infra/token-estimator/logic/token-estimator-solver.js";
@@ -40,13 +40,13 @@ function fitToTruth(rounds: number): TokenEstimatorState {
 
 describe("TokenEstimatorSolver.solve", () => {
     it("空累加器与空入参解出起点权重（T-TE3）", () => {
-        assert.deepEqual(TokenEstimatorSolver.solve(TokenEstimatorAccumulator.empty()), TokenEstimatorSolver.GPT_START_RATES);
-        assert.deepEqual(TokenEstimatorSolver.solve(null), TokenEstimatorSolver.GPT_START_RATES);
-        assert.deepEqual(TokenEstimatorSolver.solve(undefined), TokenEstimatorSolver.GPT_START_RATES);
+        assert.deepEqual(TokenEstimatorSolver.solve(TokenEstimatorAccumulator.empty()), TOKEN_ESTIMATE_START_RATES);
+        assert.deepEqual(TokenEstimatorSolver.solve(null), TOKEN_ESTIMATE_START_RATES);
+        assert.deepEqual(TokenEstimatorSolver.solve(undefined), TOKEN_ESTIMATE_START_RATES);
         // 返回副本：改动返回值不污染先验常量
         const rates = TokenEstimatorSolver.solve(null);
         rates.han = 999;
-        assert.equal(TokenEstimatorSolver.GPT_START_RATES.han, 0.9369);
+        assert.equal(TOKEN_ESTIMATE_START_RATES.han, 0.9369);
     });
 
     it("喂入已知权重生成的样本后解出的权重逼近真值（T-TE4，相对误差 < 5%）", () => {
