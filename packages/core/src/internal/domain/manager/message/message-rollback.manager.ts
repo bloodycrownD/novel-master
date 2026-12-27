@@ -15,9 +15,7 @@ import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { assert } from "@/api/common/util/assert.js";
 import { Path } from "@/api/common/util/path.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SessionFilesManager } from "./session-files.manager.js";
 
 /** 回滚到一条消息的事务管理器。 */
@@ -74,10 +72,9 @@ export class MessageRollbackManager extends BaseManager {
                     }
                 }
             }
-            try {
-                await self.reconcileVfsPaths({ projectId, sessionId, targetTree });
-            } catch (cause) {
-                const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
+            const restored = await self.reconcileVfsPaths(projectId, sessionId, targetTree);
+            if (!restored.ok) {
+                const detail = ErrorMessage.userOf(restored.error) ?? restored.error.message;
                 return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId }));
             }
             return self.deleteFrom(message);
@@ -115,23 +112,33 @@ export class MessageRollbackManager extends BaseManager {
         }
         return Result.ok(undefined);
     }
-
-    // nm-style: keep-local — 事务内独立 IO 管线（live 快照 + 先删后恢复的顺序不变量）。
-    private async reconcileVfsPaths(params: { readonly projectId: string; readonly sessionId: string; readonly targetTree: ReadonlyMap<string, string> }): Promise<void> {
-        const { projectId, sessionId, targetTree } = params;
+    // nm-style: keep-local — 整段文件恢复收成一个结果，调用点才能把任何一步的失败统一换成 RESTORE_FAILED（界面靠它判断能否降级为只删对话）。
+    /**
+     * 把会话工作区改成快照里的样子：快照里的文件恢复到记下的版本，快照之外多出来的文件和目录删掉。
+     * 快照只记文件，目录留不留看它是不是某个要恢复的文件的上级。
+     */
+    private async reconcileVfsPaths(projectId: string, sessionId: string, targetTree: ReadonlyMap<string, string>): Promise<Result<void, AppError>> {
         const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
-        const liveEntries = TdbcTransaction.unwrapOrRollback(await this.vfsEntryRepository.queryByPrefix(workplaceRoot));
-        const liveFiles = liveEntries.filter((entry) => entry.entryKind === "file");
-        const entriesToRestore = [...targetTree].filter(([, version]) => version.length > 0 && version !== "0").map(([path, version]) => ({ path, version }));
+        const foundLive = await this.vfsEntryRepository.queryByPrefix(workplaceRoot);
+        if (!foundLive.ok) {
+            return Result.err(foundLive.error);
+        }
+        const liveEntries = foundLive.value;
+        // 快照里版本号为空的条目表示当时这个文件没有内容，按删除处理。
+        const entriesToRestore = [...targetTree].filter(([, version]) => version.length > 0 && version !== "0");
         const removedPaths = new Set([...targetTree].filter(([, version]) => version.length === 0 || version === "0").map(([path]) => path));
-        for (const entry of liveFiles) {
-            if (!targetTree.has(entry.path)) {
+        for (const entry of liveEntries) {
+            if (entry.entryKind === "file" && !targetTree.has(entry.path)) {
                 removedPaths.add(entry.path);
             }
         }
         const neededDirs = new Set<string>([workplaceRoot]);
-        for (const item of entriesToRestore) {
-            for (const dir of TdbcTransaction.unwrapOrRollback(Path.ancestorDirectories(item.path))) {
+        for (const [path] of entriesToRestore) {
+            const ancestors = Path.ancestorDirectories(path);
+            if (!ancestors.ok) {
+                return Result.err(ancestors.error);
+            }
+            for (const dir of ancestors.value) {
                 if (Path.hasPrefix(dir, workplaceRoot)) {
                     neededDirs.add(dir);
                 }
@@ -142,37 +149,41 @@ export class MessageRollbackManager extends BaseManager {
                 removedPaths.add(entry.path);
             }
         }
-        for (const item of entriesToRestore) {
-            TdbcTransaction.unwrapOrRollback(await this.restoreToRevision(item.path, item.version));
-        }
-        if (removedPaths.size > 0) {
-            TdbcTransaction.unwrapOrRollback(await this.vfsVersionManager.reset([], [...removedPaths]));
-        }
-    }
-
-    // nm-style: keep-local — 事务内单路径恢复管线（版本行校验、父目录链补齐、vfs 服务原子语义）。
-    private async restoreToRevision(logicalPath: string, version: string): Promise<Result<void, AppError>> {
-        const target = await this.vfsRevisionRepository.queryByParams({ path: logicalPath, version });
-        if (!target.ok) {
-            return Result.err(target.error);
-        }
-        const targetRow = target.value[0] ?? null;
-        if (targetRow == null) {
-            return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
-        }
-        if (targetRow.status === "deleted") {
-            return this.vfsVersionManager.reset([], [logicalPath]);
-        }
-        const ancestors = Path.ancestorDirectories(logicalPath);
-        if (!ancestors.ok) {
-            return Result.err(ancestors.error);
-        }
-        for (const dir of ancestors.value.filter((dir) => dir !== "/")) {
-            const made = await this.vfsManager.mkdir(dir);
-            if (!made.ok && made.error.key !== "VFS_ALREADY_EXISTS") {
-                return Result.err(made.error);
+        for (const [path, version] of entriesToRestore) {
+            const foundRevision = await this.vfsRevisionRepository.queryByParams({ path, version });
+            if (!foundRevision.ok) {
+                return Result.err(foundRevision.error);
+            }
+            const revision = foundRevision.value[0];
+            if (revision == null) {
+                return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: path, revision_version: version } }, logicalPath: path, revisionVersion: version }));
+            }
+            // 快照指向的是一条「已删除」的版本：这个文件当时不存在。
+            if (revision.status === "deleted") {
+                removedPaths.add(path);
+                continue;
+            }
+            const ancestors = Path.ancestorDirectories(path);
+            if (!ancestors.ok) {
+                return Result.err(ancestors.error);
+            }
+            for (const dir of ancestors.value.filter((dir) => dir !== "/")) {
+                const made = await this.vfsManager.mkdir(dir);
+                if (!made.ok && made.error.key !== "VFS_ALREADY_EXISTS") {
+                    return Result.err(made.error);
+                }
+            }
+            const restored = await this.vfsVersionManager.reset([{ path, version }], []);
+            if (!restored.ok) {
+                return Result.err(restored.error);
             }
         }
-        return this.vfsVersionManager.reset([{ path: logicalPath, version }], []);
+        if (removedPaths.size > 0) {
+            const removed = await this.vfsVersionManager.reset([], [...removedPaths]);
+            if (!removed.ok) {
+                return Result.err(removed.error);
+            }
+        }
+        return Result.ok(undefined);
     }
 }
