@@ -273,3 +273,10 @@ message.manager.ts 从 377 行（67112d416）减到 128 行，18 笔提交。思
 技能落在 .agents/skills/nm-simplify-rule/SKILL.md（提交 ebdf590e6，74 行），含「怎么过一遍」「改文本时先看结尾」「不要简化的东西」。
 其余八个管理器由两路子代理并行简化（文件不重叠、公开签名不许变、只做类型检查不构建），提交后目录 1163 → 1083 行：message-rollback 494 → 423（删恒为 0 的统计字段与未用的 plan.anchor、两段手写祖先目录循环换 Path.ancestorDirectories、合并 loadRecordTree 与 absoluteTree、数组表达式替循环），其余六个合计只少 14 行（清来历注释、单行 if、转手与外壳；检查点指针写入改走 MessageManager.updateByParams 以带出会话时间刷新），truncate-tail 未改。结论：这一组本来就没有多少垫步，回滚剩下的 423 行是真实逻辑。
 需要动外部才能做的（未做，待负责人定）：分叉与 SessionManager 的会话复制流程高度重复；setMessageFloorAtMessage 的 _projectId 参数没人用；SessionFilesManager.workplaceRoot/workplacePath 是静态门面；MessageCheckpointManager.isVfsDegradable 是单行转发。
+
+user：
+移除复制功能，对 agent 应用复制没意义，fork 够用。fork 有参考 copy 的简化思路吗？怎么乱糟糟的，是不是在 copy 上加个 message seq 限制就好？setMessageFloorAtMessage 的 _projectId 没人用，删。随后纠正：我说的是 fork 这个方法本身乱，没有 copy 干净。
+
+assistant：
+逐行比对确认 fork 的事务体与 SessionManager.copy 完全相同，只多 toSeq；复制只在手机端有入口，fork 两端都有。_projectId 提交 b064ca602 删除（五处，桌面 handler 仍用 req.projectId 刷新 composer 状态）。子代理移除会话复制整条链，提交 3d53b8252（34 文件，-679 行）：核心 SessionManager.copy/copyingIds、服务口、SESSION_COPYING、EVENT_SESSION_COPY 事件及两端转发订阅、两条 i18n 键、手机端批量与单条复制入口、mobile guide 文案、CHANGELOG；项目复制/模板复制/fork 在用的 copyBySession 等保留；删了 session-copy-no-full-read.test.ts。check-dangling-keys.mjs 写死旧路径报 ENOENT 是既有问题。
+fork 本身提交 9267509cd：参数改位置参数 fork(sessionId, upToMessageId)，标题两行算完，工作区根直接用 VfsRoots.sessionWorkplace，删掉「锚点前有没有消息」的事务前读与判断（锚点自身必在范围内）、与 copy 对账的注释、标题的一长串内联过滤；保留判空后的局部变量（闭包里类型收窄会丢）。fork 测试里对空集合守卫与对象参数的断言会红，记入集中处理。
