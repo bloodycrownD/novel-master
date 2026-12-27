@@ -18,11 +18,8 @@ export interface MessageCheckpointQuery {
     readonly messageIds?: ReadonlyArray<string>;
 }
 
-/** `message_checkpoint` 删除条件；`sessionId` 必填，`messageIds` 缺省表示删整个会话。 */
-export interface MessageCheckpointDeleteQuery {
-    readonly sessionId: string;
-    readonly messageIds?: ReadonlyArray<string>;
-}
+/** `message_checkpoint` 删除条件：给了 `sessionId` 删该会话（可用 `messageIds` 收窄）；不给 `sessionId` 时必须给 `messageIds`。 */
+export type MessageCheckpointDeleteQuery = { readonly sessionId: string; readonly messageIds?: ReadonlyArray<string> } | { readonly sessionId?: undefined; readonly messageIds: ReadonlyArray<string> };
 
 /** `message_checkpoint` 行。 */
 export interface MessageCheckpointAnchor {

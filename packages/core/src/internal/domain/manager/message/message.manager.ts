@@ -30,7 +30,6 @@ export class MessageManager extends BaseManager {
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
-    private get messageDeletionChain() { return this.container.get("messageDeletionChain"); }
     private get messageForkOps() { return this.container.get("messageForkOps"); }
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
     private get modelManager() { return this.container.get("modelManager"); }
@@ -113,6 +112,28 @@ export class MessageManager extends BaseManager {
         return Result.ok(appended.value);
     }
 
+    /** 删一条消息，连同它的检查点；消息不存在报 CHAT_NOT_FOUND。 */
+    async delete(id: string): Promise<Result<void, AppError>> {
+        const deleted = await this.transactional(async (self) => {
+            const removed = await self.messageRepository.deleteByParams({ id });
+            if (!removed.ok) {
+                return Result.err(removed.error);
+            }
+            if (removed.value === 0) {
+                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
+            }
+            const checkpoints = await self.messageCheckpointRepository.deleteByParams({ messageIds: [id] });
+            if (!checkpoints.ok) {
+                return Result.err(checkpoints.error);
+            }
+            return Result.ok(undefined);
+        });
+        if (!deleted.ok) {
+            return Result.err(deleted.error);
+        }
+        return Result.ok(undefined);
+    }
+
     /** 更新一条消息（给了的字段才改）；改到行之后刷新会话的更新时间。 */
     async updateByParams(sessionId: string, id: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {
         const updated = await this.messageRepository.updateByParams(id, changes);
@@ -126,32 +147,6 @@ export class MessageManager extends BaseManager {
             }
         }
         return Result.ok(updated.value);
-    }
-
-    async delete(id: string): Promise<Result<void, AppError>> {
-        const foundMessage = await this.messageRepository.queryById(id);
-        if (!foundMessage.ok) {
-            return Result.err(foundMessage.error);
-        }
-        const message = foundMessage.value;
-        if (message == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
-        }
-
-        const foundSession = await this.sessionRepository.queryById(message.sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        const session = foundSession.value;
-        if (session == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${message.sessionId}`, kind: "session", id: message.sessionId }));
-        }
-
-        const deleted = await this.transactional(async (self) => self.messageDeletionChain.delete({ sessionId: message.sessionId, messageId: id }));
-        if (!deleted.ok) {
-            return deleted;
-        }
-        return Result.ok(undefined);
     }
 
     async updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>> {

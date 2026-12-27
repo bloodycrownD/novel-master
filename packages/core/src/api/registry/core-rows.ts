@@ -90,7 +90,6 @@ import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/r
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import { ProjectManager } from "@/internal/domain/manager/project/project.manager.js";
-import { MessageDeletionChain } from "@/internal/domain/manager/message/message-deletion-chain.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
@@ -233,7 +232,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "tokenEstimatorStateManager",
     "messageForkOps",
     "messageTranscriptEffectsManager",
-    "messageDeletionChain",
     "messageCheckpointManager",
     "messageRollbackManager",
     "fsCommandManager",
@@ -385,7 +383,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     dbMaintenanceRepository: repositoryRow(SqliteDbMaintenanceRepository),
     usageStatsRepository: repositoryRow(SqliteUsageStatsRepository),
     usageRecordRepository: repositoryRow(SqliteUsageRecordRepository),
-    messageDeletionChain: () => new MessageDeletionChain(),
     composerSendScan: () => new ComposerSendScan(),
     promptAssembler: () => new PromptAssembler(),
     previewThinkingContext: () => new PreviewThinkingContext(),
