@@ -76,13 +76,13 @@ export class MessageManager extends BaseManager {
             return Result.err(attachments.error);
         }
         const createdAtMs = Date.now();
-        let modelName: string | null = null;
+        let vendorModelId: string | null = null;
         if (message.role === "assistant") {
-            const resolved = await this.modelManager.queryBySession(sessionId);
-            if (!resolved.ok) {
-                return Result.err(resolved.error);
+            const model = await this.modelManager.queryBySession(sessionId);
+            if (!model.ok) {
+                return Result.err(model.error);
             }
-            modelName = resolved.value.vendorModelId;
+            vendorModelId = model.value.vendorModelId;
         }
         // 序号在写事务内读 MAX(seq) 再插入：事务拿到同一连接（SQLite 单写者），读到的最大值不会被并发插队。
         // 事务内必须经回调给的实例取仓储（绑事务连接）：用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
@@ -98,7 +98,7 @@ export class MessageManager extends BaseManager {
                 .seq(maxSeq.value + 1)
                 .role(message.role)
                 .content(message.content)
-                .modelName(modelName)
+                .modelName(vendorModelId)
                 .createdAtMs(createdAtMs)
                 .hidden(false)
                 .attachments(attachments.value)
@@ -136,20 +136,20 @@ export class MessageManager extends BaseManager {
             return Result.err(attachments.error);
         }
         const createdAtMs = Date.now();
-        let modelName: string | null = null;
+        let vendorModelId: string | null = null;
         if (message.role === "assistant") {
-            const resolved = await this.modelManager.queryBySession(sessionId);
-            if (!resolved.ok) {
-                return Result.err(resolved.error);
+            const model = await this.modelManager.queryBySession(sessionId);
+            if (!model.ok) {
+                return Result.err(model.error);
             }
-            modelName = resolved.value.vendorModelId;
+            vendorModelId = model.value.vendorModelId;
         }
         const inserted = await this.transactional(async (self) => {
             const maxSeq = await self.messageRepository.maxSeqBySession(sessionId);
             if (!maxSeq.ok) {
                 return Result.err(maxSeq.error);
             }
-            const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(message.role).content(message.content).modelName(modelName).createdAtMs(createdAtMs).hidden(false)
+            const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(message.role).content(message.content).modelName(vendorModelId).createdAtMs(createdAtMs).hidden(false)
                 .attachments(attachments.value).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
             const result = await self.messageRepository.insert(stored);
             if (!result.ok) {
@@ -178,18 +178,18 @@ export class MessageManager extends BaseManager {
         if (existingBefore == null) {
             return Result.ok(false);
         }
-        let modelName: string | null = null;
+        let vendorModelId: string | null = null;
         if (existingBefore.role === "assistant") {
             const foundSession = await this.sessionRepository.queryById(existingBefore.sessionId);
             if (!foundSession.ok) {
                 return Result.err(foundSession.error);
             }
             if (foundSession.value != null) {
-                const resolved = await this.modelManager.queryBySession(existingBefore.sessionId);
-                if (!resolved.ok) {
-                    return Result.err(resolved.error);
+                const model = await this.modelManager.queryBySession(existingBefore.sessionId);
+                if (!model.ok) {
+                    return Result.err(model.error);
                 }
-                modelName = resolved.value.vendorModelId;
+                vendorModelId = model.value.vendorModelId;
             }
         }
         const completed = await this.transactional(async (self) => {
@@ -203,7 +203,7 @@ export class MessageManager extends BaseManager {
                     ...(changes.content !== undefined ? { content: changes.content } : {}),
                     ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
                     ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
-                    ...(existing.role === "assistant" ? { modelName } : {}),
+                    ...(existing.role === "assistant" ? { modelName: vendorModelId } : {}),
                 };
                 const updated = await self.messageRepository.updateByParams(messageId, row);
                 if (!updated.ok) {
