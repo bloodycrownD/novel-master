@@ -4,7 +4,7 @@ import type { VfsRevisionHistoryEntry } from "@/internal/domain/model/vfs/vfs-re
  * 文件历史展示条目（相邻同内容已合并；desktop / mobile DTO 与此逐字段对应）。
  */
 export type FileHistoryEntry = {
-    readonly version: number;
+    readonly version: string;
     readonly mtimeMs: number;
     readonly source: VfsRevisionHistoryEntry["source"];
     readonly status: VfsRevisionHistoryEntry["status"];

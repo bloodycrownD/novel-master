@@ -181,6 +181,34 @@ INSERT OR IGNORE INTO workplace_file_rule_new (path, inclusion_mode) VALUES <for
     UPDATE skill_disabled_rule SET skill_name = #{newName} WHERE skill_name = #{oldName}
   </update>
 
+  <!-- 步骤 7/8 的旧形态写入兼容：这两步发生在 vfs-revision-path-version-v1 重建之前，
+       vfs_revision 仍是 INTEGER PRIMARY KEY WITHOUT ROWID（全局数字版本），所以版本号继续按
+       MAX(version)+1 发，随后由新迁移原样搬进正文里并保持原数字版本号不变。 -->
+  <select id="nextRevisionVersion">
+    SELECT COALESCE(MAX(version), 0) + 1 AS nextVersion FROM vfs_revision
+  </select>
+
+  <insert id="insertLegacyRevision">
+    INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
+    VALUES (#{version}, #{path}, #{contentHash}, 'active', #{mtimeMs}, 'user')
+  </insert>
+
+  <update id="updateLegacyEntryHead">
+    UPDATE vfs_entry SET head_version = #{version} WHERE path = #{path}
+  </update>
+  <insert id="insertLegacyEntryRow">
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
+    VALUES (#{path},
+            CASE WHEN #{path} = '/' THEN ''
+                 WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                 ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+            #{entryKind}, #{contentHash}, 0, #{mtimeMs}, NULL)
+  </insert>
+
+  <update id="updateLegacyEntryContent">
+    UPDATE vfs_entry SET content_hash = #{contentHash}, mtime_ms = #{mtimeMs} WHERE path = #{path}
+  </update>
+
   <!-- ===== 步骤 8：智能体定义文件化（tools 清洗 → YAML → 统一写入口） ===== -->
 
   <select id="listAgentRows">

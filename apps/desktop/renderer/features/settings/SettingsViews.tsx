@@ -835,7 +835,7 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                 layer: "global",
                 projectId: null,
                 source: null,
-                version: 0,
+                version: null,
                 definition: { ...source.definition, name: copyName },
                 valid: true,
                 invalidReason: undefined,

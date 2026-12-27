@@ -13,29 +13,17 @@ export const CheckpointRecordSql = {
     FROM checkpoint_record
     WHERE record_hash IN (<foreach collection="recordHashes" item="h" separator=", ">#{h}</foreach>)
 `,
-    listAliveRecordHashes: `SELECT DISTINCT checkpoint_record_hash AS record_hash
-    FROM chat_message
-    WHERE checkpoint_record_hash IS NOT NULL
+    listAliveRecordHashes: `SELECT DISTINCT m.checkpoint_record_hash AS record_hash,
+       m.session_id AS session_id,
+       s.project_id AS project_id,
+       r.payload AS payload
+    FROM chat_message m
+    JOIN chat_session s ON s.id = m.session_id
+    JOIN checkpoint_record r ON r.record_hash = m.checkpoint_record_hash
+    WHERE m.checkpoint_record_hash IS NOT NULL
 `,
     deleteRecordsNotReferenced: `DELETE FROM checkpoint_record
        WHERE record_hash NOT IN (SELECT DISTINCT checkpoint_record_hash FROM chat_message WHERE checkpoint_record_hash IS NOT NULL)
-`,
-    listCopySources: `SELECT DISTINCT r.record_hash, r.payload
-  FROM chat_message c
-  JOIN temp.tmp_message_copy_map m ON m.old_id = c.id
-  JOIN checkpoint_record r ON r.record_hash = c.checkpoint_record_hash
- WHERE c.session_id = #{fromSessionId}
-`,
-    insertCopyHashes: `INSERT INTO temp.tmp_checkpoint_copy_hash (old_hash, new_hash) VALUES <foreach collection="rows" item="row" separator=", ">(?, ?)</foreach>
-`,
-    copyBySession: `UPDATE chat_message AS target
-   SET checkpoint_record_hash = h.new_hash
-  FROM temp.tmp_message_copy_map m
-  JOIN chat_message AS source ON source.id = m.old_id
-  JOIN temp.tmp_checkpoint_copy_hash h ON h.old_hash = source.checkpoint_record_hash
- WHERE target.id = m.new_id
-   AND target.session_id = #{toSessionId}
-   AND source.session_id = #{fromSessionId}
 `,
 } as const;
 
@@ -45,7 +33,4 @@ export const CheckpointRecordSqlParams = {
     queryRecordsByParams: ["h"],
     listAliveRecordHashes: [],
     deleteRecordsNotReferenced: [],
-    listCopySources: ["fromSessionId"],
-    insertCopyHashes: [],
-    copyBySession: ["toSessionId", "fromSessionId"],
 } as const;

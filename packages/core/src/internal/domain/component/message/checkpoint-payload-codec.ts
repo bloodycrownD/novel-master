@@ -63,10 +63,9 @@ export const CheckpointPayload = {
             if (sepAt <= 0) {
                 continue;
             }
-            const version = Number.parseInt(item.slice(0, sepAt), 10);
-            if (!Number.isInteger(version) || version < 0) {
-                continue;
-            }
+            // 版本号是不透明字符串（UUID 或存量整数）：原样保留，不解析成数字、不做整数校验，
+            // 保证老快照（整数版本号）读出来与改前一致，新 UUID 版本号也能原样往返。
+            const version = item.slice(0, sepAt);
             entries.push({ version, path: item.slice(sepAt + 1).replace(UNESCAPE_RE, (m) => UNESCAPES[m] ?? m) });
         }
         return entries;

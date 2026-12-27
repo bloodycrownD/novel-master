@@ -145,7 +145,7 @@ export const AgentRegistry = {
                 try {
                     const decoded = AgentYamlCodec.decode(yaml);
                     if (decoded.ok) {
-                        const imported = await rt.agentService.insert(new Agent(req.agentId, "global", null, 0, yaml, decoded));
+                        const imported = await rt.agentService.insert(new Agent(req.agentId, "global", null, null, yaml, decoded));
                         return imported.ok ? Result.ok(undefined) : Result.err(Errors.normalizeYaml(imported.error, "Agent YAML 无效"));
                     }
                     return Result.err(Errors.normalizeYaml(decoded.error, "Agent YAML 无效"));

@@ -35,7 +35,7 @@ type SkillSourceParams = {
     readonly name: string;
     readonly domain: SkillDomain;
     readonly projectId: string | null;
-    readonly version: number;
+    readonly version: string | null;
     readonly source: string;
 };
 

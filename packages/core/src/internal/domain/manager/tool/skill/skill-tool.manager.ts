@@ -32,7 +32,7 @@ interface SkillToolLoadOutput {
     readonly projectId: string;
     readonly path: string;
     readonly content: string;
-    readonly version: number;
+    readonly version: string | null;
     /** 超出输出上限时截断。 */
     readonly truncated: boolean;
     /** 本请求提示词已含该技能全文（$ 引用或先前 load）→ content 为短提示。 */
@@ -75,7 +75,7 @@ ${availableSkills}
         projectId: z.string(),
         path: z.string(),
         content: z.string(),
-        version: z.number(),
+        version: z.string().nullable(),
         truncated: z.boolean(),
         alreadyReferenced: z.boolean().optional(),
     }),

@@ -87,18 +87,18 @@
   </update>
 
   <!-- 前缀复制：来源前缀子树（含根自身）整段搬到目标前缀；path 只替换前缀段（定点 substr，
-       不能整串 REPLACE），parent_path 按目标 path 派生；entry_id 自增不照抄，head_version 先写 0
-       （版本行搬完后由 vfs_revision 仓储按临时映射回填）。 -->
+       不能整串 REPLACE），parent_path 按目标 path 派生；entry_id 自增不照抄，head_version 原样抄
+       （版本行复制沿用原版本号，无需换号回填）。 -->
   <insert id="copyByPrefix">
     INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
     SELECT copy.new_path,
            CASE WHEN copy.new_path = '/' THEN ''
                 WHEN instr(substr(copy.new_path, 2), '/') = 0 THEN '/'
                 ELSE rtrim(rtrim(copy.new_path, replace(copy.new_path, '/', '')), '/') END,
-           copy.entry_kind, copy.content_hash, 0, copy.mtime_ms, copy.rule_json
+           copy.entry_kind, copy.content_hash, copy.head_version, copy.mtime_ms, copy.rule_json
       FROM (
         SELECT #{toPrefix} || substr(path, length(#{fromPrefix}) + 1) AS new_path,
-               entry_kind, content_hash, mtime_ms, rule_json
+               entry_kind, content_hash, head_version, mtime_ms, rule_json
           FROM vfs_entry
          WHERE path &gt;= #{fromPrefix} AND path &lt; #{rangeEnd}
       ) AS copy

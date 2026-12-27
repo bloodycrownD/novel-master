@@ -88,7 +88,7 @@ async function duplicateAgentAndOpen(agentId: string, reload: () => Promise<Resu
     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
     if (!def.ok || def.value == null) throw def.ok ? new AppError('AGENT_NOT_FOUND', {agentId}) : def.error;
     const copyId = `agent-${Date.now()}`;
-    const copied = await service.insert(new Agent(copyId, 'global', null, 0, '', Result.ok({
+    const copied = await service.insert(new Agent(copyId, 'global', null, null, '', Result.ok({
         ...def.value,
         name: `${def.value.name}-copy`,
     })));

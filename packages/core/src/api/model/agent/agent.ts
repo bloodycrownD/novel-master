@@ -33,8 +33,8 @@ export class Agent {
     readonly projectId: string | null;
     /** YAML 原文；缺失为 null。 */
     readonly source: string | null;
-    /** 文件条目的 head_version；缺失为 0。 */
-    readonly version: number;
+    /** 文件条目的 head_version（UUID 字符串或存量整数）；缺失为 null。 */
+    readonly version: string | null;
     readonly definition: AgentDefinition | null;
     readonly valid: boolean;
     readonly invalidReason?: string;
@@ -42,10 +42,10 @@ export class Agent {
     readonly overridden: boolean;
 
     /** 文件缺失或无内容：无效。 */
-    constructor(id: string, layer: AgentLayer, projectId: string | null, version: number);
+    constructor(id: string, layer: AgentLayer, projectId: string | null, version: string | null);
     /** 读到 YAML 文件：带原文与解码结果；解码失败带错误文案。 */
-    constructor(id: string, layer: AgentLayer, projectId: string | null, version: number, source: string, decoded: Result<AgentDefinition, AppError>);
-    constructor(id: string, layer: AgentLayer, projectId: string | null, version: number, source?: string, decoded?: Result<AgentDefinition, AppError>) {
+    constructor(id: string, layer: AgentLayer, projectId: string | null, version: string | null, source: string, decoded: Result<AgentDefinition, AppError>);
+    constructor(id: string, layer: AgentLayer, projectId: string | null, version: string | null, source?: string, decoded?: Result<AgentDefinition, AppError>) {
         this.id = id;
         this.layer = layer;
         this.projectId = projectId;

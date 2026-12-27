@@ -48,7 +48,7 @@ type WriteToolResultValue = Readonly<Record<string, unknown>>;
 /** `edit` 工具原始输出。 */
 interface EditToolResultValue {
     readonly replacements: number;
-    readonly version?: number;
+    readonly version?: string | null;
 }
 
 /** `fs` 工具原始输出：ls 列表或突变回执。 */
@@ -100,7 +100,7 @@ interface SkillToolResultValue {
     readonly domain?: string;
     readonly name?: string;
     readonly content?: string;
-    readonly version?: number;
+    readonly version?: string | null;
     readonly truncated?: boolean;
     readonly alreadyReferenced?: boolean;
     readonly files?: readonly string[];
@@ -171,25 +171,25 @@ export const ToolResultFormats = {
         forLlm(value: WriteToolResultValue): string {
             const keys = Object.keys(value);
             const version = value.version;
-            if (keys.length === 1 && typeof version === "number") {
+            if (keys.length === 1 && (typeof version === "string" || version === null)) {
                 return "ok";
             }
-            if (keys.length === 2 && typeof version === "number" && typeof value.replacements === "number") {
+            if (keys.length === 2 && (typeof version === "string" || version === null) && typeof value.replacements === "number") {
                 return "ok";
             }
             return keys.length === 1 && value.ok === true ? "ok" : JSON.stringify(value, null, 2);
         },
         summarize(value: WriteToolResultValue): string | undefined {
-            return typeof value.version === "number" || value.ok === true ? "ok" : undefined;
+            return typeof value.version === "string" || value.version === null || value.ok === true ? "ok" : undefined;
         },
     },
     edit: {
         forLlm(value: EditToolResultValue): string {
             const keys = Object.keys(value);
-            if (keys.length === 1 && typeof value.version === "number") {
+            if (keys.length === 1 && (typeof value.version === "string" || value.version === null)) {
                 return "ok";
             }
-            if (keys.length === 2 && typeof value.version === "number" && typeof value.replacements === "number") {
+            if (keys.length === 2 && (typeof value.version === "string" || value.version === null) && typeof value.replacements === "number") {
                 return "ok";
             }
             return JSON.stringify(value, null, 2);
@@ -283,7 +283,7 @@ export const ToolResultFormats = {
     },
     skill: {
         forLlm(value: SkillToolResultValue): string {
-            if (value.action !== "load" || typeof value.content !== "string" || typeof value.version !== "number") {
+            if (value.action !== "load" || typeof value.content !== "string" || (value.version !== null && typeof value.version !== "string")) {
                 return JSON.stringify(value, null, 2);
             } else if (value.alreadyReferenced === true) {
                 return value.content;

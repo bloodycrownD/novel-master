@@ -12,7 +12,7 @@
 export interface VfsReadResult {
     readonly path: string;
     readonly content: string;
-    readonly version: number;
+    readonly version: string | null;
     readonly mtimeMs: number;
 }
 

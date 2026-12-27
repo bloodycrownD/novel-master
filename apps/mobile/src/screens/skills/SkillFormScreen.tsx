@@ -247,7 +247,7 @@ export function SkillFormScreen() {
             let files: readonly SkillFile[] = [];
             if (imported == null) {
                 const source = SkillDoc.create(skillName, description, displayName, 'mobile');
-                skill = new Skill(skillName, domainArg, projectIdArg, 0, source, SkillFrontMatterParser.parse(source));
+                skill = new Skill(skillName, domainArg, projectIdArg, null, source, SkillFrontMatterParser.parse(source));
             } else {
                 const {preview} = imported;
                 const source = preview.skillMd;
@@ -257,7 +257,7 @@ export function SkillFormScreen() {
                     ...(preview.description !== description ? {description} : {}),
                     ...(displayName !== (preview.name ?? '') ? {displayName} : {}),
                 };
-                skill = new Skill(preview.name ?? skillName, domainArg, projectIdArg, 0, source, SkillFrontMatterParser.parse(source)).with(patch);
+                skill = new Skill(preview.name ?? skillName, domainArg, projectIdArg, null, source, SkillFrontMatterParser.parse(source)).with(patch);
                 files = preview.files.filter(file => file.path !== SKILL_ENTRY_FILE);
             }
             const submitted = await Container.get('skills').insert({skill, files});

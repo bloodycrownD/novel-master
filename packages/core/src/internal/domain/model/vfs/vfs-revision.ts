@@ -1,11 +1,10 @@
 /**
- * Append-only VFS revision row model（统一路径与全局发号形态）。
+ * Append-only VFS revision row model（统一路径 + `(path, version)` 复合主键形态）。
  *
- * `version` 是全局递增主键（写入时 `SELECT MAX(version) + 1`，全库单连接 +
- * AsyncMutex 串行化写）；版本行直接记 `path`（与 vfs_entry 同一坐标系、含
- * /workplace 段）。无 `(entryId, version)` 复合寻址与 ref_count 账本；
- * 版本是否仍被引用由清理任务现算（当前版本 ∨ 被存活检查点
- * 锚点 record 引用，按 version 单键）。
+ * `version` 新写入为 UUID 字符串，存量老行保留原整数（读侧统一归一化成 string）；
+ * 主键是 `(path, version)`，同一版本号可跨路径重复（会话分叉 / 复制沿用原版本号，
+ * 消息快照无需换号重算哈希）。版本行的创建顺序用隐式 rowid 表示（读出的 `seq`），
+ * 排序、reset 截断都按创建序，不按版本号比大小。
  *
  * @module domain/model/vfs/vfs-revision
  */
@@ -22,22 +21,24 @@ export type VfsRevisionSource = "user" | "agent";
  * Immutable content revision for a file path（版本行上的事实，不解正文）。
  */
 export interface VfsRevision {
-    /** 全局递增版本号（全库唯一主键）。 */
-    readonly version: number;
+    /** 版本号（新写入 UUID 字符串；存量整数读侧 String 化）。 */
+    readonly version: string;
     readonly path: string;
     readonly status: VfsRevisionStatus;
     readonly mtimeMs: number;
     readonly source: VfsRevisionSource;
     /** 正文 blob 指纹；deleted 墓碑为 null（schema CHECK 拦 active 双空）。 */
     readonly contentHash: string | null;
+    /** 创建序（行号 rowid）；版本历史排序 / reset 按它截断，不拿 version 比大小。 */
+    readonly seq: number;
 }
 
 /**
- * 文件历史序列条目（`listByPath` 行，不解正文）：version 升序即时间序
- * （全局发号按写入顺序递增）；删除墓碑参与序列、支撑「能看到什么时候被删」。
+ * 文件历史序列条目（`listByPath` 行，不解正文）：按创建序（rowid）排列即时间序；
+ * 删除墓碑参与序列、支撑「能看到什么时候被删」。
  */
 export interface VfsRevisionHistoryEntry {
-    readonly version: number;
+    readonly version: string;
     readonly status: VfsRevisionStatus;
     readonly contentHash: string | null;
     readonly mtimeMs: number;

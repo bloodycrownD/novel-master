@@ -76,6 +76,7 @@ const NAMESPACE_TARGETS = {
     bootstrap_probe: "internal/generated/migration",
     skill_register_migration: "internal/generated/migration",
     vfs_unified_path_migration: "internal/generated/migration",
+    vfs_revision_path_version_v1: "internal/generated/migration",
 };
 
 /** snake_case namespace → PascalCase + Sql 导出名（chat_message → ChatMessageSql）。 */

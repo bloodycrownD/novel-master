@@ -247,7 +247,7 @@ export const LegacyTableRebuild = {
                 bucket.removed += 1;
                 continue;
             }
-            bucket.entries.push({ path: relPath, version: mapped.newVersion });
+            bucket.entries.push({ path: relPath, version: String(mapped.newVersion) });
         }
 
         // 新形态指针落在 chat_message.checkpoint_record_hash：老库 chat_message 尚未补列时

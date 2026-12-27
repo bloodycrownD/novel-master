@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  vfs-revision-path-version-v1 迁移专用 DML：把旧形态 vfs_revision / vfs_entry 原样搬进
+  新形态表（旧表重建前执行）。DDL 在迁移文件常量里；这里只放搬行 INSERT。
+-->
+<mapper namespace="vfs_revision_path_version_v1">
+
+  <!-- 搬版本行：主键从 version 改为 (path, version)，版本号原样保留（老整数不改写），
+       ORDER BY version 保留旧全局递增号建立的创建顺序（新表 rowid 接续该顺序）。 -->
+  <insert id="copyRevisionRows">
+INSERT INTO vfs_revision_new (version, path, status, mtime_ms, content_hash, source)
+       SELECT version, path, status, mtime_ms, content_hash, source
+         FROM vfs_revision
+        ORDER BY version
+  </insert>
+
+  <!-- 搬条目行：head_version 列放开成无类型可空，存量 0（数字或文本）改为 NULL，其余原样保留。 -->
+  <insert id="copyEntryRows">
+INSERT INTO vfs_entry_new (entry_id, path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
+       SELECT entry_id, path, parent_path, entry_kind, content_hash,
+              CASE WHEN head_version IS NULL OR CAST(head_version AS TEXT) = '0' THEN NULL ELSE head_version END,
+              mtime_ms, rule_json
+         FROM vfs_entry
+        ORDER BY entry_id
+  </insert>
+
+</mapper>

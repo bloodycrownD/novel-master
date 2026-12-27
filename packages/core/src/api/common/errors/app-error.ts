@@ -48,8 +48,8 @@ export interface ErrorParamsMap {
     VFS_NOT_FOUND: {
         readonly path?: string;
         readonly entryId?: number;
-        readonly version?: number;
-        readonly missing?: readonly { readonly entryId: number; readonly version: number }[];
+        readonly version?: string | null;
+        readonly missing?: readonly { readonly entryId: number; readonly version: string }[];
         readonly cause?: unknown;
     };
     VFS_REPLACE_NOT_FOUND: {
@@ -133,7 +133,7 @@ export interface ErrorParamsMap {
     SKILL_ALREADY_EXISTS: { readonly skillName: string };
     SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND: { readonly messageId: string; readonly sessionId?: string; readonly logicalPath?: string };
     SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH: { readonly messageId: string; readonly sessionId?: string };
-    SESSION_FS_RESTORE_REVISION_MISSING: { readonly logicalPath: string; readonly revisionVersion: number; readonly sessionId?: string; readonly messageId?: string };
+    SESSION_FS_RESTORE_REVISION_MISSING: { readonly logicalPath: string; readonly revisionVersion: string; readonly sessionId?: string; readonly messageId?: string };
     SESSION_FS_ROLLBACK_NO_CHECKPOINT: { readonly messageId?: string; readonly sessionId?: string };
     SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED: { readonly sessionId?: string; readonly messageId?: string; readonly logicalPath?: string };
     SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET: { readonly sessionId?: string; readonly messageId?: string };

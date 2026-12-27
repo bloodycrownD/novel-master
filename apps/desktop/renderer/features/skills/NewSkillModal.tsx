@@ -139,13 +139,13 @@ export function NewSkillModal({
             let skill: Skill;
             if (imported == null) {
                 const source = SkillDoc.create(trimmedName, trimmedDesc, null, "desktop");
-                skill = SkillDtoCodec.fromSource({ name: trimmedName, domain, projectId: finalProjectId, version: 0, source });
+                skill = SkillDtoCodec.fromSource({ name: trimmedName, domain, projectId: finalProjectId, version: null, source });
             } else {
                 const base = SkillDtoCodec.fromSource({
                     name: imported.name ?? trimmedName,
                     domain,
                     projectId: finalProjectId,
-                    version: 0,
+                    version: null,
                     source: imported.skillMd,
                 });
                 skill = base.with({

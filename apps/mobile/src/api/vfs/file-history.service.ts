@@ -17,7 +17,7 @@ export class FileHistoryService implements VfsFileHistoryService {
         return this.fileHistoryCoreService.listHistory(path);
     }
 
-    restoreToVersion(path: string, version: number): Promise<Result<{restoredVersion: number}, AppError>> {
+    restoreToVersion(path: string, version: string): Promise<Result<{restoredVersion: string}, AppError>> {
         return this.fileHistoryCoreService.restoreToVersion(path, version);
     }
 }

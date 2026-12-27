@@ -361,7 +361,7 @@ export type AgentDto = {
     readonly layer: "global" | "project";
     readonly projectId: string | null;
     readonly source: string | null;
-    readonly version: number;
+    readonly version: string | null;
     readonly definition: AgentDefinition | null;
     readonly valid: boolean;
     readonly invalidReason?: string;
@@ -626,7 +626,7 @@ export type VfsStartDragFailedPayload = {
 
 export type VfsReadResultDto = {
     readonly content: string;
-    readonly version: number;
+    readonly version: string | null;
     readonly mtimeMs: number;
 };
 
@@ -647,7 +647,7 @@ export type VfsFileHistoryListRequest = {
  * 最新版本，墓碑独立成条不合并），renderer 直接渲染。
  */
 export type VfsFileHistoryEntryDto = {
-    readonly version: number;
+    readonly version: string;
     readonly mtimeMs: number;
     readonly source: "agent" | "user" | "import" | "rename" | "rollback" | "restore" | "system";
     /** `deleted` = 删除墓碑（该时间点文件被删）；还原墓碑条目即恢复已删除文件。 */
@@ -664,12 +664,12 @@ export type VfsFileHistoryListResult = {
 export type VfsFileHistoryRestoreRequest = {
     readonly path: string;
     /** 要还原到的版本号（可取自 {@link VfsFileHistoryEntryDto} 的 version）。 */
-    readonly version: number;
+    readonly version: string;
 };
 
 /** 还原结果：还原动作本身作为一次新修改落库后的新 head 版本号。 */
 export type VfsFileHistoryRestoreResult = {
-    readonly restoredVersion: number;
+    readonly restoredVersion: string;
 };
 
 /**
@@ -1838,7 +1838,7 @@ export type SkillDto = {
     readonly projectId: string | null;
     /** SKILL.md 原文；缺失为 null。 */
     readonly source: string | null;
-    readonly version: number;
+    readonly version: string | null;
     readonly description: string | null;
     readonly displayName: string | null;
     /** SKILL.md front matter 的 status 恰好为 disabled。 */

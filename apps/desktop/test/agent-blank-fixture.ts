@@ -43,7 +43,7 @@ export async function createBlankAgent(opts: BlankAgentOptions = {}): Promise<Ip
             layer: "global",
             projectId: null,
             source: "",
-            version: 0,
+            version: null,
             definition,
             valid: true,
             overridden: false,
@@ -85,7 +85,7 @@ export async function upsertAgentDefinition(
     agentId: string,
     definition: AgentDefinition,
 ): Promise<Result<void, AppError>> {
-    const agent = new Agent(agentId, "global", null, 0, "", Result.ok(definition));
+    const agent = new Agent(agentId, "global", null, null, "", Result.ok(definition));
     const existing = await rt.agentService.queryByParams({ layer: "global", id: agentId });
     if (!existing.ok) {
         // queryByParams 错误分支是 Result<Agent[], AppError>，与本夹具对外的

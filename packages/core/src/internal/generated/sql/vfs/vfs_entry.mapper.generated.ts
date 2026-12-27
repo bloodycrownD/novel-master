@@ -56,10 +56,10 @@ export const VfsEntrySql = {
            CASE WHEN copy.new_path = '/' THEN ''
                 WHEN instr(substr(copy.new_path, 2), '/') = 0 THEN '/'
                 ELSE rtrim(rtrim(copy.new_path, replace(copy.new_path, '/', '')), '/') END,
-           copy.entry_kind, copy.content_hash, 0, copy.mtime_ms, copy.rule_json
+           copy.entry_kind, copy.content_hash, copy.head_version, copy.mtime_ms, copy.rule_json
       FROM (
         SELECT #{toPrefix} || substr(path, length(#{fromPrefix}) + 1) AS new_path,
-               entry_kind, content_hash, mtime_ms, rule_json
+               entry_kind, content_hash, head_version, mtime_ms, rule_json
           FROM vfs_entry
          WHERE path >= #{fromPrefix} AND path < #{rangeEnd}
       ) AS copy

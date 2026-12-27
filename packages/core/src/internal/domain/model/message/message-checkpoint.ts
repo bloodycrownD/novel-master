@@ -4,10 +4,10 @@
  * @module domain/model/message/message-checkpoint
  */
 
-/** Live file head for capture input（树内绝对路径 + head 版本号）。 */
+/** Live file head for capture input（树内绝对路径 + head 版本号；无版本为 null）。 */
 export interface SessionFileHead {
     readonly path: string;
-    readonly headVersion: number;
+    readonly headVersion: string | null;
 }
 
 /** encode 的产出：payload 与其指纹（checkpoint_record 行 + 消息行指针引用对）。 */
@@ -16,8 +16,8 @@ export type CheckpointPayloadRecord = {
     readonly payload: string;
 };
 
-/** encode / decode 的条目：workplace 相对路径 + 该路径当时的 head 版本号。 */
+/** encode / decode 的条目：workplace 相对路径 + 该路径当时的 head 版本号（不透明字符串）。 */
 export type CheckpointPayloadEntry = {
     readonly path: string;
-    readonly version: number;
+    readonly version: string;
 };

@@ -45,11 +45,11 @@ type RollbackPlan = {
     /** 锚点自身记录树是否存在；空目标树护栏与删集合都依赖它。 */
     hasDirectTargetTree: boolean;
     tailDerivedDeletePaths: ReadonlySet<string>;
-    targetTree: Map<string, number>;
+    targetTree: Map<string, string>;
     projectId: string;
     sessionId: string;
-    /** 锚点会话 workplace 子树 MAX(version) 快照，事务内重读比对。 */
-    maxVersionSnapshot: number;
+    /** 锚点会话 workplace 子树内版本行数快照（增删都会变），事务内重读比对。 */
+    revisionCountSnapshot: number;
 };
 
 /** 乐观锁最大重试次数。 */
@@ -126,7 +126,7 @@ export class MessageRollbackManager extends BaseManager {
                         return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor, sessionId, messageId: anchorMessageId }));
                     }
                 }
-                const pairs = [...plan.targetTree].filter(([, version]) => version > 0).map(([path, version]) => ({ path, version }));
+                const pairs = [...plan.targetTree].filter(([, version]) => version.length > 0 && version !== "0").map(([path, version]) => ({ path, version }));
                 const metas = await this.vfsRevisionRepository.queryByParams({ pairs });
                 if (!metas.ok) {
                     return Result.err(metas.error);
@@ -141,18 +141,18 @@ export class MessageRollbackManager extends BaseManager {
             const txOutcome = await this.transactional(async (self) => {
                 self.probeIfEnabled("rollback.tx.begin", { attempt });
                 const [workplaceRoot, workplaceRangeEnd] = workplaceRange(projectId, sessionId);
-                const currentMaxResult = await self.vfsRevisionRepository.queryMaxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
-                if (!currentMaxResult.ok) {
-                    return Result.err(currentMaxResult.error);
+                const currentCountResult = await self.vfsRevisionRepository.countByRange({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
+                if (!currentCountResult.ok) {
+                    return Result.err(currentCountResult.error);
                 }
-                const currentMaxVersion = currentMaxResult.value;
+                const currentRevisionCount = currentCountResult.value;
                 self.probeIfEnabled("rollback.tx.max-version-check", {
-                    snapshot: plan.maxVersionSnapshot,
-                    current: currentMaxVersion,
+                    snapshot: plan.revisionCountSnapshot,
+                    current: currentRevisionCount,
                 });
                 // nm-style: keep-branch — 乐观锁冲突在事务开头短路返回，冲突由外层重试循环识别。
-                if (currentMaxVersion !== plan.maxVersionSnapshot) {
-                    return Result.err(new AppError("SESSION_FS_ROLLBACK_CONFLICT", { descriptor: { key: "error.session_fs.rollback_conflict", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } }, expectedMessageCount: plan.maxVersionSnapshot, actualMessageCount: currentMaxVersion, sessionId, messageId: anchorMessageId }));
+                if (currentRevisionCount !== plan.revisionCountSnapshot) {
+                    return Result.err(new AppError("SESSION_FS_ROLLBACK_CONFLICT", { descriptor: { key: "error.session_fs.rollback_conflict", params: { expected_message_count: plan.revisionCountSnapshot, actual_message_count: currentRevisionCount } }, expectedMessageCount: plan.revisionCountSnapshot, actualMessageCount: currentRevisionCount, sessionId, messageId: anchorMessageId }));
                 }
 
                 if (!options?.skipVfsReconcile) {
@@ -228,7 +228,7 @@ export class MessageRollbackManager extends BaseManager {
         const tail = messagesFromClicked.filter((message) => message.seq > truncateAfterSeq);
         const tailMessageIds = tail.map((message) => message.id);
 
-        let targetTree: Map<string, number> = new Map();
+        let targetTree: Map<string, string> = new Map();
         let hasDirectTargetTree: boolean;
         if (mode === "undo_send") {
             const priorMessageId = await this.messageRepository.queryCheckpointMessageIdAtOrBefore(sessionId, anchor.seq - 1);
@@ -297,9 +297,9 @@ export class MessageRollbackManager extends BaseManager {
         }
 
         const [workplaceRoot, workplaceRangeEnd] = workplaceRange(projectId, sessionId);
-        const maxVersion = await this.vfsRevisionRepository.queryMaxVersion({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
-        if (!maxVersion.ok) {
-            return Result.err(maxVersion.error);
+        const revisionCount = await this.vfsRevisionRepository.countByRange({ rootPath: workplaceRoot, rangeEnd: workplaceRangeEnd });
+        if (!revisionCount.ok) {
+            return Result.err(revisionCount.error);
         }
         return Result.ok({
             mode,
@@ -310,7 +310,7 @@ export class MessageRollbackManager extends BaseManager {
             targetTree,
             projectId,
             sessionId,
-            maxVersionSnapshot: maxVersion.value,
+            revisionCountSnapshot: revisionCount.value,
         });
     }
 
@@ -320,8 +320,8 @@ export class MessageRollbackManager extends BaseManager {
         const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
         const liveEntries = TdbcTransaction.unwrapOrRollback(await this.vfsEntryRepository.queryByPrefix(workplaceRoot));
         const liveFiles = liveEntries.filter((entry) => entry.entryKind === "file");
-        const entriesToRestore = [...targetTree].filter(([, version]) => version > 0).map(([path, version]) => ({ path, version }));
-        const removedPaths = new Set([...targetTree].filter(([, version]) => version <= 0).map(([path]) => path));
+        const entriesToRestore = [...targetTree].filter(([, version]) => version.length > 0 && version !== "0").map(([path, version]) => ({ path, version }));
+        const removedPaths = new Set([...targetTree].filter(([, version]) => version.length === 0 || version === "0").map(([path]) => path));
         if (hasDirectTargetTree) {
             for (const entry of liveFiles) {
                 if (!targetTree.has(entry.path)) {
@@ -366,7 +366,7 @@ export class MessageRollbackManager extends BaseManager {
     }
 
     // nm-style: keep-local — 事务内单路径恢复管线（版本行校验、父目录链补齐、vfs 服务原子语义），内联进 reconcile 会混进删集合计算。
-    private async restoreToRevision(logicalPath: string, version: number): Promise<Result<RestorePathOutcome, AppError>> {
+    private async restoreToRevision(logicalPath: string, version: string): Promise<Result<RestorePathOutcome, AppError>> {
         const target = await this.vfsRevisionRepository.queryByParams({ path: logicalPath, version });
         if (!target.ok) {
             return Result.err(target.error);
@@ -399,7 +399,7 @@ export class MessageRollbackManager extends BaseManager {
         return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
     }
 
-    private async loadAbsoluteRecordTree(projectId: string, sessionId: string, messageId: string): Promise<Result<Map<string, number> | null, AppError>> {
+    private async loadAbsoluteRecordTree(projectId: string, sessionId: string, messageId: string): Promise<Result<Map<string, string> | null, AppError>> {
         const messages = await this.messageRepository.queryByParams({ sessionId, ids: [messageId] });
         if (!messages.ok) {
             return Result.err(messages.error);
@@ -412,7 +412,7 @@ export class MessageRollbackManager extends BaseManager {
             }
             // 记录行与消息行指针同事务写入，有指针无记录说明库外改动，走不变量断言。
             assert(records.value.length === 1, `checkpoint_record 缺失消息行指针引用的行: ${recordHash}`);
-            const tree = new Map<string, number>();
+            const tree = new Map<string, string>();
             for (const entry of CheckpointPayload.decode(records.value[0]!.payload)) {
                 tree.set(SessionFilesManager.workplacePath(projectId, sessionId, entry.path), entry.version);
             }

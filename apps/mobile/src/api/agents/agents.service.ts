@@ -99,7 +99,7 @@ export class AgentsService implements CoreAgentPort {
             try {
                 const decoded = AgentYamlCodec.decode(yaml);
                 if (decoded.ok) {
-                    const saved = await this.agentCoreService.insert(new Agent(agentId, 'global', null, 0, yaml, decoded));
+                    const saved = await this.agentCoreService.insert(new Agent(agentId, 'global', null, null, yaml, decoded));
                     if (saved.ok) {
                         return Result.ok(undefined);
                     } else {

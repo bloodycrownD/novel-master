@@ -38,8 +38,8 @@ export interface VfsEntryMeta {
     readonly path: string;
     readonly kind: VfsEntryKind;
     readonly mtimeMs: number;
-    /** 当前版本号（对应库里的 head_version）；目录恒为 0。 */
-    readonly version: number;
+    /** 当前版本号（对应库里的 head_version；UUID 字符串或存量整数，无版本为 null）。 */
+    readonly version: string | null;
     /** 条目上的规则。解释成显示文字是调用方的事。 */
     readonly rule: VfsEntryRule;
 }
@@ -55,13 +55,14 @@ export interface VfsBatchMoveOutcome {
 /** 改元信息时可以给的字段：给了的覆盖，没给的不动。种类和路径不由这里改。 */
 export type VfsEntryMetaChanges = {
     readonly mtimeMs?: number;
-    readonly version?: number;
+    readonly version?: string | null;
     readonly rule?: VfsEntryRule;
 };
 
 /** 一个版本的元信息，不含正文。 */
 export interface VfsVersionMeta {
-    readonly version: number;
+    /** 版本号（UUID 字符串或存量整数；NULL = 无版本占位）。 */
+    readonly version: string | null;
     readonly mtimeMs: number;
     /** 谁改的：user 是用户/应用侧写入，agent 是智能体。 */
     readonly source: VfsRevisionSource;
@@ -79,7 +80,7 @@ export interface VfsStat {
     readonly size: number | null;
     /** 不带版本号调 `stat` 时是当前版，带了版本号就是指定的那一版。 */
     readonly current: VfsVersionMeta;
-    /** 这个路径现存的全部版本，按版本号升序。目录没有版本，是空数组。 */
+    /** 这个路径现存的全部版本，按创建序（行号）排列。目录没有版本，是空数组。 */
     readonly versions: readonly VfsVersionMeta[];
     readonly rule: VfsEntryRule;
     /** 条目行是否存活（false 表示路径已删/已改名，只有历史版本、没有当前条目）。 */

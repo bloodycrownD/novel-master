@@ -20,7 +20,7 @@ import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-sco
 type ReadToolOutput = {
     readonly path: string;
     readonly content: string;
-    readonly version: number;
+    readonly version: string | null;
     readonly mtimeMs: number;
     readonly offset: number;
     readonly limit: number;
@@ -73,7 +73,7 @@ export const FileTools = {
             outputSchema: z.object({
                 path: z.string(),
                 content: z.string(),
-                version: z.number().int(),
+                version: z.string().nullable(),
                 mtimeMs: z.number(),
                 offset: z.number().int(),
                 limit: z.number().int(),

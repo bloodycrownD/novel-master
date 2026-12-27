@@ -52,7 +52,7 @@ export class SessionFilesManager extends BaseManager {
             return Result.err(heads.error);
         }
         if (heads.value.length > 0) {
-            return Result.ok(CheckpointPayload.encode(heads.value.map((head) => ({ path: head.path.slice(root.length + 1), version: head.version }))));
+            return Result.ok(CheckpointPayload.encode(heads.value.map((head) => ({ path: head.path.slice(root.length + 1), version: head.version ?? "0" }))));
         }
         return Result.ok(null);
     }

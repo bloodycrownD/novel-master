@@ -19,7 +19,7 @@ import { BaseRepository } from "../../common/base.repository.js";
 import type { AgentPort, AgentUpdateParams } from "../port/agent.port.js";
 
 /** 一条定义文件行：缺正文块时 encoding / bytes 为 null。 */
-type AgentRow = { path: string; head_version: number | null; encoding: string | null; bytes: Uint8Array | string | null };
+type AgentRow = { path: string; head_version: string | number | null; encoding: string | null; bytes: Uint8Array | string | null };
 
 export class AgentRepository extends BaseRepository implements AgentPort {
     async queryByParams(params: AgentQueryParams): Promise<Result<Agent[], AppError>> {
@@ -40,7 +40,7 @@ export class AgentRepository extends BaseRepository implements AgentPort {
         for (const row of rows) {
             const path = String(row.path);
             const id = path.slice(dir.length + 1, -".yaml".length);
-            const version = Number(row.head_version ?? 0);
+            const version = row.head_version == null || String(row.head_version).length === 0 ? null : String(row.head_version);
             if (row.encoding == null || row.bytes == null) {
                 agents.push(new Agent(id, params.layer, projectId, version));
                 continue;

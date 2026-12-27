@@ -1,7 +1,7 @@
 /**
  * 文件历史屏（变更点 38 / Step 15）：按绝对路径列版本序列与单文件还原。
  *
- * - 数据源 Container.get('fileHistoryService').listHistory（core FileHistory：version 升序即时间序，
+ * - 数据源 Container.get('fileHistoryService').listHistory（core FileHistory：创建序即时间序，
  *   相邻同 content_hash 已合并、墓碑参与序列）；还原走 restoreToVersion
  *   （restore 写入追加一条历史，消息与检查点不受影响）。
  * - 入口：文件编辑屏顶部工具栏「文件历史」（当前打开文件的路径）。
@@ -38,7 +38,8 @@ const SOURCE_LABEL_KEYS = {
 } as const;
 
 /** 还原文件历史版本：还原成 toast 新版本号并刷新列表，finally 复位 restoring；异常交 .catch toast。 */
-async function restoreHistoryVersion(path: string, version: number, setRestoring: (restoring: boolean) => void, reload: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
+// nm-style: keep-public — 还原动作含 setRestoring try/finally + toast/reload 收口，confirmRestore 的 .then 回调内联会把它埋进确认链。
+async function restoreHistoryVersion(path: string, version: string, setRestoring: (restoring: boolean) => void, reload: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
     setRestoring(true);
     try {
         const restored = await Container.get('fileHistoryService').restoreToVersion(path, version);

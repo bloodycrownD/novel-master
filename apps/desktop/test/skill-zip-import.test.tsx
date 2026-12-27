@@ -85,7 +85,7 @@ describe("SkillInfoEditModal（T-S5：编辑信息弹窗）", () => {
             domain: "global",
             projectId: null,
             source: "---\nname: my-skill\ndescription: 原描述\n---\n\n# my-skill\n\n正文。\n",
-            version: 1,
+            version: "1",
             description: "原描述",
             displayName: null,
             disabled: false,

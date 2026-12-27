@@ -109,7 +109,7 @@ export class VfsTreeManager extends BaseManager {
 
         const newFiles = mappedFiles.filter((file) => !existing.value.has(file.path));
         if (newFiles.length > 0) {
-            const insertedFiles = await entryRepo.insert(newFiles.map((file) => ({ path: file.path, entryKind: "file" as const, contentHash: file.contentHash, headVersion: 0, mtimeMs: file.mtimeMs, ruleJson: file.ruleJson })));
+            const insertedFiles = await entryRepo.insert(newFiles.map((file) => ({ path: file.path, entryKind: "file" as const, contentHash: file.contentHash, headVersion: null, mtimeMs: file.mtimeMs, ruleJson: file.ruleJson })));
             if (!insertedFiles.ok) {
                 return Result.err(insertedFiles.error);
             }

@@ -17,11 +17,21 @@ SELECT record_hash, payload
     WHERE record_hash IN (<foreach collection="recordHashes" item="h" separator=", ">#{h}</foreach>)
   </select>
 
-  <!-- 存活快照哈希：取消息行上非空的 checkpoint_record_hash。 -->
+  <!--
+    存活检查点引用（路径感知口径）：版本清理必须按「会话 + 快照相对路径 + 版本号」算引用集。
+    旧口径只取 DISTINCT 哈希，丢掉了所属会话 / 项目，版本号跨会话复制后变重复会导致误判；
+    现一并带出 session_id / project_id / payload，调用方把 payload 相对路径按该会话 workplace
+    根拼成绝对路径，与版本行的 (path, version) 成对匹配。DISTINCT 保留去重后的引用来源。
+  -->
   <select id="listAliveRecordHashes">
-SELECT DISTINCT checkpoint_record_hash AS record_hash
-    FROM chat_message
-    WHERE checkpoint_record_hash IS NOT NULL
+SELECT DISTINCT m.checkpoint_record_hash AS record_hash,
+       m.session_id AS session_id,
+       s.project_id AS project_id,
+       r.payload AS payload
+    FROM chat_message m
+    JOIN chat_session s ON s.id = m.session_id
+    JOIN checkpoint_record r ON r.record_hash = m.checkpoint_record_hash
+    WHERE m.checkpoint_record_hash IS NOT NULL
   </select>
 
   <!-- 回收无消息引用的快照记录。 -->
@@ -29,34 +39,5 @@ SELECT DISTINCT checkpoint_record_hash AS record_hash
 DELETE FROM checkpoint_record
        WHERE record_hash NOT IN (SELECT DISTINCT checkpoint_record_hash FROM chat_message WHERE checkpoint_record_hash IS NOT NULL)
   </delete>
-
-  <!-- 会话复制 / 分叉搬检查点。消息行的 checkpoint_record_hash 随消息行一起复制，但记录
-       payload 里写的是来源的版本号，副本的版本号已重新发过，所以记录不能照抄：先按消息映射
-       取出去重后的来源记录（listCopySources），由调用方换版本号重新编码后连同「旧哈希 → 新
-       哈希」写回（insertCopyRecords），再一条语句把副本消息行上的指针换成新哈希
-       （copyBySession）。映射存在会话内临时表 temp.tmp_message_copy_map（消息仓储建）与
-       temp.tmp_checkpoint_copy_hash，搬完即删。 -->
-  <select id="listCopySources">
-SELECT DISTINCT r.record_hash, r.payload
-  FROM chat_message c
-  JOIN temp.tmp_message_copy_map m ON m.old_id = c.id
-  JOIN checkpoint_record r ON r.record_hash = c.checkpoint_record_hash
- WHERE c.session_id = #{fromSessionId}
-  </select>
-
-  <insert id="insertCopyHashes">
-INSERT INTO temp.tmp_checkpoint_copy_hash (old_hash, new_hash) VALUES <foreach collection="rows" item="row" separator=", ">(?, ?)</foreach>
-  </insert>
-
-  <update id="copyBySession">
-UPDATE chat_message AS target
-   SET checkpoint_record_hash = h.new_hash
-  FROM temp.tmp_message_copy_map m
-  JOIN chat_message AS source ON source.id = m.old_id
-  JOIN temp.tmp_checkpoint_copy_hash h ON h.old_hash = source.checkpoint_record_hash
- WHERE target.id = m.new_id
-   AND target.session_id = #{toSessionId}
-   AND source.session_id = #{fromSessionId}
-  </update>
 
 </mapper>

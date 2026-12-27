@@ -82,6 +82,22 @@ export const VfsUnifiedPathMigrationSql = {
 `,
     updateSkillDisabledName: `UPDATE skill_disabled_rule SET skill_name = #{newName} WHERE skill_name = #{oldName}
 `,
+    nextRevisionVersion: `SELECT COALESCE(MAX(version), 0) + 1 AS nextVersion FROM vfs_revision
+`,
+    insertLegacyRevision: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
+    VALUES (#{version}, #{path}, #{contentHash}, 'active', #{mtimeMs}, 'user')
+`,
+    updateLegacyEntryHead: `UPDATE vfs_entry SET head_version = #{version} WHERE path = #{path}
+`,
+    insertLegacyEntryRow: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
+    VALUES (#{path},
+            CASE WHEN #{path} = '/' THEN ''
+                 WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                 ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+            #{entryKind}, #{contentHash}, 0, #{mtimeMs}, NULL)
+`,
+    updateLegacyEntryContent: `UPDATE vfs_entry SET content_hash = #{contentHash}, mtime_ms = #{mtimeMs} WHERE path = #{path}
+`,
     listAgentRows: `SELECT agent_id AS agentId, prompts_json AS promptsJson FROM agent_definition
 `,
     listPackBlobHashes: `SELECT content_hash AS h FROM vfs_content_blob
@@ -160,6 +176,11 @@ export const VfsUnifiedPathMigrationSqlParams = {
     findSkillMdHash: ["skillMdPath"],
     renameRevisionSubtreePrefix: ["newPrefix", "oldPrefix", "rangeEnd"],
     updateSkillDisabledName: ["newName", "oldName"],
+    nextRevisionVersion: [],
+    insertLegacyRevision: ["version", "path", "contentHash", "mtimeMs"],
+    updateLegacyEntryHead: ["version", "path"],
+    insertLegacyEntryRow: ["path", "entryKind", "contentHash", "mtimeMs"],
+    updateLegacyEntryContent: ["contentHash", "mtimeMs", "path"],
     listAgentRows: [],
     listPackBlobHashes: [],
     listReferencedContentHashes: [],

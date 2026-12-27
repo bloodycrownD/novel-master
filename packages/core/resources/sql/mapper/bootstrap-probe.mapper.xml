@@ -24,15 +24,28 @@
     WHERE type = 'table' AND (name = 'worktree_dir_rule' OR name = 'worktree_file_rule')
   </select>
 
-  <!-- vfs_revision WITHOUT ROWID 形态探测：取建表 SQL 原文做正则判据 -->
+  <!-- 表结构探测：取建表 SQL 原文（基线形态判断等） -->
   <select id="probeTableCreateSql">
     SELECT sql FROM sqlite_master
     WHERE type = 'table' AND name = #{tableName}
   </select>
 
-  <!-- schema-column-alignments 收尾对齐：head_version 回填为当前 version（幂等，无参数） -->
+  <!-- 列结构探测（name/type/notnull/pk）：迁移识别 vfs_revision 是否已是 (path, version) 新形态、
+       vfs_entry.head_version 是否已放开成可空无类型列；也供基线探测判断旧表形态。 -->
+  <select id="probeTableColumnInfo">
+    SELECT name, type, "notnull" AS "notnull", pk FROM pragma_table_info('${tableName}')
+  </select>
+
+  <!-- schema-column-alignments 收尾对齐：老库补 head_version 列（无类型可空）后一次性回填版本号。
+       规则：version 为 NULL / 0（文本或整数）时 head_version 置 NULL（0 不再是版本哨兵），
+       其余保原值（整数或字符串均可，读取侧统一 String 化）。幂等：只写 head_version IS NULL 且
+       version 有真实版本号的行，重复执行不改已回填结果。 -->
   <update id="alignVfsEntryHeadVersion">
-    UPDATE vfs_entry SET head_version = version
+    UPDATE vfs_entry SET head_version = CASE
+      WHEN version IS NULL OR CAST(version AS TEXT) = '0' THEN NULL
+      ELSE version
+    END
+    WHERE head_version IS NULL AND version IS NOT NULL AND CAST(version AS TEXT) != '0'
   </update>
 
   <!-- schema-column-alignments 收尾对齐：vfs_entry.rule_json 补列后的一次性回填。两张旧规则表
@@ -92,13 +105,13 @@
   <!-- ===== 根目录种子（novel-master-bootstrap 的 seedRootEntry，快/慢两路共用） ===== -->
 
   <!-- 种根行 / 与顶层挂载目录 /meta、/workplace、/projects（canonical DDL 只建表不插行，
-       新装库由 seedRootEntry 补种、迁移库由 vfs-unified-path-v1 步骤 4 补种）。幂等
+       新装库由 seedRootEntry 补种、迁移库由 vfs-unified-path-v1 步骤 4 补种）。目录 head_version 为 NULL。幂等
        INSERT OR IGNORE，重入 no-op；mtime_ms 取进程时钟（种子行无展示语义，列 NOT NULL
        仅为满足 DDL），四条共用一次 Date.now() 取值、绑定参数传同值；路径字面量留在语句文本。 -->
-  <insert id="seedRootDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', 0, #{mtimeMs})</insert>
-  <insert id="seedMetaDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', 0, #{mtimeMs})</insert>
-  <insert id="seedWorkplaceDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', 0, #{mtimeMs})</insert>
-  <insert id="seedProjectsDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', 0, #{mtimeMs})</insert>
+  <insert id="seedRootDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', NULL, #{mtimeMs})</insert>
+  <insert id="seedMetaDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', NULL, #{mtimeMs})</insert>
+  <insert id="seedWorkplaceDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', NULL, #{mtimeMs})</insert>
+  <insert id="seedProjectsDir">INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', NULL, #{mtimeMs})</insert>
 
   <!-- schema-align 逐表列探测：pragma_table_info 表值函数参数不可绑定（probeVfsEntryColumns
        同款豁免），表名走 ${} 原样替换，值来自 SCHEMA_COLUMN_ALIGNMENTS 的代码固定声明。 -->

@@ -175,7 +175,7 @@ export class VfsImportManager extends BaseManager {
                     return Result.err(hashes.error);
                 }
                 const mtimeMs = Date.now();
-                const entries = files.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
+                const entries = files.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: null, mtimeMs }));
                 const insertedFiles = await self.entryRepository.insert(entries);
                 if (!insertedFiles.ok) {
                     return Result.err(insertedFiles.error);
@@ -313,7 +313,7 @@ export class VfsImportManager extends BaseManager {
                             return Result.err(hashes.error);
                         }
                         const mtimeMs = Date.now();
-                        const entries = newFiles.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: 0, mtimeMs }));
+                        const entries = newFiles.map((file, index) => ({ path: file.path, entryKind: "file" as const, contentHash: hashes.value[index]!, headVersion: null, mtimeMs }));
                         const inserted = await self.entryRepository.insert(entries);
                         if (!inserted.ok) {
                             return Result.err(inserted.error);

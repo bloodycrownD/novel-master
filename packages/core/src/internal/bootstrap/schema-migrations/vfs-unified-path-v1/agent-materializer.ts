@@ -26,6 +26,7 @@ import type { Pickup } from "@/api/registry/core-container.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { DROP_AGENT_DEFINITION_TABLE_SQL } from "./migration-ddl.js";
 import type { MigrationStats } from "./migration-stats.js";
+import { LegacyVfsSave } from "./legacy-vfs-save.js";
 
 export const AgentMaterializer = {
     /** 步骤 8 主流程：落盘 → general → 表退役。 */
@@ -38,7 +39,6 @@ export const AgentMaterializer = {
         const txContainer: Pickup = {
             get: ((name: Parameters<Pickup["get"]>[0]) => CoreContainer.openScoped(name, txContainer, tx) ?? CoreContainer.get(name)) as Pickup["get"],
         };
-        const vfs = txContainer.get("vfsManager");
         const rows = await tdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(VfsUnifiedPathMigrationSql.listAgentRows, {});
         for (const row of rows) {
             const decoded = SerializationDecode.decode(JSON.parse(String(row.promptsJson)) as unknown, agentDefinitionSchema);
@@ -76,7 +76,7 @@ export const AgentMaterializer = {
             if (!yaml.ok) {
                 return Result.err(yaml.error);
             }
-            const written = await vfs.save(`/meta/agents/${String(row.agentId)}.yaml`, yaml.value);
+            const written = await LegacyVfsSave.save(tx, txContainer, `/meta/agents/${String(row.agentId)}.yaml`, yaml.value);
             if (!written.ok) {
                 return Result.err(written.error);
             }
@@ -91,7 +91,7 @@ export const AgentMaterializer = {
         if (!generalYaml.ok) {
             return Result.err(generalYaml.error);
         }
-        const generalWritten = await vfs.save("/meta/agents/general.yaml", generalYaml.value);
+        const generalWritten = await LegacyVfsSave.save(tx, txContainer, "/meta/agents/general.yaml", generalYaml.value);
         if (!generalWritten.ok) {
             return Result.err(generalWritten.error);
         }

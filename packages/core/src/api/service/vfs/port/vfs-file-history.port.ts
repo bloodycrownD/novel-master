@@ -12,5 +12,5 @@ import type { FileHistoryEntry } from "@/api/model/vfs/file-history-entry.js";
 /** 文件历史服务：按显示口径列出版本序列、还原到某一版。 */
 export type VfsFileHistoryService = {
     listHistory(path: string): Promise<Result<readonly FileHistoryEntry[], AppError>>;
-    restoreToVersion(path: string, version: number): Promise<Result<{ restoredVersion: number }, AppError>>;
+    restoreToVersion(path: string, version: string): Promise<Result<{ restoredVersion: string }, AppError>>;
 };

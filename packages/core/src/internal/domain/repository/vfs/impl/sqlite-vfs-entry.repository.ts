@@ -17,7 +17,7 @@ import type { VfsEntryCopyQuery, VfsEntryDeleteQuery, VfsEntryInsertInput, VfsEn
 import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 
 /** list 读出的条目行（列名即库里的列名）。 */
-type VfsEntryRow = { entry_id: number; path: string; entry_kind: string; content_hash: string | null; head_version: number; mtime_ms: number; rule_json: string | null };
+type VfsEntryRow = { entry_id: number; path: string; entry_kind: string; content_hash: string | null; head_version: string | number | null; mtime_ms: number; rule_json: string | null };
 
 /** TDBC-backed vfs_entry repository。 */
 export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntryPort {
@@ -81,7 +81,7 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
             for (const input of inputs) {
                 const resolved = Path.normalize(input.path);
                 if (!resolved.ok) return Result.err(resolved.error);
-                paramsList.push([resolved.value, resolved.value, resolved.value, resolved.value, resolved.value, input.entryKind, input.contentHash ?? null, input.headVersion ?? 0, input.mtimeMs ?? now, input.ruleJson ?? null]);
+                paramsList.push([resolved.value, resolved.value, resolved.value, resolved.value, resolved.value, input.entryKind, input.contentHash ?? null, input.headVersion ?? null, input.mtimeMs ?? now, input.ruleJson ?? null]);
             }
             await this.tdbcTemplate.batch(VfsEntrySql.insert, {}, paramsList);
         }
@@ -107,7 +107,7 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
                         path: normalized,
                         entryKind: "file",
                         contentHash: changes.contentHash ?? null,
-                        headVersion: changes.headVersion ?? 0,
+                        headVersion: changes.headVersion ?? null,
                         mtimeMs: changes.mtimeMs ?? Date.now(),
                         ruleJson: changes.ruleJson ?? null,
                     });
@@ -178,7 +178,7 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
 
     async computeEntrySignature(): Promise<Result<string, AppError>> {
         const rows = await this.tdbcTemplate.query<VfsEntryRow>(VfsEntrySql.list, { rootPath: "/", rangeEnd: Path.subtreeRangeEnd("/") });
-        const sig = rows.map((row) => `${String(row.path)}:${Number(row.head_version)}:${Number(row.mtime_ms)}`).join(String.fromCharCode(31));
+        const sig = rows.map((row) => `${String(row.path)}:${row.head_version == null ? "" : String(row.head_version)}:${Number(row.mtime_ms)}`).join(String.fromCharCode(31));
         return Result.ok(`${rows.length}|${sig}`);
     }
 
@@ -189,7 +189,7 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
             entryId: Number(row.entry_id),
             path: String(row.path),
             contentHash: Coerce.nullableText(row.content_hash),
-            version: Number(row.head_version),
+            version: row.head_version == null || String(row.head_version).length === 0 ? null : String(row.head_version),
             mtimeMs: Number(row.mtime_ms),
             entryKind,
             ruleJson: Coerce.nullableText(row.rule_json),

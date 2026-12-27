@@ -1,49 +1,50 @@
 /**
  * SQLite implementation of {@link VfsRevisionPort}.
  *
- * 统一路径与全局发号形态：版本按全局 `version`（WITHOUT ROWID 主键）寻址、版本行直接记 `path`；
+ * 复合主键 `(path, version)` 形态：版本号新写入为 UUID 字符串，存量老行读侧 String 化；
+ * 查询 / 排序 / reset 截断按隐式 rowid 创建序（读出为 `seq`），不拿版本号比大小。
  * 查询走 `queryByParams` 动态语句，删除走 `deleteByParams` 可选条件语句。
  *
  * @module domain/repo/vfs/sqlite-vfs-revision.repository
  */
 
-import {BaseRepository} from "../../common/base.repository.js";
-import {Coerce} from "@/api/common/util/coerce.js";
-import type {VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus} from "../../../model/vfs/vfs-revision.js";
-import type {VfsRevisionCopyQuery, VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionMaxVersionQuery, VfsRevisionPort, VfsRevisionQuery} from "../port/vfs-revision.port.js";
-import {AppError} from "@/api/common/errors/app-error.js";
-import {Result} from "@/api/common/errors/result.js";
-import {Path} from "@/api/common/util/path.js";
-import {assert} from "@/api/common/util/assert.js";
-import {VfsRevisionSql} from "@/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
+import { BaseRepository } from "../../common/base.repository.js";
+import { Coerce } from "@/api/common/util/coerce.js";
+import type { VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus } from "../../../model/vfs/vfs-revision.js";
+import type { VfsRevisionCopyQuery, VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionPort, VfsRevisionQuery, VfsRevisionRangeQuery } from "../port/vfs-revision.port.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/result.js";
+import { Path } from "@/api/common/util/path.js";
+import { assert } from "@/api/common/util/assert.js";
+import { VfsRevisionSql } from "@/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
 
 type RevisionRow = {
-    readonly version: number | string;
+    readonly version: string | number;
     readonly path: string;
     readonly content_hash: string | null;
     readonly status: string;
     readonly mtime_ms: number | string;
     readonly source: string;
+    readonly seq: number | string;
 };
 
-/** 版本复制临时映射（旧号 → 新号；同一连接跨事务可能残留，用时先清）。 */
-const DROP_REVISION_COPY_MAP_SQL = "DROP TABLE IF EXISTS temp.tmp_vfs_revision_copy_map";
-const CREATE_REVISION_COPY_MAP_SQL = "CREATE TEMP TABLE temp.tmp_vfs_revision_copy_map (old_version INTEGER PRIMARY KEY, new_version INTEGER NOT NULL)";
-
-/** 版本行 → VfsRevision（来源只认智能体，其余含存量旧值按用户）。 */
+/** 版本行 → VfsRevision（版本号统一 String 化；来源只认智能体，其余含存量旧值按用户）。 */
 function rowToRevision(row: RevisionRow): VfsRevision {
     const status: VfsRevisionStatus = String(row.status) === "deleted" ? "deleted" : "active";
     const source: VfsRevisionSource = String(row.source) === "agent" ? "agent" : "user";
-    return {version: Number(row.version), path: String(row.path), status, mtimeMs: Number(row.mtime_ms), source, contentHash: Coerce.nullableText(row.content_hash)};
+    return {
+        version: String(row.version),
+        path: String(row.path),
+        status,
+        mtimeMs: Number(row.mtime_ms),
+        source,
+        contentHash: Coerce.nullableText(row.content_hash),
+        seq: Number(row.seq),
+    };
 }
 
 /** TDBC-backed vfs_revision repository（append-only）。 */
 export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRevisionPort {
-    async queryMaxVersion(query?: VfsRevisionMaxVersionQuery): Promise<Result<number, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ max_version: number | null }>(VfsRevisionSql.queryMaxVersion, {rootPath: query?.rootPath, rangeEnd: query?.rangeEnd});
-        return Result.ok(Number(rows[0]?.max_version ?? 0));
-    }
-
     async insert(input: VfsRevisionInsertInput): Promise<Result<void, AppError>>;
     async insert(inputs: ReadonlyArray<VfsRevisionInsertInput>): Promise<Result<void, AppError>>;
     async insert(inputOrInputs: VfsRevisionInsertInput | ReadonlyArray<VfsRevisionInsertInput>): Promise<Result<void, AppError>> {
@@ -54,7 +55,7 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
                 const resolved = Path.normalize(input.path);
                 assert(resolved.ok, `[invariant] revision insert path invalid: ${input.path}`);
                 const contentHash = input.status === "active" && input.contentHash != null && input.contentHash.length > 0 ? input.contentHash : null;
-                rows.push([input.version, resolved.value, contentHash, input.status, input.mtimeMs, input.source]);
+                rows.push([String(input.version), resolved.value, contentHash, input.status, input.mtimeMs, input.source]);
             }
             await this.tdbcTemplate.insertMultiValues(VfsRevisionSql.insert, rows);
         }
@@ -69,7 +70,9 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
             path = resolved.value;
         }
         if (query.pairs === undefined || query.pairs.length !== 0) {
-            const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.queryByParams, {path, version: query.version, pairs: query.pairs});
+            const version = query.version === undefined ? undefined : String(query.version);
+            const pairs = query.pairs?.map((pair) => ({ path: pair.path, version: String(pair.version) }));
+            const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.queryByParams, { path, version, pairs });
             return Result.ok(rows.map(rowToRevision));
         }
         return Result.ok([]);
@@ -81,31 +84,29 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
             const normalizedPaths = Result.collect(paths.map((path) => Path.normalize(path)));
             if (!normalizedPaths.ok) return Result.err(normalizedPaths.error);
             const normalized = [...new Set(normalizedPaths.value)];
-            const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.queryLatestByPaths, {paths: normalized});
+            const rows = await this.tdbcTemplate.query<RevisionRow>(VfsRevisionSql.queryLatestByPaths, { paths: normalized });
             for (const row of rows) {
                 const revision = rowToRevision(row);
-                result.set(revision.path, {version: revision.version, status: revision.status, contentHash: revision.contentHash, mtimeMs: revision.mtimeMs, source: revision.source});
+                result.set(revision.path, { version: revision.version, status: revision.status, contentHash: revision.contentHash, mtimeMs: revision.mtimeMs, source: revision.source });
             }
         }
         return Result.ok(result);
     }
 
-    async copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<ReadonlyMap<number, number>, AppError>> {
+    async countByRange(query: VfsRevisionRangeQuery): Promise<Result<number, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ count: number | string }>(VfsRevisionSql.countByRange, { rootPath: query.rootPath, rangeEnd: query.rangeEnd });
+        return Result.ok(Number(rows[0]?.count ?? 0));
+    }
+
+    async copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>> {
         const fromResolved = Path.normalize(query.fromPrefix);
         if (!fromResolved.ok) return Result.err(fromResolved.error);
         const toResolved = Path.normalize(query.toPrefix);
         if (!toResolved.ok) return Result.err(toResolved.error);
         const fromPrefix = fromResolved.value;
         const toPrefix = toResolved.value;
-        const fromRangeEnd = Path.subtreeRangeEnd(fromPrefix);
-        await this.tdbcTemplate.execute(DROP_REVISION_COPY_MAP_SQL, {});
-        await this.tdbcTemplate.execute(CREATE_REVISION_COPY_MAP_SQL, {});
-        await this.tdbcTemplate.execute(VfsRevisionSql.insertCopyMap, {fromPrefix, rangeEnd: fromRangeEnd});
-        await this.tdbcTemplate.execute(VfsRevisionSql.copyByPrefix, {fromPrefix, toPrefix, rangeEnd: fromRangeEnd});
-        await this.tdbcTemplate.execute(VfsRevisionSql.updateHeadVersionFromCopyMap, {fromPrefix, toPrefix, fromRangeEnd, toRangeEnd: Path.subtreeRangeEnd(toPrefix)});
-        const mapped = await this.tdbcTemplate.query<{ old_version: number; new_version: number }>(VfsRevisionSql.listCopyMap, {});
-        await this.tdbcTemplate.execute(DROP_REVISION_COPY_MAP_SQL, {});
-        return Result.ok(new Map(mapped.map((row) => [Number(row.old_version), Number(row.new_version)] as const)));
+        const result = await this.tdbcTemplate.execute(VfsRevisionSql.copyByPrefix, { fromPrefix, toPrefix, rangeEnd: Path.subtreeRangeEnd(fromPrefix) });
+        return Result.ok(Number(result.changes));
     }
 
     async deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>> {
@@ -115,10 +116,19 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
             if (!resolved.ok) return Result.err(resolved.error);
             path = resolved.value;
         }
-        if (query.versions === undefined || query.versions.length !== 0) {
-            const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteByParams, {path, afterVersion: query.afterVersion, rootPath: query.rootPath, rangeEnd: query.rangeEnd, versions: query.versions});
-            return Result.ok(Number(result.changes));
+        const versions = query.versions !== undefined && query.versions.length !== 0 ? query.versions.map((version) => String(version)) : undefined;
+        const pairs = query.pairs !== undefined && query.pairs.length !== 0 ? query.pairs.map((pair) => ({ path: pair.path, version: String(pair.version) })) : undefined;
+        if (path === undefined && query.afterSeq === undefined && query.rootPath === undefined && query.rangeEnd === undefined && versions === undefined && pairs === undefined) {
+            return Result.ok(0);
         }
-        return Result.ok(0);
+        const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteByParams, {
+            path,
+            afterSeq: query.afterSeq,
+            rootPath: query.rootPath,
+            rangeEnd: query.rangeEnd,
+            versions,
+            pairs,
+        });
+        return Result.ok(Number(result.changes));
     }
 }

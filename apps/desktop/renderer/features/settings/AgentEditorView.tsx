@@ -154,7 +154,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     const [loadedAgent, setLoadedAgent] = useState<Agent | null>(() => {
         if (newAgentDraft != null && agentId != null) {
             const definition: AgentDefinition = { ...AgentDefault.build(newAgentDraft.name), mode: newAgentDraft.mode };
-            return new Agent(agentId, "global", null, 0, "", Result.ok(definition));
+            return new Agent(agentId, "global", null, null, "", Result.ok(definition));
         }
         return null;
     });

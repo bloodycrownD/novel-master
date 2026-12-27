@@ -38,7 +38,7 @@ export const BuiltinGeneralAgent = {
             return Result.ok(undefined);
         }
         // 补种经 agentManager 落盘（校验 / 序列化 / 版本记录统一走管理器）。
-        const inserted = await CoreContainer.get("agentManager").insert(new Agent(GENERAL_AGENT_ID, "global", null, 0, "", Result.ok(DEFAULT_SUBAGENT_DEFINITION)));
+        const inserted = await CoreContainer.get("agentManager").insert(new Agent(GENERAL_AGENT_ID, "global", null, null, "", Result.ok(DEFAULT_SUBAGENT_DEFINITION)));
         if (!inserted.ok) {
             return Result.err(inserted.error);
         }

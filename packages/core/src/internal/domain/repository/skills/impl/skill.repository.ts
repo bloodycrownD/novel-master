@@ -19,7 +19,7 @@ import { BaseRepository } from "../../common/base.repository.js";
 import type { SkillPort, SkillUpdateParams } from "../port/skill.port.js";
 
 /** 一个技能一行：name 由 SQL 截好；缺入口文件 / 正文时 content_* 为 null。 */
-type SkillRow = { name: string; content_hash: string | null; head_version: number | null; encoding: string | null; bytes: Uint8Array | string | null };
+type SkillRow = { name: string; content_hash: string | null; head_version: string | number | null; encoding: string | null; bytes: Uint8Array | string | null };
 
 export class SkillRepository extends BaseRepository implements SkillPort {
     async queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
@@ -33,7 +33,7 @@ export class SkillRepository extends BaseRepository implements SkillPort {
         const skills: Skill[] = [];
         for (const row of rows) {
             const name = String(row.name);
-            const version = Number(row.head_version ?? 0);
+            const version = row.head_version == null || String(row.head_version).length === 0 ? null : String(row.head_version);
             if (row.encoding == null || row.bytes == null) {
                 skills.push(new Skill(name, location.domain, projectId, version));
                 continue;

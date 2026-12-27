@@ -149,7 +149,8 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
     {
         table: "vfs_entry",
         column: "head_version",
-        addColumnSql: "ALTER TABLE vfs_entry ADD COLUMN head_version INTEGER NOT NULL DEFAULT 1",
+        // 版本号不再是整数：可空无类型列同时容纳存量整数与 UUID 字符串；0 由 afterAdd 归一成 NULL。
+        addColumnSql: "ALTER TABLE vfs_entry ADD COLUMN head_version",
         afterAdd: async (tx) => {
             await new TdbcTemplate(tx).execute(BootstrapProbeSql.alignVfsEntryHeadVersion, {});
         },

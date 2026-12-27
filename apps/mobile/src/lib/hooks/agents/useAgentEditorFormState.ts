@@ -401,7 +401,7 @@ export function useAgentEditorFormState(agentId: string | undefined, agents: Age
                     // 清单读取失败按空清单起名；保存时 insert 仍会查重。
                 }
                 const definition: AgentDefinition = {...AgentDefault.build(name), ...(mode != null ? {mode} : {})};
-                draftAgentRef.current = new Agent(`agent-${Date.now()}`, 'global', null, 0, '', Result.ok(definition));
+                draftAgentRef.current = new Agent(`agent-${Date.now()}`, 'global', null, null, '', Result.ok(definition));
                 const initialForm = AgentEditorFormState.formStateFromDefinition(definition);
                 applyForm(initialForm);
                 setSavedBaseline(AgentEditorState.formSnapshotJson(initialForm));

@@ -2,7 +2,8 @@
  * 版本管理器：版本的记录、查询、还原、强制回退。
  *
  * 版本是检查点快照：只有用户保存、检查点捕获（record valid）与删除文件（record deleted）
- * 会追加版本行。`reset` 是回滚专用的强制回退：把条目指针拨回目标版本并真删之后的版本行，
+ * 会追加版本行。新版本号用 UUID（Random.uuid()），同一版本号可在不同路径下重复；
+ * 版本历史按创建序（行号 rowid）排列，`reset` 按创建序真删之后创建的版本行，
  * 清单外的路径连条目一起删掉、版本行全部真删。
  *
  * @module domain/manager/vfs/vfs-version.manager
@@ -11,6 +12,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
+import { Random } from "@/api/common/util/random.js";
 import { assert } from "@/api/common/util/assert.js";
 import { VfsRuleCodec } from "@/internal/domain/component/vfs/vfs-rule-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -46,12 +48,12 @@ export class VfsVersionManager extends BaseManager {
     }
 
     /**
-     * 追加版本行：一次取号按序分配，返回与 paths 同序的版本号。
+     * 追加版本行：每个新版本用 UUID 发号，返回与 paths 同序的版本号。
      * `valid` 记当前条目内容（内容哈希与最新一条有效版本相同的沿用那一版并拨回指针）；
      * `deleted` 记删除记录（不依赖条目还在）。
      */
     // nm-style: keep-public — 版本记录唯一入口，用户保存 / 检查点捕获 / 删除经登记行调用。
-    async record(paths: readonly string[], source: VfsRevisionSource, status: "valid" | "deleted"): Promise<Result<number[], AppError>> {
+    async record(paths: readonly string[], source: VfsRevisionSource, status: "valid" | "deleted"): Promise<Result<string[], AppError>> {
         return this.transactional(async (versions) => {
             const normalized: string[] = [];
             for (const raw of paths) {
@@ -63,18 +65,13 @@ export class VfsVersionManager extends BaseManager {
             }
             if (normalized.length > 0) {
                 if (status === "deleted") {
-                    const maxVersion = await versions.revisionRepository.queryMaxVersion();
-                    if (!maxVersion.ok) {
-                        return Result.err(maxVersion.error);
-                    }
-                    let version = maxVersion.value + 1;
                     const mtimeMs = Date.now();
                     const rows: VfsRevisionInsertInput[] = [];
-                    const versionsOut: number[] = [];
+                    const versionsOut: string[] = [];
                     for (const path of normalized) {
+                        const version = Random.uuid();
                         rows.push({ version, path, contentHash: null, status: "deleted", mtimeMs, source });
                         versionsOut.push(version);
-                        version += 1;
                     }
                     const appended = await versions.revisionRepository.insert(rows);
                     if (!appended.ok) {
@@ -90,7 +87,7 @@ export class VfsVersionManager extends BaseManager {
                 if (!latestByPath.ok) {
                     return Result.err(latestByPath.error);
                 }
-                const versionsOut: number[] = new Array(normalized.length);
+                const versionsOut: string[] = new Array(normalized.length);
                 const headUpdates: VfsHeadUpdate[] = [];
                 const pending: Array<{ readonly index: number; readonly path: string; readonly contentHash: string; readonly mtimeMs: number }> = [];
                 for (let index = 0; index < normalized.length; index += 1) {
@@ -114,17 +111,12 @@ export class VfsVersionManager extends BaseManager {
                     pending.push({ index, path, contentHash: entry.contentHash, mtimeMs: entry.mtimeMs });
                 }
                 if (pending.length > 0) {
-                    const maxVersion = await versions.revisionRepository.queryMaxVersion();
-                    if (!maxVersion.ok) {
-                        return Result.err(maxVersion.error);
-                    }
-                    let version = maxVersion.value + 1;
                     const rows: VfsRevisionInsertInput[] = [];
                     for (const item of pending) {
+                        const version = Random.uuid();
                         rows.push({ version, path: item.path, contentHash: item.contentHash, status: "active", mtimeMs: item.mtimeMs, source });
                         headUpdates.push({ path: item.path, version, contentHash: item.contentHash, mtimeMs: item.mtimeMs });
                         versionsOut[item.index] = version;
-                        version += 1;
                     }
                     const appended = await versions.revisionRepository.insert(rows);
                     if (!appended.ok) {
@@ -145,11 +137,11 @@ export class VfsVersionManager extends BaseManager {
 
     /**
      * 路径的元信息：不带 `version` 是条目行当前指向的那一版，带了是指定的一版；
-     * `versions` 是这个路径现存的全部版本（有效与删除记录都列）。条目还没有任何版本时
-     * 列表为空、`current` 给版本号 0 的占位。
+     * `versions` 是这个路径现存的全部版本（有效与删除记录都列，按创建序）。条目还没有任何版本时
+     * 列表为空、`current` 给 version 为 null 的占位。
      */
     // nm-style: keep-public — 版本读口，file_history 服务与 workplace 缓存探测经登记行调用。
-    async stat(path: string, version?: number): Promise<Result<VfsStat, AppError>> {
+    async stat(path: string, version?: string): Promise<Result<VfsStat, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) {
             return Result.err(resolved.error);
@@ -193,7 +185,7 @@ export class VfsVersionManager extends BaseManager {
         }
         if (entry == null) {
             const latest = versions[versions.length - 1];
-            if (latest != null) {
+            if (latest != null && latest.version != null) {
                 const latestRevision = await this.revisionRepository.queryByParams({ path: normalized, version: latest.version });
                 if (!latestRevision.ok) {
                     return Result.err(latestRevision.error);
@@ -215,21 +207,21 @@ export class VfsVersionManager extends BaseManager {
         if (!rule.ok) {
             return Result.err(rule.error);
         }
-        const placeholder = (versionNumber: number): VfsVersionMeta => ({ version: versionNumber, mtimeMs: entry.mtimeMs, source: "user", deleted: false, contentHash: null });
+        const placeholder = (versionNumber: string | null): VfsVersionMeta => ({ version: versionNumber, mtimeMs: entry.mtimeMs, source: "user", deleted: false, contentHash: null });
         if (entry.entryKind !== "directory") {
-            const current = versions.find((meta) => meta.version === entry.version) ?? placeholder(versions.length === 0 ? 0 : entry.version);
+            const current = versions.find((meta) => meta.version === entry.version) ?? placeholder(entry.version);
             const content = await this.loadContent(entry.contentHash);
             if (!content.ok) {
                 return Result.err(content.error);
             }
             return Result.ok({ path: normalized, kind: "file", size: content.value.length, current, versions, rule: rule.value, live: true });
         }
-        return Result.ok({ path: normalized, kind: "directory", size: null, current: versions.find((meta) => meta.version === entry.version) ?? placeholder(0), versions, rule: rule.value, live: true });
+        return Result.ok({ path: normalized, kind: "directory", size: null, current: versions.find((meta) => meta.version === entry.version) ?? placeholder(null), versions, rule: rule.value, live: true });
     }
 
     /** 读某一版的正文；版本不存在或是删除记录报 VFS_NOT_FOUND。 */
     // nm-style: keep-public — 五方法版本读口之一，工具与对外能力保留。
-    async readVersion(path: string, version: number): Promise<Result<VfsReadResult, AppError>> {
+    async readVersion(path: string, version: string): Promise<Result<VfsReadResult, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) {
             return Result.err(resolved.error);
@@ -250,11 +242,11 @@ export class VfsVersionManager extends BaseManager {
     }
 
     /**
-     * 回滚强制回退：检查点清单里的文件把条目指针拨回目标版本并真删之后的版本行；
+     * 回滚强制回退：检查点清单里的文件把条目指针拨回目标版本并真删创建序在它之后的版本行；
      * 清单外的路径（文件或目录）删掉条目行并真删版本行。
      */
     // nm-style: keep-public — 回滚链强制回退入口，rollback-flow / 恢复补偿经登记行调用。
-    async reset(entries: ReadonlyArray<{ readonly path: string; readonly version: number }>, removedPaths: readonly string[]): Promise<Result<void, AppError>> {
+    async reset(entries: ReadonlyArray<{ readonly path: string; readonly version: string }>, removedPaths: readonly string[]): Promise<Result<void, AppError>> {
         return this.transactional(async (versions) => {
             for (const item of entries) {
                 const resolved = Path.normalize(item.path);
@@ -275,7 +267,8 @@ export class VfsVersionManager extends BaseManager {
                 if (!pointed.ok) {
                     return Result.err(pointed.error);
                 }
-                const deletedAfter = await versions.revisionRepository.deleteByParams({ path, afterVersion: item.version });
+                // 按创建序（rowid）截断：删目标版本行之后创建的版本行（不拿版本号比大小）。
+                const deletedAfter = await versions.revisionRepository.deleteByParams({ path, afterSeq: targetRow.seq });
                 if (!deletedAfter.ok) {
                     return Result.err(deletedAfter.error);
                 }
@@ -314,9 +307,10 @@ export class VfsVersionManager extends BaseManager {
                         return Result.err(deleted.error);
                     }
                 }
-                const deletedAfter = await versions.revisionRepository.deleteByParams({ path, afterVersion: 0 });
-                if (!deletedAfter.ok) {
-                    return Result.err(deletedAfter.error);
+                // 该路径下全部版本行（不传 afterSeq = 无创建序下界）。
+                const deletedAll = await versions.revisionRepository.deleteByParams({ path });
+                if (!deletedAll.ok) {
+                    return Result.err(deletedAll.error);
                 }
             }
             return Result.ok(undefined);

@@ -15,7 +15,13 @@ export const BootstrapProbeSql = {
     probeTableCreateSql: `SELECT sql FROM sqlite_master
     WHERE type = 'table' AND name = #{tableName}
 `,
-    alignVfsEntryHeadVersion: `UPDATE vfs_entry SET head_version = version
+    probeTableColumnInfo: `SELECT name, type, "notnull" AS "notnull", pk FROM pragma_table_info('\${tableName}')
+`,
+    alignVfsEntryHeadVersion: `UPDATE vfs_entry SET head_version = CASE
+      WHEN version IS NULL OR CAST(version AS TEXT) = '0' THEN NULL
+      ELSE version
+    END
+    WHERE head_version IS NULL AND version IS NOT NULL AND CAST(version AS TEXT) != '0'
 `,
     alignVfsEntryRuleJsonFromDirRule: `UPDATE vfs_entry SET rule_json = (
       SELECT json_object(
@@ -51,13 +57,13 @@ export const BootstrapProbeSql = {
 `,
     probeUserVersion: `PRAGMA user_version
 `,
-    seedRootDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', 0, #{mtimeMs})
+    seedRootDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', NULL, #{mtimeMs})
 `,
-    seedMetaDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', 0, #{mtimeMs})
+    seedMetaDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', NULL, #{mtimeMs})
 `,
-    seedWorkplaceDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', 0, #{mtimeMs})
+    seedWorkplaceDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', NULL, #{mtimeMs})
 `,
-    seedProjectsDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', 0, #{mtimeMs})
+    seedProjectsDir: `INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', NULL, #{mtimeMs})
 `,
     probeTableColumns: `SELECT name FROM pragma_table_info('\${tableName}')
 `,
@@ -68,6 +74,7 @@ export const BootstrapProbeSqlParams = {
     probeTable: ["tableName"],
     probeWorktreeRuleTable: [],
     probeTableCreateSql: ["tableName"],
+    probeTableColumnInfo: [],
     alignVfsEntryHeadVersion: [],
     alignVfsEntryRuleJsonFromDirRule: [],
     alignVfsEntryRuleJsonFromFileRule: [],

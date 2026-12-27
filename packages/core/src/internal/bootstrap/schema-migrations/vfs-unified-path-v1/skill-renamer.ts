@@ -23,6 +23,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
+import { LegacyVfsSave } from "./legacy-vfs-save.js";
 import { Path } from "@/api/common/util/path.js";
 import { Random } from "@/api/common/util/random.js";
 import { SkillFrontMatterParser } from "@/api/model/skills/skill-front-matter.js";
@@ -116,7 +117,6 @@ export const SkillRenamer = {
 
             // 执行改名：entry 双列前缀改写（含根自身等值分支）+ revision 子树 path 同批改写。
             // 统一写入口（vfs 行）与仓储行经事务范围取件口取，绑定迁移事务连接。
-            const vfs = txContainer.get("vfsManager");
             const entryRepo = txContainer.get("vfsEntryRepository");
             for (const dir of skillDirs) {
                 const newName = renameMap.get(dir.oldName);
@@ -139,7 +139,7 @@ export const SkillRenamer = {
                 if (doc == null) {
                     continue;
                 }
-                const written = await vfs.save(`${newRoot}/SKILL.md`, doc);
+                const written = await LegacyVfsSave.save(tx, txContainer, `${newRoot}/SKILL.md`, doc);
                 if (!written.ok) {
                     return Result.err(written.error);
                 }

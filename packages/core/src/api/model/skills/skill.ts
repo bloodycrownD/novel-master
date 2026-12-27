@@ -41,8 +41,8 @@ export class Skill {
     readonly projectId: string | null;
     /** SKILL.md 原文；缺失为 null。 */
     readonly source: string | null;
-    /** SKILL.md 条目的版本号；缺失为 0。 */
-    readonly version: number;
+    /** SKILL.md 条目的版本号（UUID 字符串或存量整数）；缺失为 null。 */
+    readonly version: string | null;
     readonly description: string | null;
     readonly displayName: string | null;
     /** SKILL.md 的 status 恰好为 disabled。 */
@@ -54,10 +54,10 @@ export class Skill {
     readonly overridden: boolean;
 
     /** 目录在但 SKILL.md 缺失：无效，原因 entry_file_missing。 */
-    constructor(name: string, domain: SkillDomain, projectId: string | null, version: number);
+    constructor(name: string, domain: SkillDomain, projectId: string | null, version: string | null);
     /** 读到 SKILL.md：带原文与解析结果；front matter 的 name 与目录名不一致判无效。 */
-    constructor(name: string, domain: SkillDomain, projectId: string | null, version: number, source: string, parsed: ParsedSkillFrontMatter);
-    constructor(name: string, domain: SkillDomain, projectId: string | null, version: number, source?: string, parsed?: ParsedSkillFrontMatter) {
+    constructor(name: string, domain: SkillDomain, projectId: string | null, version: string | null, source: string, parsed: ParsedSkillFrontMatter);
+    constructor(name: string, domain: SkillDomain, projectId: string | null, version: string | null, source?: string, parsed?: ParsedSkillFrontMatter) {
         this.name = name;
         this.domain = domain;
         this.projectId = projectId;

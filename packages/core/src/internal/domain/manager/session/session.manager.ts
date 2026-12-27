@@ -17,7 +17,6 @@ import type { SessionChanges } from "@/internal/domain/repository/session/port/s
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class SessionManager extends BaseManager {
@@ -32,8 +31,6 @@ export class SessionManager extends BaseManager {
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
-    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
-    private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
 
     async queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
         return this.sessionRepository.queryByParams({ ...params, deleted: false });
@@ -276,28 +273,15 @@ export class SessionManager extends BaseManager {
             if (!workplaceReady.ok) {
                 return Result.err(workplaceReady.error);
             }
-            const revisionMap = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
-            if (!revisionMap.ok) {
-                return Result.err(revisionMap.error);
+            const revisionsCopied = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
+            if (!revisionsCopied.ok) {
+                return Result.err(revisionsCopied.error);
             }
-            // 序号原样保留，只带到锚点为止。
+            // 序号原样保留，只带到锚点为止；检查点指针随消息行一起复制，payload 内版本号沿用原值
+            //（复制版本行不再换号），因此 checkpoint_record 记录可直接复用，无需重编码或改哈希。
             const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: anchor.seq });
             if (!messagesCopied.ok) {
                 return Result.err(messagesCopied.error);
-            }
-            // 检查点记录里写的是来源的版本号，副本的版本号已重新发过：取出记录、换版本号重新编码，再把副本消息行的指针换成新哈希。
-            const checkpointSources = await self.checkpointRecordRepository.queryCopySources(source.id);
-            if (!checkpointSources.ok) {
-                return Result.err(checkpointSources.error);
-            }
-            const checkpointRecords = checkpointSources.value.map((source) => ({ oldHash: source.recordHash, record: CheckpointPayload.encode(CheckpointPayload.decode(source.payload).map((entry) => ({ version: revisionMap.value.get(entry.version) ?? entry.version, path: entry.path }))) }));
-            const recordsWritten = await self.checkpointRecordRepository.insertCopyRecords(checkpointRecords);
-            if (!recordsWritten.ok) {
-                return Result.err(recordsWritten.error);
-            }
-            const checkpointsCopied = await self.checkpointRecordRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: anchor.seq });
-            if (!checkpointsCopied.ok) {
-                return Result.err(checkpointsCopied.error);
             }
             return Result.ok(forked);
         });

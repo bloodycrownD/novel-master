@@ -267,22 +267,17 @@ export const VFS_CONTENT_BLOB_SCHEMA_STATEMENTS: readonly string[] = [
 /** vfs-revision.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const VFS_REVISION_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS vfs_revision (
-  version INTEGER PRIMARY KEY,            -- 全局递增，全库唯一
-  path TEXT NOT NULL,                     -- 版本行直接记路径；与 vfs_entry 同一坐标系（含 /workplace 段）
-  status TEXT NOT NULL CHECK (status IN ('active','deleted')),
-  mtime_ms INTEGER NOT NULL,
-  content_hash TEXT,                      -- deleted 墓碑为 NULL
-  source TEXT NOT NULL,                   -- 来源：user | agent
+  version NOT NULL,                            -- 版本号（UUID 新号；老行保留原整数；不限定类型）
+  path TEXT NOT NULL,                          -- 逻辑路径（与 vfs_entry.path 对齐；不设外键）
+  status TEXT NOT NULL CHECK (status IN ('active', 'deleted')),
+  mtime_ms INTEGER NOT NULL,                   -- 版本创建时间（epoch ms）
+  content_hash TEXT,                           -- 文件内容 hash；deleted 行为 NULL
+  source TEXT NOT NULL,                        -- 版本来源：user / agent
+  PRIMARY KEY (path, version),
   CHECK (NOT (status = 'active' AND content_hash IS NULL))
-) WITHOUT ROWID
+)
 `,
-    `CREATE TRIGGER IF NOT EXISTS trg_revision_insert_inc_blob_ref
-AFTER INSERT ON vfs_revision
-WHEN NEW.content_hash IS NOT NULL
-BEGIN
-  UPDATE vfs_content_blob SET ref_count = ref_count + 1
-  WHERE content_hash = NEW.content_hash;
-END;
+    `DROP TRIGGER IF EXISTS trg_revision_insert_inc_blob_ref
 `,
     `DROP TRIGGER IF EXISTS trg_revision_delete_dec_blob_ref
 `,
@@ -291,6 +286,13 @@ END;
     `DROP TRIGGER IF EXISTS trg_revision_delete_dec_blob_ref_v2
 `,
     `DROP TRIGGER IF EXISTS trg_revision_update_transfer_blob_ref_v2
+`,
+    `CREATE TRIGGER IF NOT EXISTS trg_revision_insert_inc_blob_ref
+AFTER INSERT ON vfs_revision
+WHEN NEW.content_hash IS NOT NULL
+BEGIN
+  UPDATE vfs_content_blob SET ref_count = ref_count + 1 WHERE content_hash = NEW.content_hash;
+END;
 `,
     `CREATE TRIGGER IF NOT EXISTS trg_revision_delete_dec_blob_ref_v2
 AFTER DELETE ON vfs_revision
@@ -322,15 +324,14 @@ END;
 /** vfs.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const VFS_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS vfs_entry (
-  entry_id INTEGER PRIMARY KEY AUTOINCREMENT,   -- 内部行号，迁移后仅仓储层内部使用，不再被检查点/历史引用
-  path TEXT NOT NULL UNIQUE,                    -- 全局唯一，就是对外路径
-  parent_path TEXT NOT NULL DEFAULT '',         -- 父目录绝对路径 = dirname(path)；唯一特例：根行(/)自身 parent_path 为空串（与 DEFAULT 一致）。
-                                                -- 第一层行的 parent_path = '/'（如 /meta → '/'）；根层列目录谓词 = WHERE parent_path = '/'（根行自身不出现在任何列目录结果里）
-  entry_kind TEXT NOT NULL DEFAULT 'file' CHECK (entry_kind IN ('file','directory')),
-  content_hash TEXT,                            -- 目录行恒为 NULL；文件行在当前版本为删除墓碑时为 NULL（已删状态），其余恒非 NULL
-  head_version INTEGER NOT NULL DEFAULT 0,      -- 当前版本号（全局版本）；0 表示该文件行尚无任何版本
-  mtime_ms INTEGER NOT NULL,
-  rule_json TEXT NULL                           -- 工作区规则（目录：启用/排序/取头取尾/填充方式；文件：纳入方式）。是条目上的附加信息：文件树管理器只原样存取，内容归规则管理器解释。NULL = 没设过，按默认行为走；默认值不落库
+  entry_id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 内部自增 ID，仅用于行身份，不对外暴露
+  path TEXT NOT NULL UNIQUE,                   -- 逻辑路径（全局唯一）；真实磁盘不按此路径落文件
+  parent_path TEXT NOT NULL DEFAULT '',        -- 父目录逻辑路径（「/」的父路径为 ''）
+  entry_kind TEXT NOT NULL DEFAULT 'file' CHECK (entry_kind IN ('file', 'directory')),
+  content_hash TEXT,                           -- 文件内容 hash（null = 无内容/目录）
+  head_version,                                -- 当前版本号（UUID 字符串或存量整数；NULL = 尚无版本）
+  mtime_ms INTEGER NOT NULL,                   -- 最近修改时间（epoch ms）
+  rule_json TEXT NULL                          -- 目录/文件规则（JSON 文本；NULL = 无规则）
 )
 `,
 ] as const;

@@ -14,7 +14,7 @@
  * @module bootstrap/novel-master-bootstrap
  */
 
-import type { TdbcConnection } from "@/api/driver/tdbc.js";
+import type { SqlValue, TdbcConnection } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
@@ -79,9 +79,12 @@ const log = LogFactory.create("bootstrap");
  *   项目级智能体配置已下线，列里只是残留数据。
  * - chat_message.checkpoint_record_hash 由 chat-message-checkpoint-record-hash-v1 从旧
  *   message_checkpoint 指针表搬到消息行后删表；老库靠列对齐补列，新库直接由 DDL 建出。
+ * - vfs_revision 主键从全局 version 改为 (path, version) 复合键（版本号改 UUID、保留存量整数），
+ *   vfs_entry.head_version 放开可空无类型且存量 0 → NULL，由 vfs-revision-path-version-v1 重建；
+ *   新装库 canonical DDL 直接是新形态，该迁移对已新形态库为 no-op。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 39;
+export const SCHEMA_BOOT_VERSION = 40;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
@@ -176,7 +179,7 @@ const BASELINE_TOO_OLD_MESSAGE: CoreMessageDescriptor = {
    * 现有行为模式相反，照旧实现会把五域库拦死。下方实际 fail-fast 探测共 6 组，
    * 每组都只命中比五域更老的形态：① vfs_entry 缺 content_hash；② llm_saved_model 缺 id 列；
    * ③ worktree_* 规则表残留；④ vfs_entry entry_id 非主键；⑤ chat_session 既无
-   * agent_config_json 也无 agent_id；⑥ vfs_revision 非 WITHOUT ROWID。五域形态（entry_id 主键 +
+   * agent_config_json 也无 agent_id；⑥ vfs_revision 既非 WITHOUT ROWID 也非 (path, version) 复合主键。五域形态（entry_id 主键 +
    * content_hash 列 + WITHOUT ROWID revision + 有 agent_config_json 或 agent_id）不命中任何一组。
    *
    * **vfs_entry 缺 content_hash 列的形态单列前置判定**（不在 `hasBaseline`
@@ -242,11 +245,20 @@ export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<
         }
     }
 
-    // `vfs_revision` 存在但未切 WITHOUT ROWID（table-constraints-v1b 的独有形态变化，canonical DDL 之外没有别处会改它）
-    // → 未走 table-constraints-v1b（< v1.4.28）。判据与原迁移自身的探测一致；查询异常/空结果的保守方向是 false（新装路径不触发）。
+    // `vfs_revision` 存在但既非 WITHOUT ROWID（table-constraints-v1b 形态）也非新的 (path, version) 复合主键
+    // → 未走 table-constraints-v1b（< v1.4.28）。新形态（本版 canonical DDL / vfs-revision-path-version-v1）
+    // 去掉 WITHOUT ROWID 但主键是 (path, version)，必须放行；判据与原迁移自身的探测一致。
     const vfsRevisionRows = await tdbcTemplate.query<{ sql: string | null }>(BootstrapProbeSql.probeTableCreateSql, { tableName: "vfs_revision" });
     if (vfsRevisionRows.length > 0 && vfsRevisionRows[0]?.sql != null && !/WITHOUT\s+ROWID/i.test(String(vfsRevisionRows[0]?.sql ?? ""))) {
-        return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        const vfsRevisionColInfo = await tdbcTemplate.query<Record<string, SqlValue> & { name: string; pk: number }>(BootstrapProbeSql.probeTableColumnInfo, { tableName: "vfs_revision" });
+        const vfsRevisionPk = vfsRevisionColInfo
+            .filter((column) => Number(column.pk) > 0)
+            .sort((left, right) => Number(left.pk) - Number(right.pk))
+            .map((column) => String(column.name));
+        const isPathVersionKey = vfsRevisionPk.length === 2 && vfsRevisionPk[0] === "path" && vfsRevisionPk[1] === "version";
+        if (!isPathVersionKey) {
+            return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
+        }
     }
 
         return Result.ok(undefined);
@@ -352,7 +364,7 @@ export const NovelMasterBootstrap = {
     /**
    * 种根行 `/` 与顶层挂载目录：canonical DDL 只建表不插行，
    * 新装库的根行由本种子段创建、迁移库由 vfs-unified-path-v1 迁移体步骤 4 补种，
-   * 两处口径一致（path='/'、entry_kind='directory'、parent_path 空串、head_version=0）。
+   * 两处口径一致（path='/'、entry_kind='directory'、parent_path 空串、head_version=NULL）。
    * 顶层 `/meta`（技能 seed 的 ensureDir 也会建，显式种不依赖 seed 时序）、
    * `/workplace`（全局工作区根）与 `/projects`（项目挂载层）为三级同构目录的
    * 一级/顶层行——新装库无创建链经过它们，文件浏览器首屏即依赖。

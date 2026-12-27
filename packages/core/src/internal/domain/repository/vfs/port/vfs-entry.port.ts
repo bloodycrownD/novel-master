@@ -15,17 +15,17 @@ import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
 /** 批量按路径写回 head 的单项（version / contentHash / mtimeMs 三列按 path 分派）。 */
 export type VfsHeadUpdate = {
     readonly path: string;
-    readonly version: number;
+    readonly version: string;
     readonly contentHash: string;
     readonly mtimeMs: number;
 };
 
-/** 单条插入的列值：kind 必给，其余省略时取默认值（contentHash null / headVersion 0 / mtimeMs 当前 / ruleJson null）。 */
+/** 单条插入的列值：kind 必给，其余省略时取默认值（contentHash null / headVersion null / mtimeMs 当前 / ruleJson null）。 */
 export type VfsEntryInsertInput = {
     readonly path: string;
     readonly entryKind: VfsEntryKind;
     readonly contentHash?: string | null;
-    readonly headVersion?: number;
+    readonly headVersion?: string | null;
     readonly mtimeMs?: number;
     readonly ruleJson?: string | null;
 };
@@ -39,7 +39,7 @@ export type VfsEntryInsertInput = {
 export type VfsEntryUpdate = {
     readonly newPath?: string;
     readonly contentHash?: string | null;
-    readonly headVersion?: number;
+    readonly headVersion?: string | null;
     readonly mtimeMs?: number;
     readonly ruleJson?: string | null;
     readonly fileOnly?: boolean;
@@ -74,7 +74,7 @@ export interface VfsEntryPort {
     /** 某前缀下（含前缀自身那一行）条目，按路径有序；可按 entryKind 过滤；无命中返回空集合。 */
     queryByPrefix(pathPrefix: string, entryKind?: VfsEntryKind): Promise<Result<ReadonlyArray<VfsEntry>, AppError>>;
 
-    /** 前缀整段复制到目标前缀（path 只替换前缀段，parent_path 按新 path 派生，head_version 先写 0）；返回复制行数。 */
+    /** 前缀整段复制到目标前缀（path 只替换前缀段，parent_path 按新 path 派生，head_version 原样抄）；返回复制行数。 */
     copyByPrefix(query: VfsEntryCopyQuery): Promise<Result<number, AppError>>;
 
     /** 选择性插入单条条目；目录给 kind 即可，其余列取默认值。 */

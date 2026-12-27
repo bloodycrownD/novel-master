@@ -28,7 +28,7 @@ function skillDto(
     disabled = false,
 ): SkillDto {
     const source = SkillDoc.create(name, description, null, "desktop");
-    const entity = SkillDtoCodec.fromSource({ name, domain, projectId, version: 0, source });
+    const entity = SkillDtoCodec.fromSource({ name, domain, projectId, version: null, source });
     return { ...SkillDtoCodec.to(entity), disabled };
 }
 

@@ -23,6 +23,7 @@ import { SkillRegisterDropV1 } from "./skill-register-drop-v1.js";
 import { McpV1 } from "./mcp-v1.js";
 import { WebsiteV1 } from "./website-v1.js";
 import { VfsUnifiedPathV1 } from "./vfs-unified-path-v1/index.js";
+import { VfsRevisionPathVersionV1 } from "./vfs-revision-path-version-v1.js";
 import { SmartSortRuleAutoincrementV1 } from "./smart-sort-rule-autoincrement-v1.js";
 
 const log = LogFactory.create("bootstrap.migrations");
@@ -48,12 +49,14 @@ const log = LogFactory.create("bootstrap.migrations");
  */
 
 /**
- * 有序 migration 列表（数组序 = 执行序：老库先走统一路径迁移的负清单改写、再搬行）。
+ * 有序 migration 列表（数组序 = 执行序：老库先走统一路径迁移的负清单改写、再搬行；
+ * vfs-revision-path-version-v1 必须排在 vfs-unified-path-v1 之后 —— 老库先由统一路径迁移
+ * 重建成 (version) 单主键形态，再由本迁移重建成 (path, version) 复合主键形态）。
  *
  * 注：退役只针对本目录的 schema migration 注册表；
  * `infra/db-maintenance/` 下的后台维护任务各有独立生命周期条款。
  */
-export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, ChatMessageCheckpointRecordHashV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1, ChatSessionSplitAgentModelV1, ChatProjectDropAgentConfigJsonV1];
+export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, VfsRevisionPathVersionV1, ChatMessageCheckpointRecordHashV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1, ChatSessionSplitAgentModelV1, ChatProjectDropAgentConfigJsonV1];
 
 /**
  * schema migration runner 操作族。

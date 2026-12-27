@@ -1,6 +1,7 @@
 /**
  * 文件历史视图服务：按显示口径把 stat 的原始版本序列合并（相邻同内容 active
- * 版本合并为一组，组代表保留最新版本；墓碑不参与合并）。
+ * 版本合并为一组，组代表保留最新版本；墓碑不参与合并）。版本序列按创建序排列，
+ * 当前 head 归属按「是否落在组的版本集合内」判定（不回版本号比大小）。
  *
  * @module api/service/vfs/impl/file-history.service
  */
@@ -19,31 +20,44 @@ export class FileHistoryService implements VfsFileHistoryService {
     async listHistory(path: string): Promise<Result<readonly FileHistoryEntry[], AppError>> {
         const stat = await this.vfsVersionManager.stat(path);
         if (stat.ok) {
-            const headVersion = stat.value.live && stat.value.kind === "file" ? stat.value.current.version : 0;
-            const groups: { readonly first: number; readonly last: number; readonly row: VfsVersionMeta }[] = [];
+            const headVersion = stat.value.live && stat.value.kind === "file" ? stat.value.current.version : null;
+            const groups: { readonly versions: string[]; row: VfsVersionMeta }[] = [];
             for (const row of stat.value.versions) {
-                const prev = groups.at(-1);
-                if (prev != null && !row.deleted && !prev.row.deleted && row.contentHash != null && row.contentHash === prev.row.contentHash) {
-                    groups[groups.length - 1] = { first: prev.first, last: row.version, row };
+                if (row.version == null) {
                     continue;
                 }
-                groups.push({ first: row.version, last: row.version, row });
+                const prev = groups.at(-1);
+                if (prev != null && !row.deleted && !prev.row.deleted && row.contentHash != null && row.contentHash === prev.row.contentHash) {
+                    prev.versions.push(row.version);
+                    prev.row = row;
+                    continue;
+                }
+                groups.push({ versions: [row.version], row });
             }
-            return Result.ok(groups.map((group) => ({ version: group.row.version, mtimeMs: group.row.mtimeMs, source: group.row.source, status: group.row.deleted ? "deleted" : "active", isCurrent: headVersion >= group.first && headVersion <= group.last })));
+            return Result.ok(groups.map((group) => ({ version: group.versions.at(-1)!, mtimeMs: group.row.mtimeMs, source: group.row.source, status: group.row.deleted ? "deleted" : "active", isCurrent: headVersion != null && group.versions.includes(headVersion) })));
         }
         return stat.error.key === "VFS_NOT_FOUND" ? Result.ok([]) : Result.err(stat.error);
     }
 
     /** 还原是一次新的保存：读出那一版的内容，按用户保存写入并记一版。选的是删除记录时取它之前最近一个有效版本的内容。 */
-    async restoreToVersion(path: string, version: number): Promise<Result<{ restoredVersion: number }, AppError>> {
+    async restoreToVersion(path: string, version: string): Promise<Result<{ restoredVersion: string }, AppError>> {
         const stat = await this.vfsVersionManager.stat(path);
         if (!stat.ok) {
             return Result.err(stat.error);
         }
         let target = version;
-        if (stat.value.versions.find((row) => row.version === version)?.deleted) {
-            const previous = stat.value.versions.filter((row) => row.version < version && !row.deleted).at(-1);
-            if (previous == null) {
+        const targetIndex = stat.value.versions.findIndex((row) => row.version === version);
+        if (targetIndex >= 0 && stat.value.versions[targetIndex]?.deleted === true) {
+            // 按创建序往回找最近一个有效版本（不能用版本号比大小，UUID 无大小序）。
+            let previous: VfsVersionMeta | null = null;
+            for (let index = targetIndex - 1; index >= 0; index -= 1) {
+                const row = stat.value.versions[index];
+                if (row != null && row.version != null && !row.deleted) {
+                    previous = row;
+                    break;
+                }
+            }
+            if (previous?.version == null) {
                 return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `no active revision before tombstone to restore: ${path}@${version}` }));
             }
             target = previous.version;
