@@ -421,3 +421,14 @@ assistant：
 改挂 cause 后测出一个真问题：RollbackErrorGuards.isVfsDegradable 注释说「错误或其 cause 链里存在该错误码」，实现却只看链尾。以前没有 cause，链尾就是它自己，碰巧成立；挂上 cause 后手机端降级分支就认不出来了。已改成沿链逐层查。
 
 写测试时确认的事实：删除语句是 seq >= fromSeq，回滚到某条消息会把这条消息自己也删掉，留下的是它之前的；数据库驱动直接抛出的异常会被事务封装统一包成 INFRA_UNEXPECTED_ERROR，走不到「返回错误」的分支。core 的 test/message/rollback-*.test.ts 旧测试有 31 项本来就失败（调用已不存在的 sessionFs.rollbackFilesToMessage、测试环境没配模型），这次没修，新写了 rollback-time-travel.test.ts 覆盖。apps/mobile 的 tsc --noEmit 本来就有 219 个错误，改前改后数量相同。
+
+
+## user：
+
+问 MessageCheckpointManager.isVfsDegradable 这个转调有没有人用、能不能删；并提出回滚管理器和快照管理器都清爽了、都是和检查点相关的逻辑，合并成一个。
+
+## assistant：
+
+合并完成（054520406）：rollbackTo / truncateFrom 搬进 MessageCheckpointManager，message-rollback.manager.ts 删除，messageRollbackManager 登记行退役，端口 MessageCheckpointService 补上两个回滚方法，测试里的行名与路径一并改过。
+
+isVfsDegradable 查到的结论（没删，等负责人定）：它不是没人用——手机端回滚失败时会靠它弹出「只删对话」的确认框，用户确认后带 skipVfsReconcile 再调一次 truncateFrom；桌面端也有同样的确认流程，只是按选项而不是按错误码分流。但改成时间倒流之后，恢复这一步只在仓储「返回错误」时才会报这个专用错误码，而数据库驱动的异常是直接抛出、被事务封装统一包成 INFRA_UNEXPECTED_ERROR 的，所以这个确认框按现在的代码基本走不到。
