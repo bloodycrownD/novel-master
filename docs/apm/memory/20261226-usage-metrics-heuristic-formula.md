@@ -397,3 +397,12 @@ assistant：
 ## assistant：
 
 查实记快照先 record(valid) 再扫描编码，record 跑完每个文件条目的 head_version 必有值，所以编码处的 `head.version ?? "0"` 是死分支。已删：编码处改成断言版本号非空；回滚 reconcileVfsPaths 去掉两处 "0"/空过滤，快照条目全部进恢复清单，要删的只有「现在有、快照里没有」的文件和指向 deleted 版本的路径。codec 里「空版本条目按损坏丢弃」是另一回事，没动。
+
+
+## user：
+
+连续几轮质疑恢复文件的写法（unwrapOrRollback、四个循环、版本号 0 特判），最后提出：回滚要的是「把快照那一刻之后的所有版本整体删掉」；版本号用带时间的 UUID 就有顺序，分叉时把顺序抄过去；老数据不管（2.0，稍微不兼容没办法）。拍板「做吧」。
+
+## assistant：
+
+落地为时间倒流（02d70a6d9）：Random.uuid 换成 RFC 9562 v7，同一毫秒内用递增序号保证一次运行里严格递增；checkpoint_record 加 snapshot_version 列（记快照时工作区里最大的版本号，迁移 checkpoint-record-snapshot-version-v1，库版本 42）；VfsVersionManager.rewindTo(root, cutVersion) 先删比截断点新的版本行，再让文件条目与剩下的版本行对齐（删最新版本非 active 的文件条目、当前版本拨回最新、重建缺失文件、补齐与清理目录）；回滚只剩一句调用；reset 与 reconcileVfsPaths 退役；mv 时版本行跟着改路径（此前是个真 bug：改名后回滚找不到版本）。用真 SQLite 跑 26 项场景验证通过。过程中失误：清理脚本把端口文件的一个类型定义吞掉、误报登记文件连坏三次，均已恢复并修正——教训是改 JSON 用解析后重写并先做往返校验，别打文本补丁。负责人纠正过的两处错误说法：「把一批版本行拷进已有会话」的操作并不存在（只有分叉整棵复制）；UUID v4 没有顺序，换成 v7 才有。
