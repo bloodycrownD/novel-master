@@ -280,3 +280,9 @@ user：
 assistant：
 逐行比对确认 fork 的事务体与 SessionManager.copy 完全相同，只多 toSeq；复制只在手机端有入口，fork 两端都有。_projectId 提交 b064ca602 删除（五处，桌面 handler 仍用 req.projectId 刷新 composer 状态）。子代理移除会话复制整条链，提交 3d53b8252（34 文件，-679 行）：核心 SessionManager.copy/copyingIds、服务口、SESSION_COPYING、EVENT_SESSION_COPY 事件及两端转发订阅、两条 i18n 键、手机端批量与单条复制入口、mobile guide 文案、CHANGELOG；项目复制/模板复制/fork 在用的 copyBySession 等保留；删了 session-copy-no-full-read.test.ts。check-dangling-keys.mjs 写死旧路径报 ENOENT 是既有问题。
 fork 本身提交 9267509cd：参数改位置参数 fork(sessionId, upToMessageId)，标题两行算完，工作区根直接用 VfsRoots.sessionWorkplace，删掉「锚点前有没有消息」的事务前读与判断（锚点自身必在范围内）、与 copy 对账的注释、标题的一长串内联过滤；保留判空后的局部变量（闭包里类型收窄会丢）。fork 测试里对空集合守卫与对象参数的断言会红，记入集中处理。
+
+user：
+跳过已删除会话的标题，SQL 加个 where 不就行了？fork 应该放到 session manager，不该单独一个 manager。
+
+assistant：
+两点都对。提交把 fork 并入 SessionManager（方法体原样搬过去，依赖补五个取值属性），MessageForkManager 文件与行登记删除；服务口照原 copy 的三层落位：SessionService、SessionRuntimeService 加 fork，MessageRuntimeService 摘掉；桌面 handler 改调 rt.sessions.fork，手机 hook 改调 Container.get('sessionService').fork，MessagesServicePort.fork 删除。标题查询加 deleted: false，恢复「只数未删除会话」的行为，不再在内存里过滤。构建、两端类型检查、公开面、CI 门禁通过；nm-style 对 SessionManager.fork 报同名五处（逐层转调，搬家前就有）。旧文件名留在 branch/dup/throw-audit 三份基线里，下次重写基线时自动清。
