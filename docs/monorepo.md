@@ -5,7 +5,7 @@
 | 路径 | 包名 | 说明 |
 |------|------|------|
 | `packages/core` | `@novel-master/core` | TDBC、SqlTemplateParser、**VFS**（`VfsService`） |
-| `packages/tdbc-driver-*` | 各 driver | better-sqlite3、RN 等（RN App 用 `@novel-master/tdbc-driver-rn/native`） |
+| `packages/tdbc-driver-*` | 各 driver | better-sqlite3（Node）、op-sqlite（RN App 用 `@novel-master/tdbc-driver-op-sqlite/native`） |
 | `apps/mobile` | `@novel-master/mobile` | RN **Android 产品 App**（3 Tab、VFS、Chat、配置中心）；Dev 页在「我的 → 开发调试」 |
 | `scripts/vfs-test-sync` | `@novel-master/vfs-test-sync` | dev-only：VFS ↔ 本地目录 force 同步 |
 

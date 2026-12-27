@@ -45,7 +45,7 @@ Release 失败需重跑：`git tag -f v1.0.5 && git push origin v1.0.5 --force`�
 
 ## CI（`.github/workflows/release.yml`）
 
-- **唯一** GitHub Actions workflow；`push`/`PR` **不触发**，仅 `push` 匹配 `v*` tag 时运行
+- 仅 `push` 匹配 `v*` tag 时运行，`push`/`PR` **不触发**；仓库另有 `ci.yml`（PR / 非 main 分支 push 的 lint/typecheck/test）、`android-nightly.yml`（每日定时的 Android 编译门禁）、`deploy-pages.yml`（push `main` 部署文档站），均不发版
 - 构建：**Android APK**
 - Android job 在 `assembleRelease` **之前**必须 `npm run build:webview:native -w @novel-master/mobile`（产物 gitignore；漏拷则聊天 WebView `ERR_FILE_NOT_FOUND`）
 - CI 内会对 mobile 再执行 `npm version <tag无v> --no-git-tag-version --allow-same-version`；**仍须先在仓库 bump `package.json`**，dev 构建与关于页才正确

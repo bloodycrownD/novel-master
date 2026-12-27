@@ -307,7 +307,7 @@ nm-style branch --gate                         # 单分支 if 长短放置门禁
 
 **汇总行记法**：`nm-style: PASS|FINDINGS（signatures=N hygiene=N bare-exports=INFO(N)|N dup=… oop=INFO(N)|N）`。`INFO(N)` 表示该段只计数不阻断——bare-exports 在非增量模式（`--all`/指定目录）恒 `INFO(N)`，`--range`/`--since` 下 bare 段恒 INFO（增量按 hunk 语义不可判）；`|` 右侧是阻断数。hygiene 一个数并入旧 inline/methods/exports 三段的阻断合计。
 
-**bare-exports 全域口径**（`gate bare` / `list bare` / `check` 该段一致）：`packages/*/src` + `apps/(desktop|mobile)/src`、排除 `.d.ts`、未跟踪文件计入、同名重载去重保留首行；`nm-style: keep-bare` 豁免看符号上方 3 行内的注释。
+**bare-exports 全域口径**（`gate bare` / `list bare` / `check` 该段一致）：`packages/*/src` + `apps/mobile/src`、排除 `.d.ts`、未跟踪文件计入、同名重载去重保留首行；`nm-style: keep-bare` 豁免看符号上方 3 行内的注释。
 
 脚本自测：`cd tools/nm-style && node --test --test-concurrency=1 "test/*.test.mjs"`（glob 必须带引号、并发钉死串行——bootstrap 用例有约 2s 的坏文件窗口，并发会连累邻居假红）。
 

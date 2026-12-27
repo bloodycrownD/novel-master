@@ -76,10 +76,6 @@ Android 用户在 [GitHub Releases](https://github.com/bloodycrownD/novel-master
 
 上手最短路径：**新建项目** → **新建会话** → 在会话的「聊天工作区」里放好世界观、人设、卷纲，然后边聊边写。
 
-## 🖥 CLI
-
-`nm` 命令行与移动端共享同一套 Core 领域层，更适合批量读写、导入导出这类脚本化操作，`npm run link:cli` 之后执行 `nm --help` 就能看到用法。
-
 ## 🗺 功能地图
 
 ### 项目、会话与工作区
@@ -137,7 +133,6 @@ Android 用户在 [GitHub Releases](https://github.com/bloodycrownD/novel-master
 |----|------|
 | 环境 | Node **22+**；移动端见 [`apps/mobile/README.md`](apps/mobile/README.md) |
 | 安装 | `npm install` → `npm run build` |
-| CLI | `npm run link:cli` → `nm --help` |
 | 移动端 | `npm run mobile:android` |
 | 测试 | `npm test` |
 | Git 钩子 | `npm install` 会自动把 `core.hooksPath` 指向 `.githooks`（提交前跑编码扫描）；手动配置：`git config core.hooksPath .githooks`；手动跑门禁：`npm run check:encoding` |

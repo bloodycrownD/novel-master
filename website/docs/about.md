@@ -1,6 +1,6 @@
 # 关于
 
-Novel Master 是专注长篇小说创作的 AI Agent 工作台，**Android 移动端是主打形态**；Windows / macOS / Linux 桌面端与 `nm` 命令行同样可以使用，但完成度有限，这里不展开介绍。
+Novel Master 是专注长篇小说创作的 AI Agent 工作台，**Android 移动端是主打形态**。
 
 ## 许可证
 

@@ -12,7 +12,7 @@ React Native app scaffold for monorepo VFS validation on device (Android Debug).
 | @op-engineering/op-sqlite   | 18.0.0                      |
 | Node                        | 22.22.0 (see repo `.nvmrc`) |
 
-SQLite 驱动已于 2026-08 从废弃的 `react-native-quick-sqlite`（^8.2.7）迁移至 `@op-engineering/op-sqlite`；旧依赖与 `tdbc-driver-rn` 包保留作回滚线（mobile 侧两行 import + driver 名切回即回滚）。
+SQLite 驱动已于 2026-08 从废弃的 `react-native-quick-sqlite`（^8.2.7）迁移至 `@op-engineering/op-sqlite`；旧驱动包 `tdbc-driver-rn` 已彻底摘除，不再保留回滚线。
 
 ## Prerequisites
 
@@ -49,7 +49,7 @@ Workspace packages must be compiled before Metro bundles them:
 
 ```bash
 # from repo root
-npm run build -w @novel-master/core -w @novel-master/tdbc-driver-rn -w @novel-master/tdbc-driver-op-sqlite
+npm run build -w @novel-master/core -w @novel-master/tdbc-driver-op-sqlite
 ```
 
 `prestart` and `preandroid` in this package run the same build automatically.
@@ -58,7 +58,7 @@ npm run build -w @novel-master/core -w @novel-master/tdbc-driver-rn -w @novel-ma
 
 Mobile 源码使用 `@/` 指向 `apps/mobile/src/`（`tsconfig.json` paths、`metro.config.js` `resolveMobilePathAlias`、`jest.config.js` `moduleNameMapper` 三者一致）。示例：`@/components/chat/ChatComposer` → `src/components/chat/ChatComposer`。
 
-跨 workspace 包请用包名导入，例如 `@novel-master/core`、`@novel-master/tdbc-driver-rn`；**不要**用 `@/` 引用 `packages/` 内代码。
+跨 workspace 包请用包名导入，例如 `@novel-master/core`、`@novel-master/tdbc-driver-op-sqlite`；**不要**用 `@/` 引用 `packages/` 内代码。
 
 WebView boot（`src/web/**`）使用 `@web/*` → `src/web/*`（`src/web/tsconfig.json` + `scripts/build-webview.mjs`）；**不要**用 `@/` 写 WebView 源码。
 
@@ -82,7 +82,7 @@ From the monorepo root:
 
 ```bash
 npm install
-npm run build -w @novel-master/core -w @novel-master/tdbc-driver-rn -w @novel-master/tdbc-driver-op-sqlite
+npm run build -w @novel-master/core -w @novel-master/tdbc-driver-op-sqlite
 ```
 
 ## Run (Android)
@@ -271,11 +271,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The workflow builds in parallel:
-
-- **Android** — release APKs for **armeabi-v7a**, **arm64-v8a**, **x86**, **x86_64**, plus a **universal** fat APK
-- **Electron Windows** — NSIS installer (unsigned)
-- **Electron macOS** — DMG for Apple Silicon (unsigned)
+The workflow builds release APKs for **armeabi-v7a**, **arm64-v8a**, **x86**, **x86_64**, plus a **universal** fat APK.
 
 All artifacts are attached to a single GitHub Release.
 

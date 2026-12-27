@@ -362,7 +362,7 @@ return Result.ok(validated.value);
 
 - **结果走 `await`**：调用方拿到 `Result`，知道成没成、造出来的是什么 id、错在哪。调用方永远要 `await`。
 - **事情发生了走事件总线**：订阅方做内存收尾（运行现场、界面缓存、草稿、保活通知）和界面刷新。手机端订阅在流管理器里
-  （`SESSION:DELETE`、`PROJECT:DELETE`），会话清单的刷新经服务转成「清单变了」再给 hook；桌面端主进程转发给渲染进程。
+  （`SESSION:DELETE`、`PROJECT:DELETE`），会话清单的刷新经服务转成「清单变了」再给 hook。
 
 **谁发：服务层，不是管理器。** 管理器只返回事实（删掉了哪些会话及归属项目、造出来的副本是谁），不碰事件总线；
 `api/service` 下的服务拿到成功结果后发布。原因：事件说的是产品层面「发生了一件事」，这是服务的词汇；管理器是原子能力，
@@ -380,11 +380,11 @@ return Result.ok(validated.value);
 事件里带够订阅方要的东西：会话的内存缓存多按「项目 id + 会话 id」键，所以 `SESSION:DELETE` 的负载是
 `{ sessions: [{ sessionId, projectId }] }`。服务是在管理器的事务提交、返回成功之后才发布，所以永远在事务外。
 
-**列表刷新只靠事件。** 两端的调用点不许在 `await` 成功之后再手动刷一遍列表（手机端经服务的 `subscribeChanges`
-转给 hook，桌面端主进程转发给渲染进程）；成功 / 失败提示是结果通道的事，照常留在调用点。手机端改名原来用
+**列表刷新只靠事件。** 调用点不许在 `await` 成功之后再手动刷一遍列表（手机端经服务的 `subscribeChanges`
+转给 hook）；成功 / 失败提示是结果通道的事，照常留在调用点。手机端改名原来用
 `DeviceEventEmitter` 广播 `session-renamed`，已换成 `SESSION:RENAME`；以后也不要用广播发领域消息。
 
-以后给别的操作（移动、导入……）发现两端在 `await` 之后各写一遍收尾，就照这条加事件，名字跟着服务方法走。
+以后给别的操作（移动、导入……）发现手机端在 `await` 之后手写一遍收尾，就照这条加事件，名字跟着服务方法走。
 
 ### 3.10 管理器方法只收调用方才知道的东西 —— 「参数里带自己查得到的事实」已落脚本（启发式）
 
@@ -454,7 +454,6 @@ export class VfsManager extends BaseManager {
 | 会话删除先数「在生成的有几个」，数出来再整树重走一遍找是哪个 | 仓储直接给列表 | 3.1 |
 | 会话的 `get` 查两次（存在、已删），四个方法都先 `this.get` 再干活 | 仓储给 `findAliveById` | 3.1 |
 | 手机端复制在途锁做成模块级单例 `copyLocks` | 是服务自己的字段 | 1.3 |
-| 桌面端会话处理器十一个方法各写一遍「取 runtime、失败短路」 | 分支写反了；重复本身待定（见第 7 节） | 3.6 |
 | `updateSessionAgentConfig(id, patch)`：不传保持、传 null 清除、传值覆盖 | 保持就不调，清除就不带，写口只管覆盖 | 3.7 |
 | 智能体配置不在 `Session` 上，另开 `getSessionAgentConfig` 读原始 JSON，十个调用方各解析一遍 | 跟着行读的值放进行的模型 | 3.7 |
 | 为了不写提前返回，把纯传错的判断改成四层肯定条件嵌套；又为了拍平加了 `ResultAsync` 链 | 纯传错的判断就提前返回 | 3.6 / 3.8 |
@@ -543,6 +542,4 @@ export class VfsManager extends BaseManager {
 - `WorkplaceRepository`、`SessionKkvRepository` 改名要先处理撞名的 `WorkplacePort`、`SessionKkvPort`。
 - `project-agent-config` 两个文件还在 `model/chat` 下。
 - 分支规则存量怎么清：跟着服务走，轮到哪个服务清哪个；其余的另议。
-- 桌面端处理器（`apps/desktop/src/main/ipc/handlers/*`）每个方法都重复「取 runtime → 失败短路」三行，
-  像是该收进 `IpcResults.from` 的一个变体；涉及全部处理器，没动。
 - 会话复制状态机（`session-copy-machine.manager.ts`）还按参数收事务仓储、还有四处分支站点，随「事务收尾」清。

@@ -5,7 +5,7 @@ description: 撰写与校对 novel-master 的 CHANGELOG.md。需要写 changelog
 
 # CHANGELOG 撰写
 
-面向用户的更新说明，用户在 GitHub Release、桌面端关于页、移动端更新弹窗看到的内容。写 changelog 时**站在用户视角**，不暴露内部实现细节。
+面向用户的更新说明，用户在 GitHub Release、移动端更新弹窗看到的内容。写 changelog 时**站在用户视角**，不暴露内部实现细节。
 
 ## 输入
 
