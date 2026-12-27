@@ -11,7 +11,7 @@ import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/ag
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
+import type { MessageStreamChanges } from "@/api/model/message/message-changes.js";
 
 /**
  * {@link AgentSession} that lists base + overlay messages; {@link append} never hits SQLite.
@@ -41,22 +41,7 @@ export class EphemeralOverlayAgentSession {
         return Result.ok(stored);
     }
 
-    async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
-        const idx = this.overlay.findIndex((m) => m.id === messageId);
-        if (idx >= 0) {
-            const existing = this.overlay[idx]!;
-            this.overlay[idx] = {
-                ...existing,
-                ...(changes.content !== undefined ? { content: changes.content } : {}),
-                ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
-                ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
-            };
-            return Result.ok(true);
-        }
-        return Result.ok(false);
-    }
-
-    async updateByParams(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
+    async updateByParams(messageId: string, changes: MessageStreamChanges): Promise<Result<boolean, AppError>> {
         const idx = this.overlay.findIndex((m) => m.id === messageId);
         if (idx >= 0) {
             const existing = this.overlay[idx]!;

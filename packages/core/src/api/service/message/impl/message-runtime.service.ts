@@ -29,12 +29,8 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.append(sessionId, message);
     }
 
-    complete(messageId: string, changes: Parameters<MessageRuntimeService["complete"]>[1]): Promise<Result<boolean, AppError>> {
-        return this.manager.complete(messageId, changes);
-    }
-
-    updateByParams(id: string, changes: Parameters<MessageRuntimeService["updateByParams"]>[1]): Promise<Result<boolean, AppError>> {
-        return this.manager.updateByParams(id, changes);
+    updateByParams(sessionId: string, id: string, changes: Parameters<MessageRuntimeService["updateByParams"]>[2]): Promise<Result<boolean, AppError>> {
+        return this.manager.updateByParams(sessionId, id, changes);
     }
 
     delete(id: string): Promise<Result<void, AppError>> {

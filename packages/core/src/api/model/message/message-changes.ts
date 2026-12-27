@@ -10,6 +10,13 @@ import type { MessageContent, MessageAttachment } from "@/api/model/message/mess
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 
+/** 一条助手消息落成过程中会改的三样：正文、用量、服务商额外字段（流式写半截内容与收尾共用）。 */
+export interface MessageStreamChanges {
+    readonly content?: MessageContent;
+    readonly usage?: MessageUsage;
+    readonly extra?: MessageExtra;
+}
+
 /** 消息行的选择性更新：给了哪个字段就写哪个。 */
 export interface MessageChanges {
     readonly content?: MessageContent;

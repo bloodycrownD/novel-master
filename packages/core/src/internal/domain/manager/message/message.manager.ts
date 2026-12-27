@@ -11,24 +11,16 @@
 import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import { NovelMasterChatMessage, type MessageAttachment } from "@/api/model/message/message.js";
-import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 import type { Session } from "@/api/model/session/session.js";
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
 
 /** {@link MessageManager.complete} 的收口列：给了才写。 */
-export type MessageCompleteChanges = {
-    content?: MessageContent;
-    usage?: MessageUsage;
-    extra?: MessageExtra;
-};
-
 /**
  * Message manager with monotonic `seq` and fork support.
  */
@@ -121,39 +113,19 @@ export class MessageManager extends BaseManager {
         return Result.ok(appended.value);
     }
 
-    /** 流式收尾：写最终内容 / 用量 / 额外字段，返回是否改到行；行不存在返回 false。 */
-    async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
-        const completed = await this.transactional(async (self) => {
-            const foundInTx = await self.messageRepository.queryById(messageId);
-            if (!foundInTx.ok) {
-                return Result.err(foundInTx.error);
-            }
-            const existing = foundInTx.value;
-            if (existing != null) {
-                const updated = await self.messageRepository.updateByParams(messageId, changes);
-                if (!updated.ok) {
-                    return Result.err(updated.error);
-                }
-                if (!updated.value) {
-                    return Result.ok(false);
-                }
-                const touched = await self.sessionRepository.updateById(existing.sessionId, { updatedAtMs: Date.now() });
-                if (!touched.ok) {
-                    return Result.err(touched.error);
-                }
-                return Result.ok(true);
-            }
-            return Result.ok(false);
-        });
-        if (!completed.ok) {
-            return Result.err(completed.error);
+    /** 更新一条消息（给了的字段才改）；改到行之后刷新会话的更新时间。 */
+    async updateByParams(sessionId: string, id: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {
+        const updated = await this.messageRepository.updateByParams(id, changes);
+        if (!updated.ok) {
+            return Result.err(updated.error);
         }
-        return Result.ok(completed.value);
-    }
-
-    /** 流式过程中的内容更新：直接转仓储，不失效缓存（半截内容不是改写历史）。 */
-    updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {
-        return this.messageRepository.updateByParams(id, changes);
+        if (updated.value) {
+            const touched = await this.sessionRepository.updateById(sessionId, { updatedAtMs: Date.now() });
+            if (!touched.ok) {
+                return Result.err(touched.error);
+            }
+        }
+        return Result.ok(updated.value);
     }
 
     async delete(id: string): Promise<Result<void, AppError>> {

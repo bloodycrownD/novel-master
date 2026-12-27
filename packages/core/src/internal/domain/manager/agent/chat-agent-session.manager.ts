@@ -9,7 +9,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
-import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { InMemoryAgentSession } from "@/internal/domain/component/agent/agent-in-memory-session.js";
@@ -18,8 +17,7 @@ import type { InMemoryAgentSession } from "@/internal/domain/component/agent/age
 export interface ChatAgentSessionMessages {
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
     append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
-    complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
-    updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
+    updateByParams(sessionId: string, id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
     truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
 }
@@ -60,12 +58,8 @@ export class ChatAgentSession {
         return this.messages.append(this.sessionId, message);
     }
 
-    async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
-        return this.messages.complete(messageId, changes);
-    }
-
     async updateByParams(messageId: string, changes: MessageChanges): Promise<Result<boolean, AppError>> {
-        return this.messages.updateByParams(messageId, changes);
+        return this.messages.updateByParams(this.sessionId, messageId, changes);
     }
 
     async hideRange(fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {

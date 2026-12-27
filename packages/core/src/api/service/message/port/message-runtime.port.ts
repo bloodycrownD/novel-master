@@ -16,7 +16,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
-import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
 
 /** run 时段消息读口：条件查询 / 点查 / 追加 / 流式插行与收口 / 改写 / 删除 / 分叉 / 区间隐藏 / 截断。 */
 export interface MessageRuntimeService {
@@ -29,13 +28,8 @@ export interface MessageRuntimeService {
     /** 追加一条消息（含发号与 touch 会话）。 */
     append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
 
-    /** 流式 assistant 插行（同款校验、发号与 id；只 insert + touch 会话）。 */
-
-    /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行。 */
-    complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
-
-    /** 流式过程中的内容更新（直接转仓储，不失效缓存）。 */
-    updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
+    /** 更新一条消息（给了的字段才改），改到行之后刷新会话的更新时间。 */
+    updateByParams(sessionId: string, id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
 
     /** 替换消息正文（用户编辑）。 */
     updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;

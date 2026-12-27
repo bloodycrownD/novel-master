@@ -42,8 +42,7 @@ import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type Asse
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
 import type { MessageQuery } from "@/api/model/message/message-query.js";
-import type { MessageChanges } from "@/api/model/message/message-changes.js";
-import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
+import type { MessageChanges, MessageStreamChanges } from "@/api/model/message/message-changes.js";
 import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { AgentStreamRowCoalescer } from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";
 import type { Session } from "@/api/model/session/session.js";
@@ -123,7 +122,6 @@ export interface AgentRunnerMessages {
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
     append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
-    complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
@@ -762,13 +760,13 @@ export class DefaultAgentRunner {
                     // 耗时字段，token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
                     // 取消时的半截内容：complete 已插行、不带用量。
                     const assistantUsage = aborted ? undefined : { ...result.usage, firstTokenMs, durationMs };
-                    const completeChanges: MessageCompleteChanges = {
+                    const completeChanges: MessageStreamChanges = {
                         content: assistantContent,
                         ...(assistantUsage !== undefined ? { usage: assistantUsage } : {}),
                         ...(result.extra !== undefined ? { extra: result.extra } : {}),
                     };
                     if (streamRow.id != null) {
-                        const completed = await session.complete(streamRow.id, completeChanges);
+                        const completed = await session.updateByParams(streamRow.id, completeChanges);
                         if (!completed.ok) { return finishRunFailure(completed.error); }
                         if (completed.value) {
                             assistantMessageId = streamRow.id;
@@ -811,7 +809,7 @@ export class DefaultAgentRunner {
                     await streamRow.settle(false);
                     stopStreamingRowOnStop = null;
                     if (!aborted && persistMessages && streamRow.id != null) {
-                        const completed = await session.complete(streamRow.id, { content: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], extra: result.extra });
+                        const completed = await session.updateByParams(streamRow.id, { content: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], extra: result.extra });
                         if (!completed.ok) {
                             log.error("empty_reply_placeholder_complete_failed", {
                                 stage: "empty_reply_placeholder_complete",

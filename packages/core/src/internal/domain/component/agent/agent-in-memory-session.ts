@@ -6,17 +6,10 @@
 
 import { Random } from "@/api/common/util/random.js";
 import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/agent-session-message.builder.js";
-import type { NovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
-import type { MessageUsage } from "@/api/model/message/message-usage.js";
-import type { MessageExtra } from "@/api/model/message/message-extra.js";
+import type { MessageStreamChanges } from "@/api/model/message/message-changes.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-
-type InMemoryCompleteChanges = {
-    content?: MessageContent;
-    usage?: MessageUsage;
-    extra?: MessageExtra;
-};
 
 /**
  * Ephemeral session storing messages in memory.
@@ -39,22 +32,7 @@ export class InMemoryAgentSession {
         return Result.ok(stored);
     }
 
-    async complete(messageId: string, changes: InMemoryCompleteChanges): Promise<Result<boolean, AppError>> {
-        const idx = this.messages.findIndex((m) => m.id === messageId);
-        if (idx < 0) {
-            return Result.ok(false);
-        }
-        const existing = this.messages[idx]!;
-        this.messages[idx] = {
-            ...existing,
-            ...(changes.content !== undefined ? { content: changes.content } : {}),
-            ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
-            ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
-        };
-        return Result.ok(true);
-    }
-
-    async updateByParams(messageId: string, changes: {content?: MessageContent; usage?: MessageUsage; extra?: MessageExtra}): Promise<Result<boolean, AppError>> {
+    async updateByParams(messageId: string, changes: MessageStreamChanges): Promise<Result<boolean, AppError>> {
         const idx = this.messages.findIndex((m) => m.id === messageId);
         if (idx < 0) {
             return Result.ok(false);
