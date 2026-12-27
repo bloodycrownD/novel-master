@@ -115,7 +115,9 @@ export class MessageManager extends BaseManager {
             }
             return Result.ok(stored);
         });
-        if (!appended.ok) { return Result.err(appended.error); }
+        if (!appended.ok) {
+            return Result.err(appended.error);
+        }
         return Result.ok(appended.value);
     }
 
@@ -251,7 +253,9 @@ export class MessageManager extends BaseManager {
         }
 
         const deleted = await this.transactional(async (self) => self.messageDeletionChain.delete({ sessionId: message.sessionId, messageId: id }));
-        if (!deleted.ok) { return deleted; }
+        if (!deleted.ok) {
+            return deleted;
+        }
         return Result.ok(undefined);
     }
 
@@ -266,7 +270,9 @@ export class MessageManager extends BaseManager {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
         }
         const updatedMessage = await this.queryById(messageId);
-        if (!updatedMessage.ok) { return Result.err(updatedMessage.error); }
+        if (!updatedMessage.ok) {
+            return Result.err(updatedMessage.error);
+        }
         if (updatedMessage.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
         }
@@ -323,7 +329,9 @@ export class MessageManager extends BaseManager {
                 }
                 return Result.ok(undefined);
             });
-            if (!cleared.ok) { return cleared; }
+            if (!cleared.ok) {
+                return cleared;
+            }
             return Result.ok(undefined);
         }
 
@@ -346,7 +354,9 @@ export class MessageManager extends BaseManager {
             }
             return Result.ok(undefined);
         });
-        if (!truncated.ok) { return truncated; }
+        if (!truncated.ok) {
+            return truncated;
+        }
         return Result.ok(undefined);
     }
 }
