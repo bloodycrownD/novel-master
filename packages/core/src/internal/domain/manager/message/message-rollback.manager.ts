@@ -44,8 +44,7 @@ export class MessageRollbackManager extends BaseManager {
             }
             const anchor = found.value;
             if (anchor == null) {
-                const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
             }
             const { sessionId } = anchor;
             const foundSession = await self.container.get("sessionRepository").queryById(sessionId);
@@ -93,8 +92,7 @@ export class MessageRollbackManager extends BaseManager {
             }
             const anchor = found.value;
             if (anchor == null) {
-                const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
             }
             return self.deleteFrom(anchor);
         });
