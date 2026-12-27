@@ -30,6 +30,8 @@ export class ModelManager extends BaseManager {
     private get modelRepository() { return this.container.get("modelRepository"); }
     private get providerManager() { return this.container.get("providerManager"); }
     private get persistentState() { return this.container.get("persistentStateRepository"); }
+    private get sessionManager() { return this.container.get("sessionManager"); }
+    private get agentManager() { return this.container.get("agentManager"); }
 
     /** 按条件查模型；条件里带了服务商编号时，先确认这个服务商存在。 */
     async queryByParams(params: ModelQueryParams): Promise<Result<Model[], AppError>> {
@@ -44,6 +46,41 @@ export class ModelManager extends BaseManager {
 
     queryById(savedModelId: string): Promise<Result<Model | null, AppError>> {
         return this.modelRepository.queryById({ id: savedModelId });
+    }
+
+    /**
+     * 会话现在该用的模型：会话绑定的智能体有有效定义就用定义上 pin 的模型，
+     * 否则用会话记录的兜底模型。会话不存在、会话没绑智能体、两边都没配模型、
+     * 模型查不到，一律报错。
+     */
+    async queryBySession(sessionId: string): Promise<Result<Model, AppError>> {
+        const foundSession = await this.sessionManager.queryById(sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        if (foundSession.value == null) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
+        }
+        const { projectId, agentId, modelId: fallbackModelId } = foundSession.value;
+        if (agentId == null) {
+            return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
+        }
+        const definition = await this.agentManager.queryMergedById(projectId, agentId);
+        if (!definition.ok) {
+            return Result.err(definition.error);
+        }
+        const modelId = definition.value?.model || fallbackModelId;
+        if (modelId == null || modelId === "") {
+            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
+        }
+        const found = await this.queryById(modelId);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        if (found.value == null) {
+            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
+        }
+        return Result.ok(found.value);
     }
 
     async insert(input: CreateModelInput): Promise<Result<Model, AppError>> {

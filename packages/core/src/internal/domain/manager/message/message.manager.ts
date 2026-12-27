@@ -41,7 +41,7 @@ export class MessageManager extends BaseManager {
     private get messageDeletionChain() { return this.container.get("messageDeletionChain"); }
     private get messageForkOps() { return this.container.get("messageForkOps"); }
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
-    private get agentResolveManager() { return this.container.get("agentResolveManager"); }
+    private get modelManager() { return this.container.get("modelManager"); }
 
     /** 附件写侧校验：空数组归一为 undefined；非法形状返回 CHAT_INVALID_ARGUMENT（safeParse 走 Result，不抛）。 */
     private validatedAttachments(attachments: readonly MessageAttachment[] | undefined): Result<readonly MessageAttachment[] | undefined, AppError> {
@@ -78,11 +78,11 @@ export class MessageManager extends BaseManager {
         const createdAtMs = Date.now();
         let modelName: string | null = null;
         if (message.role === "assistant") {
-            const resolved = await this.agentResolveManager.resolveModelNameForSession(sessionId);
+            const resolved = await this.modelManager.queryBySession(sessionId);
             if (!resolved.ok) {
                 return Result.err(resolved.error);
             }
-            modelName = resolved.value;
+            modelName = resolved.value.vendorModelId;
         }
         // 序号在写事务内读 MAX(seq) 再插入：事务拿到同一连接（SQLite 单写者），读到的最大值不会被并发插队。
         // 事务内必须经回调给的实例取仓储（绑事务连接）：用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
@@ -138,11 +138,11 @@ export class MessageManager extends BaseManager {
         const createdAtMs = Date.now();
         let modelName: string | null = null;
         if (message.role === "assistant") {
-            const resolved = await this.agentResolveManager.resolveModelNameForSession(sessionId);
+            const resolved = await this.modelManager.queryBySession(sessionId);
             if (!resolved.ok) {
                 return Result.err(resolved.error);
             }
-            modelName = resolved.value;
+            modelName = resolved.value.vendorModelId;
         }
         const inserted = await this.transactional(async (self) => {
             const maxSeq = await self.messageRepository.maxSeqBySession(sessionId);
@@ -185,11 +185,11 @@ export class MessageManager extends BaseManager {
                 return Result.err(foundSession.error);
             }
             if (foundSession.value != null) {
-                const resolved = await this.agentResolveManager.resolveModelNameForSession(existingBefore.sessionId);
+                const resolved = await this.modelManager.queryBySession(existingBefore.sessionId);
                 if (!resolved.ok) {
                     return Result.err(resolved.error);
                 }
-                modelName = resolved.value;
+                modelName = resolved.value.vendorModelId;
             }
         }
         const completed = await this.transactional(async (self) => {

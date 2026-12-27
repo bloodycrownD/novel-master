@@ -47,9 +47,6 @@ export class AgentResolveManager extends BaseManager {
     /** 会话级智能体配置读口（sessionManager 行）。 */
     private get sessionManager() { return this.container.get("sessionManager"); }
 
-    /** 已保存模型读口（解析助手消息的 vendorModelId 快照）。 */
-    private get modelRepository() { return this.container.get("modelRepository"); }
-
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
         const fromState = await this.persistentStateRepository.getCurrentAgentId();
@@ -156,41 +153,6 @@ export class AgentResolveManager extends BaseManager {
             return Result.ok({ source: "session", agentId, definition: definition.value });
         }
         return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${sessionId}`, kind: "session", id: sessionId }));
-    }
-
-    /**
-     * 会话现在该用的模型名（写 `chat_message.model_name` 列）：会话绑定的智能体有有效定义
-     * 就用定义上 pin 的模型，否则用会话记录的兜底模型，再按模型 id 取 vendorModelId。
-     * 会话不存在、会话没绑智能体、两边都没配模型、模型查不到，一律报错，不悄悄落空列。
-     */
-    async resolveModelNameForSession(sessionId: string): Promise<Result<string, AppError>> {
-        const foundSession = await this.sessionManager.queryById(sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        if (foundSession.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        const { projectId, agentId, modelId: sessionModelId } = foundSession.value;
-        if (agentId == null) {
-            return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
-        }
-        const definition = await this.agentManager.queryMergedById(projectId, agentId);
-        if (!definition.ok) {
-            return Result.err(definition.error);
-        }
-        const modelId = definition.value?.model || sessionModelId;
-        if (modelId == null || modelId === "") {
-            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
-        }
-        const savedModel = await this.modelRepository.queryById({ id: modelId });
-        if (!savedModel.ok) {
-            return Result.err(savedModel.error);
-        }
-        if (savedModel.value == null) {
-            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
-        }
-        return Result.ok(savedModel.value.vendorModelId);
     }
 }
 
