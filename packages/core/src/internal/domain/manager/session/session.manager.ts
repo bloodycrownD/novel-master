@@ -255,7 +255,7 @@ export class SessionManager extends BaseManager {
             return Result.err(listedSessions.error);
         }
         const titles = listedSessions.value.map((session) => session.title);
-        const forkTitle = NumberedTitle.next(titles, source.title?.trim() || "会话", "分叉");
+        const forkTitle = NumberedTitle.next(titles, source.title?.trim() || "会话", "fork");
         return this.transactional(async (self) => {
             const forked = new Session(source.projectId, forkTitle, null, source.agentId, source.modelId);
             const sourceWorkplace = VfsRoots.sessionWorkplace(source.projectId, source.id);
