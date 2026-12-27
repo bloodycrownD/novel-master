@@ -330,7 +330,7 @@ export function useChatTabMessageActions({
             const runSetFloor = async () => {
                 try {
                     // clear rule_snapshot + file_cache 由 Core setMessageFloorAtMessage 完成
-                    const result = await Container.get('messageTranscriptEffects').setMessageFloorAtMessage(projectId, sessionId, messageId);
+                    const result = await Container.get('messageTranscriptEffects').setMessageFloorAtMessage(sessionId, messageId);
                     if (!result.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), result.error), {kind: 'error'});
                         return;

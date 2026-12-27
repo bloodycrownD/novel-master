@@ -28,7 +28,7 @@ export class MessageTranscriptEffectsManager extends BaseManager {
     }
 
     /** hide 前缀 + show 后缀；不 truncate；不 capture worktree 块。 */
-    async setMessageFloorAtMessage(_projectId: string, sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
+    async setMessageFloorAtMessage(sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
         return this.messageFloorOps.apply({ sessionId, messageId });
     }
 }

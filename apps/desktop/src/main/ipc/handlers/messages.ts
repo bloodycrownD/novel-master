@@ -181,7 +181,7 @@ export const Messages = {
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
             // clear rule_snapshot + file_cache 由 Core setMessageFloorAtMessage 完成
-            const result = await rt.messageTranscriptEffects.setMessageFloorAtMessage(req.projectId, req.sessionId, req.messageId);
+            const result = await rt.messageTranscriptEffects.setMessageFloorAtMessage(req.sessionId, req.messageId);
             // 置位：project∪annotate；禁止终态强制 []
             if (!result.ok) return Result.err(result.error);
             await ComposerStatusRefresh.afterFloorOrCompaction({ projectId: req.projectId, sessionId: req.sessionId });

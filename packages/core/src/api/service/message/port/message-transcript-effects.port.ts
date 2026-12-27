@@ -31,7 +31,6 @@ export interface MessageTranscriptEffectsService {
 
     /** hide 前缀 + show 后缀；不 truncate；不 capture worktree 块。 */
     setMessageFloorAtMessage(
-        projectId: string,
         sessionId: string,
         messageId: string
     ): Promise<Result<SetMessageFloorResult, AppError>>;

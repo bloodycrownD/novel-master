@@ -23,7 +23,7 @@ export class DefaultMessageTranscriptEffectsService implements MessageTranscript
     }
 
     /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法；hide/show 补偿编排权威在 MessageTranscriptEffectsManager。 */
-    async setMessageFloorAtMessage(_projectId: string, sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
-        return this.manager.setMessageFloorAtMessage(_projectId, sessionId, messageId);
+    async setMessageFloorAtMessage(sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
+        return this.manager.setMessageFloorAtMessage(sessionId, messageId);
     }
 }
