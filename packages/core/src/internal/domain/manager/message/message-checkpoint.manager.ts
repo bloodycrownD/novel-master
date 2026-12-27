@@ -6,6 +6,7 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
+import { assert } from "@/api/common/util/assert.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message/rollback-error-guards.js";
 import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -43,7 +44,13 @@ export class MessageCheckpointManager extends BaseManager {
             if (!snapshotHeads.ok) {
                 return Result.err(snapshotHeads.error);
             }
-            const record = CheckpointPayload.encode(snapshotHeads.value.map((head) => ({ path: head.path.slice(workplaceRoot.length + 1), version: head.version ?? "0" })));
+            // 上一步记完版本，文件条目的当前版本号一定有值。
+            const entries: Parameters<typeof CheckpointPayload.encode>[0][number][] = [];
+            for (const head of snapshotHeads.value) {
+                assert(head.version != null, `[invariant] live file head without version: ${head.path}`);
+                entries.push({ path: head.path.slice(workplaceRoot.length + 1), version: head.version });
+            }
+            const record = CheckpointPayload.encode(entries);
             const inserted = await self.checkpointRecordRepository.insertRecord(record);
             if (!inserted.ok) {
                 return Result.err(inserted.error);

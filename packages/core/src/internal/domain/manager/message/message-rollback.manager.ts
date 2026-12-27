@@ -124,9 +124,9 @@ export class MessageRollbackManager extends BaseManager {
             return Result.err(foundLive.error);
         }
         const liveEntries = foundLive.value;
-        // 快照里版本号为空的条目表示当时这个文件没有内容，按删除处理。
-        const entriesToRestore = [...targetTree].filter(([, version]) => version.length > 0 && version !== "0");
-        const removedPaths = new Set([...targetTree].filter(([, version]) => version.length === 0 || version === "0").map(([path]) => path));
+        // 快照只记当时存在的文件：现在有、快照里没有的文件都是之后多出来的，删掉。
+        const entriesToRestore = [...targetTree];
+        const removedPaths = new Set<string>();
         for (const entry of liveEntries) {
             if (entry.entryKind === "file" && !targetTree.has(entry.path)) {
                 removedPaths.add(entry.path);
