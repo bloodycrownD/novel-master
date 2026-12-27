@@ -11,24 +11,24 @@ date: 2026-12-28
 - 探索方式：本次环境未提供 `Explore` 子代理入口，以下结论由主代理以只读方式直接检索代码、SQL mapper、测试与架构守卫后手工汇总；所有关键变更点都附了 `文件:行号` 证据。未读取或尝试修改正在被其他子代理处理的桌面端目录与 `packages/core/test/` 之外的文件。
 - 现状基线：`packages/core` 的 `chat_session.composer_draft_json` 存文本/附件/tokenRanges；批注草稿在 `ChatAnnotateDraftStore` 进程内 Map；session kkv 的 `user_vfs_pending` 已是无写方的死域；回滚由 `RollbackWithDraftManager.withDraft` 清 `SESSION_KKV_COMPOSER_STATUS_DOMAINS`（`file_cache` + `user_vfs_pending`）。
 
-## 待负责人确认
+## 负责人的决定（2026-12-28 已确认）
 
-以下事项在 PRD 中没有唯一答案，或与现状代码存在差异。本 spec 已按“最贴近 PRD 意图 + 最小风险”的方式写定实现；若负责人另有拍板，只需按对应条目调整。
+以下七点原为待确认项，现已全部定下，正文按这些结论写定。
 
-1. **`project-composer-status` 的“只留文件标记”收口方式**：现状 `ProjectComposerStatusManager` 只有 annotate 一路（`source:user_ops` + `action:annotate` 的 chip），旧的用户操作记录（user_ops 操作日志 / workplace 投影）已在 `chat-fixes-2026-08` 拆除，代码里没有另一路可“去掉”。本 spec 把“文件标记”理解为文件上的批注 chip，保留 `forSession` 作为手机端投影，删除 `refreshAfterSessionKkvCleared` / `refreshAfterFloorOrCompaction` 两个靠内存缓存替换的刷新口；不新增独立文件标记模型。请确认是否接受该收口。
-2. **全仓 grep 验证的范围与迁移必需列名的冲突**：`composer-draft-unify-v1` 迁移本体、迁移专用 mapper 与迁移测试必须出现 `composer_draft_json`（要读取并删除它）和 `user_vfs_pending`（要清理残留域）；PRD 的“全仓搜不到”不可能包含这些文件。本 spec 的验证口径写为：生产运行时代码（`packages/core/src`、`apps/mobile/src`，排除 `generated/migration` 与迁移文件、排除测试、排除文档）中不再出现 `user_vfs_pending`、`SESSION_KKV_COMPOSER_STATUS_DOMAINS`、`chatAnnotateDraftStore`、`composer_draft_json`。请确认是否同意该口径。
-3. **`subscribe` 的通知范围**：为避免手机端每打一个字就触发重新读库、抢 IME 组合态，本 spec 规定 `ComposerDraftService.save` 不广播；批注增删改、`clear`、`resetAfterRollback` 广播（沿用旧批注服务的订阅语义，界面收到后自己读 `get`）。如果负责人要求纯文本保存也广播，需要额外加防抖与回声抑制，否则会形成写入-通知-再写入循环。
-4. **`truncateFrom` 不再清 `file_cache`**：PRD 只要求“工作区文件被回滚改动时（`rewindTo` 成功之后）由文件缓存清该会话缓存”。`truncateFrom` 只删对话、不动工作区，本 spec 让它不清 `file_cache`（旧实现会清）；只按规则处理草稿。请确认是否符合“按文件实际改动清缓存”的口径。
-5. **手动重置常驻工作区时是否清批注草稿**：`workplace-block.clearSessionKkv` 旧实现清文件缓存后只把 UI 状态条替换成空，并不删批注 store；批注现在持久化在草稿里，本 spec 删除这次 UI 替换后，手动重置文件缓存不会再让批注“看起来消失”。如果希望手动重置同时清空草稿，需要额外拍板（那会连用户正在写的正文草稿一起清掉，风险更大）；本 spec 暂按“不丢批注草稿”处理。
-6. **手机端无内存副本后的首屏空态**：遵守 PRD“不设内存副本”，切换会话/重启后输入框首帧先渲染空态，异步读 session kkv 再回填；全屏编辑入口也需先异步读到草稿再导航。请确认接受这短暂空态（旧实现有 `bySession` 内存 Map 可以同步首帧）。
-7. **降级兼容**：删掉 `chat_session.composer_draft_json` 后，旧版本 App/旧客户端仍会尝试读写这个列，会直接报缺列。PRD 未要求跨版本向后兼容；本 spec 假设只支持同版本升级（迁移完成后新代码运行），不写旧客户端兼容开关。
+1. **`project-composer-status` 只有批注这一路**。现状 `ProjectComposerStatusManager` 只有 annotate 的 chip；文件标记、用户操作记录早已拆除，没有另一路可「去掉」。PRD 里「只留文件标记」是写错了，已改正。本 spec 保留 `forSession` 作为手机端投影，只把取批注的来源换成新服务。
+2. **验证口径**：迁移本体、迁移专用 mapper 与迁移测试必须出现 `composer_draft_json` 和 `user_vfs_pending`（要读它、删它）。所以「搜不到」的口径是：生产运行时代码（`packages/core/src`、`apps/mobile/src`，排除 `generated/migration`、迁移文件、测试、文档）里不再出现 `user_vfs_pending`、`SESSION_KKV_COMPOSER_STATUS_DOMAINS`、`chatAnnotateDraftStore`、`composer_draft_json`。
+3. **`subscribe` 只发不带数据的变更信号**。接信号的只有两处：输入框控制器（刷新批注标记）、正文预览面板（刷新正文里的批注高亮）。它们都只关心批注。批注增删改、`clear`、`resetAfterRollback` 发信号，收到的人自己去库里读；**只存文本不发信号**——没有接收方，而且手机上每敲一个字都会存一次草稿。查询本身是实时的，每次都直接读 SQLite。
+4. **只删对话不清文件缓存**。`truncateFrom` 是「从某条消息起删掉后面的对话」，不动文件，缓存仍然是对的；`rollbackTo` 改文件，照旧清。旧实现里只删对话也清了缓存，是多做的。
+5. **手动重置常驻工作区不清批注草稿**。批注是用户写好还没发的东西，重置工作区不该弄丢它。旧实现也不清。
+6. **接受首帧空态**。不设内存副本，切换会话或重启后输入框先渲染空态，读到草稿后回填。这是一次 SQLite 单键读取，通常一两毫秒。
+7. **不做旧版本应用的兼容**。删列后旧版本读到会报缺列，但安卓正式包不允许降级安装，走不到这条路；从备份恢复是「新应用读旧库」，由迁移处理。
 
 ## 设计目标
 
 1. 输入框的未发送状态合并为一个 `ComposerDraft`（`text`、`attachments`、可选 `tokenRanges`、`annotates`），以整份 JSON 存在 session kkv 的 `composer` 域 `draft` 键中，不设内存副本。
 2. 会话表 `chat_session` 不再保存草稿；改草稿不再碰会话更新口，因此不会拨动 `updated_at_ms`，打字不会让会话在列表里上浮。
 3. 批注草稿随草稿一起持久化；杀进程重启后批注仍在；回滚时按规则恢复或清空整份草稿。
-4. `user_vfs_pending` 死域连同常量、清理调用一起删除；`file_cache` 失效归文件缓存自己，回滚管理器不再知道这个域；`SESSION_KKV_COMPOSER_STATUS_DOMAINS` 删除。
+4. `user_vfs_pending` 死域连同常量、清理调用一起删除；`file_cache` 域由 `FileCacheRepository` 当主人，回滚管理器不再知道这个域；`SESSION_KKV_COMPOSER_STATUS_DOMAINS` 删除。
 5. 旧数据库通过一次性迁移 `composer-draft-unify-v1` 无损搬运草稿并删列；迁移可重复执行（二次初始化不报错）。
 6. 手机端跟随改异步调用，去掉 `ChatComposerDraft` 的内存 Map 与静态持久化逻辑；批注调用点在事件处理/副作用里补 `await`。
 
@@ -144,16 +144,20 @@ export interface ComposerDraftService {
 
 ### 5. 回滚与 `file_cache` 归属
 
-现状：`MessageCheckpointManager.truncateFrom`/`rollbackTo` 在删除消息后遍历 `SESSION_KKV_COMPOSER_STATUS_DOMAINS` 调 `sessionKkvRepository.clearDomain`，把 `file_cache` 与 `user_vfs_pending` 一起清（`message-checkpoint.manager.ts:74-82`、`:119-127`）；`RollbackWithDraftManager` 在 `run()` 成功后读消息决定 `add`/`clear` 批注（`rollback-with-draft.manager.ts:37-56`）。
+现状：`MessageCheckpointManager.truncateFrom` / `rollbackTo` 在删除消息后遍历 `SESSION_KKV_COMPOSER_STATUS_DOMAINS` 调 `sessionKkvRepository.clearDomain`，把 `file_cache` 与 `user_vfs_pending` 一起清（`message-checkpoint.manager.ts:74-82`、`:119-127`）；`RollbackWithDraftManager` 在 `run()` 成功后读消息决定 `add` / `clear` 批注（`rollback-with-draft.manager.ts:37-56`）。`file_cache` 域在核心包里被七个文件直接碰：`load-or-fill-file-cache.manager.ts` 写、`assemble-workplace-display.manager.ts` 读、`overflow-sink.manager.ts` 写；`clear-session-prompt-caches.manager.ts`、`run-compaction.manager.ts`、置位、回滚四处各自清它。
 
 目标：
 
-1. **文件缓存自己清**：在 `internal/domain/manager/workplace/load-or-fill-file-cache.manager.ts` 的 `FileCache` 对象增加 `clearSession(sessionId): Promise<Result<void, AppError>>`，内部用 `CoreContainer.get("sessionKkv").clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE)`；`SessionPromptCaches.clearFileCache` 改为转调 `FileCache.clearSession`，让清域逻辑只有一份。
-2. **回滚编排搬到 `manager/chat`**：删除 `RollbackWithDraftManager` 及其行，新增 `internal/domain/manager/chat/session-rollback.manager.ts` 的 `SessionRollbackManager`（行名 `sessionRollbackManager`，`CoreContainerRows`），`DefaultSessionFsService` 改取这一行。它允许依赖 `manager/chat -> manager:message-checkpoint`（R3 已登记）以及同一 chat 域的 `SessionPromptCaches` / `ComposerDraftManager`：
-   - `rollbackTo(messageId)`：先 `messageRepository.queryById` 读消息（找不到返回 `SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND`，沿用旧错误描述）；调 `CoreContainer.get("messageCheckpointManager").rollbackTo(messageId)`；成功后，若 `message.snapshotVersion != null`（说明 `rewindTo` 实际走过并成功），调用 `SessionPromptCaches.clearFileCache(message.sessionId)`；随后调用 `CoreContainer.get("composerDraftManager").resetAfterRollback(message.sessionId, message)`。任一步失败沿 `Result.err` 返回。
-   - `truncateFrom(messageId)`：读消息 → `messageCheckpointManager.truncateFrom` → 成功则 `resetAfterRollback`；因为不改工作区文件，不调 `clearFileCache`（见待确认 4）。
+1. **`file_cache` 域建一个仓储当主人**（负责人决定）。新增 `FileCacheRepository`：
+   - 端口 `internal/domain/repository/workplace/port/file-cache.port.ts`，实现 `internal/domain/repository/workplace/impl/file-cache.repository.ts`。
+   - 方法按现有读写形态定，至少有 `get(sessionId, key)`、`set(sessionId, key, value)`、`clear(sessionId)`；`clear` 内部是 `clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE)`。
+   - 上面七个文件全部改成经它读写和清；**核心包里不再有任何地方直接对这个域调 `sessionKkvRepository`**（仓储自己除外）。
+   - 由此落实一条通用规矩：session kkv 是裸的键值仓库，每个域有一个自己的仓储当主人，裸仓库只许这些仓储碰。这次先在 `composer` 与 `file_cache` 两个域上做。
+2. **回滚编排搬到 `manager/chat`**：删除 `RollbackWithDraftManager` 及其行，新增 `internal/domain/manager/chat/session-rollback.manager.ts` 的 `SessionRollbackManager`（行名 `sessionRollbackManager`），`DefaultSessionFsService` 改取这一行。它依赖 `manager/message-checkpoint`、`FileCacheRepository` 与 `ComposerDraftManager`：
+   - `rollbackTo(messageId)`：先 `messageRepository.queryById` 读消息（找不到返回 `SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND`）；调 `messageCheckpointManager.rollbackTo(messageId)`；成功后，若消息的 `snapshotVersion != null`（说明文件真的被回退了），调 `fileCacheRepository.clear(sessionId)`；随后调 `composerDraftManager.resetAfterRollback(sessionId, message)`。任一步失败沿 `Result.err` 返回。
+   - `truncateFrom(messageId)`：读消息 → `messageCheckpointManager.truncateFrom` → 成功则 `resetAfterRollback`；不动文件，不清文件缓存。
 3. **`MessageCheckpointManager` 清场**：删除 `SESSION_KKV_COMPOSER_STATUS_DOMAINS` import 和两段 `clearDomain` 循环，只保留版本回退 + 删消息；不再知道 `file_cache` / `user_vfs_pending` / 草稿。
-4. **失败语义**：`messageCheckpointManager` 内部仍是事务，回滚/删消息失败时草稿与文件缓存都不动；`clearFileCache` 或 `resetAfterRollback` 发生在事务提交之后，失败会沿 `Result` 报给调用方，但消息与工作区已按回滚提交。该已知窗口写入风险节。
+4. **失败语义**：`messageCheckpointManager` 内部仍是事务，回滚 / 删消息失败时草稿与文件缓存都不动；清缓存或 `resetAfterRollback` 发生在事务提交之后，失败会沿 `Result` 报给调用方，但消息与工作区已按回滚提交。该已知窗口写入风险节。
 
 ### 6. 迁移 `composer-draft-unify-v1`
 
@@ -283,14 +287,19 @@ packages/core/
     │   │   ├── manager/chat/
     │   │   │   ├── composer-draft.manager.ts           新增
     │   │   │   ├── session-rollback.manager.ts         新增（替代 rollback-with-draft）
-    │   │   │   ├── clear-session-prompt-caches.manager.ts 修改：委托 FileCache.clearSession
+    │   │   │   ├── clear-session-prompt-caches.manager.ts 修改：清缓存改经 FileCacheRepository
     │   │   │   └── chat-annotate-draft-store.manager.ts 删除
+    │   │   ├── repository/workplace/port/file-cache.port.ts        新增
+    │   │   ├── repository/workplace/impl/file-cache.repository.ts  新增（file_cache 域的主人）
     │   │   ├── manager/message/
     │   │   │   ├── message-checkpoint.manager.ts       修改：删两段 clearDomain
     │   │   │   └── rollback-with-draft.manager.ts      删除
     │   │   ├── manager/session/session.manager.ts      修改：删草稿更新分支
     │   │   ├── manager/session-kkv/sqlite-session-kkv.manager.ts 修改：注释
-    │   │   └── manager/workplace/load-or-fill-file-cache.manager.ts 修改：新增 clearSession
+    │   │   ├── manager/compaction-conditions/run-compaction.manager.ts 修改：清缓存改经 FileCacheRepository
+    │   │   └── manager/workplace/
+    │   │       ├── load-or-fill-file-cache.manager.ts  修改：读写改经 FileCacheRepository
+    │   │       └── assemble-workplace-display.manager.ts 修改：读改经 FileCacheRepository
     │   └── generated/                                  重新生成（不手改）
     │       ├── schema/schema.generated.ts
     │       ├── sql/chat/chat_session.mapper.generated.ts
@@ -336,9 +345,10 @@ apps/mobile/src/
 | 新增 | `packages/core/src/internal/domain/manager/chat/session-rollback.manager.ts` | 读消息→回滚→快照回滚后清文件缓存→resetAfterRollback | `rollback-with-draft.manager.ts:37-56`、`message-checkpoint.manager.ts:109-127` |
 | 删除 | `packages/core/src/internal/domain/manager/message/rollback-with-draft.manager.ts` | 旧回滚+批注编排删除 | `rollback-with-draft.manager.ts` 全文 |
 | 修改 | `packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts` | 删除 `SESSION_KKV_COMPOSER_STATUS_DOMAINS` 两段清理 | `message-checkpoint.manager.ts:10`、`:74-82`、`:119-127` |
-| 修改 | `packages/core/src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.ts` | 新增 `FileCache.clearSession`（清 `file_cache` 域） | `load-or-fill-file-cache.manager.ts:88-121` |
-| 修改 | `packages/core/src/internal/domain/manager/chat/clear-session-prompt-caches.manager.ts` | `clearFileCache` 委托 `FileCache.clearSession` | `clear-session-prompt-caches.manager.ts:41-49` |
-| 修改 | `packages/core/src/api/service/session-fs/impl/session-fs.service.ts` | 改取 `sessionRollbackManager` | `session-fs.service.ts:12-24` |
+| 新增 | `packages/core/src/internal/domain/repository/workplace/port/file-cache.port.ts`、`impl/file-cache.repository.ts` | `FileCacheRepository`：读、写、清 `file_cache` 域；该域的唯一主人 | 负责人决定；域常量 `session-kkv-domains.ts:8`；写入参考 `sqlite-session-kkv.repository.ts:241-254` |
+| 修改 | `load-or-fill-file-cache.manager.ts`、`assemble-workplace-display.manager.ts`、`overflow-sink.manager.ts` | 读写 `file_cache` 改经 `FileCacheRepository` | `load-or-fill-file-cache.manager.ts:88-121` |
+| 修改 | `clear-session-prompt-caches.manager.ts`、`run-compaction.manager.ts`、消息管理器上的置位方法、`session-rollback.manager.ts` | 四处「清文件缓存」改经 `FileCacheRepository.clear` | `clear-session-prompt-caches.manager.ts:41-49`、`run-compaction.manager.ts`、`message-floor-compensation.manager.ts:apply`（置位正在收进消息管理器） |
+| 修改 | `packages/core/src/api/service/session-fs/impl/session-fs.service.ts` | 改取 `sessionRollbackManager` | `session-fs.service.ts:12-24` || 修改 | `packages/core/src/api/service/session-fs/impl/session-fs.service.ts` | 改取 `sessionRollbackManager` | `session-fs.service.ts:12-24` |
 | 修改 | `packages/core/src/internal/domain/manager/session/session.manager.ts` | `updateByParams` 删 `composerDraftJson` 分支 | `session.manager.ts:128-140` |
 | 修改 | `packages/core/src/internal/domain/repository/session/port/session.port.ts`、`impl/session.repository.ts` | `SessionChanges` 删字段；映射/insert/update 参数/hasChanges 删字段 | `session.port.ts:16-23`、`session.repository.ts:29,45,55,101` |
 | 修改 | `packages/core/src/internal/domain/model/session/session.ts` | `SessionUpdateChanges` 删 `composerDraftJson` | `internal/domain/model/session/session.ts:28-37` |
@@ -351,7 +361,7 @@ apps/mobile/src/
 | 新增 | `packages/core/resources/sql/mapper/composer-draft-unify-v1.mapper.xml` + 生成物 | 迁移专用 `listComposerDraftRows` / `deleteUserVfsPending` | 迁移 mapper 先例 `chat-message-inherit-checkpoint-hash-v1.mapper.xml` |
 | 修改 | `packages/core/scripts/gen-sql-mapper.mjs` | `NAMESPACE_TARGETS` 加新 namespace | `gen-sql-mapper.mjs:49-82` |
 | 重新生成 | `internal/generated/schema/schema.generated.ts`、`sql/chat/chat_session.mapper.generated.ts`、`migration/composer_draft_unify_v1.mapper.generated.ts` | 由 `node scripts/gen-sql-mapper.mjs` 生成 | `gen-sql-mapper.mjs:266,335` |
-| 修改 | `packages/core/src/api/registry/core-set.port.ts` | `CoreRows` 去 `annotateDraftService` 加 `composerDraftService`；`CoreContainerRows` 去 `chatAnnotateDraftStore`/`rollbackWithDraftManager` 加 `composerDraftManager`/`composerDraftRepository`/`sessionRollbackManager` | `core-set.port.ts:193,198-199,233,236,265,297` |
+| 修改 | `packages/core/src/api/registry/core-set.port.ts` | `CoreRows` 去 `annotateDraftService` 加 `composerDraftService`；`CoreContainerRows` 去 `chatAnnotateDraftStore`/`rollbackWithDraftManager` 加 `composerDraftManager`/`composerDraftRepository`/`sessionRollbackManager`/`fileCacheRepository` | `core-set.port.ts:193,198-199,233,236,265,297` |
 | 修改 | `packages/core/src/api/registry/core-rows.ts` | 行工厂增删；`CORE_STICKY_KEYS` 去旧加 `composerDraftManager`；import 调整 | `core-rows.ts:177,335-347,371,394,424,430` |
 | 修改 | `packages/core/src/api/service/chat/index.ts` | 端口类型导出换 `ComposerDraftService` | `api/service/chat/index.ts:39` |
 | 修改 | `packages/core/src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.ts`、`manager/session-kkv/sqlite-session-kkv.manager.ts`、`api/service/session-kkv/port/session-kkv.port.ts` | 清掉 `user_vfs_pending` 死域注释，`clearSession` 保持按 session 整表清 | `sqlite-session-kkv.repository.ts:220-226`、`session-kkv.port.ts:15,36` |
@@ -409,10 +419,12 @@ apps/mobile/src/
 
 ### Step 4 — phase-rollback-file-cache — blocking: yes — qa: auto
 
-- 在 `load-or-fill-file-cache.manager.ts` 新增 `FileCache.clearSession`；`SessionPromptCaches.clearFileCache` 委托它。
-- 新增 `SessionRollbackManager`（`manager/chat/session-rollback.manager.ts`），按“读消息 → checkpoint 回滚 → 有 snapshotVersion 则清 file_cache → resetAfterRollback”编排；注册内部行 `sessionRollbackManager`；`DefaultSessionFsService` 改用它。
+- 新增 `FileCacheRepository`（端口 + 实现），登记为内部行 `fileCacheRepository`；写 `packages/core/test/workplace/file-cache.repository.test.ts`（T-FC1）：真实 SQLite 上读、写、清往返；清只影响本会话的 `file_cache` 域。
+- 七处改为经它：`load-or-fill-file-cache`（读写）、`assemble-workplace-display`（读）、`overflow-sink`（写）、`clear-session-prompt-caches`、`run-compaction`、置位、回滚（后四处是清）。
+- 新增 `SessionRollbackManager`（`manager/chat/session-rollback.manager.ts`），按「读消息 → checkpoint 回滚 → 有 snapshotVersion 则清文件缓存 → resetAfterRollback」编排；注册内部行 `sessionRollbackManager`；`DefaultSessionFsService` 改用它。
 - 删除 `RollbackWithDraftManager` 文件与 `rollbackWithDraftManager` 行；`MessageCheckpointManager` 删除两段 kkv 清理与常量 import。
-- 更新 `packages/core/test/message/rollback-time-travel.test.ts`（T-CD5）：`rollbackTo` 成功且有快照清 file_cache、`truncateFrom` 不清、失败时草稿/缓存不动；验证 `resetAfterRollback` 由回滚链触发。
+- 更新 `packages/core/test/message/rollback-time-travel.test.ts`（T-CD5）：`rollbackTo` 成功且有快照清 file_cache、`truncateFrom` 不清、失败时草稿 / 缓存不动；验证 `resetAfterRollback` 由回滚链触发。
+- 守卫：`packages/core/src` 里除 `file-cache.repository.ts` 外，grep 不到对 `file_cache` 域的直接 `sessionKkv` 调用（T-FC1）。
 
 ### Step 5 — phase-session-column-drop — blocking: yes — qa: auto
 
@@ -457,6 +469,7 @@ apps/mobile/src/
 - 跑 `npm run gen:sql-mapper -- --check`（或 `node scripts/gen-sql-mapper.mjs --check`）、核心 `npm run typecheck -w @novel-master/core`、`npm run test -w @novel-master/core`（快跑或全量，确认架构测试与 registry 测试全绿）。
 - 跑手机端 typecheck 与 jest（`npm run typecheck -w @novel-master/mobile`、`npm run test -w @novel-master/mobile -- --runInBand`）。
 - 执行 T-REG1 的 grep 校验与 `git diff --check` 风格检查；确认 `apps/desktop` 未出现在本次 diff 中。
+- 跑 `packages/core/test/architecture`，确认新增的 `FileCacheRepository` 与 `ComposerDraftRepository` 没有触发「仓储不当参数传」「仓储直写 SQL」等守卫。
 
 ### Step 11 — phase-manual-qa — blocking: no — qa: manual_user
 
@@ -480,13 +493,14 @@ apps/mobile/src/
 | T-CD4 | yes | Step 3/4 | `resetAfterRollback`：undo_send 带批注附件→恢复 annotates 且保留未发送正文/附件/tokenRanges；无批注附件的 undo_send 不新增不改草稿；非 eligible 消息→清空整份草稿；伪 path 附件过滤；恢复 id 不复用锚点附件 id；回滚失败（checkpoint 返回 err）草稿不动 |
 | T-CD5 | yes | Step 4 | 回滚时间旅行（更新现有 `rollback-time-travel.test.ts`）：rollbackTo 成功且有 snapshotVersion → 工作区文件回退、file_cache 被清、draft 被正确重置；snapshotVersion 为 null/空串（不 rewind 或 rewind 成功）分别不误清/清；truncateFrom 只删消息、不动文件、不清 file_cache；rewind 失败返回 `SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED` 且草稿/缓存不动 |
 | T-CD6 | yes | Step 5 | 会话仓储模型：`Session`/`SessionRow` 无 composerDraftJson；`SessionManager.updateByParams` 只更新 title/agent/model；保存草稿不改变 `updated_at_ms`（查库前后对比） |
+| T-FC1 | yes | Step 4 | `FileCacheRepository` 真实 SQLite：set/get 往返；clear 只清本会话的 `file_cache` 域、别的域和别的会话不受影响；`packages/core/src` 中除该仓储外没有对这个域的直接 `sessionKkv` 调用 |
 | T-MG1 | yes | Step 5 | 迁移真实 SQLite：旧库 `chat_session` 有 `composer_draft_json`（含 text/attachments/tokenRanges 多行，含一条坏 JSON）+ `session_kkv_entry` 有 `user_vfs_pending` 行与无关域行；bootstrap 后列不存在、每会话有 `composer/draft` 且 annotates `[]`、pending 全清、无关域保留；二次 `NovelMasterBootstrap.init` 不报错；新库 bootstrap 直接无该列且无 draft 行 |
 | T-REG1 | yes | Step 6/10 | 生产运行时代码（`packages/core/src`、`apps/mobile/src`，排除 `generated/migration`、迁移文件与测试/文档）grep：无 `user_vfs_pending`、`SESSION_KKV_COMPOSER_STATUS_DOMAINS`、`chatAnnotateDraftStore`、`composer_draft_json`；`gen:sql-mapper --check` 通过；核心架构守卫（`domain-layer-direction`、`service-layer-boundary`、`store-not-exposed`）通过 |
 | T-MB1 | yes | Step 7 | 手机端数据层：`SessionsApi` 四草稿方法走核心 service（或替身）返回 Result、空 sessionId 写/清 no-op；`annotateDraftRepository/Service` list/has/chips/add/update/remove/clear 全 async Result、`subscribe` 透传；`projectComposerStatusManager.forSession` 返回 chips 的 Result |
 | T-MB2 | yes | Step 8 | `useChatComposerController`：挂载/切会话异步读到 DB 草稿（text/tokenRanges/annotations）并下发；输入触发 save 携带当前 attach 附件（保留真实附件、丢弃 chip 非 attach）；发送前 await 读 draft 并清整份草稿；annotate 变更订阅后重读、chips 更新；全屏编辑退出 await 读取该会话草稿后保存并 bump token，进入全屏 await 取区间；切换会话不会让旧异步读覆盖新状态 |
 | T-MB3 | yes | Step 9 | `FileMarkdownPreview`：异步 list 渲染已有批注；新增/编辑/删除 await 后状态刷新；订阅变化后重读；重启（重建组件+同一内存核心）批注仍在；不再调用 refreshComposerAnnotateChips |
 | T-MB4 | yes | Step 9 | `useChatTabMessageActions` 回滚：undo_send 核心回滚恢复批注 + 手机端写回正文（保留 annotates）；rewind 清空后 controller 订阅重读为空；不再调用 projectComposerStatus refresh/apply；rollback 失败提示且草稿不动 |
-| T-MB5 | yes | Step 7/9 | 刷新点清理：`useVfsEntryActions`/`files.service`/`workplace-block.service`/`SessionDetailScreen` 不再调用 refresh/apply；`workplaceBlock.clearSessionKkv` 只清 file_cache 并返回结果；`projectComposerStatus.forSession` 仍可投影 annotate chip（文件标记） |
+| T-MB5 | yes | Step 7/9 | 刷新点清理：`useVfsEntryActions`/`files.service`/`workplace-block.service`/`SessionDetailScreen` 不再调用 refresh/apply；`workplaceBlock.clearSessionKkv` 只清 file_cache 并返回结果，批注草稿保留；`projectComposerStatus.forSession` 投影 annotate chip |
 | T-MANUAL1 | no | Step 11 | 真机验收：写批注→杀进程→重启仍在；发消息→回滚→批注回来；打字不改变会话列表顺序；切换会话草稿异步回填正常（详见 Step 11） |
 
 ## 风险与回滚方案
