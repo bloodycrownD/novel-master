@@ -15,9 +15,6 @@ export const BootstrapProbeSql = {
     probeTableCreateSql: `SELECT sql FROM sqlite_master
     WHERE type = 'table' AND name = #{tableName}
 `,
-    countChatProjectAgentConfigResidue: `SELECT COUNT(*) AS cnt FROM chat_project
-    WHERE agent_config_json IS NOT NULL
-`,
     alignVfsEntryHeadVersion: `UPDATE vfs_entry SET head_version = version
 `,
     alignVfsEntryRuleJsonFromDirRule: `UPDATE vfs_entry SET rule_json = (
@@ -71,7 +68,6 @@ export const BootstrapProbeSqlParams = {
     probeTable: ["tableName"],
     probeWorktreeRuleTable: [],
     probeTableCreateSql: ["tableName"],
-    countChatProjectAgentConfigResidue: [],
     alignVfsEntryHeadVersion: [],
     alignVfsEntryRuleJsonFromDirRule: [],
     alignVfsEntryRuleJsonFromFileRule: [],

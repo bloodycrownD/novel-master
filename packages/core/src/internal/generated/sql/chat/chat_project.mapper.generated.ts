@@ -6,7 +6,7 @@
  */
 
 export const ChatProjectSql = {
-    queryByParams: `SELECT id, name, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json
+    queryByParams: `SELECT id, name, created_at_ms, updated_at_ms, deleted_at_ms
     FROM chat_project
     <where>
       <if test="id != null"> AND id = #{id}</if>
@@ -25,13 +25,12 @@ export const ChatProjectSql = {
       <if test="deleted === true"> AND deleted_at_ms IS NOT NULL</if>
     </where>
 `,
-    insert: `INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json)
-    VALUES (#{id}, #{name}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs}, #{agentConfigJson})
+    insert: `INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms, deleted_at_ms)
+    VALUES (#{id}, #{name}, #{createdAtMs}, #{updatedAtMs}, #{deletedAtMs})
 `,
     updateById: `UPDATE chat_project
     <trim prefix="SET " suffixOverrides=",">
       <if test="name !== undefined">name = #{name},</if>
-      <if test="agentConfigJson !== undefined">agent_config_json = #{agentConfigJson},</if>
       <if test="updatedAtMs !== undefined">updated_at_ms = #{updatedAtMs},</if>
       <if test="deletedAtMs !== undefined">deleted_at_ms = #{deletedAtMs},</if>
     </trim>
@@ -48,7 +47,7 @@ export const ChatProjectSql = {
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const ChatProjectSqlFragments = {
-    selectColumns: `id, name, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json
+    selectColumns: `id, name, created_at_ms, updated_at_ms, deleted_at_ms
 `,
 } as const;
 
@@ -56,7 +55,7 @@ export const ChatProjectSqlFragments = {
 export const ChatProjectSqlParams = {
     queryByParams: ["id"],
     count: ["id"],
-    insert: ["id", "name", "createdAtMs", "updatedAtMs", "deletedAtMs", "agentConfigJson"],
-    updateById: ["name", "agentConfigJson", "updatedAtMs", "deletedAtMs", "id"],
+    insert: ["id", "name", "createdAtMs", "updatedAtMs", "deletedAtMs"],
+    updateById: ["name", "updatedAtMs", "deletedAtMs", "id"],
     deleteById: ["id"],
 } as const;

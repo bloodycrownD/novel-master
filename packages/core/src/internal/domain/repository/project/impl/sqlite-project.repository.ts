@@ -6,7 +6,6 @@
 
 import type { Row } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
-import { Coerce } from "@/api/common/util/coerce.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Project } from "@/api/model/project/project.js";
@@ -15,9 +14,8 @@ import type { ProjectChanges, ProjectFilter, ProjectPort, ProjectQuery, ProjectU
 import { ChatProjectSql } from "@/internal/generated/sql/chat/chat_project.mapper.generated.js";
 
 function rowToProject(row: Row): Project {
-    const agentConfigJson = Coerce.nullableText(row.agent_config_json);
     const deletedAtMs = row.deleted_at_ms == null ? null : Number(row.deleted_at_ms);
-    return new Project(String(row.id), String(row.name), Number(row.created_at_ms), Number(row.updated_at_ms), agentConfigJson, deletedAtMs);
+    return new Project(String(row.id), String(row.name), Number(row.created_at_ms), Number(row.updated_at_ms), deletedAtMs);
 }
 
 function queryParams(query: ProjectQuery): Record<string, unknown> {
@@ -25,11 +23,11 @@ function queryParams(query: ProjectQuery): Record<string, unknown> {
 }
 
 function hasChanges(changes: ProjectChanges): boolean {
-    return changes.name !== undefined || changes.agentConfigJson !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
+    return changes.name !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
 }
 
 function updateParams(id: string | undefined, ids: readonly string[] | undefined, changes: ProjectChanges, filter?: ProjectUpdateFilter): Record<string, unknown> {
-    return { id, ids, name: changes.name, agentConfigJson: changes.agentConfigJson, updatedAtMs: changes.updatedAtMs, deletedAtMs: changes.deletedAtMs, deleted: filter?.deleted };
+    return { id, ids, name: changes.name, updatedAtMs: changes.updatedAtMs, deletedAtMs: changes.deletedAtMs, deleted: filter?.deleted };
 }
 
 /** TDBC-backed `chat_project` repository. */
@@ -59,14 +57,13 @@ export class SqliteProjectRepository extends BaseRepository implements ProjectPo
         return Result.ok(0);
     }
 
-    async insert(project: Project, agentConfigJson?: string | null): Promise<Result<void, AppError>> {
+    async insert(project: Project): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(ChatProjectSql.insert, {
             id: project.id,
             name: project.name,
             createdAtMs: project.createdAtMs,
             updatedAtMs: project.updatedAtMs,
             deletedAtMs: project.deletedAtMs,
-            agentConfigJson: agentConfigJson ?? null,
         });
         return Result.ok(undefined);
     }

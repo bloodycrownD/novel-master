@@ -185,7 +185,6 @@ export const agentDefinitionSchema = Object.assign(agentDefinitionBaseSchema, {
         // 同名块会被后写静默覆盖）不再内联在 schema，改由各调用点在 toWire 之前显式调用
         // AgentPromptLayoutValidator.validate：AgentDefinitionValidator.validate（写入门禁）与
         // AgentYamlCodec.encode（注册表持久化 / 导出）已各自补齐，错误 key / detail 不变。
-        // 剩余调用点 project-agent-config.schema.toWire 为已下线功能（生产零消费），不留门禁。
         const persist: AgentDefinitionDocument["prompts"]["persist"] = {};
         for (const block of def.prompts.persist) {
             persist[block.name] = AgentPromptLayoutWire.persistBlock(block);

@@ -75,9 +75,11 @@ const log = LogFactory.create("bootstrap");
  *   同步复制不再有这些列。
  * - chat_session 的 agent_config_json 由 chat-session-split-agent-model-v1 拆成 agent_id / model_id 两列后删除；
  *   会话绑定与兜底模型分别读写这两列。
+ * - chat_project 的 agent_config_json 由 chat-project-drop-agent-config-json-v1 删除；
+ *   项目级智能体配置已下线，列里只是残留数据。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 37;
+export const SCHEMA_BOOT_VERSION = 38;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
@@ -169,12 +171,11 @@ const BASELINE_TOO_OLD_MESSAGE: CoreMessageDescriptor = {
    * **五域形态（vfs_entry 存在 scope_key 列）在此放行，不 fail-fast**：五域库是
    * vfs-unified-path-v1 迁移体的处理对象，放行至其后 runPending 里的迁移执行
    * ——本函数的全部探测分支都是 fail-fast 语义，「需走迁移的库拦下来」的意图与
-   * 现有行为模式相反，照旧实现会把五域库拦死。下方实际 fail-fast 探测共 7 组，
+   * 现有行为模式相反，照旧实现会把五域库拦死。下方实际 fail-fast 探测共 6 组，
    * 每组都只命中比五域更老的形态：① vfs_entry 缺 content_hash；② llm_saved_model 缺 id 列；
    * ③ worktree_* 规则表残留；④ vfs_entry entry_id 非主键；⑤ chat_session 既无
-   * agent_config_json 也无 agent_id；⑥ vfs_revision 非 WITHOUT ROWID；⑦
-   * chat_project.agent_config_json 残留。五域形态（entry_id 主键 + content_hash 列 +
-   * WITHOUT ROWID revision + 有 agent_config_json 或 agent_id）不命中任何一组。
+   * agent_config_json 也无 agent_id；⑥ vfs_revision 非 WITHOUT ROWID。五域形态（entry_id 主键 +
+   * content_hash 列 + WITHOUT ROWID revision + 有 agent_config_json 或 agent_id）不命中任何一组。
    *
    * **vfs_entry 缺 content_hash 列的形态单列前置判定**（不在 `hasBaseline`
    * 短路之内）：见下方前置探测的注释——漏判就会拿裸 `no such column`
@@ -246,17 +247,6 @@ export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<
         return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
     }
 
-    // `chat_project` 存在且 `agent_config_json` 有非 NULL 残留 → 未走 project-agent-config-cleanup-v1（该功能已下线，新库不会再写入非 NULL）。
-    const chatProjectTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "chat_project" });
-    if (chatProjectTables.length > 0) {
-        const chatProjectCols = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeChatProjectColumns, {});
-        if (chatProjectCols.some((c) => c.name === "agent_config_json")) {
-            const chatProjectRows = await tdbcTemplate.query<{ cnt: number }>(BootstrapProbeSql.countChatProjectAgentConfigResidue, {});
-            if (Number(chatProjectRows[0]?.cnt ?? 0) > 0) {
-                return Result.err(new AppError("INFRA_BASELINE_TOO_OLD", { descriptor: BASELINE_TOO_OLD_MESSAGE }));
-            }
-        }
-    }
         return Result.ok(undefined);
 }
 

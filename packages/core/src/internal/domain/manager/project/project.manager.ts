@@ -110,7 +110,7 @@ export class ProjectManager extends BaseManager {
         return Result.ok([]);
     }
 
-    /** §5.3 编排收口：项目复制编排（存在性校验 + agent config 读取 + 事务复制链 + 在途防重），服务一行转调。 */
+    /** §5.3 编排收口：项目复制编排（存在性校验 + 事务复制链 + 在途防重），服务一行转调。 */
     async copy(id: string): Promise<Result<Project, AppError>> {
         if (this.copyingIds.has(id)) {
             return Result.err(new AppError("PROJECT_BUSY_COPYING", { id }));
@@ -123,7 +123,7 @@ export class ProjectManager extends BaseManager {
             }
             const project = found.value;
             if (project != null) {
-                // 副本行带上源项目的 agent config，建目录行、拷两棵树、拷技能注册表行、播种 live head revision，同一事务。
+                // 建目录行、拷两棵树、拷技能注册表行、播种 live head revision，同一事务。
                 const copied = await this.transactional(async (self) => {
                     const existing = await self.projectRepository.queryByParams({ deleted: false });
                     if (!existing.ok) {
@@ -131,7 +131,7 @@ export class ProjectManager extends BaseManager {
                     }
                     // 副本名「原名_N」：取第一个未被占用的序号。
                     const copy = new Project(NumberedTitle.next(existing.value.map((p) => p.name), project.name));
-                    const inserted = await self.projectRepository.insert(copy, project.agentConfigJson);
+                    const inserted = await self.projectRepository.insert(copy);
                     if (!inserted.ok) {
                         return Result.err(inserted.error);
                     }
@@ -198,7 +198,7 @@ export class ProjectManager extends BaseManager {
                 if (!updated.value) {
                     return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
                 }
-                return Result.ok(new Project(project.id, trimmed, project.createdAtMs, updatedAtMs, project.agentConfigJson, project.deletedAtMs));
+                return Result.ok(new Project(project.id, trimmed, project.createdAtMs, updatedAtMs, project.deletedAtMs));
             }
             return existing;
         }

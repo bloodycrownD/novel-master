@@ -30,12 +30,6 @@
     WHERE type = 'table' AND name = #{tableName}
   </select>
 
-  <!-- project-agent-config-cleanup-v1 残留探测：agent_config_json 非 NULL 行计数 -->
-  <select id="countChatProjectAgentConfigResidue">
-    SELECT COUNT(*) AS cnt FROM chat_project
-    WHERE agent_config_json IS NOT NULL
-  </select>
-
   <!-- schema-column-alignments 收尾对齐：head_version 回填为当前 version（幂等，无参数） -->
   <update id="alignVfsEntryHeadVersion">
     UPDATE vfs_entry SET head_version = version

@@ -22,8 +22,6 @@ export type ProjectFilter = Omit<ProjectQuery, "id" | "ids">;
 /** 项目行的选择性更新：给了哪个字段就写哪个。 */
 export interface ProjectChanges {
     readonly name?: string;
-    /** 为 null 时清空列。 */
-    readonly agentConfigJson?: string | null;
     readonly deletedAtMs?: number;
     readonly updatedAtMs?: number;
 }
@@ -44,8 +42,8 @@ export interface ProjectPort {
     /** 按条件计数。 */
     count(query: ProjectQuery): Promise<Result<number, AppError>>;
 
-    /** 插入一行；agentConfigJson 给了就写进 agent_config_json 列。 */
-    insert(project: Project, agentConfigJson?: string | null): Promise<Result<void, AppError>>;
+    /** 插入一行。 */
+    insert(project: Project): Promise<Result<void, AppError>>;
 
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */
     updateById(id: string, changes: ProjectChanges, filter?: ProjectUpdateFilter): Promise<Result<boolean, AppError>>;
