@@ -113,18 +113,12 @@ export class MessageManager extends BaseManager {
 
     /** 删一条消息（检查点指针随消息行一起删）；消息不存在报 CHAT_NOT_FOUND。 */
     async delete(id: string): Promise<Result<void, AppError>> {
-        const deleted = await this.transactional(async (self) => {
-            const removed = await self.messageRepository.deleteByParams({ id });
-            if (!removed.ok) {
-                return Result.err(removed.error);
-            }
-            if (removed.value === 0) {
-                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
-            }
-            return Result.ok(undefined);
-        });
-        if (!deleted.ok) {
-            return Result.err(deleted.error);
+        const removed = await this.messageRepository.deleteByParams({ id });
+        if (!removed.ok) {
+            return Result.err(removed.error);
+        }
+        if (removed.value === 0) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
         }
         return Result.ok(undefined);
     }
