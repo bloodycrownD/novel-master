@@ -7,10 +7,12 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message/rollback-error-guards.js";
+import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import { SessionFilesManager } from "./session-files.manager.js";
 
 /**
- * Scans session files and writes a checkpoint tree (files only, no empty dirs).
+ * 记快照：给会话工作区的文件记版本，把这一刻工作区的样子写成一条快照记录，并挂到消息上。
  */
 export class MessageCheckpointManager extends BaseManager {
     protected readonly row = "messageCheckpointManager";
@@ -18,14 +20,17 @@ export class MessageCheckpointManager extends BaseManager {
     private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
     private get messageManager() { return this.container.get("messageManager"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
-    private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
 
-    /** 给范围内文件记版本并写入检查点树（只含文件，不含空目录）。 */
+    /** 给会话工作区的文件记版本，并把这一刻的样子记成快照挂到消息上。 */
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const heads = await self.sessionFilesManager.listHeads(projectId, sessionId);
+            const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
+            const heads = await self.vfsEntryRepository.queryByPrefix(workplaceRoot, "file");
             if (!heads.ok) {
                 return Result.err(heads.error);
             }
@@ -33,19 +38,19 @@ export class MessageCheckpointManager extends BaseManager {
             if (!recorded.ok) {
                 return Result.err(recorded.error);
             }
-            const record = await self.sessionFilesManager.captureWorkplaceRecord(projectId, sessionId);
-            if (!record.ok) {
-                return Result.err(record.error);
+            // 记下此刻工作区的样子（相对路径 → 版本号）；没有文件也是一份快照。
+            const snapshotHeads = await self.vfsEntryRepository.queryByPrefix(workplaceRoot, "file");
+            if (!snapshotHeads.ok) {
+                return Result.err(snapshotHeads.error);
             }
-            if (record.value != null) {
-                const inserted = await self.checkpointRecordRepository.insertRecord(record.value);
-                if (!inserted.ok) {
-                    return Result.err(inserted.error);
-                }
-                const updated = await self.messageManager.updateByParams(sessionId, messageId, { checkpointRecordHash: record.value.recordHash });
-                if (!updated.ok) {
-                    return Result.err(updated.error);
-                }
+            const record = CheckpointPayload.encode(snapshotHeads.value.map((head) => ({ path: head.path.slice(workplaceRoot.length + 1), version: head.version ?? "0" })));
+            const inserted = await self.checkpointRecordRepository.insertRecord(record);
+            if (!inserted.ok) {
+                return Result.err(inserted.error);
+            }
+            const updated = await self.messageManager.updateByParams(sessionId, messageId, { checkpointRecordHash: record.recordHash });
+            if (!updated.ok) {
+                return Result.err(updated.error);
             }
             return Result.ok(undefined);
         });

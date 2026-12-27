@@ -201,7 +201,6 @@ zh-CN:
     rollback_message_session_mismatch: 消息不属于当前会话：{message_id}
     rollback_no_checkpoint: 该消息无回滚点
     restore_revision_missing: 恢复所需 revision 缺失：{logical_path} v{revision_version}
-    rollback_undo_send_empty_target: 回滚目标为空，缺少可用的 baseline 快照，无法清空会话工作区
     vfs_restore_failed: 工作区无法恢复：{detail}
   # —— skill：名称/路径/域/front matter（reason 入子段；hint_* 作 {hint} 嵌套 descriptor）——
   skill:
@@ -455,7 +454,6 @@ en-US:
   session_fs:
     rollback_message_not_found: "Message not found: {message_id}"
     rollback_no_checkpoint: No rollback checkpoint for this message.
-    rollback_undo_send_empty_target: "Rollback target is empty: no usable baseline snapshot; cannot clear the session workspace."
     restore_revision_missing: "Revision needed for restore is missing: {logical_path} v{revision_version}"
     rollback_message_session_mismatch: "Message does not belong to the current session: {message_id}"
     vfs_restore_failed: "Workspace could not be restored: {detail}"

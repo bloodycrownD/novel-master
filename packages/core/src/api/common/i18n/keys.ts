@@ -292,7 +292,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.session_fs.restore_revision_missing",
     "error.session_fs.rollback_no_checkpoint",
     "error.session_fs.vfs_restore_failed",
-    "error.session_fs.rollback_undo_send_empty_target",
     // skill：域参数 / 名称 / 路径 / front matter（reason 入子段）
     "error.skill.missing_domain",
     "error.skill.missing_project_id",

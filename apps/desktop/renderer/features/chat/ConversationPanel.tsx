@@ -715,8 +715,7 @@ export function ConversationPanel({
             });
             if (!result.ok) {
                 if (
-                    result.error.code === 'SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED' ||
-                    result.error.code === 'SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET'
+                    result.error.code === 'SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED'
                 ) {
                     setConfirmState({
                         kind: 'rollback-degraded',

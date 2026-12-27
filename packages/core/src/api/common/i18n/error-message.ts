@@ -4,7 +4,7 @@
  * 分派优先级：错误自带 `messageKey` → 沿 cause 链向内找（ToolError 解包与
  * 事务/驱动包装两层都覆盖）→ code 子集表 → `null`（调用方回退 `message`）。
  * code 表只收「用户可见且消息无参数」的子集；带方向 / 原因 / 引用列表的
- * code（PUSH_MUTEX_TIMEOUT、ROLLBACK_UNDO_SEND_EMPTY_TARGET、
+ * code（PUSH_MUTEX_TIMEOUT、
  * SAVED_MODEL_IN_USE、快照校验 14 条等）一律在抛错点带 messageKey
  * （G1/G2 逐点落位），不靠这里猜。
  *

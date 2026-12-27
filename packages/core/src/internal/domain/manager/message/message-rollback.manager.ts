@@ -25,12 +25,15 @@ export class MessageRollbackManager extends BaseManager {
     protected readonly row = "messageRollbackManager";
 
     private get messageRepository() { return this.container.get("messageRepository"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsManager() { return this.container.get("vfsManager"); }
-    private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
 
     /**
      * 回滚到一条消息：工作区恢复到这条消息出现前的样子（它的快照），再删掉这条消息和它后面的全部消息。
@@ -54,6 +57,7 @@ export class MessageRollbackManager extends BaseManager {
             const projectId = foundSession.value.projectId;
             const recordHash = message.checkpointRecordHash;
             // 目标文件树（绝对路径 → 版本号）：消息上有快照就按它填，没有就是空的。
+            const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
             const targetTree = new Map<string, string>();
             if (recordHash != null) {
                 const foundRecord = await self.checkpointRecordRepository.queryById(recordHash);
@@ -63,18 +67,11 @@ export class MessageRollbackManager extends BaseManager {
                 const record = foundRecord.value;
                 if (record != null) {
                     for (const entry of CheckpointPayload.decode(record.payload)) {
-                        targetTree.set(SessionFilesManager.workplacePath(projectId, sessionId, entry.path), entry.version);
+                        // 快照里是相对路径，拼到工作区根下；它来自写入时对真实路径的切片、不含 ..，拼失败说明记录损坏，走不变量断言。
+                        const absolutePath = Path.join(workplaceRoot, entry.path);
+                        assert(absolutePath.ok, `[invariant] checkpoint payload path escapes workplace root: ${entry.path}`);
+                        targetTree.set(absolutePath.value, entry.version);
                     }
-                }
-            }
-            // 快照是空的却要清空一个有文件的工作区，多半是快照丢了，拒绝执行。
-            if (targetTree.size === 0) {
-                const liveHeads = await self.sessionFilesManager.listHeads(projectId, sessionId);
-                if (!liveHeads.ok) {
-                    return Result.err(liveHeads.error);
-                }
-                if (liveHeads.value.length > 0) {
-                    return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor: { key: "error.session_fs.rollback_undo_send_empty_target" }, sessionId, messageId }));
                 }
             }
             try {
