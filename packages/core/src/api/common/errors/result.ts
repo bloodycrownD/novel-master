@@ -105,14 +105,21 @@ export class Ok<T, E> {
         return fn(this.value);
     }
 
-    /** 成功但值不满足 isValid 时换成给定错误；失败原样透传。 */
-    ensure(isValid: (value: T) => boolean, error: E): Result<T, E> {
-        return isValid(this.value) ? this : Result.err(error);
+    /**
+     * 确保成功值满足条件：值为 null / undefined 时转失败（predicate 不被调用），否则 predicate 为 true 通过、false 转失败；
+     * 失败侧原样透传（predicate 不被调用）。predicate 请写正向期望条件。通过的值一定非空，所以返回类型去掉了空值。
+     */
+    ensure(predicate: (value: NonNullable<T>) => boolean, error: E): Result<NonNullable<T>, E> {
+        const { value } = this;
+        if (value == null) {
+            return Result.err(error);
+        }
+        return predicate(value) ? (this as unknown as Ok<NonNullable<T>, E>) : Result.err(error);
     }
 
-    /** 成功但值为 null / undefined 时换成给定错误（常见：查库为空转「不存在」）；失败原样透传。 */
+    /** {@link ensure} 只校验非空的简写。 */
     ensureNotNull(error: E): Result<NonNullable<T>, E> {
-        return this.value == null ? Result.err(error) : (this as unknown as Ok<NonNullable<T>, E>);
+        return this.ensure(() => true, error);
     }
 }
 
@@ -129,10 +136,10 @@ export class Err<T, E> {
     constructor(readonly error: E) {}
 
     /** 失败分支无可校验的值，原样透传。 */
-    ensure(_isValid: (value: T) => boolean, _error: E): Result<T, E> {
-        void _isValid;
+    ensure(_predicate: (value: NonNullable<T>) => boolean, _error: E): Result<NonNullable<T>, E> {
+        void _predicate;
         void _error;
-        return this;
+        return this as unknown as Err<NonNullable<T>, E>;
     }
 
     /** 失败分支无可校验的值，原样透传。 */
