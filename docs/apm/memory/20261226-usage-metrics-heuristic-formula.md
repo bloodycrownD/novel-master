@@ -538,3 +538,12 @@ archive-version-2-beta 已建在 1247e7e4f 并推到远端（网络重置重试�
 两个都是转发壳：SessionFilesManager 只有静态方法原样转给 VfsRoots.sessionWorkplace，核心源码已无调用方；MessageTranscriptEffectsManager 夹在服务与 MessageFloorOps 之间，方法体一行转手。读完 MessageFloorOps.apply 后进一步发现它的协调写补偿不成立：往下挪置位时若清 file_cache 失败触发回滚，「显示后缀」的反向操作会把后缀全部隐藏，导致整个会话没有可见消息（读代码推演，未复现）。建议收成消息管理器上的一个方法，两次隐藏更新放进同一数据库事务，提交后清缓存、失败只记日志。负责人同意。
 
 待办清单落盘 docs/TODO.md，分七组：等后台任务回来要做的、清理转发壳、输入框状态统一、实机验证、桌面端移除的可选清理、等负责人定的、早就欠着的。
+
+
+## assistant：
+
+补测试子代理完成（packages/core/test 改 29 个文件、删 13 个旧回滚/快照 API 专属测试）。全量：449 文件 3386 用例，通过 3057，失败 329，均为既有失败，已按类归因写进 docs/TODO.md 第七组（最大一类是夹具默认智能体没配模型导致追加 assistant 报 AGENT_MODEL_NOT_SET）。
+
+它实测出人家清理规则的真 bug：计算器只看会话最大截断点，回滚到较早快照时需要的版本已被删，文件读不出来。人家此前坚持「取最大才对」是错的，正确规则是每个截断点各留「不晚于它的最新一版」再加当前版本。已修：listSnapshotCeilings 改为 listSnapshotCuts（取全部不重复截断点），计算器双指针求保留集（caa691ce1）；清理测试 9/9 通过，含该复现场景与「删末尾消息后只释放它需要的版本」。测试改写单独提交（2506287c2）。PRD 与 spec 的规则文字同步改正。
+
+已派后台子代理做 TODO 第一、二组：三个守卫测试去掉桌面端路径、删 SessionFilesManager、置位收成 MessageManager 上一个方法（两次隐藏更新同一事务，提交后清 file_cache、失败只记日志）、修 skill-renamer 用 UUIDv7 前六位当随机名的撞名 bug。完成后推送。
