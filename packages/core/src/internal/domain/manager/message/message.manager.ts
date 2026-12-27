@@ -121,31 +121,8 @@ export class MessageManager extends BaseManager {
         return Result.ok(appended.value);
     }
 
-    /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行；助手行同步管理员从会话算出的模型名快照。 */
+    /** 流式收尾：写最终内容 / 用量 / 额外字段，返回是否改到行；行不存在返回 false。 */
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
-        const found = await this.messageRepository.queryById(messageId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const existingBefore = found.value;
-        // nm-style: keep-branch — 行不存在直接返回 false；存在时收口主体较长，保持在主线外短路。
-        if (existingBefore == null) {
-            return Result.ok(false);
-        }
-        let vendorModelId: string | null = null;
-        if (existingBefore.role === "assistant") {
-            const foundSession = await this.sessionRepository.queryById(existingBefore.sessionId);
-            if (!foundSession.ok) {
-                return Result.err(foundSession.error);
-            }
-            if (foundSession.value != null) {
-                const model = await this.modelManager.queryBySession(existingBefore.sessionId);
-                if (!model.ok) {
-                    return Result.err(model.error);
-                }
-                vendorModelId = model.value.vendorModelId;
-            }
-        }
         const completed = await this.transactional(async (self) => {
             const foundInTx = await self.messageRepository.queryById(messageId);
             if (!foundInTx.ok) {
@@ -153,13 +130,7 @@ export class MessageManager extends BaseManager {
             }
             const existing = foundInTx.value;
             if (existing != null) {
-                const row: MessageChanges = {
-                    ...(changes.content !== undefined ? { content: changes.content } : {}),
-                    ...(changes.usage !== undefined ? { usage: changes.usage } : {}),
-                    ...(changes.extra !== undefined ? { extra: changes.extra } : {}),
-                    ...(existing.role === "assistant" ? { modelName: vendorModelId } : {}),
-                };
-                const updated = await self.messageRepository.updateByParams(messageId, row);
+                const updated = await self.messageRepository.updateByParams(messageId, changes);
                 if (!updated.ok) {
                     return Result.err(updated.error);
                 }
