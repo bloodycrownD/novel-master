@@ -23,7 +23,7 @@ export type { SessionRunStateSettleInput };
  *   不做 CoordinatedWrite；写通侧节流合并后调这里全量覆盖写。
  * - {@link listByStatuses} 供水合：`['starting','running']` 一批建 interrupted
  *   单元、`['settled']` 一批回填「上次生成」metrics 投影。
- * - fork / copy 会话**不**复制本表行。
+ * - 分叉出的会话**不**复制本表行。
  */
 export interface SessionRunStateService {
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */

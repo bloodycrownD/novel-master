@@ -17,7 +17,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /**
- * run 时段会话读口：会话 CRUD / 复制端口面 ∪ agent 链建子会话的
+ * run 时段会话读口：会话 CRUD 端口面 ∪ agent 链建子会话的
  * 管理器独有方法（createSubSession）。成员签名照抄 session 域的
  * SessionService（api/service 不同域互引为零，两口结构等价；实现类
  * DefaultSessionRuntimeService 同时满足两口）。
@@ -41,9 +41,6 @@ export interface SessionRuntimeService {
      * 任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌的会话 id）。
      */
     deleteByParams(params: SessionDeleteParams): Promise<Result<void, AppError>>;
-
-    /** 同步复制：复制来源会话在边界内的消息、VFS、版本记录与智能体绑定；Promise 兑现时副本已完整可用，失败不留残留。 */
-    copy(id: string): Promise<Result<Session, AppError>>;
 
     /** 建子会话（agent 链 P0-3）。 */
     createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>>;

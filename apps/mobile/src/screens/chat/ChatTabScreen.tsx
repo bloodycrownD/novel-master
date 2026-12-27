@@ -49,13 +49,6 @@ async function openSessionConversation(session: Session, projectId: string, setC
     ctx.setConversationPanel('chat');
 }
 
-/** 批量复制选中会话：逐条走既有单会话复制链，串行避免并发重拉互相踩。 */
-async function copySessionsInBatch(selectedIds: Iterable<string>, copySession: (sessionId: string) => Promise<unknown>): Promise<void> {
-    for (const sessionId of selectedIds) {
-        await copySession(sessionId);
-    }
-}
-
 /** 工作区批量胶囊「更多」浮层菜单各项的单线图标，按 more 菜单的动作键取（与行尾菜单同一套 LineIcon）。 */
 const TOOLBAR_MORE_ICONS: Record<string, LineIconName> = {export: 'upload', import: 'download', 'directory-rule': 'sliders'};
 
@@ -190,16 +183,9 @@ function ChatTabScreenContent() {
         }
     }, [batch.active, projectVfsState?.batch.active]);
 
-    // 会话批量复制：逐条走既有单会话复制链（占位 / 徽标 / toast 同款）；串行执行，
-    // 避免并发重拉互相踩。没有任何选中项时按钮已置灰，这里不再拦。
-    const copySelectedSessions = useCallback(() => {
-        void copySessionsInBatch(batch.selectedIds, id => actions.copySession(id)).catch(() => undefined);
-    }, [actions, batch.selectedIds]);
-
     const noneSelected = batch.selectedCount === 0;
     const sessionCapsuleActions: ReadonlyArray<BatchCapsuleAction> = [
         {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, disabled: noneSelected, onPress: () => actions.requestDelete([...batch.selectedIds])},
-        {key: 'copy', label: coreT({key: 'ui.common.copy'}), line: 'copy', disabled: noneSelected, onPress: copySelectedSessions},
     ];
     const workspaceBatch = projectVfsState?.batch;
     const canOperate = workspaceBatch?.canMove ?? false;
@@ -390,9 +376,6 @@ function ChatTabScreenContent() {
                 onMenuDismiss={() => actions.setMenuSessionId(undefined)}
                 onOpenConversation={openConversation}
                 onRenameRequest={actions.openRenamePrompt}
-                onCopySession={targetSessionId => {
-                    actions.copySession(targetSessionId).catch(() => undefined);
-                }}
                 onDeleteRequest={targetSessionId => actions.requestDelete([targetSessionId])}
                 onStopSession={actions.stopSession}
             />

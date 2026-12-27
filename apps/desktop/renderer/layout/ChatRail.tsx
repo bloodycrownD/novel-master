@@ -4,11 +4,9 @@ import {
     EVENT_PROJECT_COPY,
     EVENT_PROJECT_CREATE,
     EVENT_PROJECT_DELETE,
-    EVENT_SESSION_COPY,
     EVENT_SESSION_CREATE,
     EVENT_SESSION_DELETE,
     EVENT_SESSION_RENAME,
-    type SessionCopyPayload,
     type SessionCreatePayload,
     type SessionDeletePayload,
     type SessionRenamePayload,
@@ -176,10 +174,9 @@ export function ChatRail({
                     }
                 } else if (
                     type === EVENT_SESSION_CREATE ||
-                    type === EVENT_SESSION_COPY ||
                     type === EVENT_SESSION_RENAME
                 ) {
-                    const p = payload as SessionCreatePayload | SessionCopyPayload | SessionRenamePayload;
+                    const p = payload as SessionCreatePayload | SessionRenamePayload;
                     if (p.projectId === projectId) {
                         void loadSessions(projectId);
                     }

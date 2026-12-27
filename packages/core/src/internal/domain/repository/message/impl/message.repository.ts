@@ -197,7 +197,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     /** nm-style: keep-public — MessagePort 端口批量写口（仓储契约公开语句，批量测试直接验证）。 */
     async insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>> {
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
-        // 也让 fork/copy 在源会话无消息时不用特殊判断。
+        // 也让 fork 在源会话无消息时不用特殊判断。
         if (messages.length === 0) {
             return Result.ok(undefined);
         }

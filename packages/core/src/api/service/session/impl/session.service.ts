@@ -1,7 +1,7 @@
 /**
  * Default session service（门面）：应用侧唯一入口，方法体只剩对
  * manager/session/session.manager 的转调（core-api-internal 阶段二裁定五）。
- * 新建、删除、复制在管理器返回成功之后发布 SESSION 领域的事件（管理器只返回事实，
+ * 新建、删除在管理器返回成功之后发布 SESSION 领域的事件（管理器只返回事实，
  * 不碰事件总线）。
  *
  * 实现整体沉没在 `internal/domain/manager/session/session.manager`；createSubSession
@@ -12,7 +12,7 @@
 
 import type { Session } from "@/api/model/session/session.js";
 import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
-import { EVENT_SESSION_COPY, EVENT_SESSION_CREATE, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME } from "@/api/model/events/event-types.js";
+import { EVENT_SESSION_CREATE, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME } from "@/api/model/events/event-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -58,14 +58,5 @@ export class DefaultSessionService implements SessionService {
             this.eventBus.publish(EVENT_SESSION_DELETE, { sessions: deleted.value });
         }
         return deleted.map(() => undefined);
-    }
-
-    /** 同步复制会话：完成后发布 SESSION:COPY。 */
-    async copy(id: string): Promise<Result<Session, AppError>> {
-        const copied = await this.manager.copy(id);
-        if (copied.ok) {
-            this.eventBus.publish(EVENT_SESSION_COPY, { sessionId: copied.value.id, projectId: copied.value.projectId, sourceSessionId: id });
-        }
-        return copied;
     }
 }

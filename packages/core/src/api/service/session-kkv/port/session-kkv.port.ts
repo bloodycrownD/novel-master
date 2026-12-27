@@ -18,7 +18,7 @@ import type { Result } from "@/api/common/errors/result.js";
  * - {@link get} 缺失时返回 `Result.ok(null)`（不抛错），便于调用方按 miss 处理。
  * - 会话删除整表清在清理链路经仓储执行。
  * - 置位成功改为 {@link clearDomain}(`file_cache`)，保留 pending（压缩仅手动 trigger 清、自动不清——见 run-compaction 头注释）。
- * - fork / copy 会话**不**复制本表行。
+ * - 分叉出的会话**不**复制本表行。
  */
 export interface SessionKkvPort {
     get(sessionId: string, domain: string, key: string): Promise<Result<string | null, AppError>>;

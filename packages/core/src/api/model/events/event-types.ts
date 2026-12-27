@@ -26,7 +26,6 @@ export const EVENT_PROJECT_CREATE = "PROJECT:CREATE" as const;
 export const EVENT_PROJECT_COPY = "PROJECT:COPY" as const;
 export const EVENT_PROJECT_DELETE = "PROJECT:DELETE" as const;
 export const EVENT_SESSION_CREATE = "SESSION:CREATE" as const;
-export const EVENT_SESSION_COPY = "SESSION:COPY" as const;
 export const EVENT_SESSION_DELETE = "SESSION:DELETE" as const;
 export const EVENT_SESSION_RENAME = "SESSION:RENAME" as const;
 /**
@@ -145,11 +144,6 @@ export interface SessionRef {
 }
 
 export type SessionCreatePayload = SessionRef;
-
-/** SESSION:COPY 在复制的占位落库时发（后台搬运还没开始）。 */
-export interface SessionCopyPayload extends SessionRef {
-    readonly sourceSessionId: string;
-}
 
 export interface SessionDeletePayload {
     /** 本次标记删除的全部会话（入参那几个加上它们下面的子会话）。 */

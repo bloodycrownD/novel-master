@@ -77,9 +77,9 @@ export class MessageForkManager extends BaseManager {
             const forked = new Session(source.projectId, forkTitle, null, source.agentId, source.modelId);
             const sourceWorkplace = SessionFilesManager.workplaceRoot(source.projectId, source.id);
             const targetWorkplace = SessionFilesManager.workplaceRoot(source.projectId, forked.id);
-            // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
+            // 刻意不复制 session_kkv（SPEC：fork 不复制 kkv）
             // 刻意不复制 composer_draft_json（维持现状）
-            // agent_id / model_id：继承源会话的绑定与兜底模型（与 copy 一致）；源会话没有时为 NULL。
+            // agent_id / model_id：继承源会话的绑定与兜底模型；源会话没有时为 NULL。
             const inserted = await self.sessionRepository.insert(forked);
             if (!inserted.ok) {
                 return Result.err(inserted.error);

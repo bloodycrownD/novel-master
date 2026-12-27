@@ -10,7 +10,6 @@ import {
     EVENT_PROJECT_COPY,
     EVENT_PROJECT_CREATE,
     EVENT_PROJECT_DELETE,
-    EVENT_SESSION_COPY,
     EVENT_SESSION_CREATE,
     EVENT_SESSION_DELETE,
     EVENT_SESSION_RENAME,
@@ -24,7 +23,7 @@ import {Container} from '@/lib/container';
 
 export class EventService {
     private readonly projectChanges = new ChangeNotifier(Container.get('eventBus'), [EVENT_PROJECT_CREATE, EVENT_PROJECT_COPY, EVENT_PROJECT_DELETE]);
-    private readonly sessionChanges = new ChangeNotifier(Container.get('eventBus'), [EVENT_SESSION_CREATE, EVENT_SESSION_COPY, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME]);
+    private readonly sessionChanges = new ChangeNotifier(Container.get('eventBus'), [EVENT_SESSION_CREATE, EVENT_SESSION_DELETE, EVENT_SESSION_RENAME]);
     private readonly transfers = new ChangeNotifier(Container.get('eventBus'), [EVENT_VFS_IMPORT_STARTED, EVENT_VFS_IMPORT_FINISHED, EVENT_VFS_EXPORT_STARTED, EVENT_VFS_EXPORT_FINISHED]);
     /** 进行中的导入导出数量：开始事件 +1、结束事件 -1。 */
     private activeCount = 0;
@@ -42,7 +41,7 @@ export class EventService {
         return this.projectChanges.subscribe(listener);
     }
 
-    /** 会话清单可能变了（新建、复制占位落库、删除、改名）时通知，返回退订函数。 */
+    /** 会话清单可能变了（新建、删除、改名）时通知，返回退订函数。 */
     subscribeSessionChanges(listener: () => void): () => void {
         return this.sessionChanges.subscribe(listener);
     }

@@ -56,7 +56,6 @@
     select_session_first: 请先选择会话
     select_session: 请选择会话
     rename_prompt: 请输入名称
-    copy_session_done: "已复制会话：{name}"
     delete_sessions_confirm: "确定删除选中的 {count} 个会话？"
     delete_session_done: 已删除会话
     delete_session_confirm: "确定删除会话「{name}」？消息与文件将一并删除，且无法恢复。"

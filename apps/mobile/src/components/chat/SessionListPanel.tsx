@@ -30,7 +30,6 @@ type Props = {
     onMenuDismiss: () => void;
     onOpenConversation: (session: Session) => void;
     onRenameRequest: (sessionId: string) => void;
-    onCopySession: (sessionId: string) => void;
     onDeleteRequest: (sessionId: string) => void;
     onStopSession: (sessionId: string) => void;
 };
@@ -51,7 +50,6 @@ export const SessionListPanel = React.memo(function Panel({
     onMenuDismiss,
     onOpenConversation,
     onRenameRequest,
-    onCopySession,
     onDeleteRequest,
     onStopSession,
 }: Props) {
@@ -107,8 +105,6 @@ export const SessionListPanel = React.memo(function Panel({
                             onStopSession(item.id);
                         } else if (action === 'rename') {
                             onRenameRequest(item.id);
-                        } else if (action === 'copy') {
-                            onCopySession(item.id);
                         } else {
                             onDeleteRequest(item.id);
                         }
@@ -116,7 +112,7 @@ export const SessionListPanel = React.memo(function Panel({
                 />
             );
         },
-        [currentSessionId, activeIds, interruptedIds, batchActive, isSelected, onToggleSelect, onOpenConversation, onBatchLongPress, menuSessionId, onOpenMenu, onMenuDismiss, onStopSession, onRenameRequest, onCopySession, onDeleteRequest],
+        [currentSessionId, activeIds, interruptedIds, batchActive, isSelected, onToggleSelect, onOpenConversation, onBatchLongPress, menuSessionId, onOpenMenu, onMenuDismiss, onStopSession, onRenameRequest, onDeleteRequest],
     );
 
     return (

@@ -1,5 +1,5 @@
 /**
- * 会话行尾 ⋮ 菜单：停止生成（仅运行中）、重命名、复制、删除。
+ * 会话行尾 ⋮ 菜单：停止生成（仅运行中）、重命名、删除。
  */
 import React from 'react';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -20,7 +20,6 @@ export function SessionRowMenu({sessionId, visible, running, onOpen, onDismiss, 
     const items: PopoverMenuItem[] = [
         // 选中即收起菜单（受控的显隐由宿主持有）。
         {label: coreT({key: 'ui.common.rename'}), line: 'edit', onPress: () => onSelect('rename')},
-        {label: coreT({key: 'ui.transcript.menu.copy'}), line: 'copy', onPress: () => onSelect('copy')},
         {label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => onSelect('delete')},
     ];
     return (

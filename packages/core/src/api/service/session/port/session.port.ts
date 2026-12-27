@@ -1,5 +1,5 @@
 /**
- * Chat 会话能力契约：会话 CRUD / 模板复制 / 全量复制（chat 域的对外端口）。
+ * Chat 会话能力契约：会话 CRUD（chat 域的对外端口）。
  *
  * 原 port.ts 拆分落位（core-api-internal 接口布局统一）。
  *
@@ -12,7 +12,7 @@ import type { Result } from "@/api/common/errors/result.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
 
-/** 会话的查询、新建、更新、删除，加全量复制。 */
+/** 会话的查询、新建、更新、删除。 */
 export interface SessionService {
     /** 按条件列未删除的会话；顶层会话传 `parentSessionId: null`，列某会话的子会话传它的编号。 */
     queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>>;
@@ -32,8 +32,4 @@ export interface SessionService {
      * 任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌的会话 id）。
      */
     deleteByParams(params: SessionDeleteParams): Promise<Result<void, AppError>>;
-
-    /** 同步复制：复制来源会话在边界内的消息、VFS、版本记录与智能体绑定；Promise 兑现时副本已完整可用，失败不留残留。 */
-    copy(id: string): Promise<Result<Session, AppError>>;
-
 }

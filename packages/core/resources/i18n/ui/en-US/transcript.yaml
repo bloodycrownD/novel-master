@@ -51,7 +51,6 @@
     select_session_first: Select a session first
     select_session: Select a session
     rename_prompt: Enter a name
-    copy_session_done: "Session duplicated: {name}"
     delete_sessions_confirm: "Delete the selected {count} sessions?"
     delete_session_done: Session deleted
     delete_session_confirm: "Delete session \"{name}\"? Its messages and files are deleted too and cannot be recovered."

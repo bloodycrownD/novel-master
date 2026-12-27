@@ -25,7 +25,7 @@ type Props = {
     menuVisible: boolean;
     menuRunning: boolean;
     onMenuDismiss: () => void;
-    onMenuSelect: (action: 'stop' | 'rename' | 'copy' | 'delete') => void;
+    onMenuSelect: (action: 'stop' | 'rename' | 'delete') => void;
 };
 
 export function SessionRow({

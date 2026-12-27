@@ -25,7 +25,6 @@ export {
     EVENT_VFS_EXPORT_STARTED,
     EVENT_VFS_EXPORT_FINISHED,
     EVENT_SESSION_CREATE,
-    EVENT_SESSION_COPY,
     EVENT_SESSION_DELETE,
     EVENT_SESSION_RENAME,
 } from "./event-types.js";
@@ -45,7 +44,6 @@ export type {
     ProjectDeletePayload,
     SessionRef,
     SessionCreatePayload,
-    SessionCopyPayload,
     SessionDeletePayload,
     SessionRenamePayload,
     VfsTransferPayload,

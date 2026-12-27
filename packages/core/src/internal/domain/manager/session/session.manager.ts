@@ -1,9 +1,9 @@
 /**
- * 会话管理器：会话的查询、新建、更新、删除，加全量复制。
+ * 会话管理器：会话的查询、新建、更新、删除。
  *
  * 事务只经 BaseManager.transactional 开，回调里从事务实例取依赖（`self.container.get` 或私有取值属性），
- * 取到的仓储绑在事务连接上，所以方法签名里不带事务参数。本类实例上只保留复制在途集合。
- * 本管理器只返回事实、不碰事件总线：新建、删除、复制占位的事件由服务层在拿到成功结果后发布。
+ * 取到的仓储绑在事务连接上，所以方法签名里不带事务参数。
+ * 本管理器只返回事实、不碰事件总线：新建、删除的事件由服务层在拿到成功结果后发布。
  *
  * @module domain/manager/session/session.manager
  */
@@ -12,37 +12,19 @@ import { Session } from "@/api/model/session/session.js";
 import type { SessionRef } from "@/api/model/events/event-types.js";
 import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SessionChanges } from "@/internal/domain/repository/session/port/session.port.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
 export class SessionManager extends BaseManager {
-    /** 复制在途的会话 id：同一会话在途时再复制返回 SESSION_COPYING，await 窗口内的重复点击不产生第二份副本。 */
-    private readonly copyingIds = new Set<string>();
-
     protected readonly row = "sessionManager";
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get projectRepository() { return this.container.get("projectRepository"); }
     private get persistentStateRepository() { return this.container.get("persistentStateRepository"); }
     private get agentManager() { return this.container.get("agentManager"); }
-    /** 消息仓储行（带 yieldFn 可选条目，大会话读序号时让出线程）。 */
-    private get messageRepository() { return this.container.get("messageRepository"); }
-    /** 目标会话目录行保证（拷贝前建会话根、搬完补 workplace 根）。 */
-    private get vfsManager() { return this.container.get("vfsManager"); }
-    /** 条目/版本复制 SQL 的宿主仓储。 */
-    private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
-    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
-    private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
-    /** 复制消息后的检查点记录与副本消息行指针更新。 */
-    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
-    private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
-    /** 目标 workplace 当前文件头的记录编码（算 record_hash / payload）。 */
-    // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
 
     async queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
         return this.sessionRepository.queryByParams({ ...params, deleted: false });
@@ -237,82 +219,5 @@ export class SessionManager extends BaseManager {
             });
         }
         return Result.ok([]);
-    }
-
-    /**
-     * 同步复制：校验来源后在一个事务内让数据库整段搬目标会话的条目、版本与消息，最后写检查点。
-     *
-     * 条目 / 版本 / 消息都走仓储上的 `INSERT … SELECT` 复制语句（版本号全局重发、条目 head_version
-     * 回填映射新号，消息新 id 由 SQL 生成）；事务内任一步失败整体回滚，不留会话行或残留数据。
-     * 不复制 `session_kkv_entry`（新会话侧首次拼装重建）和 composer_draft_json；agent_id / model_id 直接复制源会话的。
-     */
-    async copy(id: string): Promise<Result<Session, AppError>> {
-        if (this.copyingIds.has(id)) {
-            return Result.err(new AppError("SESSION_COPYING", { detail: `session copy already in flight: ${id}` }));
-        }
-        this.copyingIds.add(id);
-        try {
-            const source = await this.queryById(id);
-            if (!source.ok) {
-                return Result.err(source.error);
-            }
-            const src = source.value;
-            // nm-style: keep-branch — 来源不存在直接报 CHAT_NOT_FOUND，后续同步复制主体保持平铺。
-            if (src == null) {
-                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
-            }
-            const listedSessions = await this.queryByParams({ projectId: src.projectId, parentSessionId: null });
-            if (!listedSessions.ok) {
-                return Result.err(listedSessions.error);
-            }
-            const titles = listedSessions.value.map((session) => session.title);
-            const title = src.title == null ? null : NumberedTitle.next(titles, src.title);
-            return this.transactional(async (self) => {
-                const copied = new Session(src.projectId, title, null, src.agentId, src.modelId);
-                const sourceWorkplace = VfsRoots.sessionWorkplace(src.projectId, src.id);
-                const targetWorkplace = VfsRoots.sessionWorkplace(src.projectId, copied.id);
-                const inserted = await self.sessionRepository.insert(copied);
-                if (!inserted.ok) {
-                    return Result.err(inserted.error);
-                }
-                const sessionRootReady = await self.vfsManager.ensureDir(VfsRoots.sessionRoot(src.projectId, copied.id));
-                if (!sessionRootReady.ok) {
-                    return Result.err(sessionRootReady.error);
-                }
-                const entriesCopied = await self.vfsEntryRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
-                if (!entriesCopied.ok) {
-                    return Result.err(entriesCopied.error);
-                }
-                const workplaceReady = await self.vfsManager.ensureDir(targetWorkplace);
-                if (!workplaceReady.ok) {
-                    return Result.err(workplaceReady.error);
-                }
-                const revisionMap = await self.vfsRevisionRepository.copyByPrefix({ fromPrefix: sourceWorkplace, toPrefix: targetWorkplace });
-                if (!revisionMap.ok) {
-                    return Result.err(revisionMap.error);
-                }
-                const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: src.id, toSessionId: copied.id });
-                if (!messagesCopied.ok) {
-                    return Result.err(messagesCopied.error);
-                }
-                // 检查点记录里写的是来源的版本号，副本的版本号已重新发过：取出记录、换版本号重新编码，再把副本消息行的指针换成新哈希。
-                const checkpointSources = await self.checkpointRecordRepository.queryCopySources(src.id);
-                if (!checkpointSources.ok) {
-                    return Result.err(checkpointSources.error);
-                }
-                const checkpointRecords = checkpointSources.value.map((source) => ({ oldHash: source.recordHash, record: CheckpointPayload.encode(CheckpointPayload.decode(source.payload).map((entry) => ({ version: revisionMap.value.get(entry.version) ?? entry.version, path: entry.path }))) }));
-                const recordsWritten = await self.checkpointRecordRepository.insertCopyRecords(checkpointRecords);
-                if (!recordsWritten.ok) {
-                    return Result.err(recordsWritten.error);
-                }
-                const checkpointsCopied = await self.checkpointRecordRepository.copyBySession({ fromSessionId: src.id, toSessionId: copied.id });
-                if (!checkpointsCopied.ok) {
-                    return Result.err(checkpointsCopied.error);
-                }
-return Result.ok(copied);
-            });
-        } finally {
-            this.copyingIds.delete(id);
-        }
     }
 }

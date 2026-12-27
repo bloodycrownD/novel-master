@@ -56,11 +56,6 @@ export class SessionService implements CoreSessionPort {
         return this.sessionCoreService.deleteByParams(params);
     }
 
-    /** 同步复制会话：Promise 兑现时副本已可用。 */
-    copy(id: string): Promise<Result<Session, AppError>> {
-        return this.sessionCoreService.copy(id);
-    }
-
     stop(sessionId: string): Result<void, AppError> {
         this.sessionStreamUnitManager.stop(sessionId);
         return Result.ok(undefined);

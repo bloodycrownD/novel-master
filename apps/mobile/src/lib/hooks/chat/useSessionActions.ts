@@ -1,6 +1,6 @@
 /**
  * 会话操作的全部界面状态机：行尾菜单、重命名弹窗、删除确认（单个与批量共用）、
- * 批量选择，以及新建 / 复制 / 停止。service 的失败按错误码分支：
+ * 批量选择，以及新建 / 停止。service 的失败按错误码分支：
  * `SESSION_BUSY` 用带会话名的守卫提示，其余走通用失败文案。
  */
 import {useCallback, useState} from 'react';
@@ -74,22 +74,6 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
 
     const cancelRename = useCallback(() => setRenamePrompt(undefined), []);
 
-    // 复制同步完成：成功即提示副本名，失败走通用失败文案。
-    const copySession = useCallback(
-        async (sessionId: string) => {
-            if (projectId == null) {
-                return;
-            }
-            const copied = await service.copy(sessionId);
-            if (!copied.ok) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.copy_failed'}), copied.error), {kind: 'error'});
-                return;
-            }
-            showToast(coreT({key: 'ui.chat.copy_session_done', params: {name: copied.value.title ?? copied.value.id}}), {kind: 'success'});
-        },
-        [service, projectId, showToast],
-    );
-
     const stopSession = useCallback((sessionId: string) => service.stop(sessionId), [service]);
 
     const requestDelete = useCallback((ids: readonly string[]) => {
@@ -148,7 +132,6 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
         cancelDelete,
         confirmDelete,
         createSession,
-        copySession,
         stopSession,
     };
 }
