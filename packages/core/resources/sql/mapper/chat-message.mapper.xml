@@ -14,10 +14,10 @@
 -->
 <mapper namespace="chat_message">
 
-  <sql id="selectColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
+  <sql id="selectColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash</sql>
 
-  <!-- 写侧 17 列，与读投影同列。列顺序与 message.repository.ts 的 toParams 对象键顺序一一对应，改一处必须同步另一处。 -->
-  <sql id="insertColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json</sql>
+  <!-- 写侧 18 列，与读投影同列。列顺序与 message.repository.ts 的 toParams 对象键顺序一一对应，改一处必须同步另一处。 -->
+  <sql id="insertColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash</sql>
 
   <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->
   <select id="queryByParams">
@@ -52,13 +52,13 @@
   <!-- 命名参数与 insertColumns 顺序、个数一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson})
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson}, #{checkpointRecordHash})
   </insert>
 
   <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：? 的个数与顺序同 insertColumns。 -->
   <insert id="insertBatch">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
   <!-- 会话复制 / 分叉共用：先建会话内临时映射表（旧 id → SQL 内生成的 UUID v4 新 id，
@@ -79,7 +79,7 @@
   <!-- 按临时映射把来源消息复制到目标会话：seq 照抄，其余列照抄，id 用映射里的新 UUID。 -->
   <insert id="copyBySession">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json
+    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json, m.checkpoint_record_hash
       FROM chat_message m
       JOIN temp.tmp_message_copy_map map ON map.old_id = m.id
      WHERE m.session_id = #{fromSessionId}
@@ -95,6 +95,7 @@
       <if test="modelName !== undefined">model_name = #{modelName},</if>
       <if test="usageProvided === true">prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens}, total_tokens = #{totalTokens}, cache_read_tokens = #{cacheReadTokens}, cache_creation_tokens = #{cacheCreationTokens}, first_token_ms = #{firstTokenMs}, duration_ms = #{durationMs},</if>
       <if test="extraJson !== undefined">extra_json = #{extraJson},</if>
+      <if test="checkpointRecordHash !== undefined">checkpoint_record_hash = #{checkpointRecordHash},</if>
     </trim>
     WHERE id = #{id}
   </update>
@@ -104,6 +105,22 @@
     UPDATE chat_message
     SET hidden = #{hidden}
     WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq} AND seq &lt;= #{toSeq} AND hidden = #{prevHidden}
+  </update>
+
+  <!-- 检查点消息定位：会话内 seq <= maxSeq 且带检查点指针的最近一条消息 id。走 UNIQUE(session_id, seq) 索引倒序扫描。 -->
+  <select id="queryCheckpointMessageIdAtOrBefore">
+    SELECT id AS message_id
+    FROM chat_message
+    WHERE session_id = #{sessionId} AND seq &lt;= #{maxSeq} AND checkpoint_record_hash IS NOT NULL
+    ORDER BY seq DESC
+    LIMIT 1
+  </select>
+
+  <!-- 模板拉取清空会话检查点：把该会话所有消息行上的检查点指针清掉（有指针才写）。 -->
+  <update id="clearCheckpointRecordHashesBySession">
+    UPDATE chat_message
+    SET checkpoint_record_hash = NULL
+    WHERE session_id = #{sessionId} AND checkpoint_record_hash IS NOT NULL
   </update>
 
   <delete id="deleteByParams">
@@ -161,5 +178,19 @@
     WHERE attachments_json IS NOT NULL AND attachments_json != ''
     ORDER BY session_id, seq, id
   </select>
+
+
+  <!-- chat-message-checkpoint-record-hash-v1 迁移专用：列对齐之前执行，旧指针表仍在时把每行 record_hash 写进对应消息行的新列。 -->
+  <update id="copyCheckpointRecordHashesFromLegacyAnchor">
+    UPDATE chat_message
+       SET checkpoint_record_hash = (
+         SELECT mc.record_hash FROM message_checkpoint mc
+          WHERE mc.message_id = chat_message.id AND mc.session_id = chat_message.session_id
+       )
+     WHERE EXISTS (
+       SELECT 1 FROM message_checkpoint mc
+        WHERE mc.message_id = chat_message.id AND mc.session_id = chat_message.session_id
+     )
+  </update>
 
 </mapper>

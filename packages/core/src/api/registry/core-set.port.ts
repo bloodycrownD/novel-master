@@ -28,7 +28,7 @@ import type { McpServerRepository } from "@/internal/domain/repository/mcp/impl/
 import type { BackupRepository } from "@/internal/domain/repository/backup/impl/backup.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import type { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
+import type { SqliteCheckpointRecordRepository } from "@/internal/domain/repository/message/impl/sqlite-checkpoint-record.repository.js";
 import type { MessageRepository } from "@/internal/domain/repository/message/impl/message.repository.js";
 import type { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
@@ -269,7 +269,7 @@ export interface CoreContainerRows {
     readonly secretRepository: SecretRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
-    readonly messageCheckpointRepository: SqliteMessageCheckpointRepository;
+    readonly checkpointRecordRepository: SqliteCheckpointRecordRepository;
     /** 消息仓储（构造多收 yieldFn 可选条目；事务内外共用同一具名行）。 */
     readonly messageRepository: MessageRepository;
     readonly sessionKkvRepository: SqliteSessionKkvRepository;

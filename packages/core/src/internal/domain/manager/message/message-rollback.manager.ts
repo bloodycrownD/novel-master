@@ -80,7 +80,7 @@ export class MessageRollbackManager extends BaseManager {
 
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get messageManager() { return this.container.get("messageManager"); }
-    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
@@ -271,7 +271,7 @@ export class MessageRollbackManager extends BaseManager {
         let targetTree: Map<string, number>;
         let hasDirectTargetTree: boolean;
         if (mode === "undo_send") {
-            const priorMessageId = await this.messageCheckpointRepository.findCheckpointMessageIdAtOrBefore(sessionId, anchor.seq - 1);
+            const priorMessageId = await this.messageRepository.queryCheckpointMessageIdAtOrBefore(sessionId, anchor.seq - 1);
             if (!priorMessageId.ok) {
                 return Result.err(priorMessageId.error);
             }
@@ -303,7 +303,7 @@ export class MessageRollbackManager extends BaseManager {
             if (directTargetRecord.value != null) {
                 targetTree = this.absoluteTree(projectId, sessionId, directTargetRecord.value);
             } else {
-                const priorMessageId = await this.messageCheckpointRepository.findCheckpointMessageIdAtOrBefore(sessionId, anchor.seq);
+                const priorMessageId = await this.messageRepository.queryCheckpointMessageIdAtOrBefore(sessionId, anchor.seq);
                 if (!priorMessageId.ok) {
                     return Result.err(priorMessageId.error);
                 }
@@ -320,14 +320,10 @@ export class MessageRollbackManager extends BaseManager {
         }
 
         const tailDerivedDeletePaths = new Set<string>();
-        if (tailMessageIds.length > 0) {
-            const anchors = await this.messageCheckpointRepository.queryByParams({ sessionId, messageIds: tailMessageIds });
-            if (!anchors.ok) {
-                return Result.err(anchors.error);
-            }
-            const hashes = [...new Set(anchors.value.map((row) => row.recordHash))];
+        if (tail.length > 0) {
+            const hashes = [...new Set(tail.map((message) => message.checkpointRecordHash).filter((hash): hash is string => hash != null))];
             if (hashes.length > 0) {
-                const records = await this.messageCheckpointRepository.queryRecordsByParams({ recordHashes: hashes });
+                const records = await this.checkpointRecordRepository.queryRecordsByParams({ recordHashes: hashes });
                 if (!records.ok) {
                     return Result.err(records.error);
                 }
@@ -467,18 +463,18 @@ export class MessageRollbackManager extends BaseManager {
     }
 
     private async loadRecordTree(sessionId: string, messageId: string): Promise<Result<Map<string, number> | null, AppError>> {
-        const anchors = await this.messageCheckpointRepository.queryByParams({ sessionId, messageIds: [messageId] });
-        if (!anchors.ok) {
-            return Result.err(anchors.error);
+        const messages = await this.messageRepository.queryByParams({ sessionId, ids: [messageId] });
+        if (!messages.ok) {
+            return Result.err(messages.error);
         }
-        if (anchors.value.length > 0) {
-            const recordHash = anchors.value[0]!.recordHash;
-            const records = await this.messageCheckpointRepository.queryRecordsByParams({ recordHashes: [recordHash] });
+        const recordHash = messages.value[0]?.checkpointRecordHash;
+        if (recordHash != null) {
+            const records = await this.checkpointRecordRepository.queryRecordsByParams({ recordHashes: [recordHash] });
             if (!records.ok) {
                 return Result.err(records.error);
             }
-            // 记录行与锚点行同事务写入，有锚点无记录说明库外改动，走不变量断言。
-            assert(records.value.length === 1, `checkpoint_record 缺失锚点引用的行: ${recordHash}`);
+            // 记录行与消息行指针同事务写入，有指针无记录说明库外改动，走不变量断言。
+            assert(records.value.length === 1, `checkpoint_record 缺失消息行指针引用的行: ${recordHash}`);
             const tree = new Map<string, number>();
             for (const entry of CheckpointPayload.decode(records.value[0]!.payload)) {
                 tree.set(entry.path, entry.version);

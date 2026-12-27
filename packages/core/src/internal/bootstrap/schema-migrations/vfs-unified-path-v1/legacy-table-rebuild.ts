@@ -16,13 +16,14 @@ import type { TdbcConnection, SqlValue } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { CheckpointPayload, type CheckpointPayloadEntry } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
+import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import { LegacyPathMapping } from "./legacy-path-mapping.js";
 import { LegacyReader, type RevisionMapResult } from "./legacy-reader.js";
 import {
+    ADD_CHAT_MESSAGE_CHECKPOINT_RECORD_HASH_SQL,
     CREATE_BLOB_DELETE_TRIGGER_SQL,
     CREATE_BLOB_INSERT_TRIGGER_SQL,
     CREATE_BLOB_UPDATE_TRIGGER_SQL,
-    CREATE_CHECKPOINT_NEW_TABLE_SQL,
     CREATE_DIR_RULE_NEW_TABLE_SQL,
     CREATE_ENTRY_CONTENT_HASH_INDEX_SQL,
     CREATE_ENTRY_NEW_TABLE_SQL,
@@ -36,7 +37,6 @@ import {
     DROP_OLD_FILE_RULE_TABLE_SQL,
     DROP_OLD_REVISION_TABLE_SQL,
     DROP_POINTER_TABLE_SQL,
-    RENAME_CHECKPOINT_NEW_TABLE_SQL,
     RENAME_DIR_RULE_NEW_TABLE_SQL,
     RENAME_ENTRY_NEW_TABLE_SQL,
     RENAME_FILE_RULE_NEW_TABLE_SQL,
@@ -177,7 +177,7 @@ export const LegacyTableRebuild = {
         await tdbcTemplate.execute(CREATE_BLOB_UPDATE_TRIGGER_SQL, {});
     },
 
-    /** 步骤 5：重建检查点（锚点表补 record_hash + 指针行聚合落 payload + 删指针表）。 */
+    /** 步骤 5：把检查点指针并入消息行（指针行聚合落 payload + 锚点哈希写 chat_message + 删旧表）。 */
     // nm-style: keep-public — spec §6.1 步骤 5 的独立 IO 管线阶段（锚点聚合 + payload 落库），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
     async rebuildCheckpoints(tx: TdbcConnection, revMap: RevisionMapResult, stats: MigrationStats): Promise<AnchorBuildStat[]> {
         const tdbcTemplate = new TdbcTemplate(tx);
@@ -250,25 +250,29 @@ export const LegacyTableRebuild = {
             bucket.entries.push({ path: relPath, version: mapped.newVersion });
         }
 
-        // 锚点表自身先重建（旧表无 record_hash 列）；checkpoint_record 由 canonical DDL
-        // 对老库/新装库都已建出，此处直接 INSERT OR IGNORE。
-        await tdbcTemplate.execute(CREATE_CHECKPOINT_NEW_TABLE_SQL, {});
+        // 新形态指针落在 chat_message.checkpoint_record_hash：老库 chat_message 尚未补列时
+        // 先补列（列对齐跑在迁移之后）；checkpoint_record 由 canonical DDL 对老库/新装库
+        // 都已建出，此处直接 INSERT OR IGNORE。
+        const messageColumns = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTableColumns, { tableName: "chat_message" });
+        if (!messageColumns.some((column) => column.name === "checkpoint_record_hash")) {
+            await tdbcTemplate.execute(ADD_CHAT_MESSAGE_CHECKPOINT_RECORD_HASH_SQL, {});
+        }
         const anchors = await tdbcTemplate.query<{ sessionId: string; messageId: string; createdAtMs: number }>(VfsUnifiedPathMigrationSql.listLegacyAnchors, {});
         stats.oldAnchorRows = anchors.length;
         const anchorStats: AnchorBuildStat[] = [];
-        const insertRows: Array<readonly unknown[]> = [];
         for (const anchor of anchors) {
             const sessionId = String(anchor.sessionId);
-            const bucket = byAnchor.get(`${sessionId}\u0000${String(anchor.messageId)}`) ?? { entries: [], removed: 0 };
+            const messageId = String(anchor.messageId);
+            const bucket = byAnchor.get(`${sessionId}\u0000${messageId}`) ?? { entries: [], removed: 0 };
             const record = CheckpointPayload.encode(bucket.entries);
             // 同一棵树只存一份记录：payload 全同的锚点共享 record 行。
             await tdbcTemplate.execute(VfsUnifiedPathMigrationSql.insertCheckpointRecord, { recordHash: record.recordHash, payload: record.payload });
-            insertRows.push([sessionId, String(anchor.messageId), Number(anchor.createdAtMs), record.recordHash]);
-            anchorStats.push({ sessionId, messageId: String(anchor.messageId), oldCount: bucket.entries.length + bucket.removed, removed: bucket.removed });
+            const updated = await tdbcTemplate.execute(VfsUnifiedPathMigrationSql.updateChatMessageCheckpointHash, { sessionId, messageId, recordHash: record.recordHash });
+            if (Number(updated.changes) > 0) {
+                anchorStats.push({ sessionId, messageId, oldCount: bucket.entries.length + bucket.removed, removed: bucket.removed });
+            }
         }
-        await tdbcTemplate.insertMultiValues(VfsUnifiedPathMigrationSql.insertAnchorRows, insertRows);
         await tdbcTemplate.execute(DROP_OLD_CHECKPOINT_TABLE_SQL, {});
-        await tdbcTemplate.execute(RENAME_CHECKPOINT_NEW_TABLE_SQL, {});
         await tdbcTemplate.execute(DROP_POINTER_TABLE_SQL, {});
         return anchorStats;
     },

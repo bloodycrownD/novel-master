@@ -37,6 +37,7 @@ function toParams(message: NovelMasterChatMessage): Record<string, unknown> {
         firstTokenMs: message.usage?.firstTokenMs ?? null,
         durationMs: message.usage?.durationMs ?? null,
         extraJson: message.extra == null ? null : JSON.stringify(message.extra),
+        checkpointRecordHash: message.checkpointRecordHash ?? null,
     };
 }
 
@@ -107,6 +108,11 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok(maxSeq == null ? 0 : Number(maxSeq));
     }
 
+    async queryCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<Result<string | null, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ message_id: string }>(ChatMessageSql.queryCheckpointMessageIdAtOrBefore, { sessionId, maxSeq });
+        return Result.ok(rows.length === 0 ? null : String(rows[0]!.message_id));
+    }
+
     async insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(ChatMessageSql.insert, toParams(message));
         return Result.ok(undefined);
@@ -137,6 +143,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
                 attachmentsJson,
                 extraJson,
                 modelName: changes.modelName,
+                checkpointRecordHash: changes.checkpointRecordHash,
                 usageProvided: changes.usage !== undefined,
                 promptTokens: changes.usage?.promptTokens ?? null,
                 completionTokens: changes.usage?.completionTokens ?? null,
@@ -149,6 +156,11 @@ export class MessageRepository extends BaseRepository implements MessagePort {
             return Result.ok(result.changes > 0);
         }
         return Result.ok(false);
+    }
+
+    async clearCheckpointRecordHashesBySession(sessionId: string): Promise<Result<number, AppError>> {
+        const result = await this.tdbcTemplate.execute(ChatMessageSql.clearCheckpointRecordHashesBySession, { sessionId });
+        return Result.ok(result.changes);
     }
 
     async updateHiddenBySeqRange(sessionId: string, update: MessageHiddenRangeUpdate): Promise<Result<number, AppError>> {
@@ -179,7 +191,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         await this.tdbcTemplate.execute(CREATE_MESSAGE_COPY_MAP_SQL, {});
         await this.tdbcTemplate.execute(ChatMessageSql.insertCopyMap, { fromSessionId: params.fromSessionId, toSeq: params.toSeq });
         const copied = await this.tdbcTemplate.execute(ChatMessageSql.copyBySession, { fromSessionId: params.fromSessionId, toSessionId: params.toSessionId });
-        // 映射表留给随后的检查点搬运（messageCheckpointRepository.copyBySession 用完即删）。
+        // 映射表留给随后的检查点搬运（checkpointRecordRepository.copyBySession 用完即删）。
         return Result.ok(Number(copied.changes));
     }
 

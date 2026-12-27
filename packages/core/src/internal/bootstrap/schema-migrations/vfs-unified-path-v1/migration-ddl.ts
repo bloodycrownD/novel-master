@@ -97,17 +97,9 @@ BEGIN
   WHERE content_hash = NEW.content_hash AND NEW.content_hash IS NOT NULL;
 END`;
 
-/** 步骤 5：新形态检查点锚点表（旧表无 record_hash 列，canonical 对老库是 no-op）。 */
-export const CREATE_CHECKPOINT_NEW_TABLE_SQL = `CREATE TABLE message_checkpoint_new (
-  session_id TEXT NOT NULL,
-  message_id TEXT NOT NULL,
-  created_at_ms INTEGER NOT NULL,
-  record_hash TEXT NOT NULL,
-  PRIMARY KEY (session_id, message_id)
-) WITHOUT ROWID`;
-
-export const DROP_OLD_CHECKPOINT_TABLE_SQL = "DROP TABLE message_checkpoint";
-export const RENAME_CHECKPOINT_NEW_TABLE_SQL = "ALTER TABLE message_checkpoint_new RENAME TO message_checkpoint";
+/** 步骤 5：检查点指针并入 chat_message（旧表无新列时先补列，随后回收旧指针表）。 */
+export const ADD_CHAT_MESSAGE_CHECKPOINT_RECORD_HASH_SQL = "ALTER TABLE chat_message ADD COLUMN checkpoint_record_hash TEXT NULL";
+export const DROP_OLD_CHECKPOINT_TABLE_SQL = "DROP TABLE IF EXISTS message_checkpoint";
 export const DROP_POINTER_TABLE_SQL = "DROP TABLE message_checkpoint_file";
 
 /** 步骤 6：新形态规则两表（dir_path / path 主键；冗余 scope 索引随表重建消失）。 */

@@ -3,7 +3,7 @@
  * chat_session 的 copy_status / copy_source_session_id / copy_source_seq 三列。
  *
  * 会话复制已改为同步单事务：copying 占位是永远到不了终点的半成品，先按会话清理
- * 消息、检查点、KKV、文件缓存引用、运行状态、VFS 条目与版本记录，再删会话行。
+ * 消息（检查点指针随消息行删除）、KKV、文件缓存引用、运行状态、VFS 条目与版本记录，再删会话行。
  * failed 行保留为普通会话（可能有部分内容，由用户决定去留）。最后删三列，并
  * 回收本次清理后无引用的 checkpoint_record / file_cache / vfs blob。
  *
@@ -16,7 +16,7 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
-import { MessageCheckpointSql } from "@/internal/generated/sql/message/message_checkpoint.mapper.generated.js";
+import { CheckpointRecordSql } from "@/internal/generated/sql/message/checkpoint_record.mapper.generated.js";
 import { SessionKkvSql } from "@/internal/generated/sql/session-kkv/session_kkv.mapper.generated.js";
 import { FileCacheSql } from "@/internal/generated/sql/session-kkv/file_cache.mapper.generated.js";
 import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/session_run_state.mapper.generated.js";
@@ -50,8 +50,8 @@ export const ChatSessionDropCopyColumnsV1: SchemaMigration = {
             for (const session of copying) {
                 const root = VfsRoots.sessionRoot(session.projectId, session.id);
                 const rangeEnd = Path.subtreeRangeEnd(root);
+                // 检查点指针随 chat_message 行一起删除（指针列已并入消息行）。
                 await tdbcTemplate.execute(ChatMessageSql.deleteByParams, { sessionId: session.id });
-                await tdbcTemplate.execute(MessageCheckpointSql.deleteByParams, { sessionId: session.id });
                 await tdbcTemplate.execute(SessionKkvSql.deleteBySession, { sessionId: session.id });
                 await tdbcTemplate.execute(FileCacheSql.deleteEntriesBySession, { sessionId: session.id });
                 await tdbcTemplate.execute(SessionRunStateSql.deleteBySession, { sessionId: session.id });
@@ -61,7 +61,7 @@ export const ChatSessionDropCopyColumnsV1: SchemaMigration = {
                 await tdbcTemplate.execute(ChatSessionSql.deleteById, { id: session.id });
             }
             if (copying.length > 0) {
-                await tdbcTemplate.execute(MessageCheckpointSql.deleteRecordsNotReferenced, {});
+                await tdbcTemplate.execute(CheckpointRecordSql.deleteRecordsNotReferenced, {});
                 await tdbcTemplate.execute(FileCacheSql.deleteOrphanBlobs, {});
                 await tdbcTemplate.execute(VfsContentStoreSql.deleteUnreferenced, {});
             }

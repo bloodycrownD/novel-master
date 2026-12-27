@@ -46,7 +46,7 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
     private get kkvRepository() { return this.container.get("kkvRepository"); }
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
-    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
 
     async run({ batchBudget, onProgress }: MaintenanceRunContext): Promise<Result<{ done: boolean }, AppError>> {
         // 保留上限现读（原装配点注入的「读偏好 + parse」口径逐字内联，novel-master-bootstrap
@@ -59,7 +59,7 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
         const limit = VfsVersionRetention.parse(entryResult.value == null ? undefined : entryResult.value.value);
         const entryRepo = this.vfsEntryRepository;
         const revisionRepo = this.vfsRevisionRepository;
-        const checkpointRepo = this.messageCheckpointRepository;
+        const checkpointRepo = this.checkpointRecordRepository;
         const [filesResult, aliveHashesResult, rowsResult] = await Promise.all([
             // 当前版本集合 = 全部 file entry 的 head_version（0 = 尚无版本，不入集合）。
             // 读失败按任务失败收场（runAllAtStartup / schedule 的吞错通道兜住），

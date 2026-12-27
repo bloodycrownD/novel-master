@@ -1,7 +1,7 @@
 /**
  * 共享 tail 截断事务逻辑（批量删与回滚共用）。
  *
- * 截断只删消息与检查点锚点；版本行与孤儿记录由调用方在提交后安排回收。
+ * 截断只删消息（检查点指针随消息行一起删）；版本行与孤儿记录由调用方在提交后安排回收。
  *
  * @module domain/manager/message/truncate-tail.manager
  */
@@ -22,35 +22,21 @@ export class TruncateTailManager extends BaseManager {
     protected readonly row = "truncateTailManager";
 
     private get messageRepository() { return this.container.get("messageRepository"); }
-    private get messageManager() { return this.container.get("messageManager"); }
-    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
     private get sessionKkvRepository() { return this.container.get("sessionKkvRepository"); }
 
     /**
-     * 在已有事务内截断 tail 消息并清理 checkpoint。
+     * 在已有事务内截断 tail 消息并清理关联 composer 状态。
      *
      * 调用方必须已在事务内，经事务范围容器取本管理器实例：已知失败与中断都靠抛错触发
      * 整体回滚，事务外调用没有回滚面。
      */
     async truncate(params: TruncateTailParams): Promise<Result<void, AppError>> {
         const { sessionId, afterSeq } = params;
-        const tailRead = await this.messageManager.queryByParams({ sessionId, fromSeq: afterSeq + 1 });
-        if (!tailRead.ok) {
-            return Result.err(tailRead.error);
-        }
-        const tailIds = tailRead.value.map((message) => message.id);
-
-        if (tailIds.length > 0) {
-            const checkpointsDeleted = await this.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: tailIds });
-            if (!checkpointsDeleted.ok) {
-                return Result.err(checkpointsDeleted.error);
-            }
-        }
         const messagesDeleted = await this.messageRepository.deleteByParams({ sessionId, afterSeq });
         if (!messagesDeleted.ok) {
             return Result.err(messagesDeleted.error);
         }
-        if (tailIds.length > 0) {
+        if (messagesDeleted.value > 0) {
             for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
                 const cleared = await this.sessionKkvRepository.clearDomain(sessionId, domain);
                 if (!cleared.ok) {

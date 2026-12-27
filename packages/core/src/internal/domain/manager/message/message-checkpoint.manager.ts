@@ -15,7 +15,8 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 export class MessageCheckpointManager extends BaseManager {
     protected readonly row = "messageCheckpointManager";
 
-    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
+    private get messageRepository() { return this.container.get("messageRepository"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
     private get sessionFilesManager() { return this.container.get("sessionFilesManager"); }
@@ -39,20 +40,31 @@ export class MessageCheckpointManager extends BaseManager {
                 return Result.err(record.error);
             }
             if (record.value != null) {
-                const inserted = await self.messageCheckpointRepository.insert({ sessionId, messageId, createdAtMs: Date.now(), record: record.value });
+                const inserted = await self.checkpointRecordRepository.insertRecord(record.value);
                 if (!inserted.ok) {
                     return Result.err(inserted.error);
+                }
+                const updated = await self.messageRepository.updateByParams(messageId, { checkpointRecordHash: record.value.recordHash });
+                if (!updated.ok) {
+                    return Result.err(updated.error);
                 }
             }
             return Result.ok(undefined);
         });
     }
 
-    /** 删除指定消息的检查点锚点。 */
+    /** 清掉指定消息的检查点指针。 */
     async release(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
-        const deleted = await this.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: [messageId] });
-        if (!deleted.ok) {
-            return Result.err(deleted.error);
+        const found = await this.messageRepository.queryById(messageId);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        if (found.value == null || found.value.sessionId !== sessionId) {
+            return Result.ok(undefined);
+        }
+        const updated = await this.messageRepository.updateByParams(messageId, { checkpointRecordHash: null });
+        if (!updated.ok) {
+            return Result.err(updated.error);
         }
         return Result.ok(undefined);
     }

@@ -5,7 +5,7 @@
  * （`LogSanitize.describeText`）；纯 Uint32 乘加，零转码零堆分配零 BigInt。
  *
  * SHA-256 消费方：vfs content-store / session-kkv file_cache 的内容身份键、
- * agent / skill 源内容哈希、message-checkpoint 回填。
+ * agent / skill 源内容哈希、checkpoint-record 回填。
  *
  * @module api/common/util/hash
  */

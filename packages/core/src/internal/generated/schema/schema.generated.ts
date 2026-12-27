@@ -50,11 +50,21 @@ export const CHAT_SCHEMA_STATEMENTS: readonly string[] = [
     first_token_ms INTEGER NULL,
     duration_ms INTEGER NULL,
     extra_json TEXT NULL,
+    checkpoint_record_hash TEXT NULL,
     UNIQUE (session_id, seq)
   )
 `,
     `CREATE INDEX IF NOT EXISTS idx_chat_message_created_at
     ON chat_message(created_at_ms)
+`,
+] as const;
+
+/** checkpoint-record.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
+export const CHECKPOINT_RECORD_SCHEMA_STATEMENTS: readonly string[] = [
+    `CREATE TABLE IF NOT EXISTS checkpoint_record (
+  record_hash TEXT PRIMARY KEY,   -- 只对 payload 计算，不含任何会话标识
+  payload TEXT NOT NULL           -- 紧凑串：\x1E 分隔条目，每条目 version\x1F相对路径，按路径排序
+)
 `,
 ] as const;
 
@@ -105,23 +115,6 @@ export const MCP_SCHEMA_STATEMENTS: readonly string[] = [
     tools_json TEXT NOT NULL DEFAULT '{}',
     created_at_ms INTEGER NOT NULL,
     updated_at_ms INTEGER NOT NULL
-)
-`,
-] as const;
-
-/** message-checkpoint.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
-export const MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS message_checkpoint (
-  session_id TEXT NOT NULL,
-  message_id TEXT NOT NULL,
-  created_at_ms INTEGER NOT NULL,
-  record_hash TEXT NOT NULL,
-  PRIMARY KEY (session_id, message_id)
-) WITHOUT ROWID
-`,
-    `CREATE TABLE IF NOT EXISTS checkpoint_record (
-  record_hash TEXT PRIMARY KEY,   -- 只对 payload 计算，不含任何会话标识
-  payload TEXT NOT NULL           -- 紧凑串：\x1E 分隔条目，每条目 version\x1F相对路径，按路径排序
 )
 `,
 ] as const;

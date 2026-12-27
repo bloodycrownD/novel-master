@@ -29,7 +29,6 @@ export class MessageManager extends BaseManager {
 
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
-    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
     private get messageForkOps() { return this.container.get("messageForkOps"); }
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
     private get modelManager() { return this.container.get("modelManager"); }
@@ -112,7 +111,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(appended.value);
     }
 
-    /** 删一条消息，连同它的检查点；消息不存在报 CHAT_NOT_FOUND。 */
+    /** 删一条消息（检查点指针随消息行一起删）；消息不存在报 CHAT_NOT_FOUND。 */
     async delete(id: string): Promise<Result<void, AppError>> {
         const deleted = await this.transactional(async (self) => {
             const removed = await self.messageRepository.deleteByParams({ id });
@@ -121,10 +120,6 @@ export class MessageManager extends BaseManager {
             }
             if (removed.value === 0) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id }));
-            }
-            const checkpoints = await self.messageCheckpointRepository.deleteByParams({ messageIds: [id] });
-            if (!checkpoints.ok) {
-                return Result.err(checkpoints.error);
             }
             return Result.ok(undefined);
         });
@@ -198,21 +193,8 @@ export class MessageManager extends BaseManager {
         }
 
         if (afterMessageId == null) {
-            // anchor 为 null → 清空整 session。读留在写事务内：读到编号集合之后新 append 的
-            // 消息会被 deleteByParams 删掉、但它的 checkpoint 不在集合里 ⇒ 孤儿 checkpoint。
-            // 产出的编号就是要删的写集合，按「产出写集合的读必须留在事务内」处理。
+            // anchor 为 null → 清空整 session（检查点指针随消息行一起删）。
             const cleared = await this.transactional(async (self) => {
-                const listed = await self.messageRepository.queryByParams({ sessionId });
-                if (!listed.ok) {
-                    return Result.err(listed.error);
-                }
-                const ids = listed.value.map((message) => message.id);
-                if (ids.length > 0) {
-                    const checkpointsDeleted = await self.messageCheckpointRepository.deleteByParams({ sessionId, messageIds: ids });
-                    if (!checkpointsDeleted.ok) {
-                        return Result.err(checkpointsDeleted.error);
-                    }
-                }
                 const deleted = await self.messageRepository.deleteByParams({ sessionId });
                 if (!deleted.ok) {
                     return Result.err(deleted.error);
@@ -236,7 +218,7 @@ export class MessageManager extends BaseManager {
 
         // tail 截断核心与回滚 / 批量删共用 `TruncateTailManager.truncate`：删除链、backfill
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
-        // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
+        // 版本行回收交删除链提交后的清理安排，截断本身不做。
         const truncated = await this.transactional(async (self) => {
             const truncation = await self.truncateTailManager.truncate({ sessionId, afterSeq: anchor.seq });
             if (!truncation.ok) {

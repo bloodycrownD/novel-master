@@ -158,7 +158,7 @@ import { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import { SqliteMessageCheckpointRepository } from "@/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteCheckpointRecordRepository } from "@/internal/domain/repository/message/impl/sqlite-checkpoint-record.repository.js";
 import { MessageRepository } from "@/internal/domain/repository/message/impl/message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
@@ -217,7 +217,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "secretManager",
     "vfsRevisionRepository",
     "vfsContentRepository",
-    "messageCheckpointRepository",
+    "checkpointRecordRepository",
     "messageRepository",
     "sessionKkvRepository",
     "kkvRepository",
@@ -376,7 +376,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     secretManager: () => new SecretManager(),
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
     vfsContentRepository: repositoryRow(SqliteVfsContentRepository),
-    messageCheckpointRepository: repositoryRow(SqliteMessageCheckpointRepository),
+    checkpointRecordRepository: repositoryRow(SqliteCheckpointRecordRepository),
     messageRepository: messageRepositoryRow,
     sessionKkvRepository: repositoryRow(SqliteSessionKkvRepository),
     kkvRepository: repositoryRow(SqliteKkvRepository),

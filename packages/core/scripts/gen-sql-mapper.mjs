@@ -57,7 +57,7 @@ const NAMESPACE_TARGETS = {
     backup: "internal/generated/sql/backup",
     mcp_server: "internal/generated/sql/mcp-server",
     website_site: "internal/generated/sql/website",
-    message_checkpoint: "internal/generated/sql/message",
+    checkpoint_record: "internal/generated/sql/message",
     session_run_state: "internal/generated/sql/session-run-state",
     agent: "internal/generated/sql/agents",
     skill: "internal/generated/sql/skills",

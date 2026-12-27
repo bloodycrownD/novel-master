@@ -50,6 +50,9 @@ export interface MessagePort {
     /** 会话内最大 seq；空会话返回 0（发号由调用方 +1）。 */
     maxSeqBySession(sessionId: string): Promise<Result<number, AppError>>;
 
+    /** 会话内 `seq <= maxSeq` 且带检查点指针（checkpoint_record_hash 非空）的最近一条消息 id；不存在返回 null。 */
+    queryCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<Result<string | null, AppError>>;
+
     insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>>;
 
     insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>>;
@@ -59,6 +62,9 @@ export interface MessagePort {
 
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
+
+    /** 清空会话内所有消息行的检查点指针；返回改到的行数。 */
+    clearCheckpointRecordHashesBySession(sessionId: string): Promise<Result<number, AppError>>;
 
     /** 按 seq 区间 CAS 更新隐藏状态；返回受影响行数。 */
     updateHiddenBySeqRange(sessionId: string, update: MessageHiddenRangeUpdate): Promise<Result<number, AppError>>;

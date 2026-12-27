@@ -17,7 +17,7 @@ export class MessageTranscriptEffectsManager extends BaseManager {
     /** tail 截断：事务内 truncate。 */
     // nm-style: keep-public — MessageTranscriptEffectsService 端口方法，服务逐方法转调；事务边界无法内联进服务层。
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
-        // 截断只删消息与检查点锚点，版本行与孤儿记录留待手动「数据清理」回收。
+        // 截断只删消息（检查点指针随消息行删除），版本行与孤儿记录留待手动「数据清理」回收。
         const out = await this.transactional(async (self) => {
             const truncation = await self.container.get("truncateTailManager").truncate({ sessionId, afterSeq });
             if (!truncation.ok) {

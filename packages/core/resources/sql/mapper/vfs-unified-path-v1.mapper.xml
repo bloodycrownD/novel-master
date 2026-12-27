@@ -9,7 +9,7 @@
   - 全部 DML 语句走本 mapper + TdbcTemplate（模板层负责绑参）；多值 INSERT 用
     <foreach collection="rows"> 按行组展开 `(?,?,…)`，调用处经
     TdbcTemplate.insertMultiValues 按 900 绑定变量上限分块（≤ 老版
-    SQLITE_MAX_VARIABLE_NUMBER=999，message-checkpoint 仓储同款纪律）。
+    SQLITE_MAX_VARIABLE_NUMBER=999，checkpoint-record 仓储同款纪律）。
   - DDL（CREATE/DROP/ALTER/触发器）按 bootstrap-probe.mapper.xml 头注的既有豁免
     不进 mapper：迁移体的 DDL 常量集中在 ../vfs-unified-path-v1/migration-ddl.ts，
     经同一 TdbcTemplate 桥执行（不裸拿连接）。
@@ -117,9 +117,10 @@ INSERT OR IGNORE INTO vfs_entry_new (path, parent_path, entry_kind, content_hash
     INSERT OR IGNORE INTO checkpoint_record (record_hash, payload) VALUES (#{recordHash}, #{payload})
   </insert>
 
-  <insert id="insertAnchorRows">
-INSERT INTO message_checkpoint_new (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
-  </insert>
+  <!-- 新形态指针落在消息行上：旧锚点的 record_hash 直接写进对应消息行的 checkpoint_record_hash。 -->
+  <update id="updateChatMessageCheckpointHash">
+UPDATE chat_message SET checkpoint_record_hash = #{recordHash} WHERE id = #{messageId} AND session_id = #{sessionId}
+  </update>
 
   <!-- ===== 步骤 6：重建规则表（(scope_key, logical_path) → dir_path / path） ===== -->
 
@@ -262,11 +263,11 @@ INSERT OR IGNORE INTO workplace_file_rule_new (path, inclusion_mode) VALUES <for
     SELECT COUNT(*) AS n FROM vfs_entry WHERE entry_kind = 'file' AND head_version = 0
   </select>
 
-  <!-- ④ 逐锚点对账：payload 条目数 ≥ 旧锚点文件行数 − 剔除数。 -->
+  <!-- ④ 逐锚点对账：payload 条目数 ≥ 旧锚点文件行数 − 剔除数（新形态从消息行指针取记录）。 -->
   <select id="findAnchorRecordPayload">
     SELECT cr.payload AS payload
-       FROM message_checkpoint mc JOIN checkpoint_record cr ON cr.record_hash = mc.record_hash
-       WHERE mc.session_id = #{sessionId} AND mc.message_id = #{messageId}
+       FROM chat_message cm JOIN checkpoint_record cr ON cr.record_hash = cm.checkpoint_record_hash
+       WHERE cm.session_id = #{sessionId} AND cm.id = #{messageId}
   </select>
 
 </mapper>

@@ -30,6 +30,7 @@ type NovelMasterChatMessageFields = {
     attachments?: readonly MessageAttachment[];
     usage?: MessageUsage;
     extra?: MessageExtra;
+    checkpointRecordHash?: string | null;
 };
 
 /** A single message in a session, ordered by `seq` (持久化/IPC 的纯数据形状). */
@@ -62,6 +63,8 @@ export class NovelMasterChatMessage {
      * 老消息缺列/NULL → `undefined`。
      */
     declare readonly extra?: MessageExtra;
+    /** 本条消息的检查点快照哈希（`chat_message.checkpoint_record_hash`）；没有检查点为 null。 */
+    declare readonly checkpointRecordHash?: string | null;
 
     constructor(builder: NovelMasterChatMessageBuilder) {
         this.id = builder.fields.id;
@@ -82,6 +85,9 @@ export class NovelMasterChatMessage {
         }
         if (builder.fields.extra != null) {
             this.extra = builder.fields.extra;
+        }
+        if (builder.fields.checkpointRecordHash != null) {
+            this.checkpointRecordHash = builder.fields.checkpointRecordHash;
         }
     }
 
@@ -120,6 +126,7 @@ export class NovelMasterChatMessage {
             .attachments(attachments)
             .usage(MessageUsage.fromRow(row))
             .extra(MessageExtra.fromJson(row.extra_json))
+            .checkpointRecordHash(Coerce.nullableText(row.checkpoint_record_hash))
             .build();
         return Result.ok(message);
     }
@@ -208,6 +215,13 @@ class NovelMasterChatMessageBuilder {
     extra(extra: MessageExtra | undefined) {
         if (extra !== undefined) {
             this.fields.extra = extra;
+        }
+        return this;
+    }
+
+    checkpointRecordHash(checkpointRecordHash: string | null | undefined) {
+        if (checkpointRecordHash !== undefined) {
+            this.fields.checkpointRecordHash = checkpointRecordHash;
         }
         return this;
     }

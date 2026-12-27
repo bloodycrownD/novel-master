@@ -9,7 +9,8 @@
  * 字面 `%25xx` 还原为 `%25xx` 后不再二次解码（spec S-5）。
  *
  * record_hash 只对 payload 计算，不含任何会话标识：同一棵树只存一份
- * checkpoint_record 行，锚点行引用它（去重发生在 payload 完全相同的记录之间）。
+ * checkpoint_record 行，消息行的 checkpoint_record_hash 引用它（去重发生在
+ * payload 完全相同的记录之间）。
  *
  * @module domain/component/message/checkpoint-payload-codec
  */

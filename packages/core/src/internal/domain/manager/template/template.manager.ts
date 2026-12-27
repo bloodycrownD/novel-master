@@ -22,8 +22,8 @@ export class TemplateManager extends BaseManager {
     /** 版本行（仓储行）；拉取时清会话路径前缀的 revision。 */
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
 
-    /** 消息 checkpoint 锚点行（仓储行）；拉取时清会话 checkpoint。 */
-    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    /** 消息行（仓储行）；拉取时清会话消息上的检查点指针。 */
+    private get messageRepository() { return this.container.get("messageRepository"); }
 
     /** 目录行管理器；替换后补齐父目录行。 */
     private get vfsManager() { return this.container.get("vfsManager"); }
@@ -52,16 +52,16 @@ export class TemplateManager extends BaseManager {
 
     /**
      * 拉取：把项目模板整树覆盖到会话工作区。`clearCheckpoints` 为真时（用户主动拉取）先清空会话
-     * 的 checkpoint 锚点行和按会话路径前缀的 revision 行；新建会话的初始化为假。
-     * 锚点行删除后被重放的版本随会话子树整体删除，不走保留上限，blob 回收由 vfs_revision 触发器
+     * 消息上的检查点指针和按会话路径前缀的 revision 行；新建会话的初始化为假。
+     * 指针清掉后被重放的版本随会话子树整体删除，不走保留上限，blob 回收由 vfs_revision 触发器
      * 在删行时接受。
      */
     async pull(projectId: string, sessionId: string, options: { readonly clearCheckpoints: boolean }): Promise<Result<void, AppError>> {
         const pulled = await this.transactional(async (self) => {
             if (options.clearCheckpoints) {
-                const checkpointsDeleted = await self.messageCheckpointRepository.deleteByParams({ sessionId });
-                if (!checkpointsDeleted.ok) {
-                    return Result.err(checkpointsDeleted.error);
+                const checkpointsCleared = await self.messageRepository.clearCheckpointRecordHashesBySession(sessionId);
+                if (!checkpointsCleared.ok) {
+                    return Result.err(checkpointsCleared.error);
                 }
                 const sessionRoot = VfsRoots.sessionRoot(projectId, sessionId);
                 const revisionsDeleted = await self.vfsRevisionRepository.deleteByParams({ rootPath: sessionRoot, rangeEnd: Path.subtreeRangeEnd(sessionRoot) });

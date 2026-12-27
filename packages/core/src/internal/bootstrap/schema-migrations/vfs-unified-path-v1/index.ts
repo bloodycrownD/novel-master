@@ -2,8 +2,8 @@
  * `vfs-unified-path-v1`：统一路径与全局发号的存量数据迁移（spec §6.1 十二步）。
  *
  * 五域 scope_key 库 → 单树绝对路径库：重建 `vfs_revision`（全局重编号 + path 列）、
- * `vfs_entry`（域内逻辑路径 → 绝对路径 + parent_path 派生）、`message_checkpoint`
- * （指针表 → 紧凑记录）、两规则表（scope 键 → dir_path/path 键），技能名规范化改名、
+ * `vfs_entry`（域内逻辑路径 → 绝对路径 + parent_path 派生）、`chat_message`
+ * （旧检查点指针聚合为紧凑记录并落消息行 checkpoint_record_hash）、两规则表（scope 键 → dir_path/path 键），技能名规范化改名、
  * 智能体定义落文件、打包抽回、blob 计数重算、清缓存，最后事务内一致性校验。
  *
  * **执行形态**：单事务、幂等、失败保持旧状态——任何一步抛错
@@ -73,7 +73,7 @@ export const VfsUnifiedPathV1: SchemaMigration = {
         notifyStep?.("4");
         await LegacyTableRebuild.rebuildEntries(tx,  revMap, stats);
 
-        // 步骤 5：重建检查点（锚点表 + payload + 删指针表）。
+        // 步骤 5：检查点指针并入消息行（聚合 payload + 写 message 指针 + 删旧表）。
         notifyStep?.("5");
         const anchorStats = await LegacyTableRebuild.rebuildCheckpoints(tx,  revMap, stats);
 

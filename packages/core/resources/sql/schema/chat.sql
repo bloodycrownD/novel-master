@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS chat_message (
     first_token_ms INTEGER NULL,
     duration_ms INTEGER NULL,
     extra_json TEXT NULL,
+    checkpoint_record_hash TEXT NULL,
     UNIQUE (session_id, seq)
   );
 

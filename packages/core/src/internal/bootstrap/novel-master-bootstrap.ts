@@ -27,7 +27,7 @@ import {
     FILE_CACHE_SCHEMA_STATEMENTS,
     KKV_SCHEMA_STATEMENTS,
     MCP_SCHEMA_STATEMENTS,
-    MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
+    CHECKPOINT_RECORD_SCHEMA_STATEMENTS,
     PROVIDER_SCHEMA_STATEMENTS,
     SESSION_KKV_SCHEMA_STATEMENTS,
     SESSION_RUN_STATE_SCHEMA_STATEMENTS,
@@ -77,16 +77,18 @@ const log = LogFactory.create("bootstrap");
  *   会话绑定与兜底模型分别读写这两列。
  * - chat_project 的 agent_config_json 由 chat-project-drop-agent-config-json-v1 删除；
  *   项目级智能体配置已下线，列里只是残留数据。
+ * - chat_message.checkpoint_record_hash 由 chat-message-checkpoint-record-hash-v1 从旧
+ *   message_checkpoint 指针表搬到消息行后删表；老库靠列对齐补列，新库直接由 DDL 建出。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 38;
+export const SCHEMA_BOOT_VERSION = 39;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
     ...VFS_SCHEMA_STATEMENTS,
     ...VFS_REVISION_SCHEMA_STATEMENTS,
     ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
-    ...MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
+    ...CHECKPOINT_RECORD_SCHEMA_STATEMENTS,
     ...KKV_SCHEMA_STATEMENTS,
     ...SESSION_KKV_SCHEMA_STATEMENTS,
     ...FILE_CACHE_SCHEMA_STATEMENTS,

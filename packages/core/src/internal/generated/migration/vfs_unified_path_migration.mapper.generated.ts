@@ -53,7 +53,7 @@ export const VfsUnifiedPathMigrationSql = {
 `,
     insertCheckpointRecord: `INSERT OR IGNORE INTO checkpoint_record (record_hash, payload) VALUES (#{recordHash}, #{payload})
 `,
-    insertAnchorRows: `INSERT INTO message_checkpoint_new (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
+    updateChatMessageCheckpointHash: `UPDATE chat_message SET checkpoint_record_hash = #{recordHash} WHERE id = #{messageId} AND session_id = #{sessionId}
 `,
     countDirRuleRows: `SELECT COUNT(*) AS n FROM workplace_dir_rule
 `,
@@ -125,8 +125,8 @@ export const VfsUnifiedPathMigrationSql = {
     countZeroHeadFiles: `SELECT COUNT(*) AS n FROM vfs_entry WHERE entry_kind = 'file' AND head_version = 0
 `,
     findAnchorRecordPayload: `SELECT cr.payload AS payload
-       FROM message_checkpoint mc JOIN checkpoint_record cr ON cr.record_hash = mc.record_hash
-       WHERE mc.session_id = #{sessionId} AND mc.message_id = #{messageId}
+       FROM chat_message cm JOIN checkpoint_record cr ON cr.record_hash = cm.checkpoint_record_hash
+       WHERE cm.session_id = #{sessionId} AND cm.id = #{messageId}
 `,
 } as const;
 
@@ -149,7 +149,7 @@ export const VfsUnifiedPathMigrationSqlParams = {
     listLegacyPointers: [],
     listLegacyAnchors: [],
     insertCheckpointRecord: ["recordHash", "payload"],
-    insertAnchorRows: [],
+    updateChatMessageCheckpointHash: ["recordHash", "messageId", "sessionId"],
     countDirRuleRows: [],
     countFileRuleRows: [],
     listDirRuleRows: [],

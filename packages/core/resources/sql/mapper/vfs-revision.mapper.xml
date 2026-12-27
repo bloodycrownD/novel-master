@@ -105,7 +105,7 @@ INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
          AND version NOT IN (SELECT head_version FROM vfs_entry WHERE head_version &gt; 0)
          AND NOT EXISTS (
            SELECT 1 FROM checkpoint_record cr
-           WHERE cr.record_hash IN (SELECT DISTINCT record_hash FROM message_checkpoint)
+           WHERE cr.record_hash IN (SELECT DISTINCT checkpoint_record_hash FROM chat_message WHERE checkpoint_record_hash IS NOT NULL)
              AND (instr(cr.payload, char(30) || vfs_revision.version || char(31)) &gt; 0
                   OR substr(cr.payload, 1, length(vfs_revision.version) + 1) = (vfs_revision.version || char(31)))
          )</if>

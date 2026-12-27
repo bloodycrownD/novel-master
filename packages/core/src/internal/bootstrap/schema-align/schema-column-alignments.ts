@@ -109,6 +109,13 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "extra_json",
         addColumnSql: "ALTER TABLE chat_message ADD COLUMN extra_json TEXT NULL",
     },
+    // chat_message.checkpoint_record_hash：检查点指针从独立指针表并入消息行。
+    // 老库先由 chat-message-checkpoint-record-hash-v1 补列搬迁，这里对齐兜底快路径/存量。
+    {
+        table: "chat_message",
+        column: "checkpoint_record_hash",
+        addColumnSql: "ALTER TABLE chat_message ADD COLUMN checkpoint_record_hash TEXT NULL",
+    },
     // vfs_entry.rule_json：工作区规则并进条目行。老库补列后把两张旧规则表回填进来（旧表先留着，
     // 规则管理器改完读新列之后再删）；只回填条目存在且种类相符的行，孤儿规则丢弃并计数记日志。
     {

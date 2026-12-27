@@ -10,7 +10,7 @@ export interface SessionFileHead {
     readonly headVersion: number;
 }
 
-/** encode 的产出：payload 与其指纹（checkpoint_record 行 + 锚点行引用对）。 */
+/** encode 的产出：payload 与其指纹（checkpoint_record 行 + 消息行指针引用对）。 */
 export type CheckpointPayloadRecord = {
     readonly recordHash: string;
     readonly payload: string;

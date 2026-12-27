@@ -38,9 +38,9 @@ export class SessionManager extends BaseManager {
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
-    /** 复制消息后的检查点落库（按目标会话一次性插锚点）。 */
+    /** 复制消息后的检查点记录与副本消息行指针更新。 */
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
-    private get messageCheckpointRepository() { return this.container.get("messageCheckpointRepository"); }
+    private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
     /** 目标 workplace 当前文件头的记录编码（算 record_hash / payload）。 */
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
 
@@ -295,17 +295,17 @@ export class SessionManager extends BaseManager {
                 if (!messagesCopied.ok) {
                     return Result.err(messagesCopied.error);
                 }
-                // 检查点记录里写的是来源的版本号，副本的版本号已重新发过：取出记录、换版本号重新编码，再按映射搬锚点行。
-                const checkpointSources = await self.messageCheckpointRepository.queryCopySources(src.id);
+                // 检查点记录里写的是来源的版本号，副本的版本号已重新发过：取出记录、换版本号重新编码，再把副本消息行的指针换成新哈希。
+                const checkpointSources = await self.checkpointRecordRepository.queryCopySources(src.id);
                 if (!checkpointSources.ok) {
                     return Result.err(checkpointSources.error);
                 }
                 const checkpointRecords = checkpointSources.value.map((source) => ({ oldHash: source.recordHash, record: CheckpointPayload.encode(CheckpointPayload.decode(source.payload).map((entry) => ({ version: revisionMap.value.get(entry.version) ?? entry.version, path: entry.path }))) }));
-                const recordsWritten = await self.messageCheckpointRepository.insertCopyRecords(checkpointRecords);
+                const recordsWritten = await self.checkpointRecordRepository.insertCopyRecords(checkpointRecords);
                 if (!recordsWritten.ok) {
                     return Result.err(recordsWritten.error);
                 }
-                const checkpointsCopied = await self.messageCheckpointRepository.copyBySession({ fromSessionId: src.id, toSessionId: copied.id });
+                const checkpointsCopied = await self.checkpointRecordRepository.copyBySession({ fromSessionId: src.id, toSessionId: copied.id });
                 if (!checkpointsCopied.ok) {
                     return Result.err(checkpointsCopied.error);
                 }
