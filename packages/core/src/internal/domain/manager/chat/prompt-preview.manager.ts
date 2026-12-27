@@ -4,7 +4,7 @@
  *
  * 链路（§二 R6）：resolveForProject → sessionPromptInput → 技能预算（与
  * run-agent-turn 发送编排同源：effectiveSkills 生效清单，复用不重写）→
- * 会话兜底模型 → previewThinkingContext → ThinkingContextFilter.applyForLlm →
+ * 会话当前模型（ModelManager.queryBySession）→ previewThinkingContext → ThinkingContextFilter.applyForLlm →
  * PromptBuilder.previewTurns。
  *
  * AssertionError 弃权通道归属预览链：预览固定不传 shouldBail，核心编排内
@@ -23,16 +23,8 @@ import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/se
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-
-/** 预览思考上下文解析入参（只有调用时才知道的模型 id；偏好与 savedModel 仓储经本类取值属性现取）。 */
-export interface ResolvePreviewThinkingContextInput {
-    /** 智能体定义 pin 的模型（优先于会话记录的兜底模型）。 */
-    readonly agentModelId?: string;
-    /** 会话记录的兜底模型（定义没有 pin 模型时使用）。 */
-    readonly sessionModelId?: string;
-}
 
 /** 预览思考上下文解析结果。 */
 export interface ResolvedPreviewThinkingContext {
@@ -48,8 +40,8 @@ export interface ResolvedPreviewThinkingContext {
  * 与 wire 侧同源（边界判定在 apply-thinking-context-for-llm 纯函数，本集合只
  * 负责喂给它之前的「偏好 + 档位 + 协议」快照）。
  *
- * - savedModelId 解析优先级与 wire 侧一致：智能体定义 pin 的模型优先，会话记录的
- *   modelId 兜底，再 savedModels.findById 读档位（`thinkingLevel !== "off"`）；取不到模型时按
+ * - savedModelId 由调用方按 `ModelManager.queryBySession` 解析后传入，再由
+ *   savedModels.findById 读档位（`thinkingLevel !== "off"`）；取不到模型时按
  *   true 兜底（档位按开态参与判定）。
  * - 协议经 LlmProtocol.fromModelId 推断（manager/chat → manager/provider
  *   跨功能编排，R3 登记表放行）；savedModelId 缺失时兜底 anthropic。
@@ -63,23 +55,19 @@ export class PreviewThinkingContext {
     /** 已保存模型仓储行：savedModel 档位读数经它按当代连接现取。 */
     private get modelRepository() { return CoreContainer.get("modelRepository"); }
 
-    /** 解析预览用的思考上下文快照（双端 prompt-preview 各调一次）；偏好/读档失败沿 `Result.err` 回传。 */
-    async resolve(input: ResolvePreviewThinkingContextInput): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
-        const { agentModelId, sessionModelId } = input;
+    /** 解析预览用的思考上下文快照（双端 prompt-preview 各调一次）；偏好/读档失败沿 `Result.err` 回传。savedModelId 缺省表示会话没有模型。 */
+    async resolve(savedModelId?: string): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
         const enabledPref = await this.preferences.getThinkingContextEnabled();
         if (!enabledPref.ok) { return Result.err(enabledPref.error); }
         const enabled = enabledPref.value;
-        const savedModelId = agentModelId ?? sessionModelId;
         let requestThinkingEnabled = true;
+        let protocol: LlmProtocolKind = DEFAULT_LLM_PROTOCOL;
         if (savedModelId != null && savedModelId !== "") {
             const saved = await this.modelRepository.queryById({ id: savedModelId });
             if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value != null) {
                 requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
             }
-        }
-        let protocol: LlmProtocolKind = DEFAULT_LLM_PROTOCOL;
-        if (savedModelId != null && savedModelId !== "") {
             protocol = await CoreContainer.get("llmProtocolManager").fromModelId(savedModelId);
         }
         return Result.ok({ enabled, requestThinkingEnabled, protocol });
@@ -129,14 +117,13 @@ export class PromptPreviewManager {
                     domain: s.domain,
                 }));
         }
-        // ④ 会话记录的兜底模型（思考档位读数）。
-        const session = await CoreContainer.get("sessionManager").queryById(scope.sessionId);
-        if (!session.ok) { return Result.err(session.error); }
+        // ④ 会话现在该用的模型（思考档位读数）；没有模型时按默认思考上下文继续。
+        const model = await CoreContainer.get("modelManager").queryBySession(scope.sessionId);
+        if (!model.ok && !AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {
+            return Result.err(model.error);
+        }
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
-        const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve({
-            agentModelId: definition.model,
-            sessionModelId: session.value?.modelId ?? undefined,
-        });
+        const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve(model.ok ? model.value.id : undefined);
         if (!thinkingResult.ok) { return Result.err(thinkingResult.error); }
         const thinking = thinkingResult.value;
         // ⑥ 预览输入 ctx.messages 不含合成消息，但容量 1 判定只看 assistant 消息，

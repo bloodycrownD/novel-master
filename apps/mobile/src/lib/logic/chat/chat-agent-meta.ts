@@ -2,7 +2,7 @@
  * Chat header meta: current agent name + resolved model label（PRD D4）。
  *
  * 解析链在本侧编排：查会话 → 按会话持有的 agentId 两层解析智能体（项目层优先、全局层兜底）
- * → 智能体定义 pin 的模型优先、会话记录的兜底模型其次 → 只认启用的模型 → 服务商名前缀。
+ * → 会话现在该用的模型（queryBySession：智能体 pin 优先、会话 modelId 兜底）→ 只认启用的模型 → 服务商名前缀。
  */
 import {AppErrorOps} from '@novel-master/core/common';
 import {Result, AppError} from '@novel-master/core/common';
@@ -19,7 +19,7 @@ import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat
 export interface ChatAgentMetaDeps {
     readonly sessionService: Pick<SessionService, 'queryById'>;
     readonly agents: Pick<AgentService, 'queryAgentFromGlobal' | 'queryAgentFromProject'>;
-    readonly models: Pick<ModelService, 'queryById'>;
+    readonly models: Pick<ModelService, 'queryBySession'>;
     readonly providers: Pick<ProviderService, 'queryById'>;
 }
 
@@ -56,27 +56,25 @@ export const ChatAgentMeta = {
             if (session.value == null) {
                 return Result.err(new AppError('CHAT_NOT_FOUND', {detail: `session not found: ${sessionId}`, kind: 'session', id: sessionId}));
             }
-            const {agentId, modelId} = session.value;
+            const {agentId} = session.value;
             const fromProject = await deps.agents.queryAgentFromProject(projectId, agentId ?? '');
             const resolved = fromProject.ok && fromProject.value != null ? fromProject : await deps.agents.queryAgentFromGlobal(agentId ?? '');
             const definition = resolved.ok ? resolved.value : null;
             if (agentId != null && definition != null) {
                 let modelLabel = coreT({key: "ui.chat.no_model_selected"});
-                const savedModelId = definition.model ?? modelId;
-                if (savedModelId != null && savedModelId !== '') {
-                    const saved = await deps.models.queryById(savedModelId);
-                    if (!saved.ok) {
-                        return Result.err(saved.error);
+                const model = await deps.models.queryBySession(sessionId);
+                if (!model.ok) {
+                    if (!AppErrorOps.is(model.error, 'AGENT_MODEL_NOT_SET')) {
+                        return Result.err(model.error);
                     }
-                    if (saved.value == null || !saved.value.enabled) {
-                        modelLabel = coreT({key: "ui.provider.model_missing"});
-                    } else {
-                        const provider = await deps.providers.queryById(saved.value.providerId);
-                        if (!provider.ok) {
-                            return Result.err(provider.error);
-                        }
-                        modelLabel = ModelDisplayName.format(provider.value.displayName, saved.value.modelName);
+                } else if (!model.value.enabled) {
+                    modelLabel = coreT({key: 'ui.provider.model_missing'});
+                } else {
+                    const provider = await deps.providers.queryById(model.value.providerId);
+                    if (!provider.ok) {
+                        return Result.err(provider.error);
                     }
+                    modelLabel = ModelDisplayName.format(provider.value.displayName, model.value.modelName);
                 }
                 return Result.ok({agentId, agentName: definition.name, modelLabel, tokenLabel: ''});
             }

@@ -1,7 +1,7 @@
 /**
  * Prompt IPC handlers — real prompt preview turns, chat token label, agent meta.
  */
-import { AppError } from "@novel-master/core/common";
+import { AppError, AppErrorOps } from "@novel-master/core/common";
 import { CoreServices } from "@novel-master/core/registry";
 import { Result } from "@novel-master/core/common";
 import type {
@@ -93,23 +93,25 @@ export const Prompt = {
             const session = await rt.sessions.queryById(req.sessionId);
             if (!session.ok) return Result.err(session.error);
             if (session.value == null) return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${req.sessionId}`, kind: "session", id: req.sessionId }));
-            const { agentId, modelId } = session.value;
+            const { agentId } = session.value;
             // 先取项目层定义，项目层没有再取全局定义（同核心 AgentResolveManager.resolveDefinitionForProject）。
             const fromProject = await rt.agentService.queryAgentFromProject(req.projectId, agentId ?? "");
             const fromGlobal = fromProject.ok && fromProject.value != null ? fromProject : await rt.agentService.queryAgentFromGlobal(agentId ?? "");
             const definition = fromGlobal.ok ? fromGlobal.value : null;
-            if (agentId != null && definition != null) {
-                // 智能体定义 pin 的模型优先，会话记录的兜底模型其次。
-                let modelLabel = coreT({ key: "ui.chat.no_model_selected" });
-                const savedModelId = definition.model ?? modelId;
-                if (savedModelId != null && savedModelId !== "") {
-                    const label = await resolveModelLabel(rt, savedModelId);
-                    if (!label.ok) return Result.err(label.error);
-                    modelLabel = label.value.label;
-                }
-                return Result.ok({ agentId, agentName: definition.name, modelLabel });
-            }
+            if (agentId == null || definition == null) {
                 return Result.ok({ agentId: null, agentName: coreT({ key: "ui.session.agent_unconfigured" }), modelLabel: "—" });
+            }
+            // 会话现在该用的模型走 queryBySession（智能体 pin 优先、会话兜底）；没有模型时展示未选择。
+            let modelLabel = coreT({ key: "ui.chat.no_model_selected" });
+            const model = await rt.models.queryBySession(req.sessionId);
+            if (model.ok) {
+                const label = await resolveModelLabel(rt, model.value.id);
+                if (!label.ok) return Result.err(label.error);
+                modelLabel = label.value.label;
+            } else if (!AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {
+                return Result.err(model.error);
+            }
+            return Result.ok({ agentId, agentName: definition.name, modelLabel });
         });
     },
 } as const;

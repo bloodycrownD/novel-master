@@ -34,6 +34,10 @@ export class DefaultModelService implements ModelService {
         return this.modelManager.queryById(savedModelId);
     }
 
+    queryBySession(sessionId: string): Promise<Result<Model, AppError>> {
+        return this.modelManager.queryBySession(sessionId);
+    }
+
     updateByParams(input: UpdateModelInput): Promise<Result<Model, AppError>> {
         return this.modelManager.updateByParams(input);
     }

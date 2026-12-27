@@ -32,6 +32,9 @@ export interface ModelService {
     /** 按编号取一个模型；没有这一行时返回 null。 */
     queryById(savedModelId: string): Promise<Result<Model | null, AppError>>;
 
+    /** 会话现在该用的模型：智能体定义 pin 的模型优先，会话记录的兜底模型其次；会话不存在、没绑智能体、两边都没配模型、模型查不到都报错。 */
+    queryBySession(sessionId: string): Promise<Result<Model, AppError>>;
+
     /** 改一个模型：改名、开关、改设置、恢复默认上下文窗口；没给的字段不动，返回改完的模型。 */
     updateByParams(input: UpdateModelInput): Promise<Result<Model, AppError>>;
 

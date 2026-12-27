@@ -1803,16 +1803,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
 
 /** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析权重，没拿到时用 gpt 起点权重。 */
 export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory {
-    private get sessionRuntimeCoreService(): CoreRows['sessionRuntimeService'] {
-        return CoreServices.get('sessionRuntimeService');
-    }
-
-    private get agentCoreService(): CoreRows['agentService'] {
-        return CoreServices.get('agentService');
+    private get modelCoreService(): CoreRows['modelService'] {
+        return CoreServices.get('modelService');
     }
 
     createForSession(sessionId: string): IncrementalTokenCounter {
         // 权重读口走会话估算落点（chat-prompt-tokens 的读数回填；无读数时 prime 失败静默，本轮按起点权重估）。
-        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, rates: {rates: savedModelId => StreamTokenEstimator.ratesFromSessionStats(savedModelId)}}, sessionId);
+        return StreamTokenEstimator.createForSession({models: this.modelCoreService, rates: {rates: savedModelId => StreamTokenEstimator.ratesFromSessionStats(savedModelId)}}, sessionId);
     }
 }

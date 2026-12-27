@@ -25,7 +25,7 @@ import { ModelSettings } from "@/api/model/provider/model-settings.js";
 import { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { ContextUsage, SessionUsageSummary } from "@/internal/domain/model/chat/usage-stats.js";
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { assert } from "@/api/common/util/assert.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -35,6 +35,7 @@ export class SessionUsageManager extends BaseManager {
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get modelRepository() { return this.container.get("modelRepository"); }
+    private get modelManager() { return this.container.get("modelManager"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     private get sessionPromptInputManager() { return this.container.get("sessionPromptInputManager"); }
@@ -57,7 +58,11 @@ export class SessionUsageManager extends BaseManager {
             }
             const bundle = built.value;
             assert(bundle != null, "sessionSummary：未传 shouldBail 的 build 不产生弃权产物");
-            const usage = await this.contextUsage(sessionId, bundle.definition.model ?? session.modelId, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
+            const model = await this.modelManager.queryBySession(sessionId);
+            if (!model.ok && !AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {
+                return Result.err(model.error);
+            }
+            const usage = await this.contextUsage(sessionId, model.ok ? model.value.id : null, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
             if (!usage.ok) {
                 return Result.err(usage.error);
             }

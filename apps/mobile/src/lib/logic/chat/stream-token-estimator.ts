@@ -6,7 +6,7 @@
  * - 权重随会话占用读数带出（`estimateSession` 返回值自带 savedModelId 与
  *   rates，核心按模型在线学、没有观测数据时兜底 gpt 起点权重），由
  *   chat-prompt-tokens 的读口回填进本模块的权重落点；
- * - 读取会话/智能体/权重是异步的，单元创建是同步的：解析结果落**会话级 rates
+ * - 读取会话当前模型与权重是异步的，单元创建是同步的：解析结果落**会话级 rates
  *   提示缓存**（带 10 分钟 TTL，换模型后不沿用旧权重），装配方在会话切换时
  *   预热（`primeModelHint`）；没赶上（或该会话没有模型）时 `createForSession`
  *   直接用 gpt 起点权重（`TOKEN_ESTIMATE_START_RATES`）建估算器，usage 真值
@@ -30,19 +30,14 @@ type ResultWire<T> = {readonly ok: true; readonly value: T} | {readonly ok: fals
 
 /**
  * 估算器的声明式依赖（成员 = 估算器消费的读取口，签名收声明式依赖对象，
- * 组装根/薄委托闭包按成员拼对象传入）。会话与智能体两口解析 savedModelId，
+ * 组装根/薄委托闭包按成员拼对象传入）。`models` 口按会话解析现在该用的模型，
  * `rates` 口按它取当前权重。
  */
 export interface StreamTokenEstimatorDeps {
-    readonly sessions: {
+    readonly models: {
         // ResultWire：core 的 Result 线上结构（`Result` 本体尚未进 public 面，三期收口）。
-        /** 会话行：所属项目、绑定的智能体与兜底模型（agent 定义两层解析要先查项目层）。 */
-        queryById(id: string): Promise<ResultWire<{projectId: string; agentId: string | null; modelId: string | null} | null>>;
-    };
-    readonly agentService: {
-        // 单条定义的两个读口（各只查本层）：读口已知失败走 Result（结构同 ResultWire）。
-        queryAgentFromProject(projectId: string, agentId: string): Promise<ResultWire<{model?: string | undefined} | null>>;
-        queryAgentFromGlobal(agentId: string): Promise<ResultWire<{model?: string | undefined} | null>>;
+        /** 会话现在该用的模型（ModelManager.queryBySession 同口径，失败一律走 Result.err）。 */
+        queryBySession(sessionId: string): Promise<ResultWire<{id: string}>>;
     };
     readonly rates: {
         // ResultWire：core 的 Result 线上结构（`Result` 本体尚未进 public 面，三期收口）。
@@ -83,24 +78,12 @@ class StreamTokenEstimatorStore {
         return IncrementalTokenCounter.create({encode: (text: string) => TokenFeatureBuckets.estimateRaw(text, rates)});
     }
 
-    /** 解析会话的 savedModelId（失败/缺配置 → null，不抛）。 */
+    /** 解析会话现在该用的模型 id（失败/缺配置 → null，不抛）。 */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言解析链，测试锁名
     async resolveSavedModelId(deps: StreamTokenEstimatorDeps, sessionId: string): Promise<string | null> {
         try {
-            const session = await deps.sessions.queryById(sessionId);
-            if (session.ok && session.value != null) {
-                let savedModelId: string | null | undefined = session.value.modelId;
-                if (savedModelId == null || savedModelId.length === 0) {
-                    const agentId = session.value.agentId ?? '';
-                    // 两层解析（同核心会话读口）：会话所属项目的项目层有定义则优先，没有再看全局层。
-                    const fromProject = await deps.agentService.queryAgentFromProject(session.value.projectId, agentId);
-                    const resolved = fromProject.ok && fromProject.value != null ? fromProject : await deps.agentService.queryAgentFromGlobal(agentId);
-                    // 读失败（已知失败）回落 modelId 缺省路径，不解包上抛。
-                    savedModelId = resolved.ok ? resolved.value?.model : undefined;
-                }
-                return savedModelId != null && savedModelId.length > 0 ? savedModelId : null;
-            }
-            return null;
+            const model = await deps.models.queryBySession(sessionId);
+            return model.ok ? model.value.id : null;
         } catch {
             return null;
         }

@@ -19,8 +19,8 @@ export interface SessionTokenStats {
     readonly contextWindow: number | undefined;
     readonly source: ContextUsageSource;
     /**
-   * 本轮读数针对的模型身份（`definition.model ?? session.modelId`
-   * 解析链产物；无模型兜底路径恒 undefined）。
+   * 本轮读数针对的模型身份（`ModelManager.queryBySession` 解析结果；
+   * 无模型时 undefined）。
    */
     readonly savedModelId: string | undefined;
     /** 本轮估算用的九桶权重（模型累加器解出，没学过即 gpt 起点权重；无模型同起点）。 */

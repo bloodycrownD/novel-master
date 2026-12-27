@@ -34,12 +34,9 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     private get runRepository() {
         return Container.get('runRepository');
     }
-    // primeModelHint 的三件依赖：会话与智能体两读口走条目行，权重读口直取核心行。
-    private get sessions() {
-        return Container.get('sessions');
-    }
-    private get agentService() {
-        return Container.get('agentService');
+    // primeModelHint 的两件依赖：会话当前模型读口走条目行，权重读口直取核心行。
+    private get models() {
+        return Container.get('models');
     }
 
     async loadResilient(scope: SessionPromptScope, options?: TokenLabelOptions): Promise<Result<string, AppError>> {
@@ -68,8 +65,8 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     readonly isAgentRunInFlight: ChatPromptTokenLabel['isAgentRunInFlight'] = sessionId => this.runRepository.isRunActive(sessionId);
 
     // 实时 token 估算的权重预热薄委托：界面壳会话切换时调用，转发 StreamTokenEstimator，
-    // 依赖三件现取（权重读口走会话估算落点，取值属性懒解析，重建后读到新代条目）。
+    // 依赖两件现取（权重读口走会话估算落点，取值属性懒解析，重建后读到新代条目）。
     readonly primeModelHint: ChatPromptTokenLabel['primeModelHint'] = sessionId => {
-        StreamTokenEstimator.primeModelHint({sessions: this.sessions, agentService: this.agentService, rates: {rates: savedModelId => StreamTokenEstimator.ratesFromSessionStats(savedModelId)}}, sessionId);
+        StreamTokenEstimator.primeModelHint({models: this.models, rates: {rates: savedModelId => StreamTokenEstimator.ratesFromSessionStats(savedModelId)}}, sessionId);
     };
 }

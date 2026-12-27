@@ -1,10 +1,11 @@
 /**
- * 模型选择器：同时服务「我的」tab（workspace 全局）与会话详情页（会话兜底模型）。
+ * 模型选择器：同时服务「我的」tab（workspace 全局）与会话详情页（会话当前模型）。
  *
- * 传入 `sessionId` 时走会话级路径——`selectedId` 取 session 记录的兜底 modelId。
- * session 模式不回退 workspace：`modelId` 为空时 picker 不高亮任何项，
- * 避免误导用户以为这个会话已经绑了模型。选中后只写 `modelId`，agentId 保持现状。
- * 不传时维持原 workspace 行为。骨架（加载/错误重试/空态/列表）由 PickerListModal 承担。
+ * 传入 `sessionId` 时走会话级路径——`selectedId` 取会话现在该用的模型（queryBySession：
+ * 智能体 pin 优先、会话记录 modelId 兜底）。session 模式不回退 workspace：没有模型时
+ * picker 不高亮任何项，避免误导用户以为这个会话已经绑了模型。选中后只写 `modelId`，
+ * agentId 保持现状。不传时维持原 workspace 行为。骨架（加载/错误重试/空态/列表）由
+ * PickerListModal 承担。
  */
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import React, {useCallback} from 'react';
@@ -24,7 +25,7 @@ type Props = {
     onClose: () => void;
     onSelected?: (savedModelId: string) => void;
     /**
-   * 传入后会话级分流：读 session 记录的兜底 modelId 作为当前选中，写会话 modelId。
+   * 传入后会话级分流：按 queryBySession 解析会话现在该用的模型作为当前选中，写会话 modelId。
    * 不传则维持 workspace 全局行为（「我的」tab）。
    */
     sessionId?: string;
@@ -36,12 +37,16 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
     const load = useCallback(async (): Promise<Result<PickerListLoadResult<ModelPickerRow>, AppError>> => {
         let selectedId: string | undefined;
         if (sessionId != null) {
-            // 会话级：只用 session 自己记录的兜底 modelId 高亮。即便为空，
-            // 也不再回退 workspace 当前模型——否则用户会以为会话已经绑定了模型。
-            const session = await Container.get('sessionService').queryById(sessionId);
-            if (!session.ok) return Result.err(session.error);
-            const sessionModelId = session.value?.modelId;
-            selectedId = sessionModelId && sessionModelId.length > 0 ? sessionModelId : undefined;
+            // 会话级：高亮会话现在该用的模型（queryBySession：智能体 pin 优先、会话 modelId 兜底）。
+            // 没有模型（没绑智能体 / 两边都没配 / 模型查不到）时不高亮任何项，也不回退 workspace。
+            const resolved = await Container.get('modelService').queryBySession(sessionId);
+            if (!resolved.ok) {
+                const key = resolved.error.key;
+                if (key !== 'CHAT_NOT_FOUND' && key !== 'AGENT_NOT_CONFIGURED' && key !== 'AGENT_MODEL_NOT_SET') {
+                    return Result.err(resolved.error);
+                }
+            }
+            selectedId = resolved.ok ? resolved.value.id : undefined;
         } else {
             // workspace 全局：用 workspace 当前模型高亮。
             const workspaceModel = await Container.get('state').getCurrentModelId();

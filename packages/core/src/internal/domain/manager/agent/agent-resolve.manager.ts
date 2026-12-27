@@ -47,6 +47,9 @@ export class AgentResolveManager extends BaseManager {
     /** 会话级智能体配置读口（sessionManager 行）。 */
     private get sessionManager() { return this.container.get("sessionManager"); }
 
+    /** 会话当前模型读口（modelManager 行：queryBySession 唯一实现所在）。 */
+    private get modelManager() { return this.container.get("modelManager"); }
+
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
         const fromState = await this.persistentStateRepository.getCurrentAgentId();
@@ -110,7 +113,9 @@ export class AgentResolveManager extends BaseManager {
     }
 
     /**
-   * 解析对话 Agent 的 savedModelId（智能体定义 pin 的模型优先，会话记录的模型兜底）。
+   * 解析对话 Agent 的 savedModelId：带 sessionId 时走 `ModelManager.queryBySession`
+   * （智能体定义 pin 的模型优先，会话记录的模型兜底），不带 sessionId 时只取传入
+   * 定义的 pin 模型。
    *
    * workspace 层已移除：不再从 state.getCurrentModelId() 回退。返回的
    * `workspaceModelId` 仅用于下游压缩评估等消费方，由 state 读取后透传，
@@ -123,14 +128,14 @@ export class AgentResolveManager extends BaseManager {
         const currentModel = await this.persistentStateRepository.getCurrentModelId();
         if (!currentModel.ok) { return Result.err(currentModel.error); }
         const workspaceModelId = currentModel.value ?? "";
-        let sessionModelId: string | undefined;
+        let resolved: string | undefined;
         if (sessionId != null && sessionId !== "") {
-            const session = await this.sessionManager.queryById(sessionId);
-            if (!session.ok) { return Result.err(session.error); }
-            // 会话记录的兜底模型；空串归一化为 undefined（与 workspaceModelId 同约束）
-            sessionModelId = session.value?.modelId || undefined;
+            const model = await this.modelManager.queryBySession(sessionId);
+            if (!model.ok) { return Result.err(model.error); }
+            resolved = model.value.id;
+        } else {
+            resolved = definition.model;
         }
-        const resolved = definition.model ?? sessionModelId;
         if (resolved == null || resolved === "") {
             return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
         }

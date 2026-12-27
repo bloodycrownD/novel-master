@@ -30,6 +30,10 @@ export class ModelService implements CoreModelPort {
         return this.modelCoreService.queryById(savedModelId);
     }
 
+    queryBySession(sessionId: string): Promise<Result<Model, AppError>> {
+        return this.modelCoreService.queryBySession(sessionId);
+    }
+
     updateByParams(input: UpdateModelInput): Promise<Result<Model, AppError>> {
         return this.modelCoreService.updateByParams(input);
     }
