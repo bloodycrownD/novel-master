@@ -245,6 +245,8 @@ export class VfsVersionManager extends BaseManager {
      * 时间倒流：把 rootPath 子树退回到截断点那一刻——先删掉比 cutVersion 更晚产生的版本，
      * 再让文件条目和剩下的版本行对齐（快照之后新建的文件消失、被删的回来、改过的退回旧版本）。
      * 版本号按生成时间递增且分叉时原样抄走，所以截断点在任何副本里都是同一条时间线上的位置。
+     * TODO: 另一种实现是条目不真删——查询时关联版本表、按版本上的 status 过滤，路径就带上了状态，
+     * 对齐条目这一步可以省掉；负责人在评估它，因为它还能顺带承载按路径的状态（权限、禁止删除等）。
      */
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async rewindTo(rootPath: string, cutVersion: string): Promise<Result<void, AppError>> {
