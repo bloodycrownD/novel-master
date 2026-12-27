@@ -219,10 +219,10 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const rollbackOptions = {
-                ...(req.skipVfsReconcile ? { skipVfsReconcile: true as const } : {}),
-            };
-            const rolled = await rt.sessionFs.rollbackTo(req.sessionId, req.messageId, rollbackOptions);
+            // 工作区恢复失败后用户选了「只删对话」，再调时带 skipVfsReconcile。
+            const rolled = req.skipVfsReconcile
+                ? await rt.sessionFs.truncateFrom(req.sessionId, req.messageId)
+                : await rt.sessionFs.rollbackTo(req.sessionId, req.messageId);
             if (!rolled.ok) return Result.err(rolled.error);
             await ComposerStatusRefresh.afterSessionKkvCleared({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(undefined);

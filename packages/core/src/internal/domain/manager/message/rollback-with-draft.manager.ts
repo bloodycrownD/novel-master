@@ -10,7 +10,6 @@
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
-import type { RollbackOptions } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 
@@ -24,14 +23,24 @@ export class RollbackWithDraftManager {
     /** 批注草稿进程内 store（常驻内部行）。 */
     private get chatAnnotateDraftStore() { return CoreContainer.get("chatAnnotateDraftStore"); }
 
-    /** 回滚到一条消息并处理批注草稿：用户消息的附件还原成草稿，其余清空该会话草稿。 */
-    async rollbackTo(sessionId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
+    /** 回滚到一条消息并处理批注草稿。 */
+    async rollbackTo(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
+        return this.withDraft(sessionId, messageId, () => this.rollback.rollbackTo(sessionId, messageId));
+    }
+
+    /** 只删对话并处理批注草稿。 */
+    async truncateFrom(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
+        return this.withDraft(sessionId, messageId, () => this.rollback.truncateFrom(sessionId, messageId));
+    }
+
+    /** 先读锚点附件（消息随后会被删），执行回滚；成功后用户消息的附件还原成草稿，其余清空该会话草稿。 */
+    private async withDraft(sessionId: string, messageId: string, run: () => Promise<Result<void, AppError>>): Promise<Result<void, AppError>> {
         const found = await this.messageRepository.queryById(messageId);
         if (!found.ok) {
             return Result.err(found.error);
         }
         const anchor = found.value;
-        const rolled = await this.rollback.rollbackTo(sessionId, messageId, options);
+        const rolled = await run();
         if (!rolled.ok) {
             return Result.err(rolled.error);
         }

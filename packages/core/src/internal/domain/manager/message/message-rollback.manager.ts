@@ -20,12 +20,6 @@ import { CheckpointPayload } from "@/internal/domain/component/message/checkpoin
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SessionFilesManager } from "./session-files.manager.js";
 
-/** 回滚可选参数。 */
-export type RollbackOptions = {
-    /** 跳过工作区恢复，只删消息。 */
-    readonly skipVfsReconcile?: boolean;
-};
-
 /** 回滚到一条消息的事务管理器。 */
 export class MessageRollbackManager extends BaseManager {
     protected readonly row = "messageRollbackManager";
@@ -42,58 +36,80 @@ export class MessageRollbackManager extends BaseManager {
      * 回滚到一条消息：工作区恢复到这条消息出现前的样子（它的快照），再删掉这条消息和它后面的全部消息。
      */
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
-    async rollbackTo(sessionId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
+    async rollbackTo(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.messageRepository.queryById(messageId);
-            if (!found.ok) {
-                return Result.err(found.error);
+            const loaded = await self.loadAnchor(sessionId, messageId);
+            if (!loaded.ok) {
+                return Result.err(loaded.error);
             }
-            const anchor = found.value;
-            if (anchor == null) {
-                const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
-            }
-            if (anchor.sessionId !== sessionId) {
-                const descriptor = { key: "error.session_fs.rollback_message_session_mismatch", params: { message_id: messageId } } as const;
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH", { descriptor, messageId, sessionId }));
-            }
-            const foundSession = await self.container.get("sessionRepository").queryById(sessionId);
-            if (!foundSession.ok) {
-                return Result.err(foundSession.error);
-            }
-            if (foundSession.value == null) {
-                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-            }
-            const projectId = foundSession.value.projectId;
+            const { projectId, anchor } = loaded.value;
             const recordHash = anchor.checkpointRecordHash;
             const snapshot = recordHash == null ? Result.ok(new Map<string, string>()) : await self.snapshotTreeOf(projectId, sessionId, recordHash);
             if (!snapshot.ok) {
                 return Result.err(snapshot.error);
             }
-            return self.applyRollback(sessionId, projectId, anchor, snapshot.value, options);
-        });
-    }
-
-    /** 删掉锚点及其后的消息；除非跳过，先把工作区恢复到目标快照。 */
-    private async applyRollback(sessionId: string, projectId: string, anchor: NovelMasterChatMessage, targetTree: Map<string, string>, options?: RollbackOptions): Promise<Result<void, AppError>> {
-        if (!options?.skipVfsReconcile) {
+            const targetTree = snapshot.value;
             // 快照是空的却要清空一个有文件的工作区，多半是快照丢了，拒绝执行。
             if (targetTree.size === 0) {
-                const liveHeads = await this.sessionFilesManager.listHeads(projectId, sessionId);
+                const liveHeads = await self.sessionFilesManager.listHeads(projectId, sessionId);
                 if (!liveHeads.ok) {
                     return Result.err(liveHeads.error);
                 }
                 if (liveHeads.value.length > 0) {
-                    return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor: { key: "error.session_fs.rollback_undo_send_empty_target" }, sessionId, messageId: anchor.id }));
+                    return Result.err(new AppError("SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET", { descriptor: { key: "error.session_fs.rollback_undo_send_empty_target" }, sessionId, messageId }));
                 }
             }
             try {
-                await this.reconcileVfsPaths({ projectId, sessionId, targetTree });
+                await self.reconcileVfsPaths({ projectId, sessionId, targetTree });
             } catch (cause) {
                 const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchor.id }));
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId }));
             }
+            return self.deleteFrom(sessionId, anchor);
+        });
+    }
+
+    /**
+     * 只删对话：删掉这条消息和它后面的全部消息，工作区文件不动。
+     */
+    // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
+    async truncateFrom(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
+        return this.transactional(async (self) => {
+            const loaded = await self.loadAnchor(sessionId, messageId);
+            if (!loaded.ok) {
+                return Result.err(loaded.error);
+            }
+            return self.deleteFrom(sessionId, loaded.value.anchor);
+        });
+    }
+
+    /** 读锚点消息（存在、属于该会话）和它所在的会话。 */
+    private async loadAnchor(sessionId: string, messageId: string): Promise<Result<{ readonly anchor: NovelMasterChatMessage; readonly projectId: string }, AppError>> {
+        const found = await this.messageRepository.queryById(messageId);
+        if (!found.ok) {
+            return Result.err(found.error);
         }
+        const anchor = found.value;
+        if (anchor == null) {
+            const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
+            return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
+        }
+        if (anchor.sessionId !== sessionId) {
+            const descriptor = { key: "error.session_fs.rollback_message_session_mismatch", params: { message_id: messageId } } as const;
+            return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH", { descriptor, messageId, sessionId }));
+        }
+        const foundSession = await this.container.get("sessionRepository").queryById(sessionId);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        if (foundSession.value == null) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
+        }
+        return Result.ok({ anchor, projectId: foundSession.value.projectId });
+    }
+
+    /** 删掉锚点及其后的消息；真删到了行就清掉这个会话的输入框状态缓存（它是按当前消息算的）。 */
+    private async deleteFrom(sessionId: string, anchor: NovelMasterChatMessage): Promise<Result<void, AppError>> {
         const deleted = await this.messageRepository.deleteByParams({ sessionId, fromSeq: anchor.seq });
         if (!deleted.ok) {
             return Result.err(deleted.error);

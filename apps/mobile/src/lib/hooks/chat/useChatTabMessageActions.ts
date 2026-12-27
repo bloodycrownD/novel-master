@@ -15,12 +15,14 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {Container} from '@/lib/container';
-import type {RollbackOptions} from '@novel-master/core/service/message';
 import type {ManualCompactionHooks} from '@/lib/service/chat';
 import {AppConfirm} from '@/lib/app-confirm';
 import type { SnapshotCompleteSignal } from '@/lib/model/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
 import {AppLog} from '@/lib/utils/app-log';
+
+/** 回滚重试选项：工作区恢复失败、用户确认「只删对话」后带 skipVfsReconcile 再调一次。 */
+type RollbackOptions = {skipVfsReconcile?: boolean};
 
 const rollbackLog = AppLog.create('chat.rollback');
 
@@ -253,7 +255,9 @@ export function useChatTabMessageActions({
                 try {
                     // 回滚事务与按消息角色的批注草稿处理都在核心完成，失败时草稿一律不动；
                     // 端上只留投影恢复（applyComposerRestore）与状态条刷新。
-                    const rollbackResult = await Container.get('sessionFs').rollbackTo(sessionId, targetMessageId, options);
+                    const rollbackResult = options?.skipVfsReconcile
+                        ? await Container.get('sessionFs').truncateFrom(sessionId, targetMessageId)
+                        : await Container.get('sessionFs').rollbackTo(sessionId, targetMessageId);
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);
