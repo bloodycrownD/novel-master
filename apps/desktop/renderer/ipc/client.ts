@@ -84,7 +84,6 @@ export const {
     ipcMessagesShow,
     ipcMessagesHideRange,
     ipcMessagesShowRange,
-    ipcMessagesTruncateAfter,
     ipcMessagesDelete,
     ipcMessagesFork,
     ipcMessagesRollback,

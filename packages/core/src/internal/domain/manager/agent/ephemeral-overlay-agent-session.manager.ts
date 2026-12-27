@@ -59,23 +59,4 @@ export class EphemeralOverlayAgentSession {
     hideRange(fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         return this.base.hideRange(fromSeq, toSeq);
     }
-
-    /** nm-style: keep-public — 检查器跨类同名误判：AgentSession 端口契约方法，三个实现共享此名。 */
-    async truncateAfterMessage(afterMessageId: string | null): Promise<Result<void, AppError>> {
-        // EphemeralOverlayAgentSession 只在 RAM overlay 里追加消息；
-        // base 列表是只读历史，不在本职责范围内截断。
-        if (afterMessageId == null) {
-            this.overlay.length = 0;
-            return Result.ok(undefined);
-        }
-        const idx = this.overlay.findIndex((m) => m.id === afterMessageId);
-        if (idx >= 0) {
-            // anchor 命中 overlay：只截 overlay
-            this.overlay.splice(idx + 1);
-            return Result.ok(undefined);
-        }
-        // anchor 命中 base（turn 起点在历史里）：overlay 整段都是本 turn 写的，全清
-        this.overlay.length = 0;
-        return Result.ok(undefined);
-    }
 }

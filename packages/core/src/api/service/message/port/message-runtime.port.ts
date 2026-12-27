@@ -39,7 +39,4 @@ export interface MessageRuntimeService {
 
     /** 按 seq 区间切换隐藏状态（CAS）；返回受影响行数。 */
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
-
-    /** 截断指定消息之后的历史（物理删除 tail，连带检查点与缓存失效）。 */
-    truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
 }

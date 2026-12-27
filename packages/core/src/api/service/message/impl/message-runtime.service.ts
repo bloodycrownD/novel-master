@@ -45,8 +45,4 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {
         return this.manager.updateHiddenRange(sessionId, fromSeq, toSeq, hidden);
     }
-
-    truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
-        return this.manager.truncateAfter(sessionId, afterMessageId);
-    }
 }

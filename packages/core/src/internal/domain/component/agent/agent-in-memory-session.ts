@@ -59,20 +59,6 @@ export class InMemoryAgentSession {
         return Result.ok(count);
     }
 
-    async truncateAfterMessage(afterMessageId: string | null): Promise<Result<void, AppError>> {
-        if (afterMessageId == null) {
-            this.messages.length = 0;
-            this.seq = 0;
-            return Result.ok(undefined);
-        }
-        const idx = this.messages.findIndex((m) => m.id === afterMessageId);
-        if (idx < 0) {
-            return Result.ok(undefined);
-        }
-        this.messages.splice(idx + 1);
-        return Result.ok(undefined);
-    }
-
     /** All messages including hidden (tests). */
     /** nm-style: keep-public — 测试读取含 hidden 的完整消息列表。 */
     allMessages(): readonly NovelMasterChatMessage[] {

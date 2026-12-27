@@ -27,7 +27,6 @@ export class MessageManager extends BaseManager {
 
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
-    private get truncateTailManager() { return this.container.get("truncateTailManager"); }
     private get modelManager() { return this.container.get("modelManager"); }
 
     /** 附件写侧校验：空数组归一为 undefined；非法形状返回 CHAT_INVALID_ARGUMENT（safeParse 走 Result，不抛）。 */
@@ -142,54 +141,5 @@ export class MessageManager extends BaseManager {
             return Result.err(updated.error);
         }
         return Result.ok(updated.value);
-    }
-
-    async truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>> {
-        const foundSession = await this.sessionRepository.queryById(sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        if (foundSession.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-
-        if (afterMessageId == null) {
-            // anchor 为 null → 清空整 session（检查点指针随消息行一起删）。
-            const cleared = await this.transactional(async (self) => {
-                const deleted = await self.messageRepository.deleteByParams({ sessionId });
-                if (!deleted.ok) {
-                    return Result.err(deleted.error);
-                }
-                return Result.ok(undefined);
-            });
-            if (!cleared.ok) {
-                return cleared;
-            }
-            return Result.ok(undefined);
-        }
-
-        const foundAnchor = await this.messageRepository.queryById(afterMessageId);
-        if (!foundAnchor.ok) {
-            return Result.err(foundAnchor.error);
-        }
-        const anchor = foundAnchor.value;
-        if (anchor == null || anchor.sessionId !== sessionId) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${afterMessageId}`, kind: "message", id: afterMessageId, sessionId, messageId: afterMessageId }));
-        }
-
-        // tail 截断核心与回滚 / 批量删共用 `TruncateTailManager.truncate`：删除链、backfill
-        // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
-        // 版本行回收交删除链提交后的清理安排，截断本身不做。
-        const truncated = await this.transactional(async (self) => {
-            const truncation = await self.truncateTailManager.truncate({ sessionId, afterSeq: anchor.seq });
-            if (!truncation.ok) {
-                return Result.err(truncation.error);
-            }
-            return Result.ok(undefined);
-        });
-        if (!truncated.ok) {
-            return truncated;
-        }
-        return Result.ok(undefined);
     }
 }

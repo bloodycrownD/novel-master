@@ -152,7 +152,6 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_SHOW, Messages.show);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_HIDE_RANGE, Messages.hideRange);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_SHOW_RANGE, Messages.showRange);
-        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_TRUNCATE_AFTER, Messages.truncateAfter);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_DELETE, Messages.remove);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_FORK, Messages.fork);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_ROLLBACK, Messages.rollback);

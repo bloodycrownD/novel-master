@@ -19,7 +19,6 @@ export interface ChatAgentSessionMessages {
     append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
     updateByParams(sessionId: string, id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
-    truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
 }
 
 /**
@@ -64,11 +63,6 @@ export class ChatAgentSession {
 
     async hideRange(fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {
         return this.messages.updateHiddenRange(this.sessionId, fromSeq, toSeq, true);
-    }
-
-    /** nm-style: keep-public — 检查器跨类同名误判：AgentSession 端口契约方法，三个实现共享此名。 */
-    async truncateAfterMessage(afterMessageId: string | null): Promise<Result<void, AppError>> {
-        return this.messages.truncateAfter(this.sessionId, afterMessageId);
     }
 }
 
