@@ -58,8 +58,17 @@ interface ComposerDraft {
 ## 清理归属
 
 - **`user_vfs_pending` 域整个删掉**（域名、队列键、对它的所有清理调用）。没有写方。
-- **`file_cache` 的失效挪到它的主人那里**：工作区文件被回滚改动时（`rewindTo` 成功之后），由文件缓存自己清掉该会话的缓存。回滚管理器不再知道这个域。
 - `SESSION_KKV_COMPOSER_STATUS_DOMAINS` 删掉。
+
+## 文件缓存也建一个仓储
+
+负责人决定：`file_cache` 域和输入框草稿一样，建一个专门的仓储当主人。
+
+现状：核心包里有七个文件直接碰这个域。`load-or-fill-file-cache` 写它，`assemble-workplace-display` 读它，`overflow-sink` 写它；另外有四处各自清它——清理会话的提示缓存、手动压缩、置位、回滚。
+
+目标：新建 `FileCacheRepository`，接口是读、写、清；读写它的四个管理器改成经它读写，四处「清」都改成调它的 `clear(sessionId)`。回滚管理器里那个按域循环的 `clearDomain` 随之消失。核心包里不再有任何地方直接对这个域调 `sessionKkvRepository`。
+
+由此定一条通用规矩，这次先在这两个域上落实：**session kkv 是裸的键值仓库，每个域有一个自己的仓储当主人，裸仓库只许这些仓储碰。** 这次做完、验证过之后再写进持久规则。
 
 ## 迁移 `composer-draft-unify-v1`
 
