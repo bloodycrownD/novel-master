@@ -9,8 +9,7 @@
  */
 
 import { Random } from "@/api/common/util/random.js";
-import { NovelMasterChatMessage, type MessageAttachment } from "@/api/model/message/message.js";
-import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
+import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -29,18 +28,6 @@ export class MessageManager extends BaseManager {
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get modelManager() { return this.container.get("modelManager"); }
 
-    /** 附件写侧校验：空数组归一为 undefined；非法形状返回 CHAT_INVALID_ARGUMENT（safeParse 走 Result，不抛）。 */
-    private validatedAttachments(attachments: readonly MessageAttachment[] | undefined): Result<readonly MessageAttachment[] | undefined, AppError> {
-        if (attachments != null && attachments.length > 0) {
-            const parsed = messageAttachmentsSchema.safeParse(attachments);
-            if (!parsed.success) {
-                return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `invalid attachments: ${parsed.error.message}` }));
-            }
-            return Result.ok(parsed.data);
-        }
-        return Result.ok(undefined);
-    }
-
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.messageRepository.queryByParams(params);
     }
@@ -56,10 +43,6 @@ export class MessageManager extends BaseManager {
         }
         if (foundSession.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        const attachments = this.validatedAttachments(message.attachments);
-        if (!attachments.ok) {
-            return Result.err(attachments.error);
         }
         const createdAtMs = Date.now();
         let vendorModelId: string | null = null;
@@ -87,7 +70,7 @@ export class MessageManager extends BaseManager {
                 .modelName(vendorModelId)
                 .createdAtMs(createdAtMs)
                 .hidden(false)
-                .attachments(attachments.value)
+                .attachments(message.attachments)
                 .usage(message.usage)
                 .extra(message.extra)
                 .build();
