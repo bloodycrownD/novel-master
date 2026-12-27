@@ -50,10 +50,24 @@
 - [ ] 公式本体有两份，要不要合并。
 - [ ] 消息发号能不能改成一条 `INSERT`。
 
+## 七、测试报错清零
+
+目标：核心包和手机端的测试跑完是 0 失败；类型检查是 0 错误。按「先让人能跑、再让它是绿的、最后守住绿」三步走。
+
+- [ ] 补测试的子代理回来后，拿它的报告当底账：它会逐个列出「主干本来就红、与这次重构无关」的失败。把那份清单抄到这里，下面已知的几条并进去。
+- [ ] **核心包 `test/bootstrap`**（已知 24 条）：
+  - `chat-message-content-blocks-v2` 迁移的 7 条：报 `table chat_message has no column named provider`，是夹具造的老库形态和迁移预期对不上。
+  - 「schema 列对齐」的 4 条：`agent_config_json` 相关断言，而这一列早已经被删掉了，断言本身过期。
+  - 版本基线检查 1 条：`chat_project` 配置残留加缺基线登记时，期望返回升级提示。
+  - `vfs-unified-path-v1` 的 10 条：卡在「随机技能名生成连续撞名」的不变量上，是测试夹具里的随机名生成有问题，不是迁移本身有问题。
+  - `seed-general-agent.test.ts`、`unified-root-row.test.ts`：导入了早已不存在的 `sqlite-message-checkpoint.repository.js`，一加载就报找不到模块。
+- [ ] **手机端**：两份回滚 hook 的测试本来就有 15 项失败（mock 还在调已经不存在的 `rollbackWithDraft`）。
+- [ ] **手机端类型检查**本来就有 1 条错误：`src/lib/repository/chat/impl/chat.repository.ts` 里 `"degraded"` 不在联合类型 `"primary" | "backfill"` 里。
+- [ ] 上面的都清掉之后，把测试和类型检查接进 CI 当强制门禁（现在 lint 那一步是「允许红」的），防止再欠回来。
+- [ ] 给 CI 加一条规则：测试失败数只能减少不能增加。
+
 ## 七、早就欠着的
 
-- [ ] 核心包 `test/bootstrap` 目录里一批与手头工作无关的既有失败：`chat-message-content-blocks-v2` 迁移缺 `provider` 列（7 条）；`agent_config_json` 列对齐的断言（4 条）；版本基线检查的一条；`vfs-unified-path-v1` 随机技能名连续撞名（10 条）；`seed-general-agent.test.ts`、`unified-root-row.test.ts` 导入了不存在的仓储。
-- [ ] 手机端两份回滚 hook 的测试本来就有 15 项失败。
 - [ ] 手机端类型检查本来就有 1 条错误：`chat.repository.ts` 里 `"degraded"` 没在联合类型里。
 - [ ] `file-history.service.ts` 里「UUID 没有大小顺序」的注释已经过时，UUIDv7 是有顺序的。
 - [ ] Clash：`msftconnecttest.com` 被规则送进代理，导致 Windows 联网探测一直拨号失败（不影响上网，网络图标可能显示无 Internet）。在 Clash 里把这个域名设成直连。
