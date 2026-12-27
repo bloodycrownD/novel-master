@@ -219,10 +219,7 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            // 工作区恢复失败后用户选了「只删对话」，再调时带 skipVfsReconcile。
-            const rolled = req.skipVfsReconcile
-                ? await rt.sessionFs.truncateFrom(req.messageId)
-                : await rt.sessionFs.rollbackTo(req.messageId);
+            const rolled = await rt.sessionFs.rollbackTo(req.messageId);
             if (!rolled.ok) return Result.err(rolled.error);
             await ComposerStatusRefresh.afterSessionKkvCleared({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(undefined);
@@ -301,7 +298,7 @@ export const Messages = {
         return IpcResults.from(async () => Result.ok(ChatParts.toolCardPath(req.toolName, req.input) ?? null));
     },
 
-    /** 回滚确认 Alert 的 descriptor（primary / degraded / backfill）。 */
+    /** 回滚确认 Alert 的 descriptor（primary / backfill）。 */
     rollbackConfirm(req: MessagesRollbackConfirmRequest): Promise<IpcResult<RollbackConfirmDescriptor>> {
         return IpcResults.from(async () => Result.ok(ChatParts.descriptor(req.mode, req.kind, req.missingPaths == null ? undefined : { missingPaths: req.missingPaths })));
     },

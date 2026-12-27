@@ -7,7 +7,6 @@ import {useCallback, useRef} from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { type NovelMasterChatMessage } from '@novel-master/core/model/message';
 
-import {FormatError} from '@/lib/errors/format-error';
 import {chatTranslator} from '@/lib/utils/i18n/chat';
 import {coreT} from '@/lib/utils/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -20,9 +19,6 @@ import {AppConfirm} from '@/lib/app-confirm';
 import type { SnapshotCompleteSignal } from '@/lib/model/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
 import {AppLog} from '@/lib/utils/app-log';
-
-/** 回滚重试选项：工作区恢复失败、用户确认「只删对话」后带 skipVfsReconcile 再调一次。 */
-type RollbackOptions = {skipVfsReconcile?: boolean};
 
 const rollbackLog = AppLog.create('chat.rollback');
 
@@ -230,34 +226,15 @@ export function useChatTabMessageActions({
                 setDraftRestoreToken(t => t + 1);
             };
 
-            const runRollback = async (targetMessageId: string, options?: RollbackOptions) => {
-                // 失败分流统一收口（错误通道迁移四期）：core 回滚的已知失败沿 Result
-                // 到达，缺版本等文件回滚失败走降级 / toast 分流；后段未知异常仍由下方
-                // catch 进同一入口，两条通道终端一致。
+            const runRollback = async (targetMessageId: string) => {
+                // 失败统一提示：core 回滚的已知失败沿 Result 到达，后段未知异常由 catch 接住，两条通道都进同一个 toast。
                 const onRollbackFailure = (error: unknown): void => {
-                    if (!options?.skipVfsReconcile && Container.get('messageRollback').isVfsDegradable(error)) {
-                        const errorMessage = FormatError.format(error);
-                        const confirmMessage = chatTranslator(Container.get('chat').descriptor(mode, 'degraded'));
-                        void AppConfirm.confirm({title: coreT({key: "ui.chat.workspace_restore_fail_title"}), message: `${errorMessage}\n\n${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_degraded_title"}), danger: true}}).then(picked => {
-                            if (picked !== 'confirm') {
-                                return;
-                            }
-                            void runRollback(targetMessageId, {
-                                skipVfsReconcile: true,
-                            }).catch(err => {
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
-                            });
-                        });
-                        return;
-                    }
                     showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), error), {kind: 'error'});
                 };
                 try {
                     // 回滚事务与按消息角色的批注草稿处理都在核心完成，失败时草稿一律不动；
                     // 端上只留投影恢复（applyComposerRestore）与状态条刷新。
-                    const rollbackResult = options?.skipVfsReconcile
-                        ? await Container.get('sessionFs').truncateFrom(targetMessageId)
-                        : await Container.get('sessionFs').rollbackTo(targetMessageId);
+                    const rollbackResult = await Container.get('sessionFs').rollbackTo(targetMessageId);
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);
@@ -277,7 +254,7 @@ export function useChatTabMessageActions({
                     resetStreamingDisplay();
                     await reloadMessages(true);
                     await applyComposerRestore();
-                    showToast(options?.skipVfsReconcile ? coreT({key: "ui.chat.rollback_truncated"}) : coreT({key: "ui.chat.rollback_success"}), options?.skipVfsReconcile ? {kind: 'info'} : {kind: 'success'});
+                    showToast(coreT({key: "ui.chat.rollback_success"}), {kind: 'success'});
                     // token 刷新错峰：等「reloadMessages 触发的快照末片 post + deferred
                     // actions 排空」信号之后再发起 token 全量重算；信号迟到/超时兜底
                     // 照旧刷新（回到现状时机，不悬挂）。
@@ -286,8 +263,7 @@ export function useChatTabMessageActions({
                     }
                     void refreshChatTokenLabel();
                 } catch (error) {
-                    // 后段未知异常（reloadMessages / composer 恢复等）与 Result 通道
-                    // 共用同一分流收口。
+                    // 后段未知异常（reloadMessages / composer 恢复等）与 Result 通道共用同一个提示。
                     onRollbackFailure(error);
                 }
             };

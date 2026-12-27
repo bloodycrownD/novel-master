@@ -96,15 +96,9 @@ type RollbackConfirmContext = {
 type ConfirmState =
     | { kind: 'set-floor'; messageId: string }
     | ({ kind: 'rollback'; messageId: string } & RollbackConfirmContext)
-    | ({
-            kind: 'rollback-degraded';
-            messageId: string;
-            errorMessage: string;
-        } & RollbackConfirmContext)
     | null;
 
 type ExecuteRollbackOptions = {
-    skipVfsReconcile?: boolean;
     rollbackMode?: RollbackMode;
     restoreText?: string | null;
     restoreAttachments?: readonly MessageAttachmentDto[] | null;
@@ -711,30 +705,14 @@ export function ConversationPanel({
                 projectId,
                 sessionId,
                 messageId,
-                ...(options?.skipVfsReconcile ? { skipVfsReconcile: true } : {}),
             });
             if (!result.ok) {
-                if (
-                    result.error.code === 'SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED'
-                ) {
-                    setConfirmState({
-                        kind: 'rollback-degraded',
-                        messageId,
-                        errorMessage: result.error.message,
-                        rollbackMode,
-                        restoreText,
-                        restoreAttachments,
-                    });
-                    return;
-                }
                 showToast(result.error.message);
                 return;
             }
             onStreamReset();
             await reloadMessages();
-            if (!options?.skipVfsReconcile) {
-                notifyWorkspaceMutated();
-            }
+            notifyWorkspaceMutated();
             // 通知 SessionDetailDrawer 这类订阅方刷新（与 session-compacted 同范式，按 sessionId 过滤）
             window.dispatchEvent( new CustomEvent('messages-rollback', { detail: { sessionId } }) );
             // D8：main 已推空 ops；renderer 仅正文 + annotate ∪（禁止用 prev 盖回旧 user_ops chip）
@@ -745,7 +723,7 @@ export function ConversationPanel({
                 setComposerAttachments(restored);
                 return next.text;
             });
-            showToast(options?.skipVfsReconcile ? coreT({key: "ui.chat.rollback_truncated"}) : coreT({key: "ui.chat.rollback_success"}));
+            showToast(coreT({key: "ui.chat.rollback_success"}));
         },
         [projectId, sessionId, reloadMessages, notifyWorkspaceMutated, onStreamReset],
     );
@@ -829,13 +807,6 @@ export function ConversationPanel({
                 restoreText: state.restoreText,
                 restoreAttachments: state.restoreAttachments,
             });
-        } else if (state.kind === 'rollback-degraded') {
-            await executeRollback(state.messageId, {
-                skipVfsReconcile: true,
-                rollbackMode: state.rollbackMode,
-                restoreText: state.restoreText,
-                restoreAttachments: state.restoreAttachments,
-            });
         } else if (state.kind === 'set-floor') {
             const result = await ipcMessagesSetFloor({
                 projectId,
@@ -872,13 +843,7 @@ export function ConversationPanel({
             return;
         }
         let cancelled = false;
-        let req: { mode: typeof confirmState.rollbackMode; kind: 'degraded' | 'primary' };
-        if (confirmState.kind === 'rollback-degraded') {
-            req = { mode: confirmState.rollbackMode, kind: 'degraded' as const };
-        } else {
-            req = { mode: confirmState.rollbackMode, kind: 'primary' as const };
-        }
-        void ipcMessagesRollbackConfirm(req).then((r) => {
+        void ipcMessagesRollbackConfirm({ mode: confirmState.rollbackMode, kind: 'primary' }).then((r) => {
             if (!cancelled) {
                 setRollbackConfirmText(r.ok ? chatTranslator(r.data) : '');
             }
@@ -893,9 +858,6 @@ export function ConversationPanel({
         if (confirmState.kind === 'set-floor') {
             return coreT({key: "ui.chat.set_floor_confirm_msg"});
         }
-        if (confirmState.kind === 'rollback-degraded') {
-            return `${confirmState.errorMessage}\n\n${rollbackConfirmText}`;
-        }
         return rollbackConfirmText;
     })();
 
@@ -903,9 +865,6 @@ export function ConversationPanel({
     switch (confirmState?.kind) {
         case 'set-floor':
             confirmTitle = coreT({key: "ui.chat.set_floor_confirm_title"});
-            break;
-        case 'rollback-degraded':
-            confirmTitle = coreT({key: "ui.chat.workspace_restore_fail_title"});
             break;
         default:
             confirmTitle = coreT({key: "ui.common.confirm_op"});
@@ -916,9 +875,6 @@ export function ConversationPanel({
     switch (confirmState?.kind) {
         case 'set-floor':
             confirmLabel = coreT({key: "ui.transcript.menu.set_floor"});
-            break;
-        case 'rollback-degraded':
-            confirmLabel = coreT({key: "ui.chat.rollback_degraded_title"});
             break;
         default:
             confirmLabel = coreT({key: "ui.common.confirm"});
@@ -1071,10 +1027,7 @@ export function ConversationPanel({
                 title={confirmTitle}
                 message={confirmMessage}
                 confirmLabel={confirmLabel}
-                danger={
-                    confirmState?.kind === 'rollback' ||
-                    confirmState?.kind === 'rollback-degraded'
-                }
+                danger={confirmState?.kind === 'rollback'}
                 onConfirm={() => void handleConfirm()}
                 onCancel={() => setConfirmState(null)}
             />

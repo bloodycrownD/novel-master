@@ -37,7 +37,6 @@ import type {ChatService} from './chat/port/chat.port';
 import type {ChatPromptTokenLabel} from './chat/port/chat-prompt-token-label.port';
 import type {ChatTranscriptEngine} from './chat/port/chat-transcript-engine.port';
 import type {ManualCompactionService} from './chat/port/manual-compaction.port';
-import type {MessageRollbackService} from './chat/port/message-rollback.port';
 import type {MessagesService} from './chat/port/messages.port';
 import type {PromptPreviewService} from './chat/port/prompt-preview.port';
 import type {SessionPromptInputService} from './chat/port/session-prompt-input.port';
@@ -170,7 +169,6 @@ export interface ServiceRows {
     /** 手动压缩编排：runCompaction → UI 尾巴（与置位同口径；逻辑本体住 manualCompactionManager，同层依赖整改②）。 */
     readonly manualCompaction: ManualCompactionService;
     /** 消息长按回滚唯一通道 + 回滚失败分流三查询（§7.2）。 */
-    readonly messageRollback: MessageRollbackService;
     /** 真实提示词预览：agent prompts + structured turns（RealPromptScreen 唯一出口）。 */
     readonly promptPreview: PromptPreviewService;
     /** 会话提示词输入组装：可见消息 + worktree/VFS 上下文 → LLM 输入（real prompt / token count 共用）。 */

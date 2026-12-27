@@ -31,19 +31,13 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
 }));
 
 // 回滚链经登记表现取（R20 后 Container.get('sessions').rollbackWithDraft + 'chat' 行 +
-// 'messageRollback'/'projectComposerStatus'/'chatSessionsApi'）：测试 mock 登记表按槽给
+// 'projectComposerStatus'/'chatSessionsApi'）：测试 mock 登记表按槽给
 // 替身（spec §10.1），读未填槽即抛；sessions 槽直连上面的 mockRollbackWithDraft，
-// 断言不变；chat 槽给真装配（判定/文案/编辑规则逐字转调核心单例）；失败分流三查询
-// 给「非 backfill / 非降级」假件，失败沿 toast 出口（与既有用例场景一致）。
+// 断言不变；chat 槽给真装配（判定/文案/编辑规则逐字转调核心单例）；失败沿 toast 出口。
 jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-fakeServices('messageRollback', {
-    isRevisionBackfillRequired: () => false,
-    readRevisionBackfillMissingPaths: () => [],
-    isVfsDegradable: () => false,
-});
 // 回滚事务通道（R20 两端一份后收 sessionFs 行）：hook 经 Container.get('sessionFs')
 // .rollbackWithDraft 触达核心回滚——断言面保持打在 mockRollbackWithDraft 上。
 fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});

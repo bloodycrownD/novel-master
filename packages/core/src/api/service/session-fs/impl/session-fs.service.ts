@@ -22,4 +22,5 @@ export class DefaultSessionFsService implements SessionFsService {
     async truncateFrom(messageId: string): Promise<Result<void, AppError>> {
         return this.rollbackManager.truncateFrom(messageId);
     }
+
 }

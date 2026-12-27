@@ -63,17 +63,14 @@
     edit_message_placeholder: 输入消息内容
     fork_done: "已分叉：{name}"
     rollback_success: 回滚成功
-    rollback_truncated: 对话已截断，工作区未恢复
     rollback_blocked_title: 暂时无法回滚
     rollback_blocked_msg: Agent 正在运行，请先停止生成或等本轮完成后再回滚。
     set_floor_done: 已置位
     set_floor_confirm_title: 置位到此消息？
     set_floor_confirm_msg: 此消息之前将不参与提示词，此消息及之后将恢复可见。
     rollback_confirm_title: 回滚到此消息
-    rollback_degraded_title: 仅删除后续对话
     rollback_continue: 继续回滚
     snapshot_missing: 快照丢失
-    workspace_restore_fail_title: 无法恢复工作区
     context_up_to_date: 上下文已是最新状态
     compacting_toast: 正在压缩上下文…
     compact_done: 已压缩

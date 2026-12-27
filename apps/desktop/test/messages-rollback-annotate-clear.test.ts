@@ -108,7 +108,6 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
             sessionId,
             messageId: msg.id,
             mode: "undo-send",
-            skipVfsReconcile: true,
         });
         assert.equal(result.ok, true);
 
@@ -172,7 +171,6 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
             sessionId,
             messageId: assistant.id,
             mode: "rewind",
-            skipVfsReconcile: true,
         });
         assert.equal(result.ok, true);
         assert.equal(annotateDraftService.list(sessionId).length, 0);

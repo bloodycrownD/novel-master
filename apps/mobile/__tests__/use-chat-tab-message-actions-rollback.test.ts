@@ -57,7 +57,6 @@ const mockSessions = {
 // annotateDraftRepository 槽 = 核心 annotateDraft 常驻行实例（对象装配后薄类无构造参数，类内取值属性现取）。
 fakeServices('annotateDraftRepository', annotateDraftService);
 fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
-fakeServices('messageRollback', {isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
 fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
 // 依赖拆槽（对象装配后服务/仓储无构造参数）：chatRepository / sessions / state 等按取值属性清单登记，
 // agentRegistry 最小假件保住 SessionsApi.loadAgentMeta 参数求值取件链；projectComposerStatus

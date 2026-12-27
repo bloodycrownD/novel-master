@@ -11,13 +11,11 @@
 import type { ChatMessageDescriptor } from "@/api/model/chat/keys.js";
 
 /** 确认文案种类。 */
-export type RollbackConfirmKind = "primary" | "degraded" | "backfill";
+export type RollbackConfirmKind = "primary" | "backfill";
 
 type RollbackConfirmKey =
     | "chat.rollback.confirm.primary.undo_send"
     | "chat.rollback.confirm.primary.rewind"
-    | "chat.rollback.confirm.degraded.undo_send"
-    | "chat.rollback.confirm.degraded.rewind"
     | "chat.rollback.confirm.backfill";
 
 /** 回滚确认文案 descriptor（key + params，宿主 translator 渲染）。 */

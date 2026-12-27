@@ -49,7 +49,6 @@ import {DefaultChatService} from '../service/chat/impl/chat.service';
 import {ChatPromptTokensService} from '../service/chat/impl/chat-prompt-tokens.service';
 import {ChatTranscriptEngine} from '../service/chat/impl/chat-transcript-engine.service';
 import {ManualCompactionService} from '../service/chat/impl/manual-compaction.service';
-import {MessageRollbackService} from '../service/chat/impl/message-rollback.service';
 import {MessagesService} from '../service/chat/impl/messages.service';
 import {PromptPreviewService} from '../service/chat/impl/prompt-preview.service';
 import {SessionPromptInputService} from '../service/chat/impl/session-prompt-input.service';
@@ -172,7 +171,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；逻辑住 manualCompactionManager（同层依赖整改②），本行改薄壳转调
     manualCompaction: () => new ManualCompactionService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
-    messageRollback: () => new MessageRollbackService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     promptPreview: () => new PromptPreviewService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new

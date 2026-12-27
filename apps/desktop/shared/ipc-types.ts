@@ -808,8 +808,6 @@ export type SessionFsRollbackRequest = {
     readonly projectId: string;
     readonly sessionId: string;
     readonly messageId: string;
-    /** 为 true 时仅截断消息，不恢复工作区文件。 */
-    readonly skipVfsReconcile?: boolean;
 };
 
 /** formatToken：`@路径` token 的展示格式化（composer 输入回显，边界①展示格式化留前端通道）。 */
@@ -1001,10 +999,10 @@ export type MessagesToolCardPathRequest = {
     readonly input: Record<string, unknown> | null;
 };
 
-/** rollbackConfirm：回滚确认 Alert 的 descriptor（primary / degraded / backfill）。 */
+/** rollbackConfirm：回滚确认 Alert 的 descriptor（primary / backfill）。 */
 export type MessagesRollbackConfirmRequest = {
     readonly mode: "undo_send" | "rewind";
-    readonly kind: "primary" | "degraded" | "backfill";
+    readonly kind: "primary" | "backfill";
     readonly missingPaths?: readonly string[];
 };
 

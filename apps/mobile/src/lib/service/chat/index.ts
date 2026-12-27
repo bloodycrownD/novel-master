@@ -10,6 +10,5 @@ export type {ManualCompactionHooks, ManualCompactionService} from './port/manual
 export type {SessionStreamUnitManager, SessionStreamUnitView, SessionStreamUnitStatus, SessionStreamUnitSettledStatus, SessionStreamMessageProjection, SessionStreamUnitStreamPayload, SessionStreamWebviewHandle} from './port/session-stream-unit-manager.port';
 export type {ChatPromptTokenLabel, TokenLabelOptions} from './port/chat-prompt-token-label.port';
 export type {ChatTranscriptEngine} from './port/chat-transcript-engine.port';
-export type {MessageRollbackService} from './port/message-rollback.port';
 export type {PromptPreviewService} from './port/prompt-preview.port';
 export type {SessionPromptInputService} from './port/session-prompt-input.port';
