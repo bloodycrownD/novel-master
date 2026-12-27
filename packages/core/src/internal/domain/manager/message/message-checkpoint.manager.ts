@@ -51,22 +51,6 @@ export class MessageCheckpointManager extends BaseManager {
         });
     }
 
-    /** 清掉指定消息的检查点指针。 */
-    async release(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
-        const found = await this.messageManager.queryById(messageId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        if (found.value == null || found.value.sessionId !== sessionId) {
-            return Result.ok(undefined);
-        }
-        const updated = await this.messageManager.updateByParams(sessionId, messageId, { checkpointRecordHash: null });
-        if (!updated.ok) {
-            return Result.err(updated.error);
-        }
-        return Result.ok(undefined);
-    }
-
     isVfsDegradable(error: unknown): boolean {
         return RollbackErrorGuards.isVfsDegradable(error);
     }

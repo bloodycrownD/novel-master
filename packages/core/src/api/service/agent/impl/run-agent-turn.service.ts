@@ -280,7 +280,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     private get messages() { return CoreContainer.get("messageRuntimeService"); }
     // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿：messageCheckpoint 行的 CoreSet 类型是服务端口形态，本服务消费的三成员在管理器类上签名一致；行值即该类实例，2026-12-12）。
-    private get messageCheckpoint(): { capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>>; release?(sessionId: string, messageId: string): Promise<Result<void, AppError>> } { return CoreContainer.get("messageCheckpointManager"); }
+    private get messageCheckpoint(): { capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>> } { return CoreContainer.get("messageCheckpointManager"); }
     private get eventBus() { return CoreContainer.get("eventBus"); }
     /** 单树 VFS（内部行 vfsManager 直取实例）。 */
     private get vfs() { return CoreContainer.get("vfsManager"); }
@@ -1005,7 +1005,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const shouldAppendNewUser = trimmed !== "" || scannedComposer.length > 0 || hasAnnotateDrafts;
 
             // S-1：append + capture 这条跨资源写链走 CoordinatedWrite，任一步失败按逆序补偿。
-            // append 的补偿是删掉刚写入的消息；capture 的补偿是 release 刚写的 checkpoint。
+            // append 的补偿是删掉刚写入的消息；刚写的快照记录不用撤，没人引用后由数据清理回收。
             const coordinatedWrite = CoreContainer.get("coordinatedWrite")();
             if (shouldAppendNewUser) {
                 stage = "append-user-message";
@@ -1049,15 +1049,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     if (!captured.ok) return Result.err(captured.error);
                     return Result.ok(undefined);
                 },
-                rollback: async () => {
-                    const anchorId = checkpointAnchorMessageId;
-                    if (anchorId != null) {
-                        // release 可选：runtime 未提供时按 best-effort no-op 处理。
-                        const released = await this.messageCheckpoint.release?.(scope.sessionId, anchorId);
-                        if (released != null && !released.ok) return Result.err(released.error);
-                    }
-                    return Result.ok(undefined);
-                },
+                // 没有要撤的：快照记录内容按哈希共享，这条消息被上一步的补偿删掉后它就没人引用，由数据清理回收。
+                rollback: async () => Result.ok(undefined),
             });
 
             const coordinatedRun = await coordinatedWrite.run();

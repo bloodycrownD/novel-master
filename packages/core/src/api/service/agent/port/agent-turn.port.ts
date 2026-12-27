@@ -142,7 +142,6 @@ export type AgentTurnWebsiteConfig = {
  */
 type AgentTurnCheckpointOps = {
     capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>>;
-    release(sessionId: string, messageId: string): Promise<Result<void, AppError>>;
 };
 
 /**

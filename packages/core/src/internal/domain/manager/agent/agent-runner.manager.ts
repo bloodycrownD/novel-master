@@ -163,7 +163,7 @@ export class DefaultAgentRunner {
     private get preferences(): AgentRunnerPreferences { return CoreContainer.get("persistentPreferences"); }
 
     /** mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run（messageCheckpoint 行切片；两轨装配恒传，与原行为一致）。 */
-    private get messageCheckpoint(): Pick<MessageCheckpointManager, "capture" | "release"> { return CoreContainer.get("messageCheckpointManager"); }
+    private get messageCheckpoint(): Pick<MessageCheckpointManager, "capture"> { return CoreContainer.get("messageCheckpointManager"); }
 
     /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
     private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }

@@ -20,6 +20,4 @@ export interface MessageCheckpointService {
     capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>>;
     /** 判断错误是否可降级为仅截断消息（含 cause 链）。 */
     isVfsDegradable(error: unknown): boolean;
-    /** 清掉指定消息的 checkpoint 指针（幂等；无 checkpoint 时不抛错）。 */
-    release(sessionId: string, messageId: string): Promise<Result<void, AppError>>;
 }
