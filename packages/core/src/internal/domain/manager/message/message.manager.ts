@@ -78,7 +78,7 @@ export class MessageManager extends BaseManager {
         const createdAtMs = Date.now();
         let modelName: string | null = null;
         if (message.role === "assistant") {
-            const resolved = await this.agentResolveManager.resolveModelNameForSession(foundSession.value.projectId, sessionId);
+            const resolved = await this.agentResolveManager.resolveModelNameForSession(sessionId);
             if (!resolved.ok) {
                 return Result.err(resolved.error);
             }
@@ -138,7 +138,7 @@ export class MessageManager extends BaseManager {
         const createdAtMs = Date.now();
         let modelName: string | null = null;
         if (message.role === "assistant") {
-            const resolved = await this.agentResolveManager.resolveModelNameForSession(foundSession.value.projectId, sessionId);
+            const resolved = await this.agentResolveManager.resolveModelNameForSession(sessionId);
             if (!resolved.ok) {
                 return Result.err(resolved.error);
             }
@@ -185,7 +185,7 @@ export class MessageManager extends BaseManager {
                 return Result.err(foundSession.error);
             }
             if (foundSession.value != null) {
-                const resolved = await this.agentResolveManager.resolveModelNameForSession(foundSession.value.projectId, existingBefore.sessionId);
+                const resolved = await this.agentResolveManager.resolveModelNameForSession(existingBefore.sessionId);
                 if (!resolved.ok) {
                     return Result.err(resolved.error);
                 }

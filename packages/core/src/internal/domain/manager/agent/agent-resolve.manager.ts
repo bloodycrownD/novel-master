@@ -159,21 +159,23 @@ export class AgentResolveManager extends BaseManager {
     }
 
     /**
-     * 助手消息的模型名快照：按项目 + 会话解析运行时定义，再走 run 的模型解析链
-     * （智能体 pin 优先、其次会话 modelId；工作区默认模型不参与），最后取已保存
-     * 模型的 vendorModelId（写 `chat_message.model_name` 列）。
-     * 解析不到（未配模型 / 旧会话无 agentConfig 等）返回 null，由调用方落空列。
+     * 会话现在该用的模型名（写 `chat_message.model_name` 列）：会话绑定的智能体有有效定义
+     * 就用定义上的模型，否则用会话自己记的模型，再按模型 id 取 vendorModelId。
+     * 会话不存在、没配模型、解析不到都返回 null，不阻断消息落库。
      */
-    async resolveModelNameForSession(projectId: string, sessionId: string): Promise<Result<string | null, AppError>> {
-        const definition = await this.resolveDefinitionForSession(projectId, sessionId);
-        if (!definition.ok) {
+    async resolveModelNameForSession(sessionId: string): Promise<Result<string | null, AppError>> {
+        const foundSession = await this.sessionManager.queryById(sessionId);
+        if (!foundSession.ok || foundSession.value == null) {
             return Result.ok(null);
         }
-        const modelId = await this.resolveApplicationModelIdForRun(definition.value.definition, sessionId);
-        if (!modelId.ok) {
+        const { projectId, agentConfig } = foundSession.value;
+        const definition = agentConfig == null ? null : await this.agentManager.queryMergedById(projectId, agentConfig.agentId);
+        const pinnedModelId = definition?.ok === true ? definition.value?.model : undefined;
+        const modelId = pinnedModelId || agentConfig?.modelId;
+        if (modelId == null || modelId === "") {
             return Result.ok(null);
         }
-        const savedModel = await this.modelRepository.queryById({ id: modelId.value.savedModelId });
+        const savedModel = await this.modelRepository.queryById({ id: modelId });
         if (!savedModel.ok) {
             return Result.ok(null);
         }
