@@ -161,25 +161,36 @@ export class AgentResolveManager extends BaseManager {
     /**
      * 会话现在该用的模型名（写 `chat_message.model_name` 列）：会话绑定的智能体有有效定义
      * 就用定义上 pin 的模型，否则用会话记录的兜底模型，再按模型 id 取 vendorModelId。
-     * 会话不存在、没配模型、解析不到都返回 null，不阻断消息落库。
+     * 会话不存在、会话没绑智能体、两边都没配模型、模型查不到，一律报错，不悄悄落空列。
      */
-    async resolveModelNameForSession(sessionId: string): Promise<Result<string | null, AppError>> {
+    async resolveModelNameForSession(sessionId: string): Promise<Result<string, AppError>> {
         const foundSession = await this.sessionManager.queryById(sessionId);
-        if (!foundSession.ok || foundSession.value == null) {
-            return Result.ok(null);
+        if (!foundSession.ok) {
+            return Result.err(foundSession.error);
+        }
+        if (foundSession.value == null) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
         const { projectId, agentId, modelId: sessionModelId } = foundSession.value;
-        const definition = agentId == null ? null : await this.agentManager.queryMergedById(projectId, agentId);
-        const pinnedModelId = definition?.ok === true ? definition.value?.model : undefined;
-        const modelId = pinnedModelId || sessionModelId;
+        if (agentId == null) {
+            return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
+        }
+        const definition = await this.agentManager.queryMergedById(projectId, agentId);
+        if (!definition.ok) {
+            return Result.err(definition.error);
+        }
+        const modelId = definition.value?.model || sessionModelId;
         if (modelId == null || modelId === "") {
-            return Result.ok(null);
+            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
         }
         const savedModel = await this.modelRepository.queryById({ id: modelId });
         if (!savedModel.ok) {
-            return Result.ok(null);
+            return Result.err(savedModel.error);
         }
-        return Result.ok(savedModel.value?.vendorModelId ?? null);
+        if (savedModel.value == null) {
+            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
+        }
+        return Result.ok(savedModel.value.vendorModelId);
     }
 }
 
