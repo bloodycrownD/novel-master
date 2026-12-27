@@ -520,3 +520,10 @@ isVfsDegradable 查到的结论（没删，等负责人定）：它不是没人�
 ## assistant：
 
 archive-version-2-beta 已建在 1247e7e4f 并推到远端（网络重置重试三次才成；后台测试子代理的未提交改动不在存档里）。移除范围：apps/desktop、只有它在用的 packages/sksp-linux、sksp-mac、sksp-windows、仓库内的 novel-master-desktop-guide 技能；根 package.json、tsconfig.json、knip.json、.gitignore；ci.yml（blocking lint 步骤名与 check-ci-gates 登记表）、release.yml（desktop-windows、desktop-macos 两个 job、publish-release 的 needs、发布说明的下载节）；README、docs/release.md、nm-publish、nm-parallel-dev 的 script-patterns；package-lock 用 --package-lock-only 更新。保留 tdbc-driver-better-sqlite3（sksp-android、tdbc-conformance 与核心包测试在用）。已派后台子代理执行，不提交、不碰 packages/core/test 与 .openidea。输入框方案 prd.md 同步改成只涉及手机端（已提交）。
+
+
+## assistant：
+
+排查 Clash：内核日志显示 00:38:47 到 00:41:15 之间内核重启六次，TUN 模式下每次重启都会掐断所有连接，与 git 推送被重置、子代理 TLS 断开的报错和时间吻合；当前规则模式、TUN 开启、节点新加坡、直连与走代理访问 GitHub 均正常。另有 msftconnecttest.com 被代理出去导致拨号失败的警告，不影响使用。
+
+桌面端移除完成并提交（7e1e3f9bb，497 个文件）：子代理第一次因网络失败且未改任何文件，唤醒后重跑完成。核对：check:ci-gates 通过（16 步），release.yml 只剩 resolve-version / android-release / publish-release，core typecheck 通过。未提交、待办：packages/core/test/architecture 下三个守卫测试（runtime-contract、store-not-exposed、constructor-form）硬编码了 apps/desktop 路径，会因目录删除而失败，等补测试子代理结束后处理；node_modules 里指向已删目录的符号链接还在，下次完整 npm install 会清掉；assets/desktop.png 已无人引用；tdbc-driver-rn 的陈旧引用仍在 release.yml、android-nightly.yml、apps/mobile/README.md、docs/monorepo.md。
