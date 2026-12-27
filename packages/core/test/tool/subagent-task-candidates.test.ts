@@ -134,7 +134,7 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): 
         updatedAtMs: 0,
         settings: {
             schemaVersion: 2,
-            internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+            internal: { contextWindowTokens: 100000 },
             generation: { sampling: { enabled: false }, thinkingLevel: "off" },
         },
     };

@@ -1,13 +1,11 @@
 /**
  * 内容哈希纯工具：FNV-1a 轻量版 + SHA-256 精确版，均返回小写 hex。
  *
- * FNV-1a 消费方：token 块缓存的内容寻址键段（`chunkHash16`）与日志正文摘要
- * （`describeText`）。刻意不用 sha256——Hermes 无 JIT 下每块一次 sha256 的
- * 固定开销是计数热路径的病根（详见 `token-chunk-cache.ts` 的 `chunkHash16`
- * 注释）；FNV-1a 是纯 Uint32 乘加，零转码零堆分配零 BigInt。
+ * FNV-1a 消费方：MCP 工具名短哈希（`mcp-tool-name-formatter`）与日志正文摘要
+ * （`LogSanitize.describeText`）；纯 Uint32 乘加，零转码零堆分配零 BigInt。
  *
  * SHA-256 消费方：vfs content-store / session-kkv file_cache 的内容身份键、
- * message-checkpoint 回填、token 估算 memo。
+ * agent / skill 源内容哈希、message-checkpoint 回填。
  *
  * @module api/common/util/hash
  */

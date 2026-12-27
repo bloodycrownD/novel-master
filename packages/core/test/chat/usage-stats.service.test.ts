@@ -1564,7 +1564,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             `usage-model-${suffix}`,
             {
                 schemaVersion: 2,
-                internal: { contextWindowTokens: 8192, tokenCounterMode: "auto" },
+                internal: { contextWindowTokens: 8192 },
                 generation: { sampling: { enabled: false }, thinkingLevel: "off" },
             },
             true,
