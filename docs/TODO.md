@@ -54,7 +54,14 @@
 
 目标：核心包和手机端的测试跑完是 0 失败；类型检查是 0 错误。按「先让人能跑、再让它是绿的、最后守住绿」三步走。
 
-- [ ] 补测试的子代理回来后，拿它的报告当底账：它会逐个列出「主干本来就红、与这次重构无关」的失败。把那份清单抄到这里，下面已知的几条并进去。
+- [x] 底账已拿到（2026-12-28 全量跑一次）：核心包 **449 个文件、3386 条用例，通过 3057，失败 329**。失败集中在下面几类里，按类清，不用一个文件一个文件啃：
+  - **夹具没配模型**（最大的一类，估计上百条）：很多测试用真实会话追加 `assistant` 消息，而夹具里的默认智能体没有 `model`，`MessageManager.append` 现在要求能解析出模型，于是报 `agent model not set` / `AGENT_MODEL_NOT_SET`。涉及 `agent/`、`chat/chat.services`、`provider/`、`service/agent/`、`service/chat/`、`usage/`、`prompt/`、`session-run-state/` 等大批文件。清法：给测试夹具的默认智能体配上模型（一处修，全线消），不要逐个用例去绕。
+  - **断言调用了早已删除的接口**：`messages.updateContent` / `fork` / `copy` / `truncateAfter` / `queryMaxVersion` / `Random.isUuidV4`，以及旧列 `provider`、`agent_config_json` 的断言。这些测试守的功能已经不存在，逐个判断是删测试还是改成新接口。
+  - **随机 UUID 断言过期**：`Random.uuid` 已是 UUIDv7，`infra/random-uuid.test.ts` 等还在按 v4 断言。
+  - **协议与provider 相关**（`infra/llm-protocol/*`、`provider/*` 约 20 个文件）：多数是上面「夹具没配模型」的连带，少数是适配器接口变了。
+  - **包导出**：`package-exports-t0.test.ts` 加载一个不存在的 `session-agent-config.schema.js`；`public-subpath-allowlist` 的快照过期。
+  - **VFS**：`vfs-gc-trigger`（3 条）、`vfs.manager`、`sqlite-vfs-entry.repository`、`directory-nodes`。
+  - **其余零散**：`db-backup` 的 WAL 导出、`tool/skill-tool`、`tool-result-formatter`、`usage-stats`、`tokenizer` 等。
 - [ ] **核心包 `test/bootstrap`**（已知 24 条）：
   - `chat-message-content-blocks-v2` 迁移的 7 条：报 `table chat_message has no column named provider`，是夹具造的老库形态和迁移预期对不上。
   - 「schema 列对齐」的 4 条：`agent_config_json` 相关断言，而这一列早已经被删掉了，断言本身过期。
