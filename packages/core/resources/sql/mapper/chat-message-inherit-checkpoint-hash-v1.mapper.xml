@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  chat-message-inherit-checkpoint-hash-v1 迁移专用 DML：老消息没有快照指针的，
+  继承同会话里序号在它之前最近一条消息的指针（工作区从那份快照以后没有新记录）。
+-->
+<mapper namespace="chat_message_inherit_checkpoint_hash_v1">
+
+  <!-- 一次只补「之前已经有带指针的消息」的空位；连续空位由迁移体重复执行本语句直到没有行可补。 -->
+  <update id="inheritFromPrevious">
+UPDATE chat_message
+   SET checkpoint_record_hash = (
+         SELECT prev.checkpoint_record_hash
+           FROM chat_message prev
+          WHERE prev.session_id = chat_message.session_id
+            AND prev.seq &lt; chat_message.seq
+            AND prev.checkpoint_record_hash IS NOT NULL
+          ORDER BY prev.seq DESC
+          LIMIT 1
+       )
+ WHERE checkpoint_record_hash IS NULL
+   AND EXISTS (
+         SELECT 1
+           FROM chat_message prev
+          WHERE prev.session_id = chat_message.session_id
+            AND prev.seq &lt; chat_message.seq
+            AND prev.checkpoint_record_hash IS NOT NULL
+       )
+  </update>
+
+</mapper>

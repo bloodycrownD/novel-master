@@ -10,7 +10,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
-import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort } from "../port/message.port.js";
+import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageTail } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 
@@ -102,15 +102,10 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return rows.length === 0 ? Result.ok(null) : NovelMasterChatMessage.fromRow(rows[0]!);
     }
 
-    async maxSeqBySession(sessionId: string): Promise<Result<number, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ max_seq: number | null }>(ChatMessageSql.maxSeqBySession, { sessionId });
-        const maxSeq = rows[0]?.max_seq;
-        return Result.ok(maxSeq == null ? 0 : Number(maxSeq));
-    }
-
-    async queryCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<Result<string | null, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ message_id: string }>(ChatMessageSql.queryCheckpointMessageIdAtOrBefore, { sessionId, maxSeq });
-        return Result.ok(rows.length === 0 ? null : String(rows[0]!.message_id));
+    async queryLastBySession(sessionId: string): Promise<Result<MessageTail | null, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ seq: number | null; checkpoint_record_hash: string | null }>(ChatMessageSql.queryLastBySession, { sessionId });
+        const last = rows[0];
+        return Result.ok(last == null ? null : { seq: Number(last.seq), checkpointRecordHash: last.checkpoint_record_hash });
     }
 
     async insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {

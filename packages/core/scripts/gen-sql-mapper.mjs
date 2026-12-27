@@ -77,6 +77,7 @@ const NAMESPACE_TARGETS = {
     skill_register_migration: "internal/generated/migration",
     vfs_unified_path_migration: "internal/generated/migration",
     vfs_revision_path_version_v1: "internal/generated/migration",
+    chat_message_inherit_checkpoint_hash_v1: "internal/generated/migration",
 };
 
 /** snake_case namespace → PascalCase + Sql 导出名（chat_message → ChatMessageSql）。 */

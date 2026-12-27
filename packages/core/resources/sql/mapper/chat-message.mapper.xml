@@ -45,8 +45,13 @@
     WHERE id = #{id}
   </select>
 
-  <select id="maxSeqBySession">
-    SELECT MAX(seq) AS max_seq FROM chat_message WHERE session_id = #{sessionId}
+  <!-- 会话最后一条消息的序号与快照指针：发号用序号，新消息没有自己的快照时继承它的指针。 -->
+  <select id="queryLastBySession">
+    SELECT seq, checkpoint_record_hash
+    FROM chat_message
+    WHERE session_id = #{sessionId}
+    ORDER BY seq DESC
+    LIMIT 1
   </select>
 
   <!-- 命名参数与 insertColumns 顺序、个数一一对应。 -->
@@ -106,15 +111,6 @@
     SET hidden = #{hidden}
     WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq} AND seq &lt;= #{toSeq} AND hidden != #{hidden}
   </update>
-
-  <!-- 检查点消息定位：会话内 seq <= maxSeq 且带检查点指针的最近一条消息 id。走 UNIQUE(session_id, seq) 索引倒序扫描。 -->
-  <select id="queryCheckpointMessageIdAtOrBefore">
-    SELECT id AS message_id
-    FROM chat_message
-    WHERE session_id = #{sessionId} AND seq &lt;= #{maxSeq} AND checkpoint_record_hash IS NOT NULL
-    ORDER BY seq DESC
-    LIMIT 1
-  </select>
 
   <!-- 模板拉取清空会话检查点：把该会话所有消息行上的检查点指针清掉（有指针才写）。 -->
   <update id="clearCheckpointRecordHashesBySession">

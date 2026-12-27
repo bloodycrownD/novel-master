@@ -53,18 +53,18 @@ export class MessageManager extends BaseManager {
             }
             vendorModelId = model.value.vendorModelId;
         }
-        // 序号在写事务内读 MAX(seq) 再插入：事务拿到同一连接（SQLite 单写者），读到的最大值不会被并发插队。
+        // 序号在写事务内读最后一条再插入：事务拿到同一连接（SQLite 单写者），读到的序号不会被并发插队。
         // 事务内必须经回调给的实例取仓储（绑事务连接）：用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
         const appended = await this.transactional(async (self) => {
-            const maxSeq = await self.messageRepository.maxSeqBySession(sessionId);
-            if (!maxSeq.ok) {
-                return Result.err(maxSeq.error);
+            const last = await self.messageRepository.queryLastBySession(sessionId);
+            if (!last.ok) {
+                return Result.err(last.error);
             }
             // New messages are visible by default；管理器补齐的列无条件覆盖入参里的同名字段。
             const stored = NovelMasterChatMessage.builder()
                 .id(Random.uuid())
                 .sessionId(sessionId)
-                .seq(maxSeq.value + 1)
+                .seq((last.value?.seq ?? 0) + 1)
                 .role(message.role)
                 .content(message.content)
                 .modelName(vendorModelId)
@@ -73,6 +73,8 @@ export class MessageManager extends BaseManager {
                 .attachments(message.attachments)
                 .usage(message.usage)
                 .extra(message.extra)
+                // 每条消息都指向一份快照：这条自己没带，就沿用上一条的（工作区从那以后没变）。
+                .checkpointRecordHash(message.checkpointRecordHash ?? last.value?.checkpointRecordHash ?? null)
                 .build();
             const inserted = await self.messageRepository.insert(stored);
             if (!inserted.ok) {

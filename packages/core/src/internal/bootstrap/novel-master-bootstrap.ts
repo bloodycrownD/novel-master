@@ -84,7 +84,7 @@ const log = LogFactory.create("bootstrap");
  *   新装库 canonical DDL 直接是新形态，该迁移对已新形态库为 no-op。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 40;
+export const SCHEMA_BOOT_VERSION = 41;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [

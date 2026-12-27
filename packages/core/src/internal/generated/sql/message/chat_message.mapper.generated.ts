@@ -27,7 +27,11 @@ export const ChatMessageSql = {
     FROM chat_message
     WHERE id = #{id}
 `,
-    maxSeqBySession: `SELECT MAX(seq) AS max_seq FROM chat_message WHERE session_id = #{sessionId}
+    queryLastBySession: `SELECT seq, checkpoint_record_hash
+    FROM chat_message
+    WHERE session_id = #{sessionId}
+    ORDER BY seq DESC
+    LIMIT 1
 `,
     insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash)
     VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson}, #{checkpointRecordHash})
@@ -67,12 +71,6 @@ export const ChatMessageSql = {
     updateHiddenBySeqRange: `UPDATE chat_message
     SET hidden = #{hidden}
     WHERE session_id = #{sessionId} AND seq >= #{fromSeq} AND seq <= #{toSeq} AND hidden != #{hidden}
-`,
-    queryCheckpointMessageIdAtOrBefore: `SELECT id AS message_id
-    FROM chat_message
-    WHERE session_id = #{sessionId} AND seq <= #{maxSeq} AND checkpoint_record_hash IS NOT NULL
-    ORDER BY seq DESC
-    LIMIT 1
 `,
     clearCheckpointRecordHashesBySession: `UPDATE chat_message
     SET checkpoint_record_hash = NULL
@@ -141,14 +139,13 @@ export const ChatMessageSqlFragments = {
 export const ChatMessageSqlParams = {
     queryByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq", "limit", "offset"],
     queryById: ["id"],
-    maxSeqBySession: ["sessionId"],
+    queryLastBySession: ["sessionId"],
     insert: ["id", "sessionId", "seq", "role", "contentJson", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs", "extraJson", "checkpointRecordHash"],
     insertBatch: [],
     insertCopyMap: ["fromSessionId", "toSeq"],
     copyBySession: ["toSessionId", "fromSessionId"],
     updateByParams: ["contentJson", "hidden", "attachmentsJson", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "checkpointRecordHash", "id"],
     updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq"],
-    queryCheckpointMessageIdAtOrBefore: ["sessionId", "maxSeq"],
     clearCheckpointRecordHashesBySession: ["sessionId"],
     deleteByParams: ["id", "sessionId", "afterSeq"],
     listLegacyColumns: [],

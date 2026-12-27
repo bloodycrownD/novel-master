@@ -19,6 +19,12 @@ export interface MessageHiddenRangeUpdate {
     readonly hidden: boolean;
 }
 
+/** 会话最后一条消息的发号与快照指针。 */
+export interface MessageTail {
+    readonly seq: number;
+    readonly checkpointRecordHash: string | null;
+}
+
 /** `chat_message` 删除条件：字段都可省略，传了才作为 DELETE 条件。 */
 export interface MessageDeleteQuery {
     readonly id?: string;
@@ -46,11 +52,8 @@ export interface MessagePort {
     /** 按 id 取一行；不存在返回 null。 */
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
 
-    /** 会话内最大 seq；空会话返回 0（发号由调用方 +1）。 */
-    maxSeqBySession(sessionId: string): Promise<Result<number, AppError>>;
-
-    /** 会话内 `seq <= maxSeq` 且带检查点指针（checkpoint_record_hash 非空）的最近一条消息 id；不存在返回 null。 */
-    queryCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<Result<string | null, AppError>>;
+    /** 会话最后一条消息的序号与快照指针；空会话返回 null。 */
+    queryLastBySession(sessionId: string): Promise<Result<MessageTail | null, AppError>>;
 
     insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>>;
 
