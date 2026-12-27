@@ -352,3 +352,12 @@ assistant：
 结论与偏好：TypeScript 里 await 之后再链式调用，外面还要再包一层括号，读起来比两个 if 更费劲；Java 看起来顺是因为编译器不检查空，不是类型收窄更强。这个仓库里「不成功就 return Result.err」的早返回是既定写法（一千二百多处），andThen 在核心包里零使用。负责人点评代码时，不要在 await 取数后面引入链式组合子来替代 if。
 
 未做：「消息不存在」的错误构造内联很长（全仓同类写法 114 处），提议收成小函数，负责人没有回应，未动。
+
+
+## user：
+
+撤回后又给出一个写法：await 单独一行，下一行 `found.ensure(x => x != null, err)`，再一个 if 收口。问能不能懂。
+
+## assistant：
+
+懂了，这才是负责人要的形状：难看的不是 ensure，是「括号里套 await 再链式调用」。已按此落地（dac15a5aa）：Result.ensure 加回来（签名对齐 Java Either：值为空或谓词不满足都转失败、失败侧透传、返回类型去掉空值；不另设 ensureNotNull），回滚入口三处写成「await 一行、ensure 一行、if 一行」。上一条里「不要在 await 后引入链式组合子」的结论作废，改为：await 单独成行，校验放在下一行。
