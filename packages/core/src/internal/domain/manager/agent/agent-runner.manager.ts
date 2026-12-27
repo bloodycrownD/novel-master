@@ -123,7 +123,6 @@ export interface AgentRunnerMessages {
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
     append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
-    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
     fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;

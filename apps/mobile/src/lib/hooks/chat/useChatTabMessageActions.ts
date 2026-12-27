@@ -411,7 +411,7 @@ export function useChatTabMessageActions({
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), edited.error), {kind: 'error'});
                     return;
                 }
-                await Container.get('chatMessages').updateContent(messageId, edited.value.content);
+                await Container.get('chatMessages').updateByParams(original.sessionId, messageId, { content: edited.value.content });
                 await reloadMessages(true);
             } catch (error) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});

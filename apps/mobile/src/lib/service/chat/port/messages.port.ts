@@ -6,7 +6,7 @@
  * 实现住 `../impl/messages.service.ts`（MessagesService 类，登记行
  * chatMessages，spec §3.2）。
  */
-import type { NovelMasterChatMessage, MessageContent, MessageQuery } from '@novel-master/core/model/message';
+import type { NovelMasterChatMessage, MessageQuery, MessageChanges } from '@novel-master/core/model/message';
 import type { Session } from '@novel-master/core/model/session';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';
 import type {SessionStreamUnitManager} from './session-stream-unit-manager.port';
@@ -17,8 +17,8 @@ export interface MessagesService {
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
     /** 从指定消息分叉出新会话。 */
     fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>>;
-    /** 替换消息正文（用户编辑）。 */
-    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
+    /** 更新一条消息（给了的字段才改），改到行之后刷新会话的更新时间；没改到行返回 false。 */
+    updateByParams(sessionId: string, messageId: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     /** 取消在途手动压缩：经 compactionRepository 调核心 cancelManualCompaction（R21 取消编排成员，ABORT_KEY.compaction 登记随编排进核心）。 */
     abortCompaction(sessionId: string): void;
     /** 手动压缩编排（runCompaction → UI 尾巴钩子）：runtime 由服务内经 holder 自取。 */

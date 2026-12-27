@@ -6,7 +6,6 @@
  */
 
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -37,9 +36,6 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.delete(id);
     }
 
-    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>> {
-        return this.manager.updateContent(messageId, content);
-    }
 
     fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
         return this.manager.fork(sessionId, upToMessageId);

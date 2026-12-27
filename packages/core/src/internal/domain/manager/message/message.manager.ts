@@ -9,7 +9,6 @@
  */
 
 import { Random } from "@/api/common/util/random.js";
-import type { MessageContent } from "@/api/model/message/content-block.js";
 import { NovelMasterChatMessage, type MessageAttachment } from "@/api/model/message/message.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 import type { Session } from "@/api/model/session/session.js";
@@ -138,25 +137,6 @@ export class MessageManager extends BaseManager {
         return Result.ok(updated.value);
     }
 
-    async updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>> {
-        // 序列化与压缩编码下沉到 repository（port 签名为 MessageContent 对象）；
-        // 单条 UPDATE 自身原子，没改到行即消息不存在。
-        const updated = await this.messageRepository.updateByParams(messageId, { content });
-        if (!updated.ok) {
-            return Result.err(updated.error);
-        }
-        if (!updated.value) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
-        }
-        const updatedMessage = await this.queryById(messageId);
-        if (!updatedMessage.ok) {
-            return Result.err(updatedMessage.error);
-        }
-        if (updatedMessage.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, messageId }));
-        }
-        return Result.ok(updatedMessage.value);
-    }
 
     fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
         return this.messageForkOps.fork({ sessionId, upToMessageId });

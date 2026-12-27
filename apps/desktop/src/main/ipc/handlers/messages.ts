@@ -105,7 +105,11 @@ export const Messages = {
                     merged.push(block);
                 }
             }
-            return (await rt.messages.updateContent(req.messageId, merged)).map(toDto);
+            const saved = await rt.messages.updateByParams(existing.value.sessionId, req.messageId, { content: merged });
+            if (!saved.ok) {
+                return Result.err(saved.error);
+            }
+            return Result.ok(toDto({ ...existing.value, content: merged }));
         });
     },
 

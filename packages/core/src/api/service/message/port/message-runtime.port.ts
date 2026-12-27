@@ -10,7 +10,6 @@
  */
 
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
@@ -31,8 +30,6 @@ export interface MessageRuntimeService {
     /** 更新一条消息（给了的字段才改），改到行之后刷新会话的更新时间。 */
     updateByParams(sessionId: string, id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
 
-    /** 替换消息正文（用户编辑）。 */
-    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
 
     /** 删除单条消息（连带检查点链）。 */
     delete(id: string): Promise<Result<void, AppError>>;
