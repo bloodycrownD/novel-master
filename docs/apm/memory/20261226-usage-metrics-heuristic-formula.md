@@ -305,3 +305,22 @@ assistant：
 回滚管理器为什么四百多行：主干四步，多出来的是「事务外算计划 + 进事务核对两个指纹 + 最多重试三次」、重复的版本预检、七种错误码与埋点。负责人拍板拆成 rollbackUser / rollbackAssistant 两个接口、简化后给他看代码；已派子代理：拆两个方法、算计划挪进事务删指纹重试、去掉重复预检、截尾两步写进回滚并删 TruncateTailManager 与 truncateMessagesAfter 死链（桌面 truncateAfter IPC 已删，它是唯一调用方）。
 
 未做与待办：老库升级路径与vfs_revision 表重建没有真机验证；除迁移测试外测试一轮未跑；回滚子代理结果待核对。
+
+
+## user：
+
+回滚简化后两个入口的代码看了。追问「回退到助手消息时不删快照外的文件、撤销发送时删」是什么意思；答复后拍板：两种都删。并提出既然消息上的检查点是个哈希字段，不如直接继承上一条消息、不再留空，代码也简单。测试不用管。
+
+## assistant：
+
+不一致的来源是恢复文件那段里有个 hasDirectTargetTree 开关：撤销发送恒开；回退只在锚点自己有快照时开，用往前找来的快照时不开。同一份目标快照，两条路结果不同，是历史遗留。
+
+继承放在落库那一刻（e63faee75 之后的提交）：MessageManager.append 把原来「查最大序号」换成 queryLastBySession（取会话最后一行的序号与指针，同一个索引、不增加读），新消息自己没带快照就沿用最后一条的指针；maxSeqBySession 与 queryCheckpointMessageIdAtOrBefore 两个读口删除。回滚两种入口都改成「目标 = 锚点自己的快照」，rollbackAssistant / rollbackUser 各一行转给私有 rollbackFrom，差别只有截断点（保留锚点 / 连锚点删）和文案键；三个「往前找带快照消息」的取法删掉，换成按哈希取文件树的 snapshotTreeOf；hasDirectTargetTree 删除，恢复文件那段少一层判断。回滚管理器 329 → 280 行。
+
+存量数据：新增迁移 chat-message-inherit-checkpoint-hash-v1（库版本 41），把老消息的空指针按「同会话序号在它之前最近一条带指针的消息」补齐，连续空位靠迁移体重复执行同一条 UPDATE 直到没有行可补；之前没有任何带指针消息的空位保持为空。第一版语句的 WHERE 写错会让迁移死循环（把前驱为空的行反复更新成空），写完自己复查时发现并改成 EXISTS 限定。迁移测试 2 条通过（逐层继承、会话不串、序号有空洞、重复执行不变）。queryLastBySession 用 node:sqlite 在内存库验证过；append 的继承没有端到端跑过（现有能过的测试没有一个走真实容器存消息），留给真机验证。
+
+另一个小代理删掉了手机端空壳计时工具 run-timing（log 方法体为空，31 处调用，7 文件 -250 行，提交 3b4ca19a9）。
+
+负责人明确：测试不用管。此后不再把测试红当欠账跟踪，也不再要求子代理分类预期红。
+
+未动、需要知道的：MessageCheckpointManager.release 仍把指针清成空（ coordinated write 失败回滚时调，那条消息通常随后被删），若消息没被删掉，它后面的消息会继承到空；桌面 typecheck:renderer 因旧测试传已删的 mode 字段报错（测试不修）。
