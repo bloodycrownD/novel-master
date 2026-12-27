@@ -123,8 +123,21 @@ export class MessageManager extends BaseManager {
         const createdAtMs = Date.now();
         const snapshot = message.role === "assistant" ? await this.resolveAssistantModelSnapshot(foundSession.value) : null;
         // New messages are visible by default；管理器补齐的列无条件覆盖入参里的同名字段。
-        const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(seq).role(message.role).content(message.content).provider(snapshot?.provider ?? null).modelName(snapshot?.modelName ?? null).createdAtMs(createdAtMs).hidden(false)
-            .attachments(attachments.value).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
+        const stored = NovelMasterChatMessage.builder()
+                    .id(Random.uuid())
+                    .sessionId(sessionId)
+                    .seq(seq)
+                    .role(message.role)
+                    .content(message.content)
+                    .provider(snapshot?.provider ?? null)
+                    .modelName(snapshot?.modelName ?? null)
+                    .createdAtMs(createdAtMs)
+                    .hidden(false)
+                    .attachments(attachments.value)
+                    .usage(message.usage)
+                    .extra(message.extra)
+                    .build() as StoredNovelMasterChatMessage;
+
         // 事务内必须经回调给的实例取仓储（绑事务连接）：在事务持有连接互斥锁期间
         // 用事务外实例会去抢同一把锁而死锁（tdbc 驱动 mutex 语义），与 delete() 同款写法。
         const appended = await this.transactional(async (self) => {
