@@ -9,9 +9,9 @@ export const CheckpointRecordSql = {
     insertRecordIgnore: `INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
        VALUES (#{recordHash}, #{payload})
 `,
-    queryRecordsByParams: `SELECT record_hash, payload
+    queryById: `SELECT record_hash, payload
     FROM checkpoint_record
-    WHERE record_hash IN (<foreach collection="recordHashes" item="h" separator=", ">#{h}</foreach>)
+    WHERE record_hash = #{recordHash}
 `,
     listAliveRecordHashes: `SELECT DISTINCT m.checkpoint_record_hash AS record_hash,
        m.session_id AS session_id,
@@ -30,7 +30,7 @@ export const CheckpointRecordSql = {
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const CheckpointRecordSqlParams = {
     insertRecordIgnore: ["recordHash", "payload"],
-    queryRecordsByParams: ["h"],
+    queryById: ["recordHash"],
     listAliveRecordHashes: [],
     deleteRecordsNotReferenced: [],
 } as const;

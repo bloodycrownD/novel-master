@@ -10,19 +10,9 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CheckpointRecordSql } from "@/internal/generated/sql/message/checkpoint_record.mapper.generated.js";
-import type { CheckpointAliveReference, CheckpointRecordPort, CheckpointRecordQuery, CheckpointRecordRow } from "../port/checkpoint-record.port.js";
+import type { CheckpointAliveReference, CheckpointRecordPort, CheckpointRecordRow } from "../port/checkpoint-record.port.js";
 import type { CheckpointPayloadRecord } from "../../../model/message/message-checkpoint.js";
 import { BaseRepository } from "../../common/base.repository.js";
-
-/** IN 列表每块的变量数上限（≤ 老版 SQLITE_MAX_VARIABLE_NUMBER=999，留余量）。 */
-const IN_LIST_MAX_VARS = 900;
-const RECORD_CHUNK_SIZE = IN_LIST_MAX_VARS;
-
-function* chunkList(items: ReadonlyArray<string>, chunkSize: number): Generator<ReadonlyArray<string>> {
-    for (let offset = 0; offset < items.length; offset += chunkSize) {
-        yield items.slice(offset, offset + chunkSize);
-    }
-}
 
 /** TDBC-backed checkpoint record repository. */
 export class SqliteCheckpointRecordRepository extends BaseRepository implements CheckpointRecordPort {
@@ -31,15 +21,10 @@ export class SqliteCheckpointRecordRepository extends BaseRepository implements 
         return Result.ok(undefined);
     }
 
-    async queryRecordsByParams(params: CheckpointRecordQuery): Promise<Result<CheckpointRecordRow[], AppError>> {
-        const rows: CheckpointRecordRow[] = [];
-        for (const chunk of chunkList(params.recordHashes, RECORD_CHUNK_SIZE)) {
-            const result = await this.tdbcTemplate.query<{ record_hash: string; payload: string }>(CheckpointRecordSql.queryRecordsByParams, { recordHashes: chunk });
-            for (const row of result) {
-                rows.push({ recordHash: String(row.record_hash), payload: String(row.payload) });
-            }
-        }
-        return Result.ok(rows);
+    async queryById(recordHash: string): Promise<Result<CheckpointRecordRow | null, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ record_hash: string; payload: string }>(CheckpointRecordSql.queryById, { recordHash });
+        const row = rows[0];
+        return Result.ok(row == null ? null : { recordHash: String(row.record_hash), payload: String(row.payload) });
     }
 
     async listAliveReferences(): Promise<Result<CheckpointAliveReference[], AppError>> {

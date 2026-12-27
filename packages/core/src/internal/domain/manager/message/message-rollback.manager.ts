@@ -56,14 +56,15 @@ export class MessageRollbackManager extends BaseManager {
             // 目标文件树（绝对路径 → 版本号）：消息上有快照就按它填，没有就是空的。
             const targetTree = new Map<string, string>();
             if (recordHash != null) {
-                const records = await self.checkpointRecordRepository.queryRecordsByParams({ recordHashes: [recordHash] });
-                if (!records.ok) {
-                    return Result.err(records.error);
+                const foundRecord = await self.checkpointRecordRepository.queryById(recordHash);
+                if (!foundRecord.ok) {
+                    return Result.err(foundRecord.error);
                 }
-                // 记录行与消息行指针同事务写入，有指针无记录说明库外改动，走不变量断言。
-                assert(records.value.length === 1, `checkpoint_record 缺失消息行指针引用的行: ${recordHash}`);
-                for (const entry of CheckpointPayload.decode(records.value[0]!.payload)) {
-                    targetTree.set(SessionFilesManager.workplacePath(projectId, sessionId, entry.path), entry.version);
+                const record = foundRecord.value;
+                if (record != null) {
+                    for (const entry of CheckpointPayload.decode(record.payload)) {
+                        targetTree.set(SessionFilesManager.workplacePath(projectId, sessionId, entry.path), entry.version);
+                    }
                 }
             }
             // 快照是空的却要清空一个有文件的工作区，多半是快照丢了，拒绝执行。

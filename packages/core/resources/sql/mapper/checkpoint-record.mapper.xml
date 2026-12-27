@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   checkpoint_record 表 SQL（快照本体）；消息行上的 checkpoint_record_hash 是引用指针。
-  payload 编解码在应用层；IN 列表按 <=900 绑定变量分块，块大小由仓储控制。
 -->
 <mapper namespace="checkpoint_record">
 
@@ -11,10 +10,11 @@ INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
        VALUES (#{recordHash}, #{payload})
   </insert>
 
-  <select id="queryRecordsByParams">
+  <!-- 按主键取一条记录行。 -->
+  <select id="queryById">
 SELECT record_hash, payload
     FROM checkpoint_record
-    WHERE record_hash IN (<foreach collection="recordHashes" item="h" separator=", ">#{h}</foreach>)
+    WHERE record_hash = #{recordHash}
   </select>
 
   <!--
