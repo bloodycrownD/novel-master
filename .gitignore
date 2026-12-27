@@ -30,12 +30,6 @@ apps/mobile/android/app/src/main/res/drawable-xxhdpi/
 apps/mobile/android/app/src/main/res/drawable-xxxhdpi/
 apps/mobile/android/app/src/main/res/raw/keep.xml
 
-# Electron
-**/out/
-**/release/
-apps/desktop/build/
-apps/desktop/.test-native/
-
 .env
 .env.*
 !.env.example

@@ -71,7 +71,7 @@
 |------|-----------|--------|
 | depth slice 工具 | `@novel-master/core/compaction` | — |
 | feature-flags（user VFS unified tool turn） | `@novel-master/core/feature-flags` | `@novel-master/core/provider` |
-| agent 编辑器块操作 | 已迁出 core：apps/mobile/src/config-forms 与 apps/desktop/shared/config-forms 各持本地副本 | `@novel-master/core/config-forms/agent`、`@novel-master/core/prompt` |
+| agent 编辑器块操作 | 已迁出 core：apps/mobile/src/config-forms 持本地副本 | `@novel-master/core/config-forms/agent`、`@novel-master/core/prompt` |
 | front matter 解析 | `@novel-master/core/workplace` | `@novel-master/core/front-matter`（已删除 export） |
 | message checkpoint | `@novel-master/core/message-checkpoint` | `@novel-master/core/session-fs` |
 

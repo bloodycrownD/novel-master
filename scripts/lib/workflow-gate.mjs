@@ -19,7 +19,6 @@ process.chdir(WORKTREE);
 const GATES = {
   "build-core": ["run", "build", "-w", "@novel-master/core"],
   "test-core": ["test", "-w", "@novel-master/core"],
-  "typecheck-desktop": ["run", "typecheck", "-w", "@novel-master/desktop"],
   "typecheck-mobile": ["run", "typecheck", "-w", "@novel-master/mobile"],
   "test-mobile": ["test", "-w", "@novel-master/mobile", "--", "--silent", "chat-prompt-tokens", "use-chat-tab-scope", "agent-editor"],
 };

@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-A24E44" alt="License: PolyForm Noncommercial 1.0.0"></a>
-  <img src="https://img.shields.io/badge/Platform-Android%20%C2%B7%20Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-6E6A66" alt="Platform: Android · Windows · macOS · Linux">
+  <img src="https://img.shields.io/badge/Platform-Android-6E6A66" alt="Platform: Android">
   <a href="https://bloodycrownD.github.io/novel-master/"><img src="https://img.shields.io/badge/Docs-bloodycrownD.github.io-B87028" alt="文档站"></a>
 </p>
 
@@ -76,15 +76,9 @@ Android 用户在 [GitHub Releases](https://github.com/bloodycrownD/novel-master
 
 上手最短路径：**新建项目** → **新建会话** → 在会话的「聊天工作区」里放好世界观、人设、卷纲，然后边聊边写。
 
-## 🖥 桌面端与 CLI
+## 🖥 CLI
 
-Windows / macOS / Linux 桌面端和 `nm` 命令行都可以用，与移动端共享同一套 Core 领域层。移动端是当前的主打形态，桌面端还有一些细节没补齐，日常写作以手机端为准更稳妥；`nm` 更适合批量读写、导入导出这类脚本化操作，`npm run link:cli` 之后执行 `nm --help` 就能看到用法。
-
-<p align="center">
-  <img src="./assets/desktop.png" alt="桌面端：文件预览、会话工作区与 Agent 对话" width="780">
-  <br>
-  <sub>桌面端 — 文件预览 · 会话工作区 · Agent 对话与工具调用</sub>
-</p>
+`nm` 命令行与移动端共享同一套 Core 领域层，更适合批量读写、导入导出这类脚本化操作，`npm run link:cli` 之后执行 `nm --help` 就能看到用法。
 
 ## 🗺 功能地图
 
@@ -110,7 +104,7 @@ Windows / macOS / Linux 桌面端和 `nm` 命令行都可以用，与移动端�
 - **压缩 / 置位**：按 token 阈值自动隐藏旧消息，或手动选定一条用户消息作为可见起点，长对话不失控。
 - **批注**：在文件预览上划词写意见，随消息发给 Agent 定点改稿。
 - **附加信息**：智能体级附加文本，每轮注入最新一条用户消息。
-- **用量统计**：桌面端设置或移动端「我的」进入，总消耗、缓存命中率、生成速率、首字延迟一屏看清；按日 / 小时桶看趋势，按「服务商 × 模型」筛选，请求级流水逐条可查。
+- **用量统计**：在移动端「我的」进入，总消耗、缓存命中率、生成速率、首字延迟一屏看清；按日 / 小时桶看趋势，按「服务商 × 模型」筛选，请求级流水逐条可查。
 
 ### 配置与扩展
 
@@ -143,7 +137,6 @@ Windows / macOS / Linux 桌面端和 `nm` 命令行都可以用，与移动端�
 |----|------|
 | 环境 | Node **22+**；移动端见 [`apps/mobile/README.md`](apps/mobile/README.md) |
 | 安装 | `npm install` → `npm run build` |
-| 桌面端 | `npm run desktop:dev`（开发）/ `npm run desktop:dist`（打包） |
 | CLI | `npm run link:cli` → `nm --help` |
 | 移动端 | `npm run mobile:android` |
 | 测试 | `npm test` |

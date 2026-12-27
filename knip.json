@@ -11,23 +11,8 @@
     },
     "packages/cloud-sync-driver-s3": { "entry": ["src/index.ts"] },
     "packages/sksp-android": { "entry": ["src/index.ts"] },
-    "packages/sksp-windows": { "entry": ["src/index.ts"] },
-    "packages/sksp-mac": { "entry": ["src/index.ts"] },
     "packages/tdbc-driver-better-sqlite3": { "entry": ["src/index.ts"] },
     "packages/tdbc-conformance": { "entry": ["src/index.ts"] },
-    "apps/desktop": {
-      "entry": [
-        "src/main/main.ts",
-        "renderer/main.tsx",
-        "scripts/run-tests.mjs",
-        "test/**"
-      ],
-      "paths": {
-        "@/*": ["renderer/*"],
-        "@shared/*": ["shared/*"],
-        "@assets/*": ["../../assets/*"]
-      }
-    },
     "apps/mobile": {
       "entry": [
         "index.js",

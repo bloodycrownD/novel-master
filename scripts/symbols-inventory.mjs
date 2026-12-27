@@ -191,7 +191,7 @@ function referenceSignals(names) {
   const unique = [...new Set(names.filter((n) => /^[A-Za-z_$][\w$]{2,}$/.test(n)))];
   const coreFiles = walk(path.join(repoRoot, "packages/core/src"));
   const appFiles = [];
-  for (const app of ["apps/mobile/src", "apps/desktop/src", "apps/desktop/renderer", "apps/desktop/shared"]) {
+  for (const app of ["apps/mobile/src"]) {
     const p = path.join(repoRoot, app);
     if (fs.existsSync(p)) appFiles.push(...walk(p));
   }

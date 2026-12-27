@@ -1,6 +1,6 @@
 ---
 name: nm-tmp-rule
-description: novel-master 代码优化的临时准则（nm tmp rule）。负责人逐条点评代码时定下的规矩，还没并入 nm-code-style，之后优化、重构、清理、点评代码都用它。凡是改 novel-master 的代码（核心包 packages/core 或两端 apps/mobile、apps/desktop），或者要决定「这个东西放哪、叫什么、要不要做成行、事务怎么写、分支怎么摆、要不要抽方法」，先读本文件再动手——哪怕只是改一个方法。负责人说了「不着急」「慢慢改」时更要照这里来，不要照旧惯例写。
+description: novel-master 代码优化的临时准则（nm tmp rule）。负责人逐条点评代码时定下的规矩，还没并入 nm-code-style，之后优化、重构、清理、点评代码都用它。凡是改 novel-master 的代码（核心包 packages/core 或 apps/mobile），或者要决定「这个东西放哪、叫什么、要不要做成行、事务怎么写、分支怎么摆、要不要抽方法」，先读本文件再动手——哪怕只是改一个方法。负责人说了「不着急」「慢慢改」时更要照这里来，不要照旧惯例写。
 ---
 
 # nm 代码优化临时准则（nm tmp rule）

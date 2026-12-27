@@ -113,10 +113,7 @@ const GATE_SPECS: GateSpec[] = [
     { name: "核心包全量测试", code: TESTS, timeoutMs: 2_400_000 },
     { name: "公开面归属检查", code: OWN, timeoutMs: 600_000 },
     { name: "风格检查（相对主线零新增）", code: STYLE, timeoutMs: 900_000 },
-    { name: "桌面端类型检查", code: appTypecheck("desktop", "typecheck"), timeoutMs: 1_200_000 },
-    { name: "桌面端渲染层类型检查", code: appTypecheck("desktop", "typecheck:renderer"), timeoutMs: 1_200_000 },
     { name: "手机端类型检查", code: MOBILE_TSC, timeoutMs: 1_200_000 },
-    { name: "桌面端全量测试", code: DESKTOP_TESTS, timeoutMs: 2_400_000 },
     { name: "手机端全量测试", code: MOBILE_JEST, timeoutMs: 2_400_000 },
 ];
 
@@ -179,7 +176,6 @@ const TESTS = tail + "const r=spawnSync(process.execPath,['scripts/run-tests.mjs
 - 核心包构建：先删 `*.tsbuildinfo`，再 `npm run clean`、`npm run build`。
 - 手机端类型检查：`node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.build.json`（在 `apps/mobile` 下；tsc 和 jest 在仓库根的 node_modules）。
 - 手机端全量测试：`node ../../node_modules/jest/bin/jest.js --maxWorkers=2`。
-- 桌面端测试：`node scripts/run-tests.mjs`（在 `apps/desktop` 下；jest 在这里不可用）。
 - 风格对比：一个比较器脚本，把工作区和主线的 `nm-style check` 输出按「规则 + 符号」对齐，只报工作区多出来的；豁免账每行 `规则|符号 理由`，汇总行放在输出最前两行（门禁截尾曾把失败行挤出视野）。
 
 ## 方案审查循环

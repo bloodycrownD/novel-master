@@ -78,9 +78,9 @@ const EXPECTATIONS = [
     why: "mobile lint 仍有 27 条存量 error + 405 warning（基线 321 已失效），清账前允许失败；与下面那条并存",
   },
   {
-    step: "Lint (blocking: desktop/core/drivers)",
+    step: "Lint (blocking: core/drivers)",
     continueOnError: false,
-    why: "wave-e X1：desktop/core/驱动包/app-cli 已收口，单独转 blocking 覆盖 mobile 之外的包",
+    why: "wave-e X1：core/驱动包/app-cli 已收口，单独转 blocking 覆盖 mobile 之外的包",
   },
   {
     step: "Typecheck",

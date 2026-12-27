@@ -77,24 +77,19 @@ jobs:
         continue-on-error: true
         run: npm run lint --workspaces --if-present
 
-      # X1：desktop / core / 驱动包的 lint 转 blocking。
+      # X1：core / 驱动包的 lint 转 blocking。
       # 与上面那条全 workspace Lint 并存：那条还带着 mobile 的 27 条存量 error，
       # 在 mobile 清账前保留 continue-on-error；这里的 workspace 名写全、不带
       # --if-present，任一包红即本步红。删这条前请先确认 mobile 已收口。
-      - name: "Lint (blocking: desktop/core/drivers)"
+      - name: "Lint (blocking: core/drivers)"
         run: >-
           npm run lint
-          -w @novel-master/desktop
           -w @novel-master/core
           -w @novel-master/llm-sse-native
           -w @novel-master/sksp-android
-          -w @novel-master/sksp-linux
-          -w @novel-master/sksp-mac
-          -w @novel-master/sksp-windows
           -w @novel-master/cloud-sync-driver-s3
           -w @novel-master/tdbc-driver-better-sqlite3
           -w @novel-master/tdbc-driver-op-sqlite
-          -w @novel-master/tdbc-driver-rn
           -w @novel-master/tdbc-conformance
 
       - name: Typecheck

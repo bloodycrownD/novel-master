@@ -1,6 +1,6 @@
 ---
 name: novel-master-publish
-description: Publishes novel-master releases—version bumps, git tags, and GitHub Release workflow. Use when releasing a version, bumping desktop/mobile package.json, pushing v* tags, or when the user asks to publish or 发版.
+description: Publishes novel-master releases—version bumps, git tags, and GitHub Release workflow. Use when releasing a version, bumping mobile package.json, pushing v* tags, or when the user asks to publish or 发版.
 ---
 
 # Novel Master 发版
@@ -17,10 +17,9 @@ tag 形如 `v1.0.4` → 应用内版本为 `1.0.4`（去掉前缀 `v`）。
 ```
 - [ ] 在 CHANGELOG.md 补充本版本 `## [x.y.z]` 更新说明（CI 会写入 Release「更新说明」）
 - [ ] 确认新版本号 = 上一 tag 的 patch +1（+0.0.1 规则，见上节）
-- [ ] bump apps/desktop/package.json version
 - [ ] bump apps/mobile/package.json version
 - [ ] 确认 apps/mobile/android/app/build.gradle 默认 versionName 与 tag 一致
-- [ ] 跑受影响 workspace 测试与构建（至少 desktop、mobile）
+- [ ] 跑受影响 workspace 测试与构建（至少 mobile）
 - [ ] 在 main 提交版本 bump + CHANGELOG（commit 勿含 .env、keystore 等敏感文件）
 - [ ] git tag vX.Y.Z
 - [ ] git push origin vX.Y.Z   # 触发 Release
@@ -31,7 +30,7 @@ tag 形如 `v1.0.4` → 应用内版本为 `1.0.4`（去掉前缀 `v`）。
 
 - 根目录 [CHANGELOG.md](../../../CHANGELOG.md) 按 `## [x.y.z]` 维护面向用户的更新说明
 - 推送 `v*` tag 后，[release.yml](../../../.github/workflows/release.yml) 会读取对应段落，写入 GitHub Release 的 **「更新说明」** 区块
-- Desktop / Mobile 关于页与更新弹窗优先展示该区块（见各端 `update-check/excerpt-release-notes.ts`）
+- Mobile 关于页与更新弹窗优先展示该区块（见 `update-check/excerpt-release-notes.ts`）
 - 若 tag 版本在 CHANGELOG 中无对应条目，Release 页会显示占位提示
 
 ## 命令
@@ -47,15 +46,15 @@ Release 失败需重跑：`git tag -f v1.0.5 && git push origin v1.0.5 --force`�
 ## CI（`.github/workflows/release.yml`）
 
 - **唯一** GitHub Actions workflow；`push`/`PR` **不触发**，仅 `push` 匹配 `v*` tag 时运行
-- 并行构建：**Android APK** + **Windows NSIS** + **macOS DMG**
+- 构建：**Android APK**
 - Android job 在 `assembleRelease` **之前**必须 `npm run build:webview:native -w @novel-master/mobile`（产物 gitignore；漏拷则聊天 WebView `ERR_FILE_NOT_FOUND`）
-- CI 内会对 desktop / mobile 再执行 `npm version <tag无v> --no-git-tag-version --allow-same-version`；**仍须先在仓库 bump `package.json`**，dev 构建与关于页才正确
+- CI 内会对 mobile 再执行 `npm version <tag无v> --no-git-tag-version --allow-same-version`；**仍须先在仓库 bump `package.json`**，dev 构建与关于页才正确
 - 产物发布到 GitHub Releases：`bloodycrownD/novel-master`
 
 ## 更新检查
 
-- Desktop / Mobile 各端 `update-check/` 查 `releases/latest`（**不进 `packages/core`**）
-- 自动检查开关在 KKV `nm-desktop-ui` / `nm-mobile-ui`，**不是** `nm-preferences`
+- Mobile 端 `update-check/` 查 `releases/latest`（**不进 `packages/core`**）
+- 自动检查开关在 KKV `nm-mobile-ui`，**不是** `nm-preferences`
 
 ## 暂不要
 
