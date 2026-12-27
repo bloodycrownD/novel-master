@@ -113,4 +113,74 @@
     </where>
   </delete>
 
+
+  <!--
+    时间倒流（rootPath 子树，配合版本表的 deleteAfterVersion）：删完新版本之后让文件条目和剩下的版本行对齐。
+    一个文件「存在」当且仅当它最新的一条版本是有效版本；当前版本就是那一条。
+  -->
+
+  <!-- 最新一条版本不是有效版本的文件条目删掉；一条版本都不剩的（快照之后才新建的）也算在内。 -->
+  <delete id="deleteFilesWithoutLiveRevision">
+    DELETE FROM vfs_entry
+     WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd} AND entry_kind = 'file'
+       AND NOT EXISTS (
+         SELECT 1 FROM vfs_revision r
+          WHERE r.path = vfs_entry.path AND r.status = 'active'
+            AND r.version = (SELECT MAX(version) FROM vfs_revision r2 WHERE r2.path = vfs_entry.path)
+       )
+  </delete>
+
+  <!-- 还在的文件条目：当前版本、内容指纹、修改时间拨回它剩下的最新一条版本。 -->
+  <update id="pointHeadsToLatestRevision">
+    UPDATE vfs_entry
+       SET head_version = (SELECT r.version FROM vfs_revision r WHERE r.path = vfs_entry.path ORDER BY r.version DESC LIMIT 1),
+           content_hash = (SELECT r.content_hash FROM vfs_revision r WHERE r.path = vfs_entry.path ORDER BY r.version DESC LIMIT 1),
+           mtime_ms = (SELECT r.mtime_ms FROM vfs_revision r WHERE r.path = vfs_entry.path ORDER BY r.version DESC LIMIT 1)
+     WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd} AND entry_kind = 'file'
+       AND EXISTS (SELECT 1 FROM vfs_revision r WHERE r.path = vfs_entry.path)
+  </update>
+
+  <!-- 有版本行却没有条目的文件（快照之后被删的）：按最新一条版本把条目重建出来。 -->
+  <insert id="insertFilesFromLatestRevisions">
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
+    SELECT r.path,
+           CASE WHEN instr(substr(r.path, 2), '/') = 0 THEN '/'
+                ELSE rtrim(rtrim(r.path, replace(r.path, '/', '')), '/') END,
+           'file', r.content_hash, r.version, r.mtime_ms, NULL
+      FROM vfs_revision r
+     WHERE r.path &gt;= #{rootPath} AND r.path &lt; #{rangeEnd} AND r.status = 'active'
+       AND r.version = (SELECT MAX(version) FROM vfs_revision r2 WHERE r2.path = r.path)
+       AND NOT EXISTS (SELECT 1 FROM vfs_entry e WHERE e.path = r.path)
+  </insert>
+
+  <!-- 底下已经没有任何文件的目录删掉（子树根本身永远保留）。 -->
+  <delete id="deleteEmptyDirectories">
+    DELETE FROM vfs_entry
+     WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd} AND entry_kind = 'directory' AND path != #{rootPath}
+       AND NOT EXISTS (
+         SELECT 1 FROM vfs_entry f
+          WHERE f.entry_kind = 'file' AND f.path &gt;= vfs_entry.path || '/' AND f.path &lt; vfs_entry.path || '0'
+       )
+  </delete>
+
+  <!-- 给文件补齐缺掉的上级目录。 -->
+  <insert id="insertMissingDirectories">
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
+    WITH RECURSIVE dirs(path) AS (
+      SELECT parent_path FROM vfs_entry WHERE entry_kind = 'file' AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+      UNION
+      SELECT CASE WHEN instr(substr(dirs.path, 2), '/') = 0 THEN '/'
+                  ELSE rtrim(rtrim(dirs.path, replace(dirs.path, '/', '')), '/') END
+        FROM dirs
+       WHERE dirs.path != '/' AND dirs.path != ''
+    )
+    SELECT path,
+           CASE WHEN instr(substr(path, 2), '/') = 0 THEN '/'
+                ELSE rtrim(rtrim(path, replace(path, '/', '')), '/') END,
+           'directory', NULL, NULL, #{mtimeMs}, NULL
+      FROM dirs
+     WHERE path != '' AND NOT EXISTS (SELECT 1 FROM vfs_entry e WHERE e.path = dirs.path)
+  </insert>
+
 </mapper>
+

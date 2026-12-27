@@ -2,7 +2,7 @@
  * SQLite implementation of {@link VfsRevisionPort}.
  *
  * 复合主键 `(path, version)` 形态：版本号新写入为 UUID 字符串，存量老行读侧 String 化；
- * 查询 / 排序 / reset 截断按隐式 rowid 创建序（读出为 `seq`），不拿版本号比大小。
+ * 查询 / 排序按隐式 rowid 创建序（读出为 seq），不拿版本号比大小；时间倒流的截断点例外——版本号按生成时间递增，比大小即比先后。
  * 查询走 `queryByParams` 动态语句，删除走 `deleteByParams` 可选条件语句。
  *
  * @module domain/repo/vfs/sqlite-vfs-revision.repository
@@ -11,7 +11,7 @@
 import { BaseRepository } from "../../common/base.repository.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import type { VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus } from "../../../model/vfs/vfs-revision.js";
-import type { VfsRevisionCopyQuery, VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionPort, VfsRevisionQuery, VfsRevisionRangeQuery } from "../port/vfs-revision.port.js";
+import type { VfsRevisionCopyQuery, VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionPort, VfsRevisionQuery, VfsRevisionRewindQuery } from "../port/vfs-revision.port.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
@@ -93,11 +93,6 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
         return Result.ok(result);
     }
 
-    async countByRange(query: VfsRevisionRangeQuery): Promise<Result<number, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ count: number | string }>(VfsRevisionSql.countByRange, { rootPath: query.rootPath, rangeEnd: query.rangeEnd });
-        return Result.ok(Number(rows[0]?.count ?? 0));
-    }
-
     async copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>> {
         const fromResolved = Path.normalize(query.fromPrefix);
         if (!fromResolved.ok) return Result.err(fromResolved.error);
@@ -110,25 +105,48 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
     }
 
     async deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>> {
-        let path: string | undefined;
-        if (query.path !== undefined) {
-            const resolved = Path.normalize(query.path);
-            if (!resolved.ok) return Result.err(resolved.error);
-            path = resolved.value;
-        }
         const versions = query.versions !== undefined && query.versions.length !== 0 ? query.versions.map((version) => String(version)) : undefined;
         const pairs = query.pairs !== undefined && query.pairs.length !== 0 ? query.pairs.map((pair) => ({ path: pair.path, version: String(pair.version) })) : undefined;
-        if (path === undefined && query.afterSeq === undefined && query.rootPath === undefined && query.rangeEnd === undefined && versions === undefined && pairs === undefined) {
+        if (query.rootPath === undefined && query.rangeEnd === undefined && versions === undefined && pairs === undefined) {
             return Result.ok(0);
         }
         const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteByParams, {
-            path,
-            afterSeq: query.afterSeq,
             rootPath: query.rootPath,
             rangeEnd: query.rangeEnd,
             versions,
             pairs,
         });
         return Result.ok(Number(result.changes));
+    }
+
+    async deleteAfterVersion(query: VfsRevisionRewindQuery): Promise<Result<number, AppError>> {
+        const result = await this.tdbcTemplate.execute(VfsRevisionSql.deleteAfterVersion, { rootPath: query.rootPath, rangeEnd: query.rangeEnd, cutVersion: String(query.cutVersion) });
+        return Result.ok(Number(result.changes));
+    }
+
+    async updatePath(from: string, to: string): Promise<Result<void, AppError>> {
+        const resolvedFrom = Path.normalize(from);
+        if (!resolvedFrom.ok) {
+            return Result.err(resolvedFrom.error);
+        }
+        const resolvedTo = Path.normalize(to);
+        if (!resolvedTo.ok) {
+            return Result.err(resolvedTo.error);
+        }
+        await this.tdbcTemplate.execute(VfsRevisionSql.updatePath, { from: resolvedFrom.value, to: resolvedTo.value });
+        return Result.ok(undefined);
+    }
+
+    async updatePathByPrefix(from: string, to: string): Promise<Result<void, AppError>> {
+        const resolvedFrom = Path.normalize(from);
+        if (!resolvedFrom.ok) {
+            return Result.err(resolvedFrom.error);
+        }
+        const resolvedTo = Path.normalize(to);
+        if (!resolvedTo.ok) {
+            return Result.err(resolvedTo.error);
+        }
+        await this.tdbcTemplate.execute(VfsRevisionSql.updatePathByPrefix, { from: resolvedFrom.value, to: resolvedTo.value, rangeEnd: Path.subtreeRangeEnd(resolvedFrom.value) });
+        return Result.ok(undefined);
     }
 }

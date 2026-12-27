@@ -13,7 +13,7 @@ import { BaseRepository } from "../../common/base.repository.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Path } from "@/api/common/util/path.js";
 import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
-import type { VfsEntryCopyQuery, VfsEntryDeleteQuery, VfsEntryInsertInput, VfsEntryPort, VfsEntryUpdate, VfsHeadUpdate } from "../port/vfs-entry.port.js";
+import type { VfsEntryCopyQuery, VfsEntryDeleteQuery, VfsEntryInsertInput, VfsEntryPort, VfsEntryUpdate, VfsHeadUpdate, VfsEntryRangeQuery } from "../port/vfs-entry.port.js";
 import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 
 /** list 读出的条目行（列名即库里的列名）。 */
@@ -194,5 +194,15 @@ export class SqliteVfsEntryRepository extends BaseRepository implements VfsEntry
             entryKind,
             ruleJson: Coerce.nullableText(row.rule_json),
         };
+    }
+
+    async alignWithRevisions(query: VfsEntryRangeQuery): Promise<Result<void, AppError>> {
+        const scope = { rootPath: query.rootPath, rangeEnd: query.rangeEnd };
+        await this.tdbcTemplate.execute(VfsEntrySql.deleteFilesWithoutLiveRevision, scope);
+        await this.tdbcTemplate.execute(VfsEntrySql.pointHeadsToLatestRevision, scope);
+        await this.tdbcTemplate.execute(VfsEntrySql.insertFilesFromLatestRevisions, scope);
+        await this.tdbcTemplate.execute(VfsEntrySql.deleteEmptyDirectories, scope);
+        await this.tdbcTemplate.execute(VfsEntrySql.insertMissingDirectories, { ...scope, mtimeMs: Date.now() });
+        return Result.ok(undefined);
     }
 }

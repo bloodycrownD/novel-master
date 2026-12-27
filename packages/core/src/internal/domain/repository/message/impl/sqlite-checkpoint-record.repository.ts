@@ -22,9 +22,9 @@ export class SqliteCheckpointRecordRepository extends BaseRepository implements 
     }
 
     async queryById(recordHash: string): Promise<Result<CheckpointRecordRow | null, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ record_hash: string; payload: string }>(CheckpointRecordSql.queryById, { recordHash });
+        const rows = await this.tdbcTemplate.query<{ record_hash: string; payload: string; snapshot_version: string }>(CheckpointRecordSql.queryById, { recordHash });
         const row = rows[0];
-        return Result.ok(row == null ? null : { recordHash: String(row.record_hash), payload: String(row.payload) });
+        return Result.ok(row == null ? null : { recordHash: String(row.record_hash), payload: String(row.payload), snapshotVersion: String(row.snapshot_version) });
     }
 
     async listAliveReferences(): Promise<Result<CheckpointAliveReference[], AppError>> {

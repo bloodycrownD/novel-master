@@ -13,9 +13,7 @@ import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import { SESSION_KKV_COMPOSER_STATUS_DOMAINS } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { assert } from "@/api/common/util/assert.js";
-import { Path } from "@/api/common/util/path.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { SessionFilesManager } from "./session-files.manager.js";
 
 /** 回滚到一条消息的事务管理器。 */
@@ -25,13 +23,7 @@ export class MessageRollbackManager extends BaseManager {
     private get messageRepository() { return this.container.get("messageRepository"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
-    private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
-    private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
-    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
-    private get vfsManager() { return this.container.get("vfsManager"); }
 
     /**
      * 回滚到一条消息：工作区恢复到这条消息出现前的样子（它的快照），再删掉这条消息和它后面的全部消息。
@@ -54,9 +46,7 @@ export class MessageRollbackManager extends BaseManager {
             assert(foundSession.value != null, `chat_session 缺失消息所属的会话: ${sessionId}`);
             const projectId = foundSession.value.projectId;
             const recordHash = message.checkpointRecordHash;
-            // 目标文件树（绝对路径 → 版本号）：消息上有快照就按它填，没有就是空的。
-            const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
-            const targetTree = new Map<string, string>();
+            // 回到这条消息的快照：删掉快照之后产生的版本，文件跟着退回去。消息没有快照、或记录已不在，就不动文件。
             if (recordHash != null) {
                 const foundRecord = await self.checkpointRecordRepository.queryById(recordHash);
                 if (!foundRecord.ok) {
@@ -64,18 +54,12 @@ export class MessageRollbackManager extends BaseManager {
                 }
                 const record = foundRecord.value;
                 if (record != null) {
-                    for (const entry of CheckpointPayload.decode(record.payload)) {
-                        // 快照里是相对路径，拼到工作区根下；它来自写入时对真实路径的切片、不含 ..，拼失败说明记录损坏，走不变量断言。
-                        const absolutePath = Path.join(workplaceRoot, entry.path);
-                        assert(absolutePath.ok, `[invariant] checkpoint payload path escapes workplace root: ${entry.path}`);
-                        targetTree.set(absolutePath.value, entry.version);
+                    const rewound = await self.vfsVersionManager.rewindTo(SessionFilesManager.workplaceRoot(projectId, sessionId), record.snapshotVersion);
+                    if (!rewound.ok) {
+                        const detail = ErrorMessage.userOf(rewound.error) ?? rewound.error.message;
+                        return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId }));
                     }
                 }
-            }
-            const restored = await self.reconcileVfsPaths(projectId, sessionId, targetTree);
-            if (!restored.ok) {
-                const detail = ErrorMessage.userOf(restored.error) ?? restored.error.message;
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId }));
             }
             return self.deleteFrom(message);
         });
@@ -108,80 +92,6 @@ export class MessageRollbackManager extends BaseManager {
                 if (!cleared.ok) {
                     return Result.err(cleared.error);
                 }
-            }
-        }
-        return Result.ok(undefined);
-    }
-    // nm-style: keep-local — 整段文件恢复收成一个结果，调用点才能把任何一步的失败统一换成 RESTORE_FAILED（界面靠它判断能否降级为只删对话）。
-    /**
-     * 把会话工作区改成快照里的样子：快照里的文件恢复到记下的版本，快照之外多出来的文件和目录删掉。
-     * 快照只记文件，目录留不留看它是不是某个要恢复的文件的上级。
-     */
-    private async reconcileVfsPaths(projectId: string, sessionId: string, targetTree: ReadonlyMap<string, string>): Promise<Result<void, AppError>> {
-        const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
-        const foundLive = await this.vfsEntryRepository.queryByPrefix(workplaceRoot);
-        if (!foundLive.ok) {
-            return Result.err(foundLive.error);
-        }
-        const liveEntries = foundLive.value;
-        // 快照只记当时存在的文件：现在有、快照里没有的文件都是之后多出来的，删掉。
-        const entriesToRestore = [...targetTree];
-        const removedPaths = new Set<string>();
-        for (const entry of liveEntries) {
-            if (entry.entryKind === "file" && !targetTree.has(entry.path)) {
-                removedPaths.add(entry.path);
-            }
-        }
-        const neededDirs = new Set<string>([workplaceRoot]);
-        for (const [path] of entriesToRestore) {
-            const ancestors = Path.ancestorDirectories(path);
-            if (!ancestors.ok) {
-                return Result.err(ancestors.error);
-            }
-            for (const dir of ancestors.value) {
-                if (Path.hasPrefix(dir, workplaceRoot)) {
-                    neededDirs.add(dir);
-                }
-            }
-        }
-        for (const entry of liveEntries) {
-            if (entry.entryKind === "directory" && entry.path !== workplaceRoot && !neededDirs.has(entry.path)) {
-                removedPaths.add(entry.path);
-            }
-        }
-        for (const [path, version] of entriesToRestore) {
-            const foundRevision = await this.vfsRevisionRepository.queryByParams({ path, version });
-            if (!foundRevision.ok) {
-                return Result.err(foundRevision.error);
-            }
-            const revision = foundRevision.value[0];
-            if (revision == null) {
-                return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: path, revision_version: version } }, logicalPath: path, revisionVersion: version }));
-            }
-            // 快照指向的是一条「已删除」的版本：这个文件当时不存在。
-            if (revision.status === "deleted") {
-                removedPaths.add(path);
-                continue;
-            }
-            const ancestors = Path.ancestorDirectories(path);
-            if (!ancestors.ok) {
-                return Result.err(ancestors.error);
-            }
-            for (const dir of ancestors.value.filter((dir) => dir !== "/")) {
-                const made = await this.vfsManager.mkdir(dir);
-                if (!made.ok && made.error.key !== "VFS_ALREADY_EXISTS") {
-                    return Result.err(made.error);
-                }
-            }
-            const restored = await this.vfsVersionManager.reset([{ path, version }], []);
-            if (!restored.ok) {
-                return Result.err(restored.error);
-            }
-        }
-        if (removedPaths.size > 0) {
-            const removed = await this.vfsVersionManager.reset([], [...removedPaths]);
-            if (!removed.ok) {
-                return Result.err(removed.error);
             }
         }
         return Result.ok(undefined);

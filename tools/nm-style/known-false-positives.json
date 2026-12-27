@@ -1185,6 +1185,14 @@
       "category": "generated-fixture",
       "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：vfs-revision-path-version-v1 迁移新增 mapper，输出同构段暂无断言用例；手删会在下次生成复原。",
       "basis": "generated 文件起固定段；生成器模板对所有 mapper 同构输出（gen-sql-mapper.mjs），与 VfsUnifiedPathMigrationSqlParams 同款。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/internal/generated/migration/checkpoint_record_snapshot_version_v1.mapper.generated.ts",
+      "symbol": "CheckpointRecordSnapshotVersionV1SqlParams",
+      "category": "generated-fixture",
+      "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：vfs-revision-path-version-v1 迁移新增 mapper，输出同构段暂无断言用例；手删会在下次生成复原。",
+      "basis": "generated 文件起固定段；生成器模板对所有 mapper 同构输出（gen-sql-mapper.mjs），与 VfsUnifiedPathMigrationSqlParams 同款。"
     }
   ],
   "suppressPrefixes": [],

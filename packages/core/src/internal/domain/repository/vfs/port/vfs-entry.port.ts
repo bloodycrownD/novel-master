@@ -52,6 +52,12 @@ export type VfsEntryDeleteQuery = {
     readonly pathPrefix?: string;
 };
 
+/** 子树范围（左闭右开）上的时间倒流：让文件条目和剩下的版本行对齐。 */
+export type VfsEntryRangeQuery = {
+    readonly rootPath: string;
+    readonly rangeEnd: string;
+};
+
 /** 前缀复制参数：来源前缀子树（含根自身）整段复制到目标前缀，path 只替换前缀段。 */
 export type VfsEntryCopyQuery = {
     readonly fromPrefix: string;
@@ -102,4 +108,10 @@ export interface VfsEntryPort {
 
     /** 计算全树 vfs_entry 行的有序聚合签名（不过滤 entry_kind，路径 / head_version / mtime_ms 逐行拼接）。 */
     computeEntrySignature(): Promise<Result<string, AppError>>;
+
+    /**
+     * 时间倒流（先由调用方删掉更新的版本行）：删掉最新一条版本不是有效版本的文件条目、还在的把当前版本拨回最新一条、
+     * 有版本却没条目的重建出来，再收拾目录。
+     */
+    alignWithRevisions(query: VfsEntryRangeQuery): Promise<Result<void, AppError>>;
 }

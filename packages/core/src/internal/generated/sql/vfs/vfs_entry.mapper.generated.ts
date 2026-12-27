@@ -70,6 +70,54 @@ export const VfsEntrySql = {
       <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
     </where>
 `,
+    deleteFilesWithoutLiveRevision: `DELETE FROM vfs_entry
+     WHERE path >= #{rootPath} AND path < #{rangeEnd} AND entry_kind = 'file'
+       AND NOT EXISTS (
+         SELECT 1 FROM vfs_revision r
+          WHERE r.path = vfs_entry.path AND r.status = 'active'
+            AND r.version = (SELECT MAX(version) FROM vfs_revision r2 WHERE r2.path = vfs_entry.path)
+       )
+`,
+    pointHeadsToLatestRevision: `UPDATE vfs_entry
+       SET head_version = (SELECT r.version FROM vfs_revision r WHERE r.path = vfs_entry.path ORDER BY r.version DESC LIMIT 1),
+           content_hash = (SELECT r.content_hash FROM vfs_revision r WHERE r.path = vfs_entry.path ORDER BY r.version DESC LIMIT 1),
+           mtime_ms = (SELECT r.mtime_ms FROM vfs_revision r WHERE r.path = vfs_entry.path ORDER BY r.version DESC LIMIT 1)
+     WHERE path >= #{rootPath} AND path < #{rangeEnd} AND entry_kind = 'file'
+       AND EXISTS (SELECT 1 FROM vfs_revision r WHERE r.path = vfs_entry.path)
+`,
+    insertFilesFromLatestRevisions: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
+    SELECT r.path,
+           CASE WHEN instr(substr(r.path, 2), '/') = 0 THEN '/'
+                ELSE rtrim(rtrim(r.path, replace(r.path, '/', '')), '/') END,
+           'file', r.content_hash, r.version, r.mtime_ms, NULL
+      FROM vfs_revision r
+     WHERE r.path >= #{rootPath} AND r.path < #{rangeEnd} AND r.status = 'active'
+       AND r.version = (SELECT MAX(version) FROM vfs_revision r2 WHERE r2.path = r.path)
+       AND NOT EXISTS (SELECT 1 FROM vfs_entry e WHERE e.path = r.path)
+`,
+    deleteEmptyDirectories: `DELETE FROM vfs_entry
+     WHERE path >= #{rootPath} AND path < #{rangeEnd} AND entry_kind = 'directory' AND path != #{rootPath}
+       AND NOT EXISTS (
+         SELECT 1 FROM vfs_entry f
+          WHERE f.entry_kind = 'file' AND f.path >= vfs_entry.path || '/' AND f.path < vfs_entry.path || '0'
+       )
+`,
+    insertMissingDirectories: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms, rule_json)
+    WITH RECURSIVE dirs(path) AS (
+      SELECT parent_path FROM vfs_entry WHERE entry_kind = 'file' AND path >= #{rootPath} AND path < #{rangeEnd}
+      UNION
+      SELECT CASE WHEN instr(substr(dirs.path, 2), '/') = 0 THEN '/'
+                  ELSE rtrim(rtrim(dirs.path, replace(dirs.path, '/', '')), '/') END
+        FROM dirs
+       WHERE dirs.path != '/' AND dirs.path != ''
+    )
+    SELECT path,
+           CASE WHEN instr(substr(path, 2), '/') = 0 THEN '/'
+                ELSE rtrim(rtrim(path, replace(path, '/', '')), '/') END,
+           'directory', NULL, NULL, #{mtimeMs}, NULL
+      FROM dirs
+     WHERE path != '' AND NOT EXISTS (SELECT 1 FROM vfs_entry e WHERE e.path = dirs.path)
+`,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
@@ -80,4 +128,9 @@ export const VfsEntrySqlParams = {
     updateByPaths: ["rowsJson"],
     copyByPrefix: ["toPrefix", "fromPrefix", "rangeEnd"],
     deleteByParams: ["rootPath", "rangeEnd"],
+    deleteFilesWithoutLiveRevision: ["rootPath", "rangeEnd"],
+    pointHeadsToLatestRevision: ["rootPath", "rangeEnd"],
+    insertFilesFromLatestRevisions: ["rootPath", "rangeEnd"],
+    deleteEmptyDirectories: ["rootPath", "rangeEnd"],
+    insertMissingDirectories: ["rootPath", "rangeEnd", "mtimeMs"],
 } as const;

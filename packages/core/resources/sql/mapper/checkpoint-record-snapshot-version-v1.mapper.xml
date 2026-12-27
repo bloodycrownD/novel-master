@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  checkpoint-record-snapshot-version-v1 迁移专用语句：给快照表补「记快照时的截断点」列。
+-->
+<mapper namespace="checkpoint_record_snapshot_version_v1">
+
+  <!-- 快照表现有的列。 -->
+  <select id="columns">
+PRAGMA table_info(checkpoint_record)
+  </select>
+
+  <!-- 老快照行的截断点留空串：比它新的版本一条都没有，回滚到它们时不删任何版本。 -->
+  <update id="addSnapshotVersion">
+ALTER TABLE checkpoint_record ADD COLUMN snapshot_version TEXT NOT NULL DEFAULT ''
+  </update>
+
+</mapper>

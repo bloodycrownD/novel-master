@@ -36,9 +36,6 @@ export const VfsRevisionSql = {
     WHERE r.path >= #{fromPrefix} AND r.path < #{rangeEnd}
     ORDER BY r.rowid
 `,
-    countByRange: `SELECT COUNT(*) AS count FROM vfs_revision
-    WHERE path >= #{rootPath} AND path < #{rangeEnd}
-`,
     deleteByParams: `DELETE FROM vfs_revision
     <where>
       <if test="pairs != null and pairs.length != 0">
@@ -107,10 +104,17 @@ export const VfsRevisionSql = {
                 ) > 0
         )
       </if>
-      <if test="path != null"> AND path = #{path}</if>
-      <if test="afterSeq != null"> AND rowid > #{afterSeq}</if>
       <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
     </where>
+`,
+    deleteAfterVersion: `DELETE FROM vfs_revision
+    WHERE path >= #{rootPath} AND path < #{rangeEnd} AND version > #{cutVersion}
+`,
+    updatePath: `UPDATE vfs_revision SET path = #{to} WHERE path = #{from}
+`,
+    updatePathByPrefix: `UPDATE vfs_revision
+       SET path = #{to} || substr(path, length(#{from}) + 1)
+     WHERE path >= #{from} AND path < #{rangeEnd}
 `,
 } as const;
 
@@ -120,6 +124,8 @@ export const VfsRevisionSqlParams = {
     queryByParams: ["version", "path"],
     queryLatestByPaths: [],
     copyByPrefix: ["toPrefix", "fromPrefix", "rangeEnd"],
-    countByRange: ["rootPath", "rangeEnd"],
-    deleteByParams: ["path", "afterSeq", "rootPath", "rangeEnd"],
+    deleteByParams: ["rootPath", "rangeEnd"],
+    deleteAfterVersion: ["rootPath", "rangeEnd", "cutVersion"],
+    updatePath: ["to", "from"],
+    updatePathByPrefix: ["to", "from", "rangeEnd"],
 } as const;

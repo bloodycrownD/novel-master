@@ -40,6 +40,8 @@ export class VfsManager extends BaseManager {
     private get entryRepository() { return this.container.get("vfsEntryRepository"); }
     private get vfsContentRepository() { return this.container.get("vfsContentRepository"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    private get revisionRepository() { return this.container.get("vfsRevisionRepository"); }
     private get vfsTreeManager() { return this.container.get("vfsTreeManager"); }
     private get vfsMetaManager() { return this.container.get("vfsMetaManager"); }
 
@@ -436,19 +438,31 @@ export class VfsManager extends BaseManager {
                             return Result.err(found.error);
                         }
                         // 文件：改一行路径。目录（含没有目录行的幽灵子树）：整段前缀一起改。
-                        // 移动不改内容，所以不动修改时间、不记版本。
+                        // 移动不改内容，所以不动修改时间、不记版本；但版本是按路径记的，版本行要跟着改路径。
                         if (found.value?.entryKind === "file") {
-                            return entryRepo.updateByPath(source, { newPath: target });
+                            const moved = await entryRepo.updateByPath(source, { newPath: target });
+                            if (!moved.ok) {
+                                return Result.err(moved.error);
+                            }
+                            return vfs.revisionRepository.updatePath(source, target);
                         }
                         if (found.value != null) {
-                            return entryRepo.updateByPrefix(source, target);
+                            const moved = await entryRepo.updateByPrefix(source, target);
+                            if (!moved.ok) {
+                                return Result.err(moved.error);
+                            }
+                            return vfs.revisionRepository.updatePathByPrefix(source, target);
                         }
                         const sourceUnder = await entryRepo.queryByPrefix(source);
                         if (!sourceUnder.ok) {
                             return Result.err(sourceUnder.error);
                         }
                         if (sourceUnder.value.length > 0) {
-                            return entryRepo.updateByPrefix(source, target);
+                            const moved = await entryRepo.updateByPrefix(source, target);
+                            if (!moved.ok) {
+                                return Result.err(moved.error);
+                            }
+                            return vfs.revisionRepository.updatePathByPrefix(source, target);
                         }
                         return Result.err(new AppError("VFS_NOT_FOUND", { path: source, detail: `Path not found: ${source}` }));
                     }

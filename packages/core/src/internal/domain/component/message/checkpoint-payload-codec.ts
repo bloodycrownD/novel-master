@@ -16,7 +16,7 @@
  */
 
 import { Hash } from "@/api/common/util/hash.js";
-import type { CheckpointPayloadEntry, CheckpointPayloadRecord } from "../../model/message/message-checkpoint.js";
+import type { CheckpointPayloadDigest, CheckpointPayloadEntry, CheckpointPayloadRecord } from "../../model/message/message-checkpoint.js";
 
 export type { CheckpointPayloadEntry, CheckpointPayloadRecord };
 
@@ -41,7 +41,7 @@ export const CheckpointPayload = {
    * 条目按**转义后的存储串**排序——同树必同串、同串必同 hash（去重键的唯一性
    * 由编码的确定性保证，排序口径无所谓优劣、全库一致即可）。
    */
-    encode(entries: ReadonlyArray<CheckpointPayloadEntry>): CheckpointPayloadRecord {
+    encode(entries: ReadonlyArray<CheckpointPayloadEntry>): CheckpointPayloadDigest {
         const items = entries.map((entry) => `${entry.version}${FIELD_SEP}${entry.path.replace(ESCAPE_RE, (ch) => ESCAPES[ch] ?? ch)}`).sort();
         const payload = items.join(ENTRY_SEP);
         return { recordHash: Hash.sha256Hex(payload), payload };

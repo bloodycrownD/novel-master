@@ -242,78 +242,23 @@ export class VfsVersionManager extends BaseManager {
     }
 
     /**
-     * 回滚强制回退：检查点清单里的文件把条目指针拨回目标版本并真删创建序在它之后的版本行；
-     * 清单外的路径（文件或目录）删掉条目行并真删版本行。
+     * 时间倒流：把 rootPath 子树退回到截断点那一刻——先删掉比 cutVersion 更晚产生的版本，
+     * 再让文件条目和剩下的版本行对齐（快照之后新建的文件消失、被删的回来、改过的退回旧版本）。
+     * 版本号按生成时间递增且分叉时原样抄走，所以截断点在任何副本里都是同一条时间线上的位置。
      */
-    // nm-style: keep-public — 回滚链强制回退入口，rollback-flow / 恢复补偿经登记行调用。
-    async reset(entries: ReadonlyArray<{ readonly path: string; readonly version: string }>, removedPaths: readonly string[]): Promise<Result<void, AppError>> {
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    async rewindTo(rootPath: string, cutVersion: string): Promise<Result<void, AppError>> {
         return this.transactional(async (versions) => {
-            for (const item of entries) {
-                const resolved = Path.normalize(item.path);
-                if (!resolved.ok) {
-                    return Result.err(resolved.error);
-                }
-                const path = resolved.value;
-                const target = await versions.revisionRepository.queryByParams({ path, version: item.version });
-                if (!target.ok) {
-                    return Result.err(target.error);
-                }
-                const targetRow = target.value[0] ?? null;
-                if (targetRow == null || targetRow.status !== "active") {
-                    return Result.err(new AppError("VFS_NOT_FOUND", { path, detail: `revision not found for reset: ${path}@${item.version}` }));
-                }
-                assert(targetRow.contentHash != null, `[invariant] active revision without content hash: ${path}@${item.version}`);
-                const pointed = await versions.entryRepository.updateByPath(path, { headVersion: item.version, contentHash: targetRow.contentHash, mtimeMs: targetRow.mtimeMs, fileOnly: true, insertIfMissing: true });
-                if (!pointed.ok) {
-                    return Result.err(pointed.error);
-                }
-                // 按创建序（rowid）截断：删目标版本行之后创建的版本行（不拿版本号比大小）。
-                const deletedAfter = await versions.revisionRepository.deleteByParams({ path, afterSeq: targetRow.seq });
-                if (!deletedAfter.ok) {
-                    return Result.err(deletedAfter.error);
-                }
+            const resolved = Path.normalize(rootPath);
+            if (!resolved.ok) {
+                return Result.err(resolved.error);
             }
-            for (const raw of removedPaths) {
-                const resolved = Path.normalize(raw);
-                if (!resolved.ok) {
-                    return Result.err(resolved.error);
-                }
-                const path = resolved.value;
-                const entry = await versions.entryRepository.queryByPath(path);
-                if (!entry.ok) {
-                    return Result.err(entry.error);
-                }
-                if (entry.value?.entryKind === "directory") {
-                    const deleted = await versions.entryRepository.deleteByParams({ pathPrefix: path });
-                    if (!deleted.ok) {
-                        return Result.err(deleted.error);
-                    }
-                    const deletedUnder = await versions.revisionRepository.deleteByParams({ rootPath: path, rangeEnd: Path.subtreeRangeEnd(path) });
-                    if (!deletedUnder.ok) {
-                        return Result.err(deletedUnder.error);
-                    }
-                    continue;
-                }
-                if (entry.value != null) {
-                    const children = await versions.entryRepository.queryByParent(path);
-                    if (!children.ok) {
-                        return Result.err(children.error);
-                    }
-                    if (children.value.length > 0) {
-                        return Result.err(new AppError("VFS_DIRECTORY_NOT_EMPTY", { path, detail: `Directory not empty: ${path}` }));
-                    }
-                    const deleted = await versions.entryRepository.deleteByParams({ paths: [path] });
-                    if (!deleted.ok) {
-                        return Result.err(deleted.error);
-                    }
-                }
-                // 该路径下全部版本行（不传 afterSeq = 无创建序下界）。
-                const deletedAll = await versions.revisionRepository.deleteByParams({ path });
-                if (!deletedAll.ok) {
-                    return Result.err(deletedAll.error);
-                }
+            const scope = { rootPath: resolved.value, rangeEnd: Path.subtreeRangeEnd(resolved.value) };
+            const cut = await versions.revisionRepository.deleteAfterVersion({ ...scope, cutVersion });
+            if (!cut.ok) {
+                return Result.err(cut.error);
             }
-            return Result.ok(undefined);
+            return versions.entryRepository.alignWithRevisions(scope);
         });
     }
 }

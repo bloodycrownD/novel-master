@@ -9,10 +9,9 @@
     version 在 SQL 里始终按文本比较（CAST(version AS TEXT)），避免整数与文本混排时误判。
   - 读查询统一走 `queryByParams` 动态 SQL（version / path / pairs 可选条件，ORDER BY path, rowid），
     行内带 `rowid AS seq` 作为创建序；按路径批量取最新版本走 `queryLatestByPaths`（MAX(rowid)）。
-  - 删行走 `deleteByParams`（pairs / versions / path + afterSeq / 前缀范围可选条件），
+  - 删行走 `deleteByParams`（pairs / versions / 前缀范围可选条件），
     按版本集合删时带两条路径感知保活条件：不是 (path, head_version) 当前版本、不被存活消息快照
     按「该会话 workplace 绝对路径 + 版本号」引用（详见语句内注释）。
-  - 子树版本行数走 `countByRange`（消息回滚并发指纹用）。
 
   IN 清单 / 二元组集合走 `<foreach in="json">`：整个数组序列化成一个 JSON 参数喂 `json_each(?)`；
   二维条件（pairs）用 `fields="path, version"` 取 `json_extract(value, '$.path')` 等字段。
@@ -74,15 +73,10 @@
     ORDER BY r.rowid
   </insert>
 
-  <!-- 统计前缀子树内的版本行数（增删都会变；消息回滚事务内并发指纹比对用）。 -->
-  <select id="countByRange">
-    SELECT COUNT(*) AS count FROM vfs_revision
-    WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
-  </select>
 
   <!--
     按可选条件删版本行：
-    - 精确条件：path（精确路径）/ afterSeq（同一 path 下创建序 rowid > 给定值，reset 按创建序截断用）/
+    - 精确条件：前缀范围（rootPath + rangeEnd）/
       rootPath + rangeEnd（前缀范围，含前缀根自身）；
     - 集合条件：versions（按版本号文本全表删，旧兼容口径）或 pairs（按 (path, 版本号文本) 成对删，
       跨路径版本号重复后清理必须走它）。
@@ -167,10 +161,30 @@
                 ) > 0
         )
       </if>
-      <if test="path != null"> AND path = #{path}</if>
-      <if test="afterSeq != null"> AND rowid &gt; #{afterSeq}</if>
       <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>
     </where>
   </delete>
 
+
+  <!--
+    时间倒流：删掉 rootPath 子树下排序比 cutVersion 大的版本行。版本号按生成时间递增，
+    所以「比截断点大」就是「这份快照之后才产生」；不看任何引用。
+  -->
+  <delete id="deleteAfterVersion">
+    DELETE FROM vfs_revision
+    WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd} AND version &gt; #{cutVersion}
+  </delete>
+
+  <!-- 移动 / 改名：版本是按路径记的，条目改路径时版本行要跟着走。整段前缀按定点 substr 拼接，不能用 REPLACE。 -->
+  <update id="updatePath">
+    UPDATE vfs_revision SET path = #{to} WHERE path = #{from}
+  </update>
+
+  <update id="updatePathByPrefix">
+    UPDATE vfs_revision
+       SET path = #{to} || substr(path, length(#{from}) + 1)
+     WHERE path &gt;= #{from} AND path &lt; #{rangeEnd}
+  </update>
+
 </mapper>
+

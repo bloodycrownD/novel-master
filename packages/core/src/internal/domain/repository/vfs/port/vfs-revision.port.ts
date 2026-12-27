@@ -2,7 +2,7 @@
  * VFS revision repository port (append-only file history).
  *
  * 复合主键 `(path, version)` 形态：版本号新写入为 UUID 字符串，存量老行读侧 String 化；
- * 同一条路径下按创建序（rowid）排序与截断。范围条件（countByRange / deleteBy）的上界
+ * 同一条路径下按创建序（rowid）排序。范围条件（时间倒流 / 按前缀范围删）的上界
  * `rangeEnd` 由调用方按后继公式算好传入：`rangeEnd = succ(rootPath + '/')`
  * （对「rootPath + '/'」整体取末字节 +1）。
  *
@@ -46,15 +46,14 @@ export type VfsRevisionPathVersionPair = {
     readonly version: string;
 };
 
+/** 时间倒流条件：rootPath 子树 + 截断点，比它更晚产生的版本一律删。 */
+export type VfsRevisionRewindQuery = VfsRevisionRangeQuery & { readonly cutVersion: string };
+
 /**
- * 按可选条件删版本行：`path + afterSeq` 删某路径创建序大于给定行号的全部版本；
- * `rootPath + rangeEnd` 按前缀范围删；`versions` / `pairs` 按版本集合删
- * （语句内再验 (path, head_version) 当前版本与存活消息快照的路径感知引用）。条件按需组合。
+ * 按可选条件删版本行（供版本清理用）：`versions` / `pairs` 按版本集合删，语句内再验当前版本
+ * 与存活消息快照的引用；`rootPath + rangeEnd` 按前缀范围删。条件按需组合。
  */
 export type VfsRevisionDeleteQuery = {
-    readonly path?: string;
-    /** 仅配合 path 使用：rowid 创建序上界（rowid > afterSeq），不是版本号比较。 */
-    readonly afterSeq?: number;
     readonly rootPath?: string;
     readonly rangeEnd?: string;
     readonly versions?: ReadonlyArray<string>;
@@ -86,8 +85,6 @@ export interface VfsRevisionPort {
     /** 批量取每条路径最新创建的一行（MAX(rowid)，不按版本号比较）；不存在的路径不在结果中。 */
     queryLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>>;
 
-    /** 统计前缀子树内版本行数（增删都会变；消息回滚并发指纹用）。 */
-    countByRange(query: VfsRevisionRangeQuery): Promise<Result<number, AppError>>;
 
     /** 按可选条件删版本行；返回删除行数。 */
     deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>>;
@@ -97,4 +94,13 @@ export interface VfsRevisionPort {
      * 路径只替换前缀段，按来源创建序搬运；返回复制行数。
      */
     copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>>;
+
+    /** 时间倒流：删掉 rootPath 子树下比 cutVersion 更晚产生的版本行，返回删除行数。 */
+    deleteAfterVersion(query: VfsRevisionRewindQuery): Promise<Result<number, AppError>>;
+
+    /** 移动 / 改名：单个路径下的版本行改到新路径。 */
+    updatePath(from: string, to: string): Promise<Result<void, AppError>>;
+
+    /** 移动 / 改名：from 子树下的版本行整段改到 to 子树下。 */
+    updatePathByPrefix(from: string, to: string): Promise<Result<void, AppError>>;
 }

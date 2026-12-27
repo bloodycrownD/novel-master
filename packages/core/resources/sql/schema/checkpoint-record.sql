@@ -6,5 +6,6 @@
 
 CREATE TABLE IF NOT EXISTS checkpoint_record (
   record_hash TEXT PRIMARY KEY,   -- 只对 payload 计算，不含任何会话标识
-  payload TEXT NOT NULL           -- 紧凑串：\x1E 分隔条目，每条目 version\x1F相对路径，按路径排序
+  payload TEXT NOT NULL,          -- 紧凑串：\x1E 分隔条目，每条目 version\x1F相对路径，按路径排序
+  snapshot_version TEXT NOT NULL DEFAULT ''  -- 记这份快照时工作区里最大的版本号；回滚就是删掉比它新的版本
 );

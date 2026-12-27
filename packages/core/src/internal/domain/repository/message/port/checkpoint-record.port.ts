@@ -15,6 +15,8 @@ import type { CheckpointPayloadRecord } from "../../../model/message/message-che
 export interface CheckpointRecordRow {
     readonly recordHash: string;
     readonly payload: string;
+    /** 记这份快照时工作区里最大的版本号；回滚到这份快照 = 删掉比它新的版本。 */
+    readonly snapshotVersion: string;
 }
 
 /** 存活检查点引用（路径感知清理口径）：一条消息行指针 + 所属会话项目 + 记录 payload。 */

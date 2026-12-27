@@ -50,7 +50,8 @@ export class MessageCheckpointManager extends BaseManager {
                 assert(head.version != null, `[invariant] live file head without version: ${head.path}`);
                 entries.push({ path: head.path.slice(workplaceRoot.length + 1), version: head.version });
             }
-            const record = CheckpointPayload.encode(entries);
+            // 截断点取此刻最大的版本号：版本号按时间递增，比它新的都是这份快照之后才产生的。
+            const record = { ...CheckpointPayload.encode(entries), snapshotVersion: entries.reduce((max, entry) => (entry.version > max ? entry.version : max), "") };
             const inserted = await self.checkpointRecordRepository.insertRecord(record);
             if (!inserted.ok) {
                 return Result.err(inserted.error);

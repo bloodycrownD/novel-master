@@ -6,13 +6,13 @@
 
   <!-- 记录行按 hash 幂等写入（同一棵树只存一份）。 -->
   <insert id="insertRecordIgnore">
-INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
-       VALUES (#{recordHash}, #{payload})
+INSERT OR IGNORE INTO checkpoint_record (record_hash, payload, snapshot_version)
+       VALUES (#{recordHash}, #{payload}, #{snapshotVersion})
   </insert>
 
   <!-- 按主键取一条记录行。 -->
   <select id="queryById">
-SELECT record_hash, payload
+SELECT record_hash, payload, snapshot_version
     FROM checkpoint_record
     WHERE record_hash = #{recordHash}
   </select>
