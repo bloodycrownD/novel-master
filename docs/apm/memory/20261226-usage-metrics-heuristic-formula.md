@@ -250,3 +250,9 @@ assistant:
 指针表 message_checkpoint 与消息一对一，撤掉并进消息行；快照本体 checkpoint_record 按内容哈希共享且不小，保留成表。「只在一段的第一条存、其余留空向上找」我建议不做：每条消息只多存几十字节，却要在删除、截尾、分叉、编辑时维护「一段的第一条必须带值」，漏一处就静默丢快照，负责人接受。回收：deleteRecordsNotReferenced 删无消息引用的快照本体，接在 DbMaintenanceManager 的手动清理链里（清软删 → 缓存回收 → blob 回收 → 版本清理 → 检查点回收 → WAL 合并 → VACUUM），桌面手机同一个管理器；启动与定时都不跑，有意只让用户手动触发。
 
 子代理在主目录提交 f51f72d91：chat_message 加 checkpoint_record_hash；迁移 chat-message-checkpoint-record-hash-v1 补列、从旧指针表搬哈希、删表，登记在 vfs-unified-path-v1 之后，SCHEMA_BOOT_VERSION 39；定位查询改查 chat_message（复用 UNIQUE(session_id, seq) 索引）；指针写入走消息行 updateByParams；删除与截断不再单独删锚点；消息复制 SQL 带上新列；回收 SQL、listAliveRecordHashes、版本清理子查询都改成读消息行新列；仓储改名 SqliteCheckpointRecordRepository / 行键 checkpointRecordRepository。任务书里「回收逻辑不变」有歧义，我中途补发消息要求回收 SQL 改查消息行。构建、两端类型检查、公开面归属、CI 门禁、迁移测试通过；其他测试没跑；非常老的库（要经过 vfs-unified-path-v1 的）升级路径没有实跑过。
+
+user:
+运行器里那个抄错签名的消息切片接口不清理吗？updateHiddenRange 没有先读后改的必要吧，prevHidden 是干嘛的？messageForkOps 是 manager 吗，为什么命名这样，为什么要被另一个 manager 转发？
+
+assistant:
+三处都清了。AgentRunnerMessages：写在 agent-runner.manager.ts 里，但运行器和轮次依赖的构造处都没人读 deps.messages，整个接口连同 AgentTurnDeps.messages 成员删除，类型检查确认零读者。updateHiddenRange：去掉先读会话（会话不存在自然改 0 行）；prevHidden 恒等于 !hidden，是把「只改当前状态不等于目标的行」写成了参数，改进 SQL 的 hidden != #{hidden}，端口去掉该字段，返回值仍是实际改了几行。分叉：MessageForkOps 改名 MessageForkManager、行键 messageForkManager，服务层直接取它调 fork，MessageManager.fork 这层转发删除。核心包构建、两端类型检查、公开面归属、CI 门禁、SQL 生成物一致性通过；测试没跑。

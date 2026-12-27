@@ -11,7 +11,6 @@
 import { Random } from "@/api/common/util/random.js";
 import { NovelMasterChatMessage, type MessageAttachment } from "@/api/model/message/message.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
-import type { Session } from "@/api/model/session/session.js";
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -28,7 +27,6 @@ export class MessageManager extends BaseManager {
 
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
-    private get messageForkOps() { return this.container.get("messageForkOps"); }
     private get truncateTailManager() { return this.container.get("truncateTailManager"); }
     private get modelManager() { return this.container.get("modelManager"); }
 
@@ -138,19 +136,8 @@ export class MessageManager extends BaseManager {
     }
 
 
-    fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
-        return this.messageForkOps.fork({ sessionId, upToMessageId });
-    }
-
     async updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {
-        const foundSession = await this.sessionRepository.queryById(sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        if (foundSession.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        const updated = await this.messageRepository.updateHiddenBySeqRange(sessionId, { fromSeq, toSeq, hidden, prevHidden: !hidden });
+        const updated = await this.messageRepository.updateHiddenBySeqRange(sessionId, { fromSeq, toSeq, hidden });
         if (!updated.ok) {
             return Result.err(updated.error);
         }

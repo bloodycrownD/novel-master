@@ -66,7 +66,7 @@ export const ChatMessageSql = {
 `,
     updateHiddenBySeqRange: `UPDATE chat_message
     SET hidden = #{hidden}
-    WHERE session_id = #{sessionId} AND seq >= #{fromSeq} AND seq <= #{toSeq} AND hidden = #{prevHidden}
+    WHERE session_id = #{sessionId} AND seq >= #{fromSeq} AND seq <= #{toSeq} AND hidden != #{hidden}
 `,
     queryCheckpointMessageIdAtOrBefore: `SELECT id AS message_id
     FROM chat_message
@@ -147,7 +147,7 @@ export const ChatMessageSqlParams = {
     insertCopyMap: ["fromSessionId", "toSeq"],
     copyBySession: ["toSessionId", "fromSessionId"],
     updateByParams: ["contentJson", "hidden", "attachmentsJson", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "checkpointRecordHash", "id"],
-    updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq", "prevHidden"],
+    updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq"],
     queryCheckpointMessageIdAtOrBefore: ["sessionId", "maxSeq"],
     clearCheckpointRecordHashesBySession: ["sessionId"],
     deleteByParams: ["id", "sessionId", "afterSeq"],

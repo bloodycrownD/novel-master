@@ -169,7 +169,6 @@ export class MessageRepository extends BaseRepository implements MessagePort {
             fromSeq: update.fromSeq,
             toSeq: update.toSeq,
             hidden: update.hidden ? 1 : 0,
-            prevHidden: update.prevHidden ? 1 : 0,
         });
         return Result.ok(result.changes);
     }

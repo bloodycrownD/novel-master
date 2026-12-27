@@ -12,12 +12,11 @@ import type { MessageChanges } from "@/api/model/message/message-changes.js";
 
 /** `chat_message` 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
 
-/** 区间隐藏更新的条件与目标状态；`prevHidden` 是 CAS 条件（只改当前等于它的行）。 */
+/** 区间隐藏更新：把 [fromSeq, toSeq] 内当前状态不等于 hidden 的行改成 hidden，返回改了几行。 */
 export interface MessageHiddenRangeUpdate {
     readonly fromSeq: number;
     readonly toSeq: number;
     readonly hidden: boolean;
-    readonly prevHidden: boolean;
 }
 
 /** `chat_message` 删除条件：字段都可省略，传了才作为 DELETE 条件。 */

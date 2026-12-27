@@ -15,6 +15,7 @@ import type { MessageRuntimeService } from "../port/message-runtime.port.js";
 /** run 时段消息读口门面：逐方法转调 messageManager。 */
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
     private get manager() { return CoreContainer.get("messageManager"); }
+    private get forkManager() { return CoreContainer.get("messageForkManager"); }
 
     queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.manager.queryByParams(params);
@@ -38,7 +39,7 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
 
 
     fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
-        return this.manager.fork(sessionId, upToMessageId);
+        return this.forkManager.fork({ sessionId, upToMessageId });
     }
 
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {

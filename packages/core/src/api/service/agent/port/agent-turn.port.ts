@@ -29,8 +29,7 @@ import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
-import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
+import type { AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
@@ -109,15 +108,6 @@ export interface RunAgentTurnOptions {
 }
 
 /**
- * run 时段消息读口：agent 链内部消费方（会话适配器、runner、本轮直接读法）所需成员的交集。
- *
- * 清零表 #3 的 chat 域 MessageRuntimeService 成分由 manager 层 {@link AgentRunnerMessages}
- * 承接（结构等价：MessageRuntimeService 全量读口的签名照抄切片），为的是不跨域直引 chat 域 port
- * （架构守卫规则①：api/service 跨域互引为零）。
- */
-type AgentTurnMessages = ChatAgentSessionMessages & AgentRunnerMessages;
-
-/**
  * run 时段会话读口（签名照抄 chat 域 SessionRuntimeService，只收 agent 链用到的三成员）：
  * 为的是不跨域直引 chat 域 port（架构守卫规则①），先例同 manager 层 AgentRunnerSkills。
  */
@@ -179,7 +169,6 @@ export interface AgentTurnDeps {    /**
      * `createSubSession`）。
      */
     readonly sessions: AgentTurnSessions;
-    readonly messages: AgentTurnMessages;
     readonly messageCheckpointManager: AgentTurnCheckpointOps;
     readonly eventBus: SimpleEventBus;
     /**

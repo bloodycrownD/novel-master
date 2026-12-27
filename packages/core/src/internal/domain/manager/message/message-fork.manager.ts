@@ -1,6 +1,5 @@
 /**
- * 会话分叉（fork）状态机（message.service.fork 收口；原 createMessageForkOps
- * 闭包工厂补成类 MessageForkOps，依赖改取值属性）。
+ * 会话分叉：从目标会话到锚点消息为止，复制会话行、目录条目、文件版本、消息与检查点。
  *
  * 顺序钉死：目标会话行 → 目录根 → 搬条目（workplace 子树前缀替换）→ 搬版本并回填
  * head_version → 搬消息（SQL 复制、seq 保留且只带 seq <= 锚点）→ 写检查点。
@@ -19,9 +18,8 @@ import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-c
 import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
-/** fork 状态机：校验与上界读在事务外，依赖经取值属性取。 */
-export class MessageForkOps extends BaseManager {
-    protected readonly row = "messageForkOps";
+export class MessageForkManager extends BaseManager {
+    protected readonly row = "messageForkManager";
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get messageRepository() { return this.container.get("messageRepository"); }

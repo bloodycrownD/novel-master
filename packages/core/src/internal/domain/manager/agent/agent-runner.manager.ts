@@ -41,11 +41,9 @@ import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
-import type { MessageQuery } from "@/api/model/message/message-query.js";
-import type { MessageChanges, MessageStreamChanges } from "@/api/model/message/message-changes.js";
+import type { MessageStreamChanges } from "@/api/model/message/message-changes.js";
 import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { AgentStreamRowCoalescer } from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";
-import type { Session } from "@/api/model/session/session.js";
 import {
     EVENT_AGENT_RUN_FAILED,
     EVENT_AGENT_RUN_FINISHED,
@@ -117,17 +115,6 @@ export interface AgentRunnerSkills {
     queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>>;
 }
 
-/** 压缩执行所需的消息服务切片（MessageRuntimeService 全部成员，签名照抄）。 */
-export interface AgentRunnerMessages {
-    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
-    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
-    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
-    updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
-    delete(id: string): Promise<Result<void, AppError>>;
-    fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
-    updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
-    truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
-}
 
 /** 思考上下文偏好窄切片（PersistentPreferences 单成员，签名照抄 service/persistent-preferences/port）。 */
 export interface AgentRunnerPreferences {

@@ -104,7 +104,7 @@
   <update id="updateHiddenBySeqRange">
     UPDATE chat_message
     SET hidden = #{hidden}
-    WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq} AND seq &lt;= #{toSeq} AND hidden = #{prevHidden}
+    WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq} AND seq &lt;= #{toSeq} AND hidden != #{hidden}
   </update>
 
   <!-- 检查点消息定位：会话内 seq <= maxSeq 且带检查点指针的最近一条消息 id。走 UNIQUE(session_id, seq) 索引倒序扫描。 -->
