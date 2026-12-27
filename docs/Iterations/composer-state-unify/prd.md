@@ -1,6 +1,6 @@
 # 输入框状态统一：草稿与批注合并持久化
 
-状态：方案待拍板　｜　范围：`packages/core` 为主，两端跟随接口变化
+状态：方案待拍板　｜　范围：`packages/core` 为主，手机端跟随接口变化（桌面端已从本分支移除）
 
 ## 一句话
 
@@ -71,15 +71,14 @@ interface ComposerDraft {
 
 行为变化：存草稿不再经过会话的更新口，**不会再拨动 `updated_at_ms`**，打字不会让会话在列表里往上跳。
 
-## 两端跟着改的
+## 手机端跟着改的
 
-批注服务现在整套是同步的，改成异步之后，调用点加 `await`。现有的调用点基本都在事件处理和副作用里，直接加就行；少数在副作用里同步读快照的地方（桌面端 `PreviewPane`）改成读出来再 `setState`。
+桌面端已从本分支移除（保留在 `archive-version-2-beta`），这次只改手机端。
 
-桌面端有一处结构性变化：批注存储现在在**渲染进程**里，所以能同步读写；持久化之后数据在主进程的 SQLite 里，渲染进程的读写要走 IPC。发送、回滚这些操作本来就在主进程，主进程改完草稿后发一个会话维度的事件，渲染进程收到后重新拉一次——仓库里已经有同款做法（`notify-composer-status-after-kkv-clear`）。
+批注服务现在整套是同步的，改成异步之后，调用点加 `await`。现有调用点基本都在事件处理和副作用里，直接加即可。
 
-- 桌面端：`handlers/sessions.ts` 改草稿的 IPC 转调新服务，新增批注的读写 IPC 和变更事件；渲染进程 `ChatComposer`、`PreviewPane`、`PreviewAnnotateUi`、`chat-annotate-draft.ts`、`rollback-annotate-restore.ts` 改成走 IPC。
-- 手机端：没有跨进程，`composer-draft.ts`、`annotate-draft` 的仓储与服务两层、`useChatComposerController`、`FileMarkdownPreview`、`useVfsEntryActions` 改调用点。
-- 两端的 `project-composer-status`：去掉用户操作标记那一路，只留文件标记。
+- 手机端：`composer-draft.ts`、`annotate-draft` 的仓储与服务两层、`useChatComposerController`、`FileMarkdownPreview`、`useVfsEntryActions` 改调用点。
+- `project-composer-status`：去掉用户操作标记那一路，只留文件标记。
 
 ## 验证
 
@@ -88,7 +87,7 @@ interface ComposerDraft {
 - 回滚：撤销发送时批注回到输入框；回滚到其他位置时草稿清空、该会话的文件缓存被清。
 - 存草稿不改变会话的 `updated_at_ms`。
 - 全仓搜不到 `user_vfs_pending`、`SESSION_KKV_COMPOSER_STATUS_DOMAINS`、`chatAnnotateDraftStore`、`composer_draft_json`。
-- 两端类型检查；两端手动走一遍「写批注 → 重启 → 还在」「发消息 → 回滚 → 批注回来」。
+- 核心包与手机端类型检查；手机端手动走一遍「写批注 → 重启 → 还在」「发消息 → 回滚 → 批注回来」。
 
 ## 不在这次范围
 
