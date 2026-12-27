@@ -293,8 +293,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.session_fs.rollback_no_checkpoint",
     "error.session_fs.rollback_undo_send_empty_target.rewind",
     "error.session_fs.rollback_undo_send_empty_target.undo_send",
-    "error.session_fs.rollback_conflict",
-    "error.session_fs.rollback_tail_drift",
     "error.session_fs.vfs_restore_failed",
     "error.session_fs.rollback_undo_send_empty_target",
     // skill：域参数 / 名称 / 路径 / front matter（reason 入子段）

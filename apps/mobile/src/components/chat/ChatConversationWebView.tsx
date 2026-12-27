@@ -61,7 +61,7 @@ import {chatConversationWebViewStyles} from '@/styles/components/chat/chat-conve
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 import { type NovelMasterChatMessage } from '@novel-master/core/model/message';
-import {bootTimingLog, rollbackTimingLog, timingLog} from '@/lib/utils/run-timing';
+import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import Clipboard from '@react-native-clipboard/clipboard';
 import type { ChatTranscriptScrollSnapshot, TranscriptFlags, TranscriptRestoreScroll, TranscriptRow, TranscriptRowStatus, TranscriptScrollIntent, TranscriptStreamingMessage, TranscriptToolView } from "@/lib/model/chat/ChatTranscriptBridge";
 import type { SkillToolRef } from "@novel-master/core/model/chat";
@@ -953,8 +953,6 @@ const ConversationHost = forwardRef<Handle, Props>(
                 const streamRowsAtStart = streamingRowsRef.current;
                 const generation = ++snapshotGeneration.counter;
                 activeSnapshotGenerationRef.current = generation;
-                const buildLog = `snapshot build begin (msgs=${snapshotMessages.length})`;
-                rollbackTimingLog(buildLog);
                 const ctx = MessageBlocks.buildToolPairingContext(snapshotMessages);
                 const opts = transcriptListOptions;
                 // 发片时都重取「捕获行 + 当前行」的合并结果（spec C9 第 7 条）：
@@ -1037,8 +1035,6 @@ const ConversationHost = forwardRef<Handle, Props>(
                 const streamChunkBounds = SnapshotChunkBounds.planRowChunkBounds(streamWireRows);
                 const dbChunkCount = dbChunkBounds.length;
                 const chunkTotal = dbChunkCount + streamChunkBounds.length;
-                const prescanLog = `snapshot prescan done (pairing+bucket, chunks=${chunkTotal})`;
-                rollbackTimingLog(prescanLog);
                 const yieldFn = YieldQuantum.create();
                 const beginLog = `snapshot begin (msgs=${snapshotMessages.length}, chunks=${chunkTotal}, gen=${generation})`;
                 bootTimingLog(beginLog);
@@ -1109,11 +1105,7 @@ const ConversationHost = forwardRef<Handle, Props>(
                                 chunkTotal,
                             },
                         });
-                        const chunkLog = `snapshot chunk ${
-              chunkIndex + 1
-            }/${chunkTotal} posted (rows=${rows.length})`;
-                        bootTimingLog(chunkLog);
-                        rollbackTimingLog(chunkLog);
+                        bootTimingLog(`snapshot chunk ${chunkIndex + 1}/${chunkTotal} posted (rows=${rows.length})`);
                         if (!isLastChunk) {
                             await yieldFn();
                         }
@@ -1149,8 +1141,6 @@ const ConversationHost = forwardRef<Handle, Props>(
                     const streaming = isFinal && lastFinal!.status === 'streaming';
                     streamBlockArmedRef.current = streaming && empty;
                     bootTimingLog(`snapshot all chunks done (gen=${generation})`);
-                    const doneLog = `snapshot all chunks done (gen=${generation}, chunks=${chunkTotal})`;
-                    rollbackTimingLog(doneLog);
                     onSnapshotComplete?.();
                 } finally {
                     if (activeSnapshotGenerationRef.current === generation) {
@@ -1362,7 +1352,6 @@ const ConversationHost = forwardRef<Handle, Props>(
                     const schema = CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION;
                     const snap = ChatConversationBridge.parseConversationScrollSnapshot(message, schema);
                     if (snap != null) {
-                        rollbackTimingLog('web render receipt (scrollSnapshot)');
                         const nearBottom = snap.nearBottom;
                         lastScrollRef.current = {nearBottom, offsetY: snap.offsetY};
                         onScrollSnapshot?.(snap);

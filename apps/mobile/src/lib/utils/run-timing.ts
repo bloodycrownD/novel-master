@@ -58,17 +58,7 @@ function createTimingAxis(label: string, options: TimingAxisOptions = {}): Timin
     return {reset, log};
 }
 
-/**
- * 回滚计时窗口上限（毫秒）：回滚轴 t0 只在回滚入口赋值、全仓无显式关闭点，
- * 若不设上限则首次回滚后窗口永久打开，日常滚动与快照分片会持续往同一条
- * t0 上打点，logcat 被淹没、回滚轴失去可判读性。取值依据：回滚链 AC-1
- * 目标为秒级（toast → 界面刷新 <1s），10s 为充裕余量；超时后首个站点即
- * 自动把 t0 复位为 0，窗口自愈。
- */
-const ROLLBACK_TIMING_WINDOW_MS = 10000;
-
 const runAxis = createTimingAxis('nm-timing', {resetMessage: 'send'});
-const rollbackAxis = createTimingAxis('nm-rollback', {resetMessage: 'rollback', windowMs: ROLLBACK_TIMING_WINDOW_MS});
 /** 启动基准：t0 是模块求值时刻（dev bundle 加载即计时）。冷启动初始化链
  * （水合/快照分片/webview ready）没有发送 t0，统一挂这条轴，logcat 过滤
  * `[nm-boot]` 即得冷启动全链时间轴。 */
@@ -79,12 +69,6 @@ export const resetRunTiming = runAxis.reset;
 
 /** 打一站相对 t0 的耗时；未 reset 时 no-op。 */
 export const timingLog = runAxis.log;
-
-/** 重置回滚链计时起点（每轮回滚入口调用一次）。 */
-export const resetRollbackTiming = rollbackAxis.reset;
-
-/** 打一回滚链站点相对 t0 的耗时；不在回滚窗口时 no-op。 */
-export const rollbackTimingLog = rollbackAxis.log;
 
 /** 打一站相对 JS bundle 求值时刻的耗时（冷启动链专用）。 */
 export const bootTimingLog = bootAxis.log;

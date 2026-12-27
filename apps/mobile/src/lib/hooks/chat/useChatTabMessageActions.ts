@@ -17,7 +17,6 @@ import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {Container} from '@/lib/container';
 import type {RollbackOptions} from '@novel-master/core/service/message';
 import type {ManualCompactionHooks} from '@/lib/service/chat';
-import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';
 import type { SnapshotCompleteSignal } from '@/lib/model/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
@@ -201,16 +200,14 @@ export function useChatTabMessageActions({
                 return;
             }
 
-            // mode 与锚点角色一一对应（与 desktop applyUndoAnnotateRestore 的 anchorRole 对齐）：
-            // - undo_send ↔ user 锚点：保留未发送草稿，正文反投影在下方 applyComposerRestore；
-            //   锚点附件的批注恢复由核心 rollbackWithDraft 在事务链内完成（R20 两端一份）
-            // - rewind ↔ assistant 锚点：tail 里没有 user 消息，核心清空全部批注草稿（含未发送）
+            // 锚点角色决定核心回滚方法：user 锚点删除锚点及回复、保留未发送草稿并恢复
+            // 锚点附件批注；assistant 锚点保留锚点、清空该会话批注草稿。
             const mode = Container.get('chat').isUndoSendEligible(target) ? 'undo_send' : 'rewind';
             const restoreText = Container.get('chat').editableText(target);
 
             const applyComposerRestore = async () => {
-                // Bug3：批注消息（restoreText 为 null）也要走反投影——拿掉 restoreText == null，
-                // 仅在正文非空时才写 draft，批注反投影（核心 rollbackWithDraft）独立执行。
+                // 批注消息（restoreText 为 null）也要走反投影——仅在正文非空时才写 draft，
+                // 批注反投影由核心回滚方法独立执行。
                 if (mode !== 'undo_send') {
                     return;
                 }
@@ -254,21 +251,16 @@ export function useChatTabMessageActions({
                     showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), error), {kind: 'error'});
                 };
                 try {
-                    // 回滚链分段打点（rollback-large-jank Step 1）：t0 定在确认回滚、
-                    // core 调用发起前；各段耗时经 [nm-rollback] 轴输出（__DEV__ 门控，
-                    // 生产 no-op）。core 事务内部子步由 runtime 注入的 probe 同轴输出。
-                    resetRollbackTiming();
-                    rollbackTimingLog('core rollback begin');
-                    // R20 两端一份：回滚事务 + 按锚点角色处理批注草稿（rewind 清空 /
-                    // undo_send 从锚点附件恢复）都在核心 rollbackWithDraft 内完成，失败时
-                    // 草稿一律不动；端上只留投影恢复（applyComposerRestore）与状态条刷新。
-                    const rollbackResult = await Container.get('sessionFs').rollbackWithDraft({projectId, sessionId, messageId: targetMessageId, mode: mode === 'undo_send' ? 'undo-send' : 'rewind', options});
+                    // 回滚事务与按锚点角色的批注草稿处理都在核心完成，失败时草稿一律不动；
+                    // 端上只留投影恢复（applyComposerRestore）与状态条刷新。
+                    const rollbackResult = mode === 'undo_send'
+                        ? await Container.get('sessionFs').rollbackUser(sessionId, targetMessageId, options)
+                        : await Container.get('sessionFs').rollbackAssistant(sessionId, targetMessageId, options);
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);
                         return;
                     }
-                    rollbackTimingLog('core rollback done');
                     // DB 截断事务已提交成功，后续刷新链（流式显示重置、tail
                     // reload、composer 恢复、toast）不允许被 composer 状态刷新
                     // 失败阻断——失败只记日志，列表照常刷新。
@@ -280,24 +272,17 @@ export function useChatTabMessageActions({
                     } catch (err) {
                         rollbackLog.warn('composer status refresh failed', {error: err});
                     }
-                    rollbackTimingLog('composer status refreshed');
                     resetStreamingDisplay();
-                    rollbackTimingLog('streaming display reset');
-                    const reloaded = await reloadMessages(true);
-                    rollbackTimingLog(Array.isArray(reloaded) ? `tail reload done (rows=${reloaded.length})` : 'tail reload done');
+                    await reloadMessages(true);
                     await applyComposerRestore();
-                    rollbackTimingLog('composer restore done');
                     showToast(options?.skipVfsReconcile ? coreT({key: "ui.chat.rollback_truncated"}) : coreT({key: "ui.chat.rollback_success"}), options?.skipVfsReconcile ? {kind: 'info'} : {kind: 'success'});
-                    rollbackTimingLog('toast shown');
-                    // token 刷新错峰（rollback-large-jank Step 5）：等「reloadMessages
-                    // 触发的快照末片 post + deferred actions 排空」信号之后再发起
-                    // token 全量重算——快照构建/post 与 token 重算不再同窗口排队；
-                    // 信号迟到/超时兜底照旧刷新（回到现状时机，不悬挂）。toast 先于
-                    // 等待发出，回滚结果反馈不被错峰推迟。
-                    const tokenTrigger = snapshotCompleteSignal ? await snapshotCompleteSignal.consumeNext(1500) : 'no-signal';
-                    rollbackTimingLog(`token refresh trigger=${tokenTrigger}`);
+                    // token 刷新错峰：等「reloadMessages 触发的快照末片 post + deferred
+                    // actions 排空」信号之后再发起 token 全量重算；信号迟到/超时兜底
+                    // 照旧刷新（回到现状时机，不悬挂）。
+                    if (snapshotCompleteSignal) {
+                        await snapshotCompleteSignal.consumeNext(1500);
+                    }
                     void refreshChatTokenLabel();
-                    rollbackTimingLog('token refresh scheduled');
                 } catch (error) {
                     // 后段未知异常（reloadMessages / composer 恢复等）与 Result 通道
                     // 共用同一分流收口。

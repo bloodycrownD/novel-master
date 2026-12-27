@@ -808,8 +808,6 @@ export type SessionFsRollbackRequest = {
     readonly projectId: string;
     readonly sessionId: string;
     readonly messageId: string;
-    /** R20 锚点角色（rollbackWithDraft）：rewind 清空该会话批注草稿、undo-send 从附件恢复。 */
-    readonly mode: "rewind" | "undo-send";
     /** 为 true 时仅截断消息，不恢复工作区文件。 */
     readonly skipVfsReconcile?: boolean;
 };

@@ -7,5 +7,4 @@
  * @module api/model/session
  */
 
-export type { SessionFsServiceOptions } from "./session-fs-options.js";
 export { Session } from "./session.js";

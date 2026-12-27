@@ -12,15 +12,10 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { MessageTranscriptEffectsService } from "../port/message-transcript-effects.port.js";
 
 /**
- * 消息 hide / show / tail 截断的统一副作用实现（门面）。
+ * 消息 hide / show 的统一副作用实现（门面）。
  */
 export class DefaultMessageTranscriptEffectsService implements MessageTranscriptEffectsService {
     private get manager() { return CoreContainer.get("messageTranscriptEffectsManager"); }
-
-    /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法，desktop IPC handler 经 runtime 调用；内联会拆掉端口契约。 */
-    async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
-        return this.manager.truncateMessagesAfter(sessionId, afterSeq);
-    }
 
     /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法；hide/show 补偿编排权威在 MessageTranscriptEffectsManager。 */
     async setMessageFloorAtMessage(sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {

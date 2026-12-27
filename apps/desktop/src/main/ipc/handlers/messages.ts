@@ -219,20 +219,14 @@ export const Messages = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            // 实现侧只读 options?.field（message-rollback.service.ts:158-226），空对象与 undefined 等价，恒传对象免去空判。
             const rollbackOptions = {
                 ...(req.skipVfsReconcile ? { skipVfsReconcile: true as const } : {}),
             };
-            // R20：回滚与批注草稿处理合并成员（mode=锚点角色：rewind 清空该会话草稿、
-            // undo-send 从附件恢复），main 侧不再自打 annotateDraftService.clear；
-            // composer 状态条刷新是端上投影，留端（CR-5）。
-            const rolled = await rt.sessionFs.rollbackWithDraft({
-                sessionId: req.sessionId,
-                projectId: req.projectId,
-                messageId: req.messageId,
-                mode: req.mode,
-                options: rollbackOptions,
-            });
+            const anchor = await rt.messages.queryById(req.messageId);
+            if (!anchor.ok) return Result.err(anchor.error);
+            const rolled = anchor.value != null && ChatParts.isUndoSendEligible(anchor.value)
+                ? await rt.sessionFs.rollbackUser(req.sessionId, req.messageId, rollbackOptions)
+                : await rt.sessionFs.rollbackAssistant(req.sessionId, req.messageId, rollbackOptions);
             if (!rolled.ok) return Result.err(rolled.error);
             await ComposerStatusRefresh.afterSessionKkvCleared({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(undefined);

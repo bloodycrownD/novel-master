@@ -12,8 +12,8 @@
  * `internal/domain/component/chat`，经 chatParts 行成员暴露（零件成员逐字 +
  * R9 chatLinkRoute/isHttpLink + R18 applyTextEdit）；AttachmentXmlCodec 搬
  * Component 本体（服务端口与实现文件删除，encode 随内部链直用、decode 成员随
- * ChatParts.decodeAnnotateDrafts）；R20 回滚与草稿处理合并成员
- * rollbackWithDraft 在 `@novel-master/core/service/session-fs`。
+ * ChatParts.decodeAnnotateDrafts）；回滚与草稿处理成员 rollbackUser /
+ * rollbackAssistant 在 `@novel-master/core/service/session-fs`。
  * 已归位：SessionRuntimeService / MessageRuntimeService 切片门面（§5.2，
  * sessions / messages 行交付门面服务实例）、AttachmentScanner →
  * chatAttachmentScan 行、ToolSummary / AttachmentChip / RollbackConfirmView →

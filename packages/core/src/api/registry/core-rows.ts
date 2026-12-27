@@ -5,7 +5,7 @@
  * 「行体改写清单」五条改写：① 条目形参改 get('条目')；② 工厂互调改行间取；
  * ③ promptOrchestration 宿主切片六项改行间取；④ agentTurn 按 AgentTurnDeps
  * 逐键组装；⑤ compaction 两行 tokenCounters 直引核心内部单例。其余逐字。
- * 可选条目（yieldFn / sessionFsOptions）在引擎里
+ * 可选条目（yieldFn）在引擎里
  * 「值为 undefined 视同未装」，经 optionalEntry 容缺读取——未登记的
  * AssertionError 即「没装」，按 undefined 选用（桌面/手机两代形态两端都不变）。
  * 行体纪律（沿用手机端既有裁决）：纯装配、零外部副作用、不抛、不订阅、不定时。
@@ -105,7 +105,6 @@ import { SessionPromptInputManager } from "@/internal/domain/manager/chat/sessio
 import { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
 import { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
-import { TruncateTailManager } from "@/internal/domain/manager/message/truncate-tail.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -174,7 +173,7 @@ const messageRepositoryRow = Object.assign(
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
 /** 可选条目名：这些条目类型里标 ?，没装是正常状态（引擎按此名单读作 undefined，其余名字没装才抛）。 */
-export const CORE_OPTIONAL_KEYS = ["yieldFn", "sessionFsOptions"] as const;
+export const CORE_OPTIONAL_KEYS = ["yieldFn"] as const;
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
@@ -234,7 +233,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "messageRollbackManager",
     "fsCommandManager",
     "sessionFilesManager",
-    "truncateTailManager",
     "agentManager",
     "agentResolveManager",
     "skillManager",
@@ -434,15 +432,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 消息回滚管理器；回滚状态机与提交后收口都在类内。
     messageRollbackManager: () => new MessageRollbackManager(),
 
-    // 共享 tail 截断管理器。
-    truncateTailManager: () => new TruncateTailManager(),
-
     // 会话 workplace 子树读口与路径换算。
     sessionFilesManager: () => new SessionFilesManager(),
 
-    // 来自 SessionFsServiceFactory.create（api/factory/session-fs/create-session-fs-service.ts）；
-    // 装配（messageRollback 行间取、R20 锚点消息读口现造）收进 DefaultSessionFsService
-    // 类内取值属性（对象装配拍板②），行体只剩 new
+    // 工作区回滚门面；依赖在类内经取值属性取。
     sessionFsService: () => new DefaultSessionFsService(),
 
     // 会话缓存服务：清会话提示词缓存与文件缓存，薄类逐方法转调 SessionPromptCaches。

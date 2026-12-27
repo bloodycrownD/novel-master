@@ -11,25 +11,10 @@ import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-plat
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileSecretCipher} from '@/lib/utils/mobile-secret-cipher';
 import {LlmFetchSetup} from '@/lib/utils/setup-llm-fetch';
-import {rollbackTimingLog} from '@/lib/utils/run-timing';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 
 export const MobileRuntimeFactory = {
-    /**
-   * 回滚链分段打点探针（rollback-large-jank Step 1）：__DEV__ 下把 core 各
-   * 子步（plan 拉取/事务子步）转投回滚时间轴；生产（__DEV__=false）与
-   * desktop/cli（不注入）恒 no-op。detail 拼进单行 label 便于 logcat 过滤。
-   */
-    mobileRollbackProbe: (label: string, detail?: Record<string, number | string>): void => {
-        let detailText = '';
-        if (detail != null) {
-            const entries = Object.entries(detail).map(([key, value]) => `${key}=${value}`);
-            detailText = ` (${entries.join(' ')})`;
-        }
-        rollbackTimingLog(`${label}${detailText}`);
-    },
-
     /**
    * Opens the app DB once and returns service handles aligned with CLI runtime.
    *
@@ -53,8 +38,7 @@ export const MobileRuntimeFactory = {
             return Result.err(secretCipher.error);
         }
 
-        // 列表行解析让步（rollback-large-jank Step 2）：mobile 两处装配缝（runtime
-        // .messages 链 + 回滚 plan 拉取链）共用 16ms 量子让步——大结果集的
+        // 列表行解析让步：mobile 消息链共用 16ms 量子让步——大结果集的
         // content_json JSON.parse 按片执行，JS 线程不再被单次全量解析独占。
         const messageParseYield = YieldQuantum.create(16);
 
@@ -62,15 +46,11 @@ export const MobileRuntimeFactory = {
 
         // 核心包登记表条目装配（di 方案）：本代全部核心产物改从 CoreServices.get(行名)
         // 取，行在 get 时才造、造过缓存，install 整体替换条目并清行缓存（换代通道）。
-        // sessionFsOptions 只在
-        // 开发版装回滚探针（片间让步是运行时能力，由顶层 yieldFn 条目承载，不再进
-        // sessionFsOptions）。
         CoreServices.install({
             conn,
             eventBus,
             yieldFn: messageParseYield,
             secretCipher: secretCipher.value,
-            sessionFsOptions: typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {},
         });
 
         // MCP 服务行：核心行 mcpService 在核心行表内部一次装配，读配置直接查表（无内存镜像，无需启动预热）。

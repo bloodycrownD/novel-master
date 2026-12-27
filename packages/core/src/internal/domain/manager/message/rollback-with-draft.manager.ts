@@ -1,17 +1,8 @@
 /**
- * 回滚与批注草稿处理合并编排（R20 · 负责人裁决：草稿处理并进回滚本身，
- * 撤销发送的锚点消息在回滚事务内被物理删除、事后读不到附件，快照由核心在
- * 事务前自取，不引入两端的内存快照入参）。
+ * 回滚与批注草稿处理。
  *
- * 方法体顺序固定：
- * a. 回滚事务之前，核心自己读出锚点消息的附件并留作快照（消息此时还在）；
- * b. 执行回滚事务，失败原样返回错误、草稿一律不动（保住现有失败语义）；
- * c. 成功后按 mode 处理草稿存储：rewind 清空该会话草稿；undo-send 不清空，
- *    把锚点附件里解析出的批注草稿加进去（复用 AttachmentXmlCodec 既有解析，
- *    净结果与两端现有净结果一致——两端 renderer / hook 的「保留未发送草稿 +
- *    反投影附件草稿并存」）。
- *
- * 两端的界面投影恢复（输入框正文恢复、状态条刷新）留两端（界面状态）。
+ * 回滚失败时草稿一律不动；成功后助手锚点清空该会话草稿，用户锚点保留未发送草稿
+ * 并补入锚点附件解析出的批注草稿（锚点消息在回滚中被删除，附件需在回滚前读取）。
  *
  * @module domain/manager/message/rollback-with-draft
  */
@@ -23,52 +14,39 @@ import { Result } from "@/api/common/errors/result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
-/** R20 回滚入参：mode 为锚点角色输入（rewind=回退到助手消息；undo-send=撤销发送）。 */
-export interface RollbackWithDraftParams {
-    readonly sessionId: string;
-    readonly projectId: string;
-    readonly messageId: string;
-    readonly mode: "rewind" | "undo-send";
-    readonly options?: RollbackOptions;
-}
-
-/** 回滚 + 批注草稿处理合并管理器（编排体；草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
+/** 回滚 + 批注草稿处理管理器（草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
 export class RollbackWithDraftManager {
     private get messageRepository() { return CoreContainer.get("messageRepository"); }
 
-    /** 回滚事务通道（messageRollbackManager 行，rollbackToMessage 就地窄切片）。 */
+    /** 回滚事务通道（messageRollbackManager 行）。 */
     private get rollback() { return CoreContainer.get("messageRollbackManager"); }
 
     /** 批注草稿进程内 store（常驻内部行）。 */
     private get chatAnnotateDraftStore() { return CoreContainer.get("chatAnnotateDraftStore"); }
 
-    /**
-   * 执行回滚并在成功后处理批注草稿存储；回滚失败时草稿一律不动。
-   */
-    async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
-        const { sessionId, projectId, messageId, mode, options } = params;
-        // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
-        let anchorAttachments: NovelMasterChatMessage["attachments"] | null = null;
-        if (mode === "undo-send") {
-            const found = await this.messageRepository.queryById(messageId);
-            if (!found.ok) {
-                return Result.err(found.error);
-            }
-            anchorAttachments = found.value?.attachments ?? null;
-        }
-        // b. 回滚事务：失败原样返回错误，草稿一律不动。
-        const rolled = await this.rollback.rollbackToMessage(sessionId, projectId, messageId, options);
+    /** 回滚到助手消息锚点，成功后清空该会话批注草稿。 */
+    async rollbackAssistant(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
+        const rolled = await this.rollback.rollbackAssistant(sessionId, anchorMessageId, options);
         if (!rolled.ok) {
             return Result.err(rolled.error);
         }
-        // c. 成功后按锚点角色处理草稿存储（净结果 = 两端现状：保留未发送草稿 +
-        //    反投影附件草稿并存 / rewind 清空）。
-        if (mode === "rewind") {
-            this.chatAnnotateDraftStore.clear(sessionId);
-        } else {
-            for (const draft of AttachmentXmlCodec.decodeAnnotateDrafts(anchorAttachments)) {
-                this.chatAnnotateDraftStore.add(sessionId, draft);
-            }
+        this.chatAnnotateDraftStore.clear(sessionId);
+        return Result.ok(undefined);
+    }
+
+    /** 回滚到用户消息锚点，成功后把锚点附件解析出的批注草稿加回草稿存储。 */
+    async rollbackUser(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
+        const found = await this.messageRepository.queryById(anchorMessageId);
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        const anchorAttachments: NovelMasterChatMessage["attachments"] | null = found.value?.attachments ?? null;
+        const rolled = await this.rollback.rollbackUser(sessionId, anchorMessageId, options);
+        if (!rolled.ok) {
+            return Result.err(rolled.error);
+        }
+        for (const draft of AttachmentXmlCodec.decodeAnnotateDrafts(anchorAttachments)) {
+            this.chatAnnotateDraftStore.add(sessionId, draft);
         }
         return Result.ok(undefined);
     }

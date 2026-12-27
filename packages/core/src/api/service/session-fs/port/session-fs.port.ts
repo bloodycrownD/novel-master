@@ -1,5 +1,5 @@
 /**
- * Session file system service port (message rollback facade).
+ * Session 工作区回滚服务端口。
  *
  * @module api/service/session-fs/port/session-fs.port
  */
@@ -8,37 +8,18 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message/message-rollback.manager.js";
 
-/**
- * Session-scoped rollback entry point (delegates to message checkpoint restore).
- */
+/** 会话工作区回滚入口：按锚点消息角色恢复工作区、截断消息并处理批注草稿。 */
 export interface SessionFsService {
-    /**
-   * Restores the session workspace to the anchor message checkpoint tree (v2 forward-restore),
-   * then deletes messages with `seq > anchor.seq` and tail checkpoints.
-   *
-   * Reconciles only paths in `tail checkpoint files ∪ target tree keys` — pre-anchor manual
-   * VFS writes (FileEditor) stay unless a tail checkpoint touched the same path.
-   * Anchor without its own checkpoint uses the nearest prior checkpoint tree (or empty baseline).
-   *
-   * 名字点明「files」：本门面只负责工作区/VFS 面（分层的稳定 API），消息截断与
-   * 回滚计划装配的唯一实现住 manager 层（message-rollback.manager），本文件
-   * 只给它一个窄切片 {@link MessageRollbackService}。
-   */
-    rollbackFilesToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
+    /** 回滚到助手消息锚点：保留锚点，删除其后消息，工作区恢复到锚点快照（缺则向前找最近快照）。 */
+    rollbackAssistant(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
 
-    /**
-   * R20 回滚与批注草稿处理合并成员：核心在事务前自取锚点附件快照，回滚成功
-   * 后按 mode 处理草稿存储（rewind 清空该会话草稿；undo-send 不清空、把锚点
-   * 附件解析出的批注草稿加进去）；回滚失败时草稿一律不动。两端的界面投影
-   * 恢复（输入框正文、状态条刷新）留两端。
-   */
-    rollbackWithDraft(params: { sessionId: string; projectId: string; messageId: string; mode: "rewind" | "undo-send"; options?: RollbackOptions }): Promise<Result<void, AppError>>;
+    /** 回滚到用户消息锚点：删除锚点及其回复，工作区恢复到锚点之前最近快照（找不到才用锚点自身）。 */
+    rollbackUser(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
 }
 
-/**
- * Message rollback 契约：session-fs 门面依赖的回滚窄切片（唯一实现住
- * manager 层 message-rollback.manager，结构满足本接口即可注入）。
- */
+/** 回滚编排窄切片：session-fs 门面依赖的两个回滚方法。 */
 export interface MessageRollbackService {
-    rollbackToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
+    rollbackAssistant(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
+
+    rollbackUser(sessionId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
 }

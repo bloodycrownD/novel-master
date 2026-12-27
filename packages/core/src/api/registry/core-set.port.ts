@@ -77,7 +77,6 @@ import type { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/ex
 import type { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import type { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import type { TruncateTailManager } from "@/internal/domain/manager/message/truncate-tail.manager.js";
 import type { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import type { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
@@ -91,7 +90,6 @@ import type { CoordinatedWrite } from "@/internal/domain/manager/common/coordina
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
-import type { SessionFsServiceOptions } from "@/api/model/session/session-fs-options.js";
 import type { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import type { VfsService } from "@/api/service/vfs/port/vfs.port.js";
 import type { VfsMetaService } from "@/api/service/vfs/port/vfs-meta.port.js";
@@ -170,8 +168,6 @@ export interface CoreEntries {
     readonly yieldFn?: () => Promise<void>;
     /** 本平台的密钥加密零件：启动装配时由应用按平台取出来装入，数据迁移也要用它。 */
     readonly secretCipher: SecretCipher;
-    /** session-fs 回滚链装配项（两端原样传：桌面不装；手机生产装 {yieldFn}，开发版再加 probe）。 */
-    readonly sessionFsOptions?: SessionFsServiceOptions;
 }
 
 /** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
@@ -337,8 +333,6 @@ export interface CoreContainerRows {
     /** 提示词组装绑定面（原 PromptBuilder 对象字面量补成类，方法转调同文件模块级本体函数）。 */
     readonly promptBuilder: PromptBuilder;
     // —— manager/message 域内部行 ——
-    /** 共享 tail 截断事务体。 */
-    readonly truncateTailManager: TruncateTailManager;
     /** 会话 workplace 子树的 live file heads 与路径换算。 */
     readonly sessionFilesManager: SessionFilesManager;
     /** 单树 VFS 树操作（整树拷贝 / 替换 / 前缀删除）。 */

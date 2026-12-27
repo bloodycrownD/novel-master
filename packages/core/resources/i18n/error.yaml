@@ -204,8 +204,6 @@ zh-CN:
     rollback_undo_send_empty_target: 回滚目标为空，缺少可用的 baseline 快照，无法清空会话工作区
     "rollback_undo_send_empty_target.rewind": rewind 缺少可用的 baseline 快照，拒绝清空会话工作区
     "rollback_undo_send_empty_target.undo_send": undo_send 缺少可用的 baseline 快照，拒绝清空会话工作区
-    rollback_conflict: 回滚期间会话消息发生了变化（预期 {expected_message_count} 条，实际 {actual_message_count} 条），请重试
-    rollback_tail_drift: 回滚期间待截断的消息集合发生变化（预期 {expected_message_count} 条，实际 {actual_message_count} 条），已拒绝截断以免误删新消息，请重试
     vfs_restore_failed: 工作区无法恢复：{detail}
   # —— skill：名称/路径/域/front matter（reason 入子段；hint_* 作 {hint} 嵌套 descriptor）——
   skill:
@@ -461,9 +459,7 @@ en-US:
     rollback_no_checkpoint: No rollback checkpoint for this message.
     rollback_undo_send_empty_target: "Rollback target is empty: no usable baseline snapshot; cannot clear the session workspace."
     restore_revision_missing: "Revision needed for restore is missing: {logical_path} v{revision_version}"
-    rollback_conflict: Session messages changed during rollback (expected {expected_message_count}, got {actual_message_count}). Please try again
     rollback_message_session_mismatch: "Message does not belong to the current session: {message_id}"
-    rollback_tail_drift: The set of messages to truncate changed during rollback (expected {expected_message_count}, got {actual_message_count}). Truncation was refused to avoid deleting new messages. Please try again
     vfs_restore_failed: "Workspace could not be restored: {detail}"
   skill:
     missing_domain: "Writing to skill {skill_name} requires an explicit domain (global / project)."

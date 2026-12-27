@@ -212,8 +212,6 @@ export const ErrorCodes = {
     SESSION_FS_ROLLBACK_NO_CHECKPOINT: {code: 116005, desc: "rollback checkpoint missing", messageKey: "error.session_fs.rollback_no_checkpoint"},
     SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED: {code: 116006, desc: "rollback vfs restore failed", messageKey: "error.session_fs.vfs_restore_failed"},
     SESSION_FS_ROLLBACK_UNDO_SEND_EMPTY_TARGET: {code: 116008, desc: "rollback undo_send empty target", messageKey: "error.session_fs.rollback_undo_send_empty_target"},
-    SESSION_FS_ROLLBACK_CONFLICT: {code: 116009, desc: "rollback optimistic-lock conflict", messageKey: "error.session_fs.rollback_conflict"},
-    SESSION_FS_ROLLBACK_TAIL_DRIFT: {code: 116010, desc: "rollback tail drift", messageKey: "error.session_fs.rollback_tail_drift"},
 
     // 117 PROMPT 001-999：布局校验与动态宏校验。
     PROMPT_INVALID_LAYOUT: {code: 117001, desc: "invalid prompt layout", messageKey: "error.prompt.invalid_layout"},
