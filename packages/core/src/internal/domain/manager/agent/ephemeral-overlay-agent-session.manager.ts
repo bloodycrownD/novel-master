@@ -41,13 +41,6 @@ export class EphemeralOverlayAgentSession {
         return Result.ok(stored);
     }
 
-    async begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
-        const seq = this.nextSeq++;
-        const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, message });
-        this.overlay.push(stored);
-        return Result.ok(stored);
-    }
-
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
         const idx = this.overlay.findIndex((m) => m.id === messageId);
         if (idx >= 0) {

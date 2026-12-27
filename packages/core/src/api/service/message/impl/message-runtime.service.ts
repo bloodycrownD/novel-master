@@ -29,10 +29,6 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.append(sessionId, message);
     }
 
-    begin(sessionId: string, message: Parameters<MessageRuntimeService["begin"]>[1]): Promise<Result<NovelMasterChatMessage, AppError>> {
-        return this.manager.begin(sessionId, message);
-    }
-
     complete(messageId: string, changes: Parameters<MessageRuntimeService["complete"]>[1]): Promise<Result<boolean, AppError>> {
         return this.manager.complete(messageId, changes);
     }

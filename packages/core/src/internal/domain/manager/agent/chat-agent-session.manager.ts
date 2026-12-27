@@ -18,7 +18,6 @@ import type { InMemoryAgentSession } from "@/internal/domain/component/agent/age
 export interface ChatAgentSessionMessages {
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
     append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
-    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
@@ -59,10 +58,6 @@ export class ChatAgentSession {
         // 已知失败沿返回值接力（五期门⑦）：消息仓储 `Result` 原样透传，由 agent
         // turn loop 框架级统一收口。
         return this.messages.append(this.sessionId, message);
-    }
-
-    async begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
-        return this.messages.begin(this.sessionId, message);
     }
 
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {

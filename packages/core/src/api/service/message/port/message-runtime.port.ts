@@ -30,7 +30,6 @@ export interface MessageRuntimeService {
     append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
 
     /** 流式 assistant 插行（同款校验、发号与 id；只 insert + touch 会话）。 */
-    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
 
     /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行。 */
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;

@@ -19,7 +19,7 @@ const FLUSH_INTERVAL_MS = 500;
  */
 /** 这一步的会话落库口：插 assistant 行、改它的正文。 */
 export interface AgentStreamRowSession {
-    begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
+    append(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
     updateByParams(id: string, changes: { content: MessageContent }): Promise<Result<boolean, AppError>>;
 }
 
@@ -95,7 +95,7 @@ export class AgentStreamRowCoalescer {
 
     private async beginRow(): Promise<void> {
         try {
-            const begun = await this.session.begin(NovelMasterChatMessage.builder().role("assistant").content(this.content()).build());
+            const begun = await this.session.append(NovelMasterChatMessage.builder().role("assistant").content(this.content()).build());
             if (!begun.ok) {
                 this.beginFailed = true;
                 log.error("stream_row_begin_failed", { stage: "stream_row_begin", ...this.logContext, error: begun.error });

@@ -39,13 +39,6 @@ export class InMemoryAgentSession {
         return Result.ok(stored);
     }
 
-    async begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
-        this.seq += 1;
-        const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, message });
-        this.messages.push(stored);
-        return Result.ok(stored);
-    }
-
     async complete(messageId: string, changes: InMemoryCompleteChanges): Promise<Result<boolean, AppError>> {
         const idx = this.messages.findIndex((m) => m.id === messageId);
         if (idx < 0) {

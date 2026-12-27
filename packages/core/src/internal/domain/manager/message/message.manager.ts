@@ -121,54 +121,6 @@ export class MessageManager extends BaseManager {
         return Result.ok(appended.value);
     }
 
-    /**
-     * 流式 assistant 插行：和 {@link append} 同款前置校验、解析与 id，
-     * 事务内读 MAX(seq) 发号 + insert + touch 会话 updated_at_ms。
-     */
-    async begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
-        const foundSession = await this.sessionRepository.queryById(sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        if (foundSession.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        const attachments = this.validatedAttachments(message.attachments);
-        if (!attachments.ok) {
-            return Result.err(attachments.error);
-        }
-        const createdAtMs = Date.now();
-        let vendorModelId: string | null = null;
-        if (message.role === "assistant") {
-            const model = await this.modelManager.queryBySession(sessionId);
-            if (!model.ok) {
-                return Result.err(model.error);
-            }
-            vendorModelId = model.value.vendorModelId;
-        }
-        const inserted = await this.transactional(async (self) => {
-            const maxSeq = await self.messageRepository.maxSeqBySession(sessionId);
-            if (!maxSeq.ok) {
-                return Result.err(maxSeq.error);
-            }
-            const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(message.role).content(message.content).modelName(vendorModelId).createdAtMs(createdAtMs).hidden(false)
-                .attachments(attachments.value).usage(message.usage).extra(message.extra).build();
-            const result = await self.messageRepository.insert(stored);
-            if (!result.ok) {
-                return Result.err(result.error);
-            }
-            const touched = await self.sessionRepository.updateById(sessionId, { updatedAtMs: createdAtMs });
-            if (!touched.ok) {
-                return Result.err(touched.error);
-            }
-            return Result.ok(stored);
-        });
-        if (!inserted.ok) {
-            return Result.err(inserted.error);
-        }
-        return Result.ok(inserted.value);
-    }
-
     /** 一步步收口：写最终内容 / 用量 / 来源，返回是否改到行；助手行同步管理员从会话算出的模型名快照。 */
     async complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>> {
         const found = await this.messageRepository.queryById(messageId);
