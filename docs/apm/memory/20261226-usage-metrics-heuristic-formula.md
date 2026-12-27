@@ -256,3 +256,11 @@ user:
 
 assistant:
 三处都清了。AgentRunnerMessages：写在 agent-runner.manager.ts 里，但运行器和轮次依赖的构造处都没人读 deps.messages，整个接口连同 AgentTurnDeps.messages 成员删除，类型检查确认零读者。updateHiddenRange：去掉先读会话（会话不存在自然改 0 行）；prevHidden 恒等于 !hidden，是把「只改当前状态不等于目标的行」写成了参数，改进 SQL 的 hidden != #{hidden}，端口去掉该字段，返回值仍是实际改了几行。分叉：MessageForkOps 改名 MessageForkManager、行键 messageForkManager，服务层直接取它调 fork，MessageManager.fork 这层转发删除。核心包构建、两端类型检查、公开面归属、CI 门禁、SQL 生成物一致性通过；测试没跑。
+
+user：
+truncateAfter 是干什么的？删除吧。另外 append 里的附件校验是不是可以移除，感觉没啥意义？
+
+assistant：
+truncateAfter 是「删掉某条消息之后的内容，传空清空会话」，但整条链没有调用方：桌面的 messages/truncateAfter IPC 渲染层只登记没人调，运行器会话层的 truncateAfterMessage 三个实现也没人调；回滚和撤销发送直接调 TruncateTailManager。提交 26f63872b 删掉 MessageManager.truncateAfter、服务口、桌面 IPC（处理函数、通道常量、请求类型、invoke 登记、client 导出）和三个会话实现的方法。改桌面处理文件时我按「方法以 4 空格加右花括号结尾」找边界，而它写在对象字面量里以「},」结尾，没找到边界把文件内容写重了一份，靠 git diff 的行数发现后从 HEAD 恢复重做；教训：按文本切块前先看结尾形态，改完必看 numstat。
+
+附件校验：主线提交 9a800ad0d 的说明已写明「附件不再在 append 里做 zod 校验」，到达 append 时类型已是 MessageAttachment[]，不可信入口（输入框草稿 composer-draft.schema、迁移）各自校验过；validatedAttachments 是与本分支对拍时留下的矛盾物。提交 bef554dcb 删除，append 直接存 message.attachments。影响：message-attachments.round-trip.test.ts 里「非法附件走 Result.err」的用例会在集中处理测试时随之删除。
