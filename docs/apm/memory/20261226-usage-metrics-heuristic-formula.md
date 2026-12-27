@@ -527,3 +527,14 @@ archive-version-2-beta 已建在 1247e7e4f 并推到远端（网络重置重试�
 排查 Clash：内核日志显示 00:38:47 到 00:41:15 之间内核重启六次，TUN 模式下每次重启都会掐断所有连接，与 git 推送被重置、子代理 TLS 断开的报错和时间吻合；当前规则模式、TUN 开启、节点新加坡、直连与走代理访问 GitHub 均正常。另有 msftconnecttest.com 被代理出去导致拨号失败的警告，不影响使用。
 
 桌面端移除完成并提交（7e1e3f9bb，497 个文件）：子代理第一次因网络失败且未改任何文件，唤醒后重跑完成。核对：check:ci-gates 通过（16 步），release.yml 只剩 resolve-version / android-release / publish-release，core typecheck 通过。未提交、待办：packages/core/test/architecture 下三个守卫测试（runtime-contract、store-not-exposed、constructor-form）硬编码了 apps/desktop 路径，会因目录删除而失败，等补测试子代理结束后处理；node_modules 里指向已删目录的符号链接还在，下次完整 npm install 会清掉；assets/desktop.png 已无人引用；tdbc-driver-rn 的陈旧引用仍在 release.yml、android-nightly.yml、apps/mobile/README.md、docs/monorepo.md。
+
+
+## user：
+
+连着问 SessionFilesManager 能不能删（只是工具转发）；MessageTranscriptEffectsManager 是干什么的；又指出置位就是 updateHiddenRange，多一个清缓存而已，有没有必要再包一层 MessageFloorOps.apply。最后说可以，待办挺多，生成一个 TODO 文件。
+
+## assistant：
+
+两个都是转发壳：SessionFilesManager 只有静态方法原样转给 VfsRoots.sessionWorkplace，核心源码已无调用方；MessageTranscriptEffectsManager 夹在服务与 MessageFloorOps 之间，方法体一行转手。读完 MessageFloorOps.apply 后进一步发现它的协调写补偿不成立：往下挪置位时若清 file_cache 失败触发回滚，「显示后缀」的反向操作会把后缀全部隐藏，导致整个会话没有可见消息（读代码推演，未复现）。建议收成消息管理器上的一个方法，两次隐藏更新放进同一数据库事务，提交后清缓存、失败只记日志。负责人同意。
+
+待办清单落盘 docs/TODO.md，分七组：等后台任务回来要做的、清理转发壳、输入框状态统一、实机验证、桌面端移除的可选清理、等负责人定的、早就欠着的。
