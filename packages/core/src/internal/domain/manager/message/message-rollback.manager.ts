@@ -53,11 +53,19 @@ export class MessageRollbackManager extends BaseManager {
             assert(foundSession.value != null, `chat_session 缺失消息所属的会话: ${sessionId}`);
             const projectId = foundSession.value.projectId;
             const recordHash = message.checkpointRecordHash;
-            const snapshot = recordHash == null ? Result.ok(new Map<string, string>()) : await self.snapshotTreeOf(projectId, sessionId, recordHash);
-            if (!snapshot.ok) {
-                return Result.err(snapshot.error);
+            // 目标文件树（绝对路径 → 版本号）：消息上有快照就按它填，没有就是空的。
+            const targetTree = new Map<string, string>();
+            if (recordHash != null) {
+                const records = await self.checkpointRecordRepository.queryRecordsByParams({ recordHashes: [recordHash] });
+                if (!records.ok) {
+                    return Result.err(records.error);
+                }
+                // 记录行与消息行指针同事务写入，有指针无记录说明库外改动，走不变量断言。
+                assert(records.value.length === 1, `checkpoint_record 缺失消息行指针引用的行: ${recordHash}`);
+                for (const entry of CheckpointPayload.decode(records.value[0]!.payload)) {
+                    targetTree.set(SessionFilesManager.workplacePath(projectId, sessionId, entry.path), entry.version);
+                }
             }
-            const targetTree = snapshot.value;
             // 快照是空的却要清空一个有文件的工作区，多半是快照丢了，拒绝执行。
             if (targetTree.size === 0) {
                 const liveHeads = await self.sessionFilesManager.listHeads(projectId, sessionId);
@@ -168,20 +176,5 @@ export class MessageRollbackManager extends BaseManager {
             }
         }
         return this.vfsVersionManager.reset([{ path: logicalPath, version }], []);
-    }
-
-    /** 一份快照的文件树（绝对路径 → 版本号）。 */
-    private async snapshotTreeOf(projectId: string, sessionId: string, recordHash: string): Promise<Result<Map<string, string>, AppError>> {
-        const records = await this.checkpointRecordRepository.queryRecordsByParams({ recordHashes: [recordHash] });
-        if (!records.ok) {
-            return Result.err(records.error);
-        }
-        // 记录行与消息行指针同事务写入，有指针无记录说明库外改动，走不变量断言。
-        assert(records.value.length === 1, `checkpoint_record 缺失消息行指针引用的行: ${recordHash}`);
-        const tree = new Map<string, string>();
-        for (const entry of CheckpointPayload.decode(records.value[0]!.payload)) {
-            tree.set(SessionFilesManager.workplacePath(projectId, sessionId, entry.path), entry.version);
-        }
-        return Result.ok(tree);
     }
 }
