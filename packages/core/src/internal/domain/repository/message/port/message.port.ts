@@ -19,10 +19,17 @@ export interface MessageHiddenRangeUpdate {
     readonly hidden: boolean;
 }
 
-/** 会话最后一条消息的发号与快照指针。 */
+/** 会话最后一条消息的发号与快照截断点。 */
 export interface MessageTail {
     readonly seq: number;
-    readonly checkpointRecordHash: string | null;
+    readonly snapshotVersion: string | null;
+}
+
+/** 会话消息快照的截断上限（带快照消息里最大的截断点，空串已排除）。 */
+export interface MessageSnapshotCeiling {
+    readonly sessionId: string;
+    readonly projectId: string;
+    readonly ceiling: string;
 }
 
 /** `chat_message` 删除条件：字段都可省略，传了才作为 DELETE 条件。 */
@@ -53,8 +60,11 @@ export interface MessagePort {
     /** 按 id 取一行；不存在返回 null。 */
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
 
-    /** 会话最后一条消息的序号与快照指针；空会话返回 null。 */
+    /** 会话最后一条消息的序号与快照截断点；空会话返回 null。 */
     queryLastBySession(sessionId: string): Promise<Result<MessageTail | null, AppError>>;
+
+    /** 每个有非空快照消息的会话取最大截断点（版本清理用）。 */
+    listSnapshotCeilings(): Promise<Result<ReadonlyArray<MessageSnapshotCeiling>, AppError>>;
 
     insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>>;
 
@@ -66,8 +76,8 @@ export interface MessagePort {
     /** 按 id 选择性更新：给了哪个字段就写哪个；返回是否改到行。 */
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
 
-    /** 清空会话内所有消息行的检查点指针；返回改到的行数。 */
-    clearCheckpointRecordHashesBySession(sessionId: string): Promise<Result<number, AppError>>;
+    /** 清空会话内所有消息行的快照截断点；返回改到的行数。 */
+    clearSnapshotVersionsBySession(sessionId: string): Promise<Result<number, AppError>>;
 
     /** 按 seq 区间 CAS 更新隐藏状态；返回受影响行数。 */
     updateHiddenBySeqRange(sessionId: string, update: MessageHiddenRangeUpdate): Promise<Result<number, AppError>>;

@@ -10,18 +10,17 @@
   - 读查询统一走 `queryByParams` 动态 SQL（version / path / pairs 可选条件，ORDER BY path, rowid），
     行内带 `rowid AS seq` 作为创建序；按路径批量取最新版本走 `queryLatestByPaths`（MAX(rowid)）。
   - 删行走 `deleteByParams`（pairs / versions / 前缀范围可选条件），
-    按版本集合删时带两条路径感知保活条件：不是 (path, head_version) 当前版本、不被存活消息快照
-    按「该会话 workplace 绝对路径 + 版本号」引用（详见语句内注释）。
+    按版本集合删时带当前版本保活条件：不是 (path, head_version) 当前版本。
 
   IN 清单 / 二元组集合走 `<foreach in="json">`：整个数组序列化成一个 JSON 参数喂 `json_each(?)`；
   二维条件（pairs）用 `fields="path, version"` 取 `json_extract(value, '$.path')` 等字段。
 -->
 <mapper namespace="vfs_revision">
 
-  <!-- 插入版本行。路径、版本号、内容 hash、来源由调用方给；version 不再由 SQL 发号。 -->
+  <!-- 批量插入版本行（多值 INSERT，调用处经 TdbcTemplate.insertMultiValues 扁平传参）。
+       路径、版本号、内容 hash、来源由调用方给；version 不再由 SQL 发号。 -->
   <insert id="insert">
-    INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
-    VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
+    INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
   </insert>
 
   <!--
@@ -74,23 +73,21 @@
   </insert>
 
 
+  <!-- 区间内最大版本号（字符串比较；补零后老版本与 UUID 都按文本序）；无版本返回 NULL。 -->
+  <select id="queryMaxVersionInRange">
+    SELECT MAX(version)
+    FROM vfs_revision
+    WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+  </select>
+
   <!--
     按可选条件删版本行：
     - 精确条件：前缀范围（rootPath + rangeEnd）/
       rootPath + rangeEnd（前缀范围，含前缀根自身）；
     - 集合条件：versions（按版本号文本全表删，旧兼容口径）或 pairs（按 (path, 版本号文本) 成对删，
       跨路径版本号重复后清理必须走它）。
-    集合删除时附两条路径感知保活判断（AND 进 WHERE，命中保活条件即不删）：
-      1) 当前版本：同一 path 的 vfs_entry.head_version 与本行 version 文本相等 → 不删；
-      2) 存活消息快照引用：仅同一会话的消息快照才可能引用该会话 workplace 下的版本行。
-         版本行 path 必须位于 /projects/{project_id}/sessions/{session_id}/workplace/ 之下，
-         把本行相对路径（去掉该会话 workplace 根前缀）按快照保存时的转义规则（%→%25、RS→%1E、US→%1F）
-         还原成 payload 条目里的相对路径形态，再按 payload 条目格式 `版本␟相对路径转义␞`
-         （char(31) / char(30) 为分隔符）在存活记录 payload 两端补 RS 后找完整条目：
-         RS + 版本号 + US + 转义相对路径 + RS。只有「同会话 root + 同相对路径 + 同版本号」同时匹配才保活；
-         会话 id 直接从版本行路径的 /sessions/{id}/ 段解析出来，按它去配该会话自己的消息（走 session_id 索引），
-         不和其他会话的消息逐条比对；
-         不同会话的副本路径 root 不同，不会跨会话误保活；版本号与路径转义边界完整，也不会漏保活。
+    集合删除时附当前版本保活判断（AND 进 WHERE，命中即不删）：
+      同一 path 的 vfs_entry.head_version 与本行 version 文本相等 → 不删。
   -->
   <delete id="deleteByParams">
     DELETE FROM vfs_revision
@@ -102,31 +99,6 @@
           WHERE e.path = vfs_revision.path
             AND CAST(e.head_version AS TEXT) = CAST(vfs_revision.version AS TEXT)
         )
-        AND NOT EXISTS (
-          SELECT 1
-          FROM chat_session s
-          JOIN chat_message m ON m.session_id = s.id AND m.checkpoint_record_hash IS NOT NULL
-          JOIN checkpoint_record cr ON cr.record_hash = m.checkpoint_record_hash
-          WHERE substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10, instr(substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10), '/') - 1) = s.id
-            AND substr(vfs_revision.path, 1, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/')) = '/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/'
-            AND instr(
-                  char(30) || cr.payload || char(30),
-                  char(30)
-                  || CAST(vfs_revision.version AS TEXT)
-                  || char(31)
-                  || replace(
-                       replace(
-                         replace(
-                           substr(vfs_revision.path, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/') + 1),
-                           '%', '%25'
-                         ),
-                         char(30), '%1E'
-                       ),
-                       char(31), '%1F'
-                     )
-                  || char(30)
-                ) > 0
-        )
       </if>
       <if test="versions != null and versions.length != 0">
         AND CAST(version AS TEXT) IN <foreach collection="versions" item="v" in="json"> </foreach>
@@ -134,31 +106,6 @@
           SELECT 1 FROM vfs_entry e
           WHERE e.path = vfs_revision.path
             AND CAST(e.head_version AS TEXT) = CAST(vfs_revision.version AS TEXT)
-        )
-        AND NOT EXISTS (
-          SELECT 1
-          FROM chat_session s
-          JOIN chat_message m ON m.session_id = s.id AND m.checkpoint_record_hash IS NOT NULL
-          JOIN checkpoint_record cr ON cr.record_hash = m.checkpoint_record_hash
-          WHERE substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10, instr(substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10), '/') - 1) = s.id
-            AND substr(vfs_revision.path, 1, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/')) = '/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/'
-            AND instr(
-                  char(30) || cr.payload || char(30),
-                  char(30)
-                  || CAST(vfs_revision.version AS TEXT)
-                  || char(31)
-                  || replace(
-                       replace(
-                         replace(
-                           substr(vfs_revision.path, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/') + 1),
-                           '%', '%25'
-                         ),
-                         char(30), '%1E'
-                       ),
-                       char(31), '%1F'
-                     )
-                  || char(30)
-                ) > 0
         )
       </if>
       <if test="rootPath != null and rangeEnd != null"> AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}</if>

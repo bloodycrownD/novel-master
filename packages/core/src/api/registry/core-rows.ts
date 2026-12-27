@@ -105,7 +105,6 @@ import { RollbackWithDraftManager } from "@/internal/domain/manager/message/roll
 import { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
-import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
@@ -155,7 +154,6 @@ import { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import { SqliteCheckpointRecordRepository } from "@/internal/domain/repository/message/impl/sqlite-checkpoint-record.repository.js";
 import { MessageRepository } from "@/internal/domain/repository/message/impl/message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
@@ -214,7 +212,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "secretManager",
     "vfsRevisionRepository",
     "vfsContentRepository",
-    "checkpointRecordRepository",
     "messageRepository",
     "sessionKkvRepository",
     "kkvRepository",
@@ -370,7 +367,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     secretManager: () => new SecretManager(),
     vfsRevisionRepository: repositoryRow(SqliteVfsRevisionRepository),
     vfsContentRepository: repositoryRow(SqliteVfsContentRepository),
-    checkpointRecordRepository: repositoryRow(SqliteCheckpointRecordRepository),
     messageRepository: messageRepositoryRow,
     sessionKkvRepository: repositoryRow(SqliteSessionKkvRepository),
     kkvRepository: repositoryRow(SqliteKkvRepository),
@@ -521,7 +517,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // runDatabaseMaintenance）逐个 await 本行的 run 同步执行；写入后不再自动安排。
     blobGcTask: () => new BlobGcTask(),
     versionCleanup: () => new VersionCleanup(),
-    checkpointRecordGcTask: () => new CheckpointRecordGcTask(),
     sessionDataPurge: () => new SessionDataPurge(),
     // 软删数据清理体改登记行（项目删除/复制整改 §4）：自动触发点全撤（删除/启动都不再自动清），
     // 手动清理链（db-maintenance 的 runDatabaseMaintenance）经本行显式调 runAll。

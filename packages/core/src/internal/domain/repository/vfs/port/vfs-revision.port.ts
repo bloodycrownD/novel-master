@@ -51,7 +51,7 @@ export type VfsRevisionRewindQuery = VfsRevisionRangeQuery & { readonly cutVersi
 
 /**
  * 按可选条件删版本行（供版本清理用）：`versions` / `pairs` 按版本集合删，语句内再验当前版本
- * 与存活消息快照的引用；`rootPath + rangeEnd` 按前缀范围删。条件按需组合。
+ * 引用；`rootPath + rangeEnd` 按前缀范围删。条件按需组合。
  */
 export type VfsRevisionDeleteQuery = {
     readonly rootPath?: string;
@@ -85,6 +85,8 @@ export interface VfsRevisionPort {
     /** 批量取每条路径最新创建的一行（MAX(rowid)，不按版本号比较）；不存在的路径不在结果中。 */
     queryLatestByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, VfsRevisionHistoryEntry>, AppError>>;
 
+    /** 区间内最大版本号（按文本比较）；区间内没有任何版本时返回 null。 */
+    queryMaxVersionInRange(query: VfsRevisionRangeQuery): Promise<Result<string | null, AppError>>;
 
     /** 按可选条件删版本行；返回删除行数。 */
     deleteByParams(query: VfsRevisionDeleteQuery): Promise<Result<number, AppError>>;

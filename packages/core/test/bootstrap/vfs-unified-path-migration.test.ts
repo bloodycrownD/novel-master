@@ -5,7 +5,6 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { Hash } from "../../src/api/common/util/hash.js";
 import { AgentYamlCodec } from "@/api/model/agent/agent-yaml-codec.js";
-import { CheckpointPayload, type CheckpointPayloadEntry } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
 import { SkillFrontMatterParser } from "../../src/api/model/skills/skill-front-matter.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SqliteVfsContentRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
@@ -75,7 +74,7 @@ async function snapshotMigrationOwnedTables(conn: TdbcConnection): Promise<strin
     // skill_register 注册表已退役（canonical DDL 不再建、skill-register-drop-v1 幂等 DROP），
     // 对账对象换成负清单表 skill_disabled_rule——legacy 链里它不被 DROP（skill-register-v1
     // 因注册表不存在而 no-op），只被 vfs-unified-path-v1 经映射表改写键名。
-    for (const table of ["message_checkpoint", "checkpoint_record", "workplace_dir_rule", "workplace_file_rule", "skill_disabled_rule", "vfs_content_blob", "session_file_cache_entry"]) {
+    for (const table of ["chat_message", "workplace_dir_rule", "workplace_file_rule", "skill_disabled_rule", "vfs_content_blob", "session_file_cache_entry"]) {
         counts.push([table, await count(conn, `SELECT COUNT(*) AS n FROM "${table}"`)]);
     }
     const others = (await conn.query<{ name: string }>("SELECT name AS name FROM sqlite_master WHERE type IN ('index', 'trigger') AND name IN ('idx_vfs_entry_parent', 'idx_vfs_entry_content_hash', 'idx_vfs_revision_path', 'trg_revision_insert_inc_blob_ref', 'trg_revision_delete_dec_blob_ref_v2', 'trg_revision_update_transfer_blob_ref_v2') ORDER BY name")).map((row) => String(row.name));
@@ -358,55 +357,15 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         await conn.close();
     });
 
-    it("T-MIG1e：检查点紧凑化——payload 反解逐锚点断言、三类剔除计数、指针表退役", async () => {
+    it("T-MIG1e：检查点退役——最终没有 checkpoint_record 表与 checkpoint_record_hash 列，消息行带 snapshot_version", async () => {
         const conn = await openLegacyFiveDomainConn();
         freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreContainer 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
-        const sid = FIVE_DOMAIN.sessionId;
 
-        const readEntries = async (messageId: string): Promise<readonly CheckpointPayloadEntry[]> => {
-            const rows = await conn.query<{ payload: string }>(
-                "SELECT cr.payload AS payload FROM message_checkpoint mc JOIN checkpoint_record cr ON cr.record_hash = mc.record_hash WHERE mc.session_id = ? AND mc.message_id = ?",
-                [sid, messageId],
-            );
-            return CheckpointPayload.decode(String(rows[0]!.payload));
-        };
-        // msg-1：大纲(11) + tmp/scratch(12) + 被删文件(14)，悬空指针 777:9 剔除。
-        const msg1 = await readEntries("msg-1");
-        assert.deepEqual(msg1.map((entry) => [entry.path, entry.version]), [
-            ["大纲.md", 11],
-            ["tmp/scratch.md", 12],
-            ["被删文件.md", 14],
-        ], "msg-1 payload：entry 在按映射 path、孤儿按快照换算（含 /tmp → tmp）、悬空指针剔除");
-        // msg-2：快照 NULL 孤儿（9003:1）与悬空指针（888:4）剔除，只余大纲 + M3-18 的
-        // 第二锚点条目——同一孤儿 (9001,1) 在本锚点的自身快照 /重命名后的文件.md，
-        // payload 反解按各指针自身快照换算、不依赖 rev_map.path 单值（rev_map.path 取
-        // msg-1 定序第一条 /被删文件.md，见 T-MIG1a 的孤儿 entry 断言）。
-        const msg2 = await readEntries("msg-2");
-        assert.deepEqual(msg2.map((entry) => [entry.path, entry.version]), [
-            ["大纲.md", 11],
-            ["重命名后的文件.md", 14],
-        ], "msg-2 payload：NULL 快照与悬空指针剔除、多锚点同孤儿按自身快照反解（M3-18）");
-        // msg-s2： sess-2 单条目。
-        const msgS2 = await conn.query<{ payload: string }>(
-            "SELECT cr.payload AS payload FROM message_checkpoint mc JOIN checkpoint_record cr ON cr.record_hash = mc.record_hash WHERE mc.session_id = ? AND mc.message_id = ?",
-            [FIVE_DOMAIN.sessionIdB, "msg-s2"],
-        );
-        assert.deepEqual(CheckpointPayload.decode(String(msgS2[0]!.payload)).map((entry) => [entry.path, entry.version]), [["章节.md", 13]]);
-        // msg-g1：孤儿会话行已删 + 悬空指针全部剔除 → 空 payload 锚点保留。
-        const msgG1 = await conn.query<{ payload: string }>(
-            "SELECT cr.payload AS payload FROM message_checkpoint mc JOIN checkpoint_record cr ON cr.record_hash = mc.record_hash WHERE mc.session_id = ?",
-            [FIVE_DOMAIN.sessionGoneId],
-        );
-        assert.deepEqual(CheckpointPayload.decode(String(msgG1[0]!.payload)), [], "S-10：锚点会话行已删的条目剔除后锚点保留空记录");
-
-        // 同树去重：msg-1 与 msg-2 树不同（3 条 vs 2 条）各自 record；锚点 4 行。
-        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM message_checkpoint"), 4);
-        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM checkpoint_record"), 4, "四种不同树状态各存一份 record");
-        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'message_checkpoint_file'"), 0, "指针表已退役");
-        // 锚点表形态：record_hash 列存在（重建）。
-        const cols = (await conn.query<{ name: string }>("SELECT name AS name FROM pragma_table_info('message_checkpoint')")).map((row) => String(row.name));
-        assert.ok(cols.includes("record_hash"), "锚点表带 record_hash 列");
+        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'checkpoint_record'"), 0, "checkpoint_record 表已退役");
+        const columns = (await conn.query<{ name: string }>("SELECT name AS name FROM pragma_table_info('chat_message')")).map((row) => String(row.name));
+        assert.equal(columns.includes("checkpoint_record_hash"), false, "消息行不应再有 checkpoint_record_hash 列");
+        assert.equal(columns.includes("snapshot_version"), true, "消息行应有 snapshot_version 列");
         await conn.close();
     });
 

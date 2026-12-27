@@ -8,9 +8,9 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { assert } from "@/api/common/util/assert.js";
 import { SESSION_KKV_COMPOSER_STATUS_DOMAINS } from "@/api/model/session-kkv/session-kkv-domains.js";
-import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
+import { Path } from "@/api/common/util/path.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { SessionFilesManager } from "./session-files.manager.js";
 
 /**
  * 记快照与回滚到快照。
@@ -18,12 +18,13 @@ import { SessionFilesManager } from "./session-files.manager.js";
 export class MessageCheckpointManager extends BaseManager {
     protected readonly row = "messageCheckpointManager";
 
-    private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
     private get messageManager() { return this.container.get("messageManager"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
+    // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
+    private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
     // nm-style: keep-public — 依赖取值属性按 nm-tmp-rule 3.11 统一写法，单点使用也照写。
     private get messageRepository() { return this.container.get("messageRepository"); }
 
@@ -31,24 +32,22 @@ export class MessageCheckpointManager extends BaseManager {
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const workplaceRoot = SessionFilesManager.workplaceRoot(projectId, sessionId);
-            const heads = await self.vfsEntryRepository.queryByPrefix(workplaceRoot, "file");
+            const root = VfsRoots.sessionWorkplace(projectId, sessionId);
+            const heads = await self.vfsEntryRepository.queryByPrefix(root, "file");
             if (!heads.ok) {
                 return Result.err(heads.error);
             }
-            // 记下此刻工作区的样子（相对路径 → 版本号）；没有文件也是一份快照。记版本会返回每个文件此刻的版本号，与 heads 同序。
+            // 智能体写文件不记版本，这里补录；内容没变的文件复用已有版本号。
             const recorded = await self.vfsVersionManager.record(heads.value.map((head) => head.path), "agent", "valid");
             if (!recorded.ok) {
                 return Result.err(recorded.error);
             }
-            const entries: Parameters<typeof CheckpointPayload.encode>[0][number][] = heads.value.map((head, index) => ({ path: head.path.slice(workplaceRoot.length + 1), version: recorded.value[index]! }));
-            // 截断点取此刻最大的版本号：版本号按时间递增，比它新的都是这份快照之后才产生的。
-            const record = { ...CheckpointPayload.encode(entries), snapshotVersion: entries.reduce((max, entry) => (entry.version > max ? entry.version : max), "") };
-            const inserted = await self.checkpointRecordRepository.insertRecord(record);
-            if (!inserted.ok) {
-                return Result.err(inserted.error);
+            // 截断点取根下全部版本的最大值（含删除版本）：比它新的都是这份快照之后才产生的。
+            const maxVersion = await self.vfsRevisionRepository.queryMaxVersionInRange({ rootPath: root, rangeEnd: Path.subtreeRangeEnd(root) });
+            if (!maxVersion.ok) {
+                return Result.err(maxVersion.error);
             }
-            const updated = await self.messageManager.updateByParams(sessionId, messageId, { checkpointRecordHash: record.recordHash });
+            const updated = await self.messageManager.updateByParams(sessionId, messageId, { snapshotVersion: maxVersion.value ?? "" });
             if (!updated.ok) {
                 return Result.err(updated.error);
             }
@@ -105,19 +104,12 @@ export class MessageCheckpointManager extends BaseManager {
             // 消息在而会话不在是库被改坏了，走不变量断言。
             assert(foundSession.value != null, `chat_session 缺失消息所属的会话: ${sessionId}`);
             const projectId = foundSession.value.projectId;
-            const recordHash = message.checkpointRecordHash;
-            // 回到这条消息的快照：删掉快照之后产生的版本，文件跟着退回去。消息没有快照、或记录已不在，就不动文件。
-            if (recordHash != null) {
-                const foundRecord = await self.checkpointRecordRepository.queryById(recordHash);
-                if (!foundRecord.ok) {
-                    return Result.err(foundRecord.error);
-                }
-                const record = foundRecord.value;
-                if (record != null) {
-                    const rewound = await self.vfsVersionManager.rewindTo(SessionFilesManager.workplaceRoot(projectId, sessionId), record.snapshotVersion);
-                    if (!rewound.ok) {
-                        return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { sessionId, messageId, cause: rewound.error }));
-                    }
+            const snapshotVersion = message.snapshotVersion;
+            // 回到这条消息的快照：删掉快照之后产生的版本，文件跟着退回去；没有快照（null/undefined）就不动文件，空串表示拍快照时没有版本。
+            if (snapshotVersion != null) {
+                const rewound = await self.vfsVersionManager.rewindTo(VfsRoots.sessionWorkplace(projectId, sessionId), snapshotVersion);
+                if (!rewound.ok) {
+                    return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { sessionId, messageId, cause: rewound.error }));
                 }
             }
             const deleted = await self.messageManager.deleteFrom(sessionId, message.seq);

@@ -26,6 +26,7 @@ import { VfsUnifiedPathV1 } from "./vfs-unified-path-v1/index.js";
 import { VfsRevisionPathVersionV1 } from "./vfs-revision-path-version-v1.js";
 import { ChatMessageInheritCheckpointHashV1 } from "./chat-message-inherit-checkpoint-hash-v1.js";
 import { CheckpointRecordSnapshotVersionV1 } from "./checkpoint-record-snapshot-version-v1.js";
+import { CheckpointRecordRetireV1 } from "./checkpoint-record-retire-v1.js";
 import { SmartSortRuleAutoincrementV1 } from "./smart-sort-rule-autoincrement-v1.js";
 
 const log = LogFactory.create("bootstrap.migrations");
@@ -58,7 +59,7 @@ const log = LogFactory.create("bootstrap.migrations");
  * 注：退役只针对本目录的 schema migration 注册表；
  * `infra/db-maintenance/` 下的后台维护任务各有独立生命周期条款。
  */
-export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, VfsRevisionPathVersionV1, ChatMessageCheckpointRecordHashV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1, ChatSessionSplitAgentModelV1, ChatProjectDropAgentConfigJsonV1, ChatMessageInheritCheckpointHashV1, CheckpointRecordSnapshotVersionV1];
+export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, VfsRevisionPathVersionV1, ChatMessageCheckpointRecordHashV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1, ChatSessionSplitAgentModelV1, ChatProjectDropAgentConfigJsonV1, ChatMessageInheritCheckpointHashV1, CheckpointRecordSnapshotVersionV1, CheckpointRecordRetireV1];
 
 /**
  * schema migration runner 操作族。

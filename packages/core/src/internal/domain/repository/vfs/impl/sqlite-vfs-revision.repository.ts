@@ -11,7 +11,8 @@
 import { BaseRepository } from "../../common/base.repository.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import type { VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus } from "../../../model/vfs/vfs-revision.js";
-import type { VfsRevisionCopyQuery, VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionPort, VfsRevisionQuery, VfsRevisionRewindQuery } from "../port/vfs-revision.port.js";
+import type { VfsRevisionCopyQuery, VfsRevisionDeleteQuery, VfsRevisionInsertInput, VfsRevisionPort, VfsRevisionQuery, VfsRevisionRangeQuery, VfsRevisionRewindQuery } from "../port/vfs-revision.port.js";
+import type { Row } from "@/api/driver/tdbc.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
@@ -91,6 +92,12 @@ export class SqliteVfsRevisionRepository extends BaseRepository implements VfsRe
             }
         }
         return Result.ok(result);
+    }
+
+    async queryMaxVersionInRange(query: VfsRevisionRangeQuery): Promise<Result<string | null, AppError>> {
+        const rows = await this.tdbcTemplate.query<Row>(VfsRevisionSql.queryMaxVersionInRange, { rootPath: query.rootPath, rangeEnd: query.rangeEnd });
+        const value = rows[0] == null ? null : Object.values(rows[0])[0];
+        return Result.ok(value == null ? null : String(value));
     }
 
     async copyByPrefix(query: VfsRevisionCopyQuery): Promise<Result<number, AppError>> {

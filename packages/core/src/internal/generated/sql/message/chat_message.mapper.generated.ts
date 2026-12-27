@@ -6,7 +6,7 @@
  */
 
 export const ChatMessageSql = {
-    queryByParams: `SELECT id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash
+    queryByParams: `SELECT id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version
     FROM chat_message
     <where>
       <if test="sessionId != null"> AND session_id = #{sessionId}</if>
@@ -23,20 +23,26 @@ export const ChatMessageSql = {
     <if test="limit == null and offset != null">LIMIT -1</if>
     <if test="offset != null">OFFSET #{offset}</if>
 `,
-    queryById: `SELECT id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash
+    queryById: `SELECT id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version
     FROM chat_message
     WHERE id = #{id}
 `,
-    queryLastBySession: `SELECT seq, checkpoint_record_hash
+    queryLastBySession: `SELECT seq, snapshot_version
     FROM chat_message
     WHERE session_id = #{sessionId}
     ORDER BY seq DESC
     LIMIT 1
 `,
-    insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash)
-    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson}, #{checkpointRecordHash})
+    listSnapshotCeilings: `SELECT m.session_id AS session_id, s.project_id AS project_id, MAX(m.snapshot_version) AS ceiling
+      FROM chat_message m
+      JOIN chat_session s ON s.id = m.session_id
+     WHERE m.snapshot_version IS NOT NULL AND m.snapshot_version <> ''
+     GROUP BY m.session_id, s.project_id
 `,
-    insertBatch: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash)
+    insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version)
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson}, #{snapshotVersion})
+`,
+    insertBatch: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `,
     insertCopyMap: `INSERT INTO temp.tmp_message_copy_map (old_id, new_id, seq)
@@ -50,8 +56,8 @@ export const ChatMessageSql = {
      WHERE session_id = #{fromSessionId}
     <if test="toSeq != null"> AND seq <= #{toSeq}</if>
 `,
-    copyBySession: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash)
-    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json, m.checkpoint_record_hash
+    copyBySession: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version)
+    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json, m.snapshot_version
       FROM chat_message m
       JOIN temp.tmp_message_copy_map map ON map.old_id = m.id
      WHERE m.session_id = #{fromSessionId}
@@ -64,7 +70,7 @@ export const ChatMessageSql = {
       <if test="modelName !== undefined">model_name = #{modelName},</if>
       <if test="usageProvided === true">prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens}, total_tokens = #{totalTokens}, cache_read_tokens = #{cacheReadTokens}, cache_creation_tokens = #{cacheCreationTokens}, first_token_ms = #{firstTokenMs}, duration_ms = #{durationMs},</if>
       <if test="extraJson !== undefined">extra_json = #{extraJson},</if>
-      <if test="checkpointRecordHash !== undefined">checkpoint_record_hash = #{checkpointRecordHash},</if>
+      <if test="snapshotVersion !== undefined">snapshot_version = #{snapshotVersion},</if>
     </trim>
     WHERE id = #{id}
 `,
@@ -72,9 +78,9 @@ export const ChatMessageSql = {
     SET hidden = #{hidden}
     WHERE session_id = #{sessionId} AND seq >= #{fromSeq} AND seq <= #{toSeq} AND hidden != #{hidden}
 `,
-    clearCheckpointRecordHashesBySession: `UPDATE chat_message
-    SET checkpoint_record_hash = NULL
-    WHERE session_id = #{sessionId} AND checkpoint_record_hash IS NOT NULL
+    clearSnapshotVersionsBySession: `UPDATE chat_message
+    SET snapshot_version = NULL
+    WHERE session_id = #{sessionId} AND snapshot_version IS NOT NULL
 `,
     deleteByParams: `DELETE
     FROM chat_message
@@ -129,9 +135,9 @@ export const ChatMessageSql = {
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const ChatMessageSqlFragments = {
-    selectColumns: `id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash
+    selectColumns: `id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version
 `,
-    insertColumns: `id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash
+    insertColumns: `id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version
 `,
 } as const;
 
@@ -140,13 +146,14 @@ export const ChatMessageSqlParams = {
     queryByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq", "limit", "offset"],
     queryById: ["id"],
     queryLastBySession: ["sessionId"],
-    insert: ["id", "sessionId", "seq", "role", "contentJson", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs", "extraJson", "checkpointRecordHash"],
+    listSnapshotCeilings: [],
+    insert: ["id", "sessionId", "seq", "role", "contentJson", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs", "extraJson", "snapshotVersion"],
     insertBatch: [],
     insertCopyMap: ["fromSessionId", "toSeq"],
     copyBySession: ["toSessionId", "fromSessionId"],
-    updateByParams: ["contentJson", "hidden", "attachmentsJson", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "checkpointRecordHash", "id"],
+    updateByParams: ["contentJson", "hidden", "attachmentsJson", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "snapshotVersion", "id"],
     updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq"],
-    clearCheckpointRecordHashesBySession: ["sessionId"],
+    clearSnapshotVersionsBySession: ["sessionId"],
     deleteByParams: ["id", "sessionId", "fromSeq"],
     listLegacyColumns: [],
     countLegacyContentBlobRows: [],

@@ -27,6 +27,6 @@ export interface MessageChanges {
     readonly usage?: MessageUsage | null;
     /** 给了就整列覆盖 `extra_json`。 */
     readonly extra?: MessageExtra;
-    /** 给了就覆盖 `checkpoint_record_hash`；null 清掉检查点指针。 */
-    readonly checkpointRecordHash?: string | null;
+    /** 给了就覆盖 `snapshot_version`；null 清掉快照截断点（空串照常写入）。 */
+    readonly snapshotVersion?: string | null;
 }

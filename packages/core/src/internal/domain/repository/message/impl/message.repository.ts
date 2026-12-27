@@ -10,7 +10,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
-import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageTail } from "../port/message.port.js";
+import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageSnapshotCeiling, MessageTail } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 
@@ -37,7 +37,7 @@ function toParams(message: NovelMasterChatMessage): Record<string, unknown> {
         firstTokenMs: message.usage?.firstTokenMs ?? null,
         durationMs: message.usage?.durationMs ?? null,
         extraJson: message.extra == null ? null : JSON.stringify(message.extra),
-        checkpointRecordHash: message.checkpointRecordHash ?? null,
+        snapshotVersion: message.snapshotVersion ?? null,
     };
 }
 
@@ -103,9 +103,14 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     }
 
     async queryLastBySession(sessionId: string): Promise<Result<MessageTail | null, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ seq: number | null; checkpoint_record_hash: string | null }>(ChatMessageSql.queryLastBySession, { sessionId });
+        const rows = await this.tdbcTemplate.query<{ seq: number | null; snapshot_version: string | null }>(ChatMessageSql.queryLastBySession, { sessionId });
         const last = rows[0];
-        return Result.ok(last == null ? null : { seq: Number(last.seq), checkpointRecordHash: last.checkpoint_record_hash });
+        return Result.ok(last == null ? null : { seq: Number(last.seq), snapshotVersion: last.snapshot_version });
+    }
+
+    async listSnapshotCeilings(): Promise<Result<ReadonlyArray<MessageSnapshotCeiling>, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ session_id: string; project_id: string; ceiling: string }>(ChatMessageSql.listSnapshotCeilings, {});
+        return Result.ok(rows.map((row) => ({ sessionId: String(row.session_id), projectId: String(row.project_id), ceiling: String(row.ceiling) })));
     }
 
     async insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {
@@ -138,7 +143,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
                 attachmentsJson,
                 extraJson,
                 modelName: changes.modelName,
-                checkpointRecordHash: changes.checkpointRecordHash,
+                snapshotVersion: changes.snapshotVersion,
                 usageProvided: changes.usage !== undefined,
                 promptTokens: changes.usage?.promptTokens ?? null,
                 completionTokens: changes.usage?.completionTokens ?? null,
@@ -153,8 +158,8 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok(false);
     }
 
-    async clearCheckpointRecordHashesBySession(sessionId: string): Promise<Result<number, AppError>> {
-        const result = await this.tdbcTemplate.execute(ChatMessageSql.clearCheckpointRecordHashesBySession, { sessionId });
+    async clearSnapshotVersionsBySession(sessionId: string): Promise<Result<number, AppError>> {
+        const result = await this.tdbcTemplate.execute(ChatMessageSql.clearSnapshotVersionsBySession, { sessionId });
         return Result.ok(result.changes);
     }
 
@@ -185,7 +190,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         await this.tdbcTemplate.execute(CREATE_MESSAGE_COPY_MAP_SQL, {});
         await this.tdbcTemplate.execute(ChatMessageSql.insertCopyMap, { fromSessionId: params.fromSessionId, toSeq: params.toSeq });
         const copied = await this.tdbcTemplate.execute(ChatMessageSql.copyBySession, { fromSessionId: params.fromSessionId, toSessionId: params.toSessionId });
-        // 复制引用同一条 checkpoint_record（快照版本号沿用原值），映射表用完即删。
+        // 快照截断点随消息行照抄（版本行也沿用原版本号），分叉后各自回滚互不影响；映射表用完即删。
         await this.tdbcTemplate.execute(DROP_MESSAGE_COPY_MAP_SQL, {});
         return Result.ok(Number(copied.changes));
     }

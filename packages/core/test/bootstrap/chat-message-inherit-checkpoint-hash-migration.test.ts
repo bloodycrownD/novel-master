@@ -12,7 +12,6 @@ import { TdbcOpen } from "@novel-master/core/common";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { SCHEMA_MIGRATIONS } from "../../src/internal/bootstrap/schema-migrations/index.js";
 import { ChatMessageInheritCheckpointHashV1 } from "../../src/internal/bootstrap/schema-migrations/chat-message-inherit-checkpoint-hash-v1.js";
 
@@ -40,15 +39,17 @@ async function hashesOfSession(conn: TdbcConnection, sessionId: string): Promise
 }
 
 describe("chat-message-inherit-checkpoint-hash-v1 迁移", () => {
-    it("登记在迁移列表末尾", () => {
-        assert.equal(SCHEMA_MIGRATIONS.at(-1)?.id, MIGRATION_ID);
-        assert.equal(SCHEMA_BOOT_VERSION, 41);
+    it("登记在迁移列表", () => {
+        assert.ok(SCHEMA_MIGRATIONS.some((migration) => migration.id === MIGRATION_ID));
     });
 
     it("连续空位逐层继承，会话之间不串，无前驱的空位保持为空，重复执行结果不变", async () => {
         const conn = await openMemoryConn();
         try {
             await NovelMasterBootstrap.init(conn);
+            // 模拟退役前的旧形态：快照表与消息指针列都在（新装库不再建这张表与这一列）。
+            await conn.execute("CREATE TABLE checkpoint_record (record_hash TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+            await conn.execute("ALTER TABLE chat_message ADD COLUMN checkpoint_record_hash TEXT NULL");
             await insertMessage(conn, "m1", "s1", 1, null);
             await insertMessage(conn, "m2", "s1", 2, "rh-1");
             await insertMessage(conn, "m3", "s1", 3, null);

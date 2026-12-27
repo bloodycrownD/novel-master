@@ -1005,7 +1005,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const shouldAppendNewUser = trimmed !== "" || scannedComposer.length > 0 || hasAnnotateDrafts;
 
             // S-1：append + capture 这条跨资源写链走 CoordinatedWrite，任一步失败按逆序补偿。
-            // append 的补偿是删掉刚写入的消息；刚写的快照记录不用撤，没人引用后由数据清理回收。
+            // append 的补偿是删掉刚写入的消息；快照只挂在消息行的截断点上，消息删掉快照自然失效。
             const coordinatedWrite = CoreContainer.get("coordinatedWrite")();
             if (shouldAppendNewUser) {
                 stage = "append-user-message";
@@ -1049,7 +1049,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     if (!captured.ok) return Result.err(captured.error);
                     return Result.ok(undefined);
                 },
-                // 没有要撤的：快照记录内容按哈希共享，这条消息被上一步的补偿删掉后它就没人引用，由数据清理回收。
+                // 没有要撤的：快照只挂在消息行的截断点上，消息被上一步补偿删掉后快照自然失效。
                 rollback: async () => Result.ok(undefined),
             });
 

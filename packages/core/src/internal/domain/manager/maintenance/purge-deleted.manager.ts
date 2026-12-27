@@ -10,9 +10,8 @@
  * 清理体全貌＝ 删消息（检查点指针随消息行删除）+ 按会话/项目路径前缀删
  * vfs_revision 行（范围含根自身、上界按后继公式；整体删除不走保留上限，blob 由
  * 触发器接管回收）+ 按前缀删 vfs_entry 行（messages / kkv / workplace 各步不变）。
- * 末尾双 GC 兜底语义保留（标记与清理之间被杀的项）：手动清理链
- * （runDatabaseMaintenance）在 purge 之后紧接着跑 file-cache / blob / version /
- * checkpoint-record GC（消息行没了，孤儿 record 必须有人接手，G-2）。
+ * 手动清理链（runDatabaseMaintenance）在 purge 之后紧接着跑 file-cache / blob /
+ * version GC；快照截断点落在消息行上，随消息删除自然失效。
  *
  * @module domain/manager/maintenance/purge-deleted
  */

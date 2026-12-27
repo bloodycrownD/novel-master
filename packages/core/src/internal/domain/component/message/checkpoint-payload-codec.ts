@@ -8,17 +8,15 @@
  * 扫描，只还原转义集内的三种形态、其余字符原样保留——编码与解码双向均有定义，
  * 字面 `%25xx` 还原为 `%25xx` 后不再二次解码（spec S-5）。
  *
- * record_hash 只对 payload 计算，不含任何会话标识：同一棵树只存一份
- * checkpoint_record 行，消息行的 checkpoint_record_hash 引用它（去重发生在
- * payload 完全相同的记录之间）。
+ * record_hash 只对 payload 计算，不含任何会话标识：同一棵树得到同一指纹。
  *
  * @module domain/component/message/checkpoint-payload-codec
  */
 
 import { Hash } from "@/api/common/util/hash.js";
-import type { CheckpointPayloadDigest, CheckpointPayloadEntry, CheckpointPayloadRecord } from "../../model/message/message-checkpoint.js";
+import type { CheckpointPayloadEntry } from "../../model/message/message-checkpoint.js";
 
-export type { CheckpointPayloadEntry, CheckpointPayloadRecord };
+export type { CheckpointPayloadEntry };
 
 /** 条目分隔符（记录分隔符 RS）。 */
 const ENTRY_SEP = "\x1E";
@@ -41,7 +39,7 @@ export const CheckpointPayload = {
    * 条目按**转义后的存储串**排序——同树必同串、同串必同 hash（去重键的唯一性
    * 由编码的确定性保证，排序口径无所谓优劣、全库一致即可）。
    */
-    encode(entries: ReadonlyArray<CheckpointPayloadEntry>): CheckpointPayloadDigest {
+    encode(entries: ReadonlyArray<CheckpointPayloadEntry>): { recordHash: string; payload: string } {
         const items = entries.map((entry) => `${entry.version}${FIELD_SEP}${entry.path.replace(ESCAPE_RE, (ch) => ESCAPES[ch] ?? ch)}`).sort();
         const payload = items.join(ENTRY_SEP);
         return { recordHash: Hash.sha256Hex(payload), payload };

@@ -16,7 +16,6 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
-import { CheckpointRecordSql } from "@/internal/generated/sql/message/checkpoint_record.mapper.generated.js";
 import { SessionKkvSql } from "@/internal/generated/sql/session-kkv/session_kkv.mapper.generated.js";
 import { FileCacheSql } from "@/internal/generated/sql/session-kkv/file_cache.mapper.generated.js";
 import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/session_run_state.mapper.generated.js";
@@ -32,6 +31,7 @@ const DROP_COPY_COLUMN_SQL = {
     copy_source_session_id: "ALTER TABLE chat_session DROP COLUMN copy_source_session_id",
     copy_source_seq: "ALTER TABLE chat_session DROP COLUMN copy_source_seq",
 } as const;
+const DELETE_CHECKPOINT_RECORDS_NOT_REFERENCED_SQL = "DELETE FROM checkpoint_record WHERE record_hash NOT IN (SELECT DISTINCT checkpoint_record_hash FROM chat_message WHERE checkpoint_record_hash IS NOT NULL)";
 
 type CopyColumn = keyof typeof DROP_COPY_COLUMN_SQL;
 
@@ -61,7 +61,10 @@ export const ChatSessionDropCopyColumnsV1: SchemaMigration = {
                 await tdbcTemplate.execute(ChatSessionSql.deleteById, { id: session.id });
             }
             if (copying.length > 0) {
-                await tdbcTemplate.execute(CheckpointRecordSql.deleteRecordsNotReferenced, {});
+                const recordTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "checkpoint_record" });
+                if (recordTables.length > 0) {
+                    await tdbcTemplate.execute(DELETE_CHECKPOINT_RECORDS_NOT_REFERENCED_SQL, {});
+                }
                 await tdbcTemplate.execute(FileCacheSql.deleteOrphanBlobs, {});
                 await tdbcTemplate.execute(VfsContentStoreSql.deleteUnreferenced, {});
             }

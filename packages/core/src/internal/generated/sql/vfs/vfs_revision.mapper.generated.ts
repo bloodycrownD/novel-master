@@ -6,8 +6,7 @@
  */
 
 export const VfsRevisionSql = {
-    insert: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
-    VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
+    insert: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
 `,
     queryByParams: `SELECT version, path, status, mtime_ms, content_hash, source, rowid AS seq
     FROM vfs_revision
@@ -36,6 +35,10 @@ export const VfsRevisionSql = {
     WHERE r.path >= #{fromPrefix} AND r.path < #{rangeEnd}
     ORDER BY r.rowid
 `,
+    queryMaxVersionInRange: `SELECT MAX(version)
+    FROM vfs_revision
+    WHERE path >= #{rootPath} AND path < #{rangeEnd}
+`,
     deleteByParams: `DELETE FROM vfs_revision
     <where>
       <if test="pairs != null and pairs.length != 0">
@@ -45,31 +48,6 @@ export const VfsRevisionSql = {
           WHERE e.path = vfs_revision.path
             AND CAST(e.head_version AS TEXT) = CAST(vfs_revision.version AS TEXT)
         )
-        AND NOT EXISTS (
-          SELECT 1
-          FROM chat_session s
-          JOIN chat_message m ON m.session_id = s.id AND m.checkpoint_record_hash IS NOT NULL
-          JOIN checkpoint_record cr ON cr.record_hash = m.checkpoint_record_hash
-          WHERE substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10, instr(substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10), '/') - 1) = s.id
-            AND substr(vfs_revision.path, 1, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/')) = '/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/'
-            AND instr(
-                  char(30) || cr.payload || char(30),
-                  char(30)
-                  || CAST(vfs_revision.version AS TEXT)
-                  || char(31)
-                  || replace(
-                       replace(
-                         replace(
-                           substr(vfs_revision.path, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/') + 1),
-                           '%', '%25'
-                         ),
-                         char(30), '%1E'
-                       ),
-                       char(31), '%1F'
-                     )
-                  || char(30)
-                ) > 0
-        )
       </if>
       <if test="versions != null and versions.length != 0">
         AND CAST(version AS TEXT) IN <foreach collection="versions" item="v" in="json"> </foreach>
@@ -77,31 +55,6 @@ export const VfsRevisionSql = {
           SELECT 1 FROM vfs_entry e
           WHERE e.path = vfs_revision.path
             AND CAST(e.head_version AS TEXT) = CAST(vfs_revision.version AS TEXT)
-        )
-        AND NOT EXISTS (
-          SELECT 1
-          FROM chat_session s
-          JOIN chat_message m ON m.session_id = s.id AND m.checkpoint_record_hash IS NOT NULL
-          JOIN checkpoint_record cr ON cr.record_hash = m.checkpoint_record_hash
-          WHERE substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10, instr(substr(vfs_revision.path, instr(vfs_revision.path, '/sessions/') + 10), '/') - 1) = s.id
-            AND substr(vfs_revision.path, 1, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/')) = '/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/'
-            AND instr(
-                  char(30) || cr.payload || char(30),
-                  char(30)
-                  || CAST(vfs_revision.version AS TEXT)
-                  || char(31)
-                  || replace(
-                       replace(
-                         replace(
-                           substr(vfs_revision.path, length('/projects/' || s.project_id || '/sessions/' || s.id || '/workplace/') + 1),
-                           '%', '%25'
-                         ),
-                         char(30), '%1E'
-                       ),
-                       char(31), '%1F'
-                     )
-                  || char(30)
-                ) > 0
         )
       </if>
       <if test="rootPath != null and rangeEnd != null"> AND path >= #{rootPath} AND path < #{rangeEnd}</if>
@@ -120,10 +73,11 @@ export const VfsRevisionSql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const VfsRevisionSqlParams = {
-    insert: ["version", "path", "contentHash", "status", "mtimeMs", "source"],
+    insert: [],
     queryByParams: ["version", "path"],
     queryLatestByPaths: [],
     copyByPrefix: ["toPrefix", "fromPrefix", "rangeEnd"],
+    queryMaxVersionInRange: ["rootPath", "rangeEnd"],
     deleteByParams: ["rootPath", "rangeEnd"],
     deleteAfterVersion: ["rootPath", "rangeEnd", "cutVersion"],
     updatePath: ["to", "from"],

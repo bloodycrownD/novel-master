@@ -22,6 +22,7 @@ import { LegacyReader, type RevisionMapResult } from "./legacy-reader.js";
 import {
     ADD_CHAT_MESSAGE_CHECKPOINT_RECORD_HASH_SQL,
     CREATE_BLOB_DELETE_TRIGGER_SQL,
+    CREATE_CHECKPOINT_RECORD_TABLE_SQL,
     CREATE_BLOB_INSERT_TRIGGER_SQL,
     CREATE_BLOB_UPDATE_TRIGGER_SQL,
     CREATE_DIR_RULE_NEW_TABLE_SQL,
@@ -181,6 +182,8 @@ export const LegacyTableRebuild = {
     // nm-style: keep-public — spec §6.1 步骤 5 的独立 IO 管线阶段（锚点聚合 + payload 落库），index.ts 编排层单点调用是架构分层，不是可内联的薄包装。
     async rebuildCheckpoints(tx: TdbcConnection, revMap: RevisionMapResult, stats: MigrationStats): Promise<AnchorBuildStat[]> {
         const tdbcTemplate = new TdbcTemplate(tx);
+        // 快照本体表已从 canonical DDL 退役，本步骤写 record 前按旧形态补建（幂等，老库已有则 no-op）。
+        await tdbcTemplate.execute(CREATE_CHECKPOINT_RECORD_TABLE_SQL, {});
         const sessionProjects = await LegacyReader.sessionProjects(tx);
         // 逐锚点聚合指针行 → (相对路径, 新版本)。entry 在 → rev_map.path 去锚点会话
         // workplace 根前缀；entry 已删（孤儿保留版）→ 指针自身快照换算（去前导 /，
@@ -251,8 +254,7 @@ export const LegacyTableRebuild = {
         }
 
         // 新形态指针落在 chat_message.checkpoint_record_hash：老库 chat_message 尚未补列时
-        // 先补列（列对齐跑在迁移之后）；checkpoint_record 由 canonical DDL 对老库/新装库
-        // 都已建出，此处直接 INSERT OR IGNORE。
+        // 先补列（列对齐跑在迁移之后）；checkpoint_record 已在本步骤开头按旧形态补建。
         const messageColumns = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTableColumns, { tableName: "chat_message" });
         if (!messageColumns.some((column) => column.name === "checkpoint_record_hash")) {
             await tdbcTemplate.execute(ADD_CHAT_MESSAGE_CHECKPOINT_RECORD_HASH_SQL, {});

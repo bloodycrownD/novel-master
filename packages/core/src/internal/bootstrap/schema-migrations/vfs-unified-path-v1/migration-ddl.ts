@@ -97,7 +97,13 @@ BEGIN
   WHERE content_hash = NEW.content_hash AND NEW.content_hash IS NOT NULL;
 END`;
 
-/** 步骤 5：检查点指针并入 chat_message（旧表无新列时先补列，随后回收旧指针表）。 */
+/** 步骤 5：检查点指针并入 chat_message（旧表无新列时先补列，随后回收旧指针表）。
+ * 快照本体表已不在 canonical DDL 里，迁移重建检查点时自己补建。 */
+export const CREATE_CHECKPOINT_RECORD_TABLE_SQL = `CREATE TABLE IF NOT EXISTS checkpoint_record (
+  record_hash TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  snapshot_version TEXT NOT NULL DEFAULT ''
+)`;
 export const ADD_CHAT_MESSAGE_CHECKPOINT_RECORD_HASH_SQL = "ALTER TABLE chat_message ADD COLUMN checkpoint_record_hash TEXT NULL";
 export const DROP_OLD_CHECKPOINT_TABLE_SQL = "DROP TABLE IF EXISTS message_checkpoint";
 export const DROP_POINTER_TABLE_SQL = "DROP TABLE message_checkpoint_file";

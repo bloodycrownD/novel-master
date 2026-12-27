@@ -73,8 +73,8 @@ export class MessageManager extends BaseManager {
                 .attachments(message.attachments)
                 .usage(message.usage)
                 .extra(message.extra)
-                // 每条消息都指向一份快照：这条自己没带，就沿用上一条的（工作区从那以后没变）。
-                .checkpointRecordHash(message.checkpointRecordHash ?? last.value?.checkpointRecordHash ?? null)
+                // 新消息没带快照截断点，就沿用上一条的（工作区从那以后没变）。
+                .snapshotVersion(message.snapshotVersion ?? last.value?.snapshotVersion ?? null)
                 .build();
             const inserted = await self.messageRepository.insert(stored);
             if (!inserted.ok) {
@@ -92,7 +92,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(appended.value);
     }
 
-    /** 删一条消息（检查点指针随消息行一起删）；消息不存在报 CHAT_NOT_FOUND。 */
+    /** 删一条消息；消息不存在报 CHAT_NOT_FOUND。 */
     async delete(id: string): Promise<Result<void, AppError>> {
         const removed = await this.messageRepository.deleteByParams({ id });
         if (!removed.ok) {

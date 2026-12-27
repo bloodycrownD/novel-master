@@ -57,7 +57,6 @@ const NAMESPACE_TARGETS = {
     backup: "internal/generated/sql/backup",
     mcp_server: "internal/generated/sql/mcp-server",
     website_site: "internal/generated/sql/website",
-    checkpoint_record: "internal/generated/sql/message",
     session_run_state: "internal/generated/sql/session-run-state",
     agent: "internal/generated/sql/agents",
     skill: "internal/generated/sql/skills",
@@ -79,6 +78,7 @@ const NAMESPACE_TARGETS = {
     vfs_revision_path_version_v1: "internal/generated/migration",
     chat_message_inherit_checkpoint_hash_v1: "internal/generated/migration",
     checkpoint_record_snapshot_version_v1: "internal/generated/migration",
+    checkpoint_record_retire_v1: "internal/generated/migration",
 };
 
 /** snake_case namespace → PascalCase + Sql 导出名（chat_message → ChatMessageSql）。 */

@@ -27,7 +27,6 @@ import {
     FILE_CACHE_SCHEMA_STATEMENTS,
     KKV_SCHEMA_STATEMENTS,
     MCP_SCHEMA_STATEMENTS,
-    CHECKPOINT_RECORD_SCHEMA_STATEMENTS,
     PROVIDER_SCHEMA_STATEMENTS,
     SESSION_KKV_SCHEMA_STATEMENTS,
     SESSION_RUN_STATE_SCHEMA_STATEMENTS,
@@ -77,21 +76,20 @@ const log = LogFactory.create("bootstrap");
  *   会话绑定与兜底模型分别读写这两列。
  * - chat_project 的 agent_config_json 由 chat-project-drop-agent-config-json-v1 删除；
  *   项目级智能体配置已下线，列里只是残留数据。
- * - chat_message.checkpoint_record_hash 由 chat-message-checkpoint-record-hash-v1 从旧
- *   message_checkpoint 指针表搬到消息行后删表；老库靠列对齐补列，新库直接由 DDL 建出。
+ * - chat_message.snapshot_version 记录消息快照截断点（旧 checkpoint_record 表与消息指针列由
+ *   checkpoint-record-retire-v1 退役）；新库直接由 DDL 建出。
  * - vfs_revision 主键从全局 version 改为 (path, version) 复合键（版本号改 UUID、保留存量整数），
  *   vfs_entry.head_version 放开可空无类型且存量 0 → NULL，由 vfs-revision-path-version-v1 重建；
  *   新装库 canonical DDL 直接是新形态，该迁移对已新形态库为 no-op。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 42;
+export const SCHEMA_BOOT_VERSION = 43;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
     ...VFS_SCHEMA_STATEMENTS,
     ...VFS_REVISION_SCHEMA_STATEMENTS,
     ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
-    ...CHECKPOINT_RECORD_SCHEMA_STATEMENTS,
     ...KKV_SCHEMA_STATEMENTS,
     ...SESSION_KKV_SCHEMA_STATEMENTS,
     ...FILE_CACHE_SCHEMA_STATEMENTS,
@@ -356,7 +354,7 @@ export const NovelMasterBootstrap = {
             log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error });
         }
 
-        // 清理类任务（blob-gc / version-cleanup / file-cache-gc / checkpoint-record-gc）不在启动时跑，
+        // 清理类任务（blob-gc / version-cleanup / file-cache-gc）不在启动时跑，
         // 也不在写入后定时跑——不看数据量的话清了也白清，统一由用户在「数据配置 → 数据清理」里手动触发。
     },
 } as const;

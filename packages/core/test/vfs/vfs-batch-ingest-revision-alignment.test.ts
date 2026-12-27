@@ -10,20 +10,19 @@
  * @module test/vfs/vfs-batch-ingest-revision-alignment
  */
 
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import {  CheckpointPayload  } from "../../src/internal/domain/component/message/checkpoint-payload-codec.js";
-import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
+import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
+import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
-import {  after, before, describe, it  } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repository/message/impl/sqlite-message-checkpoint.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import type { VfsImportFileEntry } from "../../src/api/model/vfs/vfs-io.js";
-import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
-import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import { NovelMasterChatMessage } from '@novel-master/core/model/message';
+import { openNovelMasterTestConnection, type NovelMasterTestContext } from "../helpers/novel-master.js";
+import { testIsolationSuffix } from "../helpers/novel-master-fixture.js";
+import { NovelMasterChatMessage } from "@novel-master/core/model/message";
+import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 
 function enc(s: string): Uint8Array {
     return new TextEncoder().encode(s);
@@ -51,8 +50,8 @@ describe("批量文件导入与版本层对齐", () => {
     }
 
     /** 某子树内全部 file entry 的 (path, head_version) 与该 (path, version) 的 revision 行数。 */
-    async function headTable(root: string): Promise<Array<{ path: string; head: number; revRows: number }>> {
-        const rows = await conn.query<{ path: string; head: number; rev_rows: number }>(
+    async function headTable(root: string): Promise<Array<{ path: string; head: string; revRows: number }>> {
+        const rows = await conn.query<{ path: string; head: string; rev_rows: number }>(
             `SELECT e.path AS path, e.head_version AS head, (SELECT COUNT(*)
     FROM vfs_revision r
     WHERE r.path = e.path AND r.version = e.head_version) AS rev_rows
@@ -61,11 +60,11 @@ describe("批量文件导入与版本层对齐", () => {
     ORDER BY e.path`,
             [`${root}/`, `${root}0`],
         );
-        return rows.map((r) => ({ path: String(r.path), head: Number(r.head), revRows: Number(r.rev_rows) }));
+        return rows.map((r) => ({ path: String(r.path), head: String(r.head), revRows: Number(r.rev_rows) }));
     }
 
-    function versionsOf(path: string): Promise<number[]> {
-        return conn.query<{ version: number }>(`SELECT version FROM vfs_revision WHERE path = ? ORDER BY version`, [path]).then((rows) => rows.map((r) => Number(r.version)));
+    function versionsOf(path: string): Promise<string[]> {
+        return conn.query<{ version: string }>(`SELECT version FROM vfs_revision WHERE path = ? ORDER BY rowid`, [path]).then((rows) => rows.map((r) => String(r.version)));
     }
 
     it("D1: 批量导入（含覆盖写）后每个 head_version 都有对应 vfs_revision 行", async () => {
@@ -90,10 +89,10 @@ describe("批量文件导入与版本层对齐", () => {
         for (const row of table) {
             assert.equal(row.revRows, 1, `${row.path} 的 head_version=${row.head} 没有对应 revision 行（悬空 head）`);
         }
-        // 覆盖写后 head 推进到新全局号（该路径的 revision 序列最末一条）。
+        // 覆盖写后 head 推进到该路径最新一版。
         const a = table.find((r) => r.path === `${root}/chap/a.md`)!;
         const versions = await versionsOf(`${root}/chap/a.md`);
-        assert.equal(a.head, versions[versions.length - 1], "覆盖写后 head 应指向最新全局版本");
+        assert.equal(a.head, versions[versions.length - 1], "覆盖写后 head 应指向最新版本");
         assert.equal(versions.length, 2, "覆盖写应产生两版（old-a + new-a）");
     });
 
@@ -107,11 +106,11 @@ describe("批量文件导入与版本层对齐", () => {
             { kind: "file", relativePath: "b.md", bytes: enc("b") },
         ] }));
 
-        const rows = await conn.query<{ path: string; version: number; status: string }>(
+        const rows = await conn.query<{ path: string; version: string; status: string }>(
             `SELECT path, version, status
     FROM vfs_revision
     WHERE path >= ? AND path < ?
-    ORDER BY path, version`,
+    ORDER BY path, rowid`,
             [`${root}/`, `${root}0`],
         );
         const aVersions = rows.filter((r) => r.path === `${root}/a.md`).map((r) => r.status);
@@ -121,10 +120,10 @@ describe("批量文件导入与版本层对齐", () => {
         assert.deepEqual(bVersions, ["active"]);
     });
 
-    it("D3: checkpoint 钉住批量导入的 head——payload 版本号能在 revision 表按 path 解到", async () => {
+    it("D3: checkpoint 钉住批量导入的 head——消息 snapshotVersion 能在 revision 表按 path 解到", async () => {
         const project = unwrap(await ctx.projects.create(`P-d3-${testIsolationSuffix()}`));
-        const root = `/projects/${project.id}/workplace`;
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = VfsRoots.sessionWorkplace(project.id, session.id);
         const messageId = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([{ type: "text", text: "hi" }]).build())).id;
 
         unwrap(await io.importFiles({ targetDir: `${root}/chap`, overwriteConfirmed: false, entries: [
@@ -132,19 +131,16 @@ describe("批量文件导入与版本层对齐", () => {
         ] }));
         const entry = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).queryByPath(`${root}/chap/pinned.md`))!;
 
-        // 锚点行写 record_hash、payload 记 workplace 相对路径 + 全局版本号（insertCheckpoint 已收编为 insert，入参形态不变）。
-        unwrap(await new SqliteMessageCheckpointRepository(new TdbcTemplate(conn)).insert({
-            sessionId: session.id,
-            messageId,
-            createdAtMs: Date.now(),
-            record: CheckpointPayload.encode([{ path: "chap/pinned.md", version: entry.version }]),
-        }));
+        // capture 给会话工作区的文件记版并把根下全部版本的最大值写到消息 snapshot_version 上。
+        const core = freshCore(conn);
+        unwrap(await core.get("messageCheckpointManager").capture(session.id, project.id, messageId));
+        const saved = unwrap(await core.get("messageRepository").queryById(messageId))!;
 
-        // 钉住的 (path, version) 必须在 revision 表解得到（回滚按路径恢复的取数口）。
-        assert.deepEqual(await versionsOf(`${root}/chap/pinned.md`), [entry.version], "锚点 payload 版本在 revision 表按 path 可解");
+        assert.equal(saved.snapshotVersion, String(entry.version), "snapshotVersion 应钉住导入文件的最新版本");
+        assert.deepEqual(await versionsOf(`${root}/chap/pinned.md`), [String(entry.version)], "snapshotVersion 在 revision 表按 path 可解");
     });
 
-    it("D5: 覆盖写版本单调 —— 既有 v1/v2 后批量导入追加第三版，历史按时间序完整", async () => {
+    it("D5: 覆盖写版本追加 —— 既有 v1/v2 后批量导入追加第三版，历史按时间序完整", async () => {
         const project = unwrap(await ctx.projects.create(`P-d5-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
         await saveVersion(`${root}/x.md`, "v1");
@@ -154,8 +150,7 @@ describe("批量文件导入与版本层对齐", () => {
 
         const versions = await versionsOf(`${root}/x.md`);
         assert.equal(versions.length, 3, "x.md 应有三版历史");
-        // 全局发号下单调递增（时间序）。
-        assert.deepEqual([...versions].sort((a, b) => a - b), versions, "版本号全局单调");
+        assert.equal(new Set(versions).size, versions.length, "版本号互不相同");
         const head = unwrap(await new SqliteVfsEntryRepository(new TdbcTemplate(conn)).queryByPath(`${root}/x.md`))!;
         assert.equal(head.version, versions[versions.length - 1], "head 指向最新版本");
     });
@@ -171,7 +166,7 @@ describe("批量文件导入与版本层对齐", () => {
         unwrap(await io.importFiles({ targetDir: root, overwriteConfirmed: true, entries }));
         const after = await conn.query<{ n: number }>(countSql, [`${root}/`, `${root}0`]);
         assert.equal(Number(after[0]!.n), Number(before[0]!.n), "同文重导入不得新增 revision 行");
-        assert.equal((await headTable(root))[0]!.head > 0, true);
+        assert.ok((await headTable(root))[0]!.head.length > 0);
     });
 
     it("条目名不合法的导入被拒：任何文件都不写入", async () => {

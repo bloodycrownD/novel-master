@@ -8,6 +8,7 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
+import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import { CheckpointRecordSnapshotVersionV1Sql } from "@/internal/generated/migration/checkpoint_record_snapshot_version_v1.mapper.generated.js";
 import type { SchemaMigration } from "./schema-migration.js";
 
@@ -15,6 +16,10 @@ export const CheckpointRecordSnapshotVersionV1: SchemaMigration = {
     id: "checkpoint-record-snapshot-version-v1",
     async up(tx: TdbcConnection): Promise<void> {
         const tdbcTemplate = new TdbcTemplate(tx);
+        const recordTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "checkpoint_record" });
+        if (recordTables.length === 0) {
+            return;
+        }
         const columns = await tdbcTemplate.query<{ name: string }>(CheckpointRecordSnapshotVersionV1Sql.columns, {});
         if (!columns.some((column) => column.name === "snapshot_version")) {
             await tdbcTemplate.execute(CheckpointRecordSnapshotVersionV1Sql.addSnapshotVersion, {});

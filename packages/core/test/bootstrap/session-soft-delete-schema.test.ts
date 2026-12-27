@@ -97,8 +97,11 @@ describe("chat_session 软删除列 / 复制状态列退役", () => {
                     [id, sessionId, seq],
                 );
             }
+            // 模拟退役前的快照表形态：旧记录 + 消息指针列（迁移清理无引用记录后退役列由后续迁移处理）。
+            await conn.execute("CREATE TABLE checkpoint_record (record_hash TEXT PRIMARY KEY, payload TEXT NOT NULL)");
             await conn.execute("INSERT INTO checkpoint_record (record_hash, payload) VALUES ('rec-copy', 'p')");
-            await conn.execute("INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES ('copying-1', 'copy-m1', 1, 'rec-copy')");
+            await conn.execute("ALTER TABLE chat_message ADD COLUMN checkpoint_record_hash TEXT NULL");
+            await conn.execute("UPDATE chat_message SET checkpoint_record_hash = 'rec-copy' WHERE id = 'copy-m1'");
             await conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES ('copying-1', 'test', 'k', 'v')");
             await conn.execute("INSERT INTO session_run_state (session_id, project_id, run_id, status, started_at_ms, updated_at_ms) VALUES ('copying-1', 'p-old', 'r1', 'settled', 1, 1)");
             await conn.execute("INSERT INTO session_file_cache_blob (content_hash, encoding, bytes, byte_len) VALUES ('fc-hash', 'zlib', X'00', 1)");
@@ -116,7 +119,6 @@ describe("chat_session 软删除列 / 复制状态列退役", () => {
             }
             assert.equal(await rowCount(conn, "chat_session", "id = 'copying-1'"), 0, "copying 占位行应删除");
             assert.equal(await rowCount(conn, "chat_message", "session_id = 'copying-1'"), 0, "copying 占位的消息应删除");
-            assert.equal(await rowCount(conn, "message_checkpoint", "session_id = 'copying-1'"), 0, "copying 占位的检查点锚点应删除");
             assert.equal(await rowCount(conn, "checkpoint_record", "record_hash = 'rec-copy'"), 0, "孤立检查点记录应回收");
             assert.equal(await rowCount(conn, "session_kkv_entry", "session_id = 'copying-1'"), 0, "copying 占位的 KKV 应删除");
             assert.equal(await rowCount(conn, "session_run_state", "session_id = 'copying-1'"), 0, "copying 占位的运行状态应删除");

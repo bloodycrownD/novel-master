@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  checkpoint-record-retire-v1 迁移专用语句：版本号补零、旧快照截断点迁移。
+  表/列存在性探测与 DDL（ADD/DROP COLUMN、DROP TABLE）走迁移体与 DDL 通道。
+-->
+<mapper namespace="checkpoint_record_retire_v1">
+
+  <!-- 存量数值型版本号补零成 20 位文本；纯数字文本不足 20 位也补齐（防外部写入的 "100"）。 -->
+  <update id="padRevisionNumeric">
+UPDATE vfs_revision SET version = printf('%020d', version) WHERE typeof(version) IN ('integer', 'real')
+  </update>
+
+  <update id="padRevisionDigitText">
+UPDATE vfs_revision SET version = printf('%020d', CAST(version AS INTEGER))
+ WHERE typeof(version) = 'text' AND length(version) &lt; 20 AND length(version) > 0 AND version NOT GLOB '*[^0-9]*'
+  </update>
+
+  <update id="padEntryNumeric">
+UPDATE vfs_entry SET head_version = printf('%020d', head_version) WHERE typeof(head_version) IN ('integer', 'real')
+  </update>
+
+  <update id="padEntryDigitText">
+UPDATE vfs_entry SET head_version = printf('%020d', CAST(head_version AS INTEGER))
+ WHERE typeof(head_version) = 'text' AND length(head_version) &lt; 20 AND length(head_version) > 0 AND head_version NOT GLOB '*[^0-9]*'
+  </update>
+
+  <!-- 读出全部旧快照记录；迁移体按 CheckpointPayload 解码算截断点。 -->
+  <select id="listCheckpointRecords">
+SELECT record_hash AS recordHash, payload FROM checkpoint_record
+  </select>
+
+  <!-- 消息行按旧指针哈希拿回自己的截断点。 -->
+  <update id="updateSnapshotVersionByHash">
+UPDATE chat_message SET snapshot_version = #{cut} WHERE checkpoint_record_hash = #{recordHash}
+  </update>
+
+</mapper>

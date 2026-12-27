@@ -12,9 +12,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-
-const MIGRATION_ID = "chat-message-checkpoint-record-hash-v1";
+import { ChatMessageCheckpointRecordHashV1 } from "../../src/internal/bootstrap/schema-migrations/chat-message-checkpoint-record-hash-v1.js";
 
 async function openMemoryConn(): Promise<TdbcConnection> {
     BetterSqlite3Register.register();
@@ -31,7 +29,8 @@ describe("chat-message-checkpoint-record-hash-v1 迁移", () => {
         const conn = await openMemoryConn();
         try {
             await NovelMasterBootstrap.init(conn);
-            await conn.execute("ALTER TABLE chat_message DROP COLUMN checkpoint_record_hash");
+            await conn.execute("CREATE TABLE checkpoint_record (record_hash TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+            await conn.execute("ALTER TABLE chat_message ADD COLUMN checkpoint_record_hash TEXT NULL");
             await conn.execute(`
                 CREATE TABLE message_checkpoint (
                   session_id TEXT NOT NULL,
@@ -58,10 +57,7 @@ describe("chat-message-checkpoint-record-hash-v1 迁移", () => {
             await conn.execute("INSERT INTO checkpoint_record (record_hash, payload) VALUES ('rh-orphan', 'payload-orphan')");
             await conn.execute("INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES ('s1', 'm1', 100, 'rh-1')");
             await conn.execute("INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES ('s1', 'm3', 300, 'rh-2')");
-            await conn.execute("DELETE FROM schema_migrations WHERE id = ?", [MIGRATION_ID]);
-            await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION - 1}`);
-
-            await NovelMasterBootstrap.init(conn);
+            await ChatMessageCheckpointRecordHashV1.up(conn);
 
             assert.equal(await tableExists(conn, "message_checkpoint"), false, "指针表应已删除");
             const columns = await conn.query<{ name: string }>("SELECT name FROM pragma_table_info('chat_message')");

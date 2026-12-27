@@ -275,8 +275,8 @@ export class SessionManager extends BaseManager {
             if (!revisionsCopied.ok) {
                 return Result.err(revisionsCopied.error);
             }
-            // 序号原样保留，只带到锚点为止；检查点指针随消息行一起复制，payload 内版本号沿用原值
-            //（复制版本行不再换号），因此 checkpoint_record 记录可直接复用，无需重编码或改哈希。
+            // 序号原样保留，只带到锚点为止；快照截断点随消息行一起复制（版本行沿用原值），
+            // 分叉后两个会话各自回滚互不影响。
             const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: anchor.seq });
             if (!messagesCopied.ok) {
                 return Result.err(messagesCopied.error);

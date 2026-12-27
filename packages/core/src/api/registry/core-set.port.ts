@@ -28,7 +28,6 @@ import type { McpServerRepository } from "@/internal/domain/repository/mcp/impl/
 import type { BackupRepository } from "@/internal/domain/repository/backup/impl/backup.repository.js";
 import type { SqliteVfsRevisionRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { SqliteVfsContentRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
-import type { SqliteCheckpointRecordRepository } from "@/internal/domain/repository/message/impl/sqlite-checkpoint-record.repository.js";
 import type { MessageRepository } from "@/internal/domain/repository/message/impl/message.repository.js";
 import type { SqliteSessionKkvRepository } from "@/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { SqliteKkvRepository } from "@/internal/domain/repository/kkv/impl/sqlite-kkv.repository.js";
@@ -78,7 +77,6 @@ import type { OrphanToolResults } from "@/internal/domain/manager/prompt/normali
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import type { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
-import type { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import type { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
@@ -262,7 +260,6 @@ export interface CoreContainerRows {
     readonly secretRepository: SecretRepository;
     readonly vfsRevisionRepository: SqliteVfsRevisionRepository;
     readonly vfsContentRepository: SqliteVfsContentRepository;
-    readonly checkpointRecordRepository: SqliteCheckpointRecordRepository;
     /** 消息仓储（构造多收 yieldFn 可选条目；事务内外共用同一具名行）。 */
     readonly messageRepository: MessageRepository;
     readonly sessionKkvRepository: SqliteSessionKkvRepository;
@@ -351,8 +348,6 @@ export interface CoreContainerRows {
     readonly blobGcTask: BlobGcTask;
     /** 版本清理任务（version-cleanup；同 blobGc 口径改登记行）。 */
     readonly versionCleanup: VersionCleanup;
-    /** 检查点记录回收任务（checkpoint-record-gc；同 blobGc 口径改登记行）。 */
-    readonly checkpointRecordGcTask: CheckpointRecordGcTask;
     /** 会话数据公共五步清（原 SessionDataPurge 对象字面量补成类；purgeDeletedSoft 与 chat 复制链共用）。 */
     readonly sessionDataPurge: SessionDataPurge;
     /** 软删数据清理体（原 PurgeDeletedTask 退役改登记行，项目删除/复制整改 §4：自动触发点全撤，手动清理链经本行显式调 runAll）。 */

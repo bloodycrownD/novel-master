@@ -3,7 +3,7 @@
  * record_hash 搬到对应 `chat_message.checkpoint_record_hash`，再删掉指针表。
  *
  * 先补列（老库的 schema-column-align 在本迁移之后才执行）→ 回填消息行指针 → DROP 旧表。
- * 旧表不存在（新库 / 已迁移 / vfs-unified-path-v1 已把指针落到消息行）时只补列后跳过。
+ * 快照本体表不存在（新库 / 已退役）时直接跳过，不在已删列上加回。
  *
  * @module bootstrap/schema-migrations/chat-message-checkpoint-record-hash-v1
  */
@@ -22,6 +22,10 @@ export const ChatMessageCheckpointRecordHashV1: SchemaMigration = {
     id: "chat-message-checkpoint-record-hash-v1",
     async up(tx: TdbcConnection): Promise<void> {
         const tdbcTemplate = new TdbcTemplate(tx);
+        const recordTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "checkpoint_record" });
+        if (recordTables.length === 0) {
+            return;
+        }
         const columns = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTableColumns, { tableName: "chat_message" });
         if (!columns.some((column) => column.name === "checkpoint_record_hash")) {
             await tdbcTemplate.execute(ADD_COLUMN_SQL, {});

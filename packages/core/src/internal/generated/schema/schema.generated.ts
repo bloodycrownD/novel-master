@@ -50,22 +50,12 @@ export const CHAT_SCHEMA_STATEMENTS: readonly string[] = [
     first_token_ms INTEGER NULL,
     duration_ms INTEGER NULL,
     extra_json TEXT NULL,
-    checkpoint_record_hash TEXT NULL,
+    snapshot_version TEXT NULL,
     UNIQUE (session_id, seq)
   )
 `,
     `CREATE INDEX IF NOT EXISTS idx_chat_message_created_at
     ON chat_message(created_at_ms)
-`,
-] as const;
-
-/** checkpoint-record.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
-export const CHECKPOINT_RECORD_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS checkpoint_record (
-  record_hash TEXT PRIMARY KEY,   -- 只对 payload 计算，不含任何会话标识
-  payload TEXT NOT NULL,          -- 紧凑串：\x1E 分隔条目，每条目 version\x1F相对路径，按路径排序
-  snapshot_version TEXT NOT NULL DEFAULT ''  -- 记这份快照时工作区里最大的版本号；回滚就是删掉比它新的版本
-)
 `,
 ] as const;
 

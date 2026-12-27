@@ -83,7 +83,7 @@ export class DbMaintenance implements DbMaintenanceService {
 
     /**
    * 顺序执行完整数据清理链（手动「数据清理」）：「清理已软删数据 →
-   * 缓存 GC → blob GC / 版本清理 / 检查点记录回收 →
+   * 缓存 GC → blob GC / 版本清理 →
    * 防御性 checkpoint → VACUUM」。VACUUM **必须事务外直调 conn**（SQLite
    * 原生拒绝事务内 VACUUM，包 transaction 反而制造误用面），也不得与其它
    * 语句组合进批量执行——每步单独 await，出错即中止并透传错误。
@@ -114,8 +114,7 @@ export class DbMaintenance implements DbMaintenanceService {
             return Result.err(removedBlobs.error);
         }
 
-        // 5. 三个维护任务逐个 await（行 blobGc / versionCleanup /
-        //    checkpointRecordGc，项目删除/复制整改 §4 改直调行实例）：跑完再往
+        // 5. 两个维护任务逐个 await（行 blobGc / versionCleanup）：跑完再往
         //    下走，删出来的页才赶得上同一次 VACUUM 归还文件系统。batchBudget
         //    与调度器默认预算同值（只影响分批大小，不影响完成边界）。
         const blobGc = await CoreContainer.get("blobGcTask").run();
@@ -125,10 +124,6 @@ export class DbMaintenance implements DbMaintenanceService {
         const versionCleanup = await CoreContainer.get("versionCleanup").run({ batchBudget: 100 });
         if (!versionCleanup.ok) {
             return Result.err(versionCleanup.error);
-        }
-        const checkpointRecordGc = await CoreContainer.get("checkpointRecordGcTask").run();
-        if (!checkpointRecordGc.ok) {
-            return Result.err(checkpointRecordGc.error);
         }
 
         // 6. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再

@@ -229,7 +229,6 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             importDatabaseBackup: true,
             blobGcTask: true,
             versionCleanup: true,
-            checkpointRecordGcTask: true,
             sessionDataPurge: true,
             purgeDeletedSoft: true,
             providerManager: true,

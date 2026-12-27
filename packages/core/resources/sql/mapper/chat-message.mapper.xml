@@ -14,10 +14,10 @@
 -->
 <mapper namespace="chat_message">
 
-  <sql id="selectColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash</sql>
+  <sql id="selectColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version</sql>
 
   <!-- 写侧 18 列，与读投影同列。列顺序与 message.repository.ts 的 toParams 对象键顺序一一对应，改一处必须同步另一处。 -->
-  <sql id="insertColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, checkpoint_record_hash</sql>
+  <sql id="insertColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version</sql>
 
   <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->
   <select id="queryByParams">
@@ -45,19 +45,28 @@
     WHERE id = #{id}
   </select>
 
-  <!-- 会话最后一条消息的序号与快照指针：发号用序号，新消息没有自己的快照时继承它的指针。 -->
+  <!-- 会话最后一条消息的序号与快照截断点：发号用序号，新消息没有自己的快照时继承它的截断点。 -->
   <select id="queryLastBySession">
-    SELECT seq, checkpoint_record_hash
+    SELECT seq, snapshot_version
     FROM chat_message
     WHERE session_id = #{sessionId}
     ORDER BY seq DESC
     LIMIT 1
   </select>
 
+  <!-- 版本清理用的会话截断上限：每条会话带快照消息里最大的截断点（空串是清空快照，不参与）。 -->
+  <select id="listSnapshotCeilings">
+    SELECT m.session_id AS session_id, s.project_id AS project_id, MAX(m.snapshot_version) AS ceiling
+      FROM chat_message m
+      JOIN chat_session s ON s.id = m.session_id
+     WHERE m.snapshot_version IS NOT NULL AND m.snapshot_version &lt;&gt; ''
+     GROUP BY m.session_id, s.project_id
+  </select>
+
   <!-- 命名参数与 insertColumns 顺序、个数一一对应。 -->
   <insert id="insert">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson}, #{checkpointRecordHash})
+    VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson}, #{snapshotVersion})
   </insert>
 
   <!-- 批量写走连接级 batch（同一 SQL 配多组位置参数，不经模板解析）：? 的个数与顺序同 insertColumns。 -->
@@ -84,7 +93,7 @@
   <!-- 按临时映射把来源消息复制到目标会话：seq 照抄，其余列照抄，id 用映射里的新 UUID。 -->
   <insert id="copyBySession">
     INSERT INTO chat_message (<include ref="insertColumns"/>)
-    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json, m.checkpoint_record_hash
+    SELECT map.new_id, #{toSessionId}, m.seq, m.role, m.content_json, m.created_at_ms, m.hidden, m.attachments_json, m.prompt_tokens, m.completion_tokens, m.total_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model_name, m.first_token_ms, m.duration_ms, m.extra_json, m.snapshot_version
       FROM chat_message m
       JOIN temp.tmp_message_copy_map map ON map.old_id = m.id
      WHERE m.session_id = #{fromSessionId}
@@ -100,7 +109,7 @@
       <if test="modelName !== undefined">model_name = #{modelName},</if>
       <if test="usageProvided === true">prompt_tokens = #{promptTokens}, completion_tokens = #{completionTokens}, total_tokens = #{totalTokens}, cache_read_tokens = #{cacheReadTokens}, cache_creation_tokens = #{cacheCreationTokens}, first_token_ms = #{firstTokenMs}, duration_ms = #{durationMs},</if>
       <if test="extraJson !== undefined">extra_json = #{extraJson},</if>
-      <if test="checkpointRecordHash !== undefined">checkpoint_record_hash = #{checkpointRecordHash},</if>
+      <if test="snapshotVersion !== undefined">snapshot_version = #{snapshotVersion},</if>
     </trim>
     WHERE id = #{id}
   </update>
@@ -112,11 +121,11 @@
     WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq} AND seq &lt;= #{toSeq} AND hidden != #{hidden}
   </update>
 
-  <!-- 模板拉取清空会话检查点：把该会话所有消息行上的检查点指针清掉（有指针才写）。 -->
-  <update id="clearCheckpointRecordHashesBySession">
+  <!-- 模板拉取清空会话快照：把该会话所有消息行上的截断点清掉（有值才写）。 -->
+  <update id="clearSnapshotVersionsBySession">
     UPDATE chat_message
-    SET checkpoint_record_hash = NULL
-    WHERE session_id = #{sessionId} AND checkpoint_record_hash IS NOT NULL
+    SET snapshot_version = NULL
+    WHERE session_id = #{sessionId} AND snapshot_version IS NOT NULL
   </update>
 
   <delete id="deleteByParams">
