@@ -502,3 +502,12 @@ isVfsDegradable 查到的结论（没删，等负责人定）：它不是没人�
 说明 RollbackWithDraftManager 是回滚的收尾：回滚成功后把可撤销发送的用户消息附件还原成批注草稿，否则清空；回滚失败草稿不动。chatAnnotateDraftStore 不是 session kkv，是纯进程内存 Map（重启即丢），文本草稿在 chat_session.composer_draft_json，附件标记是 file_cache / user_vfs_pending 两个 kkv 域的投影。
 
 评估：赞成统一对象与持久化；附件是投影不并进来；persistentStateRepository 是全局工作区指针，不建议做包罗万象的 SessionPersistentStateRepo，而是让输入框对象自己拥有 resetAfterRollback。方案落盘 docs/Iterations/composer-state-unify/prd.md：一个值 ComposerDraft（text/attachments/tokenRanges/annotates）、一个 ComposerDraftRepository（session kkv 域 composer 键 draft，整份 JSON 写）、一个 ComposerDraftService（内存为准、写穿落盘，对外保持同步，只有 load 异步）；两个 kkv 域归各自主人暴露 clear；删 SESSION_KKV_COMPOSER_STATUS_DOMAINS；迁移把 composer_draft_json 搬进 kkv 后删列（存草稿不再拨动会话 updated_at_ms）。等负责人拍板。
+
+
+## user：
+
+对方案提三点：改成 await 很麻烦吗，不就加个 await；有 SQLite 为什么还要「内存为准、写穿落盘」维护两份；文件标记、用户操作标记不是早就废弃了吗。
+
+## assistant：
+
+三条都成立，方案改了。批注服务的调用点基本都在事件处理和副作用里，加 await 即可；内存副本去掉，服务就是仓储上面的异步薄壳。核实结果：user_vfs_pending 域在核心包里已经没有任何写方，只剩域名定义，是死域，整个删掉；file_cache 仍是活的工作区缓存，它的失效挪到回滚改文件的地方（rewindTo 成功后由缓存主人清），回滚管理器不再认识 kkv 域；SESSION_KKV_COMPOSER_STATUS_DOMAINS 删掉。新发现的真实代价在桌面端：批注存储现在在渲染进程里，持久化后渲染进程要走 IPC 读写，主进程改完要发事件让界面重读（仓库里 notify-composer-status-after-kkv-clear 是同款做法）。prd.md 已更新，等负责人拍板。
