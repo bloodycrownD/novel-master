@@ -48,18 +48,18 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
         const entryRepo = this.vfsEntryRepository;
         const revisionRepo = this.vfsRevisionRepository;
         const messageRepo = this.messageRepository;
-        const [filesResult, ceilingsResult, rowsResult] = await Promise.all([
+        const [filesResult, cutsResult, rowsResult] = await Promise.all([
             // 当前版本集合 = 全部 file entry 的 (path, head_version)（null = 尚无版本，不入集合）。
             // 读失败按任务失败收场，决不能按「无当前版本」续跑——那会把全部 live head 当成可清理候选。
             entryRepo.queryByPrefix("/", "file"),
-            messageRepo.listSnapshotCeilings(),
+            messageRepo.listSnapshotCuts(),
             revisionRepo.queryByParams({}),
         ]);
         if (!filesResult.ok) {
             return Result.err(filesResult.error);
         }
-        if (!ceilingsResult.ok) {
-            return Result.err(ceilingsResult.error);
+        if (!cutsResult.ok) {
+            return Result.err(cutsResult.error);
         }
         if (!rowsResult.ok) {
             return Result.err(rowsResult.error);
@@ -70,7 +70,7 @@ export class VersionCleanup extends BaseManager implements MaintenanceTask {
                 currentVersions.push({ path: file.path, version: file.version });
             }
         }
-        const victims = VfsVersionRetentionCalculator.collectExcessVersions(rowsResult.value, currentVersions, ceilingsResult.value, limit);
+        const victims = VfsVersionRetentionCalculator.collectExcessVersions(rowsResult.value, currentVersions, cutsResult.value, limit);
         let purged = 0;
         let batch = 0;
         for (let offset = 0; offset < victims.length; offset += batchBudget) {

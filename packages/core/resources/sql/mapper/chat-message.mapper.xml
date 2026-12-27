@@ -54,13 +54,12 @@
     LIMIT 1
   </select>
 
-  <!-- 版本清理用的会话截断上限：每条会话带快照消息里最大的截断点（空串是清空快照，不参与）。 -->
-  <select id="listSnapshotCeilings">
-    SELECT m.session_id AS session_id, s.project_id AS project_id, MAX(m.snapshot_version) AS ceiling
+  <!-- 版本清理用的会话截断点：带快照消息的全部不重复截断点（空串是清空快照，不需要保留任何版本）。 -->
+  <select id="listSnapshotCuts">
+    SELECT DISTINCT m.session_id AS session_id, s.project_id AS project_id, m.snapshot_version AS cut
       FROM chat_message m
       JOIN chat_session s ON s.id = m.session_id
      WHERE m.snapshot_version IS NOT NULL AND m.snapshot_version &lt;&gt; ''
-     GROUP BY m.session_id, s.project_id
   </select>
 
   <!-- 命名参数与 insertColumns 顺序、个数一一对应。 -->

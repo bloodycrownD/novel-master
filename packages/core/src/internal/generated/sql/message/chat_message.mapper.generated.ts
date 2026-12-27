@@ -33,11 +33,10 @@ export const ChatMessageSql = {
     ORDER BY seq DESC
     LIMIT 1
 `,
-    listSnapshotCeilings: `SELECT m.session_id AS session_id, s.project_id AS project_id, MAX(m.snapshot_version) AS ceiling
+    listSnapshotCuts: `SELECT DISTINCT m.session_id AS session_id, s.project_id AS project_id, m.snapshot_version AS cut
       FROM chat_message m
       JOIN chat_session s ON s.id = m.session_id
      WHERE m.snapshot_version IS NOT NULL AND m.snapshot_version <> ''
-     GROUP BY m.session_id, s.project_id
 `,
     insert: `INSERT INTO chat_message (id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version)
     VALUES (#{id}, #{sessionId}, #{seq}, #{role}, #{contentJson}, #{createdAtMs}, #{hidden}, #{attachmentsJson}, #{promptTokens}, #{completionTokens}, #{totalTokens}, #{cacheReadTokens}, #{cacheCreationTokens}, #{modelName}, #{firstTokenMs}, #{durationMs}, #{extraJson}, #{snapshotVersion})
@@ -146,7 +145,7 @@ export const ChatMessageSqlParams = {
     queryByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq", "limit", "offset"],
     queryById: ["id"],
     queryLastBySession: ["sessionId"],
-    listSnapshotCeilings: [],
+    listSnapshotCuts: [],
     insert: ["id", "sessionId", "seq", "role", "contentJson", "createdAtMs", "hidden", "attachmentsJson", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "modelName", "firstTokenMs", "durationMs", "extraJson", "snapshotVersion"],
     insertBatch: [],
     insertCopyMap: ["fromSessionId", "toSeq"],

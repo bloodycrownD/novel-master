@@ -10,7 +10,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
-import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageSnapshotCeiling, MessageTail } from "../port/message.port.js";
+import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort, MessageSnapshotCut, MessageTail } from "../port/message.port.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 
@@ -108,9 +108,9 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok(last == null ? null : { seq: Number(last.seq), snapshotVersion: last.snapshot_version });
     }
 
-    async listSnapshotCeilings(): Promise<Result<ReadonlyArray<MessageSnapshotCeiling>, AppError>> {
-        const rows = await this.tdbcTemplate.query<{ session_id: string; project_id: string; ceiling: string }>(ChatMessageSql.listSnapshotCeilings, {});
-        return Result.ok(rows.map((row) => ({ sessionId: String(row.session_id), projectId: String(row.project_id), ceiling: String(row.ceiling) })));
+    async listSnapshotCuts(): Promise<Result<ReadonlyArray<MessageSnapshotCut>, AppError>> {
+        const rows = await this.tdbcTemplate.query<{ session_id: string; project_id: string; cut: string }>(ChatMessageSql.listSnapshotCuts, {});
+        return Result.ok(rows.map((row) => ({ sessionId: String(row.session_id), projectId: String(row.project_id), cut: String(row.cut) })));
     }
 
     async insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {

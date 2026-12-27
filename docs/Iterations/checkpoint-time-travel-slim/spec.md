@@ -80,28 +80,27 @@ mapper `vfs-revision.queryMaxVersionInRange`：`SELECT MAX(version) FROM vfs_rev
 
 **会话工作区下的路径**，按会话逐个处理：
 
-1. 取该会话所有带快照的消息的截断点里**最大**的一个（空串不参与），作为这个会话的截断上限。
-2. 一个版本可以删，当且仅当：它不是该文件的当前版本，**并且**同一文件有一个比它新、且不晚于截断上限的版本。
-3. 会话一条带快照的消息都没有：回滚不会动文件，走下面的老规则。
+1. 取该会话所有带快照的消息的截断点（去重、升序；空串不参与）。
+2. 每个文件：**每个截断点各留「不晚于它的最新一版」**，再加当前版本；其余都可删。
+3. 会话没有任何非空截断点：走下面的老规则。
 
-正确性：回滚到截断点为 C 的快照，每个文件需要的是「不晚于 C 的最新一版」。一个版本只要不是任何截断点之前最新的那版，就没有任何快照需要它——等价于「存在一个比它新、且不晚于最大截断点的版本」。消息删掉后，只有它需要的版本会失去保护，下次清理释放。空串快照回滚是删光，不需要旧版本，所以不参与第 1 步；这也避免了「新会话第一条消息是空串快照 → 整个会话永不清理」。
+正确性：回滚到截断点为 C 的快照，每个文件需要的是「不晚于 C 的最新一版」。所以一个版本可以删，当且仅当它不是任何截断点之前最新的那版，也不是当前版本。消息删掉后，只有它需要的那个版本会失去保护，下次清理释放。
 
-必须取最大：取最小会保留最早快照之后的全部版本，几乎什么都清不掉。
+必须按每个截断点各算。只看最大截断点时，较早快照需要的版本会被删掉，回滚后文件读不出来。
 
-**其余路径**（模板、技能、没有快照的会话）：沿用现有规则——不是当前版本、按创建序每个路径只保留最近 `limit` 个，`limit` 仍读 `vfs.versionRetentionLimit`。
+**其余路径**（模板、技能、没有非空快照的会话）：沿用现有规则——不是当前版本、按创建序每个路径只保留最近 `limit` 个，`limit` 仍读 `vfs.versionRetentionLimit`。
 
 ### 5.2 实现
 
-- 截断上限查询，`chat-message.mapper.xml` 新增 `listSnapshotCeilings`：
+- 截断点查询，`chat-message.mapper.xml` 新增 `listSnapshotCuts`：
   ```sql
-  SELECT m.session_id AS session_id, s.project_id AS project_id, MAX(m.snapshot_version) AS ceiling
+  SELECT DISTINCT m.session_id AS session_id, s.project_id AS project_id, m.snapshot_version AS cut
     FROM chat_message m
     JOIN chat_session s ON s.id = m.session_id
    WHERE m.snapshot_version IS NOT NULL AND m.snapshot_version <> ''
-   GROUP BY m.session_id, s.project_id
   ```
-  仓储方法 `MessageRepository.listSnapshotCeilings(): Promise<Result<ReadonlyArray<{ sessionId; projectId; ceiling }>, AppError>>`。`VersionCleanup` 新增依赖 `messageRepository`，去掉 `checkpointRecordRepository`。软删除的会话照常计入（与现状一致，purge 之前继续保护）。
-- 候选计算：`VfsVersionRetentionCalculator.collectExcessVersions(rows, currentVersions, ceilings, limit)`。`referencedVersions` 参数换成 `ceilings`；路径在会话工作区下且该会话有 ceiling 时走 5.1 第 2 条，否则走 `limit` 规则。
+  仓储方法 `MessageRepository.listSnapshotCuts(): Promise<Result<ReadonlyArray<{ sessionId; projectId; cut }>, AppError>>`。`VersionCleanup` 新增依赖 `messageRepository`，去掉 `checkpointRecordRepository`。软删除的会话照常计入（与现状一致，purge 之前继续保护）。
+- 候选计算：`VfsVersionRetentionCalculator.collectExcessVersions(rows, currentVersions, cuts, limit)`。按会话把截断点分组、升序；每个路径的版本也升序，双指针扫一遍取保留集。
 - `vfs-revision.mapper.xml` 的 `deleteByParams`：两个分支里的「快照清单保活」子查询（`JOIN chat_message … JOIN checkpoint_record … instr(payload)`）整段删除；「当前版本保活」子查询保留。
 - `VersionCleanup` 不再 import `CheckpointPayload`。
 
@@ -171,7 +170,7 @@ mapper `vfs-revision.queryMaxVersionInRange`：`SELECT MAX(version) FROM vfs_rev
 
 - `checkpoint-capture-record.test.ts`、`checkpoint-capture-transactional.test.ts`：保留 `record` 调用；截断点不早于根下最大版本；快照前最后一步是删文件时截断点是删除版本号；从未有版本的工作区写 `''`；智能体用 `write`/`edit` 改过的文件在 capture 后回滚能保留。
 - `rollback-time-travel.test.ts`、`session-fs/rollback-to-message.test.ts`：`NULL` 只删消息；`''` 清空工作区；正常截断点；`''` 读出来不被丢。
-- `maintenance/version-cleanup.test.ts`：截断上限前的中间版本被删；每个截断点之前最新的一版保留；当前版本不删；首条消息是空串快照的会话能正常清理；没有快照的会话走 `limit`；删掉末尾消息后再清理，只有它需要的版本被释放；同一项目多个会话互不影响；清理前后每条带快照的消息回滚结果一致。
+- `maintenance/version-cleanup.test.ts`：截断点之间的中间版本被删；每个截断点之前最新的一版保留；当前版本不删；首条消息是空串快照的会话能正常清理；没有快照的会话走 `limit`；删掉末尾消息后再清理，只有它需要的版本被释放；同一项目多个会话互不影响；清理前后每条带快照的消息回滚结果一致。
 - `chat/fork-copy-parity.test.ts`：分叉后两个会话各自回滚互不影响。
 - `vfs/vfs-revision.repository.test.ts`：删掉「快照清单保活」那组，保留「当前版本保活」。
 

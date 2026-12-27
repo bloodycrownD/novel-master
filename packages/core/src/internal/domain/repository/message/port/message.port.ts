@@ -25,11 +25,11 @@ export interface MessageTail {
     readonly snapshotVersion: string | null;
 }
 
-/** 会话消息快照的截断上限（带快照消息里最大的截断点，空串已排除）。 */
-export interface MessageSnapshotCeiling {
+/** 会话消息快照的一个截断点（空串已排除：回滚到空快照是清空，不需要保留任何版本）。 */
+export interface MessageSnapshotCut {
     readonly sessionId: string;
     readonly projectId: string;
-    readonly ceiling: string;
+    readonly cut: string;
 }
 
 /** `chat_message` 删除条件：字段都可省略，传了才作为 DELETE 条件。 */
@@ -63,8 +63,8 @@ export interface MessagePort {
     /** 会话最后一条消息的序号与快照截断点；空会话返回 null。 */
     queryLastBySession(sessionId: string): Promise<Result<MessageTail | null, AppError>>;
 
-    /** 每个有非空快照消息的会话取最大截断点（版本清理用）。 */
-    listSnapshotCeilings(): Promise<Result<ReadonlyArray<MessageSnapshotCeiling>, AppError>>;
+    /** 带非空快照消息的会话，取其全部不重复截断点（版本清理用）。 */
+    listSnapshotCuts(): Promise<Result<ReadonlyArray<MessageSnapshotCut>, AppError>>;
 
     insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>>;
 
