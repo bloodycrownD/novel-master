@@ -13,7 +13,6 @@ import { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { CheckpointPayload } from "@/internal/domain/component/message/checkpoint-payload-codec.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import { NumberedTitle } from "@/internal/domain/component/chat/numbered-title-calculator.js";
 import { Result } from "@/api/common/errors/result.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -31,55 +30,36 @@ export class MessageForkManager extends BaseManager {
     private get checkpointRecordRepository() { return this.container.get("checkpointRecordRepository"); }
 
     /**
-     * Creates a new session with source session VFS and messages up to `upToMessageId`.
-     *
-     * 上界读口在事务外完成；读取失败时不再继续复制（事务不开启，不留半写 fork）。
+     * 分叉：新建一个会话，带上源会话到锚点消息为止的目录条目、文件版本、消息与检查点。
+     * 标题按「原标题_分叉_N」编号；不复制 session_kkv 与未发送草稿；智能体与兜底模型继承源会话。
      */
-    async fork(params: { readonly sessionId: string; readonly upToMessageId: string }): Promise<Result<Session, AppError>> {
-        const { sessionId, upToMessageId } = params;
-        const sessions = this.sessionRepository;
-        const sourceResult = await sessions.queryById(sessionId);
-        if (!sourceResult.ok) {
-            return Result.err(sourceResult.error);
+    async fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
+        const foundSource = await this.sessionRepository.queryById(sessionId);
+        if (!foundSource.ok) {
+            return Result.err(foundSource.error);
         }
-        const source = sourceResult.value;
-        // nm-style: keep-branch — 来源不存在直接报 CHAT_NOT_FOUND，后续 fork 主体保持平铺。
-        if (source == null) {
+        if (foundSource.value == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const foundUpTo = await this.messageRepository.queryById(upToMessageId);
-        if (!foundUpTo.ok) {
-            return Result.err(foundUpTo.error);
+        const foundAnchor = await this.messageRepository.queryById(upToMessageId);
+        if (!foundAnchor.ok) {
+            return Result.err(foundAnchor.error);
         }
-        const upTo = foundUpTo.value;
-        if (upTo == null || upTo.sessionId !== sessionId) {
+        if (foundAnchor.value == null || foundAnchor.value.sessionId !== sessionId) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${upToMessageId}`, kind: "message", id: upToMessageId, sessionId, messageId: upToMessageId }));
         }
-        // 上界读口：fork 的消费都落在「锚点及更早」方向，锚点之后的尾巴不读不复制。
-        const allRead = await this.messageRepository.queryByParams({ sessionId, toSeq: upTo.seq });
-        if (!allRead.ok) {
-            return Result.err(allRead.error);
+        const source = foundSource.value;
+        const anchor = foundAnchor.value;
+        const listedSessions = await this.sessionRepository.queryByParams({ projectId: source.projectId });
+        if (!listedSessions.ok) {
+            return Result.err(listedSessions.error);
         }
-        if (allRead.value.length === 0) {
-            // 空集合守卫**必须在开事务之前**：上界读口在事务外，锚点之前的消息一条都
-            // 没有时直接拒绝，不为一个必然回滚的动作开事务。
-            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "No messages to fork up to the given id" }));
-        }
-        // 标题编号走不过滤语句（含已删、含子会话）：已标记未 purge 的行在下面内存里
-        // 跳过，编号不受它们影响；含子会话则让子会话的 ckpt 标题也参与去重。
-        const projectSessions = await sessions.queryByParams({ projectIds: [source.projectId] });
-        if (!projectSessions.ok) {
-            return Result.err(projectSessions.error);
-        }
-        const forkBaseTitle = source.title?.trim() || "会话";
-        const forkTitle = NumberedTitle.next(projectSessions.value.filter((session) => session.deletedAtMs == null && session.title != null && session.title !== "").map((session) => session.title), forkBaseTitle, "分叉");
+        const titles = listedSessions.value.map((session) => session.title);
+        const forkTitle = NumberedTitle.next(titles, source.title?.trim() || "会话", "分叉");
         return this.transactional(async (self) => {
             const forked = new Session(source.projectId, forkTitle, null, source.agentId, source.modelId);
-            const sourceWorkplace = SessionFilesManager.workplaceRoot(source.projectId, source.id);
-            const targetWorkplace = SessionFilesManager.workplaceRoot(source.projectId, forked.id);
-            // 刻意不复制 session_kkv（SPEC：fork 不复制 kkv）
-            // 刻意不复制 composer_draft_json（维持现状）
-            // agent_id / model_id：继承源会话的绑定与兜底模型；源会话没有时为 NULL。
+            const sourceWorkplace = VfsRoots.sessionWorkplace(source.projectId, source.id);
+            const targetWorkplace = VfsRoots.sessionWorkplace(source.projectId, forked.id);
             const inserted = await self.sessionRepository.insert(forked);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
@@ -100,8 +80,8 @@ export class MessageForkManager extends BaseManager {
             if (!revisionMap.ok) {
                 return Result.err(revisionMap.error);
             }
-            // seq 原样保留，只按锚点上界收窄；hidden 等列照抄。
-            const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: upTo.seq });
+            // 序号原样保留，只带到锚点为止。
+            const messagesCopied = await self.messageRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: anchor.seq });
             if (!messagesCopied.ok) {
                 return Result.err(messagesCopied.error);
             }
@@ -115,7 +95,7 @@ export class MessageForkManager extends BaseManager {
             if (!recordsWritten.ok) {
                 return Result.err(recordsWritten.error);
             }
-            const checkpointsCopied = await self.checkpointRecordRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: upTo.seq });
+            const checkpointsCopied = await self.checkpointRecordRepository.copyBySession({ fromSessionId: source.id, toSessionId: forked.id, toSeq: anchor.seq });
             if (!checkpointsCopied.ok) {
                 return Result.err(checkpointsCopied.error);
             }

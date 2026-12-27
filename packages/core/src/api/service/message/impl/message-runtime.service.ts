@@ -39,7 +39,7 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
 
 
     fork(sessionId: string, upToMessageId: string): Promise<Result<Session, AppError>> {
-        return this.forkManager.fork({ sessionId, upToMessageId });
+        return this.forkManager.fork(sessionId, upToMessageId);
     }
 
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {
