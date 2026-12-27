@@ -388,3 +388,12 @@ assistant：
 ## assistant：
 
 查实 Transactional.execute 对回调返回的 Result.err 会自己抛回滚信号，所以在 transactional 回调里 return Result.err 就会回滚；「返回失败被包装层无视」说的是直接调 conn.transaction 的另一个助手。已改成普通 Result 写法并提交，try/catch 换成一次判断，restoreToRevision 并入 reconcileVfsPaths。中途试过把 reconcileVfsPaths 也内联，做错后撤回：它必须留成一个方法，因为整段恢复的所有失败要收成一个结果，调用点才能统一换成 SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED，两端界面靠这个错误码判断能否降级为只删对话。行为差异：恢复过程中的基础设施异常（非业务错误）以前也被包成 RESTORE_FAILED，现在原样上抛。vfs_revision 有 status（active / deleted），deleted 行 content_hash 为 NULL。
+
+
+## user：
+
+快照里「版本号是 0 或空」的判断纯多余，文件存不存在用 revision 的 status 表达。
+
+## assistant：
+
+查实记快照先 record(valid) 再扫描编码，record 跑完每个文件条目的 head_version 必有值，所以编码处的 `head.version ?? "0"` 是死分支。已删：编码处改成断言版本号非空；回滚 reconcileVfsPaths 去掉两处 "0"/空过滤，快照条目全部进恢复清单，要删的只有「现在有、快照里没有」的文件和指向 deleted 版本的路径。codec 里「空版本条目按损坏丢弃」是另一回事，没动。
