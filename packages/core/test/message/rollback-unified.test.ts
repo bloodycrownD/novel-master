@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
+import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 
@@ -24,7 +24,7 @@ after(async () => {
 
 /** 会话 workplace 子树内现有文件的绝对路径集合。 */
 async function livePaths(projectId: string, sessionId: string): Promise<string[]> {
-    const heads = unwrap(await db.entryRepo.queryByPrefix(SessionFilesManager.workplaceRoot(projectId, sessionId), "file"));
+    const heads = unwrap(await db.entryRepo.queryByPrefix(VfsRoots.sessionWorkplace(projectId, sessionId), "file"));
     return heads.map((head) => head.path).sort();
 }
 

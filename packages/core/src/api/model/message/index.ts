@@ -16,4 +16,5 @@ export type { MessageQuery } from "./message-query.js";
 export type { MessageChanges } from "./message-changes.js";
 export { TextBlocks } from "./text-blocks.js";
 export type { RollbackMode } from "./rollback-mode.js";
+export type { SetMessageFloorResult } from "./message-floor.js";
 export type { RollbackConfirmDescriptor, RollbackConfirmKind } from "./rollback-confirm.js";

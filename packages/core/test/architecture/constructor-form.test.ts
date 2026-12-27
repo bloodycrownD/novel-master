@@ -13,9 +13,11 @@
  *    取件口类型、事务取件口、连接类型、别的服务或管理器类——按参数类型的 import 来源目录判；
  *    本地 interface / type alias 收进去的 options 参数往里看一层（堵「options 走私依赖」，
  *    testHook 测试缝与 backfillBaseline 依赖都在此列）；构造参数默认值里现造 / 现取同红；
- * ④ internal/domain/manager 下的类只许行表 new：生产代码（核心包 src + 桌面端 src，剔除
- *    行表文件与测试）其它位置 new 管理器类即红——被别的文件 new 的管理器类必须登记成内部行
- *    （行名 = 类名小驼峰，行体 () => new 类()，构造函数清空）。
+ * ④ internal/domain/manager 下的类只许行表 new：核心包 src 生产代码（剔除行表文件与测试）
+ *    其它位置 new 管理器类即红——被别的文件 new 的管理器类必须登记成内部行
+ *    （行名 = 类名小驼峰，行体 () => new 类()，构造函数清空）。桌面端已随 apps/desktop 移除
+ *    （extraNewScanRoots 撤销）；手机端 src 不引核心包 internal，其自身的规则④由手机端守卫
+ *    （apps/mobile/__tests__/constructor-form-static-guard.test.ts，同款引擎第二实例）管。
  *
  * 值对象与错误类放行清单（规则④）：只装调用数据、零依赖构造参数的类照旧在方法里现造，
  * 清单在下方 CORE_VALUE_OBJECT_ALLOWLIST，有名字、机械校验（ctorParamFindings 命中即清单红）；
@@ -67,7 +69,6 @@ const CORE_REAL_CONFIG: EndConfig = {
     serviceDirs: ["api/service"],
     managerDirs: ["internal/domain/manager"],
     restricted: CORE_RESTRICTED,
-    extraNewScanRoots: [join(CORE_ROOT, "../../../apps/desktop/src")],
     allowlist: CORE_VALUE_OBJECT_ALLOWLIST,
 };
 
@@ -91,9 +92,11 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
         // 解析器自检：行数、行体 new 的类数、管理器类数低于下限即解析失效红，不会静默空扫。
         assert.ok(rowCount >= 50, `行表至少应解析出 50 行（实际 ${rowCount}）——解析器失效时红`);
         assert.ok(rowNewClassCount >= 40, `行表行体至少应 new 出 40 个类（实际 ${rowNewClassCount}）——解析器失效时红`);
-        // 下限 85（2026-12-27 重校）：manager/tokenizer 六个管理器随真分词器退役删除，
-        // 实际类数 87；本断言只钉解析器不空扫，不是违规基线。
-        assert.ok(managerClassCount >= 85, `internal/domain/manager 至少应声明 85 个类（实际 ${managerClassCount}）——解析器失效时红`);
+        // 下限 77（2026-12-28 重校）：manager/tokenizer 六个管理器随真分词器退役、
+        // SessionFilesManager / MessageFloorOps / MessageTranscriptEffectsManager 三个转发壳
+        // 管理器删除（后者置位收进 MessageManager.setMessageFloor），实际类数 79；
+        // 本断言只钉解析器不空扫，不是违规基线。
+        assert.ok(managerClassCount >= 77, `internal/domain/manager 至少应声明 77 个类（实际 ${managerClassCount}）——解析器失效时红`);
         assert.equal(
             violations.length,
             0,

@@ -16,11 +16,11 @@
  *    交付产物接口（返回类型位置引用的本文件 interface/type）的顶层字段，出现即红；
  *    import 行、`new AbortRegistry()` 值构造（裁决②：核心组合工厂内部构造）、参数位置
  *    （§4.2 定案的装配实参形态，如 tokenCounters 家族 mount）放行；
- * ③ 两份运行时契约（desktop desktop-runtime-singleton.ts / mobile lib/manager/runtime.port.ts）
+ * ③ 运行时契约（mobile lib/manager/runtime.port.ts；桌面端契约随 apps/desktop 移除）
  *    —— import 行放行，其余出现（字段标注，含 `typeof X`）即红。
- * ④ 两端应用层（desktop src/shared/renderer + mobile src）对有状态连接管理器
+ * ④ 应用层（mobile src）对有状态连接管理器
  *    `McpConnectionManager` 的具名引用零命中（升级裁决 2026-12-11：连接管理器是
- *    有状态内部对象，不交应用——两端一律经核心 McpConfigService 的连接面成员；
+ *    有状态内部对象，不交应用——一律经核心 McpConfigService 的连接面成员；
  *    import 行也不放行，应用层出现类型名只有一个目的——标注依赖）。
  *
  * 夹具用例构造违规样本断言红、合规样本断言绿，与真实树检查走同一套收集器。
@@ -34,8 +34,8 @@ import { describe, it } from "node:test";
 const REPO_ROOT = join(import.meta.dirname, "../../../..");
 const SERVICE_ROOT = join(REPO_ROOT, "packages/core/src/api/service");
 const REGISTRY_ROOT = join(REPO_ROOT, "packages/core/src/api/registry");
-const CONTRACTS = [join(REPO_ROOT, "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts"), join(REPO_ROOT, "apps/mobile/src/lib/manager/runtime.port.ts")];
-const APP_FACE_ROOTS = [join(REPO_ROOT, "apps/desktop/src"), join(REPO_ROOT, "apps/desktop/shared"), join(REPO_ROOT, "apps/desktop/renderer"), join(REPO_ROOT, "apps/mobile/src")];
+const CONTRACTS = [join(REPO_ROOT, "apps/mobile/src/lib/manager/runtime.port.ts")];
+const APP_FACE_ROOTS = [join(REPO_ROOT, "apps/mobile/src")];
 
 /** denylist：八个核心内部存储类型名（spec §六 G-E 行逐名；无豁免条目——裁决⑨）。 */
 const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "ChatAnnotateDraftStore", "SessionKkvService"] as const;
@@ -279,7 +279,7 @@ describe("存储暴露守卫（G-E：denylist 三扫描面零命中，无豁免�
         assert.deepEqual(offenders, [], `运行时契约字段出现存储类型名（契约只留装配真正需要的字段，裁决④）：\n${offenders.map((o) => formatHits("面③", o.f, [o.h])).join("\n")}`);
     });
 
-    it("面④：两端应用层零连接管理器引用（有状态连接对象不交应用——升级裁决 2026-12-11）", () => {
+    it("面④：应用层零连接管理器引用（有状态连接对象不交应用——升级裁决 2026-12-11）", () => {
         const offenders = APP_FACE_ROOTS.flatMap((root) => walkAppFiles(root)).flatMap((f) => appFaceHits(readFileSync(f, "utf8")).map((h) => ({ f, h })));
         assert.deepEqual(
             offenders,

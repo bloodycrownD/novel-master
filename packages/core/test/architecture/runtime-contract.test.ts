@@ -1,17 +1,14 @@
 /**
- * 运行时契约守卫（G-G，service-rules spec §六）：原「desktop main 禁引 core 服务」守卫
- * 随负责人裁决④废除——桌面主进程处理器直接引用核心包服务是 rules §一 的合规方向，
- * 不设「必须经运行时字段」守卫。本守卫改为管两份运行时契约与两端装配目录：
+ * 运行时契约守卫（G-G，service-rules spec §六）：桌面端已随 apps/desktop 从仓库移除，
+ * 本守卫管唯一的运行时契约与 mobile 装配目录：
  *
  * ① 契约字段类型命中存储 denylist 即红（与 store-not-exposed.test.ts 面③同源双守卫，
  *    denylist 清单随该文件维护）；
- * ② 死字段检测：契约（DesktopNovelMasterRuntime / MobileNovelMasterRuntime）声明的每个
- *    字段必须在装配目录或 main/handler/bootstrap 消费面被引用（`rt.<字段>` / 解构取用
- *    任一形态，词边界匹配，剥注释），零引用即红——落实「契约只留装配真正需要的字段」；
- *    契约文件自身的字段声明行抹除后参与扫描（声明不算引用）；
- * ③ 装配目录文件（desktop src/main/runtime/ 除 singleton 外五件、mobile src/bootstrap/）
- *    禁止 `@novel-master/core/internal*` 值 import（import type / export type 豁免；
- *    装配经 api/registry 公开面或组合工厂）。
+ * ② 死字段检测：契约（MobileNovelMasterRuntime）声明的每个字段必须在 mobile src 消费面
+ *    被引用（`rt.<字段>` / 解构取用任一形态，词边界匹配，剥注释），零引用即红——落实
+ *    「契约只留装配真正需要的字段」；契约文件自身的字段声明行抹除后参与扫描（声明不算引用）；
+ * ③ 装配目录文件（mobile src/bootstrap/）禁止 `@novel-master/core/internal*` 值 import
+ *    （import type / export type 豁免；装配经 api/registry 公开面或组合工厂）。
  *
  * 夹具用例构造违规样本断言红、修正样本断言绿，与真实树检查走同一套收集器。
  */
@@ -22,21 +19,11 @@ import { join, relative } from "node:path";
 import { describe, it } from "node:test";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../..");
-const DESKTOP_MAIN_ROOT = join(REPO_ROOT, "apps/desktop/src/main");
 const MOBILE_SRC_ROOT = join(REPO_ROOT, "apps/mobile/src");
-const DESKTOP_RUNTIME_DIR = join(DESKTOP_MAIN_ROOT, "runtime");
 const MOBILE_BOOTSTRAP_DIR = join(MOBILE_SRC_ROOT, "bootstrap");
-/** 装配目录内必须逐件在位的文件（少一件 = 扫描面失真，覆盖断言红）。
- * 2026-12-25 对齐 desktop 现状：register-platform-drivers.ts 已删（驱动注册并入
- * create-desktop-runtime.ts，如 ObjectStorageRegistry.register）；desktop-secret-cipher.ts
- * 为 sksp→secret-cipher 更名后的新装配文件（DesktopSecretCipher 实现）。 */
-const DESKTOP_ASSEMBLY_FILES = ["create-desktop-runtime.ts", "desktop-secret-cipher.ts", "resolve-app-icon.ts", "setup-llm-fetch.ts"];
 
-/** 契约文件与契约接口名（spec §4.2：desktop singleton 与 mobile runtime.port 两份契约）。 */
-const CONTRACTS = [
-    { file: join(DESKTOP_RUNTIME_DIR, "desktop-runtime-singleton.ts"), iface: "DesktopNovelMasterRuntime", consumeRoot: DESKTOP_MAIN_ROOT, label: "desktop" },
-    { file: join(MOBILE_SRC_ROOT, "lib/manager/runtime.port.ts"), iface: "MobileNovelMasterRuntime", consumeRoot: MOBILE_SRC_ROOT, label: "mobile" },
-];
+/** 契约文件与契约接口名（mobile runtime.port 契约；桌面端契约随 apps/desktop 移除）。 */
+const CONTRACTS = [{ file: join(MOBILE_SRC_ROOT, "lib/manager/runtime.port.ts"), iface: "MobileNovelMasterRuntime", consumeRoot: MOBILE_SRC_ROOT, label: "mobile" }];
 
 /** 存储 denylist（与 store-not-exposed.test.ts 的 STORE_DENYLIST 同源——G-G① 与 G-E 面③双守卫）。 */
 const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "ChatAnnotateDraftStore", "SessionKkvService"] as const;
@@ -189,11 +176,9 @@ function formatViolations(violations: Violation[]): string {
 }
 
 describe("运行时契约守卫（G-G：契约 denylist + 死字段 + 装配目录 internal 禁引——service-rules spec §六）", () => {
-    it("覆盖断言：两份契约文件与两端装配目录都在位（扫描面失真时红，不静默空扫）", () => {
+    it("覆盖断言：契约文件与 mobile 装配目录都在位（扫描面失真时红，不静默空扫）", () => {
         for (const contract of CONTRACTS) assert.equal(existsSync(contract.file), true, `契约文件必须在位：${contract.file}`);
-        assert.equal(existsSync(DESKTOP_RUNTIME_DIR), true, "desktop src/main/runtime 装配目录必须在位");
         assert.equal(existsSync(MOBILE_BOOTSTRAP_DIR), true, "mobile src/bootstrap 装配目录必须在位");
-        for (const file of DESKTOP_ASSEMBLY_FILES) assert.equal(existsSync(join(DESKTOP_RUNTIME_DIR, file)), true, `desktop 装配文件 ${file} 必须在位`);
         assert.ok(walkSourceFiles(MOBILE_BOOTSTRAP_DIR).length >= 2, `mobile bootstrap 装配文件应成规模（实际 ${walkSourceFiles(MOBILE_BOOTSTRAP_DIR).length} 个）`);
     });
 
@@ -208,8 +193,7 @@ describe("运行时契约守卫（G-G：契约 denylist + 死字段 + 装配目�
     });
 
     it("③：装配目录文件禁止 @novel-master/core/internal 值 import", () => {
-        const assemblyFiles = [...DESKTOP_ASSEMBLY_FILES.map((f) => join(DESKTOP_RUNTIME_DIR, f)), ...walkSourceFiles(MOBILE_BOOTSTRAP_DIR)];
-        const violations = assemblyFiles.flatMap((f) => internalValueImportHits(readFileSync(f, "utf8")).map((h) => ({ file: relPosix(REPO_ROOT, f), line: h.line, detail: `装配目录值 import internal：${h.specifier}` })));
+        const violations = walkSourceFiles(MOBILE_BOOTSTRAP_DIR).flatMap((f) => internalValueImportHits(readFileSync(f, "utf8")).map((h) => ({ file: relPosix(REPO_ROOT, f), line: h.line, detail: `装配目录值 import internal：${h.specifier}` })));
         assert.deepEqual(violations, [], `装配目录必须经 api/registry 公开面或组合工厂装配（import type 豁免）：\n${formatViolations(violations)}`);
     });
 

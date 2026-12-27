@@ -20,7 +20,6 @@ import { after, before, describe, it } from "node:test";
 import { VersionCleanup } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "../../src/api/model/persistent-preferences/preference-keys.js";
-import { SessionFilesManager } from "../../src/internal/domain/manager/message/session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { outcomeValue } from "../helpers/outcome-value.js";
 import { unwrap } from "../helpers/result-unwrap.js";

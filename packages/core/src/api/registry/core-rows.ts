@@ -84,7 +84,6 @@ import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.mana
 import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
-import { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
@@ -97,12 +96,10 @@ import { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record
 import { SessionUsageManager } from "@/internal/domain/manager/usage/session-usage.manager.js";
 import { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
-import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
-import { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -224,10 +221,8 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "usageRecordManager",
     "sessionUsageManager",
     "tokenEstimatorStateManager",
-    "messageTranscriptEffectsManager",
     "messageCheckpointManager",
     "fsCommandManager",
-    "sessionFilesManager",
     "agentManager",
     "agentResolveManager",
     "skillManager",
@@ -387,12 +382,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 按模型读写 token 估算累加器（写入线同波实现；读取链只消费 rates）。
     tokenEstimatorStateManager: () => new TokenEstimatorStateManager(),
     sessionManager: () => new SessionManager(),
-    messageTranscriptEffectsManager: () => new MessageTranscriptEffectsManager(),
     usageStatsAggregator: () => new UsageStatsAggregator(),
     promptPreviewManager: () => new PromptPreviewManager(),
     sessionPromptInputManager: () => new SessionPromptInputManager(),
     rollbackWithDraftManager: () => new RollbackWithDraftManager(),
-    messageFloorOps: () => new MessageFloorOps(),
     chatLinkRouter: () => new ChatLinkRouter(),
 
     // 内部行（manager/{agent,provider,prompt,tokenizer} 域：原静态对象 / 对象字面量补成类，
@@ -416,15 +409,12 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     promptBuilder: () => new PromptBuilder(),
 
     // 来自 ChatServiceFactory.createMessageTranscriptEffects（api/factory/chat/chat-service-factory.ts）；
-    // 行内装配（conn / 消息管理器现造 / sessionKkv 行间取）收进 MessageTranscriptEffectsManager
-    // 类内取值属性（对象装配拍板②），行体只剩 new。
+    // 行内装配随置位收进 MessageManager.setMessageFloor（hide/show 同事务 + 提交后清 file_cache）
+    // 退役，服务只剩跨层薄门面，逐方法转调 messageManager 行。
     messageTranscriptEffectsService: () => new DefaultMessageTranscriptEffectsService(),
 
     // 消息检查点管理器；依赖在类内经取值属性取。
     messageCheckpointManager: () => new MessageCheckpointManager(),
-
-    // 会话 workplace 子树读口与路径换算。
-    sessionFilesManager: () => new SessionFilesManager(),
 
     // 工作区回滚门面；依赖在类内经取值属性取。
     sessionFsService: () => new DefaultSessionFsService(),
@@ -583,7 +573,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 操作一个实例」的行——steps 集合是实例态，注册的一套步骤随 run 一次消费，不能像普通行
     // 那样一代缓存一份，行体写「返回造实例的函数」（函数行，同上方 fileAgentDefinitionRepository
     // 行口径：行缓存造实例的函数，每次调用现造，与原语义一致）。provider create/edit/delete、
-    // 消息楼层补偿、agent turn append+capture 三处补偿回滚链经 CoreContainer.get 取此函数按
+    // agent turn append+capture 两处补偿回滚链经 CoreContainer.get 取此函数按
     // 操作现造，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3，同 vfsTreeManager
     // 行注先例）。
     coordinatedWrite: () => () => new CoordinatedWrite(),

@@ -57,12 +57,10 @@ import type { UsageRecordManager } from "@/internal/domain/manager/usage/usage-r
 import type { SessionUsageManager } from "@/internal/domain/manager/usage/session-usage.manager.js";
 import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
-import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/message/message-transcript-effects.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import type { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
-import type { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import type { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
@@ -75,7 +73,6 @@ import type { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/ex
 import type { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import type { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import type { SessionFilesManager } from "@/internal/domain/manager/message/session-files.manager.js";
 import type { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import type { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
@@ -275,7 +272,7 @@ export interface CoreContainerRows {
     readonly previewThinkingContext: PreviewThinkingContext;
     // —— 以下为 manager/chat 域「取值属性只许取件」片新增：被别的文件用到的管理器类逐个登记，
     // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
-    /** 消息管理器（messageRuntime 服务门面与 MessageFloorOps 共用）。 */
+    /** 消息管理器（messageRuntime 服务门面与 messageTranscriptEffects 服务的置位编排宿主）。 */
     readonly messageManager: MessageManager;
     /** 用量账本写口（运行循环在模型消息落库后记一行账本）。 */
     readonly usageRecordManager: UsageRecordManager;
@@ -285,8 +282,6 @@ export interface CoreContainerRows {
     readonly tokenEstimatorStateManager: TokenEstimatorStateManager;
     /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentManager 共用）。 */
     readonly sessionManager: SessionManager;
-    /** 消息 tail 截断 / 置位的统一副作用管理器（messageTranscriptEffects 行薄转调的本体）。 */
-    readonly messageTranscriptEffectsManager: MessageTranscriptEffectsManager;
     /** Usage stats 聚合器（usageStats 行统计读口的聚合本体）。 */
     readonly usageStatsAggregator: UsageStatsAggregator;
     /** 真实提示词预览编排管理器（prompt / promptOrchestration 行的消费本体）。 */
@@ -295,8 +290,6 @@ export interface CoreContainerRows {
     readonly sessionPromptInputManager: SessionPromptInputManager;
     /** 回滚 + 批注草稿处理合并管理器（sessionFs 行回滚链的编排本体）。 */
     readonly rollbackWithDraftManager: RollbackWithDraftManager;
-    /** 消息置位楼层 ops（messageTranscriptEffectsManager 的 hide/show 补偿编排）。 */
-    readonly messageFloorOps: MessageFloorOps;
     /** 会话分叉状态机（MessageManager.fork 的收口本体）。 */
     /** R9 聊天链接点击意图三步编排（chatParts 行的路由本体）。 */
     readonly chatLinkRouter: ChatLinkRouter;
@@ -328,8 +321,6 @@ export interface CoreContainerRows {
     /** 提示词组装绑定面（原 PromptBuilder 对象字面量补成类，方法转调同文件模块级本体函数）。 */
     readonly promptBuilder: PromptBuilder;
     // —— manager/message 域内部行 ——
-    /** 会话 workplace 子树的 live file heads 与路径换算。 */
-    readonly sessionFilesManager: SessionFilesManager;
     /** 单树 VFS 树操作（整树拷贝 / 替换 / 前缀删除）。 */
     readonly vfsTreeManager: VfsTreeManager;
     readonly vfsMetaManager: VfsMetaManager;
@@ -432,7 +423,7 @@ export interface CoreContainerRows {
     // —— 以下为「构造参数整改」线 · CoordinatedWrite 托管新增（同上「管理器全部托管」口径）：
     // 跨资源写协调器是每次操作一个实例——steps 集合是实例态，注册的一套步骤随 run 一次消费，
     // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 coordinatedWrite
-    // 函数行口径）；provider create/edit/delete、消息楼层补偿、agent turn append+capture 三处
+    // 函数行口径）；provider create/edit/delete、agent turn append+capture 两处
     // 补偿回滚链经本行取，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3）——
     /** 跨资源写协调器（manager/common/coordinated-write.manager 的 CoordinatedWrite；调用点 `CoreContainer.get("coordinatedWrite")()` 按操作现造实例，随后 register / run）。 */
     readonly coordinatedWrite: () => CoordinatedWrite;

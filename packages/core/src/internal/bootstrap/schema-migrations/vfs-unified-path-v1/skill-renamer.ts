@@ -100,7 +100,7 @@ export const SkillRenamer = {
                 const existing = renameMap.get(dir.oldName);
                 let newName = existing;
                 for (let attempt = 0; newName == null && attempt < 8; attempt++) {
-                    const candidate = `skill-${Random.uuid().replaceAll("-", "").slice(0, 6)}`;
+                    const candidate = `skill-${Random.hex(6)}`;
                     if (!occupied.has(candidate)) {
                         occupied.add(candidate);
                         newName = candidate;
