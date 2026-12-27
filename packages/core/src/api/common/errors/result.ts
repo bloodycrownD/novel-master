@@ -104,6 +104,16 @@ export class Ok<T, E> {
     async andThenAsync<U>(fn: (value: T) => Promise<Result<U, E>>): Promise<Result<U, E>> {
         return fn(this.value);
     }
+
+    /** 成功但值不满足 isValid 时换成给定错误；失败原样透传。 */
+    ensure(isValid: (value: T) => boolean, error: E): Result<T, E> {
+        return isValid(this.value) ? this : Result.err(error);
+    }
+
+    /** 成功但值为 null / undefined 时换成给定错误（常见：查库为空转「不存在」）；失败原样透传。 */
+    ensureNotNull(error: E): Result<NonNullable<T>, E> {
+        return this.value == null ? Result.err(error) : (this as unknown as Ok<NonNullable<T>, E>);
+    }
 }
 
 /**
@@ -117,6 +127,19 @@ export class Err<T, E> {
     readonly ok = false as const;
 
     constructor(readonly error: E) {}
+
+    /** 失败分支无可校验的值，原样透传。 */
+    ensure(_isValid: (value: T) => boolean, _error: E): Result<T, E> {
+        void _isValid;
+        void _error;
+        return this;
+    }
+
+    /** 失败分支无可校验的值，原样透传。 */
+    ensureNotNull(_error: E): Result<NonNullable<T>, E> {
+        void _error;
+        return this as unknown as Err<NonNullable<T>, E>;
+    }
 
     /** JSON.stringify 钩子，兼显式序列化入口；Error 摊平成 name/message + own 可枚举字段（code、path 等判别与上下文），非 Error 原样。 */
     toJSON(): ResultWire<never> {

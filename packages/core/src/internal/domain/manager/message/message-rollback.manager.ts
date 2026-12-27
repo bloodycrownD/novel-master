@@ -38,14 +38,11 @@ export class MessageRollbackManager extends BaseManager {
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async rollbackTo(messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.messageRepository.queryById(messageId);
+            const found = (await self.messageRepository.queryById(messageId)).ensureNotNull(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
             if (!found.ok) {
                 return Result.err(found.error);
             }
             const anchor = found.value;
-            if (anchor == null) {
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
-            }
             const { sessionId } = anchor;
             const foundSession = await self.container.get("sessionRepository").queryById(sessionId);
             if (!foundSession.ok) {
@@ -86,15 +83,11 @@ export class MessageRollbackManager extends BaseManager {
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
     async truncateFrom(messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const found = await self.messageRepository.queryById(messageId);
+            const found = (await self.messageRepository.queryById(messageId)).ensureNotNull(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
             if (!found.ok) {
                 return Result.err(found.error);
             }
-            const anchor = found.value;
-            if (anchor == null) {
-                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor: { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const, messageId }));
-            }
-            return self.deleteFrom(anchor);
+            return self.deleteFrom(found.value);
         });
     }
 
