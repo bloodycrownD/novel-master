@@ -1,9 +1,10 @@
 /**
  * `chat-message-content-blocks-v2` 存量迁移（T-MG1 / T-MG2 / T-MG3）。
  *
- * 夹具都跑在真实 SQLite（BetterSqlite3 内存库）上：先 bootstrap 建出当前表结构，
- * 再种入老形状的 `chat_message` 行，删掉迁移登记后重新 bootstrap，让真实迁移模块
- * 经 `SchemaMigrations.runPending` 在 bootstrap 事务内执行。
+ * 夹具都跑在真实 SQLite（BetterSqlite3 内存库）上：先建出 content-blocks-v2 迁移
+ * 时点的老形态 `chat_message` 表（canonical DDL 全列 + drop-legacy-columns-v1 尚未
+ * 删的 5 列，含 provider——provider 列在新装库 DDL 里已不存在），种入老形状行后
+ * bootstrap，让真实迁移模块经 `SchemaMigrations.runPending` 在 bootstrap 事务内执行。
  *
  * @module test/bootstrap/chat-message-content-blocks-migration
  */
@@ -43,15 +44,47 @@ async function insertLegacyRow(conn: TdbcConnection, row: LegacyRow): Promise<vo
     await conn.execute("INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)", [row.id, row.sessionId, row.seq, row.role, row.contentJson, row.provider, CREATED_AT_MS]);
 }
 
+/**
+ * 建出 content-blocks-v2 迁移时点的老形态 chat_message 表：canonical DDL 全列 +
+ * chat-message-drop-legacy-columns-v1 尚未删除的 5 列（content_encoding/content_blob/
+ * raw_json/provider_id/provider）。真实升级路径上本迁移先于 drop-legacy 执行，行上
+ * provider 参与协议投影；新装库 DDL 已没有 provider 列，所以必须先建本表、插行，
+ * 再 bootstrap 让迁移看到老形态。
+ */
+async function execLegacyChatMessageTable(conn: TdbcConnection): Promise<void> {
+    await conn.execute(`
+    CREATE TABLE IF NOT EXISTS chat_message (
+      id TEXT NOT NULL PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      seq INTEGER NOT NULL CHECK (seq >= 1),
+      role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system', 'tool')),
+      content_json TEXT NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+      attachments_json TEXT NULL,
+      prompt_tokens INTEGER,
+      completion_tokens INTEGER,
+      total_tokens INTEGER,
+      cache_read_tokens INTEGER NULL,
+      cache_creation_tokens INTEGER NULL,
+      model_name TEXT NULL,
+      first_token_ms INTEGER NULL,
+      duration_ms INTEGER NULL,
+      extra_json TEXT NULL,
+      snapshot_version TEXT NULL,
+      content_encoding TEXT NULL,
+      content_blob BLOB NULL,
+      raw_json TEXT NULL,
+      provider_id TEXT NULL,
+      provider TEXT NULL,
+      UNIQUE (session_id, seq)
+    )
+  `);
+}
+
 async function readContents(conn: TdbcConnection): Promise<Record<string, string>> {
     const rows = await conn.query<{ id: string; content_json: string }>("SELECT id, content_json FROM chat_message ORDER BY id");
     return Object.fromEntries(rows.map((row) => [row.id, row.content_json]));
-}
-
-/** 删掉迁移登记后重新 bootstrap：真实 runPending 会再次执行本迁移。 */
-async function rerunMigration(conn: TdbcConnection): Promise<void> {
-    await conn.execute("DELETE FROM schema_migrations WHERE id = ?", [MIGRATION_ID]);
-    await NovelMasterBootstrap.init(conn);
 }
 
 function blocksOf(contentJson: string): unknown {
@@ -62,7 +95,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
     it("T-MG1：真实 SQLite 上跑真实迁移模块，逐块断言新块形状、工具名回查与 protocol", async () => {
         const conn = await openMemoryConn();
         try {
-            await NovelMasterBootstrap.init(conn);
+            await execLegacyChatMessageTable(conn);
             const rows: LegacyRow[] = [
                 {
                     id: "m-a-1",
@@ -170,7 +203,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
                 await insertLegacyRow(conn, row);
             }
 
-            await rerunMigration(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const applied = await SchemaMigrationsTable.listAppliedIds(conn);
             assert.ok(applied.has(MIGRATION_ID), "迁移在 bootstrap 事务内执行并登记");
@@ -227,7 +260,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
     it("旧取消结果迁移后带 TOOL_CANCELLED 标识：forLlm 无 Error: 前缀、无界面短话", async () => {
         const conn = await openMemoryConn();
         try {
-            await NovelMasterBootstrap.init(conn);
+            await execLegacyChatMessageTable(conn);
             await insertLegacyRow(conn, {
                 id: "cancel-1",
                 sessionId: "session-cancel",
@@ -237,7 +270,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
                 contentJson: blocksJson([{ type: "tool_result", toolUseId: "call-cancel", content: "工具调用已取消", ok: false }]),
             });
 
-            await rerunMigration(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const contents = await readContents(conn);
             const migrated = JSON.parse(contents["cancel-1"]!) as { blocks: ToolResultBlock[] };
@@ -254,7 +287,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
     it("老库还没对齐 extra_json 列：迁移投影不引用对齐后的列，升级不抛错且列被补回", async () => {
         const conn = await openMemoryConn();
         try {
-            await NovelMasterBootstrap.init(conn);
+            await execLegacyChatMessageTable(conn);
             await insertLegacyRow(conn, {
                 id: "old-db-1",
                 sessionId: "session-old",
@@ -263,9 +296,9 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
                 provider: "anthropic",
                 contentJson: blocksJson([{ type: "thinking", text: "旧库思考", thinkingSignature: "sig-old" }]),
             });
+            // 老形态库未跑过任何迁移（schema_migrations 尚不存在）：直接删对齐目标列后
+            // 首次 bootstrap，迁移与列对齐在同一事务里先后执行。
             await conn.execute("ALTER TABLE chat_message DROP COLUMN extra_json");
-            await conn.execute("DELETE FROM schema_migrations WHERE id = ?", [MIGRATION_ID]);
-            await conn.execute("PRAGMA user_version = 32");
 
             await NovelMasterBootstrap.init(conn);
 
@@ -282,7 +315,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
     it("同一行里 tool_use 与 tool_result 并存时能回查到工具名", async () => {
         const conn = await openMemoryConn();
         try {
-            await NovelMasterBootstrap.init(conn);
+            await execLegacyChatMessageTable(conn);
             await insertLegacyRow(conn, {
                 id: "same-row-1",
                 sessionId: "session-same-row",
@@ -295,7 +328,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
                 ]),
             });
 
-            await rerunMigration(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const contents = await readContents(conn);
             const expected = [
@@ -311,7 +344,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
     it("T-MG2：对已迁移的库再跑一遍，每行 content_json 字节不变（幂等）", async () => {
         const conn = await openMemoryConn();
         try {
-            await NovelMasterBootstrap.init(conn);
+            await execLegacyChatMessageTable(conn);
             const rows: LegacyRow[] = [
                 {
                     id: "idem-1",
@@ -342,13 +375,13 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
                 await insertLegacyRow(conn, row);
             }
 
-            await rerunMigration(conn);
+            await NovelMasterBootstrap.init(conn);
             const before = await readContents(conn);
             assert.ok(before["idem-1"]!.includes("\"signature\":\"sig-1\""), "首轮迁移已把 thinkingSignature 改名");
             assert.ok(!before["idem-1"]!.includes("thinkingSignature"), "首轮迁移已去掉旧字段名");
             assert.ok(before["idem-2"]!.includes("\"result\""), "首轮迁移已补 result");
 
-            await rerunMigration(conn);
+            await NovelMasterBootstrap.init(conn);
             const after = await readContents(conn);
             assert.deepEqual(after, before, "重跑迁移后每行 content_json 逐字节不变");
         } finally {
@@ -359,7 +392,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
     it("超过单批 500 行：键集分页接续，同会话前批 tool_use 的名字在下一批仍可回查", async () => {
         const conn = await openMemoryConn();
         try {
-            await NovelMasterBootstrap.init(conn);
+            await execLegacyChatMessageTable(conn);
             const inserts: unknown[][] = [];
             for (let seq = 1; seq <= 501; seq += 1) {
                 let role: "user" | "assistant" = "user";
@@ -378,7 +411,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
             }
             await conn.batch("INSERT INTO chat_message (id, session_id, seq, role, content_json, provider, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)", inserts);
 
-            await rerunMigration(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const rows = await conn.query<{ id: string; content_json: string }>("SELECT id, content_json FROM chat_message WHERE id IN ('batch-1', 'batch-500', 'batch-501') ORDER BY id");
             assert.deepEqual(rows.map((row) => row.id), ["batch-1", "batch-500", "batch-501"]);
@@ -393,7 +426,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
     it("坏 JSON / 非对象 / blocks 非数组的行原样保留，迁移不报错且其余行正常改写", async () => {
         const conn = await openMemoryConn();
         try {
-            await NovelMasterBootstrap.init(conn);
+            await execLegacyChatMessageTable(conn);
             const badRows: LegacyRow[] = [
                 { id: "bad-invalid", sessionId: "session-bad", seq: 1, role: "assistant", provider: "openai", contentJson: "{not valid json" },
                 { id: "bad-array", sessionId: "session-bad", seq: 2, role: "assistant", provider: "openai", contentJson: "[1,2,3]" },
@@ -406,7 +439,7 @@ describe("chat-message-content-blocks-v2 迁移（T-MG1 / T-MG2 / T-MG3）", () 
                 await insertLegacyRow(conn, row);
             }
 
-            await rerunMigration(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const applied = await SchemaMigrationsTable.listAppliedIds(conn);
             assert.ok(applied.has(MIGRATION_ID), "坏行不阻断迁移登记");

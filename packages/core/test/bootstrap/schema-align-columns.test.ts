@@ -63,7 +63,7 @@ describe("schema 列对齐（T-B3）", () => {
 
         const columns = await tableColumnNames(conn, "chat_session");
         assert.equal(columns.has("user_vfs_pending_json"), false);
-        assert.ok(columns.has("composer_draft_json"));
+        assert.equal(columns.has("composer_draft_json"), false, "composer_draft_json 随 composer-draft-unify-v1 删除");
 
         const repo = new SessionRepository(new TdbcTemplate(conn));
         const sessions = unwrap(await repo.queryByParams({ projectId: randomUUID(), parentSessionId: null, deleted: false }));
@@ -154,7 +154,7 @@ describe("schema 列对齐（T-B3）", () => {
 
         const sessionCols = await tableColumnNames(conn, "chat_session");
         assert.equal(sessionCols.has("user_vfs_pending_json"), false);
-        assert.ok(sessionCols.has("composer_draft_json"));
+        assert.equal(sessionCols.has("composer_draft_json"), false);
 
         await conn.close();
     });
@@ -184,13 +184,23 @@ describe("schema 列对齐（T-B3）", () => {
             ),
             false
         );
-        assert.ok(
-            (await tableColumnNames(conn, "chat_session")).has("composer_draft_json")
+        assert.equal(
+            (await tableColumnNames(conn, "chat_session")).has("composer_draft_json"),
+            false,
+            "composer_draft_json 列已退役（输入框状态统一进 session kkv）"
         );
         assert.ok((await tableColumnNames(conn, "chat_message")).has("hidden"));
-        assert.ok(
-            (await tableColumnNames(conn, "chat_project")).has("agent_config_json")
+        // agent_config_json 列已随项目智能体下线退役（chat-project-drop-agent-config-json-v1 /
+        // chat-session-split-agent-model-v1）：项目表不再有该列，会话绑定摊平成 agent_id/model_id。
+        assert.equal(
+            (await tableColumnNames(conn, "chat_project")).has("agent_config_json"),
+            false,
+            "chat_project.agent_config_json 列已退役"
         );
+        const sessionCols = await tableColumnNames(conn, "chat_session");
+        assert.equal(sessionCols.has("agent_config_json"), false, "chat_session.agent_config_json 已拆成两列");
+        assert.ok(sessionCols.has("agent_id"), "会话智能体绑定摊平为 agent_id 列");
+        assert.ok(sessionCols.has("model_id"), "会话兜底模型摊平为 model_id 列");
         const vfsCols = await tableColumnNames(conn, "vfs_entry");
         assert.ok(vfsCols.has("entry_kind"));
         assert.ok(vfsCols.has("head_version"));
@@ -208,98 +218,16 @@ describe("schema 列对齐（T-B3）", () => {
             await NovelMasterBootstrap.init(conn);
             const columns = await tableColumnNames(conn, "chat_session");
             assert.equal(columns.has("user_vfs_pending_json"), false);
-            assert.ok(columns.has("composer_draft_json"));
+            assert.equal(columns.has("composer_draft_json"), false);
         } finally {
             await conn.close();
         }
     });
 
-    it("A8：legacy chat_project 缺 agent_config_json，bootstrap 后列存在且读写正常", async () => {
-        const conn = await openInMemoryConnection();
-        const projectId = randomUUID();
-        const now = 1_700_000_000_000;
-
-        await conn.execute(`
-      CREATE TABLE IF NOT EXISTS chat_project (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        created_at_ms INTEGER NOT NULL,
-        updated_at_ms INTEGER NOT NULL
-      )
-    `);
-        await execBootstrapSchemaDdl(conn);
-        await conn.execute(
-            `INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms)
-    VALUES ('${projectId}', 'legacy-project', ${now}, ${now})`
-        );
-        await NovelMasterBootstrap.init(conn);
-
-        const columns = await tableColumnNames(conn, "chat_project");
-        assert.ok(columns.has("agent_config_json"));
-
-        const { SqliteProjectRepository } = await import(
-            "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js"
-        );
-        const repo = new SqliteProjectRepository(new TdbcTemplate(conn));
-        assert.equal(unwrap(await repo.queryById(projectId))?.agentConfigJson ?? null, null);
-
-        const configJson = JSON.stringify({ mode: "follow" });
-        assert.equal(
-            unwrap(await repo.updateById(projectId, { agentConfigJson: configJson, updatedAtMs: now + 1 })),
-            true
-        );
-        assert.equal(unwrap(await repo.queryById(projectId))?.agentConfigJson ?? null, configJson);
-
-        await conn.close();
-    });
-
-    it("A9：legacy chat_session 缺 agent_config_json，bootstrap 后列存在且可读写（T-S4）", async () => {
-        const conn = await openInMemoryConnection();
-        const sessionId = randomUUID();
-        const projectId = randomUUID();
-        const now = 1_700_000_000_000;
-
-        // 旧库形态：v1.0.7 风格 chat_session（无 composer_draft_json 也无 agent_config_json）
-        await execLegacyV107ChatDdl(conn);
-        await seedBaselineSentinel(conn);
-        await conn.execute(
-            `INSERT INTO chat_session (id, project_id, title, created_at_ms, updated_at_ms)
-    VALUES ('${sessionId}', '${projectId}', 'legacy-agent-col', ${now}, ${now})`
-        );
-        await NovelMasterBootstrap.init(conn);
-
-        const columns = await tableColumnNames(conn, "chat_session");
-        assert.ok(
-            columns.has("agent_config_json"),
-            "agent_config_json 应被 ALIGN 补列"
-        );
-
-        const repo = new SessionRepository(new TdbcTemplate(conn));
-        assert.equal(unwrap(await repo.queryById(sessionId))?.agentConfig ?? null, null);
-        assert.equal(
-            unwrap(
-                await repo.updateById(
-                    sessionId,
-                    { agentConfigJson: JSON.stringify({ mode: "bind", agentId: "a1" }), updatedAtMs: now + 1 }
-                )
-            ),
-            true
-        );
-        assert.deepEqual(unwrap(await repo.queryById(sessionId))?.agentConfig ?? null, { agentId: "a1" });
-
-        await conn.close();
-    });
-
-    it("A10：新库 bootstrap 后 chat_session.agent_config_json 由 DDL 直接创建（不重复 ALIGN）", async () => {
-        const conn = await openInMemoryConnection();
-        await NovelMasterBootstrap.init(conn);
-        await NovelMasterBootstrap.init(conn); // 快路径：user_version 已达 SCHEMA_BOOT_VERSION
-
-        const columns = await tableColumnNames(conn, "chat_session");
-        assert.ok(columns.has("agent_config_json"));
-
-        await conn.close();
-    });
+    // 「A8/A9/A10：agent_config_json 对齐三用例」已删：该列随项目智能体下线整体退役
+    // （chat_project 列由 chat-project-drop-agent-config-json-v1 删除，chat_session 列由
+    // chat-session-split-agent-model-v1 拆成 agent_id/model_id），不再有「对齐补列」可守；
+    // 现行绑定契约由会话绑定/解析用例（service/chat/session.agent-config、agent-resolve 族）守护。
 
     it("A11：legacy chat_message 缺 first_token_ms/duration_ms，bootstrap 补列后可正常 INSERT/SELECT，重复 bootstrap 幂等且旧行新列全 NULL（T-US1）", async () => {
         const conn = await openInMemoryConnection();

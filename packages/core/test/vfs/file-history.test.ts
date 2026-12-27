@@ -132,16 +132,17 @@ describe("T-FH1 文件历史查看", () => {
         assert.ok(tombstoned.every((e) => !e.isCurrent));
     });
 
-    it("移动不改历史：旧路径的历史留在旧路径且都不是当前，新路径没有历史", async () => {
+    it("移动不记新版本：版本行跟着改路径，历史整体搬到新路径", async () => {
         const from = wp("fh-move-from.md");
         const to = wp("fh-move-to.md");
         const versions = await writeVersions(from, ["r1", "r2"]);
         unwrap(await db.vfs.mv(from, to));
 
-        assert.deepEqual(await historyOf(to), [], "移动不记版本，新路径没有历史");
-        const oldHistory = await historyOf(from);
-        assert.deepEqual(oldHistory.map((e) => e.version), versions, "旧路径的历史按路径保留");
-        assert.ok(oldHistory.every((e) => !e.isCurrent), "旧路径已无 entry 行，无当前条目");
+        // 回滚改时间倒流后，mv 不复制不重记版本：版本行随移动改路径，旧路径不再有历史。
+        assert.deepEqual(await historyOf(from), [], "旧路径不再有历史（版本行随移动改路径）");
+        const newHistory = await historyOf(to);
+        assert.deepEqual(newHistory.map((e) => e.version), versions, "新路径承接全部历史");
+        assert.equal(newHistory.at(-1)?.isCurrent, true, "新路径条目存在，最新版为当前");
     });
 
     it("不存在的路径返回空序列不报错", async () => {

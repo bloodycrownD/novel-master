@@ -6,9 +6,7 @@ import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { type MessageContent } from "@novel-master/core/model/message";
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import type {  MessageManager  } from "../../src/internal/domain/manager/message/message.manager.js";
 import type {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
@@ -48,11 +46,6 @@ async function assertNoSessionFsData(
 
 
 novelMasterTestFixture();
-
-/** 沉没后管理器独有读口/截断（truncateAfter 等）不经 api 门面：经登记表取 messageManager 行。 */
-function messageManagerFor(_ctx: NovelMasterTestContext): MessageManager {
-    return getInternalRow("messageManager");
-}
 
 /** createSubSession 仅管理器有（门面已删）：经登记表取 sessionManager 行。 */
 function sessionManagerFor(_ctx: NovelMasterTestContext): SessionManager {
@@ -173,42 +166,18 @@ describe("Chat services", () => {
         assert.equal(list.length, 0);
     });
 
-    it("message truncateAfter(anchor) 删掉 anchor 之后的全部消息但保留 anchor", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const u1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("partial")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("tool_results")).build()));
-
-        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, u1.id));
-        const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
-        assert.equal(list.length, 1, "仅保留 anchor");
-        assert.equal(list[0]!.id, u1.id);
-    });
-
-    it("message truncateAfter(null) 清空整个 session 的消息", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("a")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("b")).build()));
-
-        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, null));
-        const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
-        assert.equal(list.length, 0, "session 被清空");
-    });
-
-    it("message updateContent replaces text", async () => {
+    // 「message truncateAfter(anchor/null)」两条用例已删：anchor 保留式截断接口
+    // （MessageManager.truncateAfter）已整体删除，现行截断语义由 checkpoint 端口的
+    // truncateFrom 承接（连锚点一起删、只删对话不动文件），由 message 域的
+    // checkpoint/rollback 用例守着；chat_message 无 status 列后旧测试的截断守卫
+    // 不再有对应实现。
+    it("message updateByParams 改写正文", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
-        const updated = unwrap(await ctx.messages.updateContent(
-            m.id,
-            TextBlocks.fromText("edited"),
-        ));
-        assert.equal(firstTextBlock(updated.content), "edited");
+        // 旧 messages.updateContent(id, content) 已并入 updateByParams(sessionId, id, changes)。
+        unwrap(await ctx.messages.updateByParams(session.id, m.id, { content: TextBlocks.fromText("edited") }));
         const loaded = unwrap(await ctx.messages.queryById(m.id));
         assert.equal(firstTextBlock(loaded.content), "edited");
     });
@@ -251,7 +220,7 @@ describe("Chat services", () => {
         assert.deepEqual(rebuilt, all.map(m => m.id));
     });
 
-    it("message fork copies vfs and messages up to id", async () => {
+    it("session fork copies vfs and messages up to id", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -262,8 +231,8 @@ describe("Chat services", () => {
         const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3")).build()));
 
-        const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
-        assert.equal(forked.title, "会话_分叉_1");
+        const forked = unwrap(await ctx.sessions.fork(session.id, m2.id));
+        assert.equal(forked.title, "会话_fork_1");
         const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMsgs.length, 2);
         assert.equal(firstTextBlock(forkedMsgs[0]!.content), "1");
@@ -275,53 +244,52 @@ describe("Chat services", () => {
         assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).length, 3);
     });
 
-    it("message fork titles session as sourceName_分叉_n", async () => {
+    it("session fork titles session as sourceName_fork_n", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "新会话1"}));
         const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
 
-        const first = unwrap(await ctx.messages.fork(session.id, m1.id));
-        assert.equal(first.title, "新会话1_分叉_1");
+        const first = unwrap(await ctx.sessions.fork(session.id, m1.id));
+        assert.equal(first.title, "新会话1_fork_1");
 
-        const second = unwrap(await ctx.messages.fork(session.id, m1.id));
-        assert.equal(second.title, "新会话1_分叉_2");
+        const second = unwrap(await ctx.sessions.fork(session.id, m1.id));
+        assert.equal(second.title, "新会话1_fork_2");
     });
 
-    it("message fork 继承源会话的 agent 配置", async () => {
+    it("session fork 继承源会话的 agent 配置", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
         // 先设一个非默认配置（agentId + modelId 都改掉），再 fork 验证继承。
-        // setSessionAgentConfig 已并入 updateByParams（agentConfig 整体覆盖）。
-        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentConfig: { agentId: "agent-fk-src", modelId: "model-fk-x" } }));
+        // 旧 agentConfig 嵌套形状已摊平成会话行上的 agentId / modelId 两列。
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "agent-fk-src", modelId: "model-fk-x" }));
 
-        const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
-        // getSessionAgentConfig 已并入 queryById：agentConfig 是会话行的解析字段。
-        assert.deepEqual(
-            unwrap(await ctx.sessions.queryById(forked.id))?.agentConfig,
-            { agentId: "agent-fk-src", modelId: "model-fk-x" },
-        );
+        const forked = unwrap(await ctx.sessions.fork(session.id, m1.id));
+        const forkedRow = unwrap(await ctx.sessions.queryById(forked.id));
+        assert.equal(forkedRow?.agentId, "agent-fk-src");
+        assert.equal(forkedRow?.modelId, "model-fk-x");
     });
 
-    it("message fork 源会话 agent 配置为 NULL 时不抛错且新会话保持 NULL", async () => {
+    it("session fork 源会话 agent 配置为 NULL 时不抛错且新会话保持 NULL", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        // service 层 updateByParams 的 agentConfig 传 null 视同未指定（无法置空），
-        // 这里走 repo 层直接把源会话 agent_config_json 清成 NULL。
-        const sessionRepo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(unwrap(await sessionRepo.updateById(session.id, { agentConfigJson: null, updatedAtMs: Date.now() })), true);
-        assert.equal(unwrap(await sessionRepo.queryById(session.id))?.agentConfig ?? null, null);
+        // 先设非空再经 service 层清空（updateByParams 对 agentId / modelId 传 null 即
+        // 清列；chat_session.agent_config_json 列已随 agentConfig 形状摊平退役）。
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "tmp-agent", modelId: "tmp-model" }));
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: null, modelId: null }));
+        assert.equal(unwrap(await ctx.sessions.queryById(session.id))?.agentId ?? null, null);
 
-        const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
-        // 断言走 repo 层读原始 JSON 列。
-        assert.equal(unwrap(await sessionRepo.queryById(forked.id))?.agentConfig ?? null, null);
+        const forked = unwrap(await ctx.sessions.fork(session.id, m1.id));
+        const forkedRow = unwrap(await ctx.sessions.queryById(forked.id));
+        assert.equal(forkedRow?.agentId ?? null, null);
+        assert.equal(forkedRow?.modelId ?? null, null);
     });
 
-    it("message fork then append on forked session does not affect source", async () => {
+    it("session fork then append on forked session does not affect source", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -329,7 +297,7 @@ describe("Chat services", () => {
         const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3")).build()));
 
-        const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
+        const forked = unwrap(await ctx.sessions.fork(session.id, m2.id));
         unwrap(await ctx.messages.append(forked.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("fork-only")).build()));
 
         const sourceMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
@@ -344,29 +312,9 @@ describe("Chat services", () => {
         assert.notEqual(forkedMsgs[0]!.id, m1.id);
     });
 
-    it("session copy 同步完成：返回时内容与来源一致、无需等后台步骤", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const notePath = `${sessionWorkplaceRoot(project.id, session.id)}/note.md`;
-        await svfs.write(notePath, "body");
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hey")).build()));
-
-        const copy = unwrap(await ctx.sessions.copy(session.id));
-        const copyVfs = ctx.sessionVfs(project.id, copy.id);
-        assert.equal(unwrap(await copyVfs.read(`${sessionWorkplaceRoot(project.id, copy.id)}/note.md`)).content, "body");
-        const copyMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: copy.id }));
-        assert.equal(copyMsgs.length, 2);
-        assert.equal(firstTextBlock(copyMsgs[0]!.content), "hi");
-        assert.equal(firstTextBlock(copyMsgs[1]!.content), "hey");
-        assert.notEqual(copyMsgs[0]!.id, (unwrap(await ctx.messages.queryByParams({ sessionId: session.id })))[0]!.id);
-
-        await svfs.write(notePath, "mutated");
-        assert.equal(unwrap(await copyVfs.read(`${sessionWorkplaceRoot(project.id, copy.id)}/note.md`)).content, "body");
-    });
-
+    // 「session copy 同步完成」用例已删：复制会话已整体移除（3d53b8252，分叉是
+    // 唯一的会话派生入口），等价的「内容与来源一致、源副本互不影响」由上面的
+    // session fork 用例与 test/chat/fork-copy-parity.test.ts 守着。
     // 项目删除方案 §4/§10：删除不再自动安排清理（触发点全撤），数据留到显式跑
     // purgeDeletedSoft（手动「数据清理」链）才真删。
     it("session/project delete 后数据仍在，显式跑清理后才没（不再自动安排清理）", async () => {
@@ -464,25 +412,6 @@ describe("Chat services", () => {
         );
     });
 
-    it("project copy 带走 agent_config_json（带走且独立：改副本不动源）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const projects = new SqliteProjectRepository(new TdbcTemplate(ctx.conn));
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        // 非规范化 JSON（键间空格）：深拷贝链 parse+stringify 重序列化，副本存的不再是原串。
-        const sourceJson = `{"mode":"follow", "definition":{"schemaVersion":1,"name":"项目专属","prompts":{"persist":{},"dynamic":{}}}}`;
-        unwrap(await projects.updateById(project.id, { agentConfigJson: sourceJson, updatedAtMs: Date.now() }));
-
-        const copy = unwrap(await ctx.projects.copy(project.id));
-
-        // 模型上不带原始 JSON 列，直查 chat_project.agent_config_json。
-        const readAgentConfigJson = async (id: string): Promise<string | null> => String((await ctx.conn.query<{ agent_config_json: string | null }>("SELECT agent_config_json FROM chat_project WHERE id = ?", [id]))[0]!.agent_config_json);
-        const copiedJson = await readAgentConfigJson(copy.id);
-        assert.ok(copiedJson != null, "副本应带走源项目的 agent_config_json");
-        assert.deepEqual(JSON.parse(copiedJson), JSON.parse(sourceJson), "副本配置与源等价");
-        // 副本配置独立：改副本的 agent config 不影响源项目
-        unwrap(await projects.updateById(copy.id, { agentConfigJson: JSON.stringify({ mode: "follow" }), updatedAtMs: Date.now() }));
-        assert.equal(await readAgentConfigJson(project.id), sourceJson);
-    });
 });
 
 async function countRows(conn: TdbcConnection, sql: string, parameters: readonly unknown[]): Promise<number> {
@@ -530,6 +459,9 @@ async function assertProjectPurged(ctx: ReturnType<typeof getNovelMasterTestCont
 }
 
 describe("project soft delete", () => {
+    // 「project copy 带走 agent_config_json」用例已删：chat_project.agent_config_json
+    // 列已随项目智能体 v1 退役删除（chat-project-drop-agent-config-json-migration
+    // 迁移守着列不再回来），项目复制不再有该列可带走。
     it("T-C1: 删除只标记——list/get/rename 立刻看不到，数据到 purgeDeleted 才清", async () => {
         const ctx = getNovelMasterTestContext();
         const { project, session } = await seedFullProject(ctx, testIsolationSuffix());
@@ -913,96 +845,28 @@ describe("session soft delete / sync copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "编号源"}));
         const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        const deleted = unwrap(await ctx.sessions.create(project.id, {title: "编号源_分叉_7"}));
+        const deleted = unwrap(await ctx.sessions.create(project.id, {title: "编号源_fork_7"}));
         unwrap(await ctx.sessions.deleteByParams({ ids: [deleted.id] }));
 
-        const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
+        const forked = unwrap(await ctx.sessions.fork(session.id, m1.id));
 
-        assert.equal(forked.title, "编号源_分叉_1", "已删行不参与编号");
+        assert.equal(forked.title, "编号源_fork_1", "已删行不参与编号");
         await purgeSoftDeleted();
     });
 
 
-    it("T-C1: copy 同步完成——返回时消息/标题已就位、副本在列表里，连续复制序号递增", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, {title: "复制源"}));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("a")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("b")).build()));
-
-        const copy = unwrap(await ctx.sessions.copy(session.id));
-
-        assert.notEqual(copy.id, session.id);
-        assert.equal(copy.title, "复制源_1", "标题按现有命名序号递增");
-        assert.equal(copy.parentSessionId, null);
-        const copiedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: copy.id }));
-        assert.equal(copiedMsgs.length, 2, "返回时消息已复制到位");
-        assert.equal((unwrap(await ctx.sessions.queryByParams({ projectId: project.id }))).some((s) => s.id === copy.id), true, "副本在列表里");
-
-        const second = unwrap(await ctx.sessions.copy(session.id));
-        assert.equal(second.title, "复制源_2");
-        assert.equal((unwrap(await ctx.messages.queryByParams({ sessionId: second.id }))).length, 2);
-    });
-
-    it("T-C2: 同步复制——消息数/边界一致、checkpoint 按来源锚点搬运、VFS 前缀与 workplace scope 存在", async () => {
-        const ctx = getNovelMasterTestContext();
-        const suffix = testIsolationSuffix();
-        const withFile = unwrap(await ctx.projects.create(`P-CPF-${suffix}`));
-        const srcA = unwrap(await ctx.sessions.create(withFile.id, {title: "srcA"}));
-        const srcFile = `${sessionWorkplaceRoot(withFile.id, srcA.id)}/cp.md`;
-        await ctx.sessionVfs(withFile.id, srcA.id).write(srcFile, "v1");
-        unwrap(await freshCore(ctx.conn).get("vfsMetaService").update(srcFile, { kind: "file", inclusionMode: "hide" }));
-        for (const text of ["1", "2", "3"]) {
-            unwrap(await ctx.messages.append(srcA.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).build()));
-        }
-        const noFile = unwrap(await ctx.projects.create(`P-CNF-${suffix}`));
-        const srcB = unwrap(await ctx.sessions.create(noFile.id, {title: "srcB"}));
-        unwrap(await ctx.messages.append(srcB.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("only")).build()));
-
-        // 来源锚点：给 srcA 的三条消息各记一个检查点（检查点按消息搬运：来源有锚点
-        // 副本才有锚点；srcB 从不 capture，副本锚点恒为 0）。
-        for (const m of unwrap(await ctx.messages.queryByParams({ sessionId: srcA.id }))) {
-            unwrap(await ctx.messageCheckpoint.capture(srcA.id, withFile.id, m.id));
-        }
-
-        const copyA = unwrap(await ctx.sessions.copy(srcA.id));
-        const copyB = unwrap(await ctx.sessions.copy(srcB.id));
-
-        const msgsA = unwrap(await ctx.messages.queryByParams({ sessionId: copyA.id }));
-        assert.equal(msgsA.length, 3, "消息数 = 来源的全部条数");
-        assert.deepEqual(msgsA.map((m) => m.seq), [1, 2, 3], "保留来源 seq");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [copyA.id]), 3, "来源快照截断点随 copy 搬到副本对应消息（每条一个）");
-        assert.ok(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${withFile.id}/sessions/${copyA.id}/%`]) > 0, "VFS 前缀复制");
-        const copiedEntry = unwrap(await ctx.sessionVfs(withFile.id, copyA.id).ls(sessionWorkplaceRoot(withFile.id, copyA.id))).find((e) => e.path === `${sessionWorkplaceRoot(withFile.id, copyA.id)}/cp.md`)!;
-        assert.equal(copiedEntry.rule.kind === "file" ? copiedEntry.rule.inclusionMode : null, "hide", "条目规则随树复制到副本");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ? AND snapshot_version IS NOT NULL", [copyB.id]), 0, "来源无快照时副本截断点恒为 0");
-        const msgsB = unwrap(await ctx.messages.queryByParams({ sessionId: copyB.id }));
-        assert.equal(msgsB.length, 1);
-        assert.equal(firstTextBlock(msgsB[0]!.content), "only");
-    });
-
-    it("T-C3: copy 后来源追加的新消息不带走", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
-
-        const copy = unwrap(await ctx.sessions.copy(session.id));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3-late")).build()));
-
-        const msgs = unwrap(await ctx.messages.queryByParams({ sessionId: copy.id }));
-        assert.equal(msgs.length, 2, "边界之后的新消息不带走");
-        assert.equal(firstTextBlock(msgs[1]!.content), "2");
-    });
-
-    it("T-C5: 复制中途消息批写入失败 → 返回 err 且不留会话/消息/VFS/版本/blob 残留", async () => {
+    // 「T-C1 / T-C2 / T-C3（sessions.copy 三条）」已删：复制会话已整体移除
+    // （3d53b8252）。各自守的点在分叉路径上有等价守卫——同步完成与标题序号：
+    // 本文件 session fork 标题用例；快照截断点与版本行随消息搬运、回滚互不影响：
+    // test/chat/fork-copy-parity.test.ts；上界之外不带走：message-fork-upper-bound
+    // 与 fork then append 用例。
+    it("T-C5: 分叉中途消息批写入失败 → 返回 err 且不留会话/消息/VFS/版本/blob 残留", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "源"}));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
         const before = {
             sessions: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_session WHERE project_id = ?", [project.id]),
             messages: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message"),
@@ -1012,9 +876,10 @@ describe("session soft delete / sync copy", () => {
             blobs: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_content_blob"),
         };
 
-        // 批写入发生在会话行与 VFS 树已写完之后：这里抛错必须让整个复制事务回滚。
+        // 批写入发生在会话行与 VFS 树已写完之后：这里抛错必须让整个分叉事务回滚
+        //（旧 sessions.copy 已移除，分叉是唯一派生入口，原子性守卫换到 fork 上）。
         freshCore(failOnSql(ctx.conn, "insert into chat_message", 1));
-        const failed = await getInternalRow("sessionManager").copy(session.id);
+        const failed = await getInternalRow("sessionManager").fork(session.id, m2.id);
 
         assert.equal(failed.ok, false, "批写入失败应整体返回 err");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_session WHERE project_id = ?", [project.id]), before.sessions, "不留半截会话行");

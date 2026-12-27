@@ -87,7 +87,7 @@ describe("Message visibility", () => {
 
         unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
 
-        const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
+        const forked = unwrap(await ctx.sessions.fork(session.id, m2.id));
         const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
 
         assert.equal(forkedMsgs.length, 2);
@@ -95,23 +95,8 @@ describe("Message visibility", () => {
         assert.equal(forkedMsgs[1]!.hidden, false); // m2 was visible
     });
 
-    it("session copy preserves hidden state", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "S" }));
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("2")).build()));
-
-        unwrap(await ctx.messages.updateHiddenRange(session.id, m1.seq, m1.seq, true));
-
-        const copy = unwrap(await ctx.sessions.copy(session.id));
-        const copyMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: copy.id }));
-
-        assert.equal(copyMsgs.length, 2);
-        assert.equal(copyMsgs[0]!.hidden, true); // m1 was hidden
-        assert.equal(copyMsgs[1]!.hidden, false); // m2 was visible
-    });
-
+    // 「session copy preserves hidden state」已删：复制会话已整体移除（3d53b8252）；
+    // 派生保留 hidden 状态由上面的 fork 用例（fork preserves hidden state）守着。
     it("updateHiddenRange returns 0 when fromSeq > toSeq", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));

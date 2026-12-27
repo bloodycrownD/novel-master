@@ -5,7 +5,8 @@
  *
  * denylist（spec §六 G-E 行逐名）：SearchConfigStore / McpConfigStore /
  * CompactionConditionsStore / AgentAbortRegistry / AgentStreamRegistry / AbortRegistry /
- * ChatAnnotateDraftStore / SessionKkvService（TokenizerFamilyRegistry 随分词器退役除名）。
+ * SessionKkvService（TokenizerFamilyRegistry 随分词器、ChatAnnotateDraftStore
+ * 随输入框草稿合并持久化先后退役除名）。
  * SecretStore / TdbcConnection 等平台驱动端口型不在名单——它们是装配输入（应用只传
  * 平台端口），SkspFactory 的接缝出口天然合规，不需要任何豁免条款。
  *
@@ -38,7 +39,7 @@ const CONTRACTS = [join(REPO_ROOT, "apps/mobile/src/lib/manager/runtime.port.ts"
 const APP_FACE_ROOTS = [join(REPO_ROOT, "apps/mobile/src")];
 
 /** denylist：八个核心内部存储类型名（spec §六 G-E 行逐名；无豁免条目——裁决⑨）。 */
-const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "ChatAnnotateDraftStore", "SessionKkvService"] as const;
+const STORE_DENYLIST = ["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "SessionKkvService"] as const;
 
 /** 面④专用 denylist：有状态连接管理器（升级裁决 2026-12-11，两端一律经服务成员触达）。 */
 const APP_FACE_DENYLIST = ["McpConnectionManager"] as const;

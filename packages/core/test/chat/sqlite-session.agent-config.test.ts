@@ -7,60 +7,49 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 
 novelMasterTestFixture();
 
-describe("SessionRepository agent_config_json（v2，T-S2）", () => {
-    it("update 写入后 get 读回一致；主模型上只有解析后的 agentConfig", async () => {
+/**
+ * SessionRepository 会话行读写（T-S2 收窄）。
+ *
+ * 旧的 agent_config_json 列契约用例已删：该列随「会话绑定摊平」退役
+ * （chat-session-split-agent-model-v1 拆成 agent_id / model_id 两列，仓储口
+ * SessionChanges 只剩 title/agentId/modelId/deletedAtMs/updatedAtMs——再传
+ * agentConfigJson 会被静默忽略成假绿）。现行绑定契约在本文件按摊平字段守。
+ */
+describe("SessionRepository 会话绑定读写（T-S2 收窄）", () => {
+    it("create 带 workspace 绑定；update 覆盖 agentId 后读回一致", async () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-config-rw" }));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-bind-rw" }));
 
-        // create 后由 service 写入非空配置
-        const initial = unwrap(await repo.queryById(session.id))?.agentConfig ?? null;
-        assert.notEqual(initial, null);
+        // create 由 service 落 workspace 当前指针（夹具种了 test-default-agent）
+        const initial = unwrap(await repo.queryById(session.id))?.agentId ?? null;
+        assert.notEqual(initial, null, "create 应落 workspace 智能体绑定");
+        assert.equal("agentConfig" in (unwrap(await repo.queryById(session.id)) ?? {}), false, "实体上不再有 agentConfig 读口");
 
-        // 用仓储直接覆盖
-        const json = JSON.stringify({ agentId: "agent-x" });
-        assert.equal(unwrap(await repo.updateById(session.id, { agentConfigJson: json, updatedAtMs: Date.now() })), true);
-
-        assert.deepEqual(unwrap(await repo.queryById(session.id))?.agentConfig ?? null, { agentId: "agent-x" });
-
-        // 主模型上只有解析后的 agentConfig，原始 JSON 列名不出现
-        const main = unwrap(await repo.queryById(session.id));
-        assert.ok(main);
-        assert.deepEqual(main!.agentConfig, { agentId: "agent-x" });
-        assert.equal("agentConfigJson" in main!, false);
-        assert.equal("agent_config_json" in main!, false);
+        // 用仓储直接覆盖绑定
+        assert.equal(unwrap(await repo.updateById(session.id, { agentId: "agent-x", updatedAtMs: Date.now() })), true);
+        assert.equal(unwrap(await repo.queryById(session.id))?.agentId, "agent-x");
     });
 
-    it("update 带 agentConfigJson 连带更新 updated_at_ms", async () => {
+    it("update 连带更新 updated_at_ms", async () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-config-ts" }));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-bind-ts" }));
 
         const before = unwrap(await repo.queryById(session.id));
         const futureTs = before!.updatedAtMs + 60_000;
-        assert.equal(unwrap(await repo.updateById(session.id, { agentConfigJson: JSON.stringify({ agentId: "a2" }), updatedAtMs: futureTs })), true);
+        assert.equal(unwrap(await repo.updateById(session.id, { modelId: null, updatedAtMs: futureTs })), true);
 
         const after = unwrap(await repo.queryById(session.id));
         assert.equal(after!.updatedAtMs, futureTs);
     });
 
-    it("传 null 清空列（仓储层仍允许 null，由 service/migration 保证不写 null）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "agent-config-clear" }));
-
-        // 仓储契约保持：null 仍可写入（供未来其它路径使用）
-        assert.equal(unwrap(await repo.updateById(session.id, { agentConfigJson: null, updatedAtMs: Date.now() })), true);
-        assert.equal(unwrap(await repo.queryById(session.id))?.agentConfig ?? null, null);
-    });
-
     it("不存在的会话 get 返回 null，update 返回 false", async () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        assert.equal(unwrap(await repo.queryById("nope-not-exist"))?.agentConfig ?? null, null);
-        assert.equal(unwrap(await repo.updateById("nope-not-exist", { agentConfigJson: null })), false);
+        assert.equal(unwrap(await repo.queryById("nope-not-exist")) ?? null, null);
+        assert.equal(unwrap(await repo.updateById("nope-not-exist", { title: "x" })), false);
     });
 });

@@ -28,19 +28,21 @@ import { createMemorySessionKkv } from "../helpers/prompt-layout-test-helpers.js
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { NovelMasterChatMessage } from '@novel-master/core/model/message';
 
-/** 记录传给 append / complete 的选项；其余行为委托真实 InMemoryAgentSession。 */
+/** 记录传给 append / updateByParams 的选项；其余行为委托真实 InMemoryAgentSession。
+ * 旧 complete 落库口已并入 updateByParams（流式行由 coalescer 插行、节流改正文，
+ * 空回复占位同样经 updateByParams 收尾）。 */
 class RecordingSession extends InMemoryAgentSession {
     readonly appendCalls: Array<{ readonly message: NovelMasterChatMessage }> = [];
-    readonly completeChanges: Array<Record<string, unknown>> = [];
+    readonly updateChanges: Array<Record<string, unknown>> = [];
 
     override async append(message: NovelMasterChatMessage) {
         this.appendCalls.push({ message });
         return super.append(message);
     }
 
-    override async complete(messageId: string, changes: Record<string, unknown>) {
-        this.completeChanges.push(changes);
-        return super.complete(messageId, changes as never);
+    override async updateByParams(messageId: string, changes: Record<string, unknown>) {
+        this.updateChanges.push(changes);
+        return super.updateByParams(messageId, changes as never);
     }
 }
 
@@ -107,7 +109,7 @@ describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
         assert.deepEqual(assistant?.message.extra, extra);
     });
 
-    it("流式空回复占位 complete：changes 带 result.extra", async () => {
+    it("流式空回复占位 updateByParams：changes 带 result.extra", async () => {
         const session = new RecordingSession("s1");
         await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build());
         const runner = createRunner(session, { blocks: [{ type: "text", text: "   " }], extra }, (request) => {
@@ -117,7 +119,7 @@ describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
         const result = await runner.run(runArgs(session, { stream: true, onStream: () => {} }));
 
         assert.equal(result.ok, true);
-        const placeholder = session.completeChanges.find((changes) => JSON.stringify(changes.content).includes("本次生成无内容输出"));
+        const placeholder = session.updateChanges.find((changes) => JSON.stringify(changes.content).includes("本次生成无内容输出"));
         assert.deepEqual(placeholder?.extra, extra);
     });
 

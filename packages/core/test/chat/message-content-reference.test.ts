@@ -1,8 +1,13 @@
 /**
  * 消息写入不改动传入的内容块对象（T-CB4）。
  *
- * `append` / `begin` / `updateContent` 把正文原样交给仓储，不改写块对象、
+ * `append` / `updateByParams` 把正文原样交给仓储，不改写块对象、
  * 不换块引用（内存模型与存储模型一对一）。
+ *
+ * 接口变更注记：旧 `begin`（流式插行）已并入 `append`（coalescer 用 append 插行），
+ * 旧 `updateContent(id, content)` 已并入 `updateByParams(sessionId, id, changes)`——
+ * begin 用例随之删除，同一「原样引用」不变量由 append 与 updateByParams 两用例守；
+ * append 追加 assistant 消息时经 modelManager.queryBySession 解析模型快照，假件补上。
  */
 
 import assert from "node:assert/strict";
@@ -31,7 +36,6 @@ function makeManager(): { readonly manager: MessageManager; readonly captured: C
         seq: 1,
         role: "user",
         content: [],
-        provider: null,
         createdAtMs: 0,
         hidden: false,
     };
@@ -41,7 +45,7 @@ function makeManager(): { readonly manager: MessageManager; readonly captured: C
             updateById: async () => Result.ok(true),
         },
         messageRepository: {
-            maxSeqBySession: async () => Result.ok(0),
+            queryLastBySession: async () => Result.ok(null),
             insert: async (message: NovelMasterChatMessage) => {
                 captured.inserted = message;
                 return Result.ok(true);
@@ -52,10 +56,8 @@ function makeManager(): { readonly manager: MessageManager; readonly captured: C
             },
             queryById: async () => Result.ok(existing),
         },
-        usageRecordRepository: { insert: async () => Result.ok(true) },
-        agentResolveManager: {
-            resolveDefinitionForSession: async () => Result.err(new AppError("CHAT_NOT_FOUND", { detail: "stub" })),
-            resolveApplicationModelIdForRun: async () => Result.err(new AppError("AGENT_MODEL_NOT_SET")),
+        modelManager: {
+            queryBySession: async () => Result.ok({ vendorModelId: "vendor-model-x" }),
         },
         sessionKkv: {
             set: async () => Result.ok(undefined),
@@ -90,22 +92,10 @@ describe("MessageManager 不改写传入的块对象（T-CB4）", () => {
         assert.equal(JSON.stringify(content), before);
     });
 
-    it("begin: 流式插行同样原样引用、块对象未被改动", async () => {
+    it("updateByParams: 传给仓储的正文就是传入对象、块对象未被改动", async () => {
         const { manager, captured } = makeManager();
         const { content, blocks, before } = sampleContent();
-        const begun = await manager.begin("s1", NovelMasterChatMessage.builder().role("assistant").content(content).build());
-        assert.ok(begun.ok);
-        assert.equal(begun.value.content, content);
-        assert.equal(begun.value.content, blocks);
-        assert.equal(begun.value.content[0], blocks[0]);
-        assert.equal(captured.inserted?.content, content);
-        assert.equal(JSON.stringify(content), before);
-    });
-
-    it("updateContent: 传给仓储的正文就是传入对象、块对象未被改动", async () => {
-        const { manager, captured } = makeManager();
-        const { content, blocks, before } = sampleContent();
-        const updated = await manager.updateContent("m1", content);
+        const updated = await manager.updateByParams("s1", "m1", { content });
         assert.ok(updated.ok);
         assert.equal(captured.updatedContent, content);
         assert.equal(captured.updatedContent, blocks);

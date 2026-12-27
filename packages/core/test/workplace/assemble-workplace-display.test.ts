@@ -6,7 +6,6 @@ import {  describe, it, mock  } from "node:test";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "../../src/api/model/workplace/default-dir-rule.js";
@@ -78,7 +77,7 @@ describe("assembleWorkplaceDisplay", () => {
         );
         assert.equal(out.workplaceDisplay, "");
         assert.deepEqual(out.prefixPaths, []);
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/a.md`))), null, "无 workplace 块时不写 file_cache");
+        assert.equal(unwrap(await sk.get(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${root}/a.md`))), null, "无 workplace 块时不写 file_cache");
     });
 
     it("T-WP2: 空 kkv + 有 worktree 块 → 写 file_cache，display 含 file", async () => {
@@ -111,7 +110,7 @@ describe("assembleWorkplaceDisplay", () => {
         // 推迟到宏任务，不挡 assemble 返回），所以「最终被回填」要在 settle
         // 闸门之后断言，而不是 assemble 返回那一刻。
         await FileCache.settlePendingBackfills();
-        assert.ok((unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/note.md`)))) != null);
+        assert.ok((unwrap(await sk.get(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${root}/note.md`)))) != null);
     });
 
     // T-SR4：kkv canon=[] 后 assemble 仍能对有规则文件产出非空 display（空 [] 不粘住）
@@ -210,11 +209,11 @@ describe("assembleWorkplaceDisplay", () => {
         assert.match(first.workplaceDisplay, /v1/);
         await FileCache.settlePendingBackfills();
         const cacheKey = FileCacheCodec.fileCacheKey("full", `${root}/again.md`);
-        assert.notEqual(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null, "首次组装后 file_cache 有一行");
+        assert.notEqual(unwrap(await sk.get(session.id, "file_cache", cacheKey)), null, "首次组装后 file_cache 有一行");
 
         // repositoryManager 行已退役（两步取件形态没了）：clearSession 挂在仓储本体，直构 src 侧仓储接同一库。
         unwrap(await new SqliteSessionKkvRepository(new TdbcTemplate(ctx.conn)).clearSession(session.id));
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null);
+        assert.equal(unwrap(await sk.get(session.id, "file_cache", cacheKey)), null);
 
         await vfs.write(`${root}/again.md`, "v2-after-clear");
         const out = await assembleDisplay(session.id, deps);
@@ -272,12 +271,12 @@ describe("assembleWorkplaceDisplay", () => {
         assert.ok(placeholderBlock, "占位块带 file 头属性");
         assert.equal(placeholderBlock[1]!.startsWith("1970"), false, `占位块时间应为真实 mtime，实际：${placeholderBlock[1]}`);
         assert.equal(out.workplaceDisplay.includes("poison-body"), false);
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/毒卡/巨型设定.md`))), null);
+        assert.equal(unwrap(await sk.get(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${root}/毒卡/巨型设定.md`))), null);
         // 正常文件不受降级影响：正文照常进 display 并写 cache
         // （回填是 fire-and-forget，落定后再断言缓存）
         assert.equal(out.workplaceDisplay.includes("hello-world"), true);
         await FileCache.settlePendingBackfills();
-        assert.notEqual(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/正常.md`))), null);
+        assert.notEqual(unwrap(await sk.get(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${root}/正常.md`))), null);
     });
 
     it("filename 档不得渲染 1970 假时间戳", async () => {

@@ -2,7 +2,6 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  FileCacheGcTask  } from "../../src/internal/domain/manager/maintenance/file-cache-gc.manager.js";
@@ -57,19 +56,19 @@ describe("file_cache 缓存 blob 延期 GC", () => {
 
         unwrap(await sk.set(
             s1,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             key,
             FileCacheCodec.serializeFileCachePayload({ body: sharedBody, mtimeMs: 1 })
         ));
         unwrap(await sk.set(
             s2,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             key,
             FileCacheCodec.serializeFileCachePayload({ body: sharedBody, mtimeMs: 2 })
         ));
         unwrap(await sk.set(
             s3,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             key,
             FileCacheCodec.serializeFileCachePayload({ body: soloBody, mtimeMs: 3 })
         ));
@@ -111,19 +110,19 @@ describe("file_cache 缓存 blob 延期 GC", () => {
 
         unwrap(await sk.set(
             s1.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             key,
             FileCacheCodec.serializeFileCachePayload({ body: sharedBody, mtimeMs: 1 })
         ));
         unwrap(await sk.set(
             s2.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             key,
             FileCacheCodec.serializeFileCachePayload({ body: sharedBody, mtimeMs: 2 })
         ));
         unwrap(await sk.set(
             s3.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             key,
             FileCacheCodec.serializeFileCachePayload({ body: soloBody, mtimeMs: 3 })
         ));
@@ -145,7 +144,7 @@ describe("file_cache 缓存 blob 延期 GC", () => {
         assert.equal(await currentEntryHash(conn, s1.id, key), null);
         assert.equal(await blobCountByHash(conn, sharedHash!), 1);
         assert.equal(
-            unwrap(await sk.get(s2.id, SESSION_KKV_DOMAIN_FILE_CACHE, key)),
+            unwrap(await sk.get(s2.id, "file_cache", key)),
             FileCacheCodec.serializeFileCachePayload({ body: sharedBody, mtimeMs: 2 })
         );
     });

@@ -117,14 +117,14 @@ describe("VfsManager (integration)", () => {
         }
     });
 
-    it("mkdir 建目录行（版本 0）；ls 只列直接子项", async () => {
+    it("mkdir 建目录行（版本为 NULL）；ls 只列直接子项", async () => {
         const { conn, manager } = await openVfs();
         try {
             unwrap(await manager.mkdir("/a"));
             unwrap(await manager.mkdir("/a/b"));
             unwrap(await manager.write("/a/b/c", "c"));
             assert.deepEqual(unwrap(await manager.ls("/a")).map((entry) => [entry.path, entry.kind, entry.version]), [
-                ["/a/b", "directory", 0],
+                ["/a/b", "directory", null],
             ]);
             assert.deepEqual(unwrap(await manager.ls("/a/b")).map((entry) => [entry.path, entry.kind]), [
                 ["/a/b/c", "file"],

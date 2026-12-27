@@ -105,7 +105,7 @@ describe("SqliteVfsEntryRepository", () => {
             const entry = unwrap(await repo.queryByPath(path));
             assert.ok(entry);
             assert.equal(await repo.contentOf(path), "hi");
-            assert.equal(entry!.version, 1);
+            assert.equal(entry!.version, "1");
             assert.equal(entry!.entryKind, "file");
             assert.equal(entry!.path, path);
         } finally {
@@ -145,7 +145,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert({ path: `${a}/b`, entryKind: "directory" }));
             unwrap(await repo.insertFile(`${a}/b/c`, "c"));
             const shallow = unwrap(await repo.list(a));
-            assert.deepEqual(shallow, [{ path: `${a}/b`, kind: "directory", version: 0 }]);
+            assert.deepEqual(shallow, [{ path: `${a}/b`, kind: "directory", version: null }]);
             const recursive = unwrap(await repo.list(a, { recursive: true }));
             assert.deepEqual(recursive.map((e) => e.path).sort(), [`${a}/b`, `${a}/b/c`].sort());
         } finally {
@@ -164,7 +164,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insertFile(`${wrongDir}/wrong.txt`, "wrong"));
 
             const shallow = unwrap(await repo.list(draftDir));
-            assert.deepEqual(shallow, [{ path: `${draftDir}/keep.txt`, kind: "file", version: 1 }]);
+            assert.deepEqual(shallow, [{ path: `${draftDir}/keep.txt`, kind: "file", version: "1" }]);
         } finally {
             await conn.close();
         }
@@ -207,7 +207,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insertFile(wrongPath, "wrong"));
 
             const shallow = unwrap(await repo.list(barDir));
-            assert.deepEqual(shallow, [{ path: `${barDir}/ok.txt`, kind: "file", version: 1 }]);
+            assert.deepEqual(shallow, [{ path: `${barDir}/ok.txt`, kind: "file", version: "1" }]);
         } finally {
             await conn.close();
         }
@@ -223,7 +223,7 @@ describe("SqliteVfsEntryRepository", () => {
             const third = unwrap(await repo.updateFile(path, "three", 3));
             assert.equal(third.version, 3);
             const read = unwrap(await repo.queryByPath(path));
-            assert.equal(read?.version, 3);
+            assert.equal(read?.version, "3");
         } finally {
             await conn.close();
         }
@@ -383,7 +383,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.updateByPath(file, { headVersion: 7, contentHash: await repo.hashOf("first"), mtimeMs: 1234, fileOnly: true, insertIfMissing: true }));
             const revived = unwrap(await repo.queryByPath(file));
             assert.ok(revived != null);
-            assert.equal(revived!.version, 7);
+            assert.equal(revived!.version, "7");
             assert.equal(revived!.mtimeMs, 1234);
             assert.equal(await repo.contentOf(file), "first", "正文经内容仓储按条目行上的 hash 解出");
             // parent_path 派生正确：父目录列目录能读到复活行

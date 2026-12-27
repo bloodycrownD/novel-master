@@ -23,7 +23,6 @@ import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat
 // registerInternalRow / CoreServices.register 盖行，finally 恢复。
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { MessageRuntimeService } from "../../src/api/service/message/port/message-runtime.port.js";
-import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -225,24 +224,18 @@ describe("runCompaction", () => {
 
         unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
 
-        // 只在清 file_cache 域时抛错；其余方法照常转发。
-        const boomKkv = new Proxy(ctx.sessionKkv, {
-            get(target, prop, receiver) {
-                if (prop === "clearDomain") {
-                    return async () => {
-                        throw new Error("boom-from-clear-domain");
-                    };
-                }
-                const value = Reflect.get(target, prop, receiver);
-                return typeof value === "function"
-                    ? value.bind(target)
-                    : value;
+        // 清 file_cache 已改走 fileCacheRepository 行：真行先取出来（物化进缓存），再登记
+        // clear 恒抛的假件，跑完恢复。
+        const realFileCache = getInternalRow("fileCacheRepository");
+        const boomFileCache = {
+            clear: async (): Promise<never> => {
+                throw new Error("boom-from-clear-domain");
             },
-        }) as SessionKkvPort;
+        } as unknown as Parameters<Parameters<typeof registerInternalRow>[1]>;
 
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
-        registerInternalRow("sessionKkv", boomKkv);
+        registerInternalRow("fileCacheRepository", boomFileCache);
         let result;
         try {
             result = await getInternalRow("compactionRunService").runCompaction({
@@ -250,7 +243,7 @@ describe("runCompaction", () => {
                 trigger: "manual",
             });
         } finally {
-            registerInternalRow("sessionKkv", ctx.sessionKkv);
+            registerInternalRow("fileCacheRepository", realFileCache);
             LogFactory.restoreDefaultSink();
         }
 

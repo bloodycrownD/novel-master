@@ -2,7 +2,6 @@ import { unwrap } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  FileCacheBlobCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-blob-codec.js";
 import { Hash } from "@/api/common/util/hash.js";
@@ -98,12 +97,12 @@ describe("file-cache-blob-codec 拆分（先哈希后压缩）", () => {
         const sk = testSessionKkv(ctx.conn);
         const sid = `skip-${testIsolationSuffix()}`;
         const value = FileCacheCodec.serializeFileCachePayload({ body: "压缩后回填的常见形态", mtimeMs: 7 });
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", value));
+        unwrap(await sk.set(sid, "file_cache", "full:/a.md", value));
         // 清 entry 模拟压缩/置位清域（blob 表全库共享、clearDomain 只删 entry），
         // 再 set 同内容 → 走「blob 已存在跳过压缩」路径。
-        unwrap(await sk.clearDomain(sid, SESSION_KKV_DOMAIN_FILE_CACHE));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", value));
-        const got = unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md"));
+        unwrap(await sk.clearDomain(sid, "file_cache"));
+        unwrap(await sk.set(sid, "file_cache", "full:/a.md", value));
+        const got = unwrap(await sk.get(sid, "file_cache", "full:/a.md"));
         assert.equal(got, value);
         assert.equal(await blobCountByHash(ctx.conn, FileCacheBlobCodec.hashPayload(value)!.contentHash), 1);
     });
@@ -119,9 +118,9 @@ describe("file-cache-blob-codec 拆分（先哈希后压缩）", () => {
             mtimeMs: 9,
         });
 
-        unwrap(await sk.set(s1, SESSION_KKV_DOMAIN_FILE_CACHE, key, value));
+        unwrap(await sk.set(s1, "file_cache", key, value));
         // 第二次 set 同 hash：存在性检查命中即短路，压缩产物根本不产生、不落行。
-        unwrap(await sk.set(s2, SESSION_KKV_DOMAIN_FILE_CACHE, key, value));
+        unwrap(await sk.set(s2, "file_cache", key, value));
 
         // DB 可观测契约：blob 按内容单份存储。本文件共享一个内存库（早前用例
         // 已写入 blob 行），全表 COUNT(*) 恰为 1 的写法不可用，按 hash 计数——
@@ -143,10 +142,10 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         const sid = `m1-${testIsolationSuffix()}`;
         const v1 = FileCacheCodec.serializeFileCachePayload({ body: "甲文件内容", mtimeMs: 1 });
         const v2 = FileCacheCodec.serializeFileCachePayload({ body: "乙文件内容", mtimeMs: 2 });
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", v1));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/b.md", v2));
+        unwrap(await sk.set(sid, "file_cache", "full:/a.md", v1));
+        unwrap(await sk.set(sid, "file_cache", "full:/b.md", v2));
 
-        const got = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_FILE_CACHE, [
+        const got = unwrap(await sk.getMany(sid, "file_cache", [
             "full:/a.md",
             "full:/b.md",
             "full:/missing.md",
@@ -163,24 +162,24 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         const sk = testSessionKkv(ctx.conn);
         const sid = `m2-${testIsolationSuffix()}`;
         const value = FileCacheCodec.serializeFileCachePayload({ body: "中文正文", mtimeMs: 1758576000123 });
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "header:/c.md", value));
-        const single = unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "header:/c.md"));
-        const batch = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_FILE_CACHE, ["header:/c.md"]));
+        unwrap(await sk.set(sid, "file_cache", "header:/c.md", value));
+        const single = unwrap(await sk.get(sid, "file_cache", "header:/c.md"));
+        const batch = unwrap(await sk.getMany(sid, "file_cache", ["header:/c.md"]));
         assert.equal(batch.get("header:/c.md"), single);
 
-        const empty = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_FILE_CACHE, []));
+        const empty = unwrap(await sk.getMany(sid, "file_cache", []));
         assert.equal(empty.size, 0);
     });
 
-    it("T-M3 非 file_cache 域走旧表批量（user_vfs_pending 等普通域）", async () => {
+    it("T-M3 非 file_cache 域走旧表批量（unrelated 等普通域）", async () => {
         const ctx = getNovelMasterTestContext();
         const sk = testSessionKkv(ctx.conn);
         const sid = `m3-${testIsolationSuffix()}`;
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, "other", "x"));
-        const got = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, [USER_VFS_PENDING_QUEUE_KEY, "other", "nope"]));
+        unwrap(await sk.set(sid, "unrelated", "unrelated", "[]"));
+        unwrap(await sk.set(sid, "unrelated", "other", "x"));
+        const got = unwrap(await sk.getMany(sid, "unrelated", ["unrelated", "other", "nope"]));
         assert.equal(got.size, 2);
-        assert.equal(got.get(USER_VFS_PENDING_QUEUE_KEY), "[]");
+        assert.equal(got.get("unrelated"), "[]");
         assert.equal(got.get("other"), "x");
     });
 
@@ -199,12 +198,12 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
             });
             keys.push(key);
             expected.set(key, value);
-            unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, value));
+            unwrap(await sk.set(sid, "file_cache", key, value));
         }
 
         // 450 键 > GET_MANY_CHUNK_SIZE(400)：实现内部切成 400 + 50 两片，
         // 两片的命中与 miss 归并都要正确——此处全量命中，逐键核对值。
-        const got = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_FILE_CACHE, keys));
+        const got = unwrap(await sk.getMany(sid, "file_cache", keys));
         assert.equal(got.size, 450);
         for (const [key, value] of expected) {
             assert.equal(got.get(key), value, `键 ${key} 未命中或值不符`);
@@ -221,16 +220,16 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
             mtimeMs: 1,
         });
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, value));
+        unwrap(await sk.set(sid, "file_cache", key, value));
         const hash = await currentEntryHash(ctx.conn, sid, key);
         assert.notEqual(hash, null);
 
         // 埋哨兵旧表行：若实现错误地把「entry 在而 blob 缺失」的键回退旧表，
         // 会读到哨兵值——正确语义是与单键 get 同口径的 miss（上层自愈重读）。
-        await ctx.conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (?, ?, ?, ?)", [sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, "sentinel-legacy-value"]);
+        await ctx.conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (?, ?, ?, ?)", [sid, "file_cache", key, "sentinel-legacy-value"]);
         await ctx.conn.execute("DELETE FROM session_file_cache_blob WHERE content_hash = ?", [hash!]);
 
-        const got = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_FILE_CACHE, [key]));
+        const got = unwrap(await sk.getMany(sid, "file_cache", [key]));
         assert.equal(got.size, 0, "blob 行缺失按 miss 处理，不得回退旧表读哨兵值");
     });
 
@@ -249,8 +248,8 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
             mtimeMs: 2,
         });
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, corruptKey, corruptValue));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, healthyKey, healthyValue));
+        unwrap(await sk.set(sid, "file_cache", corruptKey, corruptValue));
+        unwrap(await sk.set(sid, "file_cache", healthyKey, healthyValue));
         const corruptHash = await currentEntryHash(ctx.conn, sid, corruptKey);
         assert.notEqual(corruptHash, null);
 
@@ -258,9 +257,9 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         // 这里用 UPDATE 把真实 set 落下的 blob 行改坏，贴近「存量行损坏」形态。
         const badB64 = legacyB64Text(Uint8Array.of(0x00, 0x01, 0x02, 0x03));
         await ctx.conn.execute("UPDATE session_file_cache_blob SET encoding = ?, bytes = ?, byte_len = ? WHERE content_hash = ?", [VFS_CONTENT_ENCODING_ZLIB_B64, badB64, badB64.length, corruptHash!]);
-        await ctx.conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (?, ?, ?, ?)", [sid, SESSION_KKV_DOMAIN_FILE_CACHE, corruptKey, "sentinel-legacy-value"]);
+        await ctx.conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (?, ?, ?, ?)", [sid, "file_cache", corruptKey, "sentinel-legacy-value"]);
 
-        const got = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_FILE_CACHE, [corruptKey, healthyKey]));
+        const got = unwrap(await sk.getMany(sid, "file_cache", [corruptKey, healthyKey]));
         assert.equal(got.size, 1, "坏行只 miss 自己，不拖垮同批其他键");
         assert.equal(got.has(corruptKey), false, "decode 失败按 miss，不回退旧表哨兵值");
         assert.equal(got.get(healthyKey), healthyValue);
@@ -279,10 +278,10 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
             mtimeMs: 5,
         });
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, legacyKey, legacyValue));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, newKey, newValue));
+        unwrap(await sk.set(sid, "file_cache", legacyKey, legacyValue));
+        unwrap(await sk.set(sid, "file_cache", newKey, newValue));
 
-        const got = unwrap(await sk.getMany(sid, SESSION_KKV_DOMAIN_FILE_CACHE, [newKey, legacyKey]));
+        const got = unwrap(await sk.getMany(sid, "file_cache", [newKey, legacyKey]));
         assert.equal(got.size, 2);
         assert.equal(got.get(newKey), newValue, "新表键两跳 IN 查询命中");
         assert.equal(got.get(legacyKey), legacyValue, "旧表键经 missing 回退 getManyLegacy 命中");
@@ -299,8 +298,8 @@ describe("session file_cache 分流存储（两新表）", () => {
             mtimeMs: 1758576000123,
         });
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/小说/第一章.md", value));
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/小说/第一章.md")), value);
+        unwrap(await sk.set(sid, "file_cache", "full:/小说/第一章.md", value));
+        assert.equal(unwrap(await sk.get(sid, "file_cache", "full:/小说/第一章.md")), value);
     });
 
     it("T-R2 两会话 set 同 body 不同 mtime：blob 表恰一行，两 entry 各自还原各自 mtime", async () => {
@@ -311,15 +310,15 @@ describe("session file_cache 分流存储（两新表）", () => {
         const body = `shared-body-${testIsolationSuffix()}`;
         const key = "full:/shared.md";
 
-        unwrap(await sk.set(s1, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 111 })));
-        unwrap(await sk.set(s2, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 222 })));
+        unwrap(await sk.set(s1, "file_cache", key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 111 })));
+        unwrap(await sk.set(s2, "file_cache", key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 222 })));
 
         const hash = await currentEntryHash(ctx.conn, s1, key);
         assert.notEqual(hash, null);
         assert.equal(await blobCountByHash(ctx.conn, hash!), 1);
 
-        assert.equal(unwrap(await sk.get(s1, SESSION_KKV_DOMAIN_FILE_CACHE, key)), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 111 }));
-        assert.equal(unwrap(await sk.get(s2, SESSION_KKV_DOMAIN_FILE_CACHE, key)), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 222 }));
+        assert.equal(unwrap(await sk.get(s1, "file_cache", key)), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 111 }));
+        assert.equal(unwrap(await sk.get(s2, "file_cache", key)), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 222 }));
     });
 
     it("T-R3 同 key 两次 set 不同 body：entry 引用转移新 hash，旧 blob 保留", async () => {
@@ -330,10 +329,10 @@ describe("session file_cache 分流存储（两新表）", () => {
         const oldBody = `old-body-${testIsolationSuffix()}`;
         const newBody = `new-body-${testIsolationSuffix()}`;
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body: oldBody, mtimeMs: 1 })));
+        unwrap(await sk.set(sid, "file_cache", key, FileCacheCodec.serializeFileCachePayload({ body: oldBody, mtimeMs: 1 })));
         const oldHash = await currentEntryHash(ctx.conn, sid, key);
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body: newBody, mtimeMs: 2 })));
+        unwrap(await sk.set(sid, "file_cache", key, FileCacheCodec.serializeFileCachePayload({ body: newBody, mtimeMs: 2 })));
         const newHash = await currentEntryHash(ctx.conn, sid, key);
 
         assert.notEqual(oldHash, null);
@@ -341,7 +340,7 @@ describe("session file_cache 分流存储（两新表）", () => {
         assert.notEqual(oldHash, newHash);
         // entry 已指向新 hash，旧 blob 行保留待 GC（不误删）
         assert.equal(await blobCountByHash(ctx.conn, oldHash!), 1);
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key)), FileCacheCodec.serializeFileCachePayload({ body: newBody, mtimeMs: 2 }));
+        assert.equal(unwrap(await sk.get(sid, "file_cache", key)), FileCacheCodec.serializeFileCachePayload({ body: newBody, mtimeMs: 2 }));
     });
 
     it("T-R4 clearDomain(file_cache) 只删该会话 entry 行，blob 与其他会话 entry 不动", async () => {
@@ -352,16 +351,16 @@ describe("session file_cache 分流存储（两新表）", () => {
         const body = `keep-body-${testIsolationSuffix()}`;
         const key = "full:/keep.md";
 
-        unwrap(await sk.set(s1, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 1 })));
-        unwrap(await sk.set(s2, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 2 })));
+        unwrap(await sk.set(s1, "file_cache", key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 1 })));
+        unwrap(await sk.set(s2, "file_cache", key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 2 })));
         const hash = await currentEntryHash(ctx.conn, s1, key);
 
-        unwrap(await sk.clearDomain(s1, SESSION_KKV_DOMAIN_FILE_CACHE));
+        unwrap(await sk.clearDomain(s1, "file_cache"));
 
         assert.equal(await currentEntryHash(ctx.conn, s1, key), null);
         assert.notEqual(await currentEntryHash(ctx.conn, s2, key), null);
         assert.equal(await blobCountByHash(ctx.conn, hash!), 1);
-        assert.equal(unwrap(await sk.get(s2, SESSION_KKV_DOMAIN_FILE_CACHE, key)), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 2 }));
+        assert.equal(unwrap(await sk.get(s2, "file_cache", key)), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 2 }));
     });
 
     it("T-R5 clearSession 删全部 entry 行", async () => {
@@ -369,16 +368,16 @@ describe("session file_cache 分流存储（两新表）", () => {
         const sk = testSessionKkv(ctx.conn);
         const sid = `r5-${testIsolationSuffix()}`;
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "header:/b.md", FileCacheCodec.serializeFileCachePayload({ body: "b", mtimeMs: 1 })));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", FileCacheCodec.serializeFileCachePayload({ body: "a", mtimeMs: 2 })));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
+        unwrap(await sk.set(sid, "file_cache", "header:/b.md", FileCacheCodec.serializeFileCachePayload({ body: "b", mtimeMs: 1 })));
+        unwrap(await sk.set(sid, "file_cache", "full:/a.md", FileCacheCodec.serializeFileCachePayload({ body: "a", mtimeMs: 2 })));
+        unwrap(await sk.set(sid, "unrelated", "unrelated", "[]"));
 
 
         // repositoryManager 行已退役（两步取件形态没了）：clearSession 挂在仓储本体，直构 src 侧仓储接同一库。
         unwrap(await new SqliteSessionKkvRepository(new TdbcTemplate(ctx.conn)).clearSession(sid));
 
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")), null);
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY)), null);
+        assert.equal(unwrap(await sk.get(sid, "file_cache", "full:/a.md")), null);
+        assert.equal(unwrap(await sk.get(sid, "unrelated", "unrelated")), null);
     });
 
     it("T-R6 直查删掉 blob 行后 get 返回 null 不抛异常（自愈路径）", async () => {
@@ -389,7 +388,7 @@ describe("session file_cache 分流存储（两新表）", () => {
 
         unwrap(await sk.set(
             sid,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             key,
             FileCacheCodec.serializeFileCachePayload({
                 body: `heal-${testIsolationSuffix()}`,
@@ -401,7 +400,7 @@ describe("session file_cache 分流存储（两新表）", () => {
 
         await ctx.conn.execute("DELETE FROM session_file_cache_blob WHERE content_hash = ?", [hash!]);
 
-        const got = unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key));
+        const got = unwrap(await sk.get(sid, "file_cache", key));
         assert.equal(got, null);
     });
 
@@ -413,11 +412,11 @@ describe("session file_cache 分流存储（两新表）", () => {
         // codec 对非合法 FileCachePayload JSON 返回 null → repository 退回旧表存储
         const value = "not-a-json-payload::raw";
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, value));
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key)), value);
+        unwrap(await sk.set(sid, "file_cache", key, value));
+        assert.equal(unwrap(await sk.get(sid, "file_cache", key)), value);
 
         // 存储位置断言：旧表有行，新表 entry 无引用行
-        const legacyRows = await ctx.conn.query<{ value: string }>("SELECT value FROM session_kkv_entry WHERE session_id = ? AND domain = ? AND key = ?", [sid, SESSION_KKV_DOMAIN_FILE_CACHE, key]);
+        const legacyRows = await ctx.conn.query<{ value: string }>("SELECT value FROM session_kkv_entry WHERE session_id = ? AND domain = ? AND key = ?", [sid, "file_cache", key]);
         assert.equal(legacyRows.length, 1);
         assert.equal(legacyRows[0]!.value, value);
         assert.equal(await currentEntryHash(ctx.conn, sid, key), null);
@@ -449,8 +448,8 @@ describe("session file_cache 分流存储（两新表）", () => {
             mtimeMs: 1758576000456,
         });
 
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, value));
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key)), value);
+        unwrap(await sk.set(sid, "file_cache", key, value));
+        assert.equal(unwrap(await sk.get(sid, "file_cache", key)), value);
 
         const hash = await currentEntryHash(ctx.conn, sid, key);
         assert.notEqual(hash, null);
@@ -500,7 +499,7 @@ describe("session file_cache 分流存储（两新表）", () => {
         assert.equal(shapeRows[0]!.encoding, "zlib-b64");
         assert.equal(String(shapeRows[0]!.bytes_type), "text", "前置形态确为 TEXT");
 
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key)), value);
+        assert.equal(unwrap(await sk.get(sid, "file_cache", key)), value);
     });
 
     it("T-R9 同 hash 复用不改写存量行：set 命中 INSERT OR IGNORE，存量 zlib-b64 文本行原样保留", async () => {
@@ -523,7 +522,7 @@ describe("session file_cache 分流存储（两新表）", () => {
 
         // 再对同一 contentHash 调 sk.set（同一 value 编码出同一 hash）：blob 写入
         // 必须命中 INSERT OR IGNORE 复用存量行，而不是把已归一前的旧形态改写。
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key, value));
+        unwrap(await sk.set(sid, "file_cache", key, value));
 
         assert.equal(await blobCountByHash(ctx.conn, encoded!.contentHash), 1, "同 hash 复用：blob 表仍只有 1 行");
         const rows = await ctx.conn.query<{
@@ -538,7 +537,7 @@ describe("session file_cache 分流存储（两新表）", () => {
         // 反向判据：把实现里的 INSERT OR IGNORE 改成 INSERT OR REPLACE 时本用例
         // 变红——存量 b64 文本行会被新二进制形态整行替换（encoding→zlib、
         // TYPEOF→blob、byte_len 变短），上面三条形态断言先崩。
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key)), value);
+        assert.equal(unwrap(await sk.get(sid, "file_cache", key)), value);
     });
 
     it("T-BB3 历史脏形态：encoding=zlib 但存 base64 文本，get 还原原文（归一任务跑之前的存量）", async () => {
@@ -565,7 +564,7 @@ describe("session file_cache 分流存储（两新表）", () => {
         const rows = await ctx.conn.query<{ bytes_type: string }>("SELECT TYPEOF(bytes) AS bytes_type FROM session_file_cache_blob WHERE content_hash = ?", [encoded!.contentHash]);
         assert.equal(String(rows[0]!.bytes_type), "text", "前置形态确为 TEXT");
 
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key)), value);
+        assert.equal(unwrap(await sk.get(sid, "file_cache", key)), value);
     });
 
     it("T-R8 手工 INSERT 坏字节 blob 行（zlib-b64）：get 返回 null 不抛（解压失败自愈）", async () => {
@@ -584,6 +583,6 @@ describe("session file_cache 分流存储（两新表）", () => {
         await ctx.conn.execute("INSERT INTO session_file_cache_entry (session_id, key, content_hash, mtime_ms) VALUES (?, ?, ?, ?)", [sid, key, encoded!.contentHash, encoded!.mtimeMs]);
 
         // repository 捕获解码/解压失败按 miss 自愈返回 null，不向调用方抛异常。
-        assert.equal(unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, key)), null);
+        assert.equal(unwrap(await sk.get(sid, "file_cache", key)), null);
     });
 });

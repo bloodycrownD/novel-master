@@ -10,7 +10,6 @@ import {  getInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  buildGbkFilenameZip  } from "./helpers/gbk-zip-fixture.js";
 import { Encoding } from "@novel-master/core/common";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 async function listFilePaths(vfs: VfsService, dir: string): Promise<string[]> {
@@ -482,13 +481,13 @@ describe("VfsIoService（zip 导入导出）", () => {
         // session 仅用来埋脏数据；导入走全局 workplace（非会话目标，清场不触发）
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a"));
+        unwrap(await ctx.sessionKkv.set(session.id, "file_cache", "full:/a.md", "a"));
 
         const zipSvc = io();
         unwrap(await zipSvc.importZip({ bytes: ZipBuild.build(new Map([["readme.md", "global-r"]])), targetPath: GLOBAL_ROOT, overwriteConfirmed: true }));
 
         assert.equal(unwrap(await ctx.globalVfs().read(`${GLOBAL_ROOT}/readme.md`)).content, "global-r");
-        assert.equal(unwrap(await ctx.sessionKkv.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")), "a");
+        assert.equal(unwrap(await ctx.sessionKkv.get(session.id, "file_cache", "full:/a.md")), "a");
     });
 
     it("T-I2: ZIP 导入后前缀下全部目录（显式 directories 与隐式父链、深嵌套）带默认目录规则并参与裁剪", async () => {

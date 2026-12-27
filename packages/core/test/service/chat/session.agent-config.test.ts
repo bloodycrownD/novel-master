@@ -39,18 +39,19 @@ async function seedGlobalAgent(id: string, name: string): Promise<void> {
     unwrap(await ctx.agentService.insert(new Agent(id, "global", null, 0, "", Result.ok(def(name)))));
 }
 
-/** 原 getSessionAgentConfig 服务方法已退役：读经 queryById → Session.agentConfig（列 NULL 映射为 null）。 */
-async function readAgentConfig(sessionId: string) {
+/** 读会话行上的智能体绑定（旧 agentConfig 嵌套形状已摊平成会话行 agentId / modelId 两列；
+ * 旧 getSessionAgentConfig 服务方法随之退役，读经 queryById 直取两字段）。 */
+async function readBinding(sessionId: string): Promise<{ agentId: string | null; modelId: string | null }> {
     const session = unwrap(await getNovelMasterTestContext().sessions.queryById(sessionId));
-    return session?.agentConfig ?? null;
+    return { agentId: session?.agentId ?? null, modelId: session?.modelId ?? null };
 }
 
-/** 原 setSessionAgentConfig 服务方法已退役：写经 updateByParams({ id, agentConfig })（整体覆盖、bump updated_at）。 */
-async function writeAgentConfig(sessionId: string, config: { agentId: string; modelId?: string }): Promise<void> {
-    unwrap(await getNovelMasterTestContext().sessions.updateByParams({ id: sessionId, agentConfig: config }));
+/** 写会话绑定：updateByParams 的 agentId / modelId 字段「给了才改、传 null 清空」。 */
+async function bindSession(sessionId: string, changes: { agentId?: string | null; modelId?: string | null }): Promise<void> {
+    unwrap(await getNovelMasterTestContext().sessions.updateByParams({ id: sessionId, ...changes }));
 }
 
-describe("SessionService agent config（v2，T-S3）", () => {
+describe("SessionService 会话智能体绑定（agentId / modelId 列，T-S3）", () => {
     it("create 复制 workspace 当前 agentId + modelId 到新会话", async () => {
         const ctx = getNovelMasterTestContext();
         await seedGlobalAgent("ws-agent", "ws-agent");
@@ -60,8 +61,8 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "copy-ws" }));
 
-        const config = await readAgentConfig(session.id);
-        assert.deepEqual(config, { agentId: "ws-agent", modelId: TEST_SAVED_MODEL_A });
+        const binding = await readBinding(session.id);
+        assert.deepEqual(binding, { agentId: "ws-agent", modelId: TEST_SAVED_MODEL_A });
     });
 
     it("create workspace 无 modelId 时只写 agentId", async () => {
@@ -73,8 +74,8 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "no-model" }));
 
-        const config = await readAgentConfig(session.id);
-        assert.deepEqual(config, { agentId: "ws-agent-2" });
+        const binding = await readBinding(session.id);
+        assert.deepEqual(binding, { agentId: "ws-agent-2", modelId: null });
     });
 
     it("create workspace agentId 缺失时回落 general（现行显式查 general，T-AG2）", async () => {
@@ -92,11 +93,11 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "fallback-general" }));
 
-        const config = await readAgentConfig(session.id);
+        const binding = await readBinding(session.id);
         // 现行契约：指针空时显式查 general（项目层 → 全局层），回落目标固定为 general
         //（即使存在其他真实 agent）——回落目标变化属有意拍板。
-        assert.equal(config?.agentId, "general");
-        assert.equal(config?.modelId, undefined);
+        assert.equal(binding.agentId, "general");
+        assert.equal(binding.modelId, null);
     });
 
     it("create workspace 与 agent 库均空时抛 INVALID_ARGUMENT", async () => {
@@ -134,32 +135,28 @@ describe("SessionService agent config（v2，T-S3）", () => {
         }
     });
 
-    it("set 整份覆盖：切 agent 时由调用方带上要保留的 modelId", async () => {
+    // 旧「set 整份覆盖」契约已退役：agentId / modelId 两列各自独立（updateByParams
+    // 「给了才改、传 null 清空」），切 agent 不再要求调用方整份带上 modelId。
+
+    it("切 agent 只动 agentId，modelId 原样保留", async () => {
         const ctx = getNovelMasterTestContext();
         await seedGlobalAgent("seed", "seed");
+        await seedGlobalAgent("switched-agent", "switched-agent");
         unwrap(await ctx.state.setCurrentAgentId("seed"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "only-agent" }));
 
-        // 写口是整份覆盖：切 agent 时由调用方带上要保留的 modelId
-        const before = await readAgentConfig(session.id);
-        assert.equal(before?.modelId, TEST_SAVED_MODEL_A);
+        await bindSession(session.id, { agentId: "switched-agent" });
 
-        await writeAgentConfig(session.id, {
-            agentId: "switched-agent",
-            modelId: TEST_SAVED_MODEL_A,
-        });
-
-        const after = await readAgentConfig(session.id);
-        assert.deepEqual(after, {
+        assert.deepEqual(await readBinding(session.id), {
             agentId: "switched-agent",
             modelId: TEST_SAVED_MODEL_A,
         });
     });
 
-    it("set 整份覆盖：切 model 时由调用方带上当前 agentId", async () => {
+    it("改 model 只动 modelId，agentId 原样保留", async () => {
         const ctx = getNovelMasterTestContext();
         await seedGlobalAgent("seed", "seed");
         unwrap(await ctx.state.setCurrentAgentId("seed"));
@@ -167,25 +164,16 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "only-model" }));
 
-        await writeAgentConfig(session.id, {
-            agentId: "seed",
-            modelId: TEST_SAVED_MODEL_A,
-        });
+        await bindSession(session.id, { agentId: "seed", modelId: TEST_SAVED_MODEL_A });
+        await bindSession(session.id, { modelId: "22222222-2222-4222-8222-222222222222" });
 
-        const after = await readAgentConfig(session.id);
-        assert.deepEqual(after, {
+        assert.deepEqual(await readBinding(session.id), {
             agentId: "seed",
-            modelId: TEST_SAVED_MODEL_A,
-        });
-
-        const loaded = await readAgentConfig(session.id);
-        assert.deepEqual(loaded, {
-            agentId: "seed",
-            modelId: TEST_SAVED_MODEL_A,
+            modelId: "22222222-2222-4222-8222-222222222222",
         });
     });
 
-    it("set 整份覆盖：不带 modelId 即清除会话级 model 覆盖", async () => {
+    it("modelId 传 null 清除会话级 model 覆盖", async () => {
         const ctx = getNovelMasterTestContext();
         await seedGlobalAgent("seed", "seed");
         unwrap(await ctx.state.setCurrentAgentId("seed"));
@@ -194,68 +182,14 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "clear-model" }));
 
-        const before = await readAgentConfig(session.id);
-        assert.equal(before?.modelId, TEST_SAVED_MODEL_A);
+        assert.equal((await readBinding(session.id)).modelId, TEST_SAVED_MODEL_A);
 
-        await writeAgentConfig(session.id, { agentId: "seed" });
+        await bindSession(session.id, { modelId: null });
 
-        const after = await readAgentConfig(session.id);
-        assert.deepEqual(after, { agentId: "seed" });
-
-        const loaded = await readAgentConfig(session.id);
-        assert.deepEqual(loaded, { agentId: "seed" });
+        assert.deepEqual(await readBinding(session.id), { agentId: "seed", modelId: null });
     });
 
-    it("agent_config_json 列 NULL 映射为 agentConfig null（兼容未迁移老数据）", async () => {
-        const ctx = getNovelMasterTestContext();
-        await seedGlobalAgent("seed", "seed");
-        unwrap(await ctx.state.setCurrentAgentId("seed"));
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, { title: "null-column" }));
-
-        // 直接把列改回 NULL 模拟未迁移的老数据（现行仓储行映射把 NULL 归一为空配置，
-        // 不再报错；原 getSessionAgentConfig 的 CHAT_INVALID_ARGUMENT 通道随方法退役）。
-        await ctx.conn.execute("UPDATE chat_session SET agent_config_json = NULL WHERE id = ?", [session.id]);
-
-        const config = await readAgentConfig(session.id);
-        assert.equal(config, null);
-    });
-
-    it("copy 占位继承源 session 的 agent_config_json", async () => {
-        const ctx = getNovelMasterTestContext();
-        await seedGlobalAgent("seed", "seed");
-        unwrap(await ctx.state.setCurrentAgentId("seed"));
-        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_A));
-
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const source = unwrap(await ctx.sessions.create(project.id, { title: "copy-source" }));
-
-        // 改一下源配置，区别于 workspace 初始值
-        await writeAgentConfig(source.id, {
-            agentId: "copied-agent",
-            modelId: "copied-model",
-        });
-
-        // 现行 copy 是异步占位 + 后台搬运：占位会话落库时即继承源的 agent_config_json
-        //（见 session.manager.copy），故读占位的绑定即得继承结果。
-        const copy = unwrap(await ctx.sessions.copy(source.id));
-        const sourceConfig = await readAgentConfig(source.id);
-        const copyConfig = await readAgentConfig(copy.id);
-
-        // 源不变
-        assert.deepEqual(sourceConfig, {
-            agentId: "copied-agent",
-            modelId: "copied-model",
-        });
-        // 占位继承源
-        assert.deepEqual(copyConfig, {
-            agentId: "copied-agent",
-            modelId: "copied-model",
-        });
-    });
-
-    it("updateByParams 写 agentConfig 更新 updated_at_ms", async () => {
+    it("updateByParams 写绑定更新 updated_at_ms", async () => {
         const ctx = getNovelMasterTestContext();
         await seedGlobalAgent("seed", "seed");
         unwrap(await ctx.state.setCurrentAgentId("seed"));
@@ -265,8 +199,14 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
         const before = unwrap(await ctx.sessions.queryById(session.id));
         await new Promise((r) => setTimeout(r, 5));
-        await writeAgentConfig(session.id, { agentId: "a" });
+        await bindSession(session.id, { agentId: "a" });
         const after = unwrap(await ctx.sessions.queryById(session.id));
         assert.ok(before != null && after != null && after.updatedAtMs > before.updatedAtMs);
     });
+
+    // 「agent_config_json 列 NULL 映射」已删：agent_config_json 列已随形状摊平删除
+    //（chat-session-split-agent-model-v1 迁移），绑定即 agentId / modelId 两列本身。
+    // 「copy 占位继承源 session 的 agent_config_json」已删：复制会话已整体移除
+    //（3d53b8252，分叉是唯一派生入口），分叉继承绑定由 SessionManager.fork 用例守着
+    //（fork 出的会话 new Session(projectId, title, null, source.agentId, source.modelId)）。
 });

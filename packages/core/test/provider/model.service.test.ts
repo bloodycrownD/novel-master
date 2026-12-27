@@ -47,12 +47,14 @@ describe("ModelService fetch", () => {
 
         const { core, models } = modelServiceOf();
         unwrap(await core.get("providerService").update({ id: BUILTIN_PROVIDER_UUID_OPENAI, apiKey: "sk-test" }));
+        // 夹具已给内置 openai 种了一个默认模型行；「fetch 不落库」断言口径改为前后行数不变。
+        const before = unwrap(await models.queryByParams({ providerId: BUILTIN_PROVIDER_UUID_OPENAI }));
         const fetched = unwrap(await (await models.fetchByProviderId(BUILTIN_PROVIDER_UUID_OPENAI)).result);
         assert.equal(fetched.length, 2);
         assert.ok(fetched.some((m) => m.vendorModelId === "gpt-4o"));
         assert.ok(fetched.some((m) => m.vendorModelId === "gpt-4o-mini"));
         const saved = unwrap(await models.queryByParams({ providerId: BUILTIN_PROVIDER_UUID_OPENAI }));
-        assert.equal(saved.length, 0);
+        assert.equal(saved.length, before.length, "fetch 不得新增落库行");
         TransportRegistry.clear();
     });
 
@@ -301,7 +303,7 @@ describe("ModelService delete（T-SM8，静态引用扫描门禁已拆除）", (
         assert.equal(unwrap(await models.queryById(saved.id)), null);
     });
 
-    it("chat_session.agent_config_json.modelId 引用时直接删除成功", async () => {
+    it("chat_session.model_id 引用时直接删除成功", async () => {
         const { ctx, models } = modelServiceOf();
         const saved = unwrap(await models.insert({
             providerId: BUILTIN_PROVIDER_UUID_OPENAI,
@@ -309,34 +311,20 @@ describe("ModelService delete（T-SM8，静态引用扫描门禁已拆除）", (
         }));
         const project = unwrap(await ctx.projects.create(`proj-sess-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        // 旧 setSessionAgentConfig 已退役：agent 绑定现走 updateByParams 的 agentConfig 字段（整体覆盖）。
+        // 旧 setSessionAgentConfig / agentConfig 嵌套形状已退役：会话引用模型现在
+        // 是 chat_session.model_id 列（updateByParams 的 modelId 字段）。
         unwrap(await ctx.sessions.updateByParams({
             id: session.id,
-            agentConfig: {
-                agentId: `agent-sess-${randomUUID()}`,
-                modelId: saved.id,
-            },
+            agentId: `agent-sess-${randomUUID()}`,
+            modelId: saved.id,
         }));
         unwrap(await models.deleteById(saved.id));
         assert.equal(unwrap(await models.queryById(saved.id)), null);
     });
 
-    it("chat_session.agent_config_json 为脏 JSON 时仍能正常删除", async () => {
-        const { ctx, models } = modelServiceOf();
-        const saved = unwrap(await models.insert({
-            providerId: BUILTIN_PROVIDER_UUID_OPENAI,
-            vendorModelId: uniqueVendor("gpt-4o"),
-        }));
-        const project = unwrap(await ctx.projects.create(`proj-dirty-${Date.now()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        await ctx.conn.execute(`UPDATE chat_session SET agent_config_json = ? WHERE id = ?`, [
-            "{坏 JSON",
-            session.id,
-        ]);
-
-        unwrap(await models.deleteById(saved.id));
-        assert.equal(unwrap(await models.queryById(saved.id)), null);
-    });
+    // 「chat_session.agent_config_json 为脏 JSON 时仍能正常删除」已删：agent_config_json
+    // 列已随形状摊平删除（chat_session-split-agent-model-v1 迁移），会话对模型的引用
+    // 现在是 model_id 外键列，脏 JSON 形态不再存在。
 });
 
 describe("ModelService enable toggle（模型启用开关）", () => {

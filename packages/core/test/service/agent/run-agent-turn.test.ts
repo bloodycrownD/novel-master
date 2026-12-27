@@ -36,13 +36,12 @@ function scanComposerRanges(
     return out;
 }
 
-/** 测试用 savedModelId（schema/state 指针均要求 UUID 形态；本文件用例只到前奏，值不被消费）。 */
-const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000c1";
-
+// 模型 pin 必须是模型表里真实存在的行（queryBySession 按 savedModelId 查行，查不到即
+// AGENT_MODEL_NOT_SET）：统一 pin 夹具种入的模型行 ctx.seededModel。
 const sampleDefinition: AgentDefinition = {
     name: "Test",
     prompts: { persist: [], dynamic: [] },
-    model: TEST_SAVED_MODEL_ID,
+    get model() { return getNovelMasterTestContext().seededModel.id; },
 };
 
 /** 空规则视图 / 含可见文件的规则视图两个 helper 已随 evaluateRuleView 覆盖撤除（§4.2 workplace 内化；发送路径不消费规则视图，见 T-CR3）。 */
@@ -132,14 +131,14 @@ async function makeRuntime(overrides: {
         unwrap(await agentService.insert(agent));
     }
     unwrap(await ctx.state.setCurrentAgentId("a1"));
-    unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
+    unwrap(await ctx.state.setCurrentModelId(getNovelMasterTestContext().seededModel.id));
     return {
         conn: ctx.conn,
         state: ctx.state,
         sessions: {
             // AgentTurnSessions 现行面：queryById / createSubSession（旧 getSessionAgentConfig 已退役）。
             // 服务实现只消费 createSubSession（子代理链），本文件用例走不到——显式抛错桩。
-            queryById: async (id: string) => Result.ok({ id, agentConfig: { agentId: "a1" } }),
+            queryById: async (id: string) => Result.ok({ id, agentId: "a1" }),
             createSubSession: notWiredStub("createSubSession"),
         } as unknown as AgentTurnDeps["sessions"],
         messages: {
@@ -163,13 +162,6 @@ async function makeRuntime(overrides: {
             }) as unknown as AgentTurnDeps["messages"]["delete"],
             // AgentRunnerMessages 其余成员：本文件用例不消费，显式抛错桩。
             queryById: notWiredStub("queryById"),
-            begin: notWiredStub("begin"),
-            complete: notWiredStub("complete"),
-            updateByParams: notWiredStub("updateByParams"),
-            updateContent: notWiredStub("updateContent"),
-            fork: notWiredStub("fork"),
-            updateHiddenRange: notWiredStub("updateHiddenRange"),
-            truncateAfter: notWiredStub("truncateAfter"),
         } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {
             // capture / release 返回 Result；override 仍写裸 throw 语义，这里包 Ok。
@@ -197,7 +189,8 @@ function turnService(runtime: AgentTurnRuntime) {
     // 必须登记在这一代（freshCore 每次 install 清上一代的行缓存，makeRuntime 里登记的不作数）。
     registerInternalRow(
         "sessionManager",
-        { queryById: async (id: string) => Result.ok({ id, agentConfig: { agentId: "a1" } }) } as unknown as CoreSet["sessionManager"],
+        // Session 实体摊平后智能体绑定是 agentId/modelId 字段（agentConfig 读口退役）。
+        { queryById: async (id: string) => Result.ok({ id, agentId: "a1" }) } as unknown as CoreSet["sessionManager"],
     );
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);

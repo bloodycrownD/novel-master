@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -21,27 +20,27 @@ describe("SessionKkvService", () => {
         const s1 = `s1-${testIsolationSuffix()}`;
         const s2 = `s2-${testIsolationSuffix()}`;
 
-        unwrap(await sk.set(s1, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
-        unwrap(await sk.set(s1, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", '{"body":"x","mtimeMs":1}'));
-        unwrap(await sk.set(s2, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", '{"body":"y","mtimeMs":2}'));
+        unwrap(await sk.set(s1, "unrelated", "unrelated", "[]"));
+        unwrap(await sk.set(s1, "file_cache", "full:/a.md", '{"body":"x","mtimeMs":1}'));
+        unwrap(await sk.set(s2, "file_cache", "full:/a.md", '{"body":"y","mtimeMs":2}'));
 
         assert.equal(
-            unwrap(await sk.get(s1, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY)),
+            unwrap(await sk.get(s1, "unrelated", "unrelated")),
             "[]",
         );
         assert.equal(
-            unwrap(await sk.get(s1, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
+            unwrap(await sk.get(s1, "file_cache", "full:/a.md")),
             '{"body":"x","mtimeMs":1}',
         );
         assert.equal(
-            unwrap(await sk.get(s2, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
+            unwrap(await sk.get(s2, "file_cache", "full:/a.md")),
             '{"body":"y","mtimeMs":2}',
         );
 
 
-        unwrap(await sk.delete(s1, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md"));
+        unwrap(await sk.delete(s1, "file_cache", "full:/a.md"));
         assert.equal(
-            unwrap(await sk.get(s1, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
+            unwrap(await sk.get(s1, "file_cache", "full:/a.md")),
             null,
         );
     });
@@ -50,15 +49,15 @@ describe("SessionKkvService", () => {
         const ctx = getNovelMasterTestContext();
         const sk = testSessionKkv(ctx.conn);
         const sid = `dom-${testIsolationSuffix()}`;
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, "[]"));
-        unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md", '{"body":"z","mtimeMs":1}'));
-        unwrap(await sk.clearDomain(sid, SESSION_KKV_DOMAIN_FILE_CACHE));
+        unwrap(await sk.set(sid, "unrelated", "unrelated", "[]"));
+        unwrap(await sk.set(sid, "file_cache", "full:/z.md", '{"body":"z","mtimeMs":1}'));
+        unwrap(await sk.clearDomain(sid, "file_cache"));
         assert.equal(
-            unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md")),
+            unwrap(await sk.get(sid, "file_cache", "full:/z.md")),
             null,
         );
         assert.equal(
-            unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY)),
+            unwrap(await sk.get(sid, "unrelated", "unrelated")),
             "[]",
         );
     });
@@ -70,7 +69,7 @@ describe("SessionKkvService", () => {
         const sk = testSessionKkv(ctx.conn);
         unwrap(await sk.set(
             session.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             "full:/a.md",
             '{"body":"kept-until-delete","mtimeMs":1}',
         ));
@@ -78,7 +77,7 @@ describe("SessionKkvService", () => {
         unwrap(await ctx.sessions.deleteByParams({ ids: [session.id] }));
         await purgeSoftDeleted();
         assert.equal(
-            unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
+            unwrap(await sk.get(session.id, "file_cache", "full:/a.md")),
             null,
         );
     });

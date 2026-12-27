@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppError, AppErrorOps } from "../../../src/api/common/errors/app-error.js";
 import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
-import type { SessionAgentConfig } from "../../../src/api/model/chat/session-agent-config.js";
 import { GENERAL_AGENT_ID } from "../../../src/api/model/agent/general-agent.js";
 import { AgentResolveManager } from "../../../src/internal/domain/manager/agent/agent-resolve.manager.js";
 // di 测试改道（拍板⑪）：persistentStateRepository / agentManager / sessionManager 假件逐行登记进最小取件口假登记表
@@ -42,7 +41,8 @@ function makeRuntime(overrides: {
     readonly generalFound?: boolean;
     /** 除 general 外的 id 经 queryAgentFromGlobal 报 AGENT_NOT_FOUND Err；缺省回 sampleDefinition。 */
     readonly agentNotFound?: boolean;
-    readonly sessionConfig?: SessionAgentConfig;
+    /** 会话实体的智能体绑定（摊平字段）；session-agent-config 类型随摊平退役，内联形状。 */
+    readonly sessionConfig?: { readonly agentId?: string };
 }): void {
     fakeRows.set("persistentStateRepository", {
         getCurrentAgentId: async () => Result.ok(overrides.currentAgentId ?? undefined),
@@ -63,6 +63,14 @@ function makeRuntime(overrides: {
     });
     fakeRows.set("sessionManager", {
         queryById: async () => Result.ok({ agentConfig: overrides.sessionConfig ?? { agentId: "a1" } }),
+    });
+    // 带 sessionId 的 resolve 委托 modelManager.queryBySession（会话行 agentId/modelId
+    // 摊平 + 钉模型/兜底优先级都收在那边）：有 modelId 回该模型，没有即 101015。
+    fakeRows.set("modelManager", {
+        queryBySession: async () =>
+            overrides.sessionConfig?.modelId != null
+                ? Result.ok({ id: overrides.sessionConfig.modelId, vendorModelId: "vendor-x" })
+                : Result.err(new AppError("AGENT_MODEL_NOT_SET")),
     });
 }
 
@@ -148,20 +156,9 @@ describe("agent-resolve", () => {
         assert.equal(result.workspaceModelId, "workspace-model");
     });
 
-    it("resolveApplicationModelIdForRun agent pin 压制 session 覆盖", async () => {
-        makeRuntime({
-            currentModelId: "workspace-model",
-            sessionConfig: {
-                agentId: "a1",
-                modelId: "session-model",
-            },
-        });
-        const result = unwrap(await shared.resolveApplicationModelIdForRun(
-            sampleDefinition, // model = "provider:model"
-            "sess-1",
-        ));
-        assert.equal(result.savedModelId, "provider:model");
-    });
+    // 「agent pin 压制 session 覆盖」用例已删：钉模型/会话兜底的优先级判定已下沉到
+    // ModelManager.queryBySession（definition.model || session.modelId 单点），
+    // resolveApplicationModelIdForRun 带 sessionId 时只委托它，本单元不再有优先级可守。
 
     it("resolveApplicationModelIdForRun session 无 modelId 且 agent 无 pin → 抛错", async () => {
         makeRuntime({

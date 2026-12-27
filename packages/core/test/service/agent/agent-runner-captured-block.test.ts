@@ -26,9 +26,8 @@ import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/reg
 import { mountToolRegistry } from "../../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import type { VfsManager } from "../../../src/internal/domain/manager/vfs/vfs.manager.js";
-import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
+import {  createMemorySessionKkv, fileCacheRepositoryOverSessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  noopModelRepository  } from "../../helpers/noop-model-repo.js";
 
 const MOCK_PROJECT_ID = "test-project";
@@ -62,7 +61,9 @@ function registerRunnerDeps(options: {
         chat: (_kind: unknown, req: LlmChatRequest) => options.modelRequests.request(req),
     } as unknown as LlmProtocolManager);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
-    registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
+    const sessionKkv = options.sessionKkv ?? createMemorySessionKkv();
+    registerInternalRow("sessionKkv", sessionKkv);
+    registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
     registerInternalRow("modelRepository", noopModelRepository());
     const stubProvider = new LlmProvider("stub-provider", null, "openai", "https://stub.invalid/v1", "stub", {}, {}, false, 0, 0);
     registerInternalRow("providerManager", {
@@ -122,7 +123,7 @@ function mockToolCtx(
         vfs,
         projectId: MOCK_PROJECT_ID,
         sessionId: MOCK_SESSION_ID,
-        sessionKkv,
+        fileCache: fileCacheRepositoryOverSessionKkv(sessionKkv),
     };
 }
 
@@ -181,7 +182,7 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
             registry,
             toolCtx: mockToolCtx(vfs, sessionKkv),
             eventBus: new SimpleEventBus(),
-            sessionKkv,
+            fileCache: fileCacheRepositoryOverSessionKkv(sessionKkv),
         });
 
         unwrap(await runner.run({
@@ -195,7 +196,7 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
 
         assert.equal(unwrap(await vfs.read("/out.txt")).content, "mutated");
         const cached = unwrap(
-            await sessionKkv.get(MOCK_SESSION_ID, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/out.txt"),
+            await sessionKkv.get(MOCK_SESSION_ID, "file_cache", "full:/out.txt"),
         );
         assert.notEqual(cached, null, "write 应 upsert file_cache（full:/out.txt）");
     });

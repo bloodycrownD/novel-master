@@ -45,9 +45,6 @@ mock.module("../../src/internal/domain/component/session-kkv/file-cache-blob-cod
 });
 
 // 3) mock 之后再动态 import 被测链路（顺序不可换）。
-const { SESSION_KKV_DOMAIN_FILE_CACHE } = await import(
-    "../../src/api/model/session-kkv/session-kkv-domains.js"
-);
 const { FileCacheCodec } = await import(
     "../../src/internal/domain/component/session-kkv/file-cache-codec.js"
 );
@@ -59,6 +56,9 @@ const { freshCore, getInternalRow, registerInternalRow } = await import(
 );
 const { SqliteSessionKkvRepository } = await import(
     "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js"
+);
+const { FileCacheRepository } = await import(
+    "../../src/internal/domain/repository/session-kkv/impl/file-cache.repository.js"
 );
 const { TdbcTemplate } = await import("../../src/internal/infra/tdbc/logic/tdbc-template.js");
 const { FileCache } = await import(
@@ -76,6 +76,9 @@ function testSessionKkv(conn: TdbcConnection) {
     freshCore(conn);
     const srcRepo = new SqliteSessionKkvRepository(new TdbcTemplate(conn));
     registerInternalRow("sessionKkv", srcRepo);
+    // file_cache 域改走 FileCacheRepository 行：同样补登记 src 血缘实例，让经
+    // CoreContainer 取行的管理器（assemble 的批量预取 / 回填写）也走 codec spy。
+    registerInternalRow("fileCacheRepository", new FileCacheRepository(new TdbcTemplate(conn)));
     return srcRepo;
 }
 
@@ -93,14 +96,14 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
             const sid = `bf3b-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
             const value = FileCacheCodec.serializeFileCachePayload({ body: `bf3b-body-${sid}`, mtimeMs: 1 });
 
-            unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md", value));
+            unwrap(await sk.set(sid, "file_cache", "full:/bf3b.md", value));
             assert.equal(compressCalls, 1, "blob 不存在时必须真压缩一次");
             assert.ok(hashCalls >= 1, "hash 比对必须被调用");
 
             // blob 已在库（clearDomain 只删引用行，blob 内容寻址全库共享）
-            unwrap(await sk.clearDomain(sid, SESSION_KKV_DOMAIN_FILE_CACHE));
+            unwrap(await sk.clearDomain(sid, "file_cache"));
             const before = compressCalls;
-            unwrap(await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md", value));
+            unwrap(await sk.set(sid, "file_cache", "full:/bf3b.md", value));
 
             assert.equal(
                 compressCalls,
@@ -109,7 +112,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
             );
             // get 的返回形态已改为整行信封（SessionKkvEntry），载荷在 .value 字段。
             assert.equal(
-                unwrap(await sk.get(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/bf3b.md"))?.value,
+                unwrap(await sk.get(sid, "file_cache", "full:/bf3b.md"))?.value,
                 value,
                 "免压缩路径仍要逐字节还原"
             );
@@ -142,7 +145,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
 
             // 清 file_cache 引用行（blob 保留）→ 二次 assemble 仍 miss，
             // 读 VFS 后台回填；此时 blob 已在库 → 免压缩
-            unwrap(await sk.clearDomain(session.id, SESSION_KKV_DOMAIN_FILE_CACHE));
+            unwrap(await sk.clearDomain(session.id, "file_cache"));
             const out2 = await assembleDisplay(scope, deps);
             assert.match(out2.workplaceDisplay, /bf3c-unique-/, "二次组装仍出正文（自愈重读）");
             await FileCache.settlePendingBackfills();

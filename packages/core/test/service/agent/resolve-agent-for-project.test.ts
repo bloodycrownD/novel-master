@@ -37,6 +37,7 @@ function definition(name: string): AgentDefinition {
  */
 function makeRuntime(options: {
     readonly globalAgent?: (agentId: string) => Result<AgentDefinition | null, AppError>;
+    /** 会话实体的智能体绑定（摊平字段），null = 会话不存在。 */
     readonly sessionConfig?: { readonly agentId?: string } | null;
 }): void {
     fakeRows.set("persistentStateRepository", {
@@ -50,7 +51,8 @@ function makeRuntime(options: {
             agentId === "global-agent" ? Result.ok(definition("全局助手")) : Result.ok(null)),
     });
     fakeRows.set("sessionManager", {
-        queryById: async () => Result.ok(options.sessionConfig == null ? null : { agentConfig: options.sessionConfig }),
+        // Session 实体上智能体绑定已摊平成 agentId/modelId 字段（agentConfig 读口退役）。
+        queryById: async () => Result.ok(options.sessionConfig == null ? null : options.sessionConfig),
     });
 }
 

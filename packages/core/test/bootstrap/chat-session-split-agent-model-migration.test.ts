@@ -18,7 +18,6 @@ const MIGRATION_ID = "chat-session-split-agent-model-v1";
 interface LegacySessionRow {
     readonly id: string;
     readonly title: string | null;
-    readonly composerDraftJson: string | null;
     readonly parentSessionId: string | null;
     readonly createdAtMs: number;
     readonly updatedAtMs: number;
@@ -40,8 +39,8 @@ async function downgradeToLegacyShape(conn: TdbcConnection): Promise<void> {
 
 async function insertLegacyRow(conn: TdbcConnection, row: LegacySessionRow): Promise<void> {
     await conn.execute(
-        "INSERT INTO chat_session (id, project_id, title, composer_draft_json, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [row.id, "project-1", row.title, row.composerDraftJson, row.parentSessionId, row.createdAtMs, row.updatedAtMs, row.deletedAtMs, row.agentConfigJson],
+        "INSERT INTO chat_session (id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_config_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [row.id, "project-1", row.title, row.parentSessionId, row.createdAtMs, row.updatedAtMs, row.deletedAtMs, row.agentConfigJson],
     );
 }
 
@@ -55,7 +54,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
                 {
                     id: "s-full",
                     title: "完整配置",
-                    composerDraftJson: JSON.stringify({ text: "草稿" }),
                     parentSessionId: null,
                     createdAtMs: 100,
                     updatedAtMs: 200,
@@ -65,7 +63,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
                 {
                     id: "s-agent-only",
                     title: "只有智能体",
-                    composerDraftJson: null,
                     parentSessionId: "parent-1",
                     createdAtMs: 101,
                     updatedAtMs: 201,
@@ -75,7 +72,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
                 {
                     id: "s-model-only",
                     title: "只有模型",
-                    composerDraftJson: null,
                     parentSessionId: null,
                     createdAtMs: 102,
                     updatedAtMs: 202,
@@ -85,7 +81,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
                 {
                     id: "s-bad-json",
                     title: "坏 JSON",
-                    composerDraftJson: null,
                     parentSessionId: null,
                     createdAtMs: 103,
                     updatedAtMs: 203,
@@ -95,7 +90,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
                 {
                     id: "s-null",
                     title: null,
-                    composerDraftJson: null,
                     parentSessionId: null,
                     createdAtMs: 104,
                     updatedAtMs: 204,
@@ -105,7 +99,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
                 {
                     id: "s-empty",
                     title: "空串",
-                    composerDraftJson: null,
                     parentSessionId: null,
                     createdAtMs: 105,
                     updatedAtMs: 205,
@@ -132,14 +125,13 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
             const migrated = await conn.query<{
                 id: string;
                 title: string | null;
-                composer_draft_json: string | null;
                 parent_session_id: string | null;
                 created_at_ms: number;
                 updated_at_ms: number;
                 deleted_at_ms: number | null;
                 agent_id: string | null;
                 model_id: string | null;
-            }>("SELECT id, title, composer_draft_json, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_id, model_id FROM chat_session");
+            }>("SELECT id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, agent_id, model_id FROM chat_session");
             const byId = new Map(migrated.map((row) => [row.id, row]));
 
             assert.deepEqual(
@@ -163,7 +155,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
             assert.deepEqual(byId.get("s-full"), {
                 id: "s-full",
                 title: "完整配置",
-                composer_draft_json: JSON.stringify({ text: "草稿" }),
                 parent_session_id: null,
                 created_at_ms: 100,
                 updated_at_ms: 200,
@@ -174,7 +165,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
             assert.deepEqual(byId.get("s-agent-only"), {
                 id: "s-agent-only",
                 title: "只有智能体",
-                composer_draft_json: null,
                 parent_session_id: "parent-1",
                 created_at_ms: 101,
                 updated_at_ms: 201,
@@ -185,7 +175,6 @@ describe("chat-session-split-agent-model-v1 迁移", () => {
             assert.deepEqual(byId.get("s-null"), {
                 id: "s-null",
                 title: null,
-                composer_draft_json: null,
                 parent_session_id: null,
                 created_at_ms: 104,
                 updated_at_ms: 204,

@@ -51,7 +51,7 @@ describe("VFS directory nodes", () => {
             unwrap(await vfs.mkdir(drafts));
             const listed = unwrap(await vfs.ls(root));
             assert.deepEqual(listed.map((e) => ({ path: e.path, kind: e.kind, version: e.version })), [
-                { path: drafts, kind: "directory", version: 0 },
+                { path: drafts, kind: "directory", version: null },
             ]);
             assert.deepEqual(unwrap(await vfs.ls(drafts)), []);
             const paths = unwrap(await vfs.glob("**/.keep", { cwd: root }));

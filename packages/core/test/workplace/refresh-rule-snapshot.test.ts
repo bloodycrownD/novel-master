@@ -8,7 +8,6 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -25,13 +24,13 @@ describe("clearPromptCaches(T-CR2)", () => {
         const notePath = `${root}/note.md`;
 
         // 预填 file_cache，确认 clearPromptCaches 会清空（另一个会话的不动）
-        unwrap(await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "stale", mtimeMs: 1 })));
-        unwrap(await sk.set(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "keep", mtimeMs: 1 })));
+        unwrap(await sk.set(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "stale", mtimeMs: 1 })));
+        unwrap(await sk.set(otherSession.id, "file_cache", FileCacheCodec.fileCacheKey("full", notePath), FileCacheCodec.serializeFileCachePayload({ body: "keep", mtimeMs: 1 })));
 
         unwrap(await getInternalRow("sessionCacheService").clearPromptCaches(session.id));
 
         const cacheKey = FileCacheCodec.fileCacheKey("full", notePath);
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null);
-        assert.notEqual(unwrap(await sk.get(otherSession.id, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKey)), null);
+        assert.equal(unwrap(await sk.get(session.id, "file_cache", cacheKey)), null);
+        assert.notEqual(unwrap(await sk.get(otherSession.id, "file_cache", cacheKey)), null);
     });
 });

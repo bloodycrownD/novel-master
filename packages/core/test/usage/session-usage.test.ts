@@ -91,7 +91,7 @@ async function insertLedger(seed: LedgerSeed): Promise<void> {
 /** 换装本轮依赖：会话 / 模型 / build 产物 / 权重假件 + 绑测试库的账本仓储。 */
 function mount(options: { readonly visible: readonly NovelMasterChatMessage[]; readonly model: Model | null }): void {
     registerInternalRow("usageRecordRepository", new SqliteUsageRecordRepository(new TdbcTemplate(getNovelMasterTestContext().conn)));
-    registerInternalRow("sessionRepository", { queryById: async () => Result.ok(new Session(PROJECT_ID, null, null, { agentId: "agent-x", modelId: MODEL_ID })) } as unknown as SessionRepository);
+    registerInternalRow("sessionRepository", { queryById: async () => Result.ok(new Session(PROJECT_ID, null, null, "agent-x", MODEL_ID)) } as unknown as SessionRepository);
     registerInternalRow("modelRepository", { queryById: async () => Result.ok(options.model) } as unknown as SqliteModelRepository);
     registerInternalRow("sessionPromptInputManager", { build: async () => Result.ok(makeBundle(options.visible)) } as unknown as SessionPromptInputManager);
     registerInternalRow("tokenEstimatorStateManager", { rates: async () => ONES } as unknown as TokenEstimatorStateManager);

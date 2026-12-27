@@ -1,8 +1,9 @@
 /**
  * PromptUsageManager.estimateSession（收窄后的会话 token 读口）：
- * build → 模型解析链（definition.model 优先于 agentConfig.modelId）→
- * sessionUsageManager.contextUsage → 权重随读数带出；build 分段弃权沿 null、
- * 已知失败沿 err、无模型走 gpt 起点权重；服务行 estimateSession 同一转调。
+ * build → 会话当前模型（modelManager.queryBySession；钉模型/会话兜底的
+ * 优先级在该读口内单点判定）→ sessionUsageManager.contextUsage → 权重随
+ * 读数带出；build 分段弃权沿 null、已知失败沿 err、解析不出模型
+ * （AGENT_MODEL_NOT_SET）按无模型走起点权重；服务行 estimateSession 同一转调。
  *
  * 依赖全部登记行假件——build 全链与占用算法分别由 session-prompt-input 与
  * test/usage/session-usage 覆盖，本文件只锁编排壳的转调与通道语义。
@@ -19,6 +20,8 @@ import type { SessionPromptInputBundle } from "../../../src/api/model/chat/sessi
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Session } from "../../../src/api/model/session/session.js";
 import { Result } from "../../../src/api/common/errors/result.js";
+import { TOKEN_ESTIMATE_START_RATES } from "../../../src/api/common/token-estimate/token-feature-buckets.js";
+import { AppError } from "../../../src/api/common/errors/app-error.js";
 import { freshCore, getInternalRow, registerInternalRow } from "../../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
@@ -34,7 +37,7 @@ interface BuildFake {
 let lastBuildOptions: { readonly shouldBail?: () => boolean } | undefined;
 let lastRatesModelId: string | undefined;
 
-function mount(options: { readonly build?: BuildFake; readonly definitionModelId?: string; readonly usage?: { readonly tokenCount: number; readonly contextWindow: number | null; readonly source: "provider" | "heuristic" } }): void {
+function mount(options: { readonly build?: BuildFake; readonly modelErr?: boolean; readonly modelId?: string; readonly usage?: { readonly tokenCount: number; readonly contextWindow: number | null; readonly source: "provider" | "heuristic" } }): void {
     lastBuildOptions = undefined;
     lastRatesModelId = undefined;
     const messages: readonly NovelMasterChatMessage[] = [];
@@ -49,7 +52,13 @@ function mount(options: { readonly build?: BuildFake; readonly definitionModelId
             return Result.ok(bundle);
         },
     } as unknown as SessionPromptInputManager);
-    registerInternalRow("sessionRepository", { queryById: async () => Result.ok(new Session("project-x", null, null, { agentId: "agent-x", modelId: MODEL_ID })) } as unknown as SessionRepository);
+    registerInternalRow("sessionRepository", { queryById: async () => Result.ok(new Session("project-x", null, null, "agent-x", MODEL_ID)) } as unknown as SessionRepository);
+    // 会话当前模型读口假件：queryBySession 由 options.modelControl 可编程（默认回 MODEL_ID）。
+    registerInternalRow("modelManager", {
+        queryBySession: async () => (options.modelErr === true
+            ? Result.err(new AppError("AGENT_MODEL_NOT_SET"))
+            : Result.ok({ id: options.modelId ?? MODEL_ID })),
+    } as unknown as { queryBySession(sessionId: string): Promise<Result<{ id: string }, never>> });
     registerInternalRow("sessionUsageManager", {
         contextUsage: async () => Result.ok(options.usage ?? { tokenCount: 123, contextWindow: 128_000, source: "provider" }),
     } as unknown as SessionUsageManager);
@@ -75,12 +84,18 @@ describe("PromptUsageManager.estimateSession", () => {
         assert.equal(stats.rates.han, 2);
     });
 
-    it("模型解析链：definition.model 优先于 agentConfig.modelId", async () => {
-        mount({ definitionModelId: "pinned-model" });
+    // 「definition.model 优先于 agentConfig.modelId」用例已删：钉模型/会话兜底的
+    // 优先级判定已下沉到 modelManager.queryBySession（definition.model ||
+    // session.modelId 单点），由 model-manager 用例守着；本单元只消费它的读数。
+
+    it("解析不出模型（AGENT_MODEL_NOT_SET）→ savedModelId 为空、权重走起点表", async () => {
+        mount({ modelErr: true });
         const manager = getInternalRow("promptUsageManager");
 
         const stats = unwrapStats(await manager.estimateSession({ projectId: "project-x", sessionId: "sess-x" }));
-        assert.equal(stats.savedModelId, "pinned-model");
+        assert.equal(stats.savedModelId, undefined);
+        assert.equal(lastRatesModelId, undefined, "无模型不按模型读权重");
+        assert.deepEqual(stats.rates, TOKEN_ESTIMATE_START_RATES);
     });
 
     it("build 分段弃权（run 在途）沿 Result.ok(null)", async () => {

@@ -75,12 +75,15 @@ function registerResolveDeps(preferences: PersistentPreferences, queryById: (id:
 }
 
 describe("resolvePreviewThinkingContext", () => {
-    it("取不到模型时兜底：requestThinkingEnabled true + protocol openai", async () => {
-        registerResolveDeps(makePreferences(true), async () => Result.ok(null));
-        const result = unwrap(await previewThinkingContext.resolve({
-            agentModelId: undefined,
-            sessionModelId: undefined,
-        }));
+    // 接口变更注记：旧 resolve({agentModelId, sessionModelId}) 的「钉模型优先于
+    // 会话覆盖」优先级已上移到 ModelManager.queryBySession（definition.model ||
+    // session.modelId 单点）；本单元只收解析后的 savedModelId 读档位与协议。
+
+    it("不传 savedModelId 时兜底：requestThinkingEnabled true + protocol openai", async () => {
+        registerResolveDeps(makePreferences(true), async () => {
+            throw new Error("不应读模型仓储");
+        });
+        const result = unwrap(await previewThinkingContext.resolve(undefined));
         assert.deepEqual(result, {
             enabled: true,
             requestThinkingEnabled: true,
@@ -88,7 +91,7 @@ describe("resolvePreviewThinkingContext", () => {
         });
     });
 
-    it("agent pin 优先于会话覆盖：档位按 pin 模型读取", async () => {
+    it("按传入的 savedModelId 读档位（钉模型/会话兜底的优先级在 queryBySession）", async () => {
         const readIds: string[] = [];
         const protocolIds: string[] = [];
         registerLlmProtocol("openai", protocolIds);
@@ -96,13 +99,9 @@ describe("resolvePreviewThinkingContext", () => {
             readIds.push(id);
             return Result.ok(id === "m-agent" ? makeSaved("m-agent", "off") : null);
         });
-        const result = unwrap(await previewThinkingContext.resolve({
-            agentModelId: "m-agent",
-            sessionModelId: "m-session",
-        }));
-        // 只读 pin 模型（档位与协议推断都不落会话覆盖），且 enabled 直通偏好值
-        assert.ok(readIds.length > 0);
-        assert.ok(readIds.every((id) => id === "m-agent"));
+        const result = unwrap(await previewThinkingContext.resolve("m-agent"));
+        // 只读传入的那一个模型 id，enabled 直通偏好值
+        assert.deepEqual(readIds, ["m-agent"]);
         assert.equal(result.enabled, false);
         assert.equal(result.requestThinkingEnabled, false);
         assert.equal(result.protocol, "openai");
@@ -113,9 +112,7 @@ describe("resolvePreviewThinkingContext", () => {
         const protocolIds: string[] = [];
         registerLlmProtocol("gemini", protocolIds);
         registerResolveDeps(makePreferences(true), async () => Result.ok(makeSaved("m-off", "off")));
-        const result = unwrap(await previewThinkingContext.resolve({
-            agentModelId: "m-off",
-        }));
+        const result = unwrap(await previewThinkingContext.resolve("m-off"));
         assert.equal(result.requestThinkingEnabled, false);
         assert.equal(result.protocol, "gemini");
         assert.deepEqual(protocolIds, ["m-off"]);

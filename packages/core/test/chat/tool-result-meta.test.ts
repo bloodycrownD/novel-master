@@ -78,7 +78,7 @@ describe("tool_result 跳转信息从 result.value 取（T-TR6）", () => {
                 name: "demo",
                 path: "SKILL.md",
                 content: "技能正文",
-                version: 3,
+                version: "v-3",
                 truncated: false,
             }),
         };
@@ -109,7 +109,7 @@ describe("ToolResultViews.from(block).skillRef（T-TR6）", () => {
             type: "tool_result",
             toolUseId: "tu_skill_ref",
             tool: "skill",
-            result: Result.ok({ action: "load", domain: "project", name: "demo", projectId: "proj-1", path: "SKILL.md", content: "技能正文", version: 3, truncated: false }),
+            result: Result.ok({ action: "load", domain: "project", name: "demo", projectId: "proj-1", path: "SKILL.md", content: "技能正文", version: "v-3", truncated: false }),
         };
         const view = ToolResultViews.from(roundTrip(block));
         assert.equal(view.ok, true);
@@ -121,7 +121,7 @@ describe("ToolResultViews.from(block).skillRef（T-TR6）", () => {
             type: "tool_result",
             toolUseId: "tu_skill_global",
             tool: "skill",
-            result: Result.ok({ action: "load", domain: "global", name: "demo", projectId: "proj-1", path: "SKILL.md", content: "技能正文", version: 3, truncated: false }),
+            result: Result.ok({ action: "load", domain: "global", name: "demo", projectId: "proj-1", path: "SKILL.md", content: "技能正文", version: "v-3", truncated: false }),
         };
         assert.deepEqual(ToolResultViews.from(roundTrip(globalBlock)).skillRef, { domain: "global", name: "demo" });
         const failed: ToolResultBlock = {

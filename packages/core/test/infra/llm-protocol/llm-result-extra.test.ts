@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
+import { BUILTIN_PROVIDER_UUID_OPENAI } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import { NovelMasterBootstrap, SCHEMA_BOOT_VERSION } from "../../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { MessageRepository } from "../../../src/internal/domain/repository/message/impl/message.repository.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
@@ -333,6 +334,19 @@ describe("LLM 响应 extra 产出（T-EX1 / T-EX2 / T-AD2）", () => {
     });
 });
 
+/**
+ * 建一个能解析出模型的会话（MessageManager.append 的 assistant 分支经
+ * queryBySession 解析模型，agentId 与模型行缺一即 101014/101015）：内置 openai
+ * provider 下种一个模型行，会话绑定任意 agentId（无定义 → 走会话 modelId 兜底）
+ * + 该模型行 id。
+ */
+async function seedSessionWithModel(conn: TdbcConnection): Promise<{ sessionId: string }> {
+    const model = unwrap(await freshCore(conn).get("modelService").insert({ providerId: BUILTIN_PROVIDER_UUID_OPENAI, vendorModelId: "gpt-extra-test" }));
+    const session = new Session(randomUUID(), "extra-session", null, "extra-agent", model.id);
+    unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
+    return { sessionId: session.id };
+}
+
 describe("extra_json 持久化（T-EX3）", () => {
     it("T-EX3 落库再读回逐字段相等；没有 extra 的行读回不带该字段；坏 JSON 按没有处理", async () => {
         const conn = await openMemoryConnection();
@@ -412,11 +426,10 @@ describe("extra_json 持久化（T-EX3）", () => {
         try {
             freshCore(conn);
             await NovelMasterBootstrap.init(conn);
-            const session = new Session(randomUUID(), "extra-chat-session", null);
-            unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
-            const chatSession = new ChatAgentSession(session.id);
+            const chatSession = new ChatAgentSession((await seedSessionWithModel(conn)).sessionId);
             const extra: MessageExtra = { stopReason: "tool_use", stopRaw: "tool_calls", refusal: "拒绝", reasoningTokens: 4, cacheHitTokens: 2, cacheMissTokens: 1 };
-            const appended = unwrap(await chatSession.append(NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ provider: "openai", extra }).build()));
+            // provider 字段随 chat_message.provider 列退役（协议快照移到 usage 账本），merge 只带 extra。
+            const appended = unwrap(await chatSession.append(NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ extra }).build()));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             const read = unwrap(await getInternalRow("messageManager").queryById(appended.id));
             assert.deepEqual({ ...read?.extra }, { ...extra });
@@ -426,26 +439,26 @@ describe("extra_json 持久化（T-EX3）", () => {
         }
     });
 
-    it("T-EX3 MessageManager append / begin + complete 带 extra 落库并读回", async () => {
+    it("T-EX3 MessageManager append / updateByParams 带 extra 落库并读回", async () => {
         const conn = await openMemoryConnection();
         try {
             freshCore(conn);
             await NovelMasterBootstrap.init(conn);
-            const session = new Session(randomUUID(), "extra-manager", null);
-            unwrap(await new SessionRepository(new TdbcTemplate(conn)).insert(session));
+            const { sessionId } = await seedSessionWithModel(conn);
             const messageManager = getInternalRow("messageManager");
             const extra: MessageExtra = { stopReason: "stop", stopRaw: "end_turn" };
-            const appended = unwrap(await messageManager.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ provider: "anthropic", extra }).build()));
+            const appended = unwrap(await messageManager.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ extra }).build()));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             assert.deepEqual({ ...unwrap(await messageManager.queryById(appended.id))?.extra }, { ...extra });
 
-            const begun = unwrap(await messageManager.begin(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream")).build()));
-            const begunRead = unwrap(await messageManager.queryById(begun.id));
-            assert.ok(begunRead);
-            assert.equal("extra" in begunRead, false);
+            // 旧 begin + complete 落库口已并入 append（插行）与 updateByParams（收尾改正文/extra）。
+            const streamed = unwrap(await messageManager.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream")).build()));
+            const streamedRead = unwrap(await messageManager.queryById(streamed.id));
+            assert.ok(streamedRead);
+            assert.equal("extra" in streamedRead, false);
             const completedExtra: MessageExtra = { stopReason: "max_tokens", stopRaw: "length" };
-            unwrap(await messageManager.complete(begun.id, { content: TextBlocks.fromText("done"), extra: completedExtra }));
-            assert.deepEqual({ ...unwrap(await messageManager.queryById(begun.id))?.extra }, { ...completedExtra });
+            unwrap(await messageManager.updateByParams(sessionId, streamed.id, { content: TextBlocks.fromText("done"), extra: completedExtra }));
+            assert.deepEqual({ ...unwrap(await messageManager.queryById(streamed.id))?.extra }, { ...completedExtra });
         } finally {
             await conn.close();
         }

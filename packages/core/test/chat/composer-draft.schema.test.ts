@@ -1,5 +1,6 @@
 /**
- * composer-draft.schema 单测。
+ * composer-draft.schema 单测：正文/附件/确认区间之外，批注（annotates）随整份草稿
+ * 一起持久化（T-CD1）：roundtrip、缺省补 []、坏批注逐条丢弃、只有批注也写出 JSON。
  */
 
 import assert from "node:assert/strict";
@@ -26,7 +27,7 @@ const attachFixture = {
 };
 
 describe("composerDraftSchema", () => {
-    it("接受仅 attach 的草稿", () => {
+    it("接受仅 attach 的草稿（annotates 必填，空批注也要带字段）", () => {
         const draft = composerDraftSchema.parse({
             text: "hello",
             attachments: [
@@ -38,10 +39,12 @@ describe("composerDraftSchema", () => {
                     path: "/a.md",
                 },
             ],
+            annotates: [],
         });
         assert.equal(draft.text, "hello");
         assert.equal(draft.attachments.length, 1);
         assert.equal(draft.attachments[0]?.source, "attach");
+        assert.deepEqual(draft.annotates, []);
     });
 
     it("规范化剥掉非 attach 附件", () => {
@@ -69,6 +72,7 @@ describe("composerDraftSchema", () => {
                     content: "<a/>",
                 },
             ],
+            annotates: [],
         });
         assert.equal(draft.attachments.length, 1);
         assert.equal(draft.attachments[0]?.path, "/a.md");
@@ -86,6 +90,7 @@ describe("composerDraftSchema", () => {
                     path: "/ref.md",
                 },
             ],
+            annotates: [],
         };
         const json = ComposerDraftSchema.serializeJson(draft);
         assert.ok(json != null);
@@ -94,10 +99,12 @@ describe("composerDraftSchema", () => {
         assert.deepEqual(ComposerDraftSchema.parseJson(null), {
             text: "",
             attachments: [],
+            annotates: [],
         });
         assert.deepEqual(ComposerDraftSchema.parseJson("not-json"), {
             text: "",
             attachments: [],
+            annotates: [],
         });
     });
 
@@ -198,7 +205,7 @@ describe("composerDraftSchema", () => {
         ]) {
             assert.deepEqual(
                 ComposerDraftSchema.parseJson(raw),
-                { text: "", attachments: [] },
+                { text: "", attachments: [], annotates: [] },
                 `顶层非草稿形状（${raw}）应整体降级为空草稿`,
             );
         }
@@ -244,6 +251,7 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
                 { start: 0, end: 3 },
                 { start: 4, end: 6 },
             ],
+            annotates: [],
         };
         const json = ComposerDraftSchema.serializeJson(draft);
         assert.ok(json != null);
@@ -267,6 +275,7 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
                 text: "x",
                 attachments: [],
                 tokenRanges: [item],
+                annotates: [],
             });
             assert.equal(
                 result.success,
@@ -278,6 +287,7 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
             text: "x",
             attachments: [],
             tokenRanges: [{ start: 0, end: 3 }],
+            annotates: [],
         });
         assert.equal(okResult.success, true);
         assert.deepEqual(
@@ -359,6 +369,7 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
                 { start: 0, end: 3 },
                 { start: 10, end: 12 },
             ],
+            annotates: [],
         });
     });
 
@@ -430,6 +441,7 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
         const legacyRead = composerDraftSchema.safeParse({
             text: wire.text,
             attachments: wire.attachments,
+            annotates: [],
         });
         assert.equal(legacyRead.success, true, "旧读取路径不应因新字段失败");
         assert.equal(
@@ -452,6 +464,88 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
             }),
             null,
             "空正文空附件的 NULL 口径优先于 ranges"
+        );
+    });
+});
+
+// ---- T-CD1：批注随草稿持久化的契约 ----
+
+describe("T-CD1: 草稿 schema 的 annotates roundtrip 与降级口径", () => {
+    const annotateFixture = {
+        id: "a1",
+        path: "/ch.md",
+        originalText: "划词原文",
+        userAnnotation: "批注说明",
+    };
+
+    it("roundtrip：带批注读写后逐字段相等", () => {
+        const draft = {
+            text: "正文",
+            attachments: [],
+            annotates: [{ ...annotateFixture }],
+        };
+        const json = ComposerDraftSchema.serializeJson(draft);
+        assert.ok(json != null);
+        assert.deepEqual(ComposerDraftSchema.parseJson(json), draft);
+    });
+
+    it("旧 JSON 没有 annotates 字段 → 读侧缺省补 []（自有键存在）", () => {
+        const result = ComposerDraftSchema.parseJson(
+            JSON.stringify({ text: "旧草稿", attachments: [] }),
+        );
+        assert.deepEqual(result.annotates, [], "缺省补空数组");
+    });
+
+    it("坏批注逐条丢弃、合法批注保序，正文不牵连", () => {
+        const result = ComposerDraftSchema.parseJson(JSON.stringify({
+            text: "正文不能丢",
+            annotates: [
+                { ...annotateFixture },
+                { id: "", path: "/bad.md", originalText: "x", userAnnotation: "y" },
+                { id: "a2", path: "", originalText: "x", userAnnotation: "y" },
+                { ...annotateFixture, id: "a3" },
+                "not-an-object",
+                null,
+            ],
+        }));
+        assert.equal(result.text, "正文不能丢");
+        assert.deepEqual(
+            result.annotates.map((d) => d.id),
+            ["a1", "a3"],
+            "坏批注（空 id / 空 path / 非对象 / null）逐条丢弃，合法项保序",
+        );
+    });
+
+    it("serialize 过滤坏批注；批注非数组读成 []", () => {
+        const json = ComposerDraftSchema.serializeJson({
+            text: "正文",
+            attachments: [],
+            annotates: [{ ...annotateFixture }, { id: "bad" } as never],
+        });
+        assert.ok(json != null);
+        assert.deepEqual(JSON.parse(json).annotates, [{ ...annotateFixture }]);
+
+        const nonArray = ComposerDraftSchema.parseJson(JSON.stringify({
+            text: "正文",
+            annotates: "garbage",
+        }));
+        assert.deepEqual(nonArray.annotates, [], "非数组批注读成 []");
+    });
+
+    it("只有批注的草稿仍写出 JSON（不再按空草稿清行）", () => {
+        const json = ComposerDraftSchema.serializeJson({
+            text: "",
+            attachments: [],
+            annotates: [{ ...annotateFixture }],
+        });
+        assert.ok(json != null, "有批注就不等价清空");
+        assert.equal(JSON.parse(json).text, "");
+    });
+
+    it("既有清空口径扩展：正文/附件/批注全空 → null", () => {
+        assert.equal(
+            ComposerDraftSchema.serializeJson({ text: "", attachments: [], annotates: [] }),
+            null,
         );
     });
 });

@@ -77,15 +77,15 @@ describe("Builtin file tools V2 (unit)", () => {
                 return Result.ok(undefined);
             },
         } as unknown as VfsService;
-        const sessionKkv = {
-            set: async (_sid: string, _domain: string, key: string, value: string) => {
+        const fileCache = {
+            set: async (_sid: string, key: string, value: string) => {
                 kkvSets.push({ key, value });
                 return Result.ok(undefined);
             },
-        } as unknown as BuiltinToolContext["sessionKkv"];
+        } as unknown as BuiltinToolContext["fileCache"];
         const ctx: BuiltinToolContext = {
             ...toolCtx(vfs, "p", "s"),
-            sessionKkv,
+            fileCache,
         };
         mountToolRegistry();
         BuiltinTools.ensure();
@@ -672,7 +672,9 @@ describe("Builtin file tools V2 (integration)", () => {
         const runner = new ToolRunner();
         const baseCtx: BuiltinToolContext = {
             ...toolCtx(vfs, project.id, session.id),
-            sessionKkv,
+            // 写切片是 (sessionId, key, value) 三参形态：传 file_cache 仓储行，断言仍走
+            // sessionKkv 端口直查同一张表。
+            fileCache: getInternalRow("fileCacheRepository"),
             fetchFn,
         };
 

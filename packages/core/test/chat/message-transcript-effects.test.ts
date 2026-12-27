@@ -16,7 +16,7 @@ import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/mes
 import { freshCore, getInternalRow, registerInternalRow } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { SessionKkvPort } from '../../src/api/model/session-kkv/session-kkv.js';
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from '../../src/api/model/session-kkv/session-kkv-domains.js';
+import {  FileCacheRepository  } from '../../src/internal/domain/repository/session-kkv/impl/file-cache.repository.js';
 import {  AppError  } from '../../src/api/common/errors/app-error.js';
 import {  Result  } from '../../src/api/common/errors/result.js';
 import {  Random  } from '../../src/api/common/util/random.js';
@@ -63,38 +63,18 @@ describe('MessageTranscriptEffectsService', () => {
         assert.ok(messages.every(m => !m.hidden));
     });
 
-    it('T-CR5/T-SF1：setMessageFloorAtMessage 仅清 file_cache，保留 pending', async () => {
+    it('T-CR5/T-SF1：setMessageFloorAtMessage 仅清 file_cache，别的域不动', async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
         const sk = testSessionKkv(ctx.conn);
-        await sk.set(
-            session.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
-            'full:/a.md',
-            JSON.stringify({ body: 'x', mtimeMs: 1 }),
-        );
-        await sk.set(
-            session.id,
-            SESSION_KKV_DOMAIN_USER_VFS_PENDING,
-            USER_VFS_PENDING_QUEUE_KEY,
-            JSON.stringify([{ op: 'mkdir', path: '/keep-dir' }]),
-        );
+        await sk.set(session.id, 'file_cache', 'full:/a.md', JSON.stringify({ body: 'x', mtimeMs: 1 }));
+        await sk.set(session.id, 'unrelated', 'keep-key', 'keep-value');
         const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u')).build()));
         unwrap(await effects.setMessageFloorAtMessage(session.id, anchor.id));
-        assert.equal(
-            unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, 'full:/a.md')),
-            null,
-        );
-        assert.equal(
-            unwrap(await sk.get(
-                session.id,
-                SESSION_KKV_DOMAIN_USER_VFS_PENDING,
-                USER_VFS_PENDING_QUEUE_KEY,
-            )),
-            JSON.stringify([{ op: 'mkdir', path: '/keep-dir' }]),
-        );
+        assert.equal(unwrap(await sk.get(session.id, 'file_cache', 'full:/a.md')), null);
+        assert.equal(unwrap(await sk.get(session.id, 'unrelated', 'keep-key')), 'keep-value');
         void project;
     });
 
@@ -224,21 +204,16 @@ describe('MessageTranscriptEffectsService', () => {
 
         // 预置 file_cache 条目：清域失败后它应原样保留。
         const sk = testSessionKkv(ctx.conn);
-        await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, 'full:/a.md', JSON.stringify({ body: 'x', mtimeMs: 1 }));
+        await sk.set(session.id, 'file_cache', 'full:/a.md', JSON.stringify({ body: 'x', mtimeMs: 1 }));
 
-        // di 测试改道（拍板②）：clearDomain 对 file_cache 返回 Err 的假件登记进当代内部行。
-        // register 必须排在最后一次 freshCore 之后——install 换代会清掉之前登记的假件。
+        // di 测试改道（拍板②）：置位清缓存已改走 FileCacheRepository，失败假件登记在
+        // fileCacheRepository 行上（clear 恒 Err）；register 必须排在最后一次 freshCore
+        // 之后——install 换代会清掉之前登记的假件。
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
-        const failingKkv: SessionKkvPort = {
-            get: (s, d, k) => sk.get(s, d, k),
-            getMany: (s, d, keys) => sk.getMany(s, d, keys),
-            set: (s, d, k, v) => sk.set(s, d, k, v),
-            delete: (s, d, k) => sk.delete(s, d, k),
-            clearDomain: (s, domain) => domain === SESSION_KKV_DOMAIN_FILE_CACHE
-                ? Promise.resolve(Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "clear-file-cache boom" })))
-                : sk.clearDomain(s, domain),
-        };
-        registerInternalRow("sessionKkv", failingKkv);
+        const failingFileCache: FileCacheRepository = Object.assign(Object.create(Object.getPrototypeOf(sk)), {
+            clear: (s: string) => Promise.resolve(Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "clear-file-cache boom" }))),
+        }) as FileCacheRepository;
+        registerInternalRow("fileCacheRepository", failingFileCache);
 
         const result = unwrap(await effects.setMessageFloorAtMessage(session.id, m3.id));
         assert.equal(result.hiddenCount, 2);
@@ -248,7 +223,7 @@ describe('MessageTranscriptEffectsService', () => {
         const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.deepEqual(after.map(m => m.hidden), [true, true, false, false]);
         // 清域失败：file_cache 条目原样保留（缓存下次多读一次盘）。
-        assert.equal(unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, 'full:/a.md')), JSON.stringify({ body: 'x', mtimeMs: 1 }));
+        assert.equal(unwrap(await sk.get(session.id, 'file_cache', 'full:/a.md')), JSON.stringify({ body: 'x', mtimeMs: 1 }));
         void project;
     });
 
@@ -323,12 +298,7 @@ describe('MessageTranscriptEffectsService', () => {
         const anchorB = unwrap(await ctx.messages.append(sessionB.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('b1')).build()));
 
         // 预置 A 的 file_cache，验证拒绝时不会被清。
-        await sk.set(
-            sessionA.id,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
-            'full:/a.md',
-            JSON.stringify({ body: 'x', mtimeMs: 1 }),
-        );
+        await sk.set(sessionA.id, 'file_cache', 'full:/a.md', JSON.stringify({ body: 'x', mtimeMs: 1 }));
 
         const beforeA = unwrap(await ctx.messages.queryByParams({ sessionId: sessionA.id }));
         const beforeB = unwrap(await ctx.messages.queryByParams({ sessionId: sessionB.id }));
@@ -351,9 +321,6 @@ describe('MessageTranscriptEffectsService', () => {
         );
 
         // KKV 域未被清（清域副作用未发生）。
-        assert.equal(
-            unwrap(await sk.get(sessionA.id, SESSION_KKV_DOMAIN_FILE_CACHE, 'full:/a.md')),
-            JSON.stringify({ body: 'x', mtimeMs: 1 }),
-        );
+        assert.equal(unwrap(await sk.get(sessionA.id, 'file_cache', 'full:/a.md')), JSON.stringify({ body: 'x', mtimeMs: 1 }));
     });
 });

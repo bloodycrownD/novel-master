@@ -18,7 +18,6 @@ function baseRow(overrides: Row = {}): Row {
         seq: 3,
         role: "assistant",
         content_json: JSON.stringify({ blocks: [{ type: "text", text: "hi" }] }),
-        provider: "openai",
         model_name: "gpt-5.2",
         created_at_ms: 1700000000000,
         hidden: 1,
@@ -104,13 +103,13 @@ describe("NovelMasterChatMessage.fromRow", () => {
         const result = NovelMasterChatMessage.fromRow(baseRow());
         assert.ok(result.ok);
         if (!result.ok) return;
+        // chat_message.provider 列已删（协议快照移到 usage_record 账本行），模型行只留 model_name。
         assert.deepEqual({ ...result.value }, {
             id: "m1",
             sessionId: "s1",
             seq: 3,
             role: "assistant",
             content: [{ type: "text", text: "hi" }],
-            provider: "openai",
             modelName: "gpt-5.2",
             createdAtMs: 1700000000000,
             hidden: true,

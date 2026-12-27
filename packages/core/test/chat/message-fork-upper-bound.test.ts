@@ -1,13 +1,14 @@
 /**
  * C1-1：fork 全量读收窄（CD-13）。
  *
- * 观测面纪律：断言打在 **repository prototype** 上（spy `queryByParams` 的调用数，
- * 按参数有无 `toSeq` 区分上界读与全量读），不是「服务内部调了哪个方法」——后者在换实现后
- * 立刻失真（RULE「给读路径换实现后观测面必须同步换」）。
+ * 观测面纪律：断言打在 **repository prototype** 上，不是「服务内部调了哪个方法」——
+ * 后者在换实现后立刻失真（RULE「给读路径换实现后观测面必须同步换」）。
  *
  * 接口变更注记：旧 `listBySession` / `listBySessionUpToSeq` 读口已并入 `queryByParams`
- * 条件查询（返回原始 Row[]，不再做模型解析）；旧 UB5「读路径分片让步」用例随
- * mapRows 解析读口的退役删除——读口现无解析、无片间让步，insertBatch 的片间让步
+ * 条件查询；UB1/UB3 的观测面随后续「上界读收窄成上界拷贝」再换一次——fork 不再经
+ * queryByParams 读消息，改由 `copyBySession({ toSeq })` 单条 INSERT..SELECT 带上界拷贝
+ * （insertCopyMap 绑 toSeq），锚点定位走 `queryById`（查不到 CHAT_NOT_FOUND，守卫在事务外）。
+ * 旧 UB5「读路径分片让步」用例随 mapRows 解析读口的退役删除，insertBatch 的片间让步
  * 由 message-repository-yield.test.ts 专测。
  */
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
@@ -34,23 +35,34 @@ novelMasterTestFixture();
 function spyReadMouths(): {
     restore: () => void;
     fullReads: () => number;
-    upToSeqReads: () => number;
+    copyCalls: () => number;
+    copyToSeqs: () => Array<number | undefined>;
 } {
-    const proto = Object.getPrototypeOf(getInternalRow("messageRepository"));
+    const proto = Object.getPrototypeOf(getInternalRow("messageRepository")) as {
+        queryByParams: unknown;
+        copyBySession: (params: { fromSessionId: string; toSessionId: string; toSeq?: number }) => Promise<unknown>;
+    };
     const origQuery = proto.queryByParams;
+    const origCopy = proto.copyBySession;
     let fullCalls = 0;
-    let upToCalls = 0;
+    const copyToSeqs: Array<number | undefined> = [];
     proto.queryByParams = function patched(params: { toSeq?: number }) {
         if (params.toSeq == null) fullCalls += 1;
-        else upToCalls += 1;
-        return origQuery.call(this, params);
+        // toSeq 上界读仍允许（UB2 的等价基准直接用它），这里只记全量读数。
+        return (origQuery as (...a: unknown[]) => unknown).apply(this, params == null ? [] : [params]);
+    };
+    proto.copyBySession = async function patched(this: unknown, params: { fromSessionId: string; toSessionId: string; toSeq?: number }) {
+        copyToSeqs.push(params.toSeq);
+        return origCopy.call(this, params);
     };
     return {
         restore: () => {
             proto.queryByParams = origQuery;
+            proto.copyBySession = origCopy;
         },
         fullReads: () => fullCalls,
-        upToSeqReads: () => upToCalls,
+        copyCalls: () => copyToSeqs.length,
+        copyToSeqs: () => copyToSeqs,
     };
 }
 
@@ -81,16 +93,19 @@ describe("fork 上界读口（CD-13）", () => {
         const { ids } = await seedSession(session.id, 100);
 
         const spy = spyReadMouths();
+        const anchor = unwrap(await ctx.messages.queryById(ids[2]!));
         let forkedId = "";
         try {
-            const forked = unwrap(await ctx.messages.fork(session.id, ids[2]!));
+            const forked = unwrap(await ctx.sessions.fork(session.id, ids[2]!));
             forkedId = forked.id;
         } finally {
             spy.restore();
         }
 
         assert.equal(spy.fullReads(), 0, "fork 不得触发全量读");
-        assert.equal(spy.upToSeqReads(), 1, "fork 必须恰好一次上界读（toSeq）");
+        // 上界读已收窄成上界拷贝：copyBySession 恰好一次，toSeq 绑锚点 seq。
+        assert.equal(spy.copyCalls(), 1, "fork 必须恰好一次 copyBySession");
+        assert.deepEqual(spy.copyToSeqs(), [anchor.seq], "copyBySession 的 toSeq 绑锚点 seq");
         const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forkedId }));
         assert.equal(forkedMsgs.length, 3);
     });
@@ -124,7 +139,7 @@ describe("fork 上界读口（CD-13）", () => {
             expectedRows.filter((r) => Number(r.hidden) === 1).length
         );
 
-        const forked = unwrap(await ctx.messages.fork(session.id, anchorId));
+        const forked = unwrap(await ctx.sessions.fork(session.id, anchorId));
         const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMsgs.length, expectedRows.length);
         for (const m of forkedMsgs) {
@@ -134,19 +149,20 @@ describe("fork 上界读口（CD-13）", () => {
         }
     });
 
-    it("T-FORK-UB3 空集合守卫仍在事务开之前抛出", async () => {
+    it("T-FORK-UB3 锚点定位失败守卫仍在事务开之前返回 err", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-fork-ub3-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const { ids } = await seedSession(session.id, 5);
 
-        // 锚点 seq 比库里最小 seq 还小 ⇒ 上界读口返回空集合。
-        // 用 prototype 桩制造该形态（真实数据里锚点由 queryById 定位，构造不出空集合）。
-        const proto = MessageRepository.prototype;
-        const orig = proto.queryByParams;
+        // 旧「上界读空集合」守卫随读口退役：现行 fork 用 queryById 定位锚点，
+        // 查不到（或不属于本会话）在开事务之前沿 Result.err 拒绝（CHAT_NOT_FOUND）。
+        // 用 prototype 桩制造锚点缺失形态（真实数据里锚点存在，构造不出）。
+        const proto = MessageRepository.prototype as { queryById: unknown };
+        const orig = proto.queryById;
         const origTx = ctx.conn.transaction;
         let txCalls = 0;
-        proto.queryByParams = async () => Result.ok([]);
+        proto.queryById = async () => Result.ok(null);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (ctx.conn as any).transaction = (...args: never[]) => {
             txCalls += 1;
@@ -154,16 +170,15 @@ describe("fork 上界读口（CD-13）", () => {
             return (origTx as any).apply(ctx.conn, args);
         };
         try {
-            // 空集合守卫在事务外拒绝：err 分支带错误码与原文案（fork 已随 58dccbe9e 回到 Result）。
-            const emptyFork = await ctx.messages.fork(session.id, ids[0]!);
-            assert.equal(emptyFork.ok, false, "空集合守卫返回 err");
-            if (!emptyFork.ok) {
-                assert.ok(AppErrorOps.is(emptyFork.error, "CHAT_INVALID_ARGUMENT"));
-                assert.ok(emptyFork.error.message.includes("No messages to fork up to the given id"));
+            const missingFork = await ctx.sessions.fork(session.id, ids[0]!);
+            assert.equal(missingFork.ok, false, "锚点定位失败返回 err");
+            if (!missingFork.ok) {
+                assert.ok(AppErrorOps.is(missingFork.error, "CHAT_NOT_FOUND"));
+                assert.ok(missingFork.error.message.includes("message not found"));
             }
-            assert.equal(txCalls, 0, "空集合守卫必须发生在开事务之前");
+            assert.equal(txCalls, 0, "锚点守卫必须发生在开事务之前");
         } finally {
-            proto.queryByParams = orig;
+            proto.queryById = orig;
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (ctx.conn as any).transaction = origTx;
         }
@@ -174,7 +189,7 @@ describe("fork 上界读口（CD-13）", () => {
         const project = unwrap(await ctx.projects.create(`P-fork-ub4-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const { ids } = await seedSession(session.id, 12);
-        const forked = unwrap(await ctx.messages.fork(session.id, ids[11]!));
+        const forked = unwrap(await ctx.sessions.fork(session.id, ids[11]!));
         const forkedMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMsgs.length, 12);
     });

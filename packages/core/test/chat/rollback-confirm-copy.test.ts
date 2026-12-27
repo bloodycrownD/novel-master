@@ -19,21 +19,14 @@ describe("RollbackConfirmView", () => {
         assert.doesNotMatch(message, /\*\*/);
     });
 
-    it("rewind primary 含「之后」但不含「及之后」", () => {
+    it("rewind primary 与 undo_send 同文案（回滚统一为一个操作，都删此消息及之后）", () => {
         const message = translateZh(RollbackConfirmView.descriptor("rewind", "primary"));
-        assert.match(message, /之后/);
-        assert.doesNotMatch(message, /及之后/);
-    });
-
-    it("undo_send degraded 含「及之后」", () => {
-        const message = translateZh(RollbackConfirmView.descriptor("undo_send", "degraded"));
         assert.match(message, /及之后/);
-        assert.match(message, /工作区文件将保持现状/);
+        assert.match(message, /撤销相关文件修改/);
     });
 
-    it("rewind degraded 不含「及之后」", () => {
-        assert.doesNotMatch(translateZh(RollbackConfirmView.descriptor("rewind", "degraded")), /及之后/);
-    });
+    // 「undo_send / rewind degraded」两条已删：降级确认档位已随 dfb385ae4（降级确认
+    // 流程退役，isVfsDegradable 删除）整体移除，RollbackConfirmKind 只剩 primary / backfill。
 
     it("backfill undo_send 末句为发送前状态", () => {
         const message = translateZh(RollbackConfirmView.descriptor("undo_send", "backfill", { missingPaths: ["/a.md"] }));
@@ -42,9 +35,10 @@ describe("RollbackConfirmView", () => {
         assert.match(message, /· a\.md/);
     });
 
-    it("backfill rewind 末句为锚点", () => {
+    it("backfill rewind 末句为这条消息之前的状态", () => {
         const message = translateZh(RollbackConfirmView.descriptor("rewind", "backfill", { missingPaths: ["/a.md"] }));
-        assert.match(message, /回滚至锚点/);
+        assert.match(message, /回滚至这条消息之前的状态/);
+        assert.doesNotMatch(message, /回滚至发送前状态/);
     });
 
     it("descriptor 返回可序列化 key + params", () => {

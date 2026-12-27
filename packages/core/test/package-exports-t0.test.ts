@@ -10,12 +10,9 @@ import {  CoreServices, SecretCipherStartup  } from "@novel-master/core/registry
 // AgentProjectResolver / ResolvedAgentForProject 的导出契约用例已删：项目智能体 v1
 // 退役后该管理器整体删除，resolve 语义由 AgentResolveManager.resolveDefinitionForSession
 // 承接（其导出面契约见 package-exports/ 快照组）。
-// sessionAgentConfigSchema 与两个 type 不同源文件：schema 在 .schema.ts，类型在 .ts。
-// （本文件在 test/ 根、depth 1：源模块相对路径是一层 ../；plan §7 里的 ../../ 是按子目录层级笔误。）
-import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/session-agent-config.schema.js";
-import type {
-    SessionAgentConfig,
-} from "../src/api/model/chat/session-agent-config.js";
+// 「session agent config 契约」用例已删：schema（session-agent-config.schema.ts）与
+// 类型（session-agent-config.ts）随会话绑定摊平成 session.agentId / session.modelId
+// 列整体退役，现行绑定契约由 session 绑定/解析用例（service/session、agent-resolve 族）守护。
 import { PromptBuilder } from "../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "./helpers/novel-master-fixture.js";
 
@@ -130,14 +127,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(typeof PromptBuilder.prototype.assemble, "function");
     });
 
-    it("session agent config 契约仍在（schema 锚源模块，类型形态随 model/chat）", () => {
-        assert.equal(typeof sessionAgentConfigSchema, "object");
-        assert.equal(typeof sessionAgentConfigSchema.toWire, "function");
-        assert.equal(typeof sessionAgentConfigSchema.parse, "function");
-        // 类型仅作 import 契约存在，运行期断言仅占位
-        const _cfg: SessionAgentConfig = { agentId: "a" };
-        void _cfg;
-    });
+    // 「session agent config 契约仍在」用例已删（schema/类型随会话绑定摊平退役，见文件头注释）。
 
     // 「从 @novel-master/core/service/agent 导出 AgentProjectResolver.resolve」用例已删
     // （管理器随项目智能体 v1 退役整体删除，见文件头注释）。

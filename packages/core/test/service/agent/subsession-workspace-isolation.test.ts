@@ -50,7 +50,6 @@ import type { LlmProtocolManager } from "../../../src/internal/domain/manager/mo
 import { LlmProvider } from "../../../src/api/model/provider/provider.js";
 import type { ProviderManager } from "../../../src/internal/domain/manager/provider/provider.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import { VfsRuleCodec } from "../../../src/internal/domain/component/vfs/vfs-rule-codec.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -385,7 +384,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         assert.equal(entryRows.length, 0, "子 session scope 的 vfs_entry 表应为空");
 
         // 子 session 的 KKV 也为空（不预写 file_cache；规则快照域已随规则并入条目元信息退役）。
-        const fileCache = unwrap(await ctx.sessionKkv.get(child.id, SESSION_KKV_DOMAIN_FILE_CACHE, "any"));
+        const fileCache = unwrap(await ctx.sessionKkv.get(child.id, "file_cache", "any"));
         assert.equal(fileCache, null, "子 session file_cache 应为空");
 
         // 父 session 工作区在 createSubSession 前后不变。
@@ -520,7 +519,6 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
-
         // 父 session 工作区应含子 agent 写的 /outline.md（共享工作区语义）。
         const parentPathsAfter = unwrap(await parentVfs.tree(parentRoot)).map((e) => e.path).sort();
         assert.ok(parentPathsAfter.includes(`${parentRoot}/outline.md`), "父 session 工作区应含子 agent 写的 /outline.md");
@@ -688,14 +686,14 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         const childId = childIds[0]!;
 
         // 子 session 自己的 KKV：file_cache 缓存了来自父 VFS 的文件内容。
-        const childCacheRaw = unwrap(await ctx.sessionKkv.get(childId, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${parentRoot}/outline.md`)));
+        const childCacheRaw = unwrap(await ctx.sessionKkv.get(childId, "file_cache", FileCacheCodec.fileCacheKey("full", `${parentRoot}/outline.md`)));
         assert.ok(childCacheRaw != null, "子 session 的 file_cache 应已写入");
         const parsed = FileCacheCodec.parseFileCachePayload(childCacheRaw);
         assert.ok(parsed.ok);
         assert.equal(parsed.value.body, "# 子代理产出", "file_cache 内容应来自父 VFS 中的文件");
 
         // 父 session 的 KKV 未写入（缓存隔离——父的 KKV 不被子会话装配触碰）。
-        const parentCache = unwrap(await ctx.sessionKkv.get(parent.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${parentRoot}/outline.md`)));
+        const parentCache = unwrap(await ctx.sessionKkv.get(parent.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${parentRoot}/outline.md`)));
         assert.equal(parentCache, null, "父 session 的 file_cache 不应被子会话装配写入");
 
         // 文件本体在父 VFS（缓存指向的内容来自父工作区）。

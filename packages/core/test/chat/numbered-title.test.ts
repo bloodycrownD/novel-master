@@ -49,16 +49,8 @@ describe('NumberedTitle.next', () => {
     });
 });
 
-describe('SessionManager.copy 副本名去重', () => {
-    it('同一会话连续复制两次得到「原名_1」与「原名_2」', async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-CP-${testIsolationSuffix()}`));
-        const source = unwrap(await ctx.sessions.create(project.id, {title: '草稿'}));
-        assert.equal(unwrap(await ctx.sessions.copy(source.id)).title, '草稿_1');
-        assert.equal(unwrap(await ctx.sessions.copy(source.id)).title, '草稿_2');
-    });
-});
-
+// 「SessionManager.copy 副本名去重」describe 已删：复制会话已整体移除（3d53b8252，
+// 分叉是唯一派生入口），派生标题去重由 chat.services 的 session fork 标题用例守着。
 describe('SessionService.create autoTitlePrefix（核心按传入前缀去重编号）', () => {
     it('autoTitlePrefix 按项目内现有命名去重编号；显式 title 原样；不传不自动起名', async () => {
         const ctx = getNovelMasterTestContext();

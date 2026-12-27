@@ -7,7 +7,7 @@ import {  assertMinimumBaseline, BASELINE_MIGRATION_IDS, NovelMasterBootstrap  }
 import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
-import {  execLegacyChatProjectWithAgentConfig, execLegacyModelTable, execLegacyV107ChatDdl, execLegacyVfsEntryTable, execLegacyWorktreeRuleTables  } from "./helpers/legacy-db-fixtures.js";
+import {  execLegacyModelTable, execLegacyV107ChatDdl, execLegacyVfsEntryTable, execLegacyWorktreeRuleTables  } from "./helpers/legacy-db-fixtures.js";
 
 /** 打开一个内存库连接。 */
 async function openMemoryConn(): Promise<TdbcConnection> {
@@ -76,15 +76,10 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         assert.ok(!baseline.ok && isBaselineTooOld(baseline.error), "chat_session 缺 agent_config_json + 缺 baseline 登记，应返回 v1.4.27 升级提示（Result.err）");
     });
 
-    it("T-BL1（chat_project 配置残留）：agent_config_json 非 NULL + 缺 baseline 登记 → fail-fast", async () => {
-        const conn = await openMemoryConn();
-        // project-agent-config-cleanup-v1 之前的形态：列里残留非 NULL 配置。
-        await execLegacyChatProjectWithAgentConfig(conn);
-
-        await SchemaMigrationsTable.ensure(conn);
-        const baseline = await assertMinimumBaseline(conn);
-        assert.ok(!baseline.ok && isBaselineTooOld(baseline.error), "chat_project 配置残留 + 缺 baseline 登记，应返回 v1.4.27 升级提示（Result.err）");
-    });
+    // 「T-BL1（chat_project 配置残留）」用例已删：项目级智能体配置随「项目智能体下线」
+    // 整体退役（e191d9361 删配置与旧列），assertMinimumBaseline 的 chat_project 残留
+    // 探测随之删除——这类残留不再代表库低于最低支持版本，清理由
+    // chat-project-drop-agent-config-json-v1 迁移在正常升级路径完成。
 
     it("T-BL2：schema_migrations 含旧 id → 不触发 fail-fast", async () => {
         // 已 apply 用户：表里有至少一条 baseline id。

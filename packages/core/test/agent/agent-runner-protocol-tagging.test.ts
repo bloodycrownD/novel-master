@@ -30,7 +30,8 @@ describe("T-CB5 块打 protocol", () => {
         const begins: MessageContent[] = [];
         const updates: MessageContent[] = [];
         const sessionStub = {
-            begin: async (message: NovelMasterChatMessage) => {
+            // coalescer 的落库口是 append（插行）+ updateByParams（改正文）；旧 begin 已并进 append。
+            append: async (message: NovelMasterChatMessage) => {
                 begins.push(message.content);
                 return Result.ok({ id: "m1" } as NovelMasterChatMessage);
             },

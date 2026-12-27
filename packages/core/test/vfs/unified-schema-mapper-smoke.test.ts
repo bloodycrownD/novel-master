@@ -143,12 +143,12 @@ describe("统一路径新 schema × 新 mapper 语句冒烟", () => {
             assert.equal((await template.query(ChatMessageSql.queryById, { id: "m1" })).length, 1);
             const last = await template.query<{ seq: number; snapshot_version: string | null }>(ChatMessageSql.queryLastBySession, { sessionId: "s1" });
             assert.equal(last[0]!.snapshot_version, "00000000000000000010");
-            assert.deepEqual(await template.query(ChatMessageSql.listSnapshotCeilings, {}), [{ session_id: "s1", project_id: "p1", ceiling: "00000000000000000010" }]);
+            assert.deepEqual(await template.query(ChatMessageSql.listSnapshotCuts, {}), [{ session_id: "s1", project_id: "p1", cut: "00000000000000000010" }]);
 
             await template.execute(ChatMessageSql.updateByParams, { id: "m1", snapshotVersion: "" });
             const cleared = await template.query<{ snapshot_version: string | null }>(ChatMessageSql.queryById, { id: "m1" });
             assert.equal(cleared[0]!.snapshot_version, "");
-            assert.deepEqual(await template.query(ChatMessageSql.listSnapshotCeilings, {}), []);
+            assert.deepEqual(await template.query(ChatMessageSql.listSnapshotCuts, {}), []);
 
             await template.execute(ChatMessageSql.updateByParams, { id: "m1", snapshotVersion: "00000000000000000011" });
             await template.execute(ChatMessageSql.clearSnapshotVersionsBySession, { sessionId: "s1" });

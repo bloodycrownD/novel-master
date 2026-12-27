@@ -138,7 +138,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
 
         // 给子 / 孙 各写一条消息，验证级联清消息。
         unwrap(await ctx.messages.append(child.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("子消息")).build()));
-        unwrap(await ctx.messages.append(grandchild.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("孙消息")).build()));
+        unwrap(await ctx.messages.append(grandchild.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("孙消息")).build()));
 
         // 软删：delete 整树标记（行保留、数据不动），purge 才真删。
         unwrap(await ctx.sessions.deleteByParams({ ids: [parent.id] }));
@@ -211,29 +211,10 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
 });
 
 describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系", () => {
-    it("copy 带子 session 的主会话后，新主会话 parentSessionId=null 且不带子", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const parent = unwrap(await ctx.sessions.create(project.id, { title: "父" }));
-        unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id, "子"));
+    // 「copy 带子 session 的主会话后…」已删：复制会话已整体移除（3d53b8252，分叉是
+    // 唯一派生入口）；「派生不继承 parent 关系」由下面的 fork 用例守着。
 
-        const copy = unwrap(await ctx.sessions.copy(parent.id));
-
-        // 新主会话是独立主会话：parentSessionId=null。
-        assert.equal(copy.parentSessionId, null);
-        assert.equal(await readParentSessionId(ctx.conn, copy.id), null);
-
-        // 原 parent 的子 session 不应挂到 copy 下。
-        const repo = new SessionRepository(new TdbcTemplate(ctx.conn));
-        const childrenOfCopy = unwrap(await repo.queryByParams({ parentSessionId: copy.id, deleted: false }));
-        assert.equal(childrenOfCopy.length, 0);
-
-        // 原 parent 的子 session 仍挂在原 parent 下（未被偷走）。
-        const childrenOfOriginal = unwrap(await repo.queryByParams({ parentSessionId: parent.id, deleted: false }));
-        assert.equal(childrenOfOriginal.length, 1);
-    });
-
-    it("messages.fork 带子 session 的主会话后，forked session parentSessionId=null", async () => {
+    it("session.fork 带子 session 的主会话后，forked session parentSessionId=null", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, { title: "父" }));
@@ -241,7 +222,7 @@ describe("SessionSubsession T-S4（P2-13）：copy/fork 不继承 parent 关系"
         const m1 = unwrap(await ctx.messages.append(parent.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
         unwrap(await ctx.messages.append(parent.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("2")).build()));
 
-        const forked = unwrap(await ctx.messages.fork(parent.id, m1.id));
+        const forked = unwrap(await ctx.sessions.fork(parent.id, m1.id));
 
         assert.equal(forked.parentSessionId, null);
         assert.equal(await readParentSessionId(ctx.conn, forked.id), null);

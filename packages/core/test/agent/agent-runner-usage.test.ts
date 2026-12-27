@@ -478,8 +478,8 @@ describe("agent-runner 不再向 session 传 provider/modelName（T-S3）", () =
         const assistant = msgs.find((m) => m.role === "assistant");
         assert.ok(assistant, "应 append 一条 assistant message");
         // 旧口径 runner 自己推断协议与 vendorModelId 传给 append；现在由
-        // MessageManager 落库时从会话解析，runner 只给消息实体本身。
-        assert.equal(assistant!.provider, null);
+        // MessageManager 落库时从会话解析，runner 只给消息实体本身。provider
+        // 列已随消息实体退役（字段不存在），modelName 未赋值即 undefined。
         assert.equal(assistant!.modelName, undefined);
     });
 

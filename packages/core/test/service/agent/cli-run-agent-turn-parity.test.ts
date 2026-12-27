@@ -23,13 +23,16 @@ import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-templa
 
 novelMasterTestFixture();
 
+
 /** createSubSession 仅管理器有（门面已删）：取登记表里的 sessionManager 行（零参托管，依赖行内自取）。 */
 function sessionManagerFor(): CoreSet["sessionManager"] {
     return getInternalRow("sessionManager");
 }
 
-const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000088";
-const PROJECT_MODEL_ID = "00000000-0000-4000-8000-000000000089";
+// 模型 pin 必须是模型表里真实存在的行（queryBySession 按 savedModelId 查行，
+// 查不到即 AGENT_MODEL_NOT_SET）。夹具已在内置 openai provider 下种了一个
+// vendorModelId="gpt-test" 的模型行，定义统一 pin 它（ctx.seededModel.id）。
+const PROJECT_MODEL_ID = () => getNovelMasterTestContext().seededModel.id;
 
 const customDefinition: AgentDefinition = {
     name: "项目专属 Agent",
@@ -44,7 +47,7 @@ const customDefinition: AgentDefinition = {
         ],
         dynamic: [],
     },
-    model: PROJECT_MODEL_ID,
+    get model() { return PROJECT_MODEL_ID(); },
 };
 
 /** T-R2 用：全局层种子定义（agentService 两层清单的全局行）。 */
@@ -61,7 +64,7 @@ const globalDefinition: AgentDefinition = {
         ],
         dynamic: [],
     },
-    model: TEST_SAVED_MODEL_ID,
+    get model() { return PROJECT_MODEL_ID(); },
 };
 
 type TestRuntime = {
@@ -136,18 +139,15 @@ describe("cli-run-agent-turn parity", () => {
             unwrap(await agentService.insert(agent));
         }
         await ctx.state.setCurrentAgentId("global-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        await ctx.state.setCurrentModelId(ctx.seededModel.id);
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——resolve 应忽略，走 session.agentId。
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
         unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        // 会话级智能体配置的现行写口（旧 setSessionAgentConfig 已退役）：updateByParams 整体覆盖 agentConfig。
-        unwrap(await ctx.sessions.updateByParams({
-            id: session.id,
-            agentConfig: { agentId: "global-agent" },
-        }));
+        // 会话级智能体绑定的现行写口：updateByParams 按摊平字段改列（agentConfig 读口/写口均已退役）。
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "global-agent" }));
         const runtime = await makeRuntime(ctx);
 
         const captured = await runUntilRunner(
@@ -164,7 +164,7 @@ describe("cli-run-agent-turn parity", () => {
 
     it("T-R2：空续跑 + 已执行 VFS 写后 transcript 顺序不变（无 ops 注入，E-core）", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        await ctx.state.setCurrentModelId(ctx.seededModel.id);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const runtime = await makeRuntime(ctx);
@@ -197,7 +197,7 @@ describe("cli-run-agent-turn parity", () => {
 
     it("T-R2-cont：visible 末条 user 空续跑不 append 新 user", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+        await ctx.state.setCurrentModelId(ctx.seededModel.id);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 

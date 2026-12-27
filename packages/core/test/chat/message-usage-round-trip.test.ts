@@ -19,6 +19,7 @@ import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { Result } from "../../src/api/common/errors/result.js";
+import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Agent } from "../../src/api/model/agent/agent.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import { LlmProvider } from "../../src/api/model/provider/provider.js";
@@ -60,7 +61,8 @@ async function seedSavedModel(
     return { modelId: model.id, protocol, vendorModelId };
 }
 
-/** 给会话绑一个全局 agent（可钉模型）并写会话级 modelId，供来源快照解析。 */
+/** 给会话绑一个全局 agent（可钉模型）并写会话级 modelId，供来源快照解析。
+ * 旧 agentConfig 嵌套形状已摊平成会话行上的 agentId / modelId 两字段。 */
 async function configureSessionModelSnapshot(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     sessionId: string,
@@ -74,12 +76,11 @@ async function configureSessionModelSnapshot(
         ...(options.modelPin != null ? { model: options.modelPin } : {}),
     };
     unwrap(await ctx.agentService.insert(new Agent(agentId, "global", null, 0, "", Result.ok(definition))));
+    // 旧 agentConfig 嵌套形状已摊平成会话行上的 agentId / modelId 两字段。
     unwrap(await ctx.sessions.updateByParams({
         id: sessionId,
-        agentConfig: {
-            agentId,
-            ...(options.sessionModelId != null ? { modelId: options.sessionModelId } : {}),
-        },
+        agentId,
+        ...(options.sessionModelId != null ? { modelId: options.sessionModelId } : {}),
     }));
 }
 
@@ -275,7 +276,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
 });
 
 describe("message cache/model_name round-trip (T-S3)", () => {
-    it("assistant 落库按会话模型快照写 provider + modelName，cache 字段读回保持", async () => {
+    it("assistant 落库按会话模型快照写 modelName，cache 字段读回保持", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-round-trip"}));
@@ -289,37 +290,39 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             cacheReadTokens: 2048,
             cacheCreationTokens: 512,
         };
+        // provider 协议快照已随 chat_message.provider 列删除退出消息行（协议归属
+        // usage_record 账本行，由 runner 记账时随 source 落库），消息行只留 vendorModelId。
         const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("cached")).usage(usage).build()));
-        assert.equal(appended.provider, seeded.protocol);
         assert.equal(appended.modelName, seeded.vendorModelId);
         assert.deepEqual({...appended.usage}, usage);
 
         const byId = unwrap(await ctx.messages.queryById(appended.id));
-        assert.equal(byId.provider, seeded.protocol);
         assert.equal(byId.modelName, seeded.vendorModelId);
         assert.deepEqual({...byId.usage}, usage);
 
         const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const reloaded = listed.find((m) => m.id === appended.id);
         assert.ok(reloaded);
-        assert.equal(reloaded!.provider, seeded.protocol);
         assert.equal(reloaded!.modelName, seeded.vendorModelId);
         assert.deepEqual({...reloaded!.usage}, usage);
     });
 
-    it("不传 modelName → 落库 NULL，读回 undefined（可选字段 null 不展键）", async () => {
+    it("会话解析不出模型 → assistant append 报 AGENT_MODEL_NOT_SET 且不落库", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "model-name-null"}));
+        // 显式绑一个无 pin 模型、无会话兜底模型的智能体（夹具默认 agent 已 pin 模型，
+        // 不能靠环境缺省）。行为变更：append 的 assistant 分支要求解析得出模型——
+        // 旧「modelName 落 NULL 照常落库」契约已收紧为 fail-fast（101015）。
+        await configureSessionModelSnapshot(ctx, session.id, {});
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("no-model")).build()));
-        // 行为变更（模型 builder 化）：modelName 可选，null/未给都不展开键——
-        // append 的内存对象读 undefined；落库仍按 toParams 的 ?? null 存 NULL，
-        // 读回 NULL 经构造器 != null 跳过赋值，同样读 undefined。
-        assert.equal(appended.modelName, undefined);
-
-        const byId = unwrap(await ctx.messages.queryById(appended.id));
-        assert.equal(byId.modelName, undefined);
+        const appended = await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("no-model")).build());
+        assert.equal(appended.ok, false, "解析不出模型时 assistant append 返回 err");
+        if (!appended.ok) {
+            assert.ok(AppErrorOps.is(appended.error, "AGENT_MODEL_NOT_SET"));
+        }
+        const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
+        assert.equal(listed.length, 0, "失败的消息不落库");
     });
 
     it("cache 两列全 NULL → usage 不含 cache 字段（老消息兼容）", async () => {
@@ -340,76 +343,10 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         assert.equal("cacheCreationTokens" in byId.usage!, false);
     });
 
-    it("G-1 不变量（新消息来源）：带 cache 的消息落库后 provider 必非 NULL", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, {title: "invariant-new-msg"}));
-
-        // append 走正常模型快照解析 + cache 的使用量消息。
-        const seeded = await seedSavedModel(ctx, "invariant", "anthropic", "claude-sonnet-4-5");
-        await configureSessionModelSnapshot(ctx, session.id, { sessionModelId: seeded.modelId });
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("inv")).usage({
-            promptTokens: 10,
-            totalTokens: 10,
-            cacheReadTokens: 4,
-            cacheCreationTokens: 2,
-        }).build()));
-        // repo 直接 insert 带 cache 的消息（同样走 provider 列写入）。
-        const repo = new MessageRepository(new TdbcTemplate(ctx.conn));
-        await repo.insert({
-            id: randomUUID(),
-            sessionId: session.id,
-            seq: 2,
-            role: "assistant",
-            content: TextBlocks.fromText("inv-repo"),
-            provider: "openai",
-            modelName: "gpt-5.2",
-            raw: null,
-            createdAtMs: Date.now(),
-            hidden: false,
-            usage: { cacheReadTokens: 3 },
-        });
-
-        // spec 关键决策 1：凡 cache 列非 NULL 的行，provider 必非 NULL（新消息由请求侧写入）。
-        const violated = await ctx.conn.query<{ n: number }>(
-            `SELECT COUNT(*) AS n
-    FROM chat_message
-    WHERE (cache_read_tokens IS NOT NULL OR cache_creation_tokens IS NOT NULL) AND provider IS NULL AND session_id = ?`,
-            [session.id],
-        );
-        assert.equal(violated[0]?.n, 0, "cache 列非 NULL 的行 provider 不能是 NULL");
-    });
-
-    it("G-1 现状快照：append 带 usage（含 cache）不带 provider → provider 落 NULL、cache 照写", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, {title: "no-provider-snapshot"}));
-
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("no-provider")).merge({
-                usage: {
-                    promptTokens: 10,
-                    totalTokens: 10,
-                    cacheReadTokens: 5,
-                },
-            }).build()));
-
-        // 锁定现状：append 不强制「cache 非 NULL ⟹ provider 非 NULL」不变量，
-        // 该不变量由请求侧（正常路径必写 provider）与回填（判出协议才提 cache）保证；
-        // 此用例防止无意识漂移（如 append 开始拒绝或静默丢 cache）。
-        assert.equal(appended.provider, null);
-        assert.equal(appended.usage?.cacheReadTokens, 5);
-
-        const row = await ctx.conn.query<{
-            provider: string | null;
-            cache_read_tokens: number | null;
-        }>(
-            `SELECT provider, cache_read_tokens FROM chat_message WHERE id = ?`,
-            [appended.id],
-        );
-        assert.equal(row[0]?.provider, null);
-        assert.equal(row[0]?.cache_read_tokens, 5);
-    });
-
+    // 「G-1 不变量 / G-1 现状快照」两条已删：chat_message.provider 列已随消息行
+    // 瘦身删除（协议快照移到 usage_record 账本行，由 runner 记账时写入），
+    // 「cache 非 NULL ⟹ provider 非 NULL」不变量在消息行上已无载体可守；cache
+    // 列本身的落库/读回由本文件其余用例守着。
     it("仅 cache 有值（基础三列 NULL）→ usage 只含 cache 字段", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -422,9 +359,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             seq: 1,
             role: "assistant",
             content: TextBlocks.fromText("cache-only"),
-            provider: "openai",
             modelName: "gpt-5.2",
-            raw: null,
             createdAtMs: Date.now(),
             hidden: false,
             usage: { cacheReadTokens: 33 },
@@ -434,7 +369,6 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const read = unwrap(await repo.queryById(message.id));
         assert.ok(read);
         assert.deepEqual({...read!.usage}, { cacheReadTokens: 33 });
-        assert.equal(read!.provider, "openai");
         assert.equal(read!.modelName, "gpt-5.2");
     });
 
@@ -487,7 +421,7 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         assert.equal(read!.hidden, false);
     });
 
-    it("助手消息按会话 modelId 解析快照：provider=协议、modelName=vendorModelId", async () => {
+    it("助手消息按会话 modelId 解析快照：modelName=vendorModelId", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "session-model" }));
@@ -495,7 +429,6 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         await configureSessionModelSnapshot(ctx, session.id, { sessionModelId: seeded.modelId });
 
         const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).build()));
-        assert.equal(appended.provider, "openai");
         assert.equal(appended.modelName, "gpt-5.2");
     });
 
@@ -511,32 +444,35 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         });
 
         const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).build()));
-        assert.equal(appended.provider, "anthropic", "钉住的模型协议优先");
         assert.equal(appended.modelName, "claude-pin", "钉住的模型 vendorModelId 优先");
     });
 
-    it("append / begin / complete 助手消息都写入会话模型快照", async () => {
+    it("会话模型快照在 append 落库时解析；后续改写正文不重解析", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "begin-complete" }));
+        // 先绑一个无 pin 模型的智能体：解析不出模型 → modelName 不落快照。
+        await configureSessionModelSnapshot(ctx, session.id, {});
 
-        const begunBefore = unwrap(await ctx.messages.begin(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream")).build()));
-        assert.equal(begunBefore.provider, null);
-        assert.equal(begunBefore.modelName, undefined);
+        // 旧 begin（流式插行）/ complete（收口）读口已并入 append / updateByParams：
+        // 插行同样走 append，收口只改正文。解析不出模型时插行 fail-fast（见上一用例），
+        // 这里先让会话可用，再验证「改写正文不重解析模型快照」。
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, modelId: (await seedSavedModel(ctx, "begin-complete", "anthropic", "claude-first")).modelId }));
 
-        const seeded = await seedSavedModel(ctx, "begin-complete", "gemini", "gemini-2.0-flash");
-        await configureSessionModelSnapshot(ctx, session.id, { sessionModelId: seeded.modelId });
+        const before = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream")).build()));
+        assert.equal(before.modelName, "claude-first");
 
-        const begunAfter = unwrap(await ctx.messages.begin(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream-2")).build()));
-        assert.equal(begunAfter.provider, "gemini");
-        assert.equal(begunAfter.modelName, "gemini-2.0-flash");
-
-        unwrap(await ctx.messages.complete(begunBefore.id, { content: TextBlocks.fromText("done") }));
-        const completed = unwrap(await ctx.messages.queryById(begunBefore.id));
+        // 会话换绑另一个模型后再改写正文：快照不重解析，行上仍是落库时的 vendorModelId。
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, modelId: (await seedSavedModel(ctx, "begin-complete-2", "gemini", "gemini-2.0-flash")).modelId }));
+        unwrap(await ctx.messages.updateByParams(session.id, before.id, { content: TextBlocks.fromText("done") }));
+        const completed = unwrap(await ctx.messages.queryById(before.id));
         assert.ok(completed);
-        assert.equal(completed!.provider, "gemini");
-        assert.equal(completed!.modelName, "gemini-2.0-flash");
+        assert.equal(completed!.modelName, "claude-first", "改写正文不重解析模型快照");
         assert.deepEqual(completed!.content, [{ type: "text", text: "done" }]);
+
+        // 新 append 的行才带新快照。
+        const after = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream-2")).build()));
+        assert.equal(after.modelName, "gemini-2.0-flash");
     });
 
     it("用户消息与工具结果消息不写 provider / modelName（即使会话配了模型）", async () => {
@@ -547,17 +483,15 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         await configureSessionModelSnapshot(ctx, session.id, { sessionModelId: seeded.modelId });
 
         const user = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
-        assert.equal(user.provider, null);
         assert.equal(user.modelName, undefined);
 
         const toolResult = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([
             { type: "tool_result", toolUseId: "tu1", tool: "read", result: Result.ok("ok") },
         ]).build()));
-        assert.equal(toolResult.provider, null);
         assert.equal(toolResult.modelName, undefined);
     });
 
-    it("调用方传入的 id / sessionId / seq / provider / modelName / createdAtMs / hidden 被管理器无条件覆盖", async () => {
+    it("调用方传入的 id / sessionId / seq / modelName / createdAtMs / hidden 被管理器无条件覆盖", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "override-fields" }));
@@ -570,7 +504,6 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
             .seq(999)
             .role("assistant")
             .content(TextBlocks.fromText("forged"))
-            .provider("forged-provider")
             .modelName("forged-model")
             .createdAtMs(123)
             .hidden(true)
@@ -579,28 +512,26 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         assert.notEqual(appended.id, "forged-id");
         assert.equal(appended.sessionId, session.id);
         assert.equal(appended.seq, 1);
-        assert.equal(appended.provider, "openai");
-        assert.equal(appended.modelName, "gpt-override");
+        assert.equal(appended.modelName, "gpt-override", "模型快照由管理器按会话解析，调用方传的 modelName 不采纳");
         assert.notEqual(appended.createdAtMs, 123);
         assert.equal(appended.hidden, false);
 
+        // 旧 begin（流式插行）已并入 append：user 消息不走模型解析分支。
         const forgedBegin = NovelMasterChatMessage.builder()
             .id("forged-id-2")
             .sessionId("forged-session-2")
             .seq(888)
             .role("user")
             .content(TextBlocks.fromText("forged-2"))
-            .provider("forged-provider-2")
             .modelName("forged-model-2")
             .createdAtMs(456)
             .hidden(true)
             .build();
-        const begun = unwrap(await ctx.messages.begin(session.id, forgedBegin));
+        const begun = unwrap(await ctx.messages.append(session.id, forgedBegin));
         assert.notEqual(begun.id, "forged-id-2");
         assert.equal(begun.sessionId, session.id);
         assert.equal(begun.seq, 2);
-        assert.equal(begun.provider, null);
-        assert.equal(begun.modelName, undefined);
+        assert.equal(begun.modelName, undefined, "user 消息不写模型快照");
         assert.notEqual(begun.createdAtMs, 456);
         assert.equal(begun.hidden, false);
     });

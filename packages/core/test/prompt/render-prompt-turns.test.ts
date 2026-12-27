@@ -1191,7 +1191,7 @@ describe("T-PL4 tool result 非 read 输出零改动", () => {
         const body = await toolResultBodyOf("skill", {
             action: "load",
             content: "甲\n乙",
-            version: 1,
+            version: "v-1",
             truncated: true,
             files: ["ref/a.md", "ref/b.md"],
         });

@@ -15,7 +15,6 @@ import {  after, before, describe, it  } from "node:test";
 import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import { SqliteSessionKkvRepository } from "../../src/internal/domain/repository/session-kkv/impl/sqlite-session-kkv.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  decodedContentCache  } from "../../src/internal/infra/content-cache/logic/decoded-content-cache.js";
 import {  openSqlCountingNovelMasterTestConnection, type SqlCounter  } from "../helpers/sql-counting-connection.js";
@@ -123,7 +122,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         const vfsHash = unwrap(await store.insert(body));
         const sessionId = `s-${testIsolationSuffix()}`;
         const key = `full:/share-${testIsolationSuffix()}.md`;
-        unwrap(await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 42 })));
+        unwrap(await sessionKkv.set(sessionId, "file_cache", key, FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 42 })));
         const entryRows = await conn.query<{ content_hash: string }>(
             `SELECT content_hash
     FROM session_file_cache_entry
@@ -137,7 +136,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         // 再把 file_cache 侧的 blob 投毒：若 file_cache 读链自己去解压必失败
         await corruptBlobRow(conn, "session_file_cache_blob", vfsHash);
 
-        const entry = unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key));
+        const entry = unwrap(await sessionKkv.get(sessionId, "file_cache", key));
         assert.notEqual(entry, null, "blob 投毒后 file_cache 读链应经内存池命中而非误报 miss");
         const payload = FileCacheCodec.parseFileCachePayload(entry?.value ?? "");
         assert.ok(payload.ok);
@@ -146,6 +145,6 @@ describe("vfs content-store × 进程内解压产物层", () => {
 
         // 反向锁：清池后 file_cache 读链自己解压 → 解压失败按 miss 自愈（返回 null）
         decodedContentCache.clear();
-        assert.equal(unwrap(await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key)), null, "投毒行真的坏（清池后读不到），上一条命中确属内存层");
+        assert.equal(unwrap(await sessionKkv.get(sessionId, "file_cache", key)), null, "投毒行真的坏（清池后读不到），上一条命中确属内存层");
     });
 });

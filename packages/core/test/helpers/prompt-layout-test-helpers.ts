@@ -4,6 +4,7 @@
 import { Result } from "../../src/api/common/errors/result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
+import type { FileCacheRepository } from "../../src/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceRuleView } from "../../src/api/model/workplace/workplace-rule-view.js";
 
@@ -52,6 +53,22 @@ export function createMemorySessionKkv(): MemorySessionKkv {
                 .map((k) => k.slice(prefix.length)));
         },
     };
+}
+
+/**
+ * 同后端的 file_cache 仓储假件：域字面量与生产仓储一致（"file_cache"），读写清转调
+ * 内存 kkv。file_cache 域改走 FileCacheRepository 行后，单测用它把内存 kkv 垫进
+ * fileCacheRepository 行（clear-session-prompt-caches / load-or-fill 同款）。
+ */
+export function fileCacheRepositoryOverSessionKkv(kkv: MemorySessionKkv): FileCacheRepository {
+    const port = {
+        // 内存 kkv 的 get 直接回原始值（无信封），与仓储端口的 string | null 同形
+        get: (sessionId: string, key: string) => kkv.get(sessionId, "file_cache", key),
+        getMany: (sessionId: string, keys: readonly string[]) => kkv.getMany(sessionId, "file_cache", keys),
+        set: (sessionId: string, key: string, value: string) => kkv.set(sessionId, "file_cache", key, value),
+        clear: (sessionId: string) => kkv.clearDomain(sessionId, "file_cache"),
+    };
+    return port as unknown as FileCacheRepository;
 }
 
 /** 最小 WorkplaceManager 假件：不读条目，规则视图为空、持久块只回 workplaceDisplay、列表行与文件树为空。 */

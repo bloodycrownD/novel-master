@@ -13,14 +13,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  FileCache, type VfsReadSlice  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
+import {  createMemorySessionKkv, fileCacheRepositoryOverSessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  ensureCoreContainerBound, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/api/model/vfs/character-card-limits.js";
 
-// 纯单测不装代：把登记表实例补绑给 src 侧 CoreContainer 取件口（幂等），管理器取 sessionKkv / vfsVersionManager 才不会抛未绑定。
+// 纯单测不装代：把登记表实例补绑给 src 侧 CoreContainer 取件口（幂等），管理器取 fileCacheRepository / vfsVersionManager 才不会抛未绑定。
 ensureCoreContainerBound();
 
 /** 只实现 read 的读口 fake；read 调用即记数。 */
@@ -71,7 +70,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const vfs = fakeReadVfs();
         registerFakeStat({ size: CHARACTER_CARD_MAX_SINGLE_FILE_BYTES + 1, mtimeMs: 1751718000000 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({ ...BASE, vfs });
 
         assert.match(result.body, /^（文件过大，已跳过，约 \d+ 字符）$/);
@@ -80,7 +79,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         assert.equal(result.mtimeMs, 1751718000000);
         assert.equal(vfs.readCalls(), 0, "不得触发 vfs.read 全文");
         assert.equal(
-            unwrap(await sessionKkv.get("s1", SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", "/note.md"))),
+            unwrap(await sessionKkv.get("s1", "file_cache", FileCacheCodec.fileCacheKey("full", "/note.md"))),
             null,
             "占位结果不得写入 file_cache"
         );
@@ -91,13 +90,13 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const vfs = fakeReadVfs("正常正文");
         registerFakeStat({ size: 1024, mtimeMs: 1751718000000 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({ ...BASE, vfs });
 
         assert.equal(result.body, "正常正文");
         assert.equal(vfs.readCalls(), 1);
         assert.notEqual(
-            unwrap(await sessionKkv.get("s1", SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", "/note.md"))),
+            unwrap(await sessionKkv.get("s1", "file_cache", FileCacheCodec.fileCacheKey("full", "/note.md"))),
             null
         );
     });
@@ -107,7 +106,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const vfs = fakeReadVfs("回退正文");
         registerFakeStat("throw");
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({ ...BASE, vfs });
 
         assert.equal(result.body, "回退正文");
@@ -119,7 +118,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const vfs = fakeReadVfs("兜底正文");
         registerFakeStat({ size: null, mtimeMs: 0 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({ ...BASE, vfs });
 
         assert.equal(result.body, "兜底正文");
@@ -130,14 +129,14 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const sessionKkv = createMemorySessionKkv();
         unwrap(await sessionKkv.set(
             "s1",
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             FileCacheCodec.fileCacheKey("full", "/note.md"),
             JSON.stringify({ body: "缓存正文", mtimeMs: 42 })
         ));
         const vfs = fakeReadVfs();
         registerFakeStat({ size: CHARACTER_CARD_MAX_SINGLE_FILE_BYTES + 1, mtimeMs: 1 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({ ...BASE, vfs });
 
         assert.equal(result.body, "缓存正文");
@@ -150,7 +149,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const vfs = fakeReadVfs();
         registerFakeStat({ size: 1024, mtimeMs: 1751718000000 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({
             ...BASE,
             vfs,
@@ -163,7 +162,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         assert.notEqual(
             unwrap(await sessionKkv.get(
                 "s1",
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 FileCacheCodec.fileCacheKey("filename", "/note.md")
             )),
             null
@@ -174,7 +173,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const forThrow = createMemorySessionKkv();
         const vfsThrow = fakeReadVfs();
         registerFakeStat("throw");
-        registerInternalRow("sessionKkv", forThrow);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(forThrow));
         const r1 = await FileCache.loadOrFill({
             ...BASE,
             vfs: vfsThrow,
@@ -187,7 +186,7 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const forNull = createMemorySessionKkv();
         const vfsNull = fakeReadVfs();
         registerFakeStat({ size: null, mtimeMs: 0 });
-        registerInternalRow("sessionKkv", forNull);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(forNull));
         const r2 = await FileCache.loadOrFill({
             ...BASE,
             vfs: vfsNull,
@@ -207,14 +206,14 @@ describe("loadOrFillFileCache 读取侧降级", () => {
             Result.err(new Error("EIO"));
         registerFakeStat({ size: 10, mtimeMs: 5 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({ ...BASE, vfs });
 
         assert.equal(result.body, "(missing)");
         assert.equal(
             unwrap(await sessionKkv.get(
                 "s1",
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 FileCacheCodec.fileCacheKey("full", "/note.md")
             )),
             null,
@@ -227,14 +226,14 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const vfs = fakeReadVfs("上一轮提示词里写着 (missing) 占位符");
         registerFakeStat({ size: 10, mtimeMs: 5 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const result = await FileCache.loadOrFill({ ...BASE, vfs });
 
         assert.equal(result.body, "上一轮提示词里写着 (missing) 占位符");
         assert.notEqual(
             unwrap(await sessionKkv.get(
                 "s1",
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 FileCacheCodec.fileCacheKey("full", "/note.md")
             )),
             null,
@@ -248,14 +247,14 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         // 预写新键形缓存行（规则条目 path 即绝对路径，file_cache 键随之）
         unwrap(await sessionKkv.set(
             "s1",
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             FileCacheCodec.fileCacheKey("full", absPath),
             JSON.stringify({ body: "缓存正文", mtimeMs: 42 })
         ));
         const hitVfs = fakeReadVfs();
         registerFakeStat({ size: CHARACTER_CARD_MAX_SINGLE_FILE_BYTES + 1, mtimeMs: 1 });
 
-        registerInternalRow("sessionKkv", sessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
         const hit = await FileCache.loadOrFill({ sessionId: "s1", vfs: hitVfs, path: absPath, status: "full" });
         assert.equal(hit.body, "缓存正文");
         assert.equal(hit.mtimeMs, 42);
@@ -265,16 +264,16 @@ describe("loadOrFillFileCache 读取侧降级", () => {
         const missSessionKkv = createMemorySessionKkv();
         const missVfs = fakeReadVfs("回填正文");
         registerFakeStat({ size: 10, mtimeMs: 7 });
-        registerInternalRow("sessionKkv", missSessionKkv);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(missSessionKkv));
         const miss = await FileCache.loadOrFill({ sessionId: "s1", vfs: missVfs, path: absPath, status: "full" });
         assert.equal(miss.body, "回填正文");
         assert.notEqual(
-            unwrap(await missSessionKkv.get("s1", SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", absPath))),
+            unwrap(await missSessionKkv.get("s1", "file_cache", FileCacheCodec.fileCacheKey("full", absPath))),
             null,
             "回填应落在新键形 full:{绝对路径} 下"
         );
         assert.equal(
-            unwrap(await missSessionKkv.get("s1", SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", "/大纲.md"))),
+            unwrap(await missSessionKkv.get("s1", "file_cache", FileCacheCodec.fileCacheKey("full", "/大纲.md"))),
             null,
             "不得回落域内相对路径旧键"
         );

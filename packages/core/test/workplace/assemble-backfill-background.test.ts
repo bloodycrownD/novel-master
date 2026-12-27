@@ -21,12 +21,13 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCache, type VfsReadSlice  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import { Hash } from "../../src/api/common/util/hash.js";
 import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  fileCacheRepositoryOverSessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
+import type { FileCacheRepository } from "../../src/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -60,30 +61,25 @@ function fakeVfs(content: string): VfsReadSlice {
 }
 
 /**
- * 在真实 kkv 外面套一层「file_cache 域 set 闸门」：该域的 set 先挂住不 resolve，
- * 用于表达「写侧还在跑，读侧已经能返回」。
+ * 在真实 file_cache 仓储外面套一层 set 闸门：set 先挂住不 resolve，用于表达
+ * 「写侧还在跑，读侧已经能返回」。file_cache 域的读写清已收进仓储，闸门跟着
+ * 挪到 fileCacheRepository 行上。
  */
-function gatedKkv(inner: SessionKkvPort): { kkv: SessionKkvPort; releaseSets: () => void; setCalls: () => number } {
+function gatedFileCache(inner: FileCacheRepository): { repo: FileCacheRepository; releaseSets: () => void; setCalls: () => number } {
     const gates: (() => void)[] = [];
     let setCount = 0;
-    const kkv = new Proxy(inner, {
-        get(target, prop) {
-            if (prop === "set") {
-                return async (s: string, d: string, k: string, v: string) => {
-                    if (d !== SESSION_KKV_DOMAIN_FILE_CACHE) {
-                        return target.set(s, d, k, v);
-                    }
-                    setCount++;
-                    await new Promise<void>((resolve) => gates.push(resolve));
-                    return target.set(s, d, k, v);
-                };
-            }
-            const value = target[prop as keyof SessionKkvPort];
-            return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    const repo = {
+        get: (sessionId: string, key: string) => inner.get(sessionId, key),
+        getMany: (sessionId: string, keys: readonly string[]) => inner.getMany(sessionId, keys),
+        set: async (sessionId: string, key: string, value: string) => {
+            setCount++;
+            await new Promise<void>((resolve) => gates.push(resolve));
+            return inner.set(sessionId, key, value);
         },
-    });
+        clear: (sessionId: string) => inner.clear(sessionId),
+    } as unknown as FileCacheRepository;
     return {
-        kkv,
+        repo,
         releaseSets: () => {
             while (gates.length > 0) {
                 gates.shift()!();
@@ -112,29 +108,30 @@ describe("workplace 冷 miss 回填后台化", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const inner = testSessionKkv(ctx.conn);
-        const { kkv: gated, releaseSets, setCalls } = gatedKkv(inner);
+        const realFileCache = getInternalRow("fileCacheRepository");
+        const { repo: gated, releaseSets, setCalls } = gatedFileCache(realFileCache);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/cold.md`, "冷态正文ABC");
         const wt = boundWorkplace(getInternalRow("workplaceManager"), root);
         await setFileRule(`${root}/cold.md`, "show");
 
-        registerInternalRow("sessionKkv", gated);
+        registerInternalRow("fileCacheRepository", gated);
         try {
-            // 写侧被闸门挂死：file_cache 域的 kkv.set 永不 resolve。改后 assemble
+            // 写侧被闸门挂死：file_cache 的仓储 set 永不 resolve。改后 assemble
             // 既不 await 它、也不等它被调度，所以这一行必须返回；若实现仍同步
             // await set，本用例会挂在闸门上（event loop 空转 → cancelled）而红。
             const out = await assembleDisplay(session.id, { workplace: wt, workplaceRootPath: root, vfs, layout: LAYOUT });
 
             assert.match(out.workplaceDisplay, /冷态正文ABC/);
             assert.deepEqual(out.prefixPaths, [`${root}/cold.md`]);
-            assert.equal(unwrap(await inner.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/cold.md`))), null, "assemble 返回时缓存写还没落库——正文不靠缓存交到读者手里");
+            assert.equal(unwrap(await inner.get(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${root}/cold.md`))), null, "assemble 返回时缓存写还没落库——正文不靠缓存交到读者手里");
 
             // 让一个宏任务过去：后台回填此时才被调度起来（写侧推迟到宏任务是
             // 为了不跟同轮 vfs.read 抢 JS 线程），随后被闸门挂住不落库。
             await flushMacrotasks();
             assert.equal(setCalls(), 1, "后台回填确实被发起了（只是没等它）");
-            assert.equal(unwrap(await inner.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/cold.md`))), null, "写侧挂起期间缓存仍查不到");
+            assert.equal(unwrap(await inner.get(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${root}/cold.md`))), null, "写侧挂起期间缓存仍查不到");
         } finally {
             // 收尾必须无条件执行：闸门不放行的话 pending 集合里的 promise 永不
             // 落定，后续用例的 settlePendingFileCacheBackfills 会一起挂死。
@@ -160,7 +157,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         // 后台写的可观测闸门：settle 后缓存必须已经落库。
         // 若实现把回填直接丢掉（只返回不写），这里必然 null → 红。
         await FileCache.settlePendingBackfills();
-        const raw = unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey("full", `${root}/fill.md`)));
+        const raw = unwrap(await sk.get(session.id, "file_cache", FileCacheCodec.fileCacheKey("full", `${root}/fill.md`)));
         assert.notEqual(raw, null, "后台回填必须最终落库");
         const payload = FileCacheCodec.parseFileCachePayload(raw!);
         assert.ok(payload.ok);
@@ -195,7 +192,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         // 清 file_cache 引用行（blob 保留）模拟「置位/压缩后清域、内容未变」：
         // 下一次 assemble 仍会 miss → 读 VFS → 回填，但 blob 已存在。
         // 契约：set 侧的「先 hash 比对、命中即免压缩」必须仍然生效。
-        unwrap(await sk.clearDomain(session.id, SESSION_KKV_DOMAIN_FILE_CACHE));
+        unwrap(await sk.clearDomain(session.id, "file_cache"));
         const out = await assembleDisplay(scope, deps);
         assert.ok(out.workplaceDisplay.includes(body), "二次组装仍出正文（自愈重读）");
         await FileCache.settlePendingBackfills();
@@ -213,19 +210,15 @@ describe("workplace 冷 miss 回填后台化", () => {
         assert.ok(true);
     });
 
-    it("T-BF4 后台写失败静默：kkv.set 抛错不冒泡、无 unhandled rejection", async () => {
-        const inner = createMemoryLikeKkv();
+    it("T-BF4 后台写失败静默：仓储 set 抛错不冒泡、无 unhandled rejection", async () => {
         const boom = new Error("模拟后台写失败");
         const vfs = fakeVfs("失败静默正文");
-        const failingKkv: SessionKkvPort = new Proxy(inner, {
-            get(target, prop) {
-                if (prop === "set") {
-                    return () => Promise.reject(boom);
-                }
-                const value = target[prop as keyof SessionKkvPort];
-                return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-            },
-        });
+        const failingFileCache = {
+            get: (sessionId: string, key: string) => Promise.resolve(Result.ok(null)),
+            getMany: (sessionId: string, keys: readonly string[]) => Promise.resolve(Result.ok(new Map<string, string>())),
+            set: (): Promise<never> => Promise.reject(boom),
+            clear: (sessionId: string) => Promise.resolve(Result.ok(undefined)),
+        } as unknown as FileCacheRepository;
         const deps = {
             sessionId: "bf4",
             vfs,
@@ -233,7 +226,7 @@ describe("workplace 冷 miss 回填后台化", () => {
             status: "full" as const,
         };
 
-        registerInternalRow("sessionKkv", failingKkv);
+        registerInternalRow("fileCacheRepository", failingFileCache);
         const unhandled: unknown[] = [];
         const onUnhandled = (reason: unknown) => {
             unhandled.push(reason);
@@ -264,20 +257,18 @@ describe("workplace 冷 miss 回填后台化", () => {
         // 微任务里，write 一次都没被调用过。
         const inner = createMemoryLikeKkv();
         let setCalls = 0;
-        const kkv: SessionKkvPort = new Proxy(inner, {
-            get(target, prop) {
-                if (prop === "set") {
-                    return async (s: string, d: string, k: string, v: string) => {
-                        setCalls++;
-                        return target.set(s, d, k, v);
-                    };
-                }
-                const value = target[prop as keyof SessionKkvPort];
-                return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+        const counted = fileCacheRepositoryOverSessionKkv(inner);
+        const kkv = {
+            get: (sessionId: string, key: string) => counted.get(sessionId, key),
+            getMany: (sessionId: string, keys: readonly string[]) => counted.getMany(sessionId, keys),
+            set: async (sessionId: string, key: string, value: string) => {
+                setCalls++;
+                return counted.set(sessionId, key, value);
             },
-        });
+            clear: (sessionId: string) => counted.clear(sessionId),
+        } as unknown as FileCacheRepository;
         const { FileCache: FileCacheMod } = await import("../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js");
-        registerInternalRow("sessionKkv", kkv);
+        registerInternalRow("fileCacheRepository", kkv);
         const payload = await FileCacheMod.fillFromVfs(
             {
                 sessionId: "bf6",
@@ -293,14 +284,14 @@ describe("workplace 冷 miss 回填后台化", () => {
 
         await FileCache.settlePendingBackfills();
         assert.equal(setCalls, 1, "宏任务过后后台写被调度一次");
-        const deferred = FileCacheCodec.parseFileCachePayload((unwrap(await inner.get("bf6", SESSION_KKV_DOMAIN_FILE_CACHE, "full:/note.md")))!);
+        const deferred = FileCacheCodec.parseFileCachePayload((unwrap(await inner.get("bf6", "file_cache", "full:/note.md")))!);
         assert.ok(deferred.ok);
         assert.equal(deferred.value.body, "宏任务推迟正文");
     });
 
     it("T-BF5 hydrate 语义不变：loadOrFillFileCache 默认同步落库（返回即可查）", async () => {
         const inner = createMemoryLikeKkv();
-        registerInternalRow("sessionKkv", inner);
+        registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(inner));
         const payload = await FileCache.loadOrFill({
             sessionId: "bf5",
             vfs: fakeVfs("同步落库正文"),
@@ -309,7 +300,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         });
         assert.equal(payload.body, "同步落库正文");
         // 未加 defer 选项：await 返回时缓存必须已经在（不改 hydrate 语义）
-        const raw = unwrap(await inner.get("bf5", SESSION_KKV_DOMAIN_FILE_CACHE, "full:/note.md"));
+        const raw = unwrap(await inner.get("bf5", "file_cache", "full:/note.md"));
         assert.notEqual(raw, null, "默认路径仍同步写回 file_cache");
         const stored = FileCacheCodec.parseFileCachePayload(raw!);
         assert.ok(stored.ok);

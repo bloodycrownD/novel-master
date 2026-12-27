@@ -125,13 +125,11 @@ describe("ProviderService", () => {
         const saved = unwrap(await models.insert({ providerId: created.id, vendorModelId: "guard-model" }));
         const project = unwrap(await ctx.projects.create(`proj-guard-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        // 旧 setSessionAgentConfig 已退役：agent 绑定现走 updateByParams 的 agentConfig 字段（整体覆盖）。
+        // 旧 agentConfig 嵌套形状已摊平：会话引用模型现在是 chat_session.model_id 列。
         unwrap(await ctx.sessions.updateByParams({
             id: session.id,
-            agentConfig: {
-                agentId: `agent-guard-${randomUUID()}`,
-                modelId: saved.id,
-            },
+            agentId: `agent-guard-${randomUUID()}`,
+            modelId: saved.id,
         }));
 
         unwrap(await providers.deleteById(created.id));

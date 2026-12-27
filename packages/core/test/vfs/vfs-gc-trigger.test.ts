@@ -33,6 +33,7 @@ import { TdbcOpen } from "@novel-master/core/common";
 import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  Random  } from "../../src/api/common/util/random.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsContentRepository  } from "../../src/internal/domain/repository/vfs/impl/sqlite-vfs-content.repository.js";
 import {  TdbcTemplate  } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -251,7 +252,7 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
         conn: TdbcConnection,
         body: string,
         suffix: string,
-    ): Promise<{ hash: string; revisionVersion: number }> {
+    ): Promise<{ hash: string; revisionVersion: string }> {
         const hash = unwrap(await new SqliteVfsContentRepository(new TdbcTemplate(conn)).insert(body));
         // 悬空 entry：content_hash = hash，但没有任何 revision 行（CS-06 形态）
         await conn.execute(
@@ -265,7 +266,9 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
              VALUES (?, '/', 'file', 1, ?, 0)`,
             [`/holder-${suffix}.md`, hash],
         );
-        const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).queryMaxVersion()) + 1;
+        // 版本列已放开为不限定类型（新号为 UUID 文本，全局 queryMaxVersion 读口退役）：
+        // 种子行直接用 UUID，只求唯一，不参与排序断言。
+        const version = Random.uuid();
         await conn.execute(
             `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
              VALUES (?, ?, 'active', 0, ?, 'system')`,
@@ -327,7 +330,9 @@ describe("CS-07: blob 归零触发器的 vfs_entry 守卫", () => {
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [hash],
             );
-            const version = unwrap(await new SqliteVfsRevisionRepository(new TdbcTemplate(conn)).queryMaxVersion()) + 1;
+            // 版本列已放开为不限定类型（新号为 UUID 文本，全局 queryMaxVersion 读口退役）：
+        // 种子行直接用 UUID，只求唯一，不参与排序断言。
+        const version = Random.uuid();
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -562,7 +567,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = unwrap(await revisionRepo.queryMaxVersion()) + 1;
+            const holderVersion = Random.uuid();
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,
@@ -581,7 +586,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
                  VALUES ('/lonely.md', '/', 'file', 1, ?, 0)`,
                 [freeHash],
             );
-            const lonelyVersion = unwrap(await revisionRepo.queryMaxVersion()) + 1;
+            const lonelyVersion = Random.uuid();
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/lonely.md', 'active', 0, ?, 'system')`,
@@ -698,7 +703,7 @@ describe("CS-07 第三条升级路径：被撤回 v18 留下的 user_version = 1
                  VALUES ('/holder.md', '/', 'file', 1, ?, 0)`,
                 [guardedHash],
             );
-            const holderVersion = unwrap(await revisionRepo.queryMaxVersion()) + 1;
+            const holderVersion = Random.uuid();
             await conn.execute(
                 `INSERT INTO vfs_revision (version, path, status, mtime_ms, content_hash, source)
                  VALUES (?, '/holder.md', 'active', 0, ?, 'system')`,

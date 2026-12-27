@@ -9,7 +9,6 @@ import { TdbcOpen } from "@novel-master/core/common"
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc"
 import { DbMaintenance } from "../../src/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import { SqliteDbMaintenanceRepository } from "../../src/internal/domain/repository/db-maintenance/impl/sqlite-db-maintenance.repository.js";
@@ -117,14 +116,14 @@ describe("数据库维护（infra/db-maintenance）", () => {
             const body = `dm1-${String(i).padStart(4, "0")}-` + "x".repeat(16 * 1024);
             await sk.set(
                 bulkSession,
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 `${bulkKey}:${i}`,
                 FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: i })
             );
         }
         await sk.set(
             keepSession,
-            SESSION_KKV_DOMAIN_FILE_CACHE,
+            "file_cache",
             "full:/dm1-keep.md",
             FileCacheCodec.serializeFileCachePayload({
                 body: "dm1-keep-body",
@@ -197,7 +196,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         assert.equal(
             unwrap(await sk.get(
                 keepSession,
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 "full:/dm1-keep.md"
             )),
             FileCacheCodec.serializeFileCachePayload({ body: "dm1-keep-body", mtimeMs: 42 })
@@ -243,7 +242,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         for (let i = 0; i < 24; i++) {
             await sk.set(
                 session,
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 `full:/dm4-${i}.md`,
                 FileCacheCodec.serializeFileCachePayload({
                     body: pseudoRandomBody(i + 1, 8 * 1024),

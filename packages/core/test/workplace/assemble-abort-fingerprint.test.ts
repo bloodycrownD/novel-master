@@ -18,7 +18,6 @@ import {  describe, it  } from "node:test";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -94,7 +93,7 @@ describe("assembleWorkplaceDisplay：按文件粒度中止（2026-09-30 治本�
         const { scope, sk, wt, realVfs, root } = await seedTwoFiles();
         // 清 file_cache 逼出逐文件回填（回填才读 VFS）——「文件之间」的窗口
         // 只有在逐文件读时才可观测。
-        unwrap(await sk.clearDomain(scope, SESSION_KKV_DOMAIN_FILE_CACHE));
+        unwrap(await sk.clearDomain(scope, "file_cache"));
         const { vfs, readCalls } = countingVfs(realVfs);
         const stopped = await WorkplaceDisplayAssembler.assemble(scope, { workplace: wt, workplaceRootPath: root, vfs, layout: layoutWithWorkplace() }, { checkpoint: () => (readCalls() >= 1 ? { kind: "cancelled", reason: "user-stop" } : null) });
         assert.equal(stopped.kind, "cancelled", "checkpoint 命中必须收成 Outcome.cancelled");
@@ -134,7 +133,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         // 快照的 path/status 没变，mtime 变了 → 清缓存逼出重读后指纹必须不同
         // （缓存未失效的窗口里指纹用缓存内旧 mtime 是既有 file_cache 语义，写
         // 路径负责失效；本用例只锁「指纹对真实输入敏感」）。
-        unwrap(await sk.clearDomain(scope, SESSION_KKV_DOMAIN_FILE_CACHE));
+        unwrap(await sk.clearDomain(scope, "file_cache"));
         const second = outcomeValue(await WorkplaceDisplayAssembler.assemble(scope, {
             workplace: wt, workplaceRootPath: root,
             vfs: realVfs,
@@ -169,7 +168,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         assert.notEqual(shortBody.length, longBody.length, "前提：两份正文长度不同");
         const seedFixedMtimeCache = async (body: string): Promise<void> => {
             for (const entry of snapshot) {
-                unwrap(await sk.set(scope, SESSION_KKV_DOMAIN_FILE_CACHE, FileCacheCodec.fileCacheKey(entry.status, entry.path), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: FIXED_MTIME })));
+                unwrap(await sk.set(scope, "file_cache", FileCacheCodec.fileCacheKey(entry.status, entry.path), FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: FIXED_MTIME })));
             }
         };
         const assembleOnce = () =>

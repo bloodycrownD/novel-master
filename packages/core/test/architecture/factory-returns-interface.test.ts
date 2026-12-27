@@ -9,10 +9,11 @@
  * chatBundle 这类嵌套成员）命中「存储类名单（8 个）」即红；CoreContainerRows 内部行应用取不到，不在判定范围。这是对照表指定的替换牙口，
  * 强度不减：装配集合交付的只许服务端口/门面/数据类型，核心内部存储类型一个不许上表。
  *
- * denylist 8 名（spec §六 G-E 行逐名，与 store-not-exposed.test.ts 的 STORE_DENYLIST
+ * denylist 7 名（spec §六 G-E 行逐名，与 store-not-exposed.test.ts 的 STORE_DENYLIST
  * 同源双守卫）：SearchConfigStore / McpConfigStore / CompactionConditionsStore /
  * AgentAbortRegistry / AgentStreamRegistry / AbortRegistry /
- * ChatAnnotateDraftStore / SessionKkvService（TokenizerFamilyRegistry 随分词器退役除名）。
+ * SessionKkvService（TokenizerFamilyRegistry 随分词器、ChatAnnotateDraftStore
+ * 随输入框草稿合并持久化先后退役除名）。
  * 按完整标识符精确比对——`AgentStreamRegistryPort`
  * 这类 Port 后缀端口面与名单名是两回事，不命中。
  *
@@ -28,7 +29,7 @@ import { describe, it } from "node:test";
 const CORE_SET_PORT_PATH = join(import.meta.dirname, "../../src/api/registry/core-set.port.ts");
 
 /** 存储类名单 8 名（spec §六 G-E 行逐名；与 store-not-exposed.test.ts 的 STORE_DENYLIST 同源）。 */
-const STORE_DENYLIST = new Set(["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "ChatAnnotateDraftStore", "SessionKkvService"]);
+const STORE_DENYLIST = new Set(["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "SessionKkvService"]);
 
 interface MemberHit { member: string; typeName: string; line: number }
 
@@ -76,7 +77,7 @@ function interfaceBlock(stripped: string, ifaceName: string): { body: string; bo
     return { body: stripped.slice(open + 1, end), bodyStartLine: stripped.slice(0, open).split("\n").length };
 }
 
-/** 收集器：CoreEntries 与 CoreRows 各成员行的类型标注标识符比名单，命中即违规（嵌套成员同口径——chatBundle 内层字段也是装配集合的交付面）。CoreContainerRows 是内部行（应用取不到，见 core-set.port.ts），其实现类（chatAnnotateDraftStore: ChatAnnotateDraftStore）不在公开面，不参与名单判定；memberCount 仍计三张表成员防解析空扫。 */
+/** 收集器：CoreEntries 与 CoreRows 各成员行的类型标注标识符比名单，命中即违规（嵌套成员同口径——chatBundle 内层字段也是装配集合的交付面）。CoreContainerRows 是内部行（应用取不到，见 core-set.port.ts），内部行的实现类不在公开面，不参与名单判定；memberCount 仍计三张表成员防解析空扫。 */
 function coreSetDenylistHits(content: string): { hits: MemberHit[]; memberCount: number } {
     const stripped = stripComments(content);
     const hits: MemberHit[] = [];

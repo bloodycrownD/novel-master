@@ -3,10 +3,11 @@
  *
  * 覆盖：
  *  1. rollbackTo（正常截断点）：快照记下的截断点就是当时文件的当前版本；快照之后改过的文件退回、
- *     新建的文件消失；目标消息及它之后的全部删除；输入框状态缓存按域清空，别的域不动；
- *  2. rollbackTo（NULL 快照）：只删消息，工作区保持现状；
+ *     新建的文件消失；目标消息及它之后的全部删除；file_cache 域清空，别的域不动；
+ *     composer 草稿按撤销发送规则重置（undo_send 恢复批注，其余清空）；
+ *  2. rollbackTo（NULL 快照）：只删消息，工作区与 file_cache 保持现状；
  *  3. rollbackTo（空串快照）：空串截断点读回不丢，回滚清空工作区；
- *  4. truncateFrom：只删消息、工作区不动，缓存同样清空；
+ *  4. truncateFrom：只删消息、工作区与 file_cache 都不动，草稿仍按撤销发送规则重置；
  *  5. append 继承上一条的截断点；
  *  6. 工作区恢复失败（版本管理器返回错误）：报 SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED、带 cause，
  *     文案不带内层细节。
@@ -24,9 +25,11 @@ import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix 
 import { tCore } from "../helpers/core-i18n.js";
 import { freshCore } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { MessageCheckpointManager } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
+import { AttachmentXmlCodec } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
+import { getInternalRow } from "../helpers/fresh-core.js";
+import { ComposerDraftManager } from "../../src/internal/domain/manager/chat/composer-draft.manager.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
 novelMasterTestFixture();
@@ -52,15 +55,15 @@ async function arrange(label: string) {
     return { ctx, session, svfs, wp, first, headAtSnapshot };
 }
 
-async function seedComposerCache(ctx: ReturnType<typeof getNovelMasterTestContext>, sessionId: string) {
+async function seedComposerCache(ctx: ReturnType<typeof getNovelMasterTestContext>, sessionId: string, key = "k") {
     const template = new TdbcTemplate(ctx.conn);
-    for (const domain of [SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, "unrelated"]) {
-        await template.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (#{sessionId}, #{domain}, 'k', 'v')", { sessionId, domain });
+    for (const domain of ["file_cache", "unrelated"]) {
+        await template.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (#{sessionId}, #{domain}, #{key}, 'v')", { sessionId, domain, key });
     }
 }
 
 const cacheDomains = async (ctx: ReturnType<typeof getNovelMasterTestContext>, sessionId: string) =>
-    (await ctx.conn.query<{ domain: string }>("SELECT domain FROM session_kkv_entry WHERE session_id = ?", [sessionId])).map((row) => row.domain).sort();
+    (await ctx.conn.query<{ domain: string }>("SELECT DISTINCT domain FROM session_kkv_entry WHERE session_id = ?", [sessionId])).map((row) => row.domain).sort();
 const messageIds = async (ctx: ReturnType<typeof getNovelMasterTestContext>, sessionId: string) =>
     (await ctx.conn.query<{ id: string }>("SELECT id FROM chat_message WHERE session_id = ? ORDER BY seq", [sessionId])).map((row) => row.id);
 
@@ -79,7 +82,7 @@ describe("rollback-time-travel", () => {
         assert.equal(headAfter, headAtSnapshot, "快照记的截断点就是拍快照时 a.md 的当前版本");
         const ids = await messageIds(ctx, session.id);
         assert.deepEqual(ids, [first.id], "目标及它之后全删，目标之前的那条留着");
-        assert.deepEqual(await cacheDomains(ctx, session.id), ["unrelated"], "只清输入框相关两个域");
+        assert.deepEqual(await cacheDomains(ctx, session.id), ["unrelated"], "只清 file_cache 域");
     });
 
     it("truncateFrom：只删消息、工作区不动、输入框缓存清空", async () => {
@@ -93,7 +96,7 @@ describe("rollback-time-travel", () => {
         assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "v2", "工作区不动");
         assert.equal(unwrap(await svfs.read(`${wp}/b.md`)).content, "new", "工作区不动");
         assert.deepEqual(await messageIds(ctx, session.id), [first.id], "目标及它之后全删");
-        assert.deepEqual(await cacheDomains(ctx, session.id), ["unrelated"], "只删对话也清输入框缓存");
+        assert.deepEqual(await cacheDomains(ctx, session.id), ["file_cache", "unrelated"], "只删对话不清 file_cache，草稿重置单独走");
     });
 
     it("NULL 快照只删消息，不动工作区", async () => {
@@ -155,6 +158,51 @@ describe("rollback-time-travel", () => {
         const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("second")).build()));
         const secondRead = unwrap(await ctx.messages.queryById(second.id));
         assert.equal(secondRead.snapshotVersion, snapshot, "新消息沿用上一条的截断点");
+    });
+
+    it("rollbackTo 重置草稿：撤销锚点带批注附件 → 批注解析回草稿、正文保留", async () => {
+        const { ctx, session, svfs, wp } = await arrange("tt4");
+        const composerDraft = (): ComposerDraftManager => getInternalRow("composerDraftManager");
+        unwrap(await composerDraft().save(session.id, { text: "写了一半的新正文", attachments: [] }));
+        const annotate = { id: "sent-1", path: "/projects/x.md", originalText: "被撤销的原文", userAnnotation: "被撤销的批注" };
+        // 撤销锚点本体：一条带批注附件的 user 消息（undo_send eligible）
+        const annotated = NovelMasterChatMessage.builder().role("user")
+            .content(TextBlocks.fromText("被撤销的发送"))
+            .attachments([AttachmentXmlCodec.encodeAnnotateAttachment(annotate)])
+            .build();
+        const anchor = unwrap(await ctx.messages.append(session.id, annotated));
+
+        unwrap(await ctx.sessionFs.rollbackTo(anchor.id));
+
+        const draft = unwrap(await composerDraft().get(session.id));
+        assert.equal(draft.text, "写了一半的新正文", "undo_send 场景正文保留");
+        assert.equal(draft.annotates.length, 1, "锚点消息的批注解析回草稿");
+        assert.equal(draft.annotates[0]?.path, annotate.path);
+        assert.notEqual(draft.annotates[0]?.id, annotate.id, "恢复的批注 id 是新分配的");
+        assert.equal(unwrap(await svfs.read(`${wp}/a.md`)).content, "v1", "锚点拍过快照 → 工作区退回快照（a.md 回到 v1）");
+        assert.equal((await svfs.read(`${wp}/b.md`)).ok, false, "快照之后新建的文件消失");
+    });
+
+    it("rollbackTo 重置草稿：锚点是 assistant → 清空整份草稿；truncateFrom 不清 file_cache", async () => {
+        const { ctx, session } = await arrange("tt5");
+        const composerDraft = (): ComposerDraftManager => getInternalRow("composerDraftManager");
+        unwrap(await composerDraft().save(session.id, { text: "要被清掉的正文", attachments: [] }));
+        await seedComposerCache(ctx, session.id);
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("回复")).build()));
+
+        unwrap(await ctx.sessionFs.rollbackTo(assistant.id));
+
+        assert.deepEqual(unwrap(await composerDraft().get(session.id)), { text: "", attachments: [], annotates: [] }, "非 undo_send 锚点清空整份草稿");
+        assert.deepEqual(await cacheDomains(ctx, session.id), ["unrelated"], "rollbackTo 清 file_cache");
+        const remaining = await messageIds(ctx, session.id);
+        assert.equal(remaining.length, 3, "锚点（assistant，最后一个）及之后全删，之前的 user 消息留着");
+
+        unwrap(await composerDraft().save(session.id, { text: "又写了", attachments: [] }));
+        await seedComposerCache(ctx, session.id, "k2");
+        const next = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("再来")).build()));
+        unwrap(await ctx.sessionFs.truncateFrom(next.id));
+        assert.equal(unwrap(await composerDraft().get(session.id)).text, "又写了", "纯文本 undo_send 锚点不动草稿");
+        assert.deepEqual(await cacheDomains(ctx, session.id), ["composer", "file_cache", "unrelated"], "truncateFrom 不清 file_cache（composer 是刚存的草稿域）");
     });
 
     it("工作区恢复失败：报专用错误码、带 cause，文案不带内层细节", async () => {

@@ -24,13 +24,12 @@ import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpe
 
 novelMasterTestFixture();
 
-/** 测试用 savedModelId（schema/state 指针均要求 UUID 形态；本文件用例只到前奏，值不被消费）。 */
-const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000c2";
-
+// 模型 pin 必须是模型表里真实存在的行（queryBySession 按 savedModelId 查行，
+// 查不到即 AGENT_MODEL_NOT_SET）：统一 pin 夹具种入的模型行 ctx.seededModel。
 const sampleDefinition: AgentDefinition = {
     name: "Test",
     prompts: { persist: [], dynamic: [] },
-    model: TEST_SAVED_MODEL_ID,
+    get model() { return getNovelMasterTestContext().seededModel.id; },
 };
 
 /** 最小真 eventBus：runner 无条件 publish（bus.publish 直接调订阅方），{} 桩会让 runner 期炸——无订阅者时 publish 即空转。 */
@@ -88,7 +87,7 @@ async function makeRuntime(overrides: {
         unwrap(seeded);
     }
     await ctx.state.setCurrentAgentId("a1");
-    await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+    await ctx.state.setCurrentModelId(ctx.seededModel.id);
     // vfs 桩按路径分流：草稿源文本读口走测试假件；agent 定义文件仓的读路径（全在
     // /meta/、/projects/ 根下——registry resolve 链经文件仓储读上面的 upsert 种子）
     // 仍走本代真 vfs 行。纯内存假件会把 resolve 链一起饿死（agentRegistry 读不到
@@ -99,7 +98,15 @@ async function makeRuntime(overrides: {
         conn: ctx.conn,
         state: ctx.state,
         messages: {
-            listBySession: overrides.listBySession ?? (async () => []),
+            // 消息读口统一成 queryByParams（旧 listBySession 退役）：带 limit 是尾窗读，
+            // 不带 limit 是全量读；override 仍写 listBySession 裸数组，这里统一包 Ok。
+            queryByParams: (async (params: { sessionId?: string; limit?: number }) => {
+                const listed = await (overrides.listBySession ?? (async () => []))();
+                if (params.limit != null) {
+                    return Result.ok(listed.slice(-params.limit));
+                }
+                return Result.ok(listed);
+            }) as unknown as AgentTurnDeps["messages"]["queryByParams"],
             // 错误通道迁移二期：append/delete 走 Result 通道——override 仍写裸值，这里统一包 Ok。
             append:
                 overrides.append != null
@@ -127,12 +134,9 @@ async function makeRuntime(overrides: {
                 path.startsWith("/meta/") || path.startsWith("/projects/") ? realVfs.read(path) : draftVfs().read(path),
         })) as unknown as AgentTurnDeps["vfs"],
         sessions: {
-            // resolve 链现经 sessionManager.queryById 读会话级 agentConfig.agentId（R16 后的现行口径）：
-            // stub 返回带 agentConfig 的会话（agentId 与 state 指针/种子同值）。modelId 可不给——
-            // 定义里 model 已是 TEST_SAVED_MODEL_ID，resolveApplicationModelIdForRun 走 definition.model。
-            // getSessionAgentConfig 源码已无调用点，仅为兼容旧 AgentTurnSessions 形状保留。
-            queryById: async (id: string) => Result.ok({ id, agentConfig: { mode: "follow", agentId: "a1" } }),
-            getSessionAgentConfig: async () => Result.ok({ mode: "follow", agentId: "a1" }),
+            // Session 实体摊平后智能体绑定是 agentId/modelId 字段（agentConfig 读口退役）：
+            // resolve 链经 sessionManager.queryById 读会话行的 agentId（与 state 指针/种子同值）。
+            queryById: async (id: string) => Result.ok({ id, agentId: "a1" }),
         } as unknown as AgentTurnDeps["sessions"],
     };
 }
@@ -150,7 +154,8 @@ function turnService(runtime: TestRuntime) {
     registerInternalRow("sessionManager", runtime.sessions as unknown as CoreSet["sessionManager"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpointManager as unknown as CoreSet["messageCheckpointManager"]);
-    registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
+    // modelRequestService 行随 model-request 中间层退役：runner 阶段的模型请求失败
+    // 由用例试图吞掉的 catch 兜住（断言只覆盖 append 前编排）。
     registerInternalRow("eventBus", runtime.eventBus);
     if (runtime.compactionConditionEvaluator != null) registerInternalRow("compactionConditionsService", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditionsService"]);
     // 批注行号补算现在从 vfsManager 行读源文本（不再经 AgentTurnDeps.vfs），假件登记到这一行。

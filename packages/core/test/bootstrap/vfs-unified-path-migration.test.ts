@@ -257,7 +257,8 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         // head 解码：frontmatter name = 新随机 name、displayName = 原中文名（$旧中文名 引用的命中基础）。
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
         for (const dirPath of [String(globalSkillDir.path), String(projectSkillDir.path)]) {
-            const head = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [`${dirPath}/SKILL.md`]))[0]!.head);
+            // head/version 两列已被 checkpoint-record-retire-v1 补零成 20 位文本：连接按原样字符串匹配（生产仓储同款）。
+            const head = String((await conn.query<{ head: string }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [`${dirPath}/SKILL.md`]))[0]!.head);
             const rev = (await conn.query<{ hash: string; path: string }>("SELECT content_hash AS hash, path AS path FROM vfs_revision WHERE version = ?", [head]))[0]!;
             assert.equal(String(rev.path), `${dirPath}/SKILL.md`, "改名技能 head 版本行 path 与 entry 同步（含 project 副本）");
             const plainResult = await store.queryByHashes([String(rev.hash)]);
@@ -301,7 +302,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         let denyKeptCurl = false;
         let allowRemovedTools = false;
         for (const filePath of agentFiles) {
-            const head = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [filePath]))[0]!.head);
+            const head = String((await conn.query<{ head: string }>("SELECT head_version AS head FROM vfs_entry WHERE path = ?", [filePath]))[0]!.head);
             const rev = (await conn.query<{ hash: string }>("SELECT content_hash AS hash FROM vfs_revision WHERE version = ?", [head]))[0]!;
             const plainResult = await store.queryByHashes([String(rev.hash)]);
             const plain = plainResult.ok ? plainResult.value.get(String(rev.hash)) : undefined;
@@ -321,7 +322,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.ok(allowRemovedTools, "allow 摘空后整个 tools 字段删除（回落全部可用）");
 
         // general.yaml：解码 = 出厂定义；且 entry.head_version 指向 revision 且 path 一致（统一写入口自洽）。
-        const generalHead = Number((await conn.query<{ head: number }>("SELECT head_version AS head FROM vfs_entry WHERE path = '/meta/agents/general.yaml'"))[0]!.head);
+        const generalHead = String((await conn.query<{ head: string }>("SELECT head_version AS head FROM vfs_entry WHERE path = '/meta/agents/general.yaml'"))[0]!.head);
         const generalRev = (await conn.query<{ hash: string; path: string }>("SELECT content_hash AS hash, path AS path FROM vfs_revision WHERE version = ?", [generalHead]))[0]!;
         assert.equal(String(generalRev.path), "/meta/agents/general.yaml");
         const generalPlainResult = await store.queryByHashes([String(generalRev.hash)]);

@@ -74,7 +74,7 @@ describe("message attachments round-trip (Step 5)", () => {
             },
         ];
         const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("body")).merge({ attachments }).build()));
-        const forked = unwrap(await ctx.messages.fork(session.id, msg.id));
+        const forked = unwrap(await ctx.sessions.fork(session.id, msg.id));
         const forkedMessages = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMessages.length, 1);
         assert.deepEqual(forkedMessages[0]!.attachments, attachments);
@@ -94,10 +94,14 @@ describe("message attachments round-trip (Step 5)", () => {
             },
         ];
         const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("old")).merge({ attachments }).build()));
-        const updated = unwrap(await ctx.messages.updateContent(
+        // 旧 messages.updateContent(id, content) 已并入 updateByParams(sessionId, id, changes)；
+        // 返回改到与否的布尔，消息体经 queryById 回读。
+        unwrap(await ctx.messages.updateByParams(
+            session.id,
             msg.id,
-            TextBlocks.fromText("new"),
+            { content: TextBlocks.fromText("new") },
         ));
+        const updated = unwrap(await ctx.messages.queryById(msg.id));
         assert.equal(
             updated.content[0]?.type === "text"
                 ? updated.content[0].text
@@ -152,38 +156,23 @@ describe("message attachments round-trip (Step 5)", () => {
         assert.equal(reloaded.attachments[0]?.path, "/keep.md");
     });
 
-    it("非法附件形状走 Result.err（不抛异常），空数组当作没有附件", async () => {
+    it("空数组附件当作没有附件（写侧附件校验已随 bef554dcb 移除）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const invalidAttachments = [{ name: 123 }] as unknown as MessageAttachment[];
 
-        const appendResult = await ctx.messages.append(
-            session.id,
-            NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("bad")).attachments(invalidAttachments).build(),
-        );
-        assert.equal(appendResult.ok, false);
-        if (!appendResult.ok) {
-            assert.ok(AppErrorOps.is(appendResult.error, "CHAT_INVALID_ARGUMENT"));
-        }
-
-        const beginResult = await ctx.messages.begin(
-            session.id,
-            NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("bad-stream")).attachments(invalidAttachments).build(),
-        );
-        assert.equal(beginResult.ok, false);
-        if (!beginResult.ok) {
-            assert.ok(AppErrorOps.is(beginResult.error, "CHAT_INVALID_ARGUMENT"));
-        }
-
-        const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
-        assert.equal(after.length, 0, "校验失败不得落库");
+        // 「非法附件形状走 Result.err」断言已删：写侧附件 zod 校验已随 bef554dcb
+        // （append 不再对附件做 zod 校验，与主线拍板一致）整体移除——现行契约是
+        // 写侧原样落库、读侧只做 JSON 解析（本文件 MA-4 用例守存量行），不存在
+        // 「校验失败不落库」的行为可守。
 
         const empty = unwrap(await ctx.messages.append(
             session.id,
             NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("empty")).attachments([]).build(),
         ));
-        assert.equal(empty.attachments, undefined);
+        // append 返回的内存实体原样带空数组；落库时空数组归一成 attachments_json NULL
+        //（repository toParams），读回即无附件字段。
+        assert.deepEqual(empty.attachments, []);
         const emptyRead = unwrap(await ctx.messages.queryById(empty.id));
         assert.equal(emptyRead.attachments, undefined);
     });

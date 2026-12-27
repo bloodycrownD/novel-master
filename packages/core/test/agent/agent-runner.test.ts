@@ -594,7 +594,8 @@ describe("AgentRunner", () => {
         await Promise.resolve();
 
         assert.ok(started);
-        assert.ok(Random.isUuidV4(started.runId));
+        // Random.uuid 现为 RFC 9562 v7（时间有序），isUuidV4 读口已随 v4 退役。
+        assert.match(started.runId, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
         assert.equal(runIds.length, 4);
         assert.ok(runIds.every((id) => id === started!.runId));
     });

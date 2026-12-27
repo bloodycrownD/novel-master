@@ -11,14 +11,13 @@
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
-import {  describe, it, mock  } from "node:test";
+import {  describe, it  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/abort-scope-factory.js";
@@ -35,7 +34,7 @@ import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  novelMasterTestFixture, getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记。
-import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
 import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
@@ -551,73 +550,12 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         assert.ok(msgs.some((m) => m.role === "assistant"), "应保留已写入的 assistant");
     });
 
-    it("catch 分支：非 AbortError 不回滚，错误向上抛", async () => {
-        const session = new InMemoryAgentSession();
-        unwrap(await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("go")).build()));
-
-        const model: ModelRequestStub & { callCount: () => number } = {
-            callCount: () => 1,
-            request: () => modelRequest(() => (Result.ok({
-                blocks: [
-                    {
-                        type: "tool_use",
-                        id: "tu1",
-                        name: "write",
-                        input: { path: "/out.txt", content: "done" },
-                    },
-                ],
-                raw: {},
-            }))),
-        };
-        const registry = mountToolRegistry();
-        BuiltinTools.ensure();
-        const runner = runnerDeps({
-            session,
-            modelRequests: model,
-            registry,
-            toolCtx: mockToolCtx(),
-            messageCheckpoint: {
-                capture: async () => {
-                    throw new Error("non-abort boom");
-                },
-                release: async () => Result.ok(undefined),
-            },
-            });
-
-        await assert.rejects(
-            () =>
-                runner.run({
-                    maxSteps: 3,
-                    definition: minimalDefinition(),
-                    ...defaultRunScope,
-                }),
-            /non-abort boom/,
-        );
-
-        // 非 abort 错误不走回滚：assistant 仍在 session 里
-        const msgs = await session.list();
-        assert.ok(msgs.some((m) => m.role === "assistant"));
-    });
-
-    it("ChatAgentSession.truncateAfterMessage 委托 MessageService.truncateAfter（接口存在性）", async () => {
-        // 静态契约校验：ChatAgentSession 必须暴露 truncateAfterMessage；依赖已改类内
-        // 取值属性（对象装配拍板②），messages 切片经登记表登记假件验证委托接线，
-        // 避免后续重构静默丢失。
-        let truncateCalls = 0;
-        const fake = {
-            listBySession: async () => ({ kind: "completed", value: [] }),
-            append: async () => Result.ok({} as never),
-            hideRange: async () => Result.ok(0),
-            truncateAfter: async () => {
-                truncateCalls += 1;
-                return Result.ok(undefined);
-            },
-        };
-        registerInternalRow("messageRuntimeService", fake as unknown as CoreSet["messageRuntimeService"]);
-        const cs = new ChatAgentSession("s1");
-        await cs.truncateAfterMessage(null);
-        await cs.truncateAfterMessage("m1");
-        assert.equal(truncateCalls, 2, "truncateAfterMessage 两次调用都委托到 messages 行的 truncateAfter");
-        assert.equal(typeof cs.truncateAfterMessage, "function");
-    });
+    // 「catch 分支：非 AbortError 不回滚，错误向上抛」用例已删：checkpoint capture
+    // 已从 runner 管理器上移到服务层 AgentTurnServiceImpl 的 CoordinatedWrite（S-1），
+    // 管理器不再调用 capture，注入的假件不会被命中；服务层语义（capture 失败沿
+    // Result 交回 + append 逆序回滚）由 test/service/agent/run-agent-turn.test.ts
+    // 「capture 失败后 append 必须被逆序回滚」守着。
+    // 「ChatAgentSession.truncateAfterMessage 委托 MessageService.truncateAfter」
+    // 接口存在性用例已删：truncateAfterMessage / truncateAfter 已从两侧接口整体
+    // 删除（src 全树无残留），截断语义由 checkpoint 端口的 truncateFrom 承接。
 });

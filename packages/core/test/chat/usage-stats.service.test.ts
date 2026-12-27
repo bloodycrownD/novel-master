@@ -153,7 +153,6 @@ async function seedMsg(
             seed.blocks != null
                 ? seed.blocks
                 : TextBlocks.fromText("usage-stats-seed"),
-        provider: seed.provider ?? null,
         modelName: seed.modelName ?? null,
         createdAtMs: seed.createdAtMs,
         hidden: seed.hidden ?? false,
@@ -164,9 +163,14 @@ async function seedMsg(
     // 生产记账点同一构建/写入链（UsageRecord.buildFromMessage +
     // SqliteUsageRecordRepository），保证测试数据形态与落库形态逐列一致；
     // user 行 / 无 usage 行 / 只有耗时无 token 真值的行同样不入账本。
-    // providerId 是记账点的显式第二参（消息模型已无 providerId 字段，服务商
-    // 快照由调用方随账本行落库），seed 的服务商配置经此进 usage_record。
-    const usageRecord = UsageRecord.buildFromMessage(message, seed.providerId ?? null);
+    // 服务商快照不在消息行上（chat_message.provider 列已删），由调用方随账本行
+    // 落库（UsageRecordSource：provider 协议 / providerId 配置 id / modelName），
+    // seed 的服务商配置经此进 usage_record，与生产记账点同形。
+    const usageRecord = UsageRecord.buildFromMessage(message, {
+        provider: seed.provider ?? null,
+        providerId: seed.providerId ?? null,
+        modelName: seed.modelName ?? null,
+    });
     if (usageRecord != null) {
         unwrap(await new SqliteUsageRecordRepository(templateFor(ctx)).insert(usageRecord));
     }
@@ -1518,7 +1522,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.deepEqual(afterPage.rows, beforePage.rows, "流水行逐字段不变");
     });
 
-    it("账本回归：删单条消息 / 回滚截尾（truncateAfter）后统计数字不变", async () => {
+    it("账本回归：删单条消息 / 回滚截尾（truncateFrom）后统计数字不变", async () => {
         const { ctx, session } = await seedSession();
         const today0 = localDayStart(Date.now());
         const msg1 = await seedMsg(ctx, session.id, 1, {
@@ -1543,8 +1547,9 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // 删单条消息：内容消失，账本行保留。
         unwrap(await messages.delete(msg2));
         assert.deepEqual(unwrap(await svc.getSummary(filter)), before, "删单条消息后统计不变");
-        // 回滚截尾：锚 seq1，截掉其后全部（此时 seq2 已删、seq3 被截）。
-        unwrap(await freshCore(ctx.conn).get("messageRuntimeService").truncateAfter(session.id, msg1));
+        // 回滚截尾：锚 seq1 截断（旧 messages.truncateAfter 已退役，截断语义由
+        // checkpoint 端口的 truncateFrom 承接，连锚点一起删；seq2 已先删）。
+        unwrap(await ctx.messageCheckpoint.truncateFrom(msg1));
         assert.deepEqual(unwrap(await svc.getSummary(filter)), before, "回滚截尾后统计不变");
     });
 
@@ -1578,7 +1583,8 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             prompts: { persist: [], dynamic: [] },
         };
         unwrap(await ctx.agentService.insert(new Agent(snapshotAgentId, "global", null, 0, "", Result.ok(snapshotDefinition))));
-        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentConfig: { agentId: snapshotAgentId, modelId: snapshotModel.id } }));
+        // 会话绑定智能体与兜底模型（旧 agentConfig 嵌套形状已摊平成 agentId / modelId 两字段）。
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: snapshotAgentId, modelId: snapshotModel.id }));
 
         const appended = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hello")).usage({
             promptTokens: 100,
@@ -1597,9 +1603,10 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         );
         assert.equal(Number(atAppend[0]?.n ?? 0), 0, "append 本身不得写账本");
 
-        // 记账点形态：record(messageId, providerId)——providerId 是 runner 随
-        // savedModel 传的写入时快照，不再从消息模型字段读取。
-        unwrap(await getInternalRow("usageRecordManager").record(appended.id, "prov-1"));
+        // 记账点形态：record(messageId, source)——source 是 runner 随 savedModel
+        // 传的写入时快照（协议 / 配置 id / vendorModelId），不再从消息模型字段读取。
+        const recordSource = { provider: "anthropic", providerId: "prov-1", modelName: "claude-sonnet-4" };
+        unwrap(await getInternalRow("usageRecordManager").record(appended.id, recordSource));
 
         const rows = await ctx.conn.query<Row>(
             `SELECT session_id, message_seq, provider, provider_id, model_name, prompt_tokens, completion_tokens, total_tokens,
@@ -1638,9 +1645,9 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
             usage: { firstTokenMs: 5, durationMs: 10 },
         }).build()));
         const usageRecords = getInternalRow("usageRecordManager");
-        unwrap(await usageRecords.record(noUsage.id, "prov-1"));
-        unwrap(await usageRecords.record(userWithUsage.id, "prov-1"));
-        unwrap(await usageRecords.record(timingOnly.id, "prov-1"));
+        unwrap(await usageRecords.record(noUsage.id, recordSource));
+        unwrap(await usageRecords.record(userWithUsage.id, recordSource));
+        unwrap(await usageRecords.record(timingOnly.id, recordSource));
         const count = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM usage_record`
         );

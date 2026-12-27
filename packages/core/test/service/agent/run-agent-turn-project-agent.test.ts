@@ -36,8 +36,8 @@ async function seedGlobalAgent(ctx: ReturnType<typeof getNovelMasterTestContext>
 
 novelMasterTestFixture();
 
-const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000088";
-const PROJECT_MODEL_ID = "00000000-0000-4000-8000-000000000089";
+// 模型 pin 必须是模型表里真实存在的行（queryBySession 按 savedModelId 查行，
+// 查不到即 AGENT_MODEL_NOT_SET）：统一 pin 夹具种入的模型行 ctx.seededModel。
 
 const customDefinition: AgentDefinition = {
     name: "项目专属 Agent",
@@ -52,7 +52,7 @@ const customDefinition: AgentDefinition = {
         ],
         dynamic: [],
     },
-    model: PROJECT_MODEL_ID,
+    get model() { return getNovelMasterTestContext().seededModel.id; },
 };
 
 /** 测试运行时：假件 + 真库上下文；turnService 把它们逐行登记成服务经 CoreContainer 取的行。 */
@@ -115,22 +115,19 @@ describe("runAgentTurn project agent config", () => {
                     },
                     dynamic: {},
                 },
-                model: "00000000-0000-4000-8000-000000000087",
+                model: ctx.seededModel.id,
             },
             agentDefinitionSchema,
         ));
         unwrap(await ctx.state.setCurrentAgentId("global-agent"));
-        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
+        unwrap(await ctx.state.setCurrentModelId(ctx.seededModel.id));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——runner 应忽略它，走 session 级。
         // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（runner 忽略它，走 session 级）。
         await unwrap(await new SqliteProjectRepository(new TdbcTemplate(ctx.conn)).updateById(project.id, { agentConfigJson: JSON.stringify({ mode: "custom", definition: customDefinition }), updatedAtMs: Date.now() }));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.updateByParams({
-            id: session.id,
-            agentConfig: { agentId: "global-agent" },
-        }));
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "global-agent" }));
 
         const runtime = await makeRuntime(ctx);
         let capturedDefinition: AgentDefinition | undefined;
@@ -173,12 +170,12 @@ describe("runAgentTurn project agent config", () => {
                     },
                     dynamic: {},
                 },
-                model: "00000000-0000-4000-8000-000000000087",
+                model: ctx.seededModel.id,
             },
             agentDefinitionSchema,
         ));
         unwrap(await ctx.state.setCurrentAgentId("global-agent"));
-        unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
+        unwrap(await ctx.state.setCurrentModelId(ctx.seededModel.id));
 
         // 会话绑定的另一个 agent（v2：不再回退 workspace，给个 model pin）
         await seedGlobalAgent(ctx, "session-bind-agent", decode(
@@ -191,17 +188,14 @@ describe("runAgentTurn project agent config", () => {
                     },
                     dynamic: {},
                 },
-                model: TEST_SAVED_MODEL_ID,
+                model: ctx.seededModel.id,
             },
             agentDefinitionSchema,
         ));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "S1" }));
-        unwrap(await ctx.sessions.updateByParams({
-            id: session.id,
-            agentConfig: { agentId: "session-bind-agent" },
-        }));
+        unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "session-bind-agent" }));
 
         const runtime = await makeRuntime(ctx);
         let capturedDefinition: AgentDefinition | undefined;
@@ -229,6 +223,6 @@ describe("runAgentTurn project agent config", () => {
             "SESSION_BIND_PROMPT",
         );
         // v2：session-bind agent 自带 model pin，不再回退 workspace。
-        assert.equal(capturedModel, TEST_SAVED_MODEL_ID);
+        assert.equal(capturedModel, ctx.seededModel.id);
     });
 });

@@ -120,7 +120,7 @@ describe("skill 工具（只剩 load）", () => {
                 domain: location.domain,
                 name: location.name ?? "demo",
                 projectId: location.projectId ?? null,
-                version: 3,
+                version: "v-3",
                 source: "技能正文",
             }),
         });
@@ -139,7 +139,7 @@ describe("skill 工具（只剩 load）", () => {
         assert.equal(parsed.domain, "project");
         assert.equal(parsed.content, "技能正文");
         assert.equal(parsed.truncated, false);
-        assert.equal(parsed.version, 3);
+        assert.equal(parsed.version, "v-3");
         // 读取按命中域定位：project 条目带 projectId
         const readCall = svc.calls.find((c) => c.method === "queryByLocation");
         assert.deepEqual(readCall?.args[0], { domain: "project", projectId: "proj-1", name: "demo" });
@@ -152,7 +152,7 @@ describe("skill 工具（只剩 load）", () => {
                 domain: location.domain,
                 name: location.name ?? "demo",
                 projectId: location.projectId ?? null,
-                version: 1,
+                version: "v-1",
                 source: "正文",
             }),
         });
@@ -172,7 +172,7 @@ describe("skill 工具（只剩 load）", () => {
                 domain: location.domain,
                 name: location.name ?? "demo",
                 projectId: location.projectId ?? null,
-                version: 4,
+                version: "v-4",
                 source: "很长的正文",
             }),
         });

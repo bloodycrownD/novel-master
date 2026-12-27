@@ -24,7 +24,6 @@ import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
 import {  DirAttachTreeFormatter  } from "../../src/internal/domain/component/chat/attachment/dir-attach-tree.formatter.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  VfsPathScopePolicy  } from "../../src/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
@@ -309,7 +308,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
 
         const cacheRowCount = async () => Number((await ctx.conn.query<{ n: number }>(
             "SELECT (SELECT COUNT(*) FROM session_file_cache_entry WHERE session_id = ?) + (SELECT COUNT(*) FROM session_kkv_entry WHERE session_id = ? AND domain = ?) AS n",
-            [session.id, session.id, SESSION_KKV_DOMAIN_FILE_CACHE],
+            [session.id, session.id, "file_cache"],
         ))[0]!.n);
         const cacheCountBefore = await cacheRowCount();
 
@@ -387,14 +386,14 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.ok(
             (unwrap(await sk.get(
                 session.id,
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 FileCacheCodec.fileCacheKey("full", "/doc.md"),
             ))) != null,
         );
         assert.ok(
             (unwrap(await sk.get(
                 session.id,
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 FileCacheCodec.fileCacheKey("filename", "/pic.png"),
             ))) != null,
         );
@@ -490,7 +489,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.equal(
             unwrap(await sk.get(
                 session.id,
-                SESSION_KKV_DOMAIN_FILE_CACHE,
+                "file_cache",
                 FileCacheCodec.fileCacheKey("full", "/h.md"),
             )),
             null,

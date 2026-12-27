@@ -66,7 +66,7 @@ describe("WAL 文件库上的备份导出", () => {
         const { conn, dbPath } = await openWalFileDb();
         const destPath = `${dbPath}.export.db`;
         try {
-            await conn.execute("INSERT INTO chat_project (id, name, agent_config_json, created_at_ms, updated_at_ms) VALUES (?, ?, NULL, ?, ?)", ["p1", "wal-project", 1, 1]);
+            await conn.execute("INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)", ["p1", "wal-project", 1, 1]);
             await conn.execute("INSERT INTO llm_provider (id, protocol, base_url, display_name, headers_json, is_builtin, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
                 "custom-openai", "openai", "https://api.example.com/v1", "Custom OpenAI", "{}", 0, 1, 1,
             ]);
@@ -136,11 +136,11 @@ describe("WAL 文件库上的备份导出", () => {
         const { conn, dbPath } = await openWalFileDb();
         const reader = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: BETTER_SQLITE3_DRIVER_NAME });
         try {
-            await conn.execute("INSERT INTO chat_project (id, name, agent_config_json, created_at_ms, updated_at_ms) VALUES (?, ?, NULL, ?, ?)", ["p1", "wal-project", 1, 1]);
+            await conn.execute("INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)", ["p1", "wal-project", 1, 1]);
             // 第二个连接持有一个旧的读快照：它看不到后面写入的帧，checkpoint 不能越过它截断。
             await reader.execute("BEGIN");
             await reader.query("SELECT count(*) AS n FROM chat_project");
-            await conn.execute("INSERT INTO chat_project (id, name, agent_config_json, created_at_ms, updated_at_ms) VALUES (?, ?, NULL, ?, ?)", ["p2", "after-snapshot", 1, 1]);
+            await conn.execute("INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)", ["p2", "after-snapshot", 1, 1]);
 
             const rows = await conn.query<{ busy: number; log: number; checkpointed: number }>("PRAGMA wal_checkpoint(TRUNCATE)");
             assert.equal(rows[0]?.busy, 1, "有读快照挡着时 busy 必须是 1");

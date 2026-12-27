@@ -30,9 +30,8 @@ import {  type LlmChatResult  } from "../../src/api/model/llm/index.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
+import {  createMemorySessionKkv, fileCacheRepositoryOverSessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
 import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
@@ -73,7 +72,11 @@ function registerRunnerDeps(options: {
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skillManager", options.skills());
     if (options.preferences != null) core.register("persistentPreferences", options.preferences as unknown as PersistentPreferences);
-    registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
+    const sessionKkv = options.sessionKkv ?? createMemorySessionKkv();
+    registerInternalRow("sessionKkv", sessionKkv);
+    // workplace 展示的 file_cache 读改走 FileCacheRepository 行：同后端假件一起登记，
+    // 用例种进内存 kkv 的缓存条目才能被装配器读到。
+    registerInternalRow("fileCacheRepository", fileCacheRepositoryOverSessionKkv(sessionKkv));
     // 模型仓储 noop 假件直接登记 modelRepository 行（旧经 repositoryManager.get(ctor) 拦截，该行已随 a768e148c 退役）。
     registerInternalRow("modelRepository", noopModelRepository());
     // 服务商假件：noop 模型回 stub-provider，真 providerManager 查库必 NOT_FOUND——
@@ -143,7 +146,7 @@ async function seedWorkplaceKkv(
     unwrap(await getNovelMasterTestContext().globalVfs().write(SNAP_PATH, body));
     unwrap(await sessionKkv.set(
         SESSION_ID,
-        SESSION_KKV_DOMAIN_FILE_CACHE,
+        "file_cache",
         FileCacheCodec.fileCacheKey("full", SNAP_PATH),
         FileCacheCodec.serializeFileCachePayload({ body, mtimeMs: 1 }),
     ));
