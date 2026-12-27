@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  chat-session-drop-copy-columns-v1 迁移专用语句：清掉没有任何消息再引用的旧快照记录。
+  删列的 DDL 走 DDL 通道豁免 mapper（migration-ddl.ts）。
+-->
+<mapper namespace="chat_session_drop_copy_columns_v1">
+
+  <!-- 清掉没被任何消息引用的旧快照记录（copy 会话连同消息已删，它们的快照记录成了孤儿）。 -->
+  <delete id="deleteCheckpointRecordsNotReferenced">
+    DELETE FROM checkpoint_record WHERE record_hash NOT IN (SELECT DISTINCT checkpoint_record_hash FROM chat_message WHERE checkpoint_record_hash IS NOT NULL)
+  </delete>
+
+</mapper>

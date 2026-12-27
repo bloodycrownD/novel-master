@@ -23,6 +23,7 @@ import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.gener
 import { VfsRevisionSql } from "@/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
 import { VfsContentStoreSql } from "@/internal/generated/sql/vfs/vfs_content_store.mapper.generated.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
+import { ChatSessionDropCopyColumnsV1Sql } from "@/internal/generated/migration/chat_session_drop_copy_columns_v1.mapper.generated.js";
 import type { SchemaMigration } from "./schema-migration.js";
 
 /** DDL 通道豁免 mapper 的先例（migration-ddl.ts）：CREATE/DROP/ALTER 语句不进 mapper xml。 */
@@ -31,7 +32,6 @@ const DROP_COPY_COLUMN_SQL = {
     copy_source_session_id: "ALTER TABLE chat_session DROP COLUMN copy_source_session_id",
     copy_source_seq: "ALTER TABLE chat_session DROP COLUMN copy_source_seq",
 } as const;
-const DELETE_CHECKPOINT_RECORDS_NOT_REFERENCED_SQL = "DELETE FROM checkpoint_record WHERE record_hash NOT IN (SELECT DISTINCT checkpoint_record_hash FROM chat_message WHERE checkpoint_record_hash IS NOT NULL)";
 
 type CopyColumn = keyof typeof DROP_COPY_COLUMN_SQL;
 
@@ -63,7 +63,7 @@ export const ChatSessionDropCopyColumnsV1: SchemaMigration = {
             if (copying.length > 0) {
                 const recordTables = await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTable, { tableName: "checkpoint_record" });
                 if (recordTables.length > 0) {
-                    await tdbcTemplate.execute(DELETE_CHECKPOINT_RECORDS_NOT_REFERENCED_SQL, {});
+                    await tdbcTemplate.execute(ChatSessionDropCopyColumnsV1Sql.deleteCheckpointRecordsNotReferenced, {});
                 }
                 await tdbcTemplate.execute(FileCacheSql.deleteOrphanBlobs, {});
                 await tdbcTemplate.execute(VfsContentStoreSql.deleteUnreferenced, {});

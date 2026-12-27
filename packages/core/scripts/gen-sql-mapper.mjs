@@ -80,6 +80,7 @@ const NAMESPACE_TARGETS = {
     checkpoint_record_snapshot_version_v1: "internal/generated/migration",
     checkpoint_record_retire_v1: "internal/generated/migration",
     composer_draft_unify_v1: "internal/generated/migration",
+    chat_session_drop_copy_columns_v1: "internal/generated/migration",
 };
 
 /** snake_case namespace → PascalCase + Sql 导出名（chat_message → ChatMessageSql）。 */
