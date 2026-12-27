@@ -12,9 +12,9 @@
  * 具名再导出。本文件住 `api/common/tokenizer/`。
  *
  * desktop renderer 因 X1 门禁不能 import core，那边在
- * `apps/desktop/shared/logic/format-token-count.ts` 与
- * `apps/desktop/shared/logic/usage-stats-format.ts` 维护等价镜像，
- * 改动本文件时须同步那两份（注释互指）。
+ * `apps/desktop/shared/logic/format-token-count.ts`（`TokenFormat.count`）与
+ * `apps/desktop/shared/logic/usage-stats-format.ts`（`TokenFormat.contextUsageLabel` /
+ * `TokenFormat.sourceBadge`）维护等价镜像，改动本文件时须同步那两份（注释互指）。
  */
 
 /**

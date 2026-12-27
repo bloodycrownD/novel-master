@@ -15,6 +15,7 @@ import { TokenEstimatorAccumulator, type TokenEstimatorState } from "./token-est
 
 export const TokenEstimatorJson = {
     /** 状态 → JSON 文本；状态含非有限数是不变量破坏（写入侧的编程错误），assert 拦截。 */
+    // nm-style: keep-public — JSON 列写侧不变量：与 parse 成对的序列化口，assert 把住「非法累加器（NaN / Infinity）不得写进 JSON 列」的持久化不变量。
     serialize: (state: TokenEstimatorState): string => {
         assert(TokenEstimatorAccumulator.isValid(state), "token estimator state 结构损坏或含 NaN / Infinity，拒绝序列化");
         return JSON.stringify(state);

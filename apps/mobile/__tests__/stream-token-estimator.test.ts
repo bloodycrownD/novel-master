@@ -147,7 +147,7 @@ describe('实时 token 估算器（九桶权重尾窗增量）', () => {
 /**
  * 会话级 rates 提示缓存的时效（cr-fix-spec metrics/C-2 口径沿用）。
  *
- * `ratesBySession` 是模块私有 Map、没有 `__test__` 导出，因此走**可观测代理**：
+ * `ratesBySession` 是实例私有 Map、没有 `__test__` 导出，因此走**可观测代理**：
  * 观察「createForSession 建出的计数器按哪组权重计数」与「deps.sessions.queryById
  * 的调用计数」。
  */

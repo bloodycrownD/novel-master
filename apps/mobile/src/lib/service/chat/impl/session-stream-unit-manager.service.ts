@@ -1819,6 +1819,6 @@ export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory
 
     createForSession(sessionId: string): IncrementalTokenCounter | null {
         // 权重读口走会话估算落点（chat-prompt-tokens 的读数回填；无读数时抛错走 prime 失败静默，本轮退启发式）。
-        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, rates: {rates: StreamTokenEstimator.ratesFromSessionStats}}, sessionId);
+        return StreamTokenEstimator.createForSession({sessions: this.sessionRuntimeCoreService, agentService: this.agentCoreService, rates: {rates: savedModelId => StreamTokenEstimator.ratesFromSessionStats(savedModelId)}}, sessionId);
     }
 }

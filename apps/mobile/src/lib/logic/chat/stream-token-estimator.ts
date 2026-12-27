@@ -17,6 +17,8 @@
  * 读值语义不变（SessionStreamUnit 承担）：`max(0, 基线 + 增量估算)`，usage
  * 到达时重锚基线。
  *
+ * 三张缓存表收在实例字段里，进程内共享一份 `StreamTokenEstimator` 单例。
+ *
  * @module lib/logic/chat/stream-token-estimator
  */
 
@@ -57,29 +59,33 @@ const RATES_HINT_CACHE_MAX = 32;
  * 淘汰都收在读口一处（见 `createForSession`），prime 不重复判时钟。
  */
 const RATES_HINT_TTL_MS = 10 * 60_000;
-const ratesBySession = new Map<string, {readonly rates: TokenEstimateRates | null; readonly atMs: number}>();
-/** 在途解析（同会话去重，避免每次 startRun 都打一轮仓储）。 */
-const ratesInFlight = new Set<string>();
-/**
- * 会话估算带出的权重落点（savedModelId → 最近一次读数随行的 rates）：生产装配
+
+class StreamTokenEstimatorStore {
+    /** 会话级 rates 提示缓存。 */
+    private readonly ratesBySession = new Map<string, {readonly rates: TokenEstimateRates | null; readonly atMs: number}>();
+    /** 在途解析（同会话去重，避免每次 startRun 都打一轮仓储）。 */
+    private readonly ratesInFlight = new Set<string>();
+    /**
+     * 会话估算带出的权重落点（savedModelId → 最近一次读数随行的 rates）：生产装配
      * 的权重读口从这里取，写入点只有 chat-prompt-tokens 的会话占用读数。落点为空
      * （该模型还没读过）时读口返回已知失败，prime 对失败不落提示缓存——本轮退
      * 启发式，读数落地后由 prime 回填提示缓存。无 TTL：权重随会话读数刷新，FIFO 上限与提示
- * 缓存同预算（落点同样只是「首轮少猜一次权重」，丢旧无害）。
- */
-const ratesByModel = new Map<string, TokenEstimateRates>();
+     * 缓存同预算（落点同样只是「首轮少猜一次权重」，丢旧无害）。
+     */
+    private readonly ratesByModel = new Map<string, TokenEstimateRates>();
 
-export const StreamTokenEstimator = {
     /**
-   * 建一条实时 token 估算器（尾窗增量计数）：encode 换成按九桶权重的无状态估算，
-   * 计数器的固化/尾窗/失败语义不变。
-   */
+     * 建一条实时 token 估算器（尾窗增量计数）：encode 换成按九桶权重的无状态估算，
+     * 计数器的固化/尾窗/失败语义不变。
+     */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 多用例断言（计数口径），测试锁名
-    create: (rates: TokenEstimateRates): IncrementalTokenCounterContract => IncrementalTokenCounter.create({encode: (text: string) => TokenFeatureBuckets.estimateRaw(text, rates)}),
+    create(rates: TokenEstimateRates): IncrementalTokenCounterContract {
+        return IncrementalTokenCounter.create({encode: (text: string) => TokenFeatureBuckets.estimateRaw(text, rates)});
+    }
 
     /** 解析会话的 savedModelId（失败/缺配置 → null，不抛）。 */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言解析链，测试锁名
-    resolveSavedModelId: async (deps: StreamTokenEstimatorDeps, sessionId: string): Promise<string | null> => {
+    async resolveSavedModelId(deps: StreamTokenEstimatorDeps, sessionId: string): Promise<string | null> {
         try {
             const session = await deps.sessions.queryById(sessionId);
             if (session.ok && session.value != null) {
@@ -98,20 +104,20 @@ export const StreamTokenEstimator = {
         } catch {
             return null;
         }
-    },
+    }
 
     /**
-   * 预热会话的 rates 提示（装配方在会话切换时调用；幂等、在途去重）。
-   * 结果落会话级缓存，供该会话的 run 创建估算器时同步取用；会话没有模型时
-   * 缓存 null（单元走启发式，且不再反复打仓储），读口失败（该模型还没有
-   * 会话读数）不落缓存，下一轮 run 再解析。
-   */
-    primeModelHint: (deps: StreamTokenEstimatorDeps, sessionId: string): void => {
-        if (ratesBySession.has(sessionId) || ratesInFlight.has(sessionId)) {
+     * 预热会话的 rates 提示（装配方在会话切换时调用；幂等、在途去重）。
+     * 结果落会话级缓存，供该会话的 run 创建估算器时同步取用；会话没有模型时
+     * 缓存 null（单元走启发式，且不再反复打仓储），读口失败（该模型还没有
+     * 会话读数）不落缓存，下一轮 run 再解析。
+     */
+    primeModelHint(deps: StreamTokenEstimatorDeps, sessionId: string): void {
+        if (this.ratesBySession.has(sessionId) || this.ratesInFlight.has(sessionId)) {
             return;
         }
-        ratesInFlight.add(sessionId);
-        void StreamTokenEstimator.resolveSavedModelId(deps, sessionId)
+        this.ratesInFlight.add(sessionId);
+        void this.resolveSavedModelId(deps, sessionId)
             .then(async savedModelId => {
                 const read = savedModelId != null ? await deps.rates.rates(savedModelId) : null;
                 if (read != null && !read.ok) {
@@ -120,72 +126,74 @@ export const StreamTokenEstimator = {
                     return;
                 }
                 const rates = read != null ? read.value : null;
-                if (ratesBySession.size >= RATES_HINT_CACHE_MAX) {
+                if (this.ratesBySession.size >= RATES_HINT_CACHE_MAX) {
                     // 简单 FIFO 淘汰：提示只是「首轮少猜一次权重」，丢旧无害。
-                    const oldest = ratesBySession.keys().next().value;
+                    const oldest = this.ratesBySession.keys().next().value;
                     if (oldest != null) {
-                        ratesBySession.delete(oldest);
+                        this.ratesBySession.delete(oldest);
                     }
                 }
-                ratesBySession.set(sessionId, {rates, atMs: Date.now()});
+                this.ratesBySession.set(sessionId, {rates, atMs: Date.now()});
             })
             .catch(() => undefined)
             .finally(() => {
-                ratesInFlight.delete(sessionId);
+                this.ratesInFlight.delete(sessionId);
             });
-    },
+    }
 
     /**
-   * 为某会话建实时 token 估算器（`SessionStreamUnit` 的
-   * `tokenEstimatorFactory` 落点）：用会话级提示缓存里的 rates 建计数器；
-   * 缓存未就绪/已过期/该会话无模型时返回 null（调用方回退启发式），
-   * 同时踢一次解析（下一轮 run 用得上）。
-   */
+     * 为某会话建实时 token 估算器（`SessionStreamUnit` 的
+     * `tokenEstimatorFactory` 落点）：用会话级提示缓存里的 rates 建计数器；
+     * 缓存未就绪/已过期/该会话无模型时返回 null（调用方回退启发式），
+     * 同时踢一次解析（下一轮 run 用得上）。
+     */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言 hint 缓存/TTL 语义，测试锁名
-    createForSession: (deps: StreamTokenEstimatorDeps, sessionId: string): IncrementalTokenCounterContract | null => {
-        const entry = ratesBySession.get(sessionId);
+    createForSession(deps: StreamTokenEstimatorDeps, sessionId: string): IncrementalTokenCounterContract | null {
+        const entry = this.ratesBySession.get(sessionId);
         // **过期即淘汰**：判定过期时直接 `delete`，让 prime 的 `has` 早退守卫放行、
         // 重新解析一次；条目留在 map 里会让 prime 被 `has()` 挡死、该会话此后永久
         // 退回启发式（直到被 32 上限 FIFO 偶然淘汰）——TTL 就成了摆设。
         if (entry !== undefined && Date.now() - entry.atMs > RATES_HINT_TTL_MS) {
-            ratesBySession.delete(sessionId);
+            this.ratesBySession.delete(sessionId);
         }
-        const rates = ratesBySession.get(sessionId)?.rates;
+        const rates = this.ratesBySession.get(sessionId)?.rates;
         if (rates === undefined) {
             // 首轮没赶上预热：本轮按单元启发式兜底，同时踢一次解析（下一轮用得上）。
-            StreamTokenEstimator.primeModelHint(deps, sessionId);
+            this.primeModelHint(deps, sessionId);
             return null;
         }
-        return rates != null ? StreamTokenEstimator.create(rates) : null;
-    },
+        return rates != null ? this.create(rates) : null;
+    }
 
     /**
-   * 回填会话估算带出的权重（chat-prompt-tokens 的会话占用读数成功路径调用）：
-   * 按 savedModelId 落进权重落点，供生产装配的权重读口取用。FIFO 淘汰同提示
-   * 缓存预算。
-   */
+     * 回填会话估算带出的权重（chat-prompt-tokens 的会话占用读数成功路径调用）：
+     * 按 savedModelId 落进权重落点，供生产装配的权重读口取用。FIFO 淘汰同提示
+     * 缓存预算。
+     */
     // nm-style: keep-public — chat-prompt-tokens.service 的读数回填口（生产装配唯一写入点）
-    noteSessionRates: (savedModelId: string, rates: TokenEstimateRates): void => {
-        if (ratesByModel.size >= RATES_HINT_CACHE_MAX && !ratesByModel.has(savedModelId)) {
-            const oldest = ratesByModel.keys().next().value;
+    noteSessionRates(savedModelId: string, rates: TokenEstimateRates): void {
+        if (this.ratesByModel.size >= RATES_HINT_CACHE_MAX && !this.ratesByModel.has(savedModelId)) {
+            const oldest = this.ratesByModel.keys().next().value;
             if (oldest != null) {
-                ratesByModel.delete(oldest);
+                this.ratesByModel.delete(oldest);
             }
         }
-        ratesByModel.set(savedModelId, rates);
-    },
+        this.ratesByModel.set(savedModelId, rates);
+    }
 
     /**
-   * 生产装配的权重读口（deps 的 `rates` 成员实现）：从会话估算落点按
-   * savedModelId 取。没读到（该模型还没有会话读数）返回已知失败
-   * （ResultWire 结构），prime 对失败不落提示缓存，本轮退启发式。
-   */
+     * 生产装配的权重读口（deps 的 `rates` 成员实现）：从会话估算落点按
+     * savedModelId 取。没读到（该模型还没有会话读数）返回已知失败
+     * （ResultWire 结构），prime 对失败不落提示缓存，本轮退启发式。
+     */
     // nm-style: keep-public — chat-prompt-tokens.service 与 TokenEstimatorFactory 两处生产装配共用的 deps.rates 成员
-    ratesFromSessionStats: async (savedModelId: string): Promise<ResultWire<TokenEstimateRates>> => {
-        const rates = ratesByModel.get(savedModelId);
+    async ratesFromSessionStats(savedModelId: string): Promise<ResultWire<TokenEstimateRates>> {
+        const rates = this.ratesByModel.get(savedModelId);
         if (rates === undefined) {
             return {ok: false, error: new Error(`token estimator rates not read yet: ${savedModelId}`)};
         }
         return {ok: true, value: rates};
-    },
-} as const;
+    }
+}
+
+export const StreamTokenEstimator = new StreamTokenEstimatorStore();

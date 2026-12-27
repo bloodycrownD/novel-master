@@ -8,7 +8,7 @@
  * @module internal/infra/token-estimator/logic/token-estimator-solver
  */
 
-import { TOKEN_ESTIMATE_BUCKETS, type TokenEstimateRates, type TokenFeatureVector } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_BUCKETS, TokenFeatureBuckets, type TokenEstimateRates, type TokenFeatureVector } from "@/api/common/token-estimate/token-feature-buckets.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { TokenEstimatorState } from "./token-estimator-accumulator.js";
 
@@ -88,10 +88,10 @@ export const TokenEstimatorSolver = {
    * 离群判定：观测值与当前权重估算之比不在 [1/4, 4] 内为离群（网关返回占位
    * 0 或异常大值时丢弃，不污染矩阵）；估算不出正数同样视为离群。
    */
+    // nm-style: keep-public — 拟合状态不变量：离群带宽（[1/RATIO, RATIO]，估算不出正数视为离群）是累加器防污染的唯一守门，与 solve 共享 OUTLIER_RATIO；内联进 observe 会把带宽规则埋进 IO 编排。
     isOutlier(state: TokenEstimatorState, features: TokenFeatureVector, inputTokens: number): boolean {
         const rates = TokenEstimatorSolver.solve(state);
-        let estimated = 0;
-        for (const bucket of TOKEN_ESTIMATE_BUCKETS) { estimated += Math.max(0, rates[bucket]) * features[bucket]; }
+        const estimated = TokenFeatureBuckets.estimateFeatures(features, rates);
         const ratio = inputTokens / estimated;
         return !Number.isFinite(ratio) || ratio < 1 / TokenEstimatorSolver.OUTLIER_RATIO || ratio > TokenEstimatorSolver.OUTLIER_RATIO;
     },

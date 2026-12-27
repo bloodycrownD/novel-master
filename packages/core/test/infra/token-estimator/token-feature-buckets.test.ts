@@ -75,10 +75,8 @@ describe("TokenFeatureBuckets 特征提取（T-TE2）", () => {
 describe("TokenFeatureBuckets 无状态估算", () => {
     const rates: TokenEstimateRates = { han: 1, latin: 0.5, digit: 2, hangul: 1, cyrillic: 1, emoji: 3, other: 1, message: 4, image: 100 };
 
-    it("estimateRaw 不取整不设下限；estimateTokens max(1, round)", () => {
+    it("estimateRaw 不取整不设下限", () => {
         assert.equal(TokenFeatureBuckets.estimateRaw("你好a", rates), 2.5);
-        assert.equal(TokenFeatureBuckets.estimateTokens("你好a", rates), 3);
-        assert.equal(TokenFeatureBuckets.estimateTokens("", rates), 1);
     });
 
     it("负权重截 0：病态拟合的权重不能让更多文本估出更少 token", () => {

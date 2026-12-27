@@ -6,8 +6,8 @@
  * 打开时经 ipcUsageStatsQuery({kind:"sessionDetail"}) 自取会话维度
  * 详情 + 加载态。「上下文占用」行读 DTO 的 contextUsage（与指标条读数
  * 同源：SessionUsageManager 单次计算），界面不再另行取数；标签两档
- * （服务商 = / 启发式 ≈）在本层按 source 拼（core TokenFormat.contextUsageLabel
- * 同口径：小写 k/m、窗口已知带 ` / cw (pct%)`）。
+ * （服务商 = / 启发式 ≈）在 shared 镜像层按 source 拼（core
+ * TokenFormat.contextUsageLabel 同口径：小写 k/m、窗口已知带 ` / cw (pct%)`）。
  *
  * 内容拆出纯渲染组件 MetricsDetailPanel 与自取 hook
  * useSessionUsageDetail（node:test 无 DOM，react-test-renderer 渲不了
@@ -17,6 +17,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 // X1 门禁：renderer 不 import core，formatTokenCount 走 shared 镜像。
 import { formatTokenCount } from "@shared/logic/format-token-count";
+import { formatUsageStatsLabel } from "@shared/logic/usage-stats-format";
 import { coreT } from "@shared/logic/core-i18n";
 import { formatHitRate, hitRate } from "@shared/logic/hit-rate";
 import { ipcUsageStatsQuery } from "@/ipc/client";
@@ -24,11 +25,6 @@ import type { SessionUsageDetailDto } from "@shared/ipc-types";
 
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 8;
-
-/** 标签内计数：大写 K/M 压成小写（与 core TokenFormat 的标签口径一致，如 `7.1k`）。 */
-function labelCount(n: number): string {
-    return formatTokenCount(n).replace(/[KM]$/, (unit) => unit.toLowerCase());
-}
 
 /** 单行计费口径输入（与 core BILLED_INPUT_SUM_SQL 的单行版一致）。 */
 function lastRowBilledInput(last: NonNullable<SessionUsageDetailDto["last"]>): number {
@@ -140,19 +136,9 @@ export function MetricsDetailPanel({
         );
     }
     const last = detail?.last ?? null;
-    // 占用行读 DTO 的 contextUsage：两档记号（服务商 = / 启发式 ≈）按 source 拼，
-    // 拼装口径与 core TokenFormat.contextUsageLabel 一致（小写 k/m、窗口已知带占比）。
-    const usage = detail?.contextUsage ?? null;
-    let contextUsageText = "—";
-    if (usage != null) {
-        const badge = usage.source === "provider" ? "服务商 =" : "启发式 ≈";
-        if (usage.contextWindow == null || usage.contextWindow <= 0) {
-            contextUsageText = `${badge} ${labelCount(usage.tokenCount)} tokens`;
-        } else {
-            const pct = Math.min(999, Math.round((usage.tokenCount / usage.contextWindow) * 100));
-            contextUsageText = `${badge} ${labelCount(usage.tokenCount)} / ${labelCount(usage.contextWindow)} (${pct}%)`;
-        }
-    }
+    // 占用行读 DTO 的 contextUsage：标签由 shared 镜像层统一拼装
+    // （与 core TokenFormat.contextUsageLabel 同口径）。
+    const contextUsageText = formatUsageStatsLabel(detail?.contextUsage ?? null);
     return (
         <div className="metrics-detail-popover__content" data-state="ready">
             <div className="metrics-detail-popover__title">{coreT({key: "ui.stats.detail_title"})}</div>

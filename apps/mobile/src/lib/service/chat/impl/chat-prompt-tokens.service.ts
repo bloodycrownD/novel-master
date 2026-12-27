@@ -18,7 +18,7 @@ import {Container} from '@/lib/container';
 import {AppLog} from '@/lib/utils/app-log';
 import {StreamTokenEstimator} from '../../../logic/chat/stream-token-estimator';
 import type {SessionPromptScope} from '../port/session-prompt-input.port';
-import type {BailCheck, ChatPromptTokenLabel, TokenLabelOptions} from '../port/chat-prompt-token-label.port';
+import type {ChatPromptTokenLabel, TokenLabelOptions} from '../port/chat-prompt-token-label.port';
 
 /** 读数链路留痕（读口已知失败时 warn 一拍，chip 会清空、排查有迹可循）。 */
 const labelLog = AppLog.create('chat.prompt-tokens');
@@ -43,8 +43,7 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     }
 
     async loadResilient(scope: SessionPromptScope, options?: TokenLabelOptions): Promise<Result<string, AppError>> {
-        const opt: {shouldBail: BailCheck} | undefined = options?.shouldBail != null ? {shouldBail: options.shouldBail} : undefined;
-        const read = await this.promptUsageRepository.estimateSession({projectId: scope.projectId, sessionId: scope.sessionId, ...(opt ?? {})});
+        const read = await this.promptUsageRepository.estimateSession({projectId: scope.projectId, sessionId: scope.sessionId, shouldBail: options?.shouldBail});
         if (!read.ok) {
             // 读口已知失败沿 Result 通道上行（hook 清标签；这里留一拍 warn 便于排查）。
             labelLog.warn('prompt token read failed', {sessionId: scope.sessionId, error: read.error});
@@ -71,6 +70,6 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     // 实时 token 估算的权重预热薄委托：界面壳会话切换时调用，转发 StreamTokenEstimator，
     // 依赖三件现取（权重读口走会话估算落点，取值属性懒解析，重建后读到新代条目）。
     readonly primeModelHint: ChatPromptTokenLabel['primeModelHint'] = sessionId => {
-        StreamTokenEstimator.primeModelHint({sessions: this.sessions, agentService: this.agentService, rates: {rates: StreamTokenEstimator.ratesFromSessionStats}}, sessionId);
+        StreamTokenEstimator.primeModelHint({sessions: this.sessions, agentService: this.agentService, rates: {rates: savedModelId => StreamTokenEstimator.ratesFromSessionStats(savedModelId)}}, sessionId);
     };
 }

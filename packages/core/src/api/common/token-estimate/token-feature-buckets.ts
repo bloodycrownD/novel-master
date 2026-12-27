@@ -147,22 +147,21 @@ export const TokenFeatureBuckets = {
         return features;
     },
 
+    /** 特征向量按权重折算 token；权重下限截 0（病态拟合出负权重时，更多文本不能估出更少）。 */
+    estimateFeatures(features: TokenFeatureVector, rates: TokenEstimateRates): number {
+        let sum = 0;
+        for (const bucket of TOKEN_ESTIMATE_BUCKETS) { sum += Math.max(0, rates[bucket]) * features[bucket]; }
+        return sum;
+    },
+
     /**
    * 无状态估算：不取整、不设下限，给增量计数器（流式指标条）逐段累加用。
    * 权重下限截到 0——病态拟合出负权重时，更多文本绝不能估出更少 token。
    *
-   * nm-style: keep-public — 名字表钉定的三端公共 API：波次二增量计数器与读取链
-   * 的生产入口；当前唯一生产调用是下方 estimateTokens 的组合。
+   * nm-style: keep-public — 手机端增量计数器（apps/mobile/src/lib/logic/chat/stream-token-estimator.ts）
+   * 的生产入口与公共 API。
    */
     estimateRaw(text: string, rates: TokenEstimateRates): number {
-        const counts = TokenFeatureBuckets.countText(text);
-        let sum = 0;
-        for (const bucket of TOKEN_ESTIMATE_BUCKETS) { sum += Math.max(0, rates[bucket]) * counts[bucket]; }
-        return sum;
-    },
-
-    /** 面向展示与阈值判定的估算：`max(1, round(estimateRaw))`。 */
-    estimateTokens(text: string, rates: TokenEstimateRates): number {
-        return Math.max(1, Math.round(TokenFeatureBuckets.estimateRaw(text, rates)));
+        return TokenFeatureBuckets.estimateFeatures(TokenFeatureBuckets.countText(text), rates);
     },
 } as const;

@@ -1,9 +1,35 @@
 /**
  * 统计页展示层纯函数（desktop 侧）：请求流水时间、耗时/首字延迟、页码条窗口、
- * 本地日键。结构等价复制自 core 的对应纯函数——renderer 禁止 import core（eslint
- * X1 门禁），desktop 侧副本统一放 shared/logic。双端行为一致契约：修改任一份时
- * 同步另一份（本地日键的 core 单源是 `common/datetime.ts` 的 `DateTime.localDayKey`）。
+ * 本地日键与上下文占用标签。结构等价复制自 core 的对应纯函数——renderer 禁止
+ * import core（eslint X1 门禁），desktop 侧副本统一放 shared/logic。双端行为一致
+ * 契约：修改任一份时同步另一份（本地日键的 core 单源是 `common/datetime.ts` 的
+ * `DateTime.localDayKey`；占用标签的 core 单源是
+ * `api/common/tokenizer/token-format.ts` 的 `TokenFormat.contextUsageLabel` /
+ * `TokenFormat.sourceBadge`，计数格式镜像在 `format-token-count.ts`）。
  */
+import type { SessionUsageContextUsageDto } from "../ipc-types.js";
+import { formatTokenCount } from "./format-token-count.js";
+
+/** 标签内计数：与 core `TokenFormat.contextUsageLabel` 同口径，K/M 压成小写（如 `7.1k`）。 */
+function labelCount(n: number): string {
+    return formatTokenCount(n).replace(/[KM]$/, (unit) => unit.toLowerCase());
+}
+
+/**
+ * 上下文占用标签：与 core `TokenFormat.contextUsageLabel` / `TokenFormat.sourceBadge`
+ * 同口径（小写 k/m、窗口已知带 ` / cw (pct%)`，无读数 `—`）。
+ */
+export function formatUsageStatsLabel(usage: SessionUsageContextUsageDto | null): string {
+    if (usage != null) {
+        const badge = usage.source === "provider" ? "服务商 =" : "启发式 ≈";
+        if (usage.contextWindow != null && usage.contextWindow > 0) {
+            const pct = Math.min(999, Math.round((usage.tokenCount / usage.contextWindow) * 100));
+            return `${badge} ${labelCount(usage.tokenCount)} / ${labelCount(usage.contextWindow)} (${pct}%)`;
+        }
+        return `${badge} ${labelCount(usage.tokenCount)} tokens`;
+    }
+    return "—";
+}
 
 /** epoch ms → 本地日期键 `YYYY-MM-DD`（年份 4 位补零，天/小时桶都用它定位天边界）。 */
 export function toLocalDayKey(ms: number): string {

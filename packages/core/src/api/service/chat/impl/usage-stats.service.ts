@@ -64,7 +64,7 @@ export class DefaultUsageStatsService implements UsageStatsService {
             if (!AppErrorOps.is(summaryResult.error, "CHAT_NOT_FOUND")) {
                 return Result.err(summaryResult.error);
             }
-            const usage = await this.sessionUsageManager.contextUsage(sessionId, "", TokenFeatureBuckets.requestView({ system: "", history: [] }));
+            const usage = await this.sessionUsageManager.contextUsage(sessionId, null, TokenFeatureBuckets.requestView({ system: "", history: [] }));
             if (!usage.ok) {
                 return Result.err(usage.error);
             }

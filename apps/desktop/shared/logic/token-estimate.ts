@@ -2,7 +2,7 @@
  * 启发式 token 估算的桌面渲染层镜像件（X1：renderer 严禁 import core）。
  *
  * 与 core `api/common/token-estimate/token-feature-buckets.ts` 的
- * `TokenEstimateBucket` / `TokenEstimateRates` / `estimateRaw` / `estimateTokens`
+ * `TokenEstimateBucket` / `TokenEstimateRates` / `estimateRaw`
  * 同名同义；分类口径与权重语义逐字对齐（镜像一致性测试
  * `test/token-estimate-mirror.test.ts` 钉住两边同输入同结果）。
  * 改任一份必须同步另一份。
@@ -92,6 +92,3 @@ export const estimateRaw = (text: string, rates: TokenEstimateRates): number => 
     for (const bucket of Object.keys(counts) as readonly TokenEstimateBucket[]) { sum += Math.max(0, rates[bucket]) * counts[bucket]; }
     return sum;
 };
-
-/** 面向展示与阈值判定的估算：`max(1, round(estimateRaw))`。 */
-export const estimateTokens = (text: string, rates: TokenEstimateRates): number => Math.max(1, Math.round(estimateRaw(text, rates)));

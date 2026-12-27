@@ -56,7 +56,7 @@ export class PromptUsageManager {
                 return Result.err(session.error);
             }
             const savedModelId = bundle.definition.model ?? session.value?.agentConfig?.modelId;
-            const usage = await this.sessionUsageManager.contextUsage(params.sessionId, savedModelId ?? "", TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
+            const usage = await this.sessionUsageManager.contextUsage(params.sessionId, savedModelId ?? null, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
             if (!usage.ok) {
                 return Result.err(usage.error);
             }

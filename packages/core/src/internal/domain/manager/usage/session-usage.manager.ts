@@ -19,7 +19,7 @@
  * @module domain/manager/usage/session-usage
  */
 
-import { TOKEN_ESTIMATE_BUCKETS, TokenFeatureBuckets, type TokenEstimateRates, type TokenFeatureVector, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TokenFeatureBuckets, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
 import { ModelSettings } from "@/api/model/provider/model-settings.js";
 import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { ContextUsage, SessionUsageSummary } from "@/internal/domain/model/chat/usage-stats.js";
@@ -28,13 +28,6 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { assert } from "@/api/common/util/assert.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-
-/** 特征向量按权重折算 token；权重下限截 0（病态拟合出负权重时，更多文本不能估出更少）。 */
-function estimateFeatures(features: TokenFeatureVector, rates: TokenEstimateRates): number {
-    let sum = 0;
-    for (const bucket of TOKEN_ESTIMATE_BUCKETS) { sum += Math.max(0, rates[bucket]) * features[bucket]; }
-    return sum;
-}
 
 export class SessionUsageManager extends BaseManager {
     protected readonly row = "sessionUsageManager";
@@ -62,7 +55,7 @@ export class SessionUsageManager extends BaseManager {
             }
             const bundle = built.value;
             assert(bundle != null, "sessionSummary：未传 shouldBail 的 build 不产生弃权产物");
-            const usage = await this.contextUsage(sessionId, bundle.definition.model ?? session.agentConfig?.modelId ?? "", TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
+            const usage = await this.contextUsage(sessionId, bundle.definition.model ?? session.agentConfig?.modelId ?? null, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
             if (!usage.ok) {
                 return Result.err(usage.error);
             }
@@ -82,8 +75,8 @@ export class SessionUsageManager extends BaseManager {
    * 含 tools 段时与 API 口径可比）；缺省重建会话当前可见上下文。归一失败
    * （usage 脏数据）的基线按不可用处理，落 heuristic 档。
    */
-    async contextUsage(sessionId: string, savedModelId: string, prompt?: TokenEstimateRequestView): Promise<Result<ContextUsage, AppError>> {
-        const modelFound = await this.modelRepository.queryById({ id: savedModelId });
+    async contextUsage(sessionId: string, savedModelId: string | null, prompt?: TokenEstimateRequestView): Promise<Result<ContextUsage, AppError>> {
+        const modelFound = savedModelId == null ? Result.ok(null) : await this.modelRepository.queryById({ id: savedModelId });
         if (!modelFound.ok) {
             return Result.err(modelFound.error);
         }
@@ -109,7 +102,7 @@ export class SessionUsageManager extends BaseManager {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
             }
         }
-        const rates = await this.tokenEstimatorStateManager.rates(savedModelId);
+        const rates = savedModelId != null ? await this.tokenEstimatorStateManager.rates(savedModelId) : TokenEstimatorSolver.GPT_START_RATES;
         let anchor: StoredNovelMasterChatMessage | null = null;
         if (model != null) {
             const anchorFound = await this.messageRepository.queryLatestWithUsage(sessionId, model.vendorModelId);
@@ -123,11 +116,11 @@ export class SessionUsageManager extends BaseManager {
             if (base != null) {
                 const anchorSeq = anchor.seq;
                 const tail = view.messages.filter((m) => m.seq != null && m.seq >= anchorSeq);
-                const delta = Math.round(estimateFeatures(TokenFeatureBuckets.extractFeatures({ messages: tail }), rates));
+                const delta = Math.round(TokenFeatureBuckets.estimateFeatures(TokenFeatureBuckets.extractFeatures({ messages: tail }), rates));
                 return Result.ok({ tokenCount: base + delta, contextWindow, source: "provider" });
             }
         }
-        const tokenCount = Math.max(1, Math.round(estimateFeatures(TokenFeatureBuckets.extractFeatures(view), rates)));
+        const tokenCount = Math.max(1, Math.round(TokenFeatureBuckets.estimateFeatures(TokenFeatureBuckets.extractFeatures(view), rates)));
         return Result.ok({ tokenCount, contextWindow, source: "heuristic" });
     }
 }
