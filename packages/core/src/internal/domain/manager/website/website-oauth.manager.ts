@@ -20,15 +20,12 @@ export class WebsiteOauthManager extends BaseManager {
     /** 把 OAuth 鉴权的站点包成 OAuth 流程宿主：给地址、当前授权状态和写回状态的办法。 */
     async oauthHost(siteId: string): Promise<Result<OAuthHost, AppError>> {
         const found = await this.websiteRepository.queryById(siteId);
+        const foundSite = found.ensure((site) => site != null, new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点未配置: ${siteId}` }));
         // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
-        if (!found.ok) {
-            return Result.err(found.error);
+        if (!foundSite.ok) {
+            return Result.err(foundSite.error);
         }
-        const site = found.value;
-        // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
-        if (site == null) {
-            return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点未配置: ${siteId}` }));
-        }
+        const site = foundSite.value;
         // nm-style: keep-branch — 宿主组装的前置校验，错误提前返回。
         if (site.authType !== "oauth") {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `网站站点 ${siteId} 未配置 OAuth 鉴权` }));

@@ -85,15 +85,11 @@ ${siteSection}
         }
         const website = websiteResult.value;
         const found = await website.queryById(input.site);
-        if (!found.ok) {
-            return Result.err(found.error);
+        const foundSite = found.ensure((site) => site != null, new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_site_not_found", params: { site: input.site } } }));
+        if (!foundSite.ok) {
+            return Result.err(foundSite.error);
         }
-        const site = found.value;
-        if (site == null) {
-            return Result.err(new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", {
-                descriptor: { key: "error.tool.website_site_not_found", params: { site: input.site } },
-            }));
-        }
+        const site = foundSite.value;
         if (!site.runnable) {
             return Result.err(new AppError("TOOL_WEBSITE_FAILED", {
                 descriptor: { key: "error.tool.website_site_not_runnable", params: { site: site.id } },

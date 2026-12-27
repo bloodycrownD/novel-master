@@ -107,13 +107,11 @@ export class SessionManager extends BaseManager {
     /** 子 agent 会话只落会话行（带 parentSessionId），不初始化工作区：子 agent 的工具操作由 runChildAgent 装配期直接指向父会话。 */
     async createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>> {
         const foundParent = await this.sessionRepository.queryById(parentSessionId);
-        if (!foundParent.ok) {
-            return Result.err(foundParent.error);
+        const foundParentSession = foundParent.ensure((parentSession) => parentSession != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${parentSessionId}`, kind: "session", id: parentSessionId }));
+        if (!foundParentSession.ok) {
+            return Result.err(foundParentSession.error);
         }
-        const parent = foundParent.value;
-        if (parent == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${parentSessionId}`, kind: "session", id: parentSessionId }));
-        }
+        const parent = foundParentSession.value;
         if (parent.projectId !== projectId) {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `createSubSession: parent projectId ${parent.projectId} !== ${projectId}` }));
         }

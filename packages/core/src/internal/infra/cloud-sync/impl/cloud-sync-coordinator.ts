@@ -304,11 +304,9 @@ export class CloudSyncCoordinator {
 
             const lockedStatus: CloudSyncStatus = { ...remote, lock: newLock };
             const lockPut = await this.conditionalPutStatus(lockedStatus, remoteEtag);
-            if (!lockPut.ok) return Result.err(lockPut.error);
-            let statusEtag: string | null = lockPut.value;
-            if (statusEtag == null) {
-                return Result.err(new AppError("CLOUD_SYNC_LOCK_CONTENTION"));
-            }
+            const locked = lockPut.ensure((etag) => etag != null, new AppError("CLOUD_SYNC_LOCK_CONTENTION"));
+            if (!locked.ok) return Result.err(locked.error);
+            let statusEtag: string = locked.value;
 
             let lockHeldBySelf = true;
 

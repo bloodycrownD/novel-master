@@ -146,14 +146,12 @@ export class WebsiteManager extends BaseManager {
         }
         return this.transactional(async (self) => {
             const previous = await self.websiteRepository.queryById(oldId);
-            if (!previous.ok) {
-                return Result.err(previous.error);
-            }
-            const existing = previous.value;
+            const foundExisting = previous.ensure((site) => site != null, WebsiteSiteValidator.siteNotFound(oldId));
             // nm-style: keep-branch — 换编号事务里的前置校验：错误提前返回，保持事务主体平铺。
-            if (existing == null) {
-                return Result.err(WebsiteSiteValidator.siteNotFound(oldId));
+            if (!foundExisting.ok) {
+                return Result.err(foundExisting.error);
             }
+            const existing = foundExisting.value;
             if (oldId === site.id) {
                 const base: WebsiteConfig = { ...existing.config, ...(site.config.apiKeyHeader != null ? { apiKeyHeader: site.config.apiKeyHeader } : {}) };
                 const config = WebsiteSiteValidator.configForAuth(site.authType, base);
