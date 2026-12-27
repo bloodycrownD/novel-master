@@ -17,8 +17,8 @@ import { AppError } from "@/api/common/errors/app-error.js";
 export class RollbackWithDraftManager {
     private get messageRepository() { return CoreContainer.get("messageRepository"); }
 
-    /** 回滚事务通道（messageRollbackManager 行）。 */
-    private get rollback() { return CoreContainer.get("messageRollbackManager"); }
+    /** 回滚事务通道（messageCheckpointManager 行）。 */
+    private get rollback() { return CoreContainer.get("messageCheckpointManager"); }
 
     /** 批注草稿进程内 store（常驻内部行）。 */
     private get chatAnnotateDraftStore() { return CoreContainer.get("chatAnnotateDraftStore"); }

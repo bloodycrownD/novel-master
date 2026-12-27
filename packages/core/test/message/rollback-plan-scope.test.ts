@@ -38,7 +38,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             ]).build()));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "总结" }]).build()));
 
-        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
+        const rollback = freshCore(ctx.conn).get("messageCheckpointManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });
@@ -67,7 +67,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("锚点")).build()));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "被截" }]).build()));
 
-        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
+        const rollback = freshCore(ctx.conn).get("messageCheckpointManager");
         await rollback.rollbackToMessage(session.id, project.id, user1.id, {
             skipVfsReconcile: true,
         });
@@ -89,7 +89,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "d" }]).build()));
 
         ctx.counter.clear();
-        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
+        const rollback = freshCore(ctx.conn).get("messageCheckpointManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant0.id, {
             skipVfsReconcile: true,
         });

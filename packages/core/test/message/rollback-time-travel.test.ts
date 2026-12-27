@@ -23,7 +23,7 @@ import { freshCore } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import { Result } from "../../src/api/common/errors/result.js";
-import { MessageRollbackManager } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
+import { MessageCheckpointManager } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
 import { RollbackErrorGuards } from "../../src/internal/domain/component/message/rollback-error-guards.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 
@@ -102,7 +102,7 @@ describe("rollback-time-travel", () => {
         const inner = new Error("revision 内容读不出来");
         // 只把版本管理器换成「恢复必失败」的替身，其余行照旧。
         const pickup = { get: (name: string) => (name === "vfsVersionManager" ? { rewindTo: async () => Result.err(inner) } : real.get(name as never)) };
-        const rollback = new MessageRollbackManager();
+        const rollback = new MessageCheckpointManager();
         rollback.bindContainer(pickup as never);
 
         const failed = await rollback.rollbackTo(anchor.id);

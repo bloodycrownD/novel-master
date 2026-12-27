@@ -101,7 +101,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
         vfs,
         messages,
         messageCheckpoint: freshCore(conn).get("messageCheckpointManager"),
-        rollback: freshCore(conn).get("messageRollbackManager"),
+        rollback: freshCore(conn).get("messageCheckpointManager"),
         sessionFs: freshCore(conn).get("sessionFsService"),
         async createProject(projectId: string): Promise<Project> {
             const project: Project = { id: projectId, name: projectId, createdAtMs: now, updatedAtMs: now };
@@ -140,7 +140,7 @@ export async function hasCheckpoint(repo: SqliteMessageCheckpointRepository, ses
 
 /**
  * 记录树读取：旧 checkpoints.loadRecordTree 读口已收进条件查询（锚点 queryByParams +
- * 记录行 queryRecordsByParams），组装逻辑与 message-rollback.manager 的私有实现同形态。
+ * 记录行 queryRecordsByParams），组装逻辑与 message-checkpoint.manager 的私有实现同形态。
  */
 export async function loadRecordTree(
     repo: SqliteMessageCheckpointRepository,

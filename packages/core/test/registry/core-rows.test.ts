@@ -198,7 +198,6 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             promptBuilder: true,
             messageTranscriptEffectsService: true,
             messageCheckpointManager: true,
-            messageRollbackManager: true,
             truncateTailManager: true,
             sessionFilesManager: true,
             sessionFsService: true,

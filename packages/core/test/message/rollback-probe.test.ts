@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  freshCore  } from "../helpers/fresh-core.js";
-import type { MessageRollbackServiceOptions, RollbackProbe } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
+import type { MessageRollbackServiceOptions, RollbackProbe } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -54,7 +54,7 @@ describe("rollback chain probe (T-R0)", () => {
         const collector = collectProbe();
         const core = freshCore(ctx.conn);
         core.register("sessionFsOptions", collector.options);
-        const rollback = core.get("messageRollbackManager");
+        const rollback = core.get("messageCheckpointManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id);
 
         const labels = collector.labels();
@@ -106,7 +106,7 @@ describe("rollback chain probe (T-R0)", () => {
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("c")).build()));
 
         // 不传 options（desktop/cli 形态）——不应抛错、行为与既有一致。
-        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
+        const rollback = freshCore(ctx.conn).get("messageCheckpointManager");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });

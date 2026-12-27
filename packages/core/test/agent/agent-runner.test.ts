@@ -948,7 +948,7 @@ describe("AgentRunner", () => {
         assert.ok(anchors.length > 0, "并行写工具轮后 assistant 消息应有 checkpoint 锚点");
         // 紧凑记录形态（Step 5）：记录条目 = (相对路径 → 版本号)，恰含两个写入文件。
         // 旧 loadRecordTree / listRecordPathsForMessages 读口已收进条件查询（锚点
-        // queryByParams + 记录行 queryRecordsByParams），组装与 message-rollback.manager
+        // queryByParams + 记录行 queryRecordsByParams），组装与 message-checkpoint.manager
         // 的私有实现同形态（见 fork-copy-parity.test.ts 的本地 helper）。
         const records = unwrap(await repo.queryRecordsByParams({ recordHashes: [anchors[0]!.recordHash] }));
         assert.equal(records.length, 1, "checkpoint_record 缺失锚点引用的行");

@@ -151,7 +151,7 @@ describe("rollbackToMessage", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
+        const rollback = freshCore(ctx.conn).get("messageCheckpointManager");
 
         const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content([{ type: "text", text: "bye" }]).build()));
@@ -166,7 +166,7 @@ describe("rollbackToMessage", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const rollback = freshCore(ctx.conn).get("messageRollbackManager");
+        const rollback = freshCore(ctx.conn).get("messageCheckpointManager");
 
         const user1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("tail")).build()));

@@ -14,7 +14,6 @@
  */
 
 import { MessageCheckpointManager } from "@/internal/domain/manager/message/message-checkpoint.manager.js";
-import { MessageRollbackManager } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
@@ -230,7 +229,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "tokenEstimatorStateManager",
     "messageTranscriptEffectsManager",
     "messageCheckpointManager",
-    "messageRollbackManager",
     "fsCommandManager",
     "sessionFilesManager",
     "agentManager",
@@ -428,9 +426,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 消息检查点管理器；依赖在类内经取值属性取。
     messageCheckpointManager: () => new MessageCheckpointManager(),
-
-    // 消息回滚管理器；回滚状态机与提交后收口都在类内。
-    messageRollbackManager: () => new MessageRollbackManager(),
 
     // 会话 workplace 子树读口与路径换算。
     sessionFilesManager: () => new SessionFilesManager(),

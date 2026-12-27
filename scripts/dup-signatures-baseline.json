@@ -1131,8 +1131,6 @@
       "packages/core/src/internal/domain/manager/mcp/mcp.manager.ts:208",
       "packages/core/src/internal/domain/manager/mcp/mcp.manager.ts:299",
       "packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts:52",
-      "packages/core/src/internal/domain/manager/message/message-rollback.manager.ts:469",
-      "packages/core/src/internal/domain/manager/message/message-rollback.manager.ts:69",
       "packages/core/src/internal/domain/manager/message/message.manager.ts:288",
       "packages/core/src/internal/domain/manager/message/session-files.manager.ts:26",
       "packages/core/src/internal/domain/manager/message/session-files.manager.ts:39",
@@ -1475,7 +1473,6 @@
       "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts:89",
       "packages/core/src/api/service/message/impl/message-transcript-effects.service.ts:21",
       "packages/core/src/api/service/vfs/impl/file-history.service.ts:38",
-      "packages/core/src/internal/domain/manager/message/message-rollback.manager.ts:427",
       "packages/core/src/internal/domain/manager/message/message-transcript-effects.manager.ts:19",
       "packages/core/src/internal/domain/manager/prompt/render-prompt.manager.ts:411",
       "packages/core/src/internal/domain/manager/vfs/vfs-version.manager.ts:232",
@@ -1896,7 +1893,6 @@
       "packages/core/src/internal/domain/component/vfs/vfs-edit-calculator.ts:61",
       "packages/core/src/internal/domain/manager/kkv/kkv.manager.ts:32",
       "packages/core/src/internal/domain/manager/message/message-checkpoint.manager.ts:25",
-      "packages/core/src/internal/domain/manager/message/message-rollback.manager.ts:226",
       "packages/core/src/internal/domain/manager/message/message-transcript-effects.manager.ts:35",
       "packages/core/src/internal/domain/manager/message/session-files.manager.ts:31",
       "packages/core/src/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.ts:27",
@@ -2103,9 +2099,7 @@
       "packages/core/src/internal/domain/manager/chat/prompt-preview.manager.ts:99"
     ],
     "(: string, : string, : string, options?: RollbackOptions)": [
-      "packages/core/src/api/service/session-fs/impl/session-fs.service.ts:23",
-      "packages/core/src/internal/domain/manager/message/message-rollback.manager.ts:112",
-      "packages/core/src/internal/domain/manager/message/message-rollback.manager.ts:94"
+      "packages/core/src/api/service/session-fs/impl/session-fs.service.ts:23"
     ],
     "(: RollbackWithDraftParams)": [
       "packages/core/src/api/service/session-fs/impl/session-fs.service.ts:27",

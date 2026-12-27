@@ -65,7 +65,6 @@ import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/s
 import type { RollbackWithDraftManager } from "@/internal/domain/manager/message/rollback-with-draft.manager.js";
 import type { MessageFloorOps } from "@/internal/domain/manager/message/message-floor-compensation.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
-import type { MessageRollbackManager } from "@/internal/domain/manager/message/message-rollback.manager.js";
 import type { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
@@ -199,7 +198,6 @@ export interface CoreRows {
     readonly chatPresentationService: ChatPresentationService;
     readonly messageTranscriptEffectsService: MessageTranscriptEffectsService;
     readonly messageCheckpointManager: MessageCheckpointService;
-    readonly messageRollbackManager: MessageRollbackManager;
     readonly sessionFsService: SessionFsService;
     /** 会话缓存服务：清会话提示词缓存与文件缓存（行体转调 SessionPromptCaches）。 */
     readonly sessionCacheService: SessionCacheService;

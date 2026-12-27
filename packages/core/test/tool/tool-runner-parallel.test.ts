@@ -31,7 +31,7 @@ function makeToolContext(
 }
 
 /**
- * 树读口翻修：loadRecordTree 已收进 message-rollback.manager 私有段（仓储只留行级读口），
+ * 树读口翻修：loadRecordTree 已收进 message-checkpoint.manager 私有段（仓储只留行级读口），
  * 测试照同语义自组树——锚点（sessionId + messageId）→ recordHash → 记录行 payload 解码。
  */
 async function loadRecordTree(

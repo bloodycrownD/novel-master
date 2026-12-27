@@ -15,14 +15,14 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  RollbackWithDraftManager  } from "../../src/internal/domain/manager/message/rollback-with-draft.manager.js";
 // di 测试改道（对象装配拍板②）：chatAnnotateDraftStore 模块级单例退役为登记表常驻
-// 内部行，manager 的 messageRollbackManager / messageRepository 依赖改行间取——桩经
+// 内部行，manager 的 messageCheckpointManager / messageRepository 依赖改行间取——桩经
 // registerInternalRow 盖行（repositoryManager 行已退役，仓储各为独立行）。
 import {  ensureCoreContainerBound, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 
 // 纯单测不装代：把登记表实例补绑给 src 侧 CoreContainer 取件口（幂等），否则管理器取件抛未绑定。
 ensureCoreContainerBound();
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
-import type { MessageRollbackManager } from "../../src/internal/domain/manager/message/message-rollback.manager.js";
+import type { MessageCheckpointManager } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
 import {  AttachmentXmlCodec  } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
@@ -61,15 +61,15 @@ interface Harness {
 /** 装配桩依赖（回滚事务通道 + 锚点消息读口），rollbackCalls 记录调用契约。 */
 function makeHarness(anchor: NovelMasterChatMessage | null): Harness {
     const state: {ok: boolean; calls: Array<{sessionId: string; projectId: string; messageId: string}>} = {ok: true, calls: []};
-    // 现行行名：messageRollbackService → messageRollbackManager（rollbackToMessage 现带
+    // 现行行名：messageRollbackService → messageCheckpointManager（rollbackToMessage 现带
     // 第 4 个可选参数 options，桩只记三个契约参数）；repositoryManager 行已退役，
     // messageRepository 为独立行——锚点读口按行直登（queryById 为现行读口名，签名直传 id）。
-    registerInternalRow("messageRollbackManager", {
+    registerInternalRow("messageCheckpointManager", {
         rollbackToMessage: async (sessionId, projectId, messageId) => {
             state.calls.push({sessionId, projectId, messageId});
             return state.ok ? Result.ok(undefined) : Result.err(new AppError("SESSION_BUSY", {detail: "会话忙", id: SESSION}));
         },
-    } as unknown as MessageRollbackManager);
+    } as unknown as MessageCheckpointManager);
     registerInternalRow("messageRepository", {
         queryById: async () => Result.ok(anchor),
     } as unknown as MessageRepository);
