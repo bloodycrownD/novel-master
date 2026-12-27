@@ -36,13 +36,25 @@ export class MessageRollbackManager extends BaseManager {
      * 回滚到一条消息：工作区恢复到这条消息出现前的样子（它的快照），再删掉这条消息和它后面的全部消息。
      */
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
-    async rollbackTo(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
+    async rollbackTo(messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const loaded = await self.loadAnchor(sessionId, messageId);
-            if (!loaded.ok) {
-                return Result.err(loaded.error);
+            const found = await self.messageRepository.queryById(messageId);
+            if (!found.ok) {
+                return Result.err(found.error);
             }
-            const { projectId, anchor } = loaded.value;
+            const anchor = found.value;
+            if (anchor == null) {
+                const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
+            }
+            const { sessionId } = anchor;
+            const foundSession = await self.container.get("sessionRepository").queryById(sessionId);
+            if (!foundSession.ok) {
+                return Result.err(foundSession.error);
+            }
+            // 消息在而会话不在是库被改坏了，走不变量断言。
+            assert(foundSession.value != null, `chat_session 缺失消息所属的会话: ${sessionId}`);
+            const projectId = foundSession.value.projectId;
             const recordHash = anchor.checkpointRecordHash;
             const snapshot = recordHash == null ? Result.ok(new Map<string, string>()) : await self.snapshotTreeOf(projectId, sessionId, recordHash);
             if (!snapshot.ok) {
@@ -65,7 +77,7 @@ export class MessageRollbackManager extends BaseManager {
                 const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
                 return Result.err(new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId }));
             }
-            return self.deleteFrom(sessionId, anchor);
+            return self.deleteFrom(anchor);
         });
     }
 
@@ -73,50 +85,30 @@ export class MessageRollbackManager extends BaseManager {
      * 只删对话：删掉这条消息和它后面的全部消息，工作区文件不动。
      */
     // nm-style: keep-public — 登记行对外的唯一入口，调用方经行名取件调用，不内联。
-    async truncateFrom(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
+    async truncateFrom(messageId: string): Promise<Result<void, AppError>> {
         return this.transactional(async (self) => {
-            const loaded = await self.loadAnchor(sessionId, messageId);
-            if (!loaded.ok) {
-                return Result.err(loaded.error);
+            const found = await self.messageRepository.queryById(messageId);
+            if (!found.ok) {
+                return Result.err(found.error);
             }
-            return self.deleteFrom(sessionId, loaded.value.anchor);
+            const anchor = found.value;
+            if (anchor == null) {
+                const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
+                return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
+            }
+            return self.deleteFrom(anchor);
         });
     }
 
-    /** 读锚点消息（存在、属于该会话）和它所在的会话。 */
-    private async loadAnchor(sessionId: string, messageId: string): Promise<Result<{ readonly anchor: NovelMasterChatMessage; readonly projectId: string }, AppError>> {
-        const found = await this.messageRepository.queryById(messageId);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const anchor = found.value;
-        if (anchor == null) {
-            const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
-            return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
-        }
-        if (anchor.sessionId !== sessionId) {
-            const descriptor = { key: "error.session_fs.rollback_message_session_mismatch", params: { message_id: messageId } } as const;
-            return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH", { descriptor, messageId, sessionId }));
-        }
-        const foundSession = await this.container.get("sessionRepository").queryById(sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        if (foundSession.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        return Result.ok({ anchor, projectId: foundSession.value.projectId });
-    }
-
-    /** 删掉锚点及其后的消息；真删到了行就清掉这个会话的输入框状态缓存（它是按当前消息算的）。 */
-    private async deleteFrom(sessionId: string, anchor: NovelMasterChatMessage): Promise<Result<void, AppError>> {
-        const deleted = await this.messageRepository.deleteByParams({ sessionId, fromSeq: anchor.seq });
+    /** 删掉这条消息和它后面的；真删到了行就清掉所属会话的输入框状态缓存（它是按当前消息算的）。 */
+    private async deleteFrom(anchor: NovelMasterChatMessage): Promise<Result<void, AppError>> {
+        const deleted = await this.messageRepository.deleteByParams({ sessionId: anchor.sessionId, fromSeq: anchor.seq });
         if (!deleted.ok) {
             return Result.err(deleted.error);
         }
         if (deleted.value > 0) {
             for (const domain of SESSION_KKV_COMPOSER_STATUS_DOMAINS) {
-                const cleared = await this.container.get("sessionKkvRepository").clearDomain(sessionId, domain);
+                const cleared = await this.container.get("sessionKkvRepository").clearDomain(anchor.sessionId, domain);
                 if (!cleared.ok) {
                     return Result.err(cleared.error);
                 }

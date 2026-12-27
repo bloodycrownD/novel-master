@@ -221,8 +221,8 @@ export const Messages = {
             const rt = built.value;
             // 工作区恢复失败后用户选了「只删对话」，再调时带 skipVfsReconcile。
             const rolled = req.skipVfsReconcile
-                ? await rt.sessionFs.truncateFrom(req.sessionId, req.messageId)
-                : await rt.sessionFs.rollbackTo(req.sessionId, req.messageId);
+                ? await rt.sessionFs.truncateFrom(req.messageId)
+                : await rt.sessionFs.rollbackTo(req.messageId);
             if (!rolled.ok) return Result.err(rolled.error);
             await ComposerStatusRefresh.afterSessionKkvCleared({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(undefined);

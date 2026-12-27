@@ -15,11 +15,11 @@ export class DefaultSessionFsService implements SessionFsService {
         return CoreContainer.get("rollbackWithDraftManager");
     }
 
-    async rollbackTo(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
-        return this.rollbackManager.rollbackTo(sessionId, messageId);
+    async rollbackTo(messageId: string): Promise<Result<void, AppError>> {
+        return this.rollbackManager.rollbackTo(messageId);
     }
 
-    async truncateFrom(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
-        return this.rollbackManager.truncateFrom(sessionId, messageId);
+    async truncateFrom(messageId: string): Promise<Result<void, AppError>> {
+        return this.rollbackManager.truncateFrom(messageId);
     }
 }

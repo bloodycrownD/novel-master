@@ -256,8 +256,8 @@ export function useChatTabMessageActions({
                     // 回滚事务与按消息角色的批注草稿处理都在核心完成，失败时草稿一律不动；
                     // 端上只留投影恢复（applyComposerRestore）与状态条刷新。
                     const rollbackResult = options?.skipVfsReconcile
-                        ? await Container.get('sessionFs').truncateFrom(sessionId, targetMessageId)
-                        : await Container.get('sessionFs').rollbackTo(sessionId, targetMessageId);
+                        ? await Container.get('sessionFs').truncateFrom(targetMessageId)
+                        : await Container.get('sessionFs').rollbackTo(targetMessageId);
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);

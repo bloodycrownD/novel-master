@@ -11,7 +11,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 
 /** 回滚 + 批注草稿处理管理器（草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
 export class RollbackWithDraftManager {
@@ -24,22 +24,27 @@ export class RollbackWithDraftManager {
     private get chatAnnotateDraftStore() { return CoreContainer.get("chatAnnotateDraftStore"); }
 
     /** 回滚到一条消息并处理批注草稿。 */
-    async rollbackTo(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
-        return this.withDraft(sessionId, messageId, () => this.rollback.rollbackTo(sessionId, messageId));
+    async rollbackTo(messageId: string): Promise<Result<void, AppError>> {
+        return this.withDraft(messageId, () => this.rollback.rollbackTo(messageId));
     }
 
     /** 只删对话并处理批注草稿。 */
-    async truncateFrom(sessionId: string, messageId: string): Promise<Result<void, AppError>> {
-        return this.withDraft(sessionId, messageId, () => this.rollback.truncateFrom(sessionId, messageId));
+    async truncateFrom(messageId: string): Promise<Result<void, AppError>> {
+        return this.withDraft(messageId, () => this.rollback.truncateFrom(messageId));
     }
 
-    /** 先读锚点附件（消息随后会被删），执行回滚；成功后用户消息的附件还原成草稿，其余清空该会话草稿。 */
-    private async withDraft(sessionId: string, messageId: string, run: () => Promise<Result<void, AppError>>): Promise<Result<void, AppError>> {
+    /** 先读这条消息（附件要在它被删前读出来），执行回滚；成功后用户消息的附件还原成草稿，其余清空该会话草稿。 */
+    private async withDraft(messageId: string, run: () => Promise<Result<void, AppError>>): Promise<Result<void, AppError>> {
         const found = await this.messageRepository.queryById(messageId);
         if (!found.ok) {
             return Result.err(found.error);
         }
         const anchor = found.value;
+        if (anchor == null) {
+            const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: messageId } } as const;
+            return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND", { descriptor, messageId }));
+        }
+        const { sessionId } = anchor;
         const rolled = await run();
         if (!rolled.ok) {
             return Result.err(rolled.error);
