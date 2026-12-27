@@ -432,3 +432,20 @@ assistant：
 合并完成（054520406）：rollbackTo / truncateFrom 搬进 MessageCheckpointManager，message-rollback.manager.ts 删除，messageRollbackManager 登记行退役，端口 MessageCheckpointService 补上两个回滚方法，测试里的行名与路径一并改过。
 
 isVfsDegradable 查到的结论（没删，等负责人定）：它不是没人用——手机端回滚失败时会靠它弹出「只删对话」的确认框，用户确认后带 skipVfsReconcile 再调一次 truncateFrom；桌面端也有同样的确认流程，只是按选项而不是按错误码分流。但改成时间倒流之后，恢复这一步只在仓储「返回错误」时才会报这个专用错误码，而数据库驱动的异常是直接抛出、被事务封装统一包成 INFRA_UNEXPECTED_ERROR 的，所以这个确认框按现在的代码基本走不到。
+
+
+## user：
+
+拍板删掉 isVfsDegradable（一个方法的转调不该放在管理器里），并问记快照里为什么查了两次 queryByPrefix。中途打断：truncateFrom 要保留，历史数据缺快照、快照里缺条目不该走恢复失败这条路吗。最后指出人家前后两句自相矛盾——一处说它是降级流程的调用方，一处说它没有调用方。
+
+## assistant：
+
+降级确认流程整体退役（dfb385ae4）：核心包删 isVfsDegradable 与 RollbackErrorGuards，手机端删确认框与 messageRollback 服务行，桌面端删 rollback-degraded 确认状态、skipVfsReconcile 选项与对应文案键；回滚失败统一提示失败。truncateFrom 按负责人的决定保留在核心包（管理器、两个端口、带草稿的外层），目前两端都没有调用它的入口。
+
+记快照的第二次查询是多余的：record 本来就按路径顺序返回每个文件记下的版本号，用它和第一次查询的路径配对即可。
+
+解释过的两点：那两句话分属两个时间点——truncateFrom 一直有调用方（降级流程），没有调用方是这次拆掉降级流程之后才成立的，表述时没交代清楚。另外在时间倒流下，缺快照、快照里缺条目、版本行丢失这三种情况都不报错：前一种不动文件直接删消息，后两种恢复时根本不看快照里的清单。真正需要处理的是老快照（截断点为空），回滚到它时文件基本保持现状。
+
+删掉三份主题已退役的核心包测试（rollback-degraded、rollback-revision-backfill、rollback-restore-deleted-entry），它们调用已不存在的 sessionFs.rollbackFilesToMessage，本来就全部失败。
+
+事故：提交之后工作区是干净的，人家在一条命令里连写了 git stash 与 git stash pop。stash 没东西可存什么也没做，pop 把负责人原本在栈里的 vfs-service-wip 弹了出来，撞出 28 个冲突文件。已按步骤还原：备份当前状态、把已跟踪文件恢复到提交、按路径逐个移走暂存留下的文件；暂存栈三条完好，工作区回到只剩 .openidea/。教训：做改前改后对比只能在工作区确有未提交改动时用 stash，更稳的办法是 git worktree 开一个干净的目录跑基线；绝对不要在干净工作区上执行 stash pop。
