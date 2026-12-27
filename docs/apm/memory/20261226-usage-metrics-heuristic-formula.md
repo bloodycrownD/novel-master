@@ -576,3 +576,12 @@ archive-version-2-beta 已建在 1247e7e4f 并推到远端（网络重置重试�
 ## assistant：
 
 spec.md 已同步（只改文档）：「待负责人确认」改为「负责人的决定（2026-12-28 已确认）」七条逐项写定；第 5 节改为 file_cache 域由新增 FileCacheRepository 当主人（读、写、清），七处直接碰该域的文件全部改经它；变更点清单、最终项目结构、Step 4 补上仓储与调用方；新增测试用例 T-FC1（仓储往返、清只影响本会话该域、核心包内无对该域的裸 sessionKkv 调用）与架构守卫检查；T-MB5 改成批注保留。置位那一处的调用方以「消息管理器上的置位方法」表述，等后台子代理落地后对上具体文件。
+
+
+## user：
+
+贴出 session-kkv-domains.ts 里剩下的五个常量（file_cache、composer、stream_metrics 的域名与键名），说这些都清理掉，没有保留必要，都应该搞成 repo。
+
+## assistant：
+
+采纳并写进 prd.md 与 spec.md：共三个域，各有仓储当主人——ComposerDraftRepository、FileCacheRepository、StreamMetricsRepository（stream_metrics 只有 session-run-unit.manager 一个使用方，顺手一起做）。session-kkv-domains.ts 整个删除，域名与键名挪进各自仓储文件当私有常量。规矩说准为：针对某个域的读写清一律走该域仓储；不区分域的整会话操作（clearSession、数据清理按域回收）留在裸仓库。核心包里十五个文件在用裸 session kkv，手机端四处直接用（useChatTabController、useChatTabMessageActions、workplace-block.service、project-composer-status），其中针对域的改走仓储。新增守卫：三个域的名字与键名在核心包里只出现在各自仓储文件里。
