@@ -406,3 +406,18 @@ assistant：
 ## assistant：
 
 落地为时间倒流（02d70a6d9）：Random.uuid 换成 RFC 9562 v7，同一毫秒内用递增序号保证一次运行里严格递增；checkpoint_record 加 snapshot_version 列（记快照时工作区里最大的版本号，迁移 checkpoint-record-snapshot-version-v1，库版本 42）；VfsVersionManager.rewindTo(root, cutVersion) 先删比截断点新的版本行，再让文件条目与剩下的版本行对齐（删最新版本非 active 的文件条目、当前版本拨回最新、重建缺失文件、补齐与清理目录）；回滚只剩一句调用；reset 与 reconcileVfsPaths 退役；mv 时版本行跟着改路径（此前是个真 bug：改名后回滚找不到版本）。用真 SQLite 跑 26 项场景验证通过。过程中失误：清理脚本把端口文件的一个类型定义吞掉、误报登记文件连坏三次，均已恢复并修正——教训是改 JSON 用解析后重写并先做往返校验，别打文本补丁。负责人纠正过的两处错误说法：「把一批版本行拷进已有会话」的操作并不存在（只有分叉整棵复制）；UUID v4 没有顺序，换成 v7 才有。
+
+
+## user：
+
+连着追问回滚的几处写法：rewindTo 里的中间对象没必要；「已删除」的版本行要不要专门处理、能不能只在查询时过滤；回滚是不是只能整个工作区、能不能单文件；ErrorMessage.userOf 是什么东西、为什么不像别处那样直接 new AppError；deleteFrom 该拆开——删消息是通用方法，放消息管理器，清缓存内联。另提出一个备选实现：条目不真删，查询时关联版本表按 status 过滤，路径就带上状态，可以承载权限、禁止删除。
+
+## assistant：
+
+逐条落实（ac7fb6fa0、9076850d0、提交「删消息归消息管理器」）。备选实现记成 rewindTo 上的 TODO，没有动手；评估结论是性能不是决定因素（一条关联子查询加索引就能做），真正要定的是「开关状态要不要跟着回滚走」——要，就放版本表；不要，就在条目表加列。
+
+删消息挪成 MessageManager.deleteFrom(sessionId, fromSeq)，回滚管理器的两个方法各自调它、各自内联清输入框缓存。错误构造去掉 core 里独一份的 userOf 绕弯，改成错误码加 cause；文案去掉 {detail}（改 error.yaml 后跑 scripts/gen-i18n-catalog.mjs）。
+
+改挂 cause 后测出一个真问题：RollbackErrorGuards.isVfsDegradable 注释说「错误或其 cause 链里存在该错误码」，实现却只看链尾。以前没有 cause，链尾就是它自己，碰巧成立；挂上 cause 后手机端降级分支就认不出来了。已改成沿链逐层查。
+
+写测试时确认的事实：删除语句是 seq >= fromSeq，回滚到某条消息会把这条消息自己也删掉，留下的是它之前的；数据库驱动直接抛出的异常会被事务封装统一包成 INFRA_UNEXPECTED_ERROR，走不到「返回错误」的分支。core 的 test/message/rollback-*.test.ts 旧测试有 31 项本来就失败（调用已不存在的 sessionFs.rollbackFilesToMessage、测试环境没配模型），这次没修，新写了 rollback-time-travel.test.ts 覆盖。apps/mobile 的 tsc --noEmit 本来就有 219 个错误，改前改后数量相同。
