@@ -60,15 +60,23 @@ interface ComposerDraft {
 - **`user_vfs_pending` 域整个删掉**（域名、队列键、对它的所有清理调用）。没有写方。
 - `SESSION_KKV_COMPOSER_STATUS_DOMAINS` 删掉。
 
-## 文件缓存也建一个仓储
+## 每个 session kkv 域建一个仓储
 
-负责人决定：`file_cache` 域和输入框草稿一样，建一个专门的仓储当主人。
+负责人决定：session kkv 的每个域都有一个专门的仓储当主人，输入框草稿、文件缓存、流式指标一视同仁。
 
-现状：核心包里有七个文件直接碰这个域。`load-or-fill-file-cache` 写它，`assemble-workplace-display` 读它，`overflow-sink` 写它；另外有四处各自清它——清理会话的提示缓存、手动压缩、置位、回滚。
+去掉待删的死域之后一共三个域：
 
-目标：新建 `FileCacheRepository`，接口是读、写、清；读写它的四个管理器改成经它读写，四处「清」都改成调它的 `clear(sessionId)`。回滚管理器里那个按域循环的 `clearDomain` 随之消失。核心包里不再有任何地方直接对这个域调 `sessionKkvRepository`。
+| 域 | 现状 | 仓储 |
+| --- | --- | --- |
+| `composer` | 这次新建 | `ComposerDraftRepository` |
+| `file_cache` | 七个文件直接碰：`load-or-fill-file-cache` 写、`assemble-workplace-display` 读、`overflow-sink` 写；清理会话的提示缓存、手动压缩、置位、回滚四处各自清 | `FileCacheRepository` |
+| `stream_metrics` | 只有会话运行单元的管理器在读写 | `StreamMetricsRepository` |
 
-由此定一条通用规矩，这次先在这两个域上落实：**session kkv 是裸的键值仓库，每个域有一个自己的仓储当主人，裸仓库只许这些仓储碰。** 这次做完、验证过之后再写进持久规则。
+`session-kkv-domains.ts` 里公开导出的域名、键名常量（`SESSION_KKV_DOMAIN_FILE_CACHE`、`SESSION_KKV_DOMAIN_COMPOSER`、`COMPOSER_DRAFT_KEY`、`SESSION_KKV_DOMAIN_STREAM_METRICS`、`STREAM_METRICS_FINAL_RATE_KEY`）**全部删掉**，变成各自仓储文件里的私有常量。域名和键名是「数据存在哪」的细节，只有仓储自己该知道；公开导出等于谁都能绕过仓储直接捅存储，七处直接清文件缓存就是这么来的。这个文件最后不存在。
+
+规矩：**针对某个域的读、写、清，一律走这个域的仓储；不区分域的整会话操作（删除会话时整表清、数据清理按域回收）留在裸仓库。** 手机端直接用 session kkv 的几处（主要是清文件缓存和读状态）改走对应的仓储或服务。
+
+这次做完、验证过之后，把这条规矩写进持久规则。
 
 ## 迁移 `composer-draft-unify-v1`
 
