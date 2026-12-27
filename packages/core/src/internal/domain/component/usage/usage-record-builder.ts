@@ -4,7 +4,7 @@
  * @module domain/component/usage/usage-record-builder
  */
 
-import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { UsageRecordInsert } from "../../model/usage/usage-record.js";
 
 /** 本轮运行解析出的服务商 / 模型快照（账本三列来源；不在消息行上，消息删掉这列后仍要完整落账本）。 */
@@ -24,7 +24,7 @@ export const UsageRecord = {
    *
    * nm-style: keep-public — 入账条件（assistant ∧ token 真值，与读侧 USAGE_NOT_NULL_SQL 同源防漂移）由本方法单点把关；唯一生产调用方 usage-record.manager 的落库链只消费账本行，内联会把入账口径搬进 manager。
  */
-    buildFromMessage(message: StoredNovelMasterChatMessage, source: UsageRecordSource): UsageRecordInsert | null {
+    buildFromMessage(message: NovelMasterChatMessage, source: UsageRecordSource): UsageRecordInsert | null {
         if (message.role !== "assistant") {
             return null;
         }

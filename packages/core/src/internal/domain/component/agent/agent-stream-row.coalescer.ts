@@ -3,7 +3,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import { TextBlock, ThinkingBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock, MessageContent } from "@/api/model/message/content-block.js";
-import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
 const log = LogFactory.create("agent.stream-row");
@@ -19,7 +19,7 @@ const FLUSH_INTERVAL_MS = 500;
  */
 /** 这一步的会话落库口：插 assistant 行、改它的正文。 */
 export interface AgentStreamRowSession {
-    begin(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
+    begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
     updateByParams(id: string, changes: { content: MessageContent }): Promise<Result<boolean, AppError>>;
 }
 

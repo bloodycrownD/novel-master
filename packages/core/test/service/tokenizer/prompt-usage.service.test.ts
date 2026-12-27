@@ -16,7 +16,7 @@ import type { SessionPromptInputManager } from "../../../src/internal/domain/man
 import type { SessionUsageManager } from "../../../src/internal/domain/manager/usage/session-usage.manager.js";
 import type { TokenEstimatorStateManager } from "../../../src/internal/domain/manager/usage/token-estimator-state.manager.js";
 import type { SessionPromptInputBundle } from "../../../src/api/model/chat/session-prompt-input-bundle.js";
-import type { StoredNovelMasterChatMessage } from "../../../src/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Session } from "../../../src/api/model/session/session.js";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { freshCore, getInternalRow, registerInternalRow } from "../../helpers/fresh-core.js";
@@ -37,7 +37,7 @@ let lastRatesModelId: string | undefined;
 function mount(options: { readonly build?: BuildFake; readonly definitionModelId?: string; readonly usage?: { readonly tokenCount: number; readonly contextWindow: number | null; readonly source: "provider" | "heuristic" } }): void {
     lastBuildOptions = undefined;
     lastRatesModelId = undefined;
-    const messages: readonly StoredNovelMasterChatMessage[] = [];
+    const messages: readonly NovelMasterChatMessage[] = [];
     const bundle: SessionPromptInputBundle = { definition: { name: "test", prompts: { system: "", persist: [], dynamic: [] }, ...(options.definitionModelId != null ? { model: options.definitionModelId } : {}) }, layout: { system: "", persist: [], dynamic: [] }, ctx: { workplaceDisplay: "", messages }, input: { messages } };
     const build = options.build ?? {};
     registerInternalRow("sessionPromptInputManager", {

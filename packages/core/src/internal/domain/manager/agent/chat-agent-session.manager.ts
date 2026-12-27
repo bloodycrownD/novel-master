@@ -4,7 +4,7 @@
  * @module domain/manager/agent/chat-agent-session
  */
 
-import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
@@ -16,9 +16,9 @@ import type { InMemoryAgentSession } from "@/internal/domain/component/agent/age
 
 /** 本类消费的消息服务窄切片（签名照抄 MessageRuntimeService；manager 层不引 service）。 */
 export interface ChatAgentSessionMessages {
-    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>>;
-    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
-    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
+    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
+    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;
@@ -44,7 +44,7 @@ export class ChatAgentSession {
 
     constructor(readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
 
-    async list(): Promise<readonly StoredNovelMasterChatMessage[]> {
+    async list(): Promise<readonly NovelMasterChatMessage[]> {
         // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文），返回集合
         // 与「全量 + JS filter(!hidden)」逐条等价（含顺序）。本方法被 agent-runner
         // 每 step 调一次，而压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条
@@ -55,13 +55,13 @@ export class ChatAgentSession {
         return read.value;
     }
 
-    async append(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async append(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         // 已知失败沿返回值接力（五期门⑦）：消息仓储 `Result` 原样透传，由 agent
         // turn loop 框架级统一收口。
         return this.messages.append(this.sessionId, message);
     }
 
-    async begin(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.messages.begin(this.sessionId, message);
     }
 

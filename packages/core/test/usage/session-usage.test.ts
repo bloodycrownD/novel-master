@@ -14,7 +14,7 @@ import { describe, it } from "node:test";
 import { SqliteUsageRecordRepository } from "../../src/internal/domain/repository/usage/impl/sqlite-usage-record.repository.js";
 import type { UsageRecordInsert } from "../../src/internal/domain/model/usage/usage-record.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "../../src/api/model/message/message.js";
+import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
 import { ToolUseBlock } from "../../src/api/model/message/content-block.js";
 import type { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
@@ -42,16 +42,16 @@ const VENDOR_MODEL = "vendor-session-usage";
 const ONES: TokenEstimateRates = { han: 1, latin: 1, digit: 1, hangul: 1, cyrillic: 1, emoji: 1, other: 1, message: 1, image: 1 };
 
 /** 造一条消息（正文一段文本；可选 tool_use 块、hidden）。 */
-function makeMessage(sessionId: string, seq: number, role: string, text: string, options: { readonly toolUse?: boolean; readonly hidden?: boolean } = {}): StoredNovelMasterChatMessage {
+function makeMessage(sessionId: string, seq: number, role: string, text: string, options: { readonly toolUse?: boolean; readonly hidden?: boolean } = {}): NovelMasterChatMessage {
     const blocks = options.toolUse === true ? [...TextBlocks.fromText(text), new ToolUseBlock(`tool-${seq}`, "grep", { q: "x" })] : TextBlocks.fromText(text);
-    return NovelMasterChatMessage.builder().id(randomUUID()).sessionId(sessionId).seq(seq).role(role).content(blocks).createdAtMs(1_700_000_000_000 + seq).hidden(options.hidden ?? false).build() as StoredNovelMasterChatMessage;
+    return NovelMasterChatMessage.builder().id(randomUUID()).sessionId(sessionId).seq(seq).role(role).content(blocks).createdAtMs(1_700_000_000_000 + seq).hidden(options.hidden ?? false).build() as NovelMasterChatMessage;
 }
 
 function makeModel(contextWindowTokens: number): Model {
     return new Model(MODEL_ID, "provider-x", VENDOR_MODEL, "显示名", { schemaVersion: 2, internal: { contextWindowTokens }, generation: { sampling: { enabled: false }, thinkingLevel: "off" } }, true, 0, 0);
 }
 
-function makeBundle(visible: readonly StoredNovelMasterChatMessage[]): SessionPromptInputBundle {
+function makeBundle(visible: readonly NovelMasterChatMessage[]): SessionPromptInputBundle {
     const definition = { name: "test", prompts: { system: "", persist: [], dynamic: [] }, model: MODEL_ID };
     return { definition, layout: definition.prompts, ctx: { workplaceDisplay: "", messages: visible }, input: { messages: visible } };
 }
@@ -89,7 +89,7 @@ async function insertLedger(seed: LedgerSeed): Promise<void> {
 }
 
 /** 换装本轮依赖：会话 / 模型 / build 产物 / 权重假件 + 绑测试库的账本仓储。 */
-function mount(options: { readonly visible: readonly StoredNovelMasterChatMessage[]; readonly model: Model | null }): void {
+function mount(options: { readonly visible: readonly NovelMasterChatMessage[]; readonly model: Model | null }): void {
     registerInternalRow("usageRecordRepository", new SqliteUsageRecordRepository(new TdbcTemplate(getNovelMasterTestContext().conn)));
     registerInternalRow("sessionRepository", { queryById: async () => Result.ok(new Session(PROJECT_ID, null, null, { agentId: "agent-x", modelId: MODEL_ID })) } as unknown as SessionRepository);
     registerInternalRow("modelRepository", { queryById: async () => Result.ok(options.model) } as unknown as SqliteModelRepository);

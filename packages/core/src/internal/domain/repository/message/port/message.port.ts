@@ -7,7 +7,7 @@
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
 
 /** `chat_message` 查询条件：字段都可省略，传了才作为 WHERE 条件。 */
@@ -42,17 +42,17 @@ export interface MessageCopyParams {
  */
 export interface MessagePort {
     /** 按条件查存储行（全列）；`descending: true` 按 seq 降序，否则升序。ids 传空数组返回空列表。 */
-    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
 
     /** 按 id 取一行；不存在返回 null。 */
-    queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>>;
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
 
     /** 会话内最大 seq；空会话返回 0（发号由调用方 +1）。 */
     maxSeqBySession(sessionId: string): Promise<Result<number, AppError>>;
 
-    insert(message: StoredNovelMasterChatMessage): Promise<Result<void, AppError>>;
+    insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>>;
 
-    insertBatch(messages: readonly StoredNovelMasterChatMessage[]): Promise<Result<void, AppError>>;
+    insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>>;
 
     /** 把来源会话消息整批复制到目标会话（SQL 内生成新 id、seq 保留；给了 toSeq 只复制 `seq <= toSeq`）；返回复制行数。 */
     copyBySession(params: MessageCopyParams): Promise<Result<number, AppError>>;

@@ -8,7 +8,7 @@
  */
 
 import { ChatMessageClassifier } from "../../component/message/chat-message.classifier.js";
-import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageLike } from "../../../../api/common/i18n/index.js";
 import { Text } from "../../../../api/common/util/text.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
@@ -67,7 +67,7 @@ function resolveAgentStepIndex(options?: PromptAssemblyOptions): number {
 }
 
 /** 合成提示词消息：id / role / 正文由调用方定，会话 id 取首个消息（与 wire 端一致）。 */
-function syntheticPromptMessage(id: string, role: string, body: string, ctx: PromptRenderContext): StoredNovelMasterChatMessage {
+function syntheticPromptMessage(id: string, role: string, body: string, ctx: PromptRenderContext): NovelMasterChatMessage {
     return {
         id,
         sessionId: ctx.messages[0]?.sessionId ?? "",
@@ -295,7 +295,7 @@ function stripAttachmentContentLinePrefix(text: string): string {
  * nm-style: keep-local — 纯消息投影阶段；内联会把块序合并状态（textBuffer/flushText）叠进切轮循环，
  * 使「轮切分」与「块序合并」两个不变量耦合，且与 buildUserTurnCards 的双端口径分路对应。
  */
-function buildMessageCards(message: StoredNovelMasterChatMessage, results: ReadonlyMap<string, ChatToolResultBlock>, includeThinking: boolean): PromptTurnCardData[] {
+function buildMessageCards(message: NovelMasterChatMessage, results: ReadonlyMap<string, ChatToolResultBlock>, includeThinking: boolean): PromptTurnCardData[] {
   const blocks = message.content;
   const parallel = blocks.filter((block) => block.type === "tool_use").length > 1;
   const cards: PromptTurnCardData[] = [];
@@ -383,7 +383,7 @@ function buildMessageCards(message: StoredNovelMasterChatMessage, results: Reado
  * nm-style: keep-local — user turn 纯消息投影阶段（附件转义行号剥离只在此路径，避免误伤正文），
  * 与 buildMessageCards 的双端口径分路对应。
  */
-function buildUserTurnCards(message: StoredNovelMasterChatMessage): PromptTurnCardData[] {
+function buildUserTurnCards(message: NovelMasterChatMessage): PromptTurnCardData[] {
   const blocks = message.content;
   const parts: Array<{ index: number; text: string }> = [];
   blocks.forEach((block, index) => {
@@ -497,7 +497,7 @@ export class PromptBuilder {
    */
   async llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptLlmInput, AppError>> {
     const agentStepIndex = resolveAgentStepIndex(options);
-    const messages: StoredNovelMasterChatMessage[] = [];
+    const messages: NovelMasterChatMessage[] = [];
 
     if (layout.skillsEnabled !== false && ctx.skillsIndex != null && ctx.skillsIndex.length > 0) {
       messages.push(syntheticPromptMessage("prompt:skills", "user", formatSkillsIndexBody(ctx.skillsIndex, layout.skillsPrefix), ctx));
@@ -574,7 +574,7 @@ export class PromptBuilder {
     // cards 旁路的两个预扫：消息 id → 消息本体（段侧 messageId 回查），以及全量 toolUseId→result 配对表。
     // hidden 消息整条跳过（与段产出侧 `continue` 同一口径）：hidden 不进提示词，
     // 它的 tool_result 不该把 use 的组卡从「lost」救成「ok」，否则会出现「段里没有、卡里有」。
-    const messageById = new Map<string, StoredNovelMasterChatMessage>();
+    const messageById = new Map<string, NovelMasterChatMessage>();
     const toolResults = new Map<string, ChatToolResultBlock>();
     for (const message of ctx.messages) {
       messageById.set(message.id, message);

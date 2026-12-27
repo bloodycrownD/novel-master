@@ -9,7 +9,7 @@
  * @module domain/component/agent/agent-session-message.builder
  */
 
-import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 /** {@link AgentSessionMessageBuilder.build} 的入参。 */
 interface AgentSessionMessageBuildArgs {
@@ -25,7 +25,7 @@ interface AgentSessionMessageBuildArgs {
 
 /** Agent session 消息组装规则（两个内存型 session 的同构组装唯一实现）。 */
 export const AgentSessionMessageBuilder = {
-    build(args: AgentSessionMessageBuildArgs): StoredNovelMasterChatMessage {
+    build(args: AgentSessionMessageBuildArgs): NovelMasterChatMessage {
         return NovelMasterChatMessage.builder()
             .id(args.id)
             .sessionId(args.sessionId)
@@ -38,6 +38,6 @@ export const AgentSessionMessageBuilder = {
             .attachments(args.message.attachments != null && args.message.attachments.length > 0 ? args.message.attachments : undefined)
             .usage(args.message.usage)
             .extra(args.message.extra)
-            .build() as StoredNovelMasterChatMessage;
+            .build();
     },
 } as const;

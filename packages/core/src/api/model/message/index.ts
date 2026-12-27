@@ -8,7 +8,7 @@
  */
 
 export { NovelMasterChatMessage } from "./message.js";
-export type { StoredNovelMasterChatMessage, MessageAttachment, MessageContent } from "./message.js";
+export type { MessageAttachment, MessageContent } from "./message.js";
 export type { MessageExtra } from "./message-extra.js";
 export type { MessageUsage } from "./message-usage.js";
 export type { ContentBlock, ToolUseBlock, ToolResultBlock } from "./content-block.js";

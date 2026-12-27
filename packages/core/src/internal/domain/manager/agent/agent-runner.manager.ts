@@ -7,7 +7,7 @@
 import { assert } from "@/api/common/util/assert.js";
 import { Text } from "@/api/common/util/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { NovelMasterChatMessage, type StoredNovelMasterChatMessage, type MessageContent } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage, type MessageContent } from "@/api/model/message/message.js";
 import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
@@ -120,13 +120,13 @@ export interface AgentRunnerSkills {
 
 /** 压缩执行所需的消息服务切片（MessageRuntimeService 全部成员，签名照抄）。 */
 export interface AgentRunnerMessages {
-    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>>;
-    queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>>;
-    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
-    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
+    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
+    begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
     complete(messageId: string, changes: MessageCompleteChanges): Promise<Result<boolean, AppError>>;
     updateByParams(id: string, changes: MessageChanges): Promise<Result<boolean, AppError>>;
-    updateContent(messageId: string, content: MessageContent): Promise<Result<StoredNovelMasterChatMessage, AppError>>;
+    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>>;
     delete(id: string): Promise<Result<void, AppError>>;
     fork(sessionId: string, upToMessageId: string): Promise<Outcome<Session>>;
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>>;

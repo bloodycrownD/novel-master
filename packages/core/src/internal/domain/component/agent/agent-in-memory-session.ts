@@ -6,7 +6,7 @@
 
 import { Random } from "@/api/common/util/random.js";
 import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/agent-session-message.builder.js";
-import type { NovelMasterChatMessage, StoredNovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage, MessageContent } from "@/api/model/message/message.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -22,24 +22,24 @@ type InMemoryCompleteChanges = {
  * Ephemeral session storing messages in memory.
  */
 export class InMemoryAgentSession {
-    private readonly messages: StoredNovelMasterChatMessage[] = [];
+    private readonly messages: NovelMasterChatMessage[] = [];
     private seq = 0;
 
     constructor(readonly sessionId = "in-memory", readonly workplaceScopeSessionId = sessionId, readonly kkvScopeSessionId = sessionId) {}
 
-    async list(): Promise<readonly StoredNovelMasterChatMessage[]> {
+    async list(): Promise<readonly NovelMasterChatMessage[]> {
         return this.messages.filter((m) => !m.hidden);
     }
 
     /** 追加一条内存消息（由内存会话补齐存储字段）；内存实现永不失败，恒 Ok。 */
-    async append(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async append(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         this.seq += 1;
         const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, message });
         this.messages.push(stored);
         return Result.ok(stored);
     }
 
-    async begin(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         this.seq += 1;
         const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, message });
         this.messages.push(stored);
@@ -104,7 +104,7 @@ export class InMemoryAgentSession {
 
     /** All messages including hidden (tests). */
     /** nm-style: keep-public — 测试读取含 hidden 的完整消息列表。 */
-    allMessages(): readonly StoredNovelMasterChatMessage[] {
+    allMessages(): readonly NovelMasterChatMessage[] {
         return [...this.messages];
     }
 }

@@ -5,7 +5,7 @@
  * @module service/message/impl/message-runtime.service
  */
 
-import type { StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -17,19 +17,19 @@ import type { MessageRuntimeService } from "../port/message-runtime.port.js";
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
     private get manager() { return CoreContainer.get("messageManager"); }
 
-    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Result<StoredNovelMasterChatMessage[], AppError>> {
+    queryByParams(params: Parameters<MessageRuntimeService["queryByParams"]>[0]): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.manager.queryByParams(params);
     }
 
-    queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>> {
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         return this.manager.queryById(id);
     }
 
-    append(sessionId: string, message: Parameters<MessageRuntimeService["append"]>[1]): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    append(sessionId: string, message: Parameters<MessageRuntimeService["append"]>[1]): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.manager.append(sessionId, message);
     }
 
-    begin(sessionId: string, message: Parameters<MessageRuntimeService["begin"]>[1]): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    begin(sessionId: string, message: Parameters<MessageRuntimeService["begin"]>[1]): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.manager.begin(sessionId, message);
     }
 
@@ -45,7 +45,7 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.delete(id);
     }
 
-    updateContent(messageId: string, content: MessageContent): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>> {
         return this.manager.updateContent(messageId, content);
     }
 

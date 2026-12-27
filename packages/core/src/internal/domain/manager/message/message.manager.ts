@@ -10,7 +10,7 @@
 
 import { Random } from "@/api/common/util/random.js";
 import type { MessageContent } from "@/api/model/message/content-block.js";
-import { NovelMasterChatMessage, type MessageAttachment, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage, type MessageAttachment } from "@/api/model/message/message.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import { messageAttachmentsSchema } from "@/api/model/message/message-attachment.schema.js";
 import type { Session } from "@/api/model/session/session.js";
@@ -55,15 +55,15 @@ export class MessageManager extends BaseManager {
         return Result.ok(undefined);
     }
 
-    queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>> {
+    queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.messageRepository.queryByParams(params);
     }
 
-    queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>> {
+    queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         return this.messageRepository.queryById(id);
     }
 
-    async append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
@@ -104,7 +104,7 @@ export class MessageManager extends BaseManager {
                 .attachments(attachments.value)
                 .usage(message.usage)
                 .extra(message.extra)
-                .build() as StoredNovelMasterChatMessage;
+                .build();
             const inserted = await self.messageRepository.insert(stored);
             if (!inserted.ok) {
                 return Result.err(inserted.error);
@@ -125,7 +125,7 @@ export class MessageManager extends BaseManager {
      * 流式 assistant 插行：和 {@link append} 同款前置校验、解析与 id，
      * 事务内读 MAX(seq) 发号 + insert + touch 会话 updated_at_ms。
      */
-    async begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async begin(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         const foundSession = await this.sessionRepository.queryById(sessionId);
         if (!foundSession.ok) {
             return Result.err(foundSession.error);
@@ -152,7 +152,7 @@ export class MessageManager extends BaseManager {
                 return Result.err(maxSeq.error);
             }
             const stored = NovelMasterChatMessage.builder().id(Random.uuid()).sessionId(sessionId).seq(maxSeq.value + 1).role(message.role).content(message.content).modelName(vendorModelId).createdAtMs(createdAtMs).hidden(false)
-                .attachments(attachments.value).usage(message.usage).extra(message.extra).build() as StoredNovelMasterChatMessage;
+                .attachments(attachments.value).usage(message.usage).extra(message.extra).build();
             const result = await self.messageRepository.insert(stored);
             if (!result.ok) {
                 return Result.err(result.error);
@@ -259,7 +259,7 @@ export class MessageManager extends BaseManager {
         return Result.ok(undefined);
     }
 
-    async updateContent(messageId: string, content: MessageContent): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async updateContent(messageId: string, content: MessageContent): Promise<Result<NovelMasterChatMessage, AppError>> {
         // 序列化与压缩编码下沉到 repository（port 签名为 MessageContent 对象）；
         // 单条 UPDATE 自身原子，没改到行即消息不存在。
         const updated = await this.messageRepository.updateByParams(messageId, { content });

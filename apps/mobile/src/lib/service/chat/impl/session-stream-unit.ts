@@ -46,7 +46,7 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
  *
  * @module lib/service/chat/impl/session-stream-unit
  */
-import type { StoredNovelMasterChatMessage, MessageQuery } from '@novel-master/core/model/message';
+import type { NovelMasterChatMessage, MessageQuery } from '@novel-master/core/model/message';
 import {IncrementalTokenCounter, LogFactory, Result, SlidingTokenRate, TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type AppError, type Outcome} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
@@ -107,7 +107,7 @@ type StreamToolUseEvent = {
 interface SessionStreamMessageStore {
     queryByParams(
         params: MessageQuery,
-    ): Promise<Result<readonly StoredNovelMasterChatMessage[], AppError>>;
+    ): Promise<Result<readonly NovelMasterChatMessage[], AppError>>;
 }
 
 /** 单元构造参数。 */
@@ -261,11 +261,11 @@ export class SessionStreamUnit {
     private readonly applyBuffer: StreamApplyBufferContract;
 
     /** 消息面状态（Step 4：tail/分页/step 级 reload 的落点）。 */
-    private messagesValue: readonly StoredNovelMasterChatMessage[] = [];
+    private messagesValue: readonly NovelMasterChatMessage[] = [];
     private hasMoreMessagesValue = false;
     private loadingMoreMessagesValue = false;
     /** force tail reload 在途去重（蓝本 reloadInFlightRef：force 合流不重发）。 */
-    private tailReloadInFlight: Promise<Result<readonly StoredNovelMasterChatMessage[], AppError>> | null = null;
+    private tailReloadInFlight: Promise<Result<readonly NovelMasterChatMessage[], AppError>> | null = null;
 
     private readonly webviewHandles: SessionStreamWebviewHandle[] = [];
     private readonly messageStore?: SessionStreamMessageStore | undefined;
@@ -1000,7 +1000,7 @@ export class SessionStreamUnit {
    */
     async loadTailMessages(options?: {
         readonly force?: boolean;
-    }): Promise<Result<readonly StoredNovelMasterChatMessage[], AppError>> {
+    }): Promise<Result<readonly NovelMasterChatMessage[], AppError>> {
         const force = options?.force ?? false;
         if (force && this.tailReloadInFlight != null) {
             return this.tailReloadInFlight;
@@ -1020,7 +1020,7 @@ export class SessionStreamUnit {
     }
 
     /** nm-style: keep-local — tail 回源独立 IO 管线；需在 await 前取得 promise 做 force 在途去重。 */
-    private async readTailMessages(force: boolean): Promise<Result<readonly StoredNovelMasterChatMessage[], AppError>> {
+    private async readTailMessages(force: boolean): Promise<Result<readonly NovelMasterChatMessage[], AppError>> {
         const cacheKey = SessionViewCache.key(this.projectId, this.sessionId);
         if (!force) {
             const cached = SessionViewCache.get(cacheKey);
@@ -1182,7 +1182,7 @@ export class SessionStreamUnit {
    * nm-style: keep-local — 共享 pendingAdoptions 队列与 streamRowIds copy-on-write
    * 映射的接管状态机，内联会拆散配对与写映射的同一步。
    */
-    private adoptPendingStreams(messages: readonly StoredNovelMasterChatMessage[]): boolean {
+    private adoptPendingStreams(messages: readonly NovelMasterChatMessage[]): boolean {
         if (this.pendingAdoptions.length === 0) {
             return false;
         }
@@ -1191,7 +1191,7 @@ export class SessionStreamUnit {
         const adoptedIds = new Set<string>();
         let adopted = false;
         for (const entry of pending) {
-            let candidate: StoredNovelMasterChatMessage | null = null;
+            let candidate: NovelMasterChatMessage | null = null;
             for (const message of messages) {
                 if (message.role !== 'assistant') continue;
                 const known = entry.baseMessageIds.has(message.id);

@@ -7,7 +7,7 @@
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { NovelMasterChatMessage, type StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
 import type { MessageCopyParams, MessageDeleteQuery, MessageHiddenRangeUpdate, MessagePort } from "../port/message.port.js";
@@ -18,7 +18,7 @@ import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.ma
  * 消息 → 与 INSERT 列顺序对齐的参数对象。
  * 对象键顺序即列顺序：insert 走命名参数，insertBatch 的 Object.values 依赖此顺序。
  */
-function toParams(message: StoredNovelMasterChatMessage): Record<string, unknown> {
+function toParams(message: NovelMasterChatMessage): Record<string, unknown> {
     return {
         id: message.id,
         sessionId: message.sessionId,
@@ -69,7 +69,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         this.yieldFn = yieldFn;
     }
 
-    async queryByParams(params: MessageQuery): Promise<Result<StoredNovelMasterChatMessage[], AppError>> {
+    async queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
         if (params.ids == null || params.ids.length > 0) {
             const rows = await this.tdbcTemplate.query(ChatMessageSql.queryByParams, {
                 sessionId: params.sessionId,
@@ -83,7 +83,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
                 offset: params.offset == null ? undefined : Math.max(0, Math.floor(params.offset)),
                 descending: params.descending,
             });
-            const messages: StoredNovelMasterChatMessage[] = [];
+            const messages: NovelMasterChatMessage[] = [];
             for (const row of rows) {
                 const message = NovelMasterChatMessage.fromRow(row);
                 if (!message.ok) {
@@ -96,7 +96,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok([]);
     }
 
-    async queryById(id: string): Promise<Result<StoredNovelMasterChatMessage | null, AppError>> {
+    async queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         const rows = await this.tdbcTemplate.query(ChatMessageSql.queryById, { id });
         return rows.length === 0 ? Result.ok(null) : NovelMasterChatMessage.fromRow(rows[0]!);
     }
@@ -107,7 +107,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok(maxSeq == null ? 0 : Number(maxSeq));
     }
 
-    async insert(message: StoredNovelMasterChatMessage): Promise<Result<void, AppError>> {
+    async insert(message: NovelMasterChatMessage): Promise<Result<void, AppError>> {
         await this.tdbcTemplate.execute(ChatMessageSql.insert, toParams(message));
         return Result.ok(undefined);
     }
@@ -184,7 +184,7 @@ export class MessageRepository extends BaseRepository implements MessagePort {
     }
 
     /** nm-style: keep-public — MessagePort 端口批量写口（仓储契约公开语句，批量测试直接验证）。 */
-    async insertBatch(messages: readonly StoredNovelMasterChatMessage[]): Promise<Result<void, AppError>> {
+    async insertBatch(messages: readonly NovelMasterChatMessage[]): Promise<Result<void, AppError>> {
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
         // 也让 fork/copy 在源会话无消息时不用特殊判断。
         if (messages.length === 0) {

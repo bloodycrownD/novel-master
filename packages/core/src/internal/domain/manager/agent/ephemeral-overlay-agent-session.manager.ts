@@ -8,7 +8,7 @@
 
 import type { AgentSession } from "./chat-agent-session.manager.js";
 import { AgentSessionMessageBuilder } from "@/internal/domain/component/agent/agent-session-message.builder.js";
-import type { NovelMasterChatMessage, StoredNovelMasterChatMessage } from "@/api/model/message/message.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { MessageCompleteChanges } from "@/internal/domain/manager/message/message.manager.js";
@@ -17,7 +17,7 @@ import type { MessageCompleteChanges } from "@/internal/domain/manager/message/m
  * {@link AgentSession} that lists base + overlay messages; {@link append} never hits SQLite.
  */
 export class EphemeralOverlayAgentSession {
-    private readonly overlay: StoredNovelMasterChatMessage[] = [];
+    private readonly overlay: NovelMasterChatMessage[] = [];
     private nextSeq = 1_000_000_000;
 
     /** 工作区 / KKV 归属透传 base——overlay 不改变归属，构造期绑定（base 的归属 id 是构造固定的 readonly 字段，值恒等）。 */
@@ -29,19 +29,19 @@ export class EphemeralOverlayAgentSession {
         this.kkvScopeSessionId = base.kkvScopeSessionId;
     }
 
-    async list(): Promise<readonly StoredNovelMasterChatMessage[]> {
+    async list(): Promise<readonly NovelMasterChatMessage[]> {
         const base = await this.base.list();
         return [...base, ...this.overlay];
     }
 
-    async append(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async append(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         const seq = this.nextSeq++;
         const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, message });
         this.overlay.push(stored);
         return Result.ok(stored);
     }
 
-    async begin(message: NovelMasterChatMessage): Promise<Result<StoredNovelMasterChatMessage, AppError>> {
+    async begin(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>> {
         const seq = this.nextSeq++;
         const stored = AgentSessionMessageBuilder.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, message });
         this.overlay.push(stored);
