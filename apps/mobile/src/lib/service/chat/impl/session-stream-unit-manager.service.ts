@@ -109,7 +109,6 @@ import type {AgentActivityService} from '@novel-master/core/service/agent';
 import type {SessionRunState} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {Container} from '@/lib/container';
-import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
 import {StreamUnitStatus} from '../../../logic/chat/stream-unit-status';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
@@ -319,7 +318,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             // RUN_STARTED 只做单元状态迁移与 runId 回填，不碰 refcount。
             bus.subscribe(EVENT_AGENT_RUN_STARTED, (payload: AgentRunStartedPayload) => {
                 const {sessionId, projectId} = payload;
-                timingLog(`RUN_STARTED arrived (s=${sessionId.slice(0, 4)})`);
                 let unit = this.units.get(sessionId);
                 if (unit == null) {
                     // Step 6 消费型单元：非本 manager 发起的 run（subagent 子会话 run）。
@@ -598,7 +596,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
 
     /** 水合主体：扫持久层行恢复内存现场（hydrate 的单飞体；dispose/量子让步语义见 hydrate 注释）。 */
     private async hydrateFromStore(): Promise<void> {
-        bootTimingLog('hydrate begin');
         // R14 水合归核心：行扫描与冻结末值速率读回（含 runId 一致性缺值判定）
         // 经 runRepository.hydrateRunStates 一次取回；本段只做端上投影/单元组装
         //（逐行量子让步 + disposed 复查留端上）。
@@ -609,7 +606,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             return;
         }
         const activeRows = hydration.value.interruptedRows;
-        bootTimingLog(`hydrate active rows listed (n=${activeRows.length})`);
         if (this.disposed) {
             // dispose 已发生（慢扫描撞上 runtime 重建）：不再往死 manager 里
             // 建单元，直接放行。
@@ -660,7 +656,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             });
         }
         const settledRows = hydration.value.settledRows;
-        bootTimingLog(`hydrate settled rows listed (n=${settledRows.length})`);
         for (const hydrated of settledRows) {
             // settled 回填同款分片让步 + disposed 复查：dispose 已清空的
             // settledProjections 不再被后续行回填（防死 manager 泄漏条目）。
@@ -687,10 +682,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 rateTokensPerSecond: hydrated.finalRateTokensPerSecond,
             });
         }
-        const activeCount = activeRows.length;
-        const settledCount = settledRows.length;
-        // prettier-ignore
-        bootTimingLog(`hydrate complete (active=${activeCount}, settled=${settledCount})`);
         this.markHydrated();
     }
 
@@ -1127,7 +1118,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    */
     // prettier-ignore
     startRun(sessionId: string, projectId: string, content: string, options?: SessionStreamStartOptions): SessionStreamStartResult {
-        timingLog('startRun enter');
         if (this.disposed) {
             return {ok: false, error: coreT({key: "ui.chat.runtime_rebuilding"})};
         }
@@ -1174,7 +1164,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         // 覆盖）。杀进程落在受理空窗内时，重启水合会把该行识别为中断现场。
         this.runRepository.acceptRun({sessionId, projectId});
         this.notifyChanged();
-        timingLog('notifyChanged done (metrics bar scheduled)');
         this.agentActivityCoreService.increment();
         // 受理后按需刷新保活通知：消息通知总开关开启才操作（开关关时受理不
         // 产生任何通知刷新）。两段式时序（Step 8 忙期优先）——第一段无标签调
@@ -1187,7 +1176,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             log.error('startKeepAlive failed', {sessionId, err});
         });
 
-        timingLog('runAgentTurn invoke');
         void this.agentRunManager.run({projectId, sessionId}, content, {
             stream: options?.stream,
             annotateDrafts: options?.annotateDrafts,
@@ -1307,11 +1295,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    */
     stop(sessionId: string): boolean {
         if (!this.runRepository.isRunActive(sessionId)) {
-            timingLog('stop: no controller (dropped)');
             return false;
         }
         void this.runRepository.abortRun(sessionId);
-        timingLog('stop: abort dispatched');
         return true;
     }
 
@@ -1389,7 +1375,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private finishRun(sessionId: string, runId: string, outcome: RunOutcome): void {
         const status = outcome.status;
         const errorMessage = outcome.errorMessage;
-        timingLog(`finishRun(${status}) entered`);
         // 子会话 run 终态（sessionId 为子会话 id）不摘除父单元的 pending 链接：
         // 并行 task 批的 tool_results 要等最慢子 agent 完成才整批落库
         // （task 结果 result.value.subagentSessionId 才接管任务卡可点性），
@@ -1489,21 +1474,17 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * 查回后带标签原位刷新；取不到名字不阻塞、仅内容缺省。
    */
     private async startKeepAliveQuietly(sessionId: string, projectId: string): Promise<void> {
-        timingLog('keepalive: begin');
         const enabled = (await this.prefBridge?.isNotificationEnabled()) ?? false;
         if (!enabled) {
-            timingLog('keepalive: disabled by pref, skip');
             return;
         }
         await this.notifications.startKeepAliveService(sessionId);
-        timingLog('keepalive: initial start (default content) returned');
         const titles = Promise.all([
             this.fetchSessionTitleForKeepAlive(sessionId),
             this.fetchProjectNameForKeepAlive(projectId),
         ]);
         const [sessionTitle, projectName] = await titles;
         await this.notifications.startKeepAliveService(sessionId, {projectName, sessionTitle});
-        timingLog('keepalive: label refresh returned');
     }
 
     /** 保活标签的会话名（名字取不到不阻塞保活，错误通道迁移四期：Result 失败同款兜底）。 */
@@ -1511,7 +1492,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         try {
             const session = await this.sessions.queryById(sessionId);
             const title = session.ok ? session.value?.title ?? undefined : undefined;
-            timingLog('keepalive: session title fetched');
             return title;
         } catch {
             // 名字取不到不阻塞保活
@@ -1524,7 +1504,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         try {
             const project = await this.projects.getById(projectId);
             const name = project.ok ? project.value?.name ?? undefined : undefined;
-            timingLog('keepalive: project name fetched');
             return name;
         } catch {
             // 同上

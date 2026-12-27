@@ -61,7 +61,6 @@ import {chatConversationWebViewStyles} from '@/styles/components/chat/chat-conve
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 import { type NovelMasterChatMessage } from '@novel-master/core/model/message';
-import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import Clipboard from '@react-native-clipboard/clipboard';
 import type { ChatTranscriptScrollSnapshot, TranscriptFlags, TranscriptRestoreScroll, TranscriptRow, TranscriptRowStatus, TranscriptScrollIntent, TranscriptStreamingMessage, TranscriptToolView } from "@/lib/model/chat/ChatTranscriptBridge";
 import type { SkillToolRef } from "@novel-master/core/model/chat";
@@ -699,17 +698,10 @@ const ConversationHost = forwardRef<Handle, Props>(
      */
         const beginStreamNow = (streamId: string): void => {
             if (streamIdRef.current === streamId) {
-                if (
-                    streamWireSeqRef.current === 0 &&
-                    lastStreamIdRef.current === streamId &&
-                    streamingRowsRef.current.some(item => item.streamId === streamId)
-                ) {
-                    // 同 id 的旧行已在文档里（cp.seq 可能大于 0）：需要一份快照对账，
-                    // 否则后续新 delta 会因「seq <= applied」被全部 ignore。对账快照
-                    // 统一由本分支唯一调用方（status 翻转 effect）在同一拍发出——两处
-                    // 各发一份会让 ready 后的全量快照互相顶替（P2-6）。
-                    bootTimingLog(`stream begin: existing row ${streamId} at wire seq 0`);
-                }
+                // 同 id 的旧行已在文档里（cp.seq 可能大于 0）：需要一份快照对账，
+                // 否则后续新 delta 会因「seq <= applied」被全部 ignore。对账快照
+                // 统一由本分支唯一调用方（status 翻转 effect）在同一拍发出——两处
+                // 各发一份会让 ready 后的全量快照互相顶替（P2-6）。
                 return;
             }
             flushPendingStreamNow();
@@ -1036,16 +1028,12 @@ const ConversationHost = forwardRef<Handle, Props>(
                 const dbChunkCount = dbChunkBounds.length;
                 const chunkTotal = dbChunkCount + streamChunkBounds.length;
                 const yieldFn = YieldQuantum.create();
-                const beginLog = `snapshot begin (msgs=${snapshotMessages.length}, chunks=${chunkTotal}, gen=${generation})`;
-                bootTimingLog(beginLog);
                 try {
                     for (let chunkIndex = 0; chunkIndex < chunkTotal; chunkIndex += 1) {
                         if (
                             activeSnapshotGenerationRef.current !== generation ||
                             !webReadyRef.current
                         ) {
-                            const abortLog = `snapshot gen=${generation} aborted at chunk ${chunkIndex}/${chunkTotal} (superseded or remount)`;
-                            bootTimingLog(abortLog);
                             return;
                         }
                         let rows: readonly TranscriptRow[];
@@ -1105,7 +1093,6 @@ const ConversationHost = forwardRef<Handle, Props>(
                                 chunkTotal,
                             },
                         });
-                        bootTimingLog(`snapshot chunk ${chunkIndex + 1}/${chunkTotal} posted (rows=${rows.length})`);
                         if (!isLastChunk) {
                             await yieldFn();
                         }
@@ -1140,7 +1127,6 @@ const ConversationHost = forwardRef<Handle, Props>(
                     const empty = noText && noThinking && toolCountNow === 0;
                     const streaming = isFinal && lastFinal!.status === 'streaming';
                     streamBlockArmedRef.current = streaming && empty;
-                    bootTimingLog(`snapshot all chunks done (gen=${generation})`);
                     onSnapshotComplete?.();
                 } finally {
                     if (activeSnapshotGenerationRef.current === generation) {
@@ -1262,8 +1248,6 @@ const ConversationHost = forwardRef<Handle, Props>(
                 committedThinkingHtmlPartsRef.current = [];
                 streamBlockArmedRef.current = false;
             }
-            timingLog('conversation webview ready (v2 handshake done)');
-            bootTimingLog('conversation webview ready (v2 handshake done)');
             onReady?.();
             onWebMermaidViewerOpenChange?.(false);
         };
@@ -1325,10 +1309,7 @@ const ConversationHost = forwardRef<Handle, Props>(
             // 宽松 decoder（纪律 B）：坏 JSON 静默丢弃；ready 由 v===2 判。
             const decoded = ChatConversationBridge.decodeConversationUpstream(event.nativeEvent.data);
             if (!decoded.ok) {
-                if (decoded.reason === 'stale-ready') {
-                    // 旧 dist 的 ready：不置 webReady，等 8s 兜底错误态
-                    bootTimingLog('stale ready (v !== 2) ignored');
-                }
+                // 旧 dist 的 ready：不置 webReady，等 8s 兜底错误态
                 return;
             }
             const {message} = decoded;

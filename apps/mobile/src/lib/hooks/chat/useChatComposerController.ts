@@ -115,7 +115,6 @@ type ConversationComposerState = {
     /** 键盘态（RN 侧 `useReanimatedKeyboardAnimation` 派生）。 */
     readonly keyboardUp: boolean;
 };
-import {resetRunTiming, timingLog} from '@/lib/utils/run-timing';
 
 /** ⛶ 全屏编辑入口载荷：当前输入文本原样带给父层（父层负责导航与保存回填）。 */
 export type ComposerFullscreenPayload = {text: string};
@@ -485,7 +484,6 @@ export function useChatComposerController({
 
     const executeRun = useCallback(
         async (content: string, allowResumeWithoutInput: boolean) => {
-            timingLog('executeRun enter (tap→run dispatch gap)');
             setError(undefined);
 
             // D9 掩码二段式（发送侧，R8 经 chat 服务行 scanForSend）：区间下标相对
@@ -535,7 +533,6 @@ export function useChatComposerController({
                     return;
                 }
                 const stream = streamPref.value;
-                timingLog('pref-read done');
                 const annotateDrafts = Container.get('annotateDraft').list(sessionId);
                 // 门禁由 manager 的 per-session 单元拒绝（返回明确错误），run 本体
                 // fire-and-forget；refcount 与收尾归 manager。
@@ -620,8 +617,6 @@ export function useChatComposerController({
 
     /** 发送三分支（现网 `ChatComposer.tsx:500-538` 逐字保留）。 */
     const send = useCallback(async () => {
-        // t0 钉在入口第一行：executeRun 之前的一切排队/前置都在表内
-        resetRunTiming();
         if (!hasModel) {
             onNeedModel();
             return;
