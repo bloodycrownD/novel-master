@@ -2,7 +2,7 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import type { ToolSchema } from "../../src/internal/domain/manager/tool/core/tool.manager.js";
+import type { ToolSchema } from "@/internal/domain/model/tool/tool.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";

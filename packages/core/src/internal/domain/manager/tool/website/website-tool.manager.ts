@@ -1,3 +1,4 @@
+import { Completed } from "@/api/common/errors/outcome.js";
 /**
  * `website` 工具：按指定网站站点的请求模板发送一次 HTTP 请求，响应正文原样返回
  * （超过 50KB 自动落盘到会话 workplace tmp 目录并返回路径）。
@@ -13,7 +14,7 @@ import { Encoding } from "@/api/common/util/encoding.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
-import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { Tool } from "@/internal/domain/model/tool/tool.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { WebsiteToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { OverflowSink } from "../core/overflow-sink.manager.js";
@@ -81,42 +82,49 @@ ${siteSection}
             },
         ],
     },
-    async run(input, ctx) {
-        const websiteResult = ToolWiring.requireContext(ctx.website, WEBSITE_TOOL_NAME, `Tool failed: ${WEBSITE_TOOL_NAME}`, {
-            cause: new Error("website 工具未装配网站上下文（当前运行时未注入网站配置）"),
-        });
-        if (!websiteResult.ok) {
-            log.warn("website run：ctx.website 未注入（工具未装配网站上下文）");
-            return Result.err(websiteResult.error);
-        }
-        const found = await CoreContainer.get("websiteService").queryById(input.site);
-        const foundSite = found.ensure((site) => site != null, new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_site_not_found", params: { site: input.site } } }));
-        if (!foundSite.ok) {
-            return Result.err(foundSite.error);
-        }
-        const site = foundSite.value;
-        if (!site.runnable) {
-            return Result.err(new AppError("TOOL_WEBSITE_FAILED", {
-                descriptor: { key: "error.tool.website_site_not_runnable", params: { site: site.id } },
-            }));
-        }
-        const request = CoreContainer.get("websiteRequestManager").run(site, input.params ?? {}, ctx.signal);
-        const outcome = await request.result;
-        if (outcome.kind === "failed") {
-            return Result.err(outcome.error);
-        }
-        if (outcome.kind !== "completed") {
-            return Result.err(new AppError("TOOL_CANCELLED", { toolName: WEBSITE_TOOL_NAME }));
-        }
-        const text = outcome.value;
-        if (Encoding.utf8ByteLength(text) > TOOL_OUTPUT_MAX_BYTES) {
-            try {
-                const sink = await OverflowSink.sink(ctx, { tool: WEBSITE_TOOL_NAME, content: text, contentType: "text/plain" });
-                return Result.ok({ site: site.id, savedPath: sink.savedPath, message: sink.message });
-            } catch (error) {
-                log.debug("超预算落盘失败，回落完整输出", { error });
-            }
-        }
-        return Result.ok(text);
+    run(input, ctx) {
+        // 本工具自己的在途请求：abort() 按下控制器，在途的请求带着这个信号停下。
+        const controller = new AbortController();
+        return { result: executeWebsite(input, ctx, controller.signal).then((value) => new Completed(value)), abort: () => controller.abort() };
     },
 };
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeWebsite(input: WebsiteToolInput, ctx: WebsiteToolContext, signal: AbortSignal): Promise<Result<WebsiteToolOutput, AppError>> {
+    const websiteResult = ToolWiring.requireContext(ctx.website, WEBSITE_TOOL_NAME, `Tool failed: ${WEBSITE_TOOL_NAME}`, {
+        cause: new Error("website 工具未装配网站上下文（当前运行时未注入网站配置）"),
+    });
+    if (!websiteResult.ok) {
+        log.warn("website run：ctx.website 未注入（工具未装配网站上下文）");
+        return Result.err(websiteResult.error);
+    }
+    const found = await CoreContainer.get("websiteService").queryById(input.site);
+    const foundSite = found.ensure((site) => site != null, new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_site_not_found", params: { site: input.site } } }));
+    if (!foundSite.ok) {
+        return Result.err(foundSite.error);
+    }
+    const site = foundSite.value;
+    if (!site.runnable) {
+        return Result.err(new AppError("TOOL_WEBSITE_FAILED", {
+            descriptor: { key: "error.tool.website_site_not_runnable", params: { site: site.id } },
+        }));
+    }
+    const request = CoreContainer.get("websiteRequestManager").run(site, input.params ?? {}, signal);
+    const outcome = await request.result;
+    if (outcome.kind === "failed") {
+        return Result.err(outcome.error);
+    }
+    if (outcome.kind !== "completed") {
+        return Result.err(new AppError("TOOL_CANCELLED", { toolName: WEBSITE_TOOL_NAME }));
+    }
+    const text = outcome.value;
+    if (Encoding.utf8ByteLength(text) > TOOL_OUTPUT_MAX_BYTES) {
+        try {
+            const sink = await OverflowSink.sink(ctx, { tool: WEBSITE_TOOL_NAME, content: text, contentType: "text/plain" });
+            return Result.ok({ site: site.id, savedPath: sink.savedPath, message: sink.message });
+        } catch (error) {
+            log.debug("超预算落盘失败，回落完整输出", { error });
+        }
+    }
+    return Result.ok(text);
+}

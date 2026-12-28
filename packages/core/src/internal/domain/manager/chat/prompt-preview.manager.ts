@@ -20,7 +20,7 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmProtocolKind } from "@/api/model/llm/index.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";

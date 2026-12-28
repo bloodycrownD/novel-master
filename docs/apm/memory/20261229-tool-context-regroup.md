@@ -18,4 +18,40 @@ assistant:
 
 验证：9 个 workspace 类型检查通过。`nm-style check --changed` 剩 4 条 DEAD 是误报（工具行经 `CoreContainer.get("字符串键")` 消费，检查器看不见）和 1 条 AMBIGUOUS（`runChildAgent` 闭包与服务私有方法同名，仅提示）。
 
+后续同族归位：`manager/tool/core/tool.manager.ts`（`ToolSchema` / `Tool` / `RegisteredTool` 三个类型 + `SKILL_TOOL_NAME` 常量）同样全是模型层内容，改名搬到 `internal/domain/model/tool/tool.ts`，14 个文件的引用改成别名路径；只跑了核心包类型检查。
+
 测试：负责人说之后一起处理，这次没有修也没有跑完。`test/tool` + `test/mcp` 一次跑挂住不出结果，已停掉。直接构造旧平铺 ctx 的测试文件都要改成新形态，这是下一步。
+
+user:
+`readonly signal?: AbortSignal;` 不能让所有工具返回 inFlight 吗？由调用方决定是否中断，而不是通过传信号。先做，测试最后搞。
+
+assistant:
+仓库已有同款：`api/common/cancel/in-flight-request.ts` 的 `InFlightRequest<T>`（result + abort），模型请求、MCP 刷新都这么写；agent-runner 本来就用 `scope.onCancel(() => inFlight.abort())` 管模型请求。工具这环照此改：
+
+- 契约：`Tool.run(input, ctx): InFlightRequest<Result<Output, AppError>>`。`ToolRunScope` 去掉 `signal`，只剩 `session` / `policy` 两份纯数据。
+- helper（同文件新增两个裸函数，keep-bare）：`completedRequest(result)` 包不需要取消的工作；`abortableRequest((signal) => work)` 给只认 AbortSignal 的工作装外壳——调用方 `abort()` 即按下 signal，被按过则落 `Cancelled("user-stop")`，起工前被按则工作不跑；work 抛错让 result reject，由调用方归一。
+- 十个工具：执行体提成本文件内函数 `executeX`，`run` 只负责包句柄。curl / website / task / MCP 用 `abortableRequest`，其余六个文件工具和 skill 用 `completedRequest`。`task` 的子回合 signal 改取句柄给的 signal，`BuiltinToolSubagentContext.parentSignal` 删除；`fetchFn` 保留在 `CurlToolContext`（测试钩子，第二刀再处理）。MCP 包装拆成 `createMcpCallDeps(entry)` + `runMcpTool(args)`。
+- 运行器：`call()` / `runParallel()` 都返回 `InFlightRequest`；并发批的 `abort()` 按下所有已起调用、未起的不起并收成取消；先交句柄再起工（`Promise.resolve().then` 起步），调用方拿到句柄前按下也能拦在副作用之前。
+- 桥只此一处：agent-runner `scope.onCancel(() => batch.abort())`。
+
+行为变化：取消后现在等工具真的停下才落定（原来是赛跑立即返回）；MCP / curl / website 的在途请求会被真的打断。
+验证：9 个 workspace 类型检查通过，`nm-style check --changed` PASS；helper 五条冒烟（完成 / 中途取消 / 起工前取消 / 可取消工作正常完成 / 抛错 reject）通过。测试按要求没改没跑。
+
+user:
+inflight 做不到立刻停止吗？abort 是假的吗？还有「给一段只认 AbortSignal 的工作装上在途请求外壳」？你就不能给每个工具做个适配吗？非得做封装？
+
+assistant:
+`abortableRequest` 外壳删了（负责人不要通用封装）。会取消的四个工具（curl / website / task / MCP）各自在 `run` 里建 `AbortController`，返回自己的在途请求：`{ result: 执行体(input, ctx, controller.signal).then(完成), abort: () => controller.abort() }`。`abort()` 是真的按下信号，fetch / MCP 调用带着它立刻停下并抛错，运行器收成 TOOL_CANCELLED；落定时机取决于工具自己停得多快，不需要取消的七个工具仍用 `completedRequest`。`completedRequest` 保留（运行器的早退返回也在用）。
+`ctx.policy` 是运行器两道闸的数据：`toolNames` 本回合可用工具名（不在名单报 TOOL_NOT_FOUND）、`allowedPaths` 路径白名单（越界报 TOOL_FORBIDDEN）。
+
+user:
+allowedPaths 不是只有 vfs 才用吗？为什么不是 VfsToolContext 专用的？toolNames，一个 call 方法为什么要关注这个？这是使用方的职责吧？改。
+
+assistant:
+`ToolRunScope.policy` 整个删掉，只剩 `session`。
+- `allowedPaths` 进 `VfsToolContext`（`ToolRunScope & { allowedPaths? }`），文件工具本来就在各自 `run` 里用 `VfsPathScopePolicy.check` 自己查（10 处，`ctx.policy.allowedPaths` → `ctx.allowedPaths`）。运行器那句通用 `ToolPathPolicy.check` 删了（同一件事查两次，还会白扫 curl / task 的入参）。
+- 它原来还罩着 task 的 `fileAttachment`，所以 `TaskToolContext` 改为 `VfsToolContext & {...}`，task 在物化附件前按读口径自己查一遍（否则删掉运行器那道闸后子代理附件可以越界）。
+- `toolNames` 不再进上下文：agent-runner 本来就持有本 run 的工具名单（`options.toolNames`），现在在派发循环里对模型给的名字校验，名单外直接记 `TOOL_NOT_FOUND` 的 outcome，不进 `ToolRunner`。运行器只留「不在册 → TOOL_NOT_FOUND」。
+- 服务层 `assembleToolContext` 的 `toolNames` 参数删除；agent-runner 装配工作区展示改读 `toolCtx.allowedPaths`。
+- `component/tool/tool-path-policy.ts` 生产已无消费者（只剩两个测试文件引用），按「测试最后一起处理」暂留。
+验证：9 个 workspace 类型检查通过，`nm-style check --changed` PASS。

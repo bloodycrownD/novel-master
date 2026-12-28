@@ -83,7 +83,7 @@ export interface AgentRunOptions {
     readonly session: AgentSession;
     /** 本 run 可用的工具名集合（名单筛选 + mcp 占位展开 + search 可用性的回合产物；生产装配点与 toolCtx.toolNames 传同一份）：定义面按名字回表取实体。 */
     readonly toolNames: ReadonlySet<string>;
-    /** 本 run 的工具上下文（toolNames 字段同时是派发准入闸——ToolRunner 按它放行调用）。 */
+    /** 本 run 的工具上下文（工具准入由本 runner 按 toolNames 在派发前校验）。 */
     readonly toolCtx: AgentToolContext;
     /** 对话轨 / 事件轨差异（原构造参数）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）恒不可取。 */
     readonly includeCompactionOrchestrator: boolean;
@@ -134,7 +134,7 @@ export class DefaultAgentRunner {
     /** 工具登记表管理器（内部行 toolRegistry；全局唯一那张表，定义面按本 run 名单回表取实体）。 */
     private get toolRegistry(): ToolRegistry { return CoreContainer.get("toolRegistry"); }
 
-    /** 并行工具执行器（内部行 toolRunner；准入名单经 ctx.toolNames 调用时上传）。 */
+    /** 并行工具执行器（内部行 toolRunner；派发前由 agent-runner 按 run 的工具名单校验）。 */
     private get toolRunner(): ToolRunner<AgentToolContext> { return CoreContainer.get("toolRunner"); }
 
     /** 已保存模型（仓储行）。 */
@@ -400,7 +400,7 @@ export class DefaultAgentRunner {
                 // 评估链归零）。与 desktop build 的 ctx 同款透传（见
                 // session-prompt-input.service.ts 的 `workplaceFingerprint: fingerprint`）。
                 // sessionKkv 依赖随 WorkplaceDisplayAssembler 改造收进该类内取值属性（对象装配拍板②），装配入参不再携带。
-                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: CoreContainer.get("vfsManager"), allowedPaths: toolCtx.policy.allowedPaths, layout: options.definition.prompts };
+                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: CoreContainer.get("vfsManager"), allowedPaths: toolCtx.allowedPaths, layout: options.definition.prompts };
                 const assembleOptions: AssembleWorkplaceDisplayOptions = {
                     kkvSessionId: session.kkvScopeSessionId,
                     checkpoint: () => AbortScopeFactory.interruptOf(signal),
@@ -425,7 +425,7 @@ export class DefaultAgentRunner {
                     sessionId,
                     sessionKkv: this.sessionKkv,
                     vfs: CoreContainer.get("vfsManager"),
-                    allowedPaths: toolCtx.policy.allowedPaths,
+                    allowedPaths: toolCtx.allowedPaths,
                     // seenPaths 只吃 full 档（attach 去重 S0）；workplaceSeenPaths 吃全量可见档
                     // （workplace 省略判定）——两者分家是 S0 对齐的关键。
                     seenPaths: prefixPaths,
@@ -886,11 +886,22 @@ export class DefaultAgentRunner {
                         });
                         continue;
                     }
+                    // 模型只能调用本 run 给它的工具：名单外的名字在派发前拦下，不进工具执行器。
+                    if (!options.toolNames.has(tu.name)) {
+                        outcomes.push({ok: false, error: new AppError("TOOL_NOT_FOUND", {toolName: tu.name, detail: `Tool not in this run: ${tu.name}`})});
+                        continue;
+                    }
                     runnableCalls.push({ name: tu.name, input: tu.input });
                     outcomes.push(null);
                 }
 
-                const parallelResults = await this.toolRunner.runParallel(runnableCalls, toolCtx);
+                // 回合取消连带掐断这一批在途工具：工具层只认句柄，「信号 → 句柄」的桥全链只此一处（与模型请求的 inFlight 同款）。
+                const batch = this.toolRunner.runParallel(runnableCalls, toolCtx);
+                const detachBatch = scope.onCancel(() => batch.abort());
+                const settled = await batch.result;
+                detachBatch();
+                // 整批一起落定：单个调用被取消已收成取消 outcome；整批没起就被按下的极端情况按全部取消处理。
+                const parallelResults = settled.kind === "completed" ? settled.value : runnableCalls.map((call): ParallelToolOutcome => ({ ok: false, error: new AppError("TOOL_CANCELLED", { toolName: call.name }), kind: "cancelled", reason: "user-stop" }));
                 let parallelIdx = 0;
                 for (let i = 0; i < outcomes.length; i++) {
                     if (outcomes[i] == null) {

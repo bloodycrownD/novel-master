@@ -1,3 +1,4 @@
+import { Completed } from "@/api/common/errors/outcome.js";
 /**
  * `curl` 工具：对 http/https URL 发起 HTTP 请求（GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS），
  * 支持自定义请求头与请求体，返回状态码、内容类型与响应正文。
@@ -13,7 +14,7 @@ import type { CurlToolContext } from "@/internal/domain/model/tool/tool-context.
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
-import type { Tool, ToolSchema } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { Tool, ToolSchema } from "@/internal/domain/model/tool/tool.js";
 import { OverflowSink } from "../core/overflow-sink.manager.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
@@ -162,172 +163,177 @@ export const curlTool: Tool<CurlToolInput, CurlToolOutput, CurlToolContext> = {
 注意：无鉴权管理（需要时经 headers 自行携带 token）；网络错误或超时会返回可读错误。`,
     inputSchema: CURL_INPUT_SCHEMA,
     outputSchema: CURL_OUTPUT_SCHEMA,
-    async run(input, ctx) {
-        // schema 表达不了的入参规则在这里拦：协议白名单、请求头数量 / 命名 / 换行 / 字节上限、请求体上限、GET/HEAD 不带 body。
-        const method = input.method ?? "GET";
-        const issues: JsonSchemaIssue[] = [];
-        let parsed: URL | undefined;
-        try {
-            parsed = new URL(input.url);
-        } catch {
-            issues.push({ path: "url", message: `无效的 URL: ${input.url}` });
-        }
-        if (parsed != null && parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-            issues.push({ path: "url", message: `仅支持 http/https 协议，收到: ${parsed.protocol}` });
-        }
-        const headers = Object.entries(input.headers ?? {});
-        if (headers.length > CURL_MAX_HEADERS) {
-            issues.push({ path: "headers", message: `请求头最多 ${CURL_MAX_HEADERS} 条，收到 ${headers.length} 条` });
-        }
-        for (const [name, value] of headers) {
-            if (!HEADER_NAME_PATTERN.test(name)) {
-                issues.push({ path: "headers", message: `请求头名称不合法（仅限字母/数字/连字符/下划线，长度 1-64）: ${JSON.stringify(name)}` });
-            } else if (value.includes("\r") || value.includes("\n")) {
-                issues.push({ path: "headers", message: `请求头 ${name} 的值不允许包含换行符（CR/LF）` });
-            } else if (Encoding.utf8ByteLength(value) > CURL_MAX_HEADER_VALUE_BYTES) {
-                issues.push({ path: "headers", message: `请求头 ${name} 的值超过 ${CURL_MAX_HEADER_VALUE_BYTES} 字节上限` });
-            }
-        }
-        if (input.body != null && Encoding.utf8ByteLength(input.body) > CURL_MAX_REQUEST_BODY_BYTES) {
-            issues.push({ path: "body", message: `请求体超过 ${CURL_MAX_REQUEST_BODY_BYTES} 字节上限` });
-        }
-        if (input.body != null && (method === "GET" || method === "HEAD")) {
-            issues.push({ path: "body", message: `method 为 ${method} 时不允许携带 body` });
-        }
-        if (issues.length > 0) {
-            return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "curl", issues, detail: "Invalid input for tool: curl" }));
-        }
-
-        const doFetch = ctx.fetchFn ?? globalThis.fetch;
-        const normalizedUrl = new URL(input.url).href;
-        const timeoutMs = (input.timeout ?? CURL_DEFAULT_TIMEOUT_SECONDS) * 1000;
-
-        const requestHeaders = new Headers();
-        let hasExplicitContentType = false;
-        for (const [name, value] of Object.entries(input.headers ?? {})) {
-            if (name.toLowerCase() === "content-type") {
-                hasExplicitContentType = true;
-            }
-            requestHeaders.set(name, value);
-        }
-        const hasBody = input.body != null && input.body.length > 0;
-        if (hasBody && !hasExplicitContentType) {
-            requestHeaders.set("content-type", "application/json");
-        }
-
-        if (ctx.signal?.aborted) {
-            return Result.err(new AppError("TOOL_CANCELLED", { toolName: "curl" }));
-        }
+    run(input, ctx) {
+        // 本工具自己的在途请求：abort() 按下控制器，在途的请求带着这个信号停下。
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        const parentSignal = ctx.signal;
-        // nm-style: keep-closure — add/removeEventListener 同引用不变量（{once:true} 注册、finally 按同一引用移除），参数化后调用点仍需一层持引用闭包，纯搬家。
-        const onParentAbort = () => {
-            controller.abort(parentSignal?.reason);
-        };
-        parentSignal?.addEventListener("abort", onParentAbort, { once: true });
+        return { result: executeCurl(input, ctx, controller.signal).then((value) => new Completed(value)), abort: () => controller.abort() };
+    },
+};
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeCurl(input: CurlToolInput, ctx: CurlToolContext, signal: AbortSignal): Promise<Result<CurlToolOutput, AppError>> {
+    // schema 表达不了的入参规则在这里拦：协议白名单、请求头数量 / 命名 / 换行 / 字节上限、请求体上限、GET/HEAD 不带 body。
+    const method = input.method ?? "GET";
+    const issues: JsonSchemaIssue[] = [];
+    let parsed: URL | undefined;
+    try {
+        parsed = new URL(input.url);
+    } catch {
+        issues.push({ path: "url", message: `无效的 URL: ${input.url}` });
+    }
+    if (parsed != null && parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        issues.push({ path: "url", message: `仅支持 http/https 协议，收到: ${parsed.protocol}` });
+    }
+    const headers = Object.entries(input.headers ?? {});
+    if (headers.length > CURL_MAX_HEADERS) {
+        issues.push({ path: "headers", message: `请求头最多 ${CURL_MAX_HEADERS} 条，收到 ${headers.length} 条` });
+    }
+    for (const [name, value] of headers) {
+        if (!HEADER_NAME_PATTERN.test(name)) {
+            issues.push({ path: "headers", message: `请求头名称不合法（仅限字母/数字/连字符/下划线，长度 1-64）: ${JSON.stringify(name)}` });
+        } else if (value.includes("\r") || value.includes("\n")) {
+            issues.push({ path: "headers", message: `请求头 ${name} 的值不允许包含换行符（CR/LF）` });
+        } else if (Encoding.utf8ByteLength(value) > CURL_MAX_HEADER_VALUE_BYTES) {
+            issues.push({ path: "headers", message: `请求头 ${name} 的值超过 ${CURL_MAX_HEADER_VALUE_BYTES} 字节上限` });
+        }
+    }
+    if (input.body != null && Encoding.utf8ByteLength(input.body) > CURL_MAX_REQUEST_BODY_BYTES) {
+        issues.push({ path: "body", message: `请求体超过 ${CURL_MAX_REQUEST_BODY_BYTES} 字节上限` });
+    }
+    if (input.body != null && (method === "GET" || method === "HEAD")) {
+        issues.push({ path: "body", message: `method 为 ${method} 时不允许携带 body` });
+    }
+    if (issues.length > 0) {
+        return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "curl", issues, detail: "Invalid input for tool: curl" }));
+    }
+
+    const doFetch = ctx.fetchFn ?? globalThis.fetch;
+    const normalizedUrl = new URL(input.url).href;
+    const timeoutMs = (input.timeout ?? CURL_DEFAULT_TIMEOUT_SECONDS) * 1000;
+
+    const requestHeaders = new Headers();
+    let hasExplicitContentType = false;
+    for (const [name, value] of Object.entries(input.headers ?? {})) {
+        if (name.toLowerCase() === "content-type") {
+            hasExplicitContentType = true;
+        }
+        requestHeaders.set(name, value);
+    }
+    const hasBody = input.body != null && input.body.length > 0;
+    if (hasBody && !hasExplicitContentType) {
+        requestHeaders.set("content-type", "application/json");
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // 调用方经在途请求的 abort() 按下 signal；超时走本地 controller，两者在 curlPhaseError 里按谁先到分流。
+    const parentSignal: AbortSignal = signal;
+    // nm-style: keep-closure — add/removeEventListener 同引用不变量（{once:true} 注册、finally 按同一引用移除），参数化后调用点仍需一层持引用闭包，纯搬家。
+    const onParentAbort = () => {
+        controller.abort(parentSignal?.reason);
+    };
+    parentSignal?.addEventListener("abort", onParentAbort, { once: true });
+    try {
+        let response: Response;
         try {
-            let response: Response;
-            try {
-                const requestInit: RequestInit = {
-                    method,
-                    signal: controller.signal,
-                    redirect: "follow",
-                    headers: requestHeaders,
-                    ...(hasBody ? { body: input.body } : {}),
-                };
-                response = await doFetch(normalizedUrl, requestInit);
-            } catch (e) {
-                return curlPhaseError({ e, controller, parentSignal, timeoutMs, normalizedUrl });
-            }
+            const requestInit: RequestInit = {
+                method,
+                signal: controller.signal,
+                redirect: "follow",
+                headers: requestHeaders,
+                ...(hasBody ? { body: input.body } : {}),
+            };
+            response = await doFetch(normalizedUrl, requestInit);
+        } catch (e) {
+            return curlPhaseError({ e, controller, parentSignal, timeoutMs, normalizedUrl });
+        }
 
-            const contentType = response.headers.get("content-type") ?? "";
-            const finalUrl = response.url.length > 0 ? response.url : normalizedUrl;
+        const contentType = response.headers.get("content-type") ?? "";
+        const finalUrl = response.url.length > 0 ? response.url : normalizedUrl;
 
-            const declaredValue = Number(response.headers.get("content-length") ?? NaN);
-            const declaredLength = Number.isFinite(declaredValue) && declaredValue >= 0 ? declaredValue : null;
-            if (declaredLength != null && declaredLength > CURL_MAX_RESPONSE_BYTES) {
-                return Result.ok({
-                    url: normalizedUrl,
-                    finalUrl,
-                    method,
-                    status: response.status,
-                    contentType,
-                    body: `[response too large, not downloaded]\n\nOutput truncated (original ${declaredLength} bytes).`,
-                    truncated: true,
-                    originalBytes: declaredLength,
-                });
-            }
-
-            const lowerContentType = contentType.toLowerCase();
-            const textualMain = contentType.length === 0 || lowerContentType.startsWith("text/");
-            const textualSubtype = TEXTUAL_CONTENT_TYPE_HINTS.some((hint) => lowerContentType.includes(hint));
-            if (!textualMain && !textualSubtype) {
-                const binaryBytes = declaredLength;
-                return Result.ok({
-                    url: normalizedUrl,
-                    finalUrl,
-                    method,
-                    status: response.status,
-                    contentType,
-                    body: binaryBytes != null ? `[binary content, ${binaryBytes} bytes, not shown]` : `[binary content, unknown size, not shown]`,
-                    truncated: false,
-                    originalBytes: binaryBytes ?? 0,
-                });
-            }
-
-            let text: string;
-            try {
-                text = await response.text();
-            } catch (e) {
-                return curlPhaseError({ e, controller, parentSignal, timeoutMs, normalizedUrl });
-            }
-
-            const originalBytes = Encoding.utf8ByteLength(text);
-            if (originalBytes > TOOL_OUTPUT_MAX_BYTES) {
-                try {
-                    const sink = await OverflowSink.sink(ctx, { tool: "curl", content: text, contentType });
-                    return Result.ok({
-                        url: normalizedUrl,
-                        finalUrl,
-                        method,
-                        status: response.status,
-                        contentType,
-                        body: "",
-                        truncated: true,
-                        originalBytes,
-                        savedPath: sink.savedPath,
-                        message: sink.message,
-                    });
-                } catch (error) {
-                    log.debug("超预算落盘失败，降级字节截断", { error });
-                }
-                const kept = Text.sliceUtf8Bytes(text, TOOL_OUTPUT_MAX_BYTES);
-                return Result.ok({
-                    url: normalizedUrl,
-                    finalUrl,
-                    method,
-                    status: response.status,
-                    contentType,
-                    body: `${kept}\n\nOutput truncated (original ${originalBytes} bytes).`,
-                    truncated: true,
-                    originalBytes,
-                });
-            }
-
+        const declaredValue = Number(response.headers.get("content-length") ?? NaN);
+        const declaredLength = Number.isFinite(declaredValue) && declaredValue >= 0 ? declaredValue : null;
+        if (declaredLength != null && declaredLength > CURL_MAX_RESPONSE_BYTES) {
             return Result.ok({
                 url: normalizedUrl,
                 finalUrl,
                 method,
                 status: response.status,
                 contentType,
-                body: text,
+                body: `[response too large, not downloaded]\n\nOutput truncated (original ${declaredLength} bytes).`,
+                truncated: true,
+                originalBytes: declaredLength,
+            });
+        }
+
+        const lowerContentType = contentType.toLowerCase();
+        const textualMain = contentType.length === 0 || lowerContentType.startsWith("text/");
+        const textualSubtype = TEXTUAL_CONTENT_TYPE_HINTS.some((hint) => lowerContentType.includes(hint));
+        if (!textualMain && !textualSubtype) {
+            const binaryBytes = declaredLength;
+            return Result.ok({
+                url: normalizedUrl,
+                finalUrl,
+                method,
+                status: response.status,
+                contentType,
+                body: binaryBytes != null ? `[binary content, ${binaryBytes} bytes, not shown]` : `[binary content, unknown size, not shown]`,
                 truncated: false,
+                originalBytes: binaryBytes ?? 0,
+            });
+        }
+
+        let text: string;
+        try {
+            text = await response.text();
+        } catch (e) {
+            return curlPhaseError({ e, controller, parentSignal, timeoutMs, normalizedUrl });
+        }
+
+        const originalBytes = Encoding.utf8ByteLength(text);
+        if (originalBytes > TOOL_OUTPUT_MAX_BYTES) {
+            try {
+                const sink = await OverflowSink.sink(ctx, { tool: "curl", content: text, contentType });
+                return Result.ok({
+                    url: normalizedUrl,
+                    finalUrl,
+                    method,
+                    status: response.status,
+                    contentType,
+                    body: "",
+                    truncated: true,
+                    originalBytes,
+                    savedPath: sink.savedPath,
+                    message: sink.message,
+                });
+            } catch (error) {
+                log.debug("超预算落盘失败，降级字节截断", { error });
+            }
+            const kept = Text.sliceUtf8Bytes(text, TOOL_OUTPUT_MAX_BYTES);
+            return Result.ok({
+                url: normalizedUrl,
+                finalUrl,
+                method,
+                status: response.status,
+                contentType,
+                body: `${kept}\n\nOutput truncated (original ${originalBytes} bytes).`,
+                truncated: true,
                 originalBytes,
             });
-        } finally {
-            clearTimeout(timer);
-            parentSignal?.removeEventListener("abort", onParentAbort);
         }
-    },
-};
+
+        return Result.ok({
+            url: normalizedUrl,
+            finalUrl,
+            method,
+            status: response.status,
+            contentType,
+            body: text,
+            truncated: false,
+            originalBytes,
+        });
+    } finally {
+        clearTimeout(timer);
+        parentSignal?.removeEventListener("abort", onParentAbort);
+    }
+}

@@ -9,7 +9,7 @@ import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";

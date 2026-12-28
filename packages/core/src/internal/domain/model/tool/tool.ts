@@ -4,6 +4,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /** 工具的入参 / 出参声明：JSON Schema 对象（模型看到的参数定义与运行器校验用的是同一份）。 */
@@ -30,8 +31,11 @@ export interface Tool<Input = unknown, Output = unknown, Ctx = unknown> {
     /** 可选出参声明；提供时运行器会校验输出，尽早发现契约违约。 */
     readonly outputSchema?: ToolSchema;
 
-    /** 执行工具；已知失败走 `Result` 返回值通道，未知异常由 runner 统一收口。 */
-    run(input: Input, ctx: Ctx): Promise<Result<Output, AppError>>;
+    /**
+     * 执行工具并交出在途请求：结果从这里等，终止从这里发。已知失败走 `Result` 返回值通道；
+     * 有在途工作的工具自己建控制器、`abort()` 按下它；没有的用 `completedRequest`。未知异常由 runner 统一收口。
+     */
+    run(input: Input, ctx: Ctx): InFlightRequest<Result<Output, AppError>>;
 }
 
 /** 注册表统一存储形态：自带工具与外部工具都是 `Tool`。 */

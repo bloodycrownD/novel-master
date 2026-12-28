@@ -31,7 +31,7 @@ import type {
     BuiltinToolSubagentContext,
     RunChildAgentOptions
 } from "@/internal/domain/model/tool/tool-context.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import { WEBSITE_TOOL_NAME } from "@/api/model/website/website-site.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/abort-scope-factory.js";
@@ -432,13 +432,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         readonly skills: BuiltinToolSkillsContext | undefined;
         readonly website: BuiltinToolWebsiteContext;
         readonly allowedPaths: readonly string[];
-        readonly toolNames: ReadonlySet<string>;
     }): AgentToolContext {
         //并发软闸（spec D6）：缺 registry 保守拒绝续用（?? true）——宁可让模型新开，也不在无并发信息时赌一把；硬互斥在 runChildAgent 内的 claim。
         return {
             session: {projectId: args.projectId, sessionId: args.directParentSessionId},
-            signal: args.scope.signal,
-            policy: {allowedPaths: args.allowedPaths, toolNames: args.toolNames},
+            allowedPaths: args.allowedPaths,
             ...(args.skills != null ? {skills: args.skills} : {}),
             website: args.website,
             subagent: {
@@ -453,7 +451,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     return this.runChildAgent({parentProjectId: args.projectId, parentSessionId: args.rootSessionId, parentDepth: args.depth, parentScope: args.scope, def, childSessionId, opts, allowedPaths: args.allowedPaths});
                 },
                 depth: args.depth,
-                parentSignal: args.scope.signal,
                 callableAgents: args.callableAgents,
             },
         };
@@ -588,7 +585,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
         // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
         // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）；
-        // 范围由工具入口的 VfsPathScopePolicy 校验与 ToolPathPolicy 按这份集合把关。
+        // 范围由工具入口的 VfsPathScopePolicy 校验按这份集合把关。
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
@@ -624,7 +621,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         }
         const childWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
         applyWebsiteToolAvailability(toolNames, childWebsiteCtx);
-        const toolCtx = this.assembleToolContext({projectId: parentProjectId, rootSessionId: parentSessionId, directParentSessionId: childSessionId, scope: childAbortScope, depth: childDepth, savedModelId: opts.savedModelId, workspaceModelId: opts.workspaceModelId, modelMissingCode: "error.agent.grandchild_model_missing", callableAgents: callable, skills: skillsCtx, website: childWebsiteCtx, allowedPaths, toolNames});
+        const toolCtx = this.assembleToolContext({projectId: parentProjectId, rootSessionId: parentSessionId, directParentSessionId: childSessionId, scope: childAbortScope, depth: childDepth, savedModelId: opts.savedModelId, workspaceModelId: opts.workspaceModelId, modelMissingCode: "error.agent.grandchild_model_missing", callableAgents: callable, skills: skillsCtx, website: childWebsiteCtx, allowedPaths});
         websiteLog.info("website 装配点结果", {
             point: "child",
             hasCtx: true,
@@ -1073,7 +1070,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }));
 
             // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
-            // 文件工具入口用 VfsPathScopePolicy 校验（主闸），ToolPathPolicy 以同一集合做第二道。
+            // 文件工具入口用 VfsPathScopePolicy 校验；task 的 fileAttachment 入口同口径。
             const allowedPaths = VfsRoots.sessionAllowedPaths(scope.projectId, scope.sessionId);
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
             const toolNames = CoreContainer.get("agentTools").resolveNames(definition, {
@@ -1107,7 +1104,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // website 装配前置：先算出 ctx 再展开进 toolCtx。
             const mainWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
             applyWebsiteToolAvailability(toolNames, mainWebsiteCtx);
-            const toolCtx = this.assembleToolContext({projectId: scope.projectId, rootSessionId: scope.sessionId, directParentSessionId: scope.sessionId, scope: rootScope, depth: 0, savedModelId, workspaceModelId, modelMissingCode: "error.agent.subagent_model_missing", callableAgents: callable, skills: skillsCtx, website: mainWebsiteCtx, allowedPaths, toolNames});
+            const toolCtx = this.assembleToolContext({projectId: scope.projectId, rootSessionId: scope.sessionId, directParentSessionId: scope.sessionId, scope: rootScope, depth: 0, savedModelId, workspaceModelId, modelMissingCode: "error.agent.subagent_model_missing", callableAgents: callable, skills: skillsCtx, website: mainWebsiteCtx, allowedPaths});
             websiteLog.info("website 装配点结果", {
                 point: "main",
                 hasCtx: true,

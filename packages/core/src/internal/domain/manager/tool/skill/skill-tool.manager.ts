@@ -1,3 +1,4 @@
+import { completedRequest } from "@/api/common/cancel/in-flight-request.js";
 /**
  * `skill` 工具：只保留 load 一个动作，按技能名（展示名或身份 name）装载生效副本的
  * SKILL.md 全文。
@@ -11,7 +12,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
-import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/model/tool/tool.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SkillToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
@@ -84,59 +85,64 @@ ${availableSkills}
         },
         required: ["action", "name", "domain", "projectId", "path", "content", "version", "truncated"],
     },
-    async run(input, ctx): Promise<Result<SkillToolLoadOutput, AppError>> {
-        const skillsResult = ToolWiring.requireContext(ctx.skills, SKILL_TOOL_NAME, "skill 工具未装配 skills 上下文（当前运行时未注入技能服务）");
-        if (!skillsResult.ok) {
-            return Result.err(skillsResult.error);
-        }
-        const skills = skillsResult.value;
-        const resolved = EffectiveSkillsCalculator.resolveRef(skills.effective, input.name);
-        if (resolved.name == null) {
-            return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
-        }
-        const skillId = resolved.name;
-        const entry = skills.effective.find((s) => s.name === skillId);
-        // nm-style: keep-branch — 生效技能清单缺少条目时提前返回，后续读取主体保持平铺。
-        if (entry == null) {
-            return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
-        }
-        let location: SkillLocationFilter;
-        if (entry.domain === "project") {
-            location = { domain: "project", projectId: skills.projectId, name: skillId };
-        } else {
-            location = { domain: "global", name: skillId };
-        }
-        const found = await CoreContainer.get("skillsService").queryByLocation(location);
-        if (!found.ok) {
-            return Result.err(found.error);
-        }
-        const skill = found.value[0];
-        if (skill == null || skill.source == null) {
-            return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
-        }
-        if (skills.referencedNames?.has(skillId)) {
-            return Result.ok({
-                action: "load",
-                name: skillId,
-                domain: skill.domain,
-                projectId: ctx.session.projectId,
-                path: SKILL_ENTRY_FILE,
-                content: SKILL_LOAD_SEEN_TIP,
-                version: skill.version,
-                truncated: false,
-                alreadyReferenced: true,
-            });
-        }
-        const { content, truncated } = SkillTruncationCalculator.deriveLoad(skill.source);
+    run(input, ctx) {
+        return completedRequest(executeSkill(input, ctx));
+    },
+};
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeSkill(input: SkillToolInput, ctx: SkillToolContext): Promise<Result<SkillToolLoadOutput, AppError>> {
+    const skillsResult = ToolWiring.requireContext(ctx.skills, SKILL_TOOL_NAME, "skill 工具未装配 skills 上下文（当前运行时未注入技能服务）");
+    if (!skillsResult.ok) {
+        return Result.err(skillsResult.error);
+    }
+    const skills = skillsResult.value;
+    const resolved = EffectiveSkillsCalculator.resolveRef(skills.effective, input.name);
+    if (resolved.name == null) {
+        return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
+    }
+    const skillId = resolved.name;
+    const entry = skills.effective.find((s) => s.name === skillId);
+    // nm-style: keep-branch — 生效技能清单缺少条目时提前返回，后续读取主体保持平铺。
+    if (entry == null) {
+        return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
+    }
+    let location: SkillLocationFilter;
+    if (entry.domain === "project") {
+        location = { domain: "project", projectId: skills.projectId, name: skillId };
+    } else {
+        location = { domain: "global", name: skillId };
+    }
+    const found = await CoreContainer.get("skillsService").queryByLocation(location);
+    if (!found.ok) {
+        return Result.err(found.error);
+    }
+    const skill = found.value[0];
+    if (skill == null || skill.source == null) {
+        return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
+    }
+    if (skills.referencedNames?.has(skillId)) {
         return Result.ok({
             action: "load",
             name: skillId,
             domain: skill.domain,
             projectId: ctx.session.projectId,
             path: SKILL_ENTRY_FILE,
-            content,
+            content: SKILL_LOAD_SEEN_TIP,
             version: skill.version,
-            truncated,
+            truncated: false,
+            alreadyReferenced: true,
         });
-    },
-};
+    }
+    const { content, truncated } = SkillTruncationCalculator.deriveLoad(skill.source);
+    return Result.ok({
+        action: "load",
+        name: skillId,
+        domain: skill.domain,
+        projectId: ctx.session.projectId,
+        path: SKILL_ENTRY_FILE,
+        content,
+        version: skill.version,
+        truncated,
+    });
+}

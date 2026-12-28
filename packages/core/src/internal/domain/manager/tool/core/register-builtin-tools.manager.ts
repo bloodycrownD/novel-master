@@ -13,12 +13,14 @@ import { Json } from "@/api/common/util/json.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { Text } from "@/api/common/util/text.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
+import { completedRequest } from "@/api/common/cancel/in-flight-request.js";
+import { Completed } from "@/api/common/errors/outcome.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import { McpToolResultRenderer } from "@/internal/domain/component/mcp/mcp-tool-result-formatter.js";
 import type { McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
-import type { RegisteredTool, Tool, ToolSchema } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { RegisteredTool, Tool, ToolSchema } from "@/internal/domain/model/tool/tool.js";
 import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
 const log = LogFactory.create("tool.mcp");
@@ -26,8 +28,6 @@ const log = LogFactory.create("tool.mcp");
 /** 工具结果整理成多行时的行宽（字符）。 */
 const TOOL_RESULT_LINE_WIDTH = 300;
 
-/** ctx 未注入 signal 时给调用通道的永不中止信号。 */
-const NEVER_ABORTED_SIGNAL: AbortSignal = new AbortController().signal;
 
 /** server 未声明参数定义时给模型的兜底（部分厂商拒绝没有 properties 的对象定义）。 */
 const NO_INPUT_JSON_SCHEMA: ToolSchema = { type: "object", properties: {} };
@@ -44,8 +44,8 @@ const builtinTools = (): RegisteredTool[] => [
         description: () => "MCP 服务器提供的工具",
         inputSchema: NO_INPUT_JSON_SCHEMA,
         // run 不可达：占位的唯一出口是装配期的注销与替换，到不了模型；兜底走 TOOL_FAILED，不走异常。
-        async run(): Promise<Result<unknown, AppError>> {
-            return Result.err(new AppError("TOOL_FAILED", { toolName: "mcp", detail: "占位工具不可调用：装配期应已被替换或注销" }));
+        run() {
+            return completedRequest(Result.err(new AppError("TOOL_FAILED", { toolName: "mcp", detail: "占位工具不可调用：装配期应已被替换或注销" })));
         },
     },
 ] as RegisteredTool[];
@@ -93,85 +93,15 @@ export const BuiltinTools = {
             }
             seen.add(name);
             const prefix = `[MCP:${entry.server.id}]`;
-            const deps = {
-                call: async (toolName: string, args: unknown, signal: AbortSignal) => {
-                    const found = await this.mcpManager.queryById(entry.server.id);
-                    if (!found.ok) {
-                        return Result.err({ kind: "unknown", action: "report", detail: found.error.message });
-                    }
-                    if (found.value == null) {
-                        return Result.err({ kind: "unknown", action: "report", detail: `MCP 服务器不存在: ${entry.server.id}` });
-                    }
-                    const server = found.value;
-                    const initialSession = server.sessionId;
-                    // nm-style: keep-local — 每次尝试都要把运行器信号桥到当次请求的 abort 并清理监听；命名局部闭包复用两次重发。
-                    const invoke = async (sessionId: string | null) => {
-                        const request = this.mcpProtocolRepository.callTool(sessionId === server.sessionId ? server : { ...server, sessionId }, toolName, args);
-                        // nm-style: keep-closure — add/removeEventListener 同引用不变量，需要持引用闭包。
-                        const onAbort = (): void => {
-                            request.abort();
-                        };
-                        if (signal.aborted) {
-                            request.abort();
-                        } else {
-                            signal.addEventListener("abort", onAbort, { once: true });
-                        }
-                        try {
-                            return await request.result;
-                        } finally {
-                            signal.removeEventListener("abort", onAbort);
-                        }
-                    };
-                    let outcome: Awaited<ReturnType<typeof invoke>> = await invoke(initialSession);
-                    if (outcome.kind === "failed" && initialSession != null && (outcome.error.cause as McpFailure | undefined)?.status === 404) {
-                        await this.mcpManager.clearSession(entry.server.id);
-                        outcome = await invoke(null);
-                    }
-                    if (outcome.kind === "completed") {
-                        if (outcome.value.sessionId != null) {
-                            await this.mcpManager.saveSession(entry.server.id, outcome.value.sessionId);
-                        }
-                        return Result.ok(outcome.value.value);
-                    }
-                    if (outcome.kind === "failed") {
-                        const failure = (outcome.error.cause as McpFailure | undefined) ?? { kind: "unknown", action: "report", detail: outcome.error.message };
-                        return Result.err(failure);
-                    }
-                    return outcome;
-                },
-            };
+            const deps = createMcpCallDeps(entry);
             const tool: Tool<unknown, string, ToolRunScope> = {
                 name,
                 description: () => `${prefix} ${entry.description ?? entry.name}`,
                 inputSchema: entry.inputSchema ?? NO_INPUT_JSON_SCHEMA,
-                async run(input: unknown, ctx: ToolRunScope): Promise<Result<string, AppError>> {
-                    const called = await deps.call(entry.name, input, ctx.signal ?? NEVER_ABORTED_SIGNAL);
-                    // 取消是控制流不是失败；MCP 没有 replaced 生产者，两种中断同收 TOOL_CANCELLED。
-                    if ("kind" in called) {
-                        return Result.err(new AppError("TOOL_CANCELLED", { toolName: name }));
-                    }
-                    if (!called.ok) {
-                        return Result.err(new AppError("TOOL_FAILED", { toolName: name, cause: called.error, detail: `${prefix} ${called.error.detail}` }));
-                    }
-                    const payload = Guards.isRecord(called.value) ? called.value : {};
-                    const rendered = McpToolResultRenderer.render(Array.isArray(payload.content) ? payload.content : []);
-                    // 结果是 JSON 就整理成多行再交给模型，其余文本原样。
-                    const text = Json.prettyJson(rendered, TOOL_RESULT_LINE_WIDTH) ?? rendered;
-                    // nm-style: keep-branch — isError 失败在后续大输出落盘分支前提前返回，保持 run 主体平铺。
-                    if (payload.isError === true) {
-                        return Result.err(new AppError("TOOL_FAILED", { toolName: name, detail: `${prefix} ${text}` }));
-                    }
-                    const bytes = Encoding.utf8ByteLength(text);
-                    if (bytes > TOOL_OUTPUT_MAX_BYTES) {
-                        try {
-                            // 全文落盘，落盘失败降级字节截断，不冒异常。
-                            const sink = await OverflowSink.sink(ctx, { tool: name, content: text, contentType: "text/plain" });
-                            return Result.ok(`${sink.message}\n保存路径：${sink.savedPath}`);
-                        } catch {
-                            return Result.ok(`${Text.sliceUtf8Bytes(text, TOOL_OUTPUT_MAX_BYTES)}\n\nOutput truncated (original ${bytes} bytes).`);
-                        }
-                    }
-                    return Result.ok(text);
+                run(input, ctx) {
+                    // 本工具自己的在途请求：abort() 按下控制器，MCP 调用带着这个信号停掉在途请求。
+                    const controller = new AbortController();
+                    return { result: runMcpTool({ deps, name, prefix, serverToolName: entry.name, input, ctx, signal: controller.signal }).then((value) => new Completed(value)), abort: () => controller.abort() };
                 },
             };
             this.toolRegistry.register(tool);
@@ -183,3 +113,92 @@ export const BuiltinTools = {
         return registered;
     },
 } as const;
+
+/** 单次 MCP 工具调用的下发依赖：按 server 行取协议仓储，404 时重建会话重试一次。 */
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+function createMcpCallDeps(entry: McpEnabledTool) {
+    return {
+        call: async (toolName: string, args: unknown, signal: AbortSignal) => {
+        const found = await CoreContainer.get("mcpManager").queryById(entry.server.id);
+        if (!found.ok) {
+            return Result.err({ kind: "unknown", action: "report", detail: found.error.message });
+        }
+        if (found.value == null) {
+            return Result.err({ kind: "unknown", action: "report", detail: `MCP 服务器不存在: ${entry.server.id}` });
+        }
+        const server = found.value;
+        const initialSession = server.sessionId;
+        // nm-style: keep-local — 每次尝试都要把运行器信号桥到当次请求的 abort 并清理监听；命名局部闭包复用两次重发。
+        const invoke = async (sessionId: string | null) => {
+            const request = CoreContainer.get("mcpProtocolRepository").callTool(sessionId === server.sessionId ? server : { ...server, sessionId }, toolName, args);
+            // nm-style: keep-closure — add/removeEventListener 同引用不变量，需要持引用闭包。
+            const onAbort = (): void => {
+                request.abort();
+            };
+            if (signal.aborted) {
+                request.abort();
+            } else {
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+            try {
+                return await request.result;
+            } finally {
+                signal.removeEventListener("abort", onAbort);
+            }
+        };
+        let outcome: Awaited<ReturnType<typeof invoke>> = await invoke(initialSession);
+        if (outcome.kind === "failed" && initialSession != null && (outcome.error.cause as McpFailure | undefined)?.status === 404) {
+            await CoreContainer.get("mcpManager").clearSession(entry.server.id);
+            outcome = await invoke(null);
+        }
+        if (outcome.kind === "completed") {
+            if (outcome.value.sessionId != null) {
+                await CoreContainer.get("mcpManager").saveSession(entry.server.id, outcome.value.sessionId);
+            }
+            return Result.ok(outcome.value.value);
+        }
+        if (outcome.kind === "failed") {
+            const failure = (outcome.error.cause as McpFailure | undefined) ?? { kind: "unknown", action: "report", detail: outcome.error.message };
+            return Result.err(failure);
+        }
+        return outcome;
+    },
+    };
+}
+
+type McpCallDeps = ReturnType<typeof createMcpCallDeps>;
+
+/** MCP 工具的执行体：取消、协议失败、isError 与超长落盘都在这里收口。 */
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function runMcpTool(args: { readonly deps: McpCallDeps; readonly name: string; readonly prefix: string; readonly serverToolName: string; readonly input: unknown; readonly ctx: ToolRunScope; readonly signal: AbortSignal }): Promise<Result<string, AppError>> {
+    const called = await args.deps.call(args.serverToolName, args.input, args.signal);
+    // 取消是控制流不是失败；MCP 没有 replaced 生产者，两种中断同收 TOOL_CANCELLED。
+    if ("kind" in called) {
+        return Result.err(new AppError("TOOL_CANCELLED", { toolName: args.name }));
+    }
+    if (!called.ok) {
+        return Result.err(new AppError("TOOL_FAILED", { toolName: args.name, cause: called.error, detail: `${args.prefix} ${called.error.detail}` }));
+    }
+    const payload = Guards.isRecord(called.value) ? called.value : {};
+    const rendered = McpToolResultRenderer.render(Array.isArray(payload.content) ? payload.content : []);
+    // 结果是 JSON 就整理成多行再交给模型，其余文本原样。
+    const text = Json.prettyJson(rendered, TOOL_RESULT_LINE_WIDTH) ?? rendered;
+    // nm-style: keep-branch — isError 失败在后续大输出落盘分支前提前返回，保持 run 主体平铺。
+    if (payload.isError === true) {
+        return Result.err(new AppError("TOOL_FAILED", { toolName: args.name, detail: `${args.prefix} ${text}` }));
+    }
+    const bytes = Encoding.utf8ByteLength(text);
+    if (bytes > TOOL_OUTPUT_MAX_BYTES) {
+        try {
+            // 全文落盘，落盘失败降级字节截断，不冒异常。
+            const sink = await OverflowSink.sink(args.ctx, { tool: args.name, content: text, contentType: "text/plain" });
+            return Result.ok(`${sink.message}\n保存路径：${sink.savedPath}`);
+        } catch {
+            return Result.ok(`${Text.sliceUtf8Bytes(text, TOOL_OUTPUT_MAX_BYTES)}\n\nOutput truncated (original ${bytes} bytes).`);
+        }
+    }
+    return Result.ok(text);
+
+}

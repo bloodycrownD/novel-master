@@ -1,3 +1,4 @@
+import { Completed } from "@/api/common/errors/outcome.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 
 /**
@@ -14,4 +15,10 @@ export interface InFlightRequest<T> {
     readonly result: Promise<Outcome<T>>;
     /** 终止请求；请求已结束时调用没有任何效果。 */
     abort(): void;
+}
+
+/** 不需要取消的工作直接包成在途请求：结果原样完成，abort() 没有任何效果。 */
+// nm-style: keep-bare — 无状态纯函数按负责人偏好写裸函数（同 validateJsonSchema，2026-12-29）。
+export function completedRequest<T>(result: T | Promise<T>): InFlightRequest<T> {
+    return { result: Promise.resolve(result).then((value) => new Completed(value)), abort: () => {} };
 }

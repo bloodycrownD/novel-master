@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import type {
     Skill,
 } from "../../src/api/model/skills/skill.js";

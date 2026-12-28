@@ -1,3 +1,4 @@
+import { Completed } from "@/api/common/errors/outcome.js";
 /**
  * `task` 工具：主 agent 在对话回合内派生子 agent 执行子任务并回收末条回复。
  *
@@ -8,9 +9,10 @@
 import type { TextBlock } from "@/api/model/message/content-block.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
+import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { Tool } from "@/internal/domain/model/tool/tool.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { TaskToolContext } from "@/internal/domain/model/tool/tool-context.js";
@@ -104,131 +106,145 @@ ${callableList}
         },
         required: ["text", "subagentSessionId"],
     },
-    async run(input, ctx) {
-        const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
-        if (!subagentResult.ok) {
-            return Result.err(subagentResult.error);
-        }
-        const subagent = subagentResult.value;
-        if (subagent.depth >= SUBAGENT_MAX_DEPTH) {
-            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `已达子代理递归上限（depth=${subagent.depth}），不允许再派生` }));
-        }
-
-        const entriesResult = await CoreContainer.get("agentManager").queryMergedByProjectId(ctx.session.projectId);
-        if (!entriesResult.ok) {
-            return Result.err(entriesResult.error);
-        }
-        const defs = entriesResult.value
-            .filter((agent) => agent.valid && agent.definition != null)
-            .map((agent) => ({ def: agent.definition!, fileName: agent.id }));
-        const candidates = defs.filter((d) => d.def.name === input.subagentName && d.def.mode !== "primary");
-        if (candidates.length > 1) {
-            const files = candidates.map((d) => d.fileName).join(", ");
-            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子代理名 "${input.subagentName}" 命中多个定义文件（${files}），请让用户在管理页消除重名后重试` }));
-        }
-        const hit = candidates[0];
-        if (hit == null) {
-            const callableNames = defs.filter((d) => d.def.mode !== "primary").map((d) => d.def.name);
-            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `未找到名为 "${input.subagentName}" 的子代理；可选：${callableNames.join(", ") || "（暂无）"}` }));
-        }
-        const def = hit.def;
-
-        const trimmedDesc = input.description.trim();
-        const title = trimmedDesc.length > 0 ? trimmedDesc : input.prompt.trim().slice(0, 40);
-
-        // 先物化附件再建会话：路径非法要在落库前挡住，避免留下零消息的孤儿子会话。
-        let attachments: MessageAttachment[] | undefined;
-        const filePaths = input.fileAttachment;
-        if (filePaths != null && filePaths.length > 0) {
-            const materialized = AttachmentScanner.fromPaths(filePaths);
-            if (!materialized.ok) {
-                return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `fileAttachment 路径非法：${materialized.error.message}` }));
-            }
-            attachments = materialized.value;
-        }
-
-        const requestedSessionId = input.sessionId?.trim() ?? "";
-        let childSessionId: string;
-        if (requestedSessionId.length > 0) {
-            const sessionResult = await CoreContainer.get("sessionRuntimeService").queryById(requestedSessionId);
-            if (!sessionResult.ok) { return Result.err(sessionResult.error); }
-            if (sessionResult.value == null) {
-                return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `找不到子会话 "${requestedSessionId}"（可能已被删除）。${RESUME_GUIDE}` }));
-            }
-            if (sessionResult.value.parentSessionId !== subagent.parentSessionId) {
-                return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 不是当前会话派生的子会话，不能跨会话续用。${RESUME_GUIDE}` }));
-            }
-            if (subagent.isSessionRunActive(requestedSessionId)) {
-                return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 正在运行中，不能同时续用。${RESUME_GUIDE}` }));
-            }
-            const existingRead = await CoreContainer.get("messageRuntimeService").queryByParams({ sessionId: requestedSessionId });
-            if (!existingRead.ok) {
-                return Result.err(existingRead.error);
-            }
-            const existing = existingRead.value;
-            if (existing.length > TASK_SESSION_RESUME_MAX_MESSAGES) {
-                return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 已有 ${existing.length} 条消息（上限 ${TASK_SESSION_RESUME_MAX_MESSAGES}），续用会持续拉长历史。${RESUME_GUIDE}` }));
-            }
-            childSessionId = requestedSessionId;
-        } else {
-            const created = await CoreContainer.get("subagentSession").createChildSession(subagent.parentSessionId, ctx.session.projectId, title);
-            if (!created.ok) {
-                return Result.err(created.error);
-            }
-            childSessionId = created.value;
-        }
-
-        const resolvedModel = subagent.resolveChildModelId(def);
-        if (!resolvedModel.ok) {
-            return Result.err(resolvedModel.error);
-        }
-        const { savedModelId, workspaceModelId } = resolvedModel.value;
-        const runInput = {
-            savedModelId,
-            workspaceModelId,
-            signal: subagent.parentSignal,
-            maxSteps: def.runtime?.maxSteps,
-            prompt: input.prompt,
-            ...(attachments != null ? { attachments } : {}),
-        };
-        const runOutcome = await subagent.runChildAgent(def, childSessionId, runInput);
-        if (!runOutcome.ok) {
-            return Result.err(runOutcome.error);
-        }
-        const result = runOutcome.value;
-
-        // 子会话不压缩，按尾读 assistant 取末条文本（limit 8 给连续无正文 step 留余量）。
-        const childMessagesRead = await CoreContainer.get("messageRuntimeService").queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
-        if (!childMessagesRead.ok) {
-            return Result.err(childMessagesRead.error);
-        }
-        const childMessages = [...childMessagesRead.value].reverse();
-        let lastText: string | undefined;
-        for (let i = childMessages.length - 1; i >= 0; i--) {
-            const msg = childMessages[i]!;
-            if (msg.role !== "assistant") {
-                continue;
-            }
-            const textBlocks = msg.content.filter((b): b is TextBlock => b.type === "text");
-            if (textBlocks.length === 0) {
-                continue;
-            }
-            const joined = textBlocks.map((b) => b.text).join("");
-            if (joined.length > 0) {
-                lastText = joined;
-                break;
-            }
-        }
-
-        if (result.stopReason === "cancelled") {
-            return Result.ok({
-                text: lastText ?? "[用户停止，无已生成文本]",
-                subagentSessionId: childSessionId,
-                stopped: true,
-                failureReason: SUBAGENT_STOP_REASON_USER,
-            });
-        }
-        const text = result.stopReason === "completed" && lastText != null ? lastText : `[子代理未完成任务: stopReason=${result.stopReason}]`;
-        return Result.ok({ text, subagentSessionId: childSessionId });
+    run(input, ctx) {
+        // 本工具自己的在途请求：abort() 按下控制器，在途的请求带着这个信号停下。
+        const controller = new AbortController();
+        return { result: executeTask(input, ctx, controller.signal).then((value) => new Completed(value)), abort: () => controller.abort() };
     },
 };
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeTask(input: TaskToolInput, ctx: TaskToolContext, signal: AbortSignal): Promise<Result<TaskToolOutput, AppError>> {
+    const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
+    if (!subagentResult.ok) {
+        return Result.err(subagentResult.error);
+    }
+    const subagent = subagentResult.value;
+    if (subagent.depth >= SUBAGENT_MAX_DEPTH) {
+        return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `已达子代理递归上限（depth=${subagent.depth}），不允许再派生` }));
+    }
+
+    const entriesResult = await CoreContainer.get("agentManager").queryMergedByProjectId(ctx.session.projectId);
+    if (!entriesResult.ok) {
+        return Result.err(entriesResult.error);
+    }
+    const defs = entriesResult.value
+        .filter((agent) => agent.valid && agent.definition != null)
+        .map((agent) => ({ def: agent.definition!, fileName: agent.id }));
+    const candidates = defs.filter((d) => d.def.name === input.subagentName && d.def.mode !== "primary");
+    if (candidates.length > 1) {
+        const files = candidates.map((d) => d.fileName).join(", ");
+        return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子代理名 "${input.subagentName}" 命中多个定义文件（${files}），请让用户在管理页消除重名后重试` }));
+    }
+    const hit = candidates[0];
+    if (hit == null) {
+        const callableNames = defs.filter((d) => d.def.mode !== "primary").map((d) => d.def.name);
+        return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `未找到名为 "${input.subagentName}" 的子代理；可选：${callableNames.join(", ") || "（暂无）"}` }));
+    }
+    const def = hit.def;
+
+    const trimmedDesc = input.description.trim();
+    const title = trimmedDesc.length > 0 ? trimmedDesc : input.prompt.trim().slice(0, 40);
+
+    // 先物化附件再建会话：路径非法要在落库前挡住，避免留下零消息的孤儿子会话。
+    let attachments: MessageAttachment[] | undefined;
+    const filePaths = input.fileAttachment;
+    if (filePaths != null && filePaths.length > 0) {
+        // 附件路径走读口径的范围校验（同文件工具入口）；越界在读盘之前挡住。
+        for (const path of filePaths) {
+            const scoped = VfsPathScopePolicy.check(path, "read", ctx.allowedPaths);
+            if (!scoped.ok) {
+                return Result.err(scoped.error);
+            }
+        }
+        const materialized = AttachmentScanner.fromPaths(filePaths);
+        if (!materialized.ok) {
+            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `fileAttachment 路径非法：${materialized.error.message}` }));
+        }
+        attachments = materialized.value;
+    }
+
+    const requestedSessionId = input.sessionId?.trim() ?? "";
+    let childSessionId: string;
+    if (requestedSessionId.length > 0) {
+        const sessionResult = await CoreContainer.get("sessionRuntimeService").queryById(requestedSessionId);
+        if (!sessionResult.ok) { return Result.err(sessionResult.error); }
+        if (sessionResult.value == null) {
+            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `找不到子会话 "${requestedSessionId}"（可能已被删除）。${RESUME_GUIDE}` }));
+        }
+        if (sessionResult.value.parentSessionId !== subagent.parentSessionId) {
+            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 不是当前会话派生的子会话，不能跨会话续用。${RESUME_GUIDE}` }));
+        }
+        if (subagent.isSessionRunActive(requestedSessionId)) {
+            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 正在运行中，不能同时续用。${RESUME_GUIDE}` }));
+        }
+        const existingRead = await CoreContainer.get("messageRuntimeService").queryByParams({ sessionId: requestedSessionId });
+        if (!existingRead.ok) {
+            return Result.err(existingRead.error);
+        }
+        const existing = existingRead.value;
+        if (existing.length > TASK_SESSION_RESUME_MAX_MESSAGES) {
+            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 已有 ${existing.length} 条消息（上限 ${TASK_SESSION_RESUME_MAX_MESSAGES}），续用会持续拉长历史。${RESUME_GUIDE}` }));
+        }
+        childSessionId = requestedSessionId;
+    } else {
+        const created = await CoreContainer.get("subagentSession").createChildSession(subagent.parentSessionId, ctx.session.projectId, title);
+        if (!created.ok) {
+            return Result.err(created.error);
+        }
+        childSessionId = created.value;
+    }
+
+    const resolvedModel = subagent.resolveChildModelId(def);
+    if (!resolvedModel.ok) {
+        return Result.err(resolvedModel.error);
+    }
+    const { savedModelId, workspaceModelId } = resolvedModel.value;
+    const runInput = {
+        savedModelId,
+        workspaceModelId,
+        signal,
+        maxSteps: def.runtime?.maxSteps,
+        prompt: input.prompt,
+        ...(attachments != null ? { attachments } : {}),
+    };
+    const runOutcome = await subagent.runChildAgent(def, childSessionId, runInput);
+    if (!runOutcome.ok) {
+        return Result.err(runOutcome.error);
+    }
+    const result = runOutcome.value;
+
+    // 子会话不压缩，按尾读 assistant 取末条文本（limit 8 给连续无正文 step 留余量）。
+    const childMessagesRead = await CoreContainer.get("messageRuntimeService").queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
+    if (!childMessagesRead.ok) {
+        return Result.err(childMessagesRead.error);
+    }
+    const childMessages = [...childMessagesRead.value].reverse();
+    let lastText: string | undefined;
+    for (let i = childMessages.length - 1; i >= 0; i--) {
+        const msg = childMessages[i]!;
+        if (msg.role !== "assistant") {
+            continue;
+        }
+        const textBlocks = msg.content.filter((b): b is TextBlock => b.type === "text");
+        if (textBlocks.length === 0) {
+            continue;
+        }
+        const joined = textBlocks.map((b) => b.text).join("");
+        if (joined.length > 0) {
+            lastText = joined;
+            break;
+        }
+    }
+
+    if (result.stopReason === "cancelled") {
+        return Result.ok({
+            text: lastText ?? "[用户停止，无已生成文本]",
+            subagentSessionId: childSessionId,
+            stopped: true,
+            failureReason: SUBAGENT_STOP_REASON_USER,
+        });
+    }
+    const text = result.stopReason === "completed" && lastText != null ? lastText : `[子代理未完成任务: stopReason=${result.stopReason}]`;
+    return Result.ok({ text, subagentSessionId: childSessionId });
+}

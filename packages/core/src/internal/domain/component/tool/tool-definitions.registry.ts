@@ -6,7 +6,7 @@
  */
 
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { ToolSchema } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { ToolSchema } from "@/internal/domain/model/tool/tool.js";
 
 /**
  * 工具定义面（登记表存储形态去掉 `run` 后的普通数据）：装配方从管理器层登记表按名单回表（getByNames）

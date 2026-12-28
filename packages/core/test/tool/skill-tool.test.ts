@@ -14,7 +14,7 @@ import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-r
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import {  skillTool  } from "../../src/internal/domain/manager/tool/skill/skill-tool.manager.js";
 import { validateJsonSchema } from "../../src/api/common/validation/json-schema.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import type {
     Skill,

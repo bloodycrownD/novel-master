@@ -32,15 +32,12 @@ export interface RunChildAgentOptions {
 }
 
 /**
- * 每回合的运行信息：所有工具共用，ToolRunner 的准入闸与路径闸也只读它。
- * - `session`：本 run 落在哪个项目 / 会话（子代理时 projectId 是父工作区归属、sessionId 是子会话）；
- * - `signal`：回合级取消信号，长耗时工具须监听它并 abort 在途请求；
- * - `policy`：路径白名单与本回合可用工具名（`undefined` 表示不限制）。
+ * 每回合的运行信息：所有工具共用。
+ * - `session`：本 run 落在哪个项目 / 会话（子代理时 projectId 是父工作区归属、sessionId 是子会话）。
+ * 工具准入名单不在这里：持有名单的是 agent-runner，它在派发前校验。
  */
 export interface ToolRunScope {
     readonly session: { readonly projectId: string; readonly sessionId: string };
-    readonly signal?: AbortSignal;
-    readonly policy: { readonly allowedPaths?: readonly string[]; readonly toolNames?: ReadonlySet<string> };
 }
 
 /** `task` 工具独有的子代理装配闭包：只留捕获了「父回合」状态的几样；主 / 子装配点各注入一份（孙 agent 时 task 已被名单筛选 deny）。 */
@@ -55,8 +52,6 @@ export interface BuiltinToolSubagentContext {
     readonly resolveChildModelId: (def: AgentDefinition) => Result<ResolveChildModelIdResult, AppError>;
     /** 当前 agent 的递归深度：主 agent depth=0，子 depth=1，孙 depth=2。 */
     readonly depth: number;
-    /** 父 agent run 的 abort signal；子 agent 内部派生自己的 controller 监听它。 */
-    readonly parentSignal: AbortSignal;
     /** 装配期预算好的候选子代理列表（已排除当前 agent 自身、仅含非 primary 的 agent，至少含 general）。 */
     readonly callableAgents: readonly {
         readonly name: string;
@@ -84,8 +79,12 @@ export interface BuiltinToolWebsiteContext {
     }[];
 }
 
-/** 文件工具（read / write / edit / fs / glob / grep）的上下文：只要回合信息。 */
-export type VfsToolContext = ToolRunScope;
+/**
+ * 带路径的工具（文件工具 read / write / edit / fs / glob / grep，以及 task 的 `fileAttachment`）的上下文。
+ * `allowedPaths` 是 VFS 内允许访问的路径前缀（全树绝对路径，如 `/projects/{pid}/meta`）；`undefined` 表示不限制
+ * （用户界面编辑通道有意如此，智能体链路已注入）。范围由各工具入口自己校验，越界报 VFS_FORBIDDEN。
+ */
+export type VfsToolContext = ToolRunScope & { readonly allowedPaths?: readonly string[] };
 
 /** `curl` 工具的上下文：可用 `fetchFn` 换掉网络入口，缺省回落 `globalThis.fetch`。 */
 export type CurlToolContext = ToolRunScope & { readonly fetchFn?: typeof globalThis.fetch };
@@ -97,7 +96,7 @@ export type SkillToolContext = ToolRunScope & { readonly skills: BuiltinToolSkil
 export type WebsiteToolContext = ToolRunScope & { readonly website: BuiltinToolWebsiteContext };
 
 /** agent 回合装配出的完整上下文：回合信息 + 网站 + 子代理；技能片只在 skill 进了本回合名单时才有。 */
-export type AgentToolContext = ToolRunScope & WebsiteToolContext & TaskToolContext & { readonly skills?: BuiltinToolSkillsContext };
+export type AgentToolContext = VfsToolContext & WebsiteToolContext & TaskToolContext & { readonly skills?: BuiltinToolSkillsContext };
 
 /** `task` 工具的上下文。 */
-export type TaskToolContext = ToolRunScope & { readonly subagent: BuiltinToolSubagentContext };
+export type TaskToolContext = VfsToolContext & { readonly subagent: BuiltinToolSubagentContext };

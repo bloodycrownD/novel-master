@@ -3,7 +3,7 @@
  * 由取值属性持有，负责注册、注销、按名查、列出与按名单回表取实体。
  */
 
-import type { RegisteredTool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { RegisteredTool } from "@/internal/domain/model/tool/tool.js";
 
 /**
  * 工具登记表管理器（登记内部行 toolRegistry，全局唯一实例）：名字 → 工具实体

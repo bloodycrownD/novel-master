@@ -1,9 +1,10 @@
+import { completedRequest } from "@/api/common/cancel/in-flight-request.js";
 /**
  * 内置工作区文件工具（read / write / edit / fs / glob / grep）：每个工具先经
  * VfsPathScopePolicy 校验路径范围，再转给 VfsManager 读写文件树；write 成功后把
  * 写入内容同步进 file_cache。
  */
-import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { Tool } from "@/internal/domain/model/tool/tool.js";
 import type { VfsGrepMatch } from "@/api/model/vfs/vfs-reading.js";
 import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { FsCommandParser, type FsCommandResult } from "../../../component/command/fs-command.parser.js";
@@ -48,8 +49,8 @@ export const FileTools = {
      *
      * nm-style: keep-public — 内置工具工厂是本模块唯一产物，BuiltinTools.register 只做注册编排；4 个测试文件直接构造工具，内联等于把整段工具定义并进注册器。
      *
-     * 访问范围由 `ctx.policy.allowedPaths` 决定：每个工具入口先用 `VfsPathScopePolicy` 校验路径
-     * （越界报 VFS_FORBIDDEN），列表 / 搜索结果按范围过滤；`ctx.policy.allowedPaths` 未给时不限制。
+     * 访问范围由 `ctx.allowedPaths` 决定：每个工具入口先用 `VfsPathScopePolicy` 校验路径
+     * （越界报 VFS_FORBIDDEN），列表 / 搜索结果按范围过滤；`ctx.allowedPaths` 未给时不限制。
      */
     create(): readonly Tool<any, any, VfsToolContext>[] {
         const read: Tool<{ path: string; offset?: number; limit?: number }, ReadToolOutput, VfsToolContext> = {
@@ -89,54 +90,8 @@ export const FileTools = {
                 },
                 required: ["path", "content", "version", "mtimeMs", "offset", "limit", "totalLines", "returnedLines", "truncated"],
             },
-            async run(input, ctx) {
-                const offset = input.offset ?? 1;
-                const limit = input.limit ?? TOOL_OUTPUT_MAX_LINES;
-                const scoped = VfsPathScopePolicy.check(input.path, "read", ctx.policy.allowedPaths);
-                if (!scoped.ok) {
-                    return Result.err(scoped.error);
-                }
-                const raw = await CoreContainer.get("vfsManager").read(scoped.value);
-                if (!raw.ok) {
-                    return Result.err(raw.error);
-                }
-                const lines = raw.value.content.split("\n");
-                const totalLines = lines.length;
-                if (offset <= totalLines) {
-                    const { slice, nextOffset: lineNextOffset } = ToolOutputLimits.sliceLinesFromOffset(lines, offset, limit);
-                    const byteCapped = ToolOutputLimits.capUtf8BytesFill(slice);
-                    const content = byteCapped.lines.join("\n");
-                    const returnedLines = byteCapped.lines.length;
-                    const truncated = byteCapped.truncated || lineNextOffset != null;
-                    let nextOffset: number | undefined;
-                    if (truncated) {
-                        if (byteCapped.truncated) {
-                            // 末行被截到预算点时跳过该行，避免续读同一行再次截断死循环；
-                            // 该行是文件末行时没有可续内容，不给 nextOffset。
-                            const candidate = offset + returnedLines;
-                            if (candidate <= totalLines) {
-                                nextOffset = candidate;
-                            }
-                        } else {
-                            nextOffset = lineNextOffset;
-                        }
-                    }
-
-                    return Result.ok({
-                        path: raw.value.path,
-                        content,
-                        version: raw.value.version,
-                        mtimeMs: raw.value.mtimeMs,
-                        offset,
-                        limit,
-                        totalLines,
-                        returnedLines,
-                        truncated,
-                        ...(byteCapped.lastLinePartial ? { lastLineTruncated: true } : {}),
-                        ...(nextOffset != null ? { nextOffset } : {}),
-                    });
-                }
-                return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "read", detail: `offset ${offset} exceeds file length (${totalLines} lines)` }));
+            run(input, ctx) {
+                return completedRequest(executeRead(input, ctx));
             },
         };
 
@@ -161,23 +116,8 @@ export const FileTools = {
                 required: ["path", "content"],
             },
             outputSchema: { type: "object", properties: {} },
-            async run(input, ctx) {
-                // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新版本。
-                const resolved = Path.normalize(input.path.trim());
-                if (!resolved.ok) {
-                    return Result.err(resolved.error);
-                }
-                const logicalPath = resolved.value;
-                const scoped = VfsPathScopePolicy.check(logicalPath, "write", ctx.policy.allowedPaths);
-                if (!scoped.ok) {
-                    return Result.err(scoped.error);
-                }
-                const result = await CoreContainer.get("vfsManager").write(scoped.value, input.content);
-                if (!result.ok) {
-                    return Result.err(result.error);
-                }
-                await OverflowSink.upsertFileCacheAfterWrite(ctx, logicalPath, input.content);
-                return Result.ok({});
+            run(input, ctx) {
+                return completedRequest(executeWrite(input, ctx));
             },
         };
 
@@ -208,16 +148,8 @@ export const FileTools = {
                 required: ["path", "oldString"],
             },
             outputSchema: { type: "object", properties: { replacements: { type: "integer" } }, required: ["replacements"] },
-            async run(input, ctx) {
-                const scoped = VfsPathScopePolicy.check(input.path, "write", ctx.policy.allowedPaths);
-                if (!scoped.ok) {
-                    return Result.err(scoped.error);
-                }
-                const edited = await CoreContainer.get("vfsManager").edit(scoped.value, input.oldString, input.newString ?? "", input.options);
-                if (!edited.ok) {
-                    return Result.err(edited.error);
-                }
-                return Result.ok(edited.value);
+            run(input, ctx) {
+                return completedRequest(executeEdit(input, ctx));
             },
         };
 
@@ -270,12 +202,8 @@ export const FileTools = {
                     },
                 ],
             },
-            async run(input, ctx) {
-                const parsed = FsCommandParser.parse(input);
-                if (!parsed.ok) {
-                    return Result.err(parsed.error);
-                }
-                return CoreContainer.get("fsCommandManager").execute(parsed.value, ctx.policy.allowedPaths);
+            run(input, ctx) {
+                return completedRequest(executeFs(input, ctx));
             },
         };
 
@@ -301,22 +229,8 @@ export const FileTools = {
                 properties: { paths: { type: "array", items: { type: "string" } }, total: { type: "integer" }, truncated: { type: "boolean" } },
                 required: ["paths", "total", "truncated"],
             },
-            async run(input, ctx) {
-                let options = input.options;
-                if (options?.cwd != null) {
-                    const scopedCwd = VfsPathScopePolicy.check(options.cwd, "read", ctx.policy.allowedPaths);
-                    if (!scopedCwd.ok) {
-                        return Result.err(scopedCwd.error);
-                    }
-                    options = { ...options, cwd: scopedCwd.value };
-                }
-                const allPaths = await CoreContainer.get("vfsManager").glob(input.pattern, options);
-                if (!allPaths.ok) {
-                    return Result.err(allPaths.error);
-                }
-                const visiblePaths = allPaths.value.filter((path) => VfsPathScopePolicy.allows(path, "read", ctx.policy.allowedPaths));
-                const capped = ToolOutputLimits.capMatchList(visiblePaths, TOOL_OUTPUT_MAX_MATCHES, (p) => p);
-                return Result.ok({ paths: capped.items, total: capped.total, truncated: capped.truncated });
+            run(input, ctx) {
+                return completedRequest(executeGlob(input, ctx));
             },
         };
 
@@ -373,29 +287,148 @@ export const FileTools = {
                 },
                 required: ["matches", "total", "truncated"],
             },
-            async run(input, ctx) {
-                let options = input.options;
-                if (options?.pathPrefix != null) {
-                    const scopedPrefix = VfsPathScopePolicy.check(options.pathPrefix, "read", ctx.policy.allowedPaths);
-                    if (!scopedPrefix.ok) {
-                        return Result.err(scopedPrefix.error);
-                    }
-                    options = { ...options, pathPrefix: scopedPrefix.value };
-                }
-                const rawMatches = await CoreContainer.get("vfsManager").grep(input.pattern, options);
-                if (!rawMatches.ok) {
-                    return Result.err(rawMatches.error);
-                }
-                const visibleMatches = rawMatches.value.filter((m) => VfsPathScopePolicy.allows(m.path, "write", ctx.policy.allowedPaths));
-                const withTruncatedExcerpts = visibleMatches.map((m) => ({
-                    ...m,
-                    excerpt: ToolOutputLimits.truncateLine(m.excerpt).line,
-                }));
-                const capped = ToolOutputLimits.capMatchList(withTruncatedExcerpts, TOOL_OUTPUT_MAX_MATCHES, (m) => JSON.stringify(m));
-                return Result.ok({ matches: capped.items, total: capped.total, truncated: capped.truncated });
+            run(input, ctx) {
+                return completedRequest(executeGrep(input, ctx));
             },
         };
 
         return [read, write, edit, fs, glob, grep];
     },
 } as const;
+
+/** 六个文件工具的执行体：同步落定的工作，不监听取消。 */
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeRead(input: { path: string; offset?: number; limit?: number }, ctx: VfsToolContext): Promise<Result<ReadToolOutput, AppError>> {
+        const offset = input.offset ?? 1;
+        const limit = input.limit ?? TOOL_OUTPUT_MAX_LINES;
+        const scoped = VfsPathScopePolicy.check(input.path, "read", ctx.allowedPaths);
+        if (!scoped.ok) {
+            return Result.err(scoped.error);
+        }
+        const raw = await CoreContainer.get("vfsManager").read(scoped.value);
+        if (!raw.ok) {
+            return Result.err(raw.error);
+        }
+        const lines = raw.value.content.split("\n");
+        const totalLines = lines.length;
+        if (offset <= totalLines) {
+            const { slice, nextOffset: lineNextOffset } = ToolOutputLimits.sliceLinesFromOffset(lines, offset, limit);
+            const byteCapped = ToolOutputLimits.capUtf8BytesFill(slice);
+            const content = byteCapped.lines.join("\n");
+            const returnedLines = byteCapped.lines.length;
+            const truncated = byteCapped.truncated || lineNextOffset != null;
+            let nextOffset: number | undefined;
+            if (truncated) {
+                if (byteCapped.truncated) {
+                    // 末行被截到预算点时跳过该行，避免续读同一行再次截断死循环；
+                    // 该行是文件末行时没有可续内容，不给 nextOffset。
+                    const candidate = offset + returnedLines;
+                    if (candidate <= totalLines) {
+                        nextOffset = candidate;
+                    }
+                } else {
+                    nextOffset = lineNextOffset;
+                }
+            }
+
+            return Result.ok({
+                path: raw.value.path,
+                content,
+                version: raw.value.version,
+                mtimeMs: raw.value.mtimeMs,
+                offset,
+                limit,
+                totalLines,
+                returnedLines,
+                truncated,
+                ...(byteCapped.lastLinePartial ? { lastLineTruncated: true } : {}),
+                ...(nextOffset != null ? { nextOffset } : {}),
+            });
+        }
+        return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "read", detail: `offset ${offset} exceeds file length (${totalLines} lines)` }));
+}
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeWrite(input: { path: string; content: string }, ctx: VfsToolContext): Promise<Result<Record<string, never>, AppError>> {
+        // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新版本。
+        const resolved = Path.normalize(input.path.trim());
+        if (!resolved.ok) {
+            return Result.err(resolved.error);
+        }
+        const logicalPath = resolved.value;
+        const scoped = VfsPathScopePolicy.check(logicalPath, "write", ctx.allowedPaths);
+        if (!scoped.ok) {
+            return Result.err(scoped.error);
+        }
+        const result = await CoreContainer.get("vfsManager").write(scoped.value, input.content);
+        if (!result.ok) {
+            return Result.err(result.error);
+        }
+        await OverflowSink.upsertFileCacheAfterWrite(ctx, logicalPath, input.content);
+        return Result.ok({});
+}
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeEdit(input: {             path: string;             oldString: string;             newString?: string;             options?: { replaceAll?: boolean };         }, ctx: VfsToolContext): Promise<Result<{ replacements: number }, AppError>> {
+        const scoped = VfsPathScopePolicy.check(input.path, "write", ctx.allowedPaths);
+        if (!scoped.ok) {
+            return Result.err(scoped.error);
+        }
+        const edited = await CoreContainer.get("vfsManager").edit(scoped.value, input.oldString, input.newString ?? "", input.options);
+        if (!edited.ok) {
+            return Result.err(edited.error);
+        }
+        return Result.ok(edited.value);
+}
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeFs(input: {             action: "ls" | "rm" | "rmdir" | "mv" | "cp" | "mkdir";             path?: string;             from?: string;             paths?: string[];             to?: string;             recursive?: boolean;         }, ctx: VfsToolContext): Promise<Result<FsCommandResult, AppError>> {
+        const parsed = FsCommandParser.parse(input);
+        if (!parsed.ok) {
+            return Result.err(parsed.error);
+        }
+        return CoreContainer.get("fsCommandManager").execute(parsed.value, ctx.allowedPaths);
+}
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeGlob(input: { pattern: string; options?: { cwd?: string } }, ctx: VfsToolContext): Promise<Result<GlobToolOutput, AppError>> {
+        let options = input.options;
+        if (options?.cwd != null) {
+            const scopedCwd = VfsPathScopePolicy.check(options.cwd, "read", ctx.allowedPaths);
+            if (!scopedCwd.ok) {
+                return Result.err(scopedCwd.error);
+            }
+            options = { ...options, cwd: scopedCwd.value };
+        }
+        const allPaths = await CoreContainer.get("vfsManager").glob(input.pattern, options);
+        if (!allPaths.ok) {
+            return Result.err(allPaths.error);
+        }
+        const visiblePaths = allPaths.value.filter((path) => VfsPathScopePolicy.allows(path, "read", ctx.allowedPaths));
+        const capped = ToolOutputLimits.capMatchList(visiblePaths, TOOL_OUTPUT_MAX_MATCHES, (p) => p);
+        return Result.ok({ paths: capped.items, total: capped.total, truncated: capped.truncated });
+}
+
+// nm-style: keep-public — 工具对象是带类型标注的字面量、放不下第二个方法，执行体只能提出成文件内函数，run 只负责包成在途请求（2026-12-29 负责人拍板：所有工具返回 inFlight）。
+async function executeGrep(input: {             pattern: string;             options?: {                 pathPrefix?: string;                 pathGlob?: string;                 matchMode?: "auto" | "literal" | "regex";                 caseInsensitive?: boolean;                 invert?: boolean;                 contextLines?: number;                 oneMatchPerFile?: boolean;             };         }, ctx: VfsToolContext): Promise<Result<GrepToolOutput, AppError>> {
+        let options = input.options;
+        if (options?.pathPrefix != null) {
+            const scopedPrefix = VfsPathScopePolicy.check(options.pathPrefix, "read", ctx.allowedPaths);
+            if (!scopedPrefix.ok) {
+                return Result.err(scopedPrefix.error);
+            }
+            options = { ...options, pathPrefix: scopedPrefix.value };
+        }
+        const rawMatches = await CoreContainer.get("vfsManager").grep(input.pattern, options);
+        if (!rawMatches.ok) {
+            return Result.err(rawMatches.error);
+        }
+        const visibleMatches = rawMatches.value.filter((m) => VfsPathScopePolicy.allows(m.path, "write", ctx.allowedPaths));
+        const withTruncatedExcerpts = visibleMatches.map((m) => ({
+            ...m,
+            excerpt: ToolOutputLimits.truncateLine(m.excerpt).line,
+        }));
+        const capped = ToolOutputLimits.capMatchList(withTruncatedExcerpts, TOOL_OUTPUT_MAX_MATCHES, (m) => JSON.stringify(m));
+        return Result.ok({ matches: capped.items, total: capped.total, truncated: capped.truncated });
+}
