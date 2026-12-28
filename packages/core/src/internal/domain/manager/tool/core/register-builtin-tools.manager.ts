@@ -18,7 +18,7 @@ import { McpToolResultRenderer } from "@/internal/domain/component/mcp/mcp-tool-
 import type { McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
-import type { ExternalTool, RegisteredTool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { RegisteredTool, Tool, ToolSchema } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 import { FileTools } from "../vfs/vfs-tools.manager.js";
 import { subagentTool } from "../subagent/subagent-tool.manager.js";
@@ -35,7 +35,7 @@ const TOOL_RESULT_LINE_WIDTH = 300;
 const NEVER_ABORTED_SIGNAL: AbortSignal = new AbortController().signal;
 
 /** server 未声明参数定义时给模型的兜底（部分厂商拒绝没有 properties 的对象定义）。 */
-const NO_INPUT_JSON_SCHEMA: Readonly<Record<string, unknown>> = { type: "object", properties: {} };
+const NO_INPUT_JSON_SCHEMA: ToolSchema = { type: "object", properties: {} };
 
 /** 内置工具实体清单（注册序；register / ensure / names 共用同一来源，名单与顺序同注册表）。 */
 const builtinTools = (): RegisteredTool<BuiltinToolContext>[] => [
@@ -47,7 +47,7 @@ const builtinTools = (): RegisteredTool<BuiltinToolContext>[] => [
     {
         name: "mcp",
         description: () => "MCP 服务器提供的工具",
-        inputJsonSchema: NO_INPUT_JSON_SCHEMA,
+        inputSchema: NO_INPUT_JSON_SCHEMA,
         // run 不可达：占位的唯一出口是装配期的注销与替换，到不了模型；兜底走 TOOL_FAILED，不走异常。
         async run(): Promise<Result<unknown, AppError>> {
             return Result.err(new AppError("TOOL_FAILED", { toolName: "mcp", detail: "占位工具不可调用：装配期应已被替换或注销" }));
@@ -79,8 +79,8 @@ export const BuiltinTools = {
     },
 
     /**
-     * 把已启用的 MCP 工具条目转成 nm `ExternalTool`（name / description /
-     * inputJsonSchema 同步可得；run 委托调用通道。取消返回 TOOL_CANCELLED，
+     * 把已启用的 MCP 工具条目转成 nm 工具（name / description /
+     * inputSchema 同步可得；run 委托调用通道。取消返回 TOOL_CANCELLED，
      * 连接 / 协议失败与 `isError: true` 都返回 TOOL_FAILED，超过 50KB 经
      * OverflowSink 落盘），注册进全局表并返回本批注册名（注册序，调用方把它们
      * 并进本回合名字集合）。同名只注册第一个（重复名打 warn）；已在册的同名条目
@@ -148,10 +148,10 @@ export const BuiltinTools = {
                     return outcome;
                 },
             };
-            const tool: ExternalTool<BuiltinToolContext> = {
+            const tool: Tool<unknown, string, BuiltinToolContext> = {
                 name,
                 description: () => `${prefix} ${entry.description ?? entry.name}`,
-                inputJsonSchema: entry.inputSchema ?? NO_INPUT_JSON_SCHEMA,
+                inputSchema: entry.inputSchema ?? NO_INPUT_JSON_SCHEMA,
                 async run(input: unknown, ctx: BuiltinToolContext): Promise<Result<string, AppError>> {
                     const called = await deps.call(entry.name, input, ctx.signal ?? NEVER_ABORTED_SIGNAL);
                     // 取消是控制流不是失败；MCP 没有 replaced 生产者，两种中断同收 TOOL_CANCELLED。

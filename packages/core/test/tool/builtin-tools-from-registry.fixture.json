@@ -4,7 +4,6 @@
       "name": "read",
       "description": "读取单个文件的文本内容。只读，不修改文件。path 使用树内完整绝对路径。\n\n用法：\n- 首次读取：提供 path；默认从第 1 行起返回一段内容\n- 大文件续读：若返回 truncated=true，用 nextOffset 作为下次 offset 继续读；末行被截到字节预算点时（lastLineTruncated=true），被截行的尾部不可续读，续读从下一行开始\n- 指定范围：offset 为起始行号（从 1 起），limit 为最多返回行数\n- 输出预算：单次最多约 50KB（UTF-8 字节），预算内尽量填满；单行超长时末行截到预算点\n\n与 write 区别：write 整文件覆盖；与 edit 区别：edit 做局部替换。需要先看清文件再改时，优先 read。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "path": {
@@ -13,29 +12,25 @@
             "description": "文件的完整绝对路径，如 `/projects/{pid}/sessions/{sid}/workplace/大纲.md`"
           },
           "offset": {
-            "description": "起始行号（从 1 起）；省略则从第 1 行开始",
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991
+            "description": "起始行号（从 1 起）；省略则从第 1 行开始"
           },
           "limit": {
-            "description": "最多返回的行数；省略则使用默认上限",
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991
+            "description": "最多返回的行数；省略则使用默认上限"
           }
         },
         "required": [
           "path"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "write",
       "description": "写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。\n\n用法：\n- 新建或全文重写：path + content\n\n约定（技能与智能体定义直接用文件工具管理）：\n- 新建技能：用合规 name（小写字母、数字、连字符，1-64 字符）在 /meta/skills/ 或 /projects/{pid}/meta/skills/ 下建目录，SKILL.md 的 frontmatter 写 name（须与目录名一致）与 displayName（展示名，可中文）\n- 新建智能体定义：在 /meta/agents/ 或 /projects/{pid}/meta/agents/ 下建 agent-{编号}.yaml，文件名即身份需唯一，文件内 name 为展示名需唯一\n\n与 edit 区别：write 替换整个文件；小改动、局部替换请用 edit。与 read 配合：先 read 确认现状再 write。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "path": {
@@ -51,15 +46,13 @@
         "required": [
           "path",
           "content"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "edit",
       "description": "在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。\n\n用法：\n- 常规替换：oldString 为文件中待替换片段，newString 为替换结果；oldString 须在文件中唯一匹配\n- 尾追（追加）：以文件末尾一小段唯一文本为锚点，oldString=锚点，newString=锚点+要追加的新内容\n- 全文替换：options.replaceAll=true 时替换所有匹配项\n- 删除片段：newString 传空串 \"\"（或省略该字段）即把 oldString 从文件中删掉\n\n注意：默认要求 oldString 唯一；匹配 0 次或多于 1 次（且非 replaceAll）会报错。大段重写请用 write。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "path": {
@@ -73,33 +66,30 @@
             "description": "要被替换的原文；须在文件中唯一定位（replaceAll 时除外）。不得为空串——空串会在文件开头「假命中」，或让 replaceAll 死循环。尾追时取文件末尾唯一锚点"
           },
           "newString": {
-            "description": "替换后的文本；尾追时设为 oldString 与追加内容拼接；删除片段时传空串或省略此字段",
-            "type": "string"
+            "type": "string",
+            "description": "替换后的文本；尾追时设为 oldString 与追加内容拼接；删除片段时传空串或省略此字段"
           },
           "options": {
-            "description": "高级选项",
             "type": "object",
             "properties": {
               "replaceAll": {
-                "description": "true 时替换所有匹配项；默认 false 且要求唯一匹配",
-                "type": "boolean"
+                "type": "boolean",
+                "description": "true 时替换所有匹配项；默认 false 且要求唯一匹配"
               }
             },
-            "additionalProperties": false
+            "description": "高级选项"
           }
         },
         "required": [
           "path",
           "oldString"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "fs",
       "description": "执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。\n\n支持的 action：\n- ls：列目录；path 省略时列树根；recursive=true 递归列出\n- rm：删文件或目录；recursive=true 强制递归删目录（不传时若目标是目录也会自动递归删）\n- rmdir：删空目录\n- mv：移动或重命名；单条用 from + to，批量移动用 paths（源路径列表）+ to（目标目录），目标已有同名条目或源不存在的跳过\n- cp：复制文件或目录；需 from + to；recursive=true 递归复制目录\n- mkdir：创建目录\n\n参数说明：\n- action：必填，上述子命令之一\n- path：ls / rm / rmdir / mkdir 的目标绝对路径\n- from / to：单条 mv / cp 的源与目标绝对路径；批量 mv 时 to 是目标目录\n- paths：mv 批量移动的源路径列表\n- recursive：ls / rm / cp 的递归标记\n\n路径可以是任意字符串（含空格、中文等），不需要担心 shell 转义。与 read/write/edit 区别：fs 管路径级操作（增删移复制、列目录）；改文件内容用 write/edit。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "action": {
@@ -115,41 +105,39 @@
             "description": "子命令，决定本次操作类型"
           },
           "path": {
-            "description": "ls / rm / rmdir / mkdir 的目标完整绝对路径；ls 省略时列树根",
-            "type": "string"
+            "type": "string",
+            "description": "ls / rm / rmdir / mkdir 的目标完整绝对路径；ls 省略时列树根"
           },
           "from": {
-            "description": "单条 mv / cp 的源完整绝对路径",
-            "type": "string"
+            "type": "string",
+            "description": "单条 mv / cp 的源完整绝对路径"
           },
           "paths": {
-            "description": "mv 批量移动的源完整绝对路径列表；与 to（目标目录）搭配",
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "mv 批量移动的源完整绝对路径列表；与 to（目标目录）搭配"
           },
           "to": {
-            "description": "mv / cp 的目标完整绝对路径；mv 批量时为目标目录",
-            "type": "string"
+            "type": "string",
+            "description": "mv / cp 的目标完整绝对路径；mv 批量时为目标目录"
           },
           "recursive": {
-            "description": "ls / rm / cp 的递归标记",
-            "type": "boolean"
+            "type": "boolean",
+            "description": "ls / rm / cp 的递归标记"
           }
         },
         "required": [
           "action"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "glob",
       "description": "按 glob 模式查找路径列表。只返回路径，不读文件内容，返回的路径均为树内完整绝对路径。\n\n用法：\n- pattern：glob 模式，如 `**/*.ts`、`src/**`\n- options.cwd：可选，限定搜索根目录的完整绝对路径；省略则在整棵树范围搜索\n\n结果过多时会截断（见返回 truncated/total）。找到路径后通常再用 read 读取内容。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "pattern": {
@@ -158,28 +146,25 @@
             "description": "glob 模式，例如 `**/*.md` 或 `src/**/*.ts`"
           },
           "options": {
-            "description": "搜索范围选项",
             "type": "object",
             "properties": {
               "cwd": {
-                "description": "可选：搜索根目录的完整绝对路径",
-                "type": "string"
+                "type": "string",
+                "description": "可选：搜索根目录的完整绝对路径"
               }
             },
-            "additionalProperties": false
+            "description": "搜索范围选项"
           }
         },
         "required": [
           "pattern"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "grep",
       "description": "在文件**内容**中搜索，返回 path、行号、列号与 excerpt。\n\n用法：\n- pattern：搜索模式；默认 matchMode=auto（先尝试正则，失败则按字面量子串）\n- pathPrefix / pathGlob：缩小搜索文件范围（完整绝对路径前缀或 glob，如 `**/*.md`）\n- caseInsensitive：忽略大小写\n- invert：为 true 时返回**不包含** pattern 的行\n- contextLines：在 excerpt 中附带命中行上下若干行上下文\n- oneMatchPerFile：每个文件至多返回一条命中\n\n与 glob 区别：glob 按路径名匹配；grep 读文件内容。结果过多时会截断（最多 100 条 / 50KB）。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "pattern": {
@@ -188,59 +173,55 @@
             "description": "搜索模式；auto 模式下合法正则按正则匹配，否则字面量"
           },
           "options": {
-            "description": "高级搜索选项",
             "type": "object",
             "properties": {
               "pathPrefix": {
-                "description": "仅搜索路径以该完整绝对路径前缀开头的文件",
-                "type": "string"
+                "type": "string",
+                "description": "仅搜索路径以该完整绝对路径前缀开头的文件"
               },
               "pathGlob": {
-                "description": "仅搜索路径匹配该 glob 的文件，如 `**/*.ts`",
-                "type": "string"
+                "type": "string",
+                "description": "仅搜索路径匹配该 glob 的文件，如 `**/*.ts`"
               },
               "matchMode": {
-                "description": "auto：先正则后字面量；literal：子串；regex：纯正则",
                 "type": "string",
                 "enum": [
                   "auto",
                   "literal",
                   "regex"
-                ]
+                ],
+                "description": "auto：先正则后字面量；literal：子串；regex：纯正则"
               },
               "caseInsensitive": {
-                "description": "忽略大小写",
-                "type": "boolean"
+                "type": "boolean",
+                "description": "忽略大小写"
               },
               "invert": {
-                "description": "为 true 时返回不匹配 pattern 的行",
-                "type": "boolean"
+                "type": "boolean",
+                "description": "为 true 时返回不匹配 pattern 的行"
               },
               "contextLines": {
-                "description": "excerpt 中附带命中行前后各 N 行上下文",
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "description": "excerpt 中附带命中行前后各 N 行上下文"
               },
               "oneMatchPerFile": {
-                "description": "为 true 时每个文件至多一条命中",
-                "type": "boolean"
+                "type": "boolean",
+                "description": "为 true 时每个文件至多一条命中"
               }
             },
-            "additionalProperties": false
+            "description": "高级搜索选项"
           }
         },
         "required": [
           "pattern"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "task",
       "description": "派生一个子代理执行子任务，等它跑完后回流结果。适用于把复杂或独立子任务（如查大纲设定、生成角色档案）委派给专门的 agent，避免在主对话中累积过多上下文。\n\n入参：\n- subagentName：目标子代理 name（你可以调用的 subagent 如下：\ngeneral\n）\n- description：3-5 词任务描述（用作子会话标题）\n- prompt：任务正文，写清要子代理完成什么\n- sessionId（可选）：续用某个已有子会话（传上次回流结果里的 subagentSessionId）。留空则新开。续用时该子会话的历史会被保留、子代理接着上一轮继续干，适合分多步推进同一件事；注意它只属于当前会话，不能拿去续用别的会话的子代理，同一个子会话也不能并发跑。subagentName 仍需填写（决定模型与工具策略），但子代理的实际身份以子会话历史为准。\n- fileAttachment（可选）：要交给子代理的文件路径列表，会像主会话附件一样把全文直接送进子会话，省得子代理再自己 read 一遍。总量过大时超出预算的文件只给文件名与分段读取引导。\n\n结果格式：本工具回流的是一个 JSON 对象，结构为 { text, subagentSessionId, stopped?, failureReason? }。\n- text：子代理的末条回复正文；若子代理被中断且还未输出文本，text 为占位文案「[用户停止，无已生成文本]」。\n- stopped：为 true 表示子代理被用户中断（部分成功），此时 failureReason 字段给出原因（如「用户停止」）。text 可能是中断前的半成品，需结合 stopped 判断：stopped=true 时不要把 text 当作完整答案。\n- subagentSessionId：子会话 id（UI 跳转用，也是下次 sessionId 续用的入参）。\n\n并行：本工具非突变工具，单条 assistant 消息里可同时发起多个 task tool_use，会并发执行各自独立子会话（但同一个 sessionId 不能被并发续用）。\n\n注意：子代理与父会话拥有相同的完整路径访问范围（本会话子树 + 所属项目的 meta 与 workplace + 全局的 meta 与 workplace）；它不会看到主对话的历史，仅看到你在 prompt 中提供的上下文与所附文件。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "description": {
@@ -259,31 +240,29 @@
             "description": "目标子代理 name（非 id），需为 mode 非 primary 的 agent"
           },
           "sessionId": {
-            "description": "续用已有子会话 id（上次回流的 subagentSessionId）；留空则新开。仅限当前会话派生的子会话，且不可并发续用同一个",
-            "type": "string"
+            "type": "string",
+            "description": "续用已有子会话 id（上次回流的 subagentSessionId）；留空则新开。仅限当前会话派生的子会话，且不可并发续用同一个"
           },
           "fileAttachment": {
-            "description": "要交付给子代理的文件路径列表（正文全文随附件送达）；超出体积预算的部分只给文件名与分段读取引导",
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "要交付给子代理的文件路径列表（正文全文随附件送达）；超出体积预算的部分只给文件名与分段读取引导"
           }
         },
         "required": [
           "description",
           "prompt",
           "subagentName"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "skill",
       "description": "装载技能（Skills）。技能是可复用的提示词包（SKILL.md），本工具只做一件事：按名装载生效副本的 SKILL.md 全文。\n\n当前可用技能（装配期快照，回合内变更不即时反映）：\n（暂无可用技能）\n\n参数：name——技能展示名或身份 name（展示名未命中时按 name 匹配）。\n\n注意：技能的读取、新建、修改、删除一律用通用文件工具直接操作 meta/skills/ 目录（见 write 的命名约定）；本工具不再提供读写动作。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "name": {
@@ -294,15 +273,13 @@
         },
         "required": [
           "name"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "curl",
       "description": "对 http/https URL 发起 HTTP 请求（对齐 curl 定位），支持自定义方法、请求头与请求体，返回状态码、内容类型与响应正文。适用于获取或提交网页、接口文档与 API 内容。\n\n入参：\n- url：目标 URL，仅支持 http/https 协议（file://、ftp://、data: 等会被拒绝）\n- method：HTTP 方法 GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS，默认 GET\n- headers：可选自定义请求头，最多 16 条（名称仅限字母/数字/连字符/下划线，单条值上限 8KB）\n- body：可选请求体，上限 1MB；GET/HEAD 不携带请求体；有 body 且未显式给 content-type 时默认 application/json\n- timeout：超时秒数，默认 30，上限 120\n\n结果格式：可读文本，非 JSON——第一行为「curl METHOD url」请求行（发生重定向时附「→ 最终 URL」），第二行为 Status 状态行（含 content-type），空行后是正文文本；正文超过 50KB 时自动保存到会话工作区 tmp/ 目录（可用 read 读取），空行后显示落盘路径。\n- status：HTTP 状态码（非 2xx 也照常返回，不会当作工具错误）。\n- body：响应正文；超过 50KB 时全文自动保存到会话工作区 tmp/ 目录并置 truncated=true、附 savedPath 与 message（body 为空串占位，可用 read 读取全文）；非文本类型返回占位说明。\n- finalUrl：重定向后的最终 URL。\n\n注意：无鉴权管理（需要时经 headers 自行携带 token）；网络错误或超时会返回可读错误。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "url": {
@@ -311,8 +288,6 @@
             "description": "目标 URL，仅支持 http/https 协议"
           },
           "method": {
-            "default": "GET",
-            "description": "HTTP 方法，默认 GET",
             "type": "string",
             "enum": [
               "GET",
@@ -322,13 +297,11 @@
               "DELETE",
               "HEAD",
               "OPTIONS"
-            ]
+            ],
+            "description": "HTTP 方法，默认 GET"
           },
           "headers": {
             "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
             "additionalProperties": {
               "type": "string"
             },
@@ -339,26 +312,21 @@
             "description": "可选请求体（上限 1MB；GET/HEAD 不携带请求体）"
           },
           "timeout": {
-            "default": 30,
-            "description": "超时秒数，默认 30，上限 120",
             "type": "integer",
             "minimum": 1,
-            "maximum": 120
+            "maximum": 120,
+            "description": "超时秒数，默认 30，上限 120"
           }
         },
         "required": [
-          "url",
-          "method",
-          "timeout"
-        ],
-        "additionalProperties": false
+          "url"
+        ]
       }
     },
     {
       "name": "website",
       "description": "联网请求：按指定网站站点的请求模板发送一次 HTTP 请求（GET 参数拼查询串 / POST 参数浅合并到默认请求体），响应正文原样返回，适用于写作资料查找、事实核验与背景考据。\n\n入参：\n- site：必填，网站站点编号（见下方可用站点清单）\n- params：站点参数对象（自由 JSON），字段见下方逐个站点说明\n\n可用站点：\n当前运行时未装配网站能力，调用将不可用。\n\n结果格式：响应正文作为字符串原样返回（DuckDuckGo 内置站点返回结果数组的 JSON 文本）；正文超过 50KB 时自动保存到会话工作区 tmp/ 目录（可用 read 读取）并返回落盘路径。站点配置在 设置 → 网站配置 管理，当回合内改配置下回合生效。",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "site": {
@@ -367,18 +335,13 @@
             "description": "网站站点编号（见描述「可用站点」）"
           },
           "params": {
-            "description": "站点参数对象（自由 JSON）：GET 会拼成 URL 查询串，POST 会浅合并到默认请求体；字段名与含义见描述里逐个站点的参数说明",
             "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {}
+            "description": "站点参数对象（自由 JSON）：GET 会拼成 URL 查询串，POST 会浅合并到默认请求体；字段名与含义见描述里逐个站点的参数说明"
           }
         },
         "required": [
           "site"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   ]

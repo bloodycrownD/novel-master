@@ -9,7 +9,6 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  getEventListeners  } from "node:events";
 import {  describe, it  } from "node:test";
-import {  z  } from "zod";
 
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -21,7 +20,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         registry.register({
             name: "hang",
             description: () => "hang",
-            inputSchema: z.object({}),
+            inputSchema: { type: "object", properties: {} },
             run: async () => {
                 await new Promise<void>(() => undefined); // 永不 resolve
                 return Result.ok("unreachable");
@@ -41,7 +40,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         registry.register({
             name: "echo",
             description: () => "echo",
-            inputSchema: z.object({ text: z.string() }),
+            inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
             run: async (input: { text: string }) => Result.ok(input.text),
         });
         const runner = new ToolRunner();
@@ -54,7 +53,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         registry.register({
             name: "side-effect",
             description: () => "side-effect",
-            inputSchema: z.object({}),
+            inputSchema: { type: "object", properties: {} },
             run: async () => {
                 runCount += 1;
                 return Result.ok("done");
@@ -77,7 +76,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         registry.register({
             name: "echo",
             description: () => "echo",
-            inputSchema: z.object({ text: z.string() }),
+            inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
             run: async (input: { text: string }) => Result.ok(input.text),
         });
         const runner = new ToolRunner();
@@ -99,7 +98,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         registry.register({
             name: "probe",
             description: () => "probe",
-            inputSchema: z.object({ i: z.number() }),
+            inputSchema: { type: "object", properties: { i: { type: "number" } }, required: ["i"] },
             run: async (input: { i: number }) => {
                 started.push(input.i);
                 await new Promise<void>((resolve) => pending.push(resolve));
@@ -146,7 +145,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         registry.register({
             name: "hang",
             description: () => "hang",
-            inputSchema: z.object({}),
+            inputSchema: { type: "object", properties: {} },
             run: async () => {
                 await new Promise<void>(() => undefined); // 永不 resolve
                 return Result.ok("unreachable");
@@ -176,7 +175,7 @@ describe("ToolRunner：回合取消竞速（A-24）", () => {
         registry.register({
             name: "late-reject",
             description: () => "late-reject",
-            inputSchema: z.object({}),
+            inputSchema: { type: "object", properties: {} },
             run: async () =>
                 new Promise<never>((_, reject) => {
                     rejectWork = reject;

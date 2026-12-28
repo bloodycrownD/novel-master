@@ -3,11 +3,9 @@
  * SKILL.md 全文。
  *
  * 工具内部经 `ctx.skills` 调 SkillService 读取，不直接接触 vfs；name 缺失由
- * inputSchema 拦下，失败走 Result 交还给 ToolRunner 统一处理。若本请求提示词
+ * 入参校验拦下，失败走 Result 交还给 ToolRunner 统一处理。若本请求提示词
  * 已经注入过该技能全文（`referencedNames`），返回短提示代替正文。
  */
-import { z } from "zod";
-
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
@@ -65,20 +63,26 @@ ${availableSkills}
 
 注意：技能的读取、新建、修改、删除一律用通用文件工具直接操作 meta/skills/ 目录（见 write 的命名约定）；本工具不再提供读写动作。`;
     },
-    inputSchema: z.object({
-        name: z.string().min(1).describe("技能展示名或身份 name；优先按展示名精确匹配，未命中再按 name 匹配"),
-    }),
-    outputSchema: z.object({
-        action: z.literal("load"),
-        name: z.string(),
-        domain: z.enum(["global", "project"]),
-        projectId: z.string(),
-        path: z.string(),
-        content: z.string(),
-        version: z.string().nullable(),
-        truncated: z.boolean(),
-        alreadyReferenced: z.boolean().optional(),
-    }),
+    inputSchema: {
+        type: "object",
+        properties: { name: { type: "string", minLength: 1, description: "技能展示名或身份 name；优先按展示名精确匹配，未命中再按 name 匹配" } },
+        required: ["name"],
+    },
+    outputSchema: {
+        type: "object",
+        properties: {
+            action: { const: "load" },
+            name: { type: "string" },
+            domain: { type: "string", enum: ["global", "project"] },
+            projectId: { type: "string" },
+            path: { type: "string" },
+            content: { type: "string" },
+            version: { type: ["string", "null"] },
+            truncated: { type: "boolean" },
+            alreadyReferenced: { type: "boolean" },
+        },
+        required: ["action", "name", "domain", "projectId", "path", "content", "version", "truncated"],
+    },
     async run(input, ctx): Promise<Result<SkillToolLoadOutput, AppError>> {
         const skillsResult = ToolWiring.requireContext(ctx.skills, SKILL_TOOL_NAME, "skill 工具未装配 skills 上下文（当前运行时未注入技能服务）");
         if (!skillsResult.ok) {

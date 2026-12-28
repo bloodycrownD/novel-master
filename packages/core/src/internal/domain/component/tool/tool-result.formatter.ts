@@ -13,7 +13,7 @@ import type { ToolResultBlock } from "@/api/model/message/content-block.js";
 import { TdbcError } from "@/api/driver/tdbc.js";
 import { isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { VfsErrorForLlm } from "@/internal/domain/component/vfs/vfs-llm-error-formatter.js";
-import type { ZodIssue } from "zod";
+
 import { ToolResultFormats, type ToolResultFormatsRegistry } from "./tool-result-formats.registry.js";
 
 /** 错误在内存实例与线上普通对象两种形态下的共同字段视图。 */
@@ -75,8 +75,8 @@ export const ToolResultFormatter = {
                     details = record.details as { readonly issues?: unknown; readonly cause?: unknown };
                 }
                 if (record?.key === "TOOL_INVALID_ARGUMENT" && Array.isArray(details?.issues)) {
-                    const issues = details.issues as readonly ZodIssue[];
-                    const summary = issues.map((i) => i.message).join("; ");
+                    const issues = details.issues as readonly { readonly message?: unknown }[];
+                    const summary = issues.map((issue) => issue.message).filter((message): message is string => typeof message === "string").join("; ");
                     message = summary.length > 0 ? summary : String(record.message ?? "");
                 } else {
                     const cause = record?.cause ?? details?.cause;

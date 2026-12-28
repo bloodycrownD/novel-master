@@ -11,7 +11,8 @@ import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/
 import { novelMasterTestFixture } from "../helpers/novel-master-fixture.js";
 import { registerInternalRow } from "../helpers/fresh-core.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
+import { unwrap, unwrapErr, rejectsErr } from "../helpers/result-unwrap.js";
+import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { Cancelled, Completed, Failed } from "../../src/api/common/errors/outcome.js";
 import { AppError } from "../../src/api/common/errors/app-error.js";
@@ -90,7 +91,7 @@ describe("render-mcp-tool-result", () => {
 });
 
 describe("register-mcp-tools 产出的外部工具（原 McpToolAdapter 的意图迁移至此）", () => {
-    it("T-T2: name 走 slug、description 同步可得；外部工具入参不本地校验——任意对象甚至裸字符串经 ToolRunner 原样传到调用通道（原工具名）", async () => {
+    it("T-T2: name 走 slug、description 同步可得；server 未声明参数定义时任意对象入参原样送到调用通道（原工具名），非对象入参按兜底声明拦下", async () => {
         const received: { toolName?: string; args?: unknown }[] = [];
         registerChannel({callTool: (server, toolName, args) => {
             received.push({toolName, args});
@@ -103,15 +104,16 @@ describe("register-mcp-tools 产出的外部工具（原 McpToolAdapter 的意�
         assert.equal(tool.name, "mcp__db__query");
         const ctx = makeRecordingCtx().ctx;
         assert.equal(tool.description(ctx), "[MCP:db] 执行 SQL 查询");
-        // 经 ToolRunner 走完整调用链：外部工具（无 inputSchema 判别式）入参不做 zod 校验，原始值（含裸字符串）直达 run。
+        // 经 ToolRunner 走完整调用链：入参按工具的 inputSchema（这里是兜底的空对象声明）校验，通过的对象原值直达 run；
+        // 兜底声明要求是对象，裸字符串在本地就拦下（TOOL_INVALID_ARGUMENT），不再送到调用通道。
         const runner = new ToolRunner<BuiltinToolContext>();
         const weird = {sql: "SELECT 1", weird: [1, {x: null}]};
         unwrap(await runner.call("mcp__db__query", weird, ctx));
-        unwrap(await runner.call("mcp__db__query", "裸字符串也放行", ctx));
-        assert.deepEqual(received, [{toolName: "query", args: weird}, {toolName: "query", args: "裸字符串也放行"}]);
+        await rejectsErr(() => runner.call("mcp__db__query", "裸字符串被拦下", ctx), (e) => AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT"));
+        assert.deepEqual(received, [{toolName: "query", args: weird}]);
     });
 
-    it("T-T5: fromRegistry 对外部工具直接取 inputJsonSchema——模型侧与声明逐字段相等，不经 zod", () => {
+    it("T-T5: fromRegistry 直接透出工具的 inputSchema——模型侧与声明逐字段相等，不做任何转换", () => {
         const inputSchema = {type: "object", properties: {sql: {type: "string", description: "要执行的 SQL"}, limit: {type: "integer", minimum: 1}}, required: ["sql"]};
         const registry = mountToolRegistry();
         BuiltinTools.registerMcpTools([enabledTool("db", "query", "执行 SQL 查询", inputSchema)]);

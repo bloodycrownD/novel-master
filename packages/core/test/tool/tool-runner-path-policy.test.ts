@@ -2,9 +2,9 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
+import type { ToolSchema } from "../../src/internal/domain/manager/tool/core/tool.manager.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  z  } from "zod";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
@@ -180,16 +180,13 @@ describe("ToolRunner path policy (T-SC9)", () => {
     function makeWriteTool(ran: { ok: boolean }): {
         name: "write";
         description: () => string;
-        inputSchema: z.ZodType<{ path: string; content: string }>;
+        inputSchema: ToolSchema;
         run: () => Promise<Result<{ ok: true }, AppError>>;
     } {
         return {
             name: "write",
             description: () => "stub write",
-            inputSchema: z.object({
-                path: z.string().min(1),
-                content: z.string(),
-            }),
+            inputSchema: { type: "object", properties: { path: { type: "string", minLength: 1 }, content: { type: "string" } }, required: ["path", "content"] },
             async run() {
                 ran.ok = true;
                 // 四期门⑦：工具闭包返回 Result，runner 统一解包 out.value。
@@ -201,17 +198,13 @@ describe("ToolRunner path policy (T-SC9)", () => {
     function makeFsMvTool(ran: { ok: boolean }): {
         name: "fs";
         description: () => string;
-        inputSchema: z.ZodType<{ action: "mv"; from: string; to: string }>;
+        inputSchema: ToolSchema;
         run: () => Promise<Result<{ ok: true }, AppError>>;
     } {
         return {
             name: "fs",
             description: () => "stub fs mv",
-            inputSchema: z.object({
-                action: z.literal("mv"),
-                from: z.string().min(1),
-                to: z.string().min(1),
-            }),
+            inputSchema: { type: "object", properties: { action: { const: "mv" }, from: { type: "string", minLength: 1 }, to: { type: "string", minLength: 1 } }, required: ["action", "from", "to"] },
             async run() {
                 ran.ok = true;
                 return Result.ok({ ok: true as const });
@@ -321,12 +314,11 @@ describe("ToolRunner path policy (T-SC9)", () => {
         registry.register({
             name: "task",
             description: "stub task",
-            inputSchema: z.object({
-                description: z.string().min(1),
-                prompt: z.string().min(1),
-                subagentName: z.string().min(1),
-                fileAttachment: z.array(z.string().min(1)).optional(),
-            }),
+            inputSchema: {
+                type: "object",
+                properties: { description: { type: "string", minLength: 1 }, prompt: { type: "string", minLength: 1 }, subagentName: { type: "string", minLength: 1 }, fileAttachment: { type: "array", items: { type: "string", minLength: 1 } } },
+                required: ["description", "prompt", "subagentName"],
+            },
             async run() {
                 ran.ok = true;
                 return Result.ok({ ok: true as const });
@@ -379,7 +371,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
         registry.register({
             name: "ext.write",
             description: () => "external writer",
-            inputJsonSchema: { type: "object", properties: { path: { type: "string" } } },
+            inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
             async run() {
                 ran.ok = true;
                 return Result.ok("done");

@@ -3,7 +3,6 @@ import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  z  } from "zod";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 
@@ -17,13 +16,13 @@ describe("ToolRunner", () => {
         );
     });
 
-    it("T-T1: 自带工具入参不合法 → TOOL_INVALID_ARGUMENT，带 issues（原有行为，防回归）", async () => {
+    it("T-T1: 工具入参不符合声明的 JSON Schema → TOOL_INVALID_ARGUMENT，带 issues", async () => {
         const registry = mountToolRegistry();
         registry.register({
             name: "test.sum",
             description: () => "sum",
-            inputSchema: z.object({ a: z.number(), b: z.number() }),
-            outputSchema: z.object({ sum: z.number() }),
+            inputSchema: { type: "object", properties: { a: { type: "number" }, b: { type: "number" } }, required: ["a", "b"] },
+            outputSchema: { type: "object", properties: { sum: { type: "number" } }, required: ["sum"] },
             async run(input: { a: number; b: number }) {
                 return Result.ok({ sum: input.a + input.b });
             },
@@ -39,12 +38,12 @@ describe("ToolRunner", () => {
         );
     });
 
-    it("T-T3: 外部工具没有 outputSchema → run 的成功值原样返回（不做 schema 校验）", async () => {
+    it("T-T3: 工具没有 outputSchema → run 的成功值原样返回（不做出参校验）", async () => {
         const registry = mountToolRegistry();
         registry.register({
             name: "ext.weird",
             description: () => "external tool",
-            inputJsonSchema: { type: "object", properties: {} },
+            inputSchema: { type: "object", properties: {} },
             async run() {
                 return Result.ok({ anything: [1, "two", { three: null }] });
             },
@@ -59,7 +58,7 @@ describe("ToolRunner", () => {
         registry.register({
             name: "test.fail",
             description: () => "fail",
-            inputSchema: z.object({}),
+            inputSchema: { type: "object", properties: {} },
             async run() {
                 throw new Error("boom");
             },
@@ -77,13 +76,13 @@ describe("ToolRunner", () => {
         );
     });
 
-    it("fails when output violates schema", async () => {
+    it("出参不符合 outputSchema → TOOL_FAILED", async () => {
         const registry = mountToolRegistry();
         registry.register({
             name: "test.badOutput",
             description: () => "bad output",
-            inputSchema: z.object({}),
-            outputSchema: z.object({ ok: z.literal(true) }),
+            inputSchema: { type: "object", properties: {} },
+            outputSchema: { type: "object", properties: { ok: { const: true } }, required: ["ok"] },
             async run() {
                 return Result.ok({ ok: false });
             },

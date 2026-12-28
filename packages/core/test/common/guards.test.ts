@@ -54,3 +54,29 @@ describe("common/guards · Guards.isImageFilePath", () => {
         assert.equal(Guards.isImageFilePath("xd.pn"), false);
     });
 });
+
+describe("common/guards · Guards.isJsonType / jsonTypeName", () => {
+    it("七个 JSON 类型名各判各的；NaN / Infinity 不算 number，小数不算 integer，数组 / null 不算 object", () => {
+        assert.equal(Guards.isJsonType("string", "s"), true);
+        assert.equal(Guards.isJsonType("number", 1.5), true);
+        assert.equal(Guards.isJsonType("number", Number.NaN), false);
+        assert.equal(Guards.isJsonType("integer", 2), true);
+        assert.equal(Guards.isJsonType("integer", 2.5), false);
+        assert.equal(Guards.isJsonType("boolean", false), true);
+        assert.equal(Guards.isJsonType("object", {}), true);
+        assert.equal(Guards.isJsonType("object", []), false);
+        assert.equal(Guards.isJsonType("object", null), false);
+        assert.equal(Guards.isJsonType("array", []), true);
+        assert.equal(Guards.isJsonType("null", null), true);
+        assert.equal(Guards.isJsonType("null", undefined), false);
+        assert.equal(Guards.isJsonType("unknown-type", "s"), false);
+    });
+
+    it("jsonTypeName：null 与数组单独说，其余同 typeof", () => {
+        assert.equal(Guards.jsonTypeName(null), "null");
+        assert.equal(Guards.jsonTypeName([]), "array");
+        assert.equal(Guards.jsonTypeName("s"), "string");
+        assert.equal(Guards.jsonTypeName(1), "number");
+        assert.equal(Guards.jsonTypeName(undefined), "undefined");
+    });
+});

@@ -5,8 +5,6 @@
  * 续用已有子会话（需过存在、归属、活跃、历史长度校验）或新建子会话 →
  * resolveChildModelId → runChildAgent → tail 读子 agent 消息取末条 assistant 文本。
  */
-import { z } from "zod";
-
 import type { TextBlock } from "@/api/model/message/content-block.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
@@ -84,19 +82,27 @@ ${callableList}
 
 注意：子代理与父会话拥有相同的完整路径访问范围（本会话子树 + 所属项目的 meta 与 workplace + 全局的 meta 与 workplace）；它不会看到主对话的历史，仅看到你在 prompt 中提供的上下文与所附文件。`;
     },
-    inputSchema: z.object({
-        description: z.string().min(1).describe("3-5 词任务描述（用作子会话标题）"),
-        prompt: z.string().min(1).describe("任务正文，写清要子代理完成什么"),
-        subagentName: z.string().min(1).describe("目标子代理 name（非 id），需为 mode 非 primary 的 agent"),
-        sessionId: z.string().optional().describe("续用已有子会话 id（上次回流的 subagentSessionId）；留空则新开。仅限当前会话派生的子会话，且不可并发续用同一个"),
-        fileAttachment: z.array(z.string().min(1)).optional().describe("要交付给子代理的文件路径列表（正文全文随附件送达）；超出体积预算的部分只给文件名与分段读取引导"),
-    }),
-    outputSchema: z.object({
-        text: z.string().describe("子代理末条回复正文；被中断且未输出文本时为占位文案"),
-        subagentSessionId: z.string().describe("子会话 id（UI 跳转用）"),
-        stopped: z.boolean().optional().describe("true 表示子代理被用户中断，text 可能是半成品"),
-        failureReason: z.string().optional().describe("中断原因（如「用户停止」），仅在 stopped=true 时出现"),
-    }),
+    inputSchema: {
+        type: "object",
+        properties: {
+            description: { type: "string", minLength: 1, description: "3-5 词任务描述（用作子会话标题）" },
+            prompt: { type: "string", minLength: 1, description: "任务正文，写清要子代理完成什么" },
+            subagentName: { type: "string", minLength: 1, description: "目标子代理 name（非 id），需为 mode 非 primary 的 agent" },
+            sessionId: { type: "string", description: "续用已有子会话 id（上次回流的 subagentSessionId）；留空则新开。仅限当前会话派生的子会话，且不可并发续用同一个" },
+            fileAttachment: { type: "array", items: { type: "string", minLength: 1 }, description: "要交付给子代理的文件路径列表（正文全文随附件送达）；超出体积预算的部分只给文件名与分段读取引导" },
+        },
+        required: ["description", "prompt", "subagentName"],
+    },
+    outputSchema: {
+        type: "object",
+        properties: {
+            text: { type: "string", description: "子代理末条回复正文；被中断且未输出文本时为占位文案" },
+            subagentSessionId: { type: "string", description: "子会话 id（UI 跳转用）" },
+            stopped: { type: "boolean", description: "true 表示子代理被用户中断，text 可能是半成品" },
+            failureReason: { type: "string", description: "中断原因（如「用户停止」），仅在 stopped=true 时出现" },
+        },
+        required: ["text", "subagentSessionId"],
+    },
     async run(input, ctx) {
         const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
         if (!subagentResult.ok) {

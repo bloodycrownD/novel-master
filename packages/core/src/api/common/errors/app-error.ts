@@ -15,6 +15,7 @@
 
 import type { MessageParams } from "@/api/common/i18n/index.js";
 import type { ZodIssue } from "zod";
+import type { JsonSchemaIssue } from "@/api/common/validation/json-schema.js";
 import { CORE_MESSAGE_KEY_PATTERN, type CoreMessageDescriptor, type CoreMessageKey } from "@/api/common/i18n/keys.js";
 import { ErrorCodes, type ErrorCodeDef, type ErrorKey, type ErrorNumber } from "./error-codes.js";
 
@@ -101,7 +102,7 @@ export interface ErrorParamsMap {
     TOOL_WEBSITE_TEMPLATE_INVALID: { readonly reason?: string };
     TOOL_WEBSITE_INVALID_ARGUMENT: { readonly reason?: string };
     TOOL_NOT_FOUND: { readonly toolName: string };
-    TOOL_INVALID_ARGUMENT: { readonly toolName: string; readonly issues?: readonly ZodIssue[] };
+    TOOL_INVALID_ARGUMENT: { readonly toolName: string; readonly issues?: readonly JsonSchemaIssue[] };
     TOOL_FAILED: { readonly toolName: string; readonly cause?: unknown };
     TOOL_FORBIDDEN: { readonly toolName: string; readonly path: string };
     TOOL_CANCELLED: { readonly toolName: string; readonly detail?: string };

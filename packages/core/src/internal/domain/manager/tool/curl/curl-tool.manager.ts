@@ -6,15 +6,15 @@
  * 覆盖 fetch 与正文读取全程；非 2xx 也是有效响应；content-length 超 10MB 不读正文；
  * 正文超过 50KB 时先尝试落盘会话 workplace/tmp（失败降级为字节截断）。
  */
-import { z } from "zod";
 import { Encoding } from "@/api/common/util/encoding.js";
 import { Text } from "@/api/common/util/text.js";
+import type { JsonSchemaIssue } from "@/api/common/validation/json-schema.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { OverflowSinkContext } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
-import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
+import type { Tool, ToolSchema } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import { OverflowSink } from "../core/overflow-sink.manager.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
@@ -24,7 +24,7 @@ export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "O
 /** 默认超时（秒）。 */
 const CURL_DEFAULT_TIMEOUT_SECONDS = 30;
 
-/** 超时上限（秒）：入参 timeout 的 schema 层硬顶。 */
+/** 超时上限（秒）：入参 timeout 的硬顶。 */
 const CURL_MAX_TIMEOUT_SECONDS = 120;
 
 /** content-length 预检上限：响应头声明超过此值时不读 body。 */
@@ -39,7 +39,7 @@ const HEADER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 /** 单条 header 值的字节上限。 */
 const CURL_MAX_HEADER_VALUE_BYTES = 8 * 1024;
 
-/** 请求体入参的字节上限（schema 层拒绝，超限不发请求）。 */
+/** 请求体入参的字节上限（入参校验拒绝，超限不发请求）。 */
 const CURL_MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
 /** `curl` 工具输入。 */
@@ -79,55 +79,36 @@ export interface CurlToolOutput {
     readonly message?: string;
 }
 
-/** url 入参 schema：协议白名单校验在工具实例处的 superRefine（issue 文案贴使用点）。 */
-const CURL_URL_SCHEMA = z.string().min(1).describe("目标 URL，仅支持 http/https 协议");
-/** headers 入参 schema：数量 / 命名 / CR-LF / 字节预算校验在工具实例处的 superRefine。 */
-const CURL_HEADERS_SCHEMA = z.record(z.string(), z.string()).describe("可选自定义请求头（最多 16 条，单条值上限 8KB）");
-/** body 入参 schema：1MB 字节预算校验在工具实例处的 superRefine。 */
-const CURL_BODY_SCHEMA = z.string().describe("可选请求体（上限 1MB；GET/HEAD 不携带请求体）");
-/** 入参 schema 对象：逐字段校验见各 superRefine；跨字段校验（GET/HEAD 不携带 body）在工具实例处补 superRefine。 */
-export const CURL_INPUT_SCHEMA = z.object({
-    url: CURL_URL_SCHEMA.superRefine((value, ctx) => {
-        // 协议白名单：不用 z.string().url()（它放行任意协议），拒绝 file://、ftp://、data: 等。
-        let parsed: URL;
-        try {
-            parsed = new URL(value);
-        } catch {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: `无效的 URL: ${value}` });
-            return;
-        }
-        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: `仅支持 http/https 协议，收到: ${parsed.protocol}` });
-        }
-    }),
-    method: z.enum(HTTP_METHODS).default("GET").describe("HTTP 方法，默认 GET"),
-    headers: CURL_HEADERS_SCHEMA.superRefine((value, ctx) => {
-        const entries = Object.entries(value);
-        if (entries.length > CURL_MAX_HEADERS) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: `请求头最多 ${CURL_MAX_HEADERS} 条，收到 ${entries.length} 条` });
-            return;
-        }
-        for (const [name, headerValue] of entries) {
-            if (!HEADER_NAME_PATTERN.test(name)) {
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: `请求头名称不合法（仅限字母/数字/连字符/下划线，长度 1-64）: ${JSON.stringify(name)}` });
-                continue;
-            }
-            if (headerValue.includes("\r") || headerValue.includes("\n")) {
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: `请求头 ${name} 的值不允许包含换行符（CR/LF）` });
-                continue;
-            }
-            if (Encoding.utf8ByteLength(headerValue) > CURL_MAX_HEADER_VALUE_BYTES) {
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: `请求头 ${name} 的值超过 ${CURL_MAX_HEADER_VALUE_BYTES} 字节上限` });
-            }
-        }
-    }).optional(),
-    body: CURL_BODY_SCHEMA.superRefine((value, ctx) => {
-        if (Encoding.utf8ByteLength(value) > CURL_MAX_REQUEST_BODY_BYTES) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: `请求体超过 ${CURL_MAX_REQUEST_BODY_BYTES} 字节上限` });
-        }
-    }).optional(),
-    timeout: z.number().int().min(1).max(CURL_MAX_TIMEOUT_SECONDS).default(CURL_DEFAULT_TIMEOUT_SECONDS).describe("超时秒数，默认 30，上限 120"),
-});
+/** 入参声明（模型看到的参数定义与运行器校验用的是同一份）；schema 表达不了的规则在 `run` 入口校验。 */
+export const CURL_INPUT_SCHEMA: ToolSchema = {
+    type: "object",
+    properties: {
+        url: { type: "string", minLength: 1, description: "目标 URL，仅支持 http/https 协议" },
+        method: { type: "string", enum: HTTP_METHODS, description: "HTTP 方法，默认 GET" },
+        headers: { type: "object", additionalProperties: { type: "string" }, description: "可选自定义请求头（最多 16 条，单条值上限 8KB）" },
+        body: { type: "string", description: "可选请求体（上限 1MB；GET/HEAD 不携带请求体）" },
+        timeout: { type: "integer", minimum: 1, maximum: CURL_MAX_TIMEOUT_SECONDS, description: "超时秒数，默认 30，上限 120" },
+    },
+    required: ["url"],
+};
+
+/** 出参声明。 */
+const CURL_OUTPUT_SCHEMA: ToolSchema = {
+    type: "object",
+    properties: {
+        url: { type: "string", description: "规范化后的请求 URL" },
+        finalUrl: { type: "string", description: "重定向后最终 URL（与请求 URL 相同时仍回填）" },
+        method: { type: "string", description: "实际使用的 HTTP 方法（缺省 GET）" },
+        status: { type: "number", description: "HTTP 状态码（非 2xx 也照常返回）" },
+        contentType: { type: "string", description: "响应 content-type，缺省为空串" },
+        body: { type: "string", description: "截断后的正文文本；非文本类型为占位说明" },
+        truncated: { type: "boolean", description: "正文是否被截断" },
+        originalBytes: { type: "number", description: "原始正文字节数（文本路径为解码后 UTF-8 口径，预检与非文本路径回填 content-length）" },
+        savedPath: { type: "string", description: "超预算落盘路径：正文超 50KB 时全文保存到会话工作区 tmp/ 目录后回填（完整绝对路径）" },
+        message: { type: "string", description: "超预算落盘说明（与 savedPath 成对出现）" },
+    },
+    required: ["url", "finalUrl", "method", "status", "contentType", "body", "truncated", "originalBytes"],
+};
 
 const log = LogFactory.create("tool.curl");
 
@@ -193,27 +174,46 @@ export const curlTool: Tool<CurlToolInput, CurlToolOutput, CurlToolContext> = {
 - finalUrl：重定向后的最终 URL。
 
 注意：无鉴权管理（需要时经 headers 自行携带 token）；网络错误或超时会返回可读错误。`,
-    inputSchema: CURL_INPUT_SCHEMA.superRefine((value, ctx) => {
-        if (value.body != null && (value.method === "GET" || value.method === "HEAD")) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: `method 为 ${value.method} 时不允许携带 body` });
-        }
-    }),
-    outputSchema: z.object({
-        url: z.string().describe("规范化后的请求 URL"),
-        finalUrl: z.string().describe("重定向后最终 URL（与请求 URL 相同时仍回填）"),
-        method: z.string().describe("实际使用的 HTTP 方法（缺省 GET）"),
-        status: z.number().describe("HTTP 状态码（非 2xx 也照常返回）"),
-        contentType: z.string().describe("响应 content-type，缺省为空串"),
-        body: z.string().describe("截断后的正文文本；非文本类型为占位说明"),
-        truncated: z.boolean().describe("正文是否被截断"),
-        originalBytes: z.number().describe("原始正文字节数（文本路径为解码后 UTF-8 口径，预检与非文本路径回填 content-length）"),
-        savedPath: z.string().optional().describe("超预算落盘路径：正文超 50KB 时全文保存到会话工作区 tmp/ 目录后回填（完整绝对路径）"),
-        message: z.string().optional().describe("超预算落盘说明（与 savedPath 成对出现）"),
-    }),
+    inputSchema: CURL_INPUT_SCHEMA,
+    outputSchema: CURL_OUTPUT_SCHEMA,
     async run(input, ctx) {
+        // schema 表达不了的入参规则在这里拦：协议白名单、请求头数量 / 命名 / 换行 / 字节上限、请求体上限、GET/HEAD 不带 body。
+        const method = input.method ?? "GET";
+        const issues: JsonSchemaIssue[] = [];
+        let parsed: URL | undefined;
+        try {
+            parsed = new URL(input.url);
+        } catch {
+            issues.push({ path: "url", message: `无效的 URL: ${input.url}` });
+        }
+        if (parsed != null && parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+            issues.push({ path: "url", message: `仅支持 http/https 协议，收到: ${parsed.protocol}` });
+        }
+        const headers = Object.entries(input.headers ?? {});
+        if (headers.length > CURL_MAX_HEADERS) {
+            issues.push({ path: "headers", message: `请求头最多 ${CURL_MAX_HEADERS} 条，收到 ${headers.length} 条` });
+        }
+        for (const [name, value] of headers) {
+            if (!HEADER_NAME_PATTERN.test(name)) {
+                issues.push({ path: "headers", message: `请求头名称不合法（仅限字母/数字/连字符/下划线，长度 1-64）: ${JSON.stringify(name)}` });
+            } else if (value.includes("\r") || value.includes("\n")) {
+                issues.push({ path: "headers", message: `请求头 ${name} 的值不允许包含换行符（CR/LF）` });
+            } else if (Encoding.utf8ByteLength(value) > CURL_MAX_HEADER_VALUE_BYTES) {
+                issues.push({ path: "headers", message: `请求头 ${name} 的值超过 ${CURL_MAX_HEADER_VALUE_BYTES} 字节上限` });
+            }
+        }
+        if (input.body != null && Encoding.utf8ByteLength(input.body) > CURL_MAX_REQUEST_BODY_BYTES) {
+            issues.push({ path: "body", message: `请求体超过 ${CURL_MAX_REQUEST_BODY_BYTES} 字节上限` });
+        }
+        if (input.body != null && (method === "GET" || method === "HEAD")) {
+            issues.push({ path: "body", message: `method 为 ${method} 时不允许携带 body` });
+        }
+        if (issues.length > 0) {
+            return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "curl", issues, detail: "Invalid input for tool: curl" }));
+        }
+
         const doFetch = ctx.fetchFn ?? globalThis.fetch;
         const normalizedUrl = new URL(input.url).href;
-        const method = input.method ?? "GET";
         const timeoutMs = (input.timeout ?? CURL_DEFAULT_TIMEOUT_SECONDS) * 1000;
 
         const requestHeaders = new Headers();

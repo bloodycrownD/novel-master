@@ -3,7 +3,6 @@ import { AssertionError } from "../../src/api/common/util/assert.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  z  } from "zod";
 
 describe("ToolRegistry", () => {
     it("registers and resolves tools", () => {
@@ -11,8 +10,8 @@ describe("ToolRegistry", () => {
         registry.register({
             name: "test.echo",
             description: () => "echo",
-            inputSchema: z.object({ x: z.number() }),
-            outputSchema: z.object({ x: z.number() }),
+            inputSchema: { type: "object", properties: { x: { type: "number" } }, required: ["x"] },
+            outputSchema: { type: "object", properties: { x: { type: "number" } }, required: ["x"] },
             async run(input: { x: number }) {
                 return Result.ok(input);
             },
@@ -27,7 +26,7 @@ describe("ToolRegistry", () => {
         registry.register({
             name: "dup",
             description: () => "dup",
-            inputSchema: z.object({}),
+            inputSchema: { type: "object", properties: {} },
             async run() {
                 return Result.ok(null);
             },
@@ -37,7 +36,7 @@ describe("ToolRegistry", () => {
                 registry.register({
                     name: "dup",
                     description: () => "dup2",
-                    inputSchema: z.object({}),
+                    inputSchema: { type: "object", properties: {} },
                     async run() {
                         return Result.ok(null);
                     },
@@ -51,7 +50,7 @@ describe("ToolRegistry", () => {
         registry.register({
             name: "x",
             description: () => "x",
-            inputSchema: z.object({}),
+            inputSchema: { type: "object", properties: {} },
             async run() {
                 return Result.ok(null);
             },

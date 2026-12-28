@@ -1,5 +1,5 @@
 /**
- * 工具执行器（ToolRunner）：按名字从全局工具登记表取工具，做 zod 入参校验、
+ * 工具执行器（ToolRunner）：按名字从全局工具登记表取工具，做入参 schema 校验、
  * 路径白名单二次校验、取消竞速与并发批调度，并把失败统一归一化成 TOOL_* 错误。
  */
 
@@ -7,6 +7,7 @@ import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
+import { validateJsonSchema } from "@/api/common/validation/json-schema.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 import { FsCommandManager } from "../fs-command/fs-command.manager.js";
 import { ToolPathPolicy } from "../../../component/tool/tool-path-policy.js";
@@ -70,18 +71,14 @@ export class ToolRunner<Ctx = unknown> {
             return Result.err(new AppError("TOOL_NOT_FOUND", { toolName: name, detail: `Tool not registered: ${name}` }));
         }
 
-        // 自带工具带 zod inputSchema，入参校验通过后把解析值交给路径检查与 run；
-        // 外部工具（判别式 `"inputSchema" in tool`）原始 input 直达，不本地校验。
-        let runInput: unknown = input;
-        if ("inputSchema" in tool) {
-            const parsedIn = tool.inputSchema.safeParse(input);
-            if (!parsedIn.success) {
-                return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: name, issues: parsedIn.error.issues, detail: `Invalid input for tool: ${name}` }));
-            }
-            runInput = parsedIn.data;
+        // 入参按工具自己的 JSON Schema 声明校验（自带与外部工具同一口径）；不填默认值、不做类型转换，原值交给路径检查与 run。
+        const parsedIn = validateJsonSchema(tool.inputSchema, input);
+        if (!parsedIn.ok) {
+            return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: name, issues: parsedIn.error, detail: `Invalid input for tool: ${name}` }));
         }
+        const runInput: unknown = parsedIn.value;
 
-        // path 白名单二次校验（schema 之后的第二道闸；外部工具没有 schema 闸，这里是唯一一道）。
+        // path 白名单二次校验（schema 之后的第二道闸）。
         const disallowedPath = ToolPathPolicy.check(runInput, ctx);
         if (disallowedPath !== null) {
             return Result.err(new AppError("TOOL_FORBIDDEN", { toolName: name, path: disallowedPath, detail: `Tool path outside allowed scope: ${name} -> ${disallowedPath}` }));
@@ -100,12 +97,11 @@ export class ToolRunner<Ctx = unknown> {
             if (!out.ok) {
                 return Result.err(normalizeToolFailure(name, out.error));
             }
-            if ("inputSchema" in tool && tool.outputSchema) {
-                const parsedOut = tool.outputSchema.safeParse(out.value);
-                if (!parsedOut.success) {
+            if (tool.outputSchema != null) {
+                const parsedOut = validateJsonSchema(tool.outputSchema, out.value);
+                if (!parsedOut.ok) {
                     return Result.err(new AppError("TOOL_FAILED", { toolName: name, cause: parsedOut.error, detail: `Tool failed: ${name}` }));
                 }
-                return Result.ok(parsedOut.data as Output);
             }
             return Result.ok(out.value as Output);
         } catch (e: unknown) {

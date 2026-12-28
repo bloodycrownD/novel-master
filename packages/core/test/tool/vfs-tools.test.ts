@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
+import { validateJsonSchema } from "../../src/api/common/validation/json-schema.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
 import {  MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
@@ -759,21 +760,11 @@ describe("Builtin file tools V2 (integration)", () => {
 
 describe("T-CS02-03: edit 工具 schema 拒绝空串 oldString", () => {
     const editTool = FileTools.create().find((t) => t.name === "edit");
-    const schema = editTool?.inputSchema as
-        | { safeParse: (v: unknown) => { success: boolean } }
-        | undefined;
+    const schema = editTool?.inputSchema;
 
-    it("oldString 为空串 → zod 校验失败（不再把空串透给纯函数层）", () => {
+    it("oldString 为空串 → 入参校验失败（不再把空串透给纯函数层）", () => {
         assert.ok(schema, "edit 工具应暴露 inputSchema");
-        assert.equal(
-            schema.safeParse({ path: "/a.md", oldString: "", newString: "x" }).success,
-            false,
-            "空串 oldString 必须被 schema 拦下",
-        );
-        assert.equal(
-            schema.safeParse({ path: "/a.md", oldString: "a", newString: "x" }).success,
-            true,
-            "非空 oldString 不得被误伤",
-        );
+        assert.ok(!validateJsonSchema(schema, { path: "/a.md", oldString: "", newString: "x" }).ok, "空串 oldString 必须被 schema 拦下");
+        assert.ok(validateJsonSchema(schema, { path: "/a.md", oldString: "a", newString: "x" }).ok, "非空 oldString 不得被误伤");
     });
 });

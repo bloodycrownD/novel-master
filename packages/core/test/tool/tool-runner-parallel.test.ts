@@ -1,7 +1,6 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  z  } from "zod";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
@@ -157,7 +156,7 @@ describe("ToolRunner.runParallel", () => {
         registry.register({
             name: "test.slow",
             description: () => "slow",
-            inputSchema: z.object({ id: z.number() }),
+            inputSchema: { type: "object", properties: { id: { type: "number" } }, required: ["id"] },
             async run() {
                 inFlight += 1;
                 maxInFlight = Math.max(maxInFlight, inFlight);

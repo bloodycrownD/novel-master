@@ -3,8 +3,6 @@
  * VfsPathScopePolicy 校验路径范围，再转给 VfsManager 读写文件树；write 成功后把
  * 写入内容同步进 file_cache。
  */
-import { z } from "zod";
-
 import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { VfsGrepMatch } from "@/api/model/vfs/vfs-reading.js";
 import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
@@ -65,24 +63,32 @@ export const FileTools = {
 - 输出预算：单次最多约 50KB（UTF-8 字节），预算内尽量填满；单行超长时末行截到预算点
 
 与 write 区别：write 整文件覆盖；与 edit 区别：edit 做局部替换。需要先看清文件再改时，优先 read。`,
-            inputSchema: z.object({
-                path: z.string().min(1).describe("文件的完整绝对路径，如 `/projects/{pid}/sessions/{sid}/workplace/大纲.md`"),
-                offset: z.number().int().min(1).optional().describe("起始行号（从 1 起）；省略则从第 1 行开始"),
-                limit: z.number().int().min(1).optional().describe("最多返回的行数；省略则使用默认上限"),
-            }),
-            outputSchema: z.object({
-                path: z.string(),
-                content: z.string(),
-                version: z.string().nullable(),
-                mtimeMs: z.number(),
-                offset: z.number().int(),
-                limit: z.number().int(),
-                totalLines: z.number().int(),
-                returnedLines: z.number().int(),
-                truncated: z.boolean(),
-                lastLineTruncated: z.boolean().optional(),
-                nextOffset: z.number().int().optional(),
-            }),
+            inputSchema: {
+                type: "object",
+                properties: {
+                    path: { type: "string", minLength: 1, description: "文件的完整绝对路径，如 `/projects/{pid}/sessions/{sid}/workplace/大纲.md`" },
+                    offset: { type: "integer", minimum: 1, description: "起始行号（从 1 起）；省略则从第 1 行开始" },
+                    limit: { type: "integer", minimum: 1, description: "最多返回的行数；省略则使用默认上限" },
+                },
+                required: ["path"],
+            },
+            outputSchema: {
+                type: "object",
+                properties: {
+                    path: { type: "string" },
+                    content: { type: "string" },
+                    version: { type: ["string", "null"] },
+                    mtimeMs: { type: "number" },
+                    offset: { type: "integer" },
+                    limit: { type: "integer" },
+                    totalLines: { type: "integer" },
+                    returnedLines: { type: "integer" },
+                    truncated: { type: "boolean" },
+                    lastLineTruncated: { type: "boolean" },
+                    nextOffset: { type: "integer" },
+                },
+                required: ["path", "content", "version", "mtimeMs", "offset", "limit", "totalLines", "returnedLines", "truncated"],
+            },
             async run(input, ctx) {
                 const offset = input.offset ?? 1;
                 const limit = input.limit ?? TOOL_OUTPUT_MAX_LINES;
@@ -146,11 +152,15 @@ export const FileTools = {
 - 新建智能体定义：在 /meta/agents/ 或 /projects/{pid}/meta/agents/ 下建 agent-{编号}.yaml，文件名即身份需唯一，文件内 name 为展示名需唯一
 
 与 edit 区别：write 替换整个文件；小改动、局部替换请用 edit。与 read 配合：先 read 确认现状再 write。`,
-            inputSchema: z.object({
-                path: z.string().min(1).describe("目标文件的完整绝对路径；不存在则创建"),
-                content: z.string().describe("写入后的完整文件内容（UTF-8 文本）"),
-            }),
-            outputSchema: z.object({}),
+            inputSchema: {
+                type: "object",
+                properties: {
+                    path: { type: "string", minLength: 1, description: "目标文件的完整绝对路径；不存在则创建" },
+                    content: { type: "string", description: "写入后的完整文件内容（UTF-8 文本）" },
+                },
+                required: ["path", "content"],
+            },
+            outputSchema: { type: "object", properties: {} },
             async run(input, ctx) {
                 // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新版本。
                 const resolved = Path.normalize(input.path.trim());
@@ -187,15 +197,17 @@ export const FileTools = {
 - 删除片段：newString 传空串 ""（或省略该字段）即把 oldString 从文件中删掉
 
 注意：默认要求 oldString 唯一；匹配 0 次或多于 1 次（且非 replaceAll）会报错。大段重写请用 write。`,
-            inputSchema: z.object({
-                path: z.string().min(1).describe("要修改的文件的完整绝对路径"),
-                oldString: z.string().min(1).describe("要被替换的原文；须在文件中唯一定位（replaceAll 时除外）。不得为空串——空串会在文件开头「假命中」，或让 replaceAll 死循环。尾追时取文件末尾唯一锚点"),
-                newString: z.string().optional().describe("替换后的文本；尾追时设为 oldString 与追加内容拼接；删除片段时传空串或省略此字段"),
-                options: z.object({ replaceAll: z.boolean().optional().describe("true 时替换所有匹配项；默认 false 且要求唯一匹配") }).optional().describe("高级选项"),
-            }),
-            outputSchema: z.object({
-                replacements: z.number().int(),
-            }),
+            inputSchema: {
+                type: "object",
+                properties: {
+                    path: { type: "string", minLength: 1, description: "要修改的文件的完整绝对路径" },
+                    oldString: { type: "string", minLength: 1, description: "要被替换的原文；须在文件中唯一定位（replaceAll 时除外）。不得为空串——空串会在文件开头「假命中」，或让 replaceAll 死循环。尾追时取文件末尾唯一锚点" },
+                    newString: { type: "string", description: "替换后的文本；尾追时设为 oldString 与追加内容拼接；删除片段时传空串或省略此字段" },
+                    options: { type: "object", properties: { replaceAll: { type: "boolean", description: "true 时替换所有匹配项；默认 false 且要求唯一匹配" } }, description: "高级选项" },
+                },
+                required: ["path", "oldString"],
+            },
+            outputSchema: { type: "object", properties: { replacements: { type: "integer" } }, required: ["replacements"] },
             async run(input, ctx) {
                 const scoped = VfsPathScopePolicy.check(input.path, "write", ctx.allowedPaths);
                 if (!scoped.ok) {
@@ -236,23 +248,28 @@ export const FileTools = {
 - recursive：ls / rm / cp 的递归标记
 
 路径可以是任意字符串（含空格、中文等），不需要担心 shell 转义。与 read/write/edit 区别：fs 管路径级操作（增删移复制、列目录）；改文件内容用 write/edit。`,
-            inputSchema: z.object({
-                action: z.enum(["ls", "rm", "rmdir", "mv", "cp", "mkdir"]).describe("子命令，决定本次操作类型"),
-                path: z.string().optional().describe("ls / rm / rmdir / mkdir 的目标完整绝对路径；ls 省略时列树根"),
-                from: z.string().optional().describe("单条 mv / cp 的源完整绝对路径"),
-                paths: z.array(z.string().min(1)).optional().describe("mv 批量移动的源完整绝对路径列表；与 to（目标目录）搭配"),
-                to: z.string().optional().describe("mv / cp 的目标完整绝对路径；mv 批量时为目标目录"),
-                recursive: z.boolean().optional().describe("ls / rm / cp 的递归标记"),
-            }),
-            outputSchema: z.union([
-                z.object({ ok: z.literal(true) }),
-                z.object({
-                    entries: z.array(z.object({ path: z.string(), kind: z.enum(["file", "directory"]) })),
-                    total: z.number().int(),
-                    truncated: z.boolean(),
-                    omitted: z.number().int().optional(),
-                }),
-            ]),
+            inputSchema: {
+                type: "object",
+                properties: {
+                    action: { type: "string", enum: ["ls", "rm", "rmdir", "mv", "cp", "mkdir"], description: "子命令，决定本次操作类型" },
+                    path: { type: "string", description: "ls / rm / rmdir / mkdir 的目标完整绝对路径；ls 省略时列树根" },
+                    from: { type: "string", description: "单条 mv / cp 的源完整绝对路径" },
+                    paths: { type: "array", items: { type: "string", minLength: 1 }, description: "mv 批量移动的源完整绝对路径列表；与 to（目标目录）搭配" },
+                    to: { type: "string", description: "mv / cp 的目标完整绝对路径；mv 批量时为目标目录" },
+                    recursive: { type: "boolean", description: "ls / rm / cp 的递归标记" },
+                },
+                required: ["action"],
+            },
+            outputSchema: {
+                anyOf: [
+                    { type: "object", properties: { ok: { const: true } }, required: ["ok"] },
+                    {
+                        type: "object",
+                        properties: { entries: { type: "array", items: { type: "object", properties: { path: { type: "string" }, kind: { type: "string", enum: ["file", "directory"] } }, required: ["path", "kind"] } }, total: { type: "integer" }, truncated: { type: "boolean" }, omitted: { type: "integer" } },
+                        required: ["entries", "total", "truncated"],
+                    },
+                ],
+            },
             async run(input, ctx) {
                 const parsed = FsCommandParser.parse(input);
                 if (!parsed.ok) {
@@ -271,15 +288,19 @@ export const FileTools = {
 - options.cwd：可选，限定搜索根目录的完整绝对路径；省略则在整棵树范围搜索
 
 结果过多时会截断（见返回 truncated/total）。找到路径后通常再用 read 读取内容。`,
-            inputSchema: z.object({
-                pattern: z.string().min(1).describe("glob 模式，例如 `**/*.md` 或 `src/**/*.ts`"),
-                options: z.object({ cwd: z.string().optional().describe("可选：搜索根目录的完整绝对路径") }).optional().describe("搜索范围选项"),
-            }),
-            outputSchema: z.object({
-                paths: z.array(z.string()),
-                total: z.number().int(),
-                truncated: z.boolean(),
-            }),
+            inputSchema: {
+                type: "object",
+                properties: {
+                    pattern: { type: "string", minLength: 1, description: "glob 模式，例如 `**/*.md` 或 `src/**/*.ts`" },
+                    options: { type: "object", properties: { cwd: { type: "string", description: "可选：搜索根目录的完整绝对路径" } }, description: "搜索范围选项" },
+                },
+                required: ["pattern"],
+            },
+            outputSchema: {
+                type: "object",
+                properties: { paths: { type: "array", items: { type: "string" } }, total: { type: "integer" }, truncated: { type: "boolean" } },
+                required: ["paths", "total", "truncated"],
+            },
             async run(input, ctx) {
                 let options = input.options;
                 if (options?.cwd != null) {
@@ -323,15 +344,35 @@ export const FileTools = {
 - oneMatchPerFile：每个文件至多返回一条命中
 
 与 glob 区别：glob 按路径名匹配；grep 读文件内容。结果过多时会截断（最多 100 条 / 50KB）。`,
-            inputSchema: z.object({
-                pattern: z.string().min(1).describe("搜索模式；auto 模式下合法正则按正则匹配，否则字面量"),
-                options: z.object({ pathPrefix: z.string().optional().describe("仅搜索路径以该完整绝对路径前缀开头的文件"), pathGlob: z.string().optional().describe("仅搜索路径匹配该 glob 的文件，如 `**/*.ts`"), matchMode: z.enum(["auto", "literal", "regex"]).optional().describe("auto：先正则后字面量；literal：子串；regex：纯正则"), caseInsensitive: z.boolean().optional().describe("忽略大小写"), invert: z.boolean().optional().describe("为 true 时返回不匹配 pattern 的行"), contextLines: z.number().int().min(0).optional().describe("excerpt 中附带命中行前后各 N 行上下文"), oneMatchPerFile: z.boolean().optional().describe("为 true 时每个文件至多一条命中") }).optional().describe("高级搜索选项"),
-            }),
-            outputSchema: z.object({
-                matches: z.array(z.object({ path: z.string(), line: z.number().int(), column: z.number().int(), excerpt: z.string() })),
-                total: z.number().int(),
-                truncated: z.boolean(),
-            }),
+            inputSchema: {
+                type: "object",
+                properties: {
+                    pattern: { type: "string", minLength: 1, description: "搜索模式；auto 模式下合法正则按正则匹配，否则字面量" },
+                    options: {
+                        type: "object",
+                        properties: {
+                            pathPrefix: { type: "string", description: "仅搜索路径以该完整绝对路径前缀开头的文件" },
+                            pathGlob: { type: "string", description: "仅搜索路径匹配该 glob 的文件，如 `**/*.ts`" },
+                            matchMode: { type: "string", enum: ["auto", "literal", "regex"], description: "auto：先正则后字面量；literal：子串；regex：纯正则" },
+                            caseInsensitive: { type: "boolean", description: "忽略大小写" },
+                            invert: { type: "boolean", description: "为 true 时返回不匹配 pattern 的行" },
+                            contextLines: { type: "integer", minimum: 0, description: "excerpt 中附带命中行前后各 N 行上下文" },
+                            oneMatchPerFile: { type: "boolean", description: "为 true 时每个文件至多一条命中" },
+                        },
+                        description: "高级搜索选项",
+                    },
+                },
+                required: ["pattern"],
+            },
+            outputSchema: {
+                type: "object",
+                properties: {
+                    matches: { type: "array", items: { type: "object", properties: { path: { type: "string" }, line: { type: "integer" }, column: { type: "integer" }, excerpt: { type: "string" } }, required: ["path", "line", "column", "excerpt"] } },
+                    total: { type: "integer" },
+                    truncated: { type: "boolean" },
+                },
+                required: ["matches", "total", "truncated"],
+            },
             async run(input, ctx) {
                 let options = input.options;
                 if (options?.pathPrefix != null) {

@@ -84,6 +84,25 @@ export const Guards = {
      */
     isNonEmptyString: (value: unknown): value is string => typeof value === "string" && value.length > 0,
 
+    /** 值是否符合 JSON 类型名（`string` / `number` / `integer` / `boolean` / `object` / `array` / `null`，即 JSON Schema `type` 关键字的取值）；`NaN` / `Infinity` 不算 number。 */
+    isJsonType: (type: string, value: unknown): boolean => {
+        if (type === "string") return typeof value === "string";
+        if (type === "number") return typeof value === "number" && Number.isFinite(value);
+        if (type === "integer") return typeof value === "number" && Number.isInteger(value);
+        if (type === "boolean") return typeof value === "boolean";
+        if (type === "object") return Guards.isRecord(value);
+        if (type === "array") return Array.isArray(value);
+        return type === "null" && value === null;
+    },
+
+    /** 值的 JSON 类型名（给错误文案用；`null` 与数组单独说，其余同 `typeof`）。 */
+    jsonTypeName: (value: unknown): string => {
+        if (value === null) {
+            return "null";
+        }
+        return Array.isArray(value) ? "array" : typeof value;
+    },
+
     /** path 是否按扩展名视为二进制。 */
     isBinaryFilePath: (path: string): boolean => {
         const ext = extensionOf(path);

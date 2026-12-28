@@ -10,7 +10,6 @@
  */
 
 import { Encoding } from "@/api/common/util/encoding.js";
-import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
@@ -63,18 +62,24 @@ ${siteSection}
 
 结果格式：响应正文作为字符串原样返回（DuckDuckGo 内置站点返回结果数组的 JSON 文本）；正文超过 50KB 时自动保存到会话工作区 tmp/ 目录（可用 read 读取）并返回落盘路径。站点配置在 设置 → 网站配置 管理，当回合内改配置下回合生效。`;
     },
-    inputSchema: z.object({
-        site: z.string().min(1).describe("网站站点编号（见描述「可用站点」）"),
-        params: z.record(z.string(), z.unknown()).optional().describe(WEBSITE_PARAMS_HINT),
-    }),
-    outputSchema: z.union([
-        z.string(),
-        z.object({
-            site: z.string(),
-            savedPath: z.string(),
-            message: z.string(),
-        }),
-    ]),
+    inputSchema: {
+        type: "object",
+        properties: {
+            site: { type: "string", minLength: 1, description: "网站站点编号（见描述「可用站点」）" },
+            params: { type: "object", description: WEBSITE_PARAMS_HINT },
+        },
+        required: ["site"],
+    },
+    outputSchema: {
+        anyOf: [
+            { type: "string" },
+            {
+                type: "object",
+                properties: { site: { type: "string" }, savedPath: { type: "string" }, message: { type: "string" } },
+                required: ["site", "savedPath", "message"],
+            },
+        ],
+    },
     async run(input, ctx) {
         const websiteResult = ToolWiring.requireContext(ctx.website, WEBSITE_TOOL_NAME, `Tool failed: ${WEBSITE_TOOL_NAME}`, {
             cause: new Error("website 工具未装配网站上下文（当前运行时未注入网站配置）"),

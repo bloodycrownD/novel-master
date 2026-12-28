@@ -13,6 +13,7 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import {  skillTool  } from "../../src/internal/domain/manager/tool/skill/skill-tool.manager.js";
+import { validateJsonSchema } from "../../src/api/common/validation/json-schema.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
 import type {
@@ -100,14 +101,13 @@ describe("skill 工具（只剩 load）", () => {
         assert.equal(registry.list().length, 11);
     });
 
-    it("T-SK3：inputSchema 无 action 字段（只收 name），read/write/edit/list 形态不再可表达", () => {
-        const parsed = skillTool.inputSchema.safeParse({ name: "demo" });
-        assert.ok(parsed.success);
-        assert.deepEqual(parsed.data, { name: "demo" });
-        // 旧五 action 形态即使传入也被 strip：action 不再是合法输入位
-        const legacy = skillTool.inputSchema.safeParse({ action: "read", name: "demo", domain: "project" });
-        assert.ok(legacy.success);
-        assert.deepEqual(legacy.data, { name: "demo" });
+    it("T-SK3：inputSchema 只声明 name 一个入参位，read/write/edit/list 形态不再可表达", () => {
+        const parsed = validateJsonSchema(skillTool.inputSchema, { name: "demo" });
+        assert.ok(parsed.ok);
+        // 旧五 action 形态不再被声明：多带的字段既不校验也不拦（run 只读 name）。
+        assert.ok(validateJsonSchema(skillTool.inputSchema, { action: "read", name: "demo", domain: "project" }).ok);
+        assert.ok(!validateJsonSchema(skillTool.inputSchema, { action: "read" }).ok);
+        assert.deepEqual(Object.keys((skillTool.inputSchema as { properties: object }).properties), ["name"]);
         // description 不再含动作说明
         const desc = skillTool.description(skillToolCtx(fakeSkillService()));
         assert.ok(!desc.includes("action 说明"), "read/write/edit/list 动作说明应已删除");

@@ -6,9 +6,9 @@ import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 
 /**
- * T-T8：自带工具的 `fromRegistry` 输出与工具类型拆分（Tool / ExternalTool）前的
- * 基线夹具逐字节一致——拆分对自带工具的模型侧定义零漂移。夹具由改动前的实现
- * 生成（见夹具 note）；有意修改自带工具定义时需重新生成夹具并确认 diff。
+ * T-T8：自带工具的 `fromRegistry` 输出与基线夹具逐字节一致——自带工具定义零漂移。
+ * 夹具由工具自己的 JSON Schema 声明生成（zod 退役后重生成：不再带 zod 转换添的
+ * `$schema` / `additionalProperties` / `default`）；有意修改自带工具定义时需重新生成夹具并确认 diff。
  *
  * @module test/tool/builtin-tools-from-registry.test
  */
