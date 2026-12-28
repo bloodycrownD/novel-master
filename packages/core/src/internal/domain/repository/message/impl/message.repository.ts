@@ -173,6 +173,11 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok(result.changes);
     }
 
+    async updateHiddenByAnchorSeq(sessionId: string, seq: number): Promise<Result<number, AppError>> {
+        const result = await this.tdbcTemplate.execute(ChatMessageSql.updateHiddenByAnchorSeq, { sessionId, seq });
+        return Result.ok(result.changes);
+    }
+
     async deleteByParams(params: MessageDeleteQuery): Promise<Result<number, AppError>> {
         if (params.id != null || params.sessionId != null || params.fromSeq != null) {
             const result = await this.tdbcTemplate.execute(ChatMessageSql.deleteByParams, {

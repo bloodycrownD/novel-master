@@ -63,7 +63,7 @@ describe('MessageTranscriptEffectsService', () => {
         assert.ok(messages.every(m => !m.hidden));
     });
 
-    it('T-CR5/T-SF1：setMessageFloorAtMessage 仅清 file_cache，别的域不动', async () => {
+    it('T-CR5/T-SF1：compactAtMessage 仅清 file_cache，别的域不动', async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -72,13 +72,13 @@ describe('MessageTranscriptEffectsService', () => {
         await sk.set(session.id, 'file_cache', 'full:/a.md', JSON.stringify({ body: 'x', mtimeMs: 1 }));
         await sk.set(session.id, 'unrelated', 'keep-key', 'keep-value');
         const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u')).build()));
-        unwrap(await effects.setMessageFloorAtMessage(session.id, anchor.id));
+        unwrap(await effects.compactAtMessage(session.id, anchor.id));
         assert.equal(unwrap(await sk.get(session.id, 'file_cache', 'full:/a.md')), null);
         assert.equal(unwrap(await sk.get(session.id, 'unrelated', 'keep-key')), 'keep-value');
         void project;
     });
 
-    it('T-SF4：setMessageFloorAtMessage 后 prefix hidden、suffix visible', async () => {
+    it('T-SF4：compactAtMessage 后 prefix hidden、suffix visible', async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -90,9 +90,8 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u4')).build()));
         unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 4, true));
 
-        const result = unwrap(await effects.setMessageFloorAtMessage(session.id, m3.id));
-        assert.equal(result.hiddenCount, 2);
-        assert.equal(result.shownCount, 2);
+        const result = unwrap(await effects.compactAtMessage(session.id, m3.id));
+        assert.equal(result, 4);
 
         const messages = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(messages.length, 4);
@@ -105,7 +104,7 @@ describe('MessageTranscriptEffectsService', () => {
         }
     });
 
-    it('T-WEC3：setMessageFloorAtMessage Core 路径可置位', async () => {
+    it('T-WEC3：compactAtMessage Core 路径可置位', async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -114,7 +113,7 @@ describe('MessageTranscriptEffectsService', () => {
         const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u')).build()));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
 
-        unwrap(await effects.setMessageFloorAtMessage(session.id, anchor.id));
+        unwrap(await effects.compactAtMessage(session.id, anchor.id));
         void project;
     });
 
@@ -132,7 +131,7 @@ describe('MessageTranscriptEffectsService', () => {
         const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('3')).build()));
 
         const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
-        unwrap(await effects.setMessageFloorAtMessage(session.id, m3.id));
+        unwrap(await effects.compactAtMessage(session.id, m3.id));
         const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
 
         assert.equal(after.length, before.length);
@@ -151,8 +150,8 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u4')).build()));
         unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 3, true));
 
-        const result = unwrap(await effects.setMessageFloorAtMessage(session.id, m3.id));
-        assert.ok(result.shownCount >= 1);
+        const result = unwrap(await effects.compactAtMessage(session.id, m3.id));
+        assert.ok(result >= 1);
 
         const updated = unwrap(await ctx.messages.queryById(m3.id));
         assert.ok(updated != null);
@@ -174,14 +173,13 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u4')).build()));
 
         // 先置位在 m3：1-2 隐藏、3-4 可见。
-        unwrap(await effects.setMessageFloorAtMessage(session.id, m3.id));
+        unwrap(await effects.compactAtMessage(session.id, m3.id));
         const mid = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.deepEqual(mid.map(m => m.hidden), [true, true, false, false]);
 
         // 下移到 m1：锚点之前（空）与从锚点起全部可见。
-        const result = unwrap(await effects.setMessageFloorAtMessage(session.id, m1.id));
-        assert.equal(result.hiddenCount, 0);
-        assert.ok(result.shownCount >= 2);
+        const result = unwrap(await effects.compactAtMessage(session.id, m1.id));
+        assert.ok(result >= 2);
 
         const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.deepEqual(after.map(m => m.hidden), [false, false, false, false]);
@@ -215,9 +213,8 @@ describe('MessageTranscriptEffectsService', () => {
         }) as FileCacheRepository;
         registerInternalRow("fileCacheRepository", failingFileCache);
 
-        const result = unwrap(await effects.setMessageFloorAtMessage(session.id, m3.id));
-        assert.equal(result.hiddenCount, 2);
-        assert.equal(result.shownCount, 2);
+        const result = unwrap(await effects.compactAtMessage(session.id, m3.id));
+        assert.equal(result, 4);
 
         // 隐藏状态已提交且不被回退：1-2 隐藏、3-4 可见。
         const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
@@ -235,7 +232,7 @@ describe('MessageTranscriptEffectsService', () => {
 
         const system = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('system').content(TextBlocks.fromText('sys')).build()));
 
-        const err = unwrapErr(await effects.setMessageFloorAtMessage(session.id, system.id));
+        const err = unwrapErr(await effects.compactAtMessage(session.id, system.id));
         assert.ok(PkgAppErrorOps.is(err, 'CHAT_INVALID_ARGUMENT'), `期望 CHAT_INVALID_ARGUMENT，实际 ${err.key}`);
     });
 
@@ -268,7 +265,7 @@ describe('MessageTranscriptEffectsService', () => {
 
         const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
 
-        const err = unwrapErr(await effects.setMessageFloorAtMessage(session.id, assistant.id));
+        const err = unwrapErr(await effects.compactAtMessage(session.id, assistant.id));
         assert.ok(PkgAppErrorOps.is(err, 'CHAT_INVALID_ARGUMENT'), `期望 CHAT_INVALID_ARGUMENT，实际 ${err.key}`);
 
         const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
@@ -303,7 +300,7 @@ describe('MessageTranscriptEffectsService', () => {
         const beforeA = unwrap(await ctx.messages.queryByParams({ sessionId: sessionA.id }));
         const beforeB = unwrap(await ctx.messages.queryByParams({ sessionId: sessionB.id }));
 
-        const err = unwrapErr(await effects.setMessageFloorAtMessage(sessionA.id, anchorB.id));
+        const err = unwrapErr(await effects.compactAtMessage(sessionA.id, anchorB.id));
         assert.ok(PkgAppErrorOps.is(err, 'CHAT_NOT_FOUND'), `期望 CHAT_NOT_FOUND，实际 ${err.key}`);
         assert.equal(err.details?.sessionId, sessionA.id);
         assert.equal(err.details?.messageId, anchorB.id);

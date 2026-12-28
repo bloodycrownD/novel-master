@@ -1,5 +1,5 @@
 /**
- * 消息管理器：消息 CRUD / 分叉 / 区间隐藏 / 置位 / 截断的编排宿主。
+ * 消息管理器：消息 CRUD / 分叉 / 区间隐藏 / 截断的编排宿主。
  *
  * 对外经 messageRuntimeService 门面（DefaultMessageRuntimeService）逐方法转调；
  * 内部消费方经本地结构化切片或直接注入本管理器。列表读由仓储出存储行，行解析
@@ -13,13 +13,9 @@ import { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { LogFactory } from "@/api/common/log/log-factory.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { SetMessageFloorResult } from "@/api/model/message/message-floor.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import type { MessageChanges } from "@/api/model/message/message-changes.js";
-
-const log = LogFactory.create("message.manager");
 
 /**
  * Message manager with monotonic `seq` and fork support.
@@ -30,7 +26,6 @@ export class MessageManager extends BaseManager {
     private get messageRepository() { return this.container.get("messageRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get modelManager() { return this.container.get("modelManager"); }
-    private get fileCacheRepository() { return this.container.get("fileCacheRepository"); }
 
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>> {
         return this.messageRepository.queryByParams(params);
@@ -128,7 +123,6 @@ export class MessageManager extends BaseManager {
         return Result.ok(updated.value);
     }
 
-
     async updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<Result<number, AppError>> {
         const updated = await this.messageRepository.updateHiddenBySeqRange(sessionId, { fromSeq, toSeq, hidden });
         if (!updated.ok) {
@@ -137,56 +131,4 @@ export class MessageManager extends BaseManager {
         return Result.ok(updated.value);
     }
 
-    /** 置位楼层：锚点之前 hide、锚点起 show；两次隐藏更新放同一个数据库事务，提交后清该会话的 file_cache（缓存清不掉只记日志，不影响成功）。 */
-    async setMessageFloor(sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
-        const anchorResult = await this.messageRepository.queryById(messageId);
-        if (!anchorResult.ok) {
-            return Result.err(anchorResult.error);
-        }
-        const anchor = anchorResult.value;
-        // 锚点必须存在且归属本会话：queryById 全局按 id 查，跨会话 id 会拿他会话的 seq 对本会话执行 hide/show。
-        if (anchor == null || anchor.sessionId !== sessionId) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, sessionId, messageId }));
-        }
-        if (anchor.role !== "user") {
-            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: `set-floor anchor role must be user, got: ${anchor.role}` }));
-        }
-        // 读路径不全量读（大会话连解压秒级）：MAX(seq) 取尾部一条（含 hidden，按 seq 最大）。
-        const tailRead = await this.messageRepository.queryByParams({ sessionId, limit: 1, descending: true });
-        if (!tailRead.ok) {
-            return Result.err(tailRead.error);
-        }
-        const sessionMaxSeq = tailRead.value[0]?.seq ?? 0;
-        const hidePrefix = anchor.seq > 1 ? { fromSeq: 1 as const, toSeq: anchor.seq - 1 } : null;
-        const showSuffix = anchor.seq <= sessionMaxSeq ? { fromSeq: anchor.seq, toSeq: sessionMaxSeq } : null;
-        // 两次隐藏更新放同一个数据库事务，不再走「协调写 + 每步反向补偿」：往下挪置位遇清缓存失败时，
-        // 「显示后缀」的反向补偿会把后缀全部隐藏，整个会话一条可见消息都不剩；隐藏更新本身由事务兜住。
-        const written = await this.transactional(async (self) => {
-            let hiddenCount = 0;
-            let shownCount = 0;
-            if (hidePrefix != null) {
-                const hidden = await self.updateHiddenRange(sessionId, hidePrefix.fromSeq, hidePrefix.toSeq, true);
-                if (!hidden.ok) {
-                    return Result.err(hidden.error);
-                }
-                hiddenCount = hidden.value;
-            }
-            if (showSuffix != null) {
-                const shown = await self.updateHiddenRange(sessionId, showSuffix.fromSeq, showSuffix.toSeq, false);
-                if (!shown.ok) {
-                    return Result.err(shown.error);
-                }
-                shownCount = shown.value;
-            }
-            return Result.ok({ hiddenCount, shownCount });
-        });
-        if (!written.ok) {
-            return Result.err(written.error);
-        }
-        const cleared = await this.fileCacheRepository.clear(sessionId);
-        if (!cleared.ok) {
-            log.warn("set-floor 提交后清 file_cache 失败（缓存多读一次盘，不影响置位结果）", { sessionId, detail: cleared.error.message });
-        }
-        return Result.ok(written.value);
-    }
 }

@@ -82,6 +82,9 @@ export interface MessagePort {
     /** 按 seq 区间 CAS 更新隐藏状态；返回受影响行数。 */
     updateHiddenBySeqRange(sessionId: string, update: MessageHiddenRangeUpdate): Promise<Result<number, AppError>>;
 
+    /** 按锚点序号一刀切：锚点之前的行隐藏、从锚点起的行可见；返回改到的行数。 */
+    updateHiddenByAnchorSeq(sessionId: string, seq: number): Promise<Result<number, AppError>>;
+
     /** 按条件删除；返回删除行数。条件全空时不做任何删除。 */
     deleteByParams(params: MessageDeleteQuery): Promise<Result<number, AppError>>;
 }

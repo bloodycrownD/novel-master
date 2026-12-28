@@ -120,6 +120,13 @@
     WHERE session_id = #{sessionId} AND seq &gt;= #{fromSeq} AND seq &lt;= #{toSeq} AND hidden != #{hidden}
   </update>
 
+  <!-- 按锚点序号一刀切：锚点之前的行隐藏、从锚点起的行可见；只改当前状态与目标不同的行。 -->
+  <update id="updateHiddenByAnchorSeq">
+    UPDATE chat_message
+    SET hidden = CASE WHEN seq &lt; #{seq} THEN 1 ELSE 0 END
+    WHERE session_id = #{sessionId} AND hidden != CASE WHEN seq &lt; #{seq} THEN 1 ELSE 0 END
+  </update>
+
   <!-- 模板拉取清空会话快照：把该会话所有消息行上的截断点清掉（有值才写）。 -->
   <update id="clearSnapshotVersionsBySession">
     UPDATE chat_message

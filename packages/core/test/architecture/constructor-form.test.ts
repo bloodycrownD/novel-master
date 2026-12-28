@@ -94,7 +94,7 @@ describe("构造参数整改守卫（核心包：行表行体 / 构造函数参�
         assert.ok(rowNewClassCount >= 40, `行表行体至少应 new 出 40 个类（实际 ${rowNewClassCount}）——解析器失效时红`);
         // 下限 77（2026-12-28 重校）：manager/tokenizer 六个管理器随真分词器退役、
         // SessionFilesManager / MessageFloorOps / MessageTranscriptEffectsManager 三个转发壳
-        // 管理器删除（后者置位收进 MessageManager.setMessageFloor），实际类数 79；
+        // 管理器删除（后者压缩到指定消息收进 CompactionOps.compactAtMessage），实际类数 79；
         // 本断言只钉解析器不空扫，不是违规基线。
         assert.ok(managerClassCount >= 77, `internal/domain/manager 至少应声明 77 个类（实际 ${managerClassCount}）——解析器失效时红`);
         assert.equal(

@@ -3,7 +3,7 @@
  *
  * run_state 行描述「该会话当前 run 的现场」，属于会话运行态而非会话
  * 内容：fork/copy 产出的新会话不得继承（无行）；置位
- * （setMessageFloorAtMessage）/压缩（truncateMessagesAfter）是消息面
+ * （compactAtMessage）/压缩（truncateMessagesAfter）是消息面
  * 操作，不得动到既有 run_state 行（运行中的 run 不因消息整理而失忆）。
  *
  * @module test/session-run-state/session-run-state.fork-copy-guard.test
@@ -73,7 +73,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
     // 「copy：新会话无 run_state 行」已删：复制会话已整体移除（3d53b8252，分叉是
     // 唯一派生入口），「派生会话不继承 run_state」由上面的 fork 用例守着。
 
-    it("置位（setMessageFloorAtMessage）后既有 run_state 行不变", async () => {
+    it("置位（compactAtMessage）后既有 run_state 行不变", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = freshCore(ctx.conn).get("sessionRunStateService");
         const effects = freshCore(ctx.conn).get("messageTranscriptEffectsService");
@@ -86,7 +86,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         unwrap(await svc.upsert(row));
 
         // 旧签名带 projectId，随置位收进消息管理器（MessageFloorOps 退役）改为 (sessionId, messageId)。
-        unwrap(await effects.setMessageFloorAtMessage(session.id, anchor.id));
+        unwrap(await effects.compactAtMessage(session.id, anchor.id));
 
         assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), row);
     });

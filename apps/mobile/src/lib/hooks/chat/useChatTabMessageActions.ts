@@ -290,8 +290,8 @@ ${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: 
 
             const runSetFloor = async () => {
                 try {
-                    // clear rule_snapshot + file_cache 由 Core setMessageFloorAtMessage 完成
-                    const result = await Container.get('messageTranscriptEffects').setMessageFloorAtMessage(sessionId, messageId);
+                    // clear rule_snapshot + file_cache 由 Core compactAtMessage 完成
+                    const result = await Container.get('messageTranscriptEffects').compactAtMessage(sessionId, messageId);
                     if (!result.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), result.error), {kind: 'error'});
                         return;
@@ -299,7 +299,7 @@ ${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: 
                     await reloadMessages(true);
                     bumpWorktreeUiToken();
                     void refreshChatTokenLabel();
-                    const changed = result.value.hiddenCount + result.value.shownCount;
+                    const changed = result.value;
                     showToast(changed > 0 ? coreT({key: "ui.chat.set_floor_done"}) : coreT({key: "ui.chat.context_up_to_date"}), changed > 0 ? {kind: 'success'} : {kind: 'info'});
                 } catch (error) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), error), {kind: 'error'});

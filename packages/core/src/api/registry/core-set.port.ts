@@ -281,7 +281,7 @@ export interface CoreContainerRows {
     readonly previewThinkingContext: PreviewThinkingContext;
     // —— 以下为 manager/chat 域「取值属性只许取件」片新增：被别的文件用到的管理器类逐个登记，
     // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
-    /** 消息管理器（messageRuntime 服务门面与 messageTranscriptEffects 服务的置位编排宿主）。 */
+    /** 消息管理器（messageRuntime 服务门面）。 */
     readonly messageManager: MessageManager;
     /** 用量账本写口（运行循环在模型消息落库后记一行账本）。 */
     readonly usageRecordManager: UsageRecordManager;

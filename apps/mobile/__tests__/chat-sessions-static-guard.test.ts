@@ -1085,7 +1085,7 @@ describe('T-U2: 直引 repository/impl 的迁移债登记', () => {
 //   ② 界面/hooks 空参 `Container.get()` 红；③ 单向 ⊆ 断言：界面/hooks 的具名
 //   `Container.get('<名>')` ⊆ 服务行清单（真源 = service-set.port.ts 的 ServiceRows 41 个
 //   服务行键，仓储行 8 个不进界面取用面，W6 维护）+ 白名单仅 messageTranscriptEffects
-//   （§16.2-6：仅 useChatTabMessageActions 一处合法，成员锁 setMessageFloorAtMessage）。
+//   （§16.2-6：仅 useChatTabMessageActions 一处合法，成员锁 compactAtMessage）。
 //   原设置页块的 REGISTRY_CONSUMERS 封闭清单（C4 末退役，§16.2-17）与「不出现 runtime.
 //   成员访问」断言由 ③ 与规则十三承接。
 // 规则十二（域间隔离）：① lib/service 跨域引 `<域B>/(impl|port)/` 红（值与 type；根枢纽
@@ -1128,7 +1128,7 @@ function mobileServiceRowNames(): Set<string> {
 /** 规则十一③白名单条目（§16.2-6）：仅此文件、仅锁内成员合法。 */
 const GET_WHITELIST_NAME = 'messageTranscriptEffects';
 const GET_WHITELIST_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
-const GET_WHITELIST_MEMBERS = new Set(['setMessageFloorAtMessage']);
+const GET_WHITELIST_MEMBERS = new Set(['compactAtMessage']);
 /** 规则十一③白名单第二条（service-rules「sessions 行」主代理裁决）：会话回滚经 runtime
  *  条目取用（desktop 同款 rt.sessionFs）：核心 RollbackWithDraftManager 改名
  *  SessionRollbackManager 后取用成员同步改 rollbackTo；取用面仍锁到唯一消费文件与
@@ -1391,7 +1391,7 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Container.get('sessionFs');\n"}])).toEqual(['src/screens/chat/FakeChatScreen.tsx :: 白名单条目 sessionFs 只许 src/lib/hooks/chat/useChatTabMessageActions.ts 取用']);
         // 白名单文件锁：条目在白名单文件外取用红、文件内绿。
         expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Container.get('messageTranscriptEffects');\n"}])).toEqual(['src/screens/chat/FakeChatScreen.tsx :: 白名单条目 messageTranscriptEffects 只许 src/lib/hooks/chat/useChatTabMessageActions.ts 取用']);
-        expect(namedGetViolations([{rel: GET_WHITELIST_FILE, content: "Container.get('messageTranscriptEffects').setMessageFloorAtMessage();\n"}])).toEqual([]);
+        expect(namedGetViolations([{rel: GET_WHITELIST_FILE, content: "Container.get('messageTranscriptEffects').compactAtMessage();\n"}])).toEqual([]);
         // RuntimeHolder 字样（hook 里 RuntimeHolder.get() 也在此抓）。
         expect(RUNTIME_HOLDER_TOKEN.test("RuntimeHolder.get().conn;\n")).toBe(true);
     });

@@ -417,9 +417,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     orphanToolResults: () => new OrphanToolResults(),
     promptBuilder: () => new PromptBuilder(),
 
-    // 来自 ChatServiceFactory.createMessageTranscriptEffects（api/factory/chat/chat-service-factory.ts）；
-    // 行内装配随置位收进 MessageManager.setMessageFloor（hide/show 同事务 + 提交后清 file_cache）
-    // 退役，服务只剩跨层薄门面，逐方法转调 messageManager 行。
+    // 服务只剩跨层薄门面，转调 compactionOps 行。
     messageTranscriptEffectsService: () => new DefaultMessageTranscriptEffectsService(),
 
     // 消息检查点管理器；依赖在类内经取值属性取。

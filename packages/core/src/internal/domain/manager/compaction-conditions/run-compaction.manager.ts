@@ -22,7 +22,7 @@
  * 或预览）时 workplace 块按当前工作区重评估（新文件进清单、正文重读）。
  * 清域**失败只吞错 + `console.warn`**（不上抛）：`file_cache` 是纯加速层，
  * 清不掉最多让下一次组装多读一次 VFS，不能把「压缩成功」翻成「压缩失败」。
- * 用户主动的「重置」语义（置位 setMessageFloorAtMessage、导入缓存对齐）仍清
+ * 用户主动的「重置」语义（压缩到指定消息 compactAtMessage、导入缓存对齐）仍清
  * 该域，不受影响。
  *
  * @module domain/manager/compaction-conditions/run-compaction
@@ -34,8 +34,8 @@ import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/comp
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { Result } from "@/api/common/errors/result.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/result.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import type { MessageQuery } from "@/api/model/message/message-query.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 
@@ -102,8 +102,32 @@ export class CompactionOps {
     /** 压缩消费的消息读删窄切片：messages 行的运行时段读口（MessageRuntimeService 结构满足本切片）。 */
     private get messages(): RunCompactionMessages { return CoreContainer.get("messageRuntimeService"); }
 
+    private get messageRepository() { return CoreContainer.get("messageRepository"); }
+
     /**
-   * 执行一次压缩：hide-message →（仅 `trigger:"manual"`）
+     * 压缩到指定消息：锚点之前的消息隐藏、从锚点起的全部可见（一条语句完成），随后清该会话的
+     * file_cache（清不掉只记日志，不影响成功）。返回隐藏状态被改动的行数。
+     */
+    async compactAtMessage(sessionId: string, messageId: string): Promise<Result<number, AppError>> {
+        const found = await this.messageRepository.queryById(messageId);
+        // queryById 全局按 id 查：跨会话 id 会拿他会话的 seq 对本会话切隐藏状态。
+        const anchor = found.ensure((message) => message != null && message.sessionId === sessionId, new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, sessionId, messageId })).ensure((message) => message.role === "user", new AppError("CHAT_INVALID_ARGUMENT", { detail: "compact anchor role must be user" }));
+        if (!anchor.ok) {
+            return Result.err(anchor.error);
+        }
+        const updated = await this.messageRepository.updateHiddenByAnchorSeq(sessionId, anchor.value.seq);
+        if (!updated.ok) {
+            return Result.err(updated.error);
+        }
+        const cleared = await this.fileCacheRepository.clear(sessionId);
+        if (!cleared.ok) {
+            log.warn("压缩到指定消息后清 file_cache 失败（缓存多读一次盘，不影响压缩结果）", { sessionId, error: cleared.error });
+        }
+        return updated;
+    }
+
+    /**
+     * 执行一次压缩：hide-message →（仅 `trigger:"manual"`）
    * 清 `file_cache` 域（见模块头注释）。
    *
    * hide-message 抛异常时返回 `{ ok: false }`，不向上传播——与旧编排器

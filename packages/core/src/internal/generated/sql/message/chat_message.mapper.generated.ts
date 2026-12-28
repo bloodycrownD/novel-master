@@ -77,6 +77,10 @@ export const ChatMessageSql = {
     SET hidden = #{hidden}
     WHERE session_id = #{sessionId} AND seq >= #{fromSeq} AND seq <= #{toSeq} AND hidden != #{hidden}
 `,
+    updateHiddenByAnchorSeq: `UPDATE chat_message
+    SET hidden = CASE WHEN seq < #{seq} THEN 1 ELSE 0 END
+    WHERE session_id = #{sessionId} AND hidden != CASE WHEN seq < #{seq} THEN 1 ELSE 0 END
+`,
     clearSnapshotVersionsBySession: `UPDATE chat_message
     SET snapshot_version = NULL
     WHERE session_id = #{sessionId} AND snapshot_version IS NOT NULL
@@ -152,6 +156,7 @@ export const ChatMessageSqlParams = {
     copyBySession: ["toSessionId", "fromSessionId"],
     updateByParams: ["contentJson", "hidden", "attachmentsJson", "modelName", "promptTokens", "completionTokens", "totalTokens", "cacheReadTokens", "cacheCreationTokens", "firstTokenMs", "durationMs", "extraJson", "snapshotVersion", "id"],
     updateHiddenBySeqRange: ["hidden", "sessionId", "fromSeq", "toSeq"],
+    updateHiddenByAnchorSeq: ["seq", "sessionId"],
     clearSnapshotVersionsBySession: ["sessionId"],
     deleteByParams: ["id", "sessionId", "fromSeq"],
     listLegacyColumns: [],
