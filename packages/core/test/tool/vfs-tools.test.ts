@@ -8,7 +8,7 @@ import { validateJsonSchema } from "../../src/api/common/validation/json-schema.
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
 import {  MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { TdbcConnection } from "../../src/api/driver/tdbc.js";
 import type { VfsService } from "../../src/api/service/vfs/port/vfs.port.js";

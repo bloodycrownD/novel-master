@@ -9,8 +9,7 @@
 import { Encoding } from "@/api/common/util/encoding.js";
 import { Text } from "@/api/common/util/text.js";
 import type { JsonSchemaIssue } from "@/api/common/validation/json-schema.js";
-import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { OverflowSinkContext } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
+import type { CurlToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
@@ -114,19 +113,6 @@ const log = LogFactory.create("tool.curl");
 
 /** 非 `text/` 主类型里按文本处理的 subtype 关键字（与工具描述同口径）。 */
 const TEXTUAL_CONTENT_TYPE_HINTS = ["json", "xml", "javascript", "svg", "yaml", "urlencoded"];
-
-/** `curl` 工具读取的运行时上下文切片。 */
-export interface CurlToolContext {
-    readonly projectId: string;
-    readonly sessionId: string;
-    readonly vfs: Pick<VfsManager, "write">;
-    /** 可选：超预算落盘后 upsert `file_cache`（经 OverflowSink）。 */
-    readonly fileCache?: OverflowSinkContext["fileCache"];
-    /** 网络入口；缺省回落 `globalThis.fetch`（双端一致）。 */
-    readonly fetchFn?: typeof globalThis.fetch;
-    /** 回合级取消信号：用户点停止 / 回合中断时 abort。 */
-    readonly signal?: AbortSignal;
-}
 
 /** {@link curlPhaseError} 入参：两阶段 catch 现场快照。 */
 type CurlPhaseErrorParams = {

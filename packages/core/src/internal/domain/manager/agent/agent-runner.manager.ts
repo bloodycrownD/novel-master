@@ -16,7 +16,8 @@ import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-works
 import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
-import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { AgentToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
@@ -25,7 +26,6 @@ import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
 import { TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
@@ -84,7 +84,7 @@ export interface AgentRunOptions {
     /** 本 run 可用的工具名集合（名单筛选 + mcp 占位展开 + search 可用性的回合产物；生产装配点与 toolCtx.toolNames 传同一份）：定义面按名字回表取实体。 */
     readonly toolNames: ReadonlySet<string>;
     /** 本 run 的工具上下文（toolNames 字段同时是派发准入闸——ToolRunner 按它放行调用）。 */
-    readonly toolCtx: BuiltinToolContext;
+    readonly toolCtx: AgentToolContext;
     /** 对话轨 / 事件轨差异（原构造参数）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）恒不可取。 */
     readonly includeCompactionOrchestrator: boolean;
     readonly maxSteps?: number;
@@ -135,7 +135,7 @@ export class DefaultAgentRunner {
     private get toolRegistry(): ToolRegistry { return CoreContainer.get("toolRegistry"); }
 
     /** 并行工具执行器（内部行 toolRunner；准入名单经 ctx.toolNames 调用时上传）。 */
-    private get toolRunner(): ToolRunner<BuiltinToolContext> { return CoreContainer.get("toolRunner"); }
+    private get toolRunner(): ToolRunner<AgentToolContext> { return CoreContainer.get("toolRunner"); }
 
     /** 已保存模型（仓储行）。 */
     private get modelRepository() { return CoreContainer.get("modelRepository"); }
@@ -400,7 +400,7 @@ export class DefaultAgentRunner {
                 // 评估链归零）。与 desktop build 的 ctx 同款透传（见
                 // session-prompt-input.service.ts 的 `workplaceFingerprint: fingerprint`）。
                 // sessionKkv 依赖随 WorkplaceDisplayAssembler 改造收进该类内取值属性（对象装配拍板②），装配入参不再携带。
-                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: toolCtx.vfs, allowedPaths: toolCtx.allowedPaths, layout: options.definition.prompts };
+                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: CoreContainer.get("vfsManager"), allowedPaths: toolCtx.policy.allowedPaths, layout: options.definition.prompts };
                 const assembleOptions: AssembleWorkplaceDisplayOptions = {
                     kkvSessionId: session.kkvScopeSessionId,
                     checkpoint: () => AbortScopeFactory.interruptOf(signal),
@@ -424,8 +424,8 @@ export class DefaultAgentRunner {
                 const prepareRuntime = {
                     sessionId,
                     sessionKkv: this.sessionKkv,
-                    vfs: toolCtx.vfs,
-                    allowedPaths: toolCtx.allowedPaths,
+                    vfs: CoreContainer.get("vfsManager"),
+                    allowedPaths: toolCtx.policy.allowedPaths,
                     // seenPaths 只吃 full 档（attach 去重 S0）；workplaceSeenPaths 吃全量可见档
                     // （workplace 省略判定）——两者分家是 S0 对齐的关键。
                     seenPaths: prefixPaths,
@@ -467,7 +467,7 @@ export class DefaultAgentRunner {
                 const promptRenderCtx = {
                     workplaceDisplay,
                     messages: visible,
-                    vfs: toolCtx.vfs,
+                    vfs: CoreContainer.get("vfsManager"),
                     now: turnNow,
                     workplaceRootPath: wtRootPath,
                     filetree: turnFiletree,

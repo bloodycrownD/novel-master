@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { Result } from "../../src/api/common/errors/result.js";

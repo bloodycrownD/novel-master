@@ -25,11 +25,12 @@ import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {BuiltinTools} from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import type {
-    BuiltinToolContext,
+    AgentToolContext,
     BuiltinToolWebsiteContext,
     BuiltinToolSkillsContext,
+    BuiltinToolSubagentContext,
     RunChildAgentOptions
-} from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+} from "@/internal/domain/model/tool/tool-context.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import { WEBSITE_TOOL_NAME } from "@/api/model/website/website-site.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
@@ -43,8 +44,7 @@ import {NovelMasterChatMessage} from "@/api/model/message/message.js";
 
 import {
     EVENT_AGENT_RUN_FAILED,
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_SUBAGENT_CHILD_SESSION_CREATED
+    EVENT_AGENT_RUN_FINISHED
 } from "@/api/model/events/event-types.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
@@ -141,11 +141,7 @@ export async function assembleWebsiteToolContext(service: AgentTurnWebsiteConfig
             snapshot: siteSnapshot.map((site) => site.id),
         });
     }
-    return {
-        queryById: (id) => service.queryById(id),
-        run: (site, params, signal) => CoreContainer.get("websiteRequestManager").run(site, params, signal),
-        siteSnapshot,
-    };
+    return {siteSnapshot};
 }
 
 /**
@@ -290,8 +286,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreContainer.get("persistentPreferencesManager"); }
     /** MCP 管理器行（内部行 mcpManager，满足 {listEnabledTools} 窄切片）。 */
     private get mcp() { return CoreContainer.get("mcpManager"); }
-    /** 会话 KKV（内部行；同一代共享行实例）。 */
-    private get fileCacheRepository() { return CoreContainer.get("fileCacheRepository"); }
 
     // —— 类内内存状态与行间取（拍板③：自己的内存状态可存字段；管理器一律经行取，
     //    行缓存保证同代一份，与原「每个服务实例一份」的装配语义一致）——
@@ -417,6 +411,52 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
         };
     }
+    }
+
+    /**
+     * 主 / 子装配点共用的回合上下文装配：每回合数据按组收拢（session / policy / signal），静态服务
+     * 不进上下文（工具是登记表托管的 manager，运行时自取）；子代理闭包只留捕获了父回合状态的几样。
+     */
+    private assembleToolContext(args: {
+        readonly projectId: string;
+        //工作区归属的根父会话（嵌套时孙 agent 仍指向它）。
+        readonly rootSessionId: string;
+        //task 续用归属校验用的直接父会话：主装配点是根会话、子装配点是本子会话。
+        readonly directParentSessionId: string;
+        readonly scope: AbortScope;
+        readonly depth: number;
+        readonly savedModelId: string;
+        readonly workspaceModelId: string;
+        readonly modelMissingCode: "error.agent.subagent_model_missing" | "error.agent.grandchild_model_missing";
+        readonly callableAgents: NonNullable<BuiltinToolSubagentContext["callableAgents"]>;
+        readonly skills: BuiltinToolSkillsContext | undefined;
+        readonly website: BuiltinToolWebsiteContext;
+        readonly allowedPaths: readonly string[];
+        readonly toolNames: ReadonlySet<string>;
+    }): AgentToolContext {
+        //并发软闸（spec D6）：缺 registry 保守拒绝续用（?? true）——宁可让模型新开，也不在无并发信息时赌一把；硬互斥在 runChildAgent 内的 claim。
+        return {
+            session: {projectId: args.projectId, sessionId: args.directParentSessionId},
+            signal: args.scope.signal,
+            policy: {allowedPaths: args.allowedPaths, toolNames: args.toolNames},
+            ...(args.skills != null ? {skills: args.skills} : {}),
+            website: args.website,
+            subagent: {
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
+                parentSessionId: args.directParentSessionId,
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => {
+                    return resolveChildModel(def, args.savedModelId, args.workspaceModelId, args.modelMissingCode);
+                },
+                runChildAgent: async (def: AgentDefinition, childSessionId: string, opts: RunChildAgentOptions): Promise<Result<AgentRunResult, AppError>> => {
+                    return this.runChildAgent({parentProjectId: args.projectId, parentSessionId: args.rootSessionId, parentDepth: args.depth, parentScope: args.scope, def, childSessionId, opts, allowedPaths: args.allowedPaths});
+                },
+                depth: args.depth,
+                parentSignal: args.scope.signal,
+                callableAgents: args.callableAgents,
+            },
+        };
     }
 
     private async runChildAgent(args: {
@@ -549,7 +589,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
         // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）；
         // 范围由工具入口的 VfsPathScopePolicy 校验与 ToolPathPolicy 按这份集合把关。
-        const vfs = CoreContainer.get("vfsManager");
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
@@ -583,75 +622,14 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 出口收编（与改前异常通道同口），finally 反注册照跑。
             if (!appended.ok) return Result.err(appended.error);
         }
-        // website 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
         const childWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
         applyWebsiteToolAvailability(toolNames, childWebsiteCtx);
+        const toolCtx = this.assembleToolContext({projectId: parentProjectId, rootSessionId: parentSessionId, directParentSessionId: childSessionId, scope: childAbortScope, depth: childDepth, savedModelId: opts.savedModelId, workspaceModelId: opts.workspaceModelId, modelMissingCode: "error.agent.grandchild_model_missing", callableAgents: callable, skills: skillsCtx, website: childWebsiteCtx, allowedPaths, toolNames});
         websiteLog.info("website 装配点结果", {
             point: "child",
             hasCtx: true,
             snapshot: childWebsiteCtx.siteSnapshot.map((site) => site.id),
         });
-        const toolCtx: BuiltinToolContext = {
-            vfs,
-            projectId: parentProjectId,
-            sessionId: childSessionId,
-            // 子回合的取消信号（由父 scope 派生）：取消竞速 + 长请求 abort。
-            signal: childAbortScope.signal,
-            fileCache: this.fileCacheRepository,
-            // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
-            ...(skillsCtx != null ? {skills: skillsCtx} : {}),
-            // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + website 可用性的产物。
-            toolNames,
-            // website：子代理同主代理注入（站点配置全局共享；描述快照装配期预算）。
-            website: childWebsiteCtx,
-            // 子 agent 也有 subagent 闭包：递归 depth=childDepth，孙 agent 装配的 registry 已 deny task。
-            subagent: {
-                agentManager: this.agentManager,
-                messages: this.messages,
-                sessions: this.sessions,
-                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                createChildSession: async (title: string): Promise<Result<string, AppError>> => {
-                    const grandchild = await this.sessions.createSubSession(childSessionId, parentProjectId, title);
-                    if (!grandchild.ok) return Result.err(grandchild.error);
-                    this.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
-                        parentSessionId: childSessionId,
-                        projectId: parentProjectId,
-                        childSessionId: grandchild.value.id,
-                        title,
-                    });
-                    return Result.ok(grandchild.value.id);
-                },
-                // 续用归属校验（spec D2 直接父口径）：子装配点里孙会话的直接父就是本
-                // 子会话（注意**不是**根父 parentSessionId——工作区归属才是根父口径）。
-                parentSessionId: childSessionId,
-                // 并发软闸与主装配点同款（缺 registry 保守拒绝）。
-                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
-                // 孙 agent pin → 父子 agent 的 savedModelId（四期门⑦：已知失败沿 Result 回传）。
-                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                resolveChildModelId: (grandchildDef: AgentDefinition): Result<ChildModelIds, AppError> => {
-                    return resolveChildModel(grandchildDef, opts.savedModelId, opts.workspaceModelId, "error.agent.grandchild_model_missing");
-                },
-                // 透传根父会话 id：孙 agent 的工作区同样指向根父，不指向中间子会话。
-                runChildAgent: async (grandchildDef: AgentDefinition, grandchildSessionId: string, grandchildOpts: RunChildAgentOptions): Promise<Result<AgentRunResult, AppError>> => {
-                    return this.runChildAgent({
-                        parentProjectId,
-                        parentSessionId,
-                        parentDepth: childDepth,
-                        parentScope: childAbortScope,
-                        def: grandchildDef,
-                        childSessionId: grandchildSessionId,
-                        opts: grandchildOpts,
-                        allowedPaths,
-                    });
-                },
-                depth: childDepth,
-                parentSignal: childAbortScope.signal,
-                callableAgents: callable,
-            },
-            // A-14 path policy：allowedPaths 与主装配点同一份（透传）。
-            allowedPaths,
-        };
 
         // 装配期 false：子 agent run 不走压缩编排。
         // 排障插桩：子 run 的 toolCtx 对账点。
@@ -1097,7 +1075,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
             // 文件工具入口用 VfsPathScopePolicy 校验（主闸），ToolPathPolicy 以同一集合做第二道。
             const allowedPaths = VfsRoots.sessionAllowedPaths(scope.projectId, scope.sessionId);
-            const vfs = this.vfs;
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
             const toolNames = CoreContainer.get("agentTools").resolveNames(definition, {
                 depth: 0,
@@ -1127,79 +1104,15 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 根 scope 在本函数入口建好并**已注册**（见函数头注释：前奏期间的停止
             // 不能被丢掉）。这里取它的 signal：toolCtx.signal 用它，同时作为 task 工具
             // 内子 agent run 的 parentSignal，让 registry.abort(sessionId) 也能级联到子 run。
-            const parentSignal = rootScope.signal;
             // website 装配前置：先算出 ctx 再展开进 toolCtx。
             const mainWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
             applyWebsiteToolAvailability(toolNames, mainWebsiteCtx);
+            const toolCtx = this.assembleToolContext({projectId: scope.projectId, rootSessionId: scope.sessionId, directParentSessionId: scope.sessionId, scope: rootScope, depth: 0, savedModelId, workspaceModelId, modelMissingCode: "error.agent.subagent_model_missing", callableAgents: callable, skills: skillsCtx, website: mainWebsiteCtx, allowedPaths, toolNames});
             websiteLog.info("website 装配点结果", {
                 point: "main",
                 hasCtx: true,
-                snapshot: mainWebsiteCtx.siteSnapshot.map((site) => site.id),
-            });
-            const toolCtx: BuiltinToolContext = {
-                vfs,
-                projectId: scope.projectId,
-                sessionId: scope.sessionId,
-                // 回合取消信号：ToolRunner 用它做取消竞速（所有工具的兜底），
-                // curl / website 还把它透传给 fetch，让在途请求同步 abort。
-                signal: parentSignal,
-                fileCache: this.fileCacheRepository,
-                // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
-                ...(skillsCtx != null ? {skills: skillsCtx} : {}),
-                // website 工具读取：站点读口 + 请求管理器 + 装配期站点描述快照。
-                website: mainWebsiteCtx,
-                // 本回合可用名单（准入闸）：名单筛选 + 占位展开 + website 可用性的产物。
-                toolNames,
-                // task 工具读取：depth=0，捕获主 agent run 的 savedModelId/workspaceModelId/signal。
-                subagent: {
-                    agentManager: this.agentManager,
-                    messages: this.messages,
-                    sessions: this.sessions,
-                    // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                createChildSession: async (title: string): Promise<Result<string, AppError>> => {
-                        const child = await this.sessions.createSubSession(scope.sessionId, scope.projectId, title);
-                        if (!child.ok) return Result.err(child.error);
-                        this.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
-                            parentSessionId: scope.sessionId,
-                            projectId: scope.projectId,
-                            childSessionId: child.value.id,
-                            title,
-                        });
-                        return Result.ok(child.value.id);
-                    },
-                    // 续用归属校验（spec D2 直接父口径）：主装配点的父就是本 run 的 scope.sessionId。
-                    parentSessionId: scope.sessionId,
-                    // 并发软闸（spec D6）：绑 agentAbortRegistry.has；**缺 registry 保守拒绝续用**
-                    // （?? true）——宁可让模型新开，也不要在无并发信息时赌一把。
-                    // 真正的硬互斥在 runChildAgent 内的 tryRegister claim（spec D5）。
-                    // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
-                    // 子 agent pin → 父 savedModelId（四期门⑦：已知失败沿 Result 回传给 task 工具）。
-                    // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => {
-                        return resolveChildModel(def, savedModelId, workspaceModelId, "error.agent.subagent_model_missing");
-                    },
-                    // 根父会话 id：子 agent 的 VFS / 工作区归属指向它（嵌套时孙 agent 也指向根父，不指向中间子会话）。
-                    runChildAgent: async (def: AgentDefinition, childSessionId: string, opts: RunChildAgentOptions): Promise<Result<AgentRunResult, AppError>> => {
-                        return this.runChildAgent({
-                            parentProjectId: scope.projectId,
-                            parentSessionId: scope.sessionId,
-                            parentDepth: 0,
-                            parentScope: rootScope,
-                            def,
-                            childSessionId,
-                            opts,
-                            allowedPaths,
-                        });
-                    },
-                    depth: 0,
-                    parentSignal,
-                    callableAgents: callable,
-                },
-                // A-14 path policy：与文件工具入口校验同一集合——
-                // ToolPathPolicy 第二道闸，越界 tool input 报 TOOL_FORBIDDEN。
-                allowedPaths,
-            };
+            snapshot: mainWebsiteCtx.siteSnapshot.map((site) => site.id),
+        });
             websiteLog.info("toolCtx 构造完成", {
                 point: "main",
                 hasWebsite: toolCtx.website != null,

@@ -11,7 +11,7 @@ import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+} from "@/internal/domain/model/tool/tool-context.js";
 import {  Agent  } from "../../src/api/model/agent/agent.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

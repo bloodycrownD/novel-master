@@ -39,7 +39,7 @@ import { Agent } from "../../src/api/model/agent/agent.js";
 import type { AgentManager } from "../../src/internal/domain/manager/agent/agent.manager.js";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
-import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext, BuiltinToolSubagentContext } from "@/internal/domain/model/tool/tool-context.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期

@@ -153,42 +153,14 @@ export const ToolPathPolicy = {
     },
 
     /**
-   * 鸭子读 ctx 上的 `allowedPaths` 字段（不强制 ctx 必须是 BuiltinToolContext）。
-   *
-   * @remarks
-   * `ToolRunner` 是 `Ctx = unknown` 的泛型，这里用 duck typing 把 path
-   * policy 与具体上下文类型解耦：只要 ctx 长得像 `{ allowedPaths?: string[] }`
-   * 就能套上策略。
-   *
-   * nm-style: keep-public — duck-typing 形状容错（非对象 / 缺字段 / null / 非数组逐级回落 undefined）是 ToolRunner 泛型解耦接缝的契约本体；6 处测试逐形状钉死，内联进 check 会把容错矩阵埋进组合入口。
-   */
-    readAllowedPaths(ctx: unknown): readonly string[] | undefined {
-        if (typeof ctx !== "object" || ctx === null) {
-            return undefined;
-        }
-        if (!("allowedPaths" in ctx)) {
-            return undefined;
-        }
-        const v = (ctx as { allowedPaths?: unknown }).allowedPaths;
-        if (v === undefined || v === null) {
-            return undefined;
-        }
-        if (Array.isArray(v)) {
-            return v as readonly string[];
-        }
-        return undefined;
-    },
-
-    /**
    * 一次性把策略跑完，返回首个越界路径或 `null`。
    *
-   * 这是 `ToolRunner.call()` 实际调的入口——把 input 抽取与 ctx 读取封装在一起，
-   * runner 那边只关心结果。顶层路径字段（path/from/to）按突变严格口径先过
+   * 这是 `ToolRunner.call()` 实际调的入口——把 input 抽取与名单判定封装在一起，
+   * runner 那边只关心结果。`allowedPaths === undefined` 表示不限制。顶层路径字段（path/from/to）按突变严格口径先过
    * 一遍（fs `ls` 的 `path` 是读导航，除外）；其余读路径（options.cwd /
    * options.pathPrefix / fileAttachment）按宽口径过。
    */
-    check(input: unknown, ctx: unknown): string | null {
-        const allowedPaths = ToolPathPolicy.readAllowedPaths(ctx);
+    check(input: unknown, allowedPaths?: readonly string[]): string | null {
         if (allowedPaths === undefined || typeof input !== "object" || input === null) {
             return null;
         }

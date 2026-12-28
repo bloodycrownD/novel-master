@@ -19,12 +19,7 @@ import type { McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import type { RegisteredTool, Tool, ToolSchema } from "@/internal/domain/manager/tool/core/tool.manager.js";
-import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
-import { FileTools } from "../vfs/vfs-tools.manager.js";
-import { subagentTool } from "../subagent/subagent-tool.manager.js";
-import { skillTool } from "../skill/skill-tool.manager.js";
-import { curlTool } from "../curl/curl-tool.manager.js";
-import { websiteTool } from "../website/website-tool.manager.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
 const log = LogFactory.create("tool.mcp");
 
@@ -38,12 +33,12 @@ const NEVER_ABORTED_SIGNAL: AbortSignal = new AbortController().signal;
 const NO_INPUT_JSON_SCHEMA: ToolSchema = { type: "object", properties: {} };
 
 /** 内置工具实体清单（注册序；register / ensure / names 共用同一来源，名单与顺序同注册表）。 */
-const builtinTools = (): RegisteredTool<BuiltinToolContext>[] => [
-    ...FileTools.create(),
-    subagentTool,
-    skillTool,
-    curlTool,
-    websiteTool,
+const builtinTools = (): RegisteredTool[] => [
+    ...CoreContainer.get("fileTools").create(),
+    CoreContainer.get("subagentTool"),
+    CoreContainer.get("skillTool"),
+    CoreContainer.get("curlTool"),
+    CoreContainer.get("websiteTool"),
     {
         name: "mcp",
         description: () => "MCP 服务器提供的工具",
@@ -53,7 +48,7 @@ const builtinTools = (): RegisteredTool<BuiltinToolContext>[] => [
             return Result.err(new AppError("TOOL_FAILED", { toolName: "mcp", detail: "占位工具不可调用：装配期应已被替换或注销" }));
         },
     },
-];
+] as RegisteredTool[];
 
 export const BuiltinTools = {
     /** 工具登记表管理器（内部行 toolRegistry）：全局唯一那张表住它的取值属性。 */
@@ -145,11 +140,11 @@ export const BuiltinTools = {
                     return outcome;
                 },
             };
-            const tool: Tool<unknown, string, BuiltinToolContext> = {
+            const tool: Tool<unknown, string, ToolRunScope> = {
                 name,
                 description: () => `${prefix} ${entry.description ?? entry.name}`,
                 inputSchema: entry.inputSchema ?? NO_INPUT_JSON_SCHEMA,
-                async run(input: unknown, ctx: BuiltinToolContext): Promise<Result<string, AppError>> {
+                async run(input: unknown, ctx: ToolRunScope): Promise<Result<string, AppError>> {
                     const called = await deps.call(entry.name, input, ctx.signal ?? NEVER_ABORTED_SIGNAL);
                     // 取消是控制流不是失败；MCP 没有 replaced 生产者，两种中断同收 TOOL_CANCELLED。
                     if ("kind" in called) {

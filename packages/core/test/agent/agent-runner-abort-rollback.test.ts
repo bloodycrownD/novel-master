@@ -24,7 +24,7 @@ import {  AbortScopeFactory  } from "@/internal/domain/component/abort/abort-sco
 import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 /** 模型请求假件：现行 runner 经 llmProtocolManager 行发请求（modelRequestService 行已随
  * model-request 中间层退役，4c8e7b275）；假件收 LlmChatRequest、回在途请求契约。 */
 type ModelRequestStub = { request: (req: LlmChatRequest) => InFlightRequest<LlmChatResult> };

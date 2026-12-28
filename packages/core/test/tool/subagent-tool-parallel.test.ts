@@ -8,7 +8,7 @@ import {  subagentTool  } from "../../src/internal/domain/manager/tool/subagent/
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
-} from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+} from "@/internal/domain/model/tool/tool-context.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  Result  } from "../../src/api/common/errors/result.js";

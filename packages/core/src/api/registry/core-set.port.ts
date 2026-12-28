@@ -134,7 +134,13 @@ import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-r
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import type { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
 import type { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
-import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { FileTools as FileToolsType } from "@/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
+import type { subagentTool as subagentToolValue } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
+import type { SubagentSession } from "@/internal/domain/manager/tool/subagent/subagent-session.manager.js";
+import type { skillTool as skillToolValue } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
+import type { curlTool as curlToolValue } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
+import type { websiteTool as websiteToolValue } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
@@ -415,7 +421,15 @@ export interface CoreContainerRows {
     /** 工具登记表管理器（tool-registry.manager 的 ToolRegistry；全局唯一那张表——名字 → 工具实体——住它的取值属性，注册 / 注销 / 按名查 / 列出是对表的方法）。 */
     readonly toolRegistry: ToolRegistry;
     /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字从 toolRegistry 那张表查实体，本回合可用名单经 ctx.toolNames 调用时上传）。 */
-    readonly toolRunner: ToolRunner<BuiltinToolContext>;
+    readonly toolRunner: ToolRunner<ToolRunScope>;
+    /** 内置工具实体（无状态单件；文件工具是工厂对象）。 */
+    readonly fileTools: typeof FileToolsType;
+    readonly subagentTool: typeof subagentToolValue;
+    readonly skillTool: typeof skillToolValue;
+    readonly curlTool: typeof curlToolValue;
+    readonly websiteTool: typeof websiteToolValue;
+    /** 子会话创建（task 工具派生子代理时建行并发事件）。 */
+    readonly subagentSession: SubagentSession;
     /** fs 命令管理器（tool/fs-command/fs-command.manager 的 FsCommandManager；fs 工具命令执行与突变分类）。 */
     readonly fsCommandManager: FsCommandManager;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */

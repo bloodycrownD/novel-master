@@ -7,7 +7,7 @@ import { McpToolSlug } from "../../src/internal/domain/component/mcp/mcp-tool-na
 import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { ToolRunner } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/model/tool/tool-output-limits.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { novelMasterTestFixture } from "../helpers/novel-master-fixture.js";
 import { registerInternalRow } from "../helpers/fresh-core.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";

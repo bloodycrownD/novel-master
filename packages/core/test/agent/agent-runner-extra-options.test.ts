@@ -21,7 +21,7 @@ import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import { InMemoryAgentSession } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { AbortScopeFactory } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
 import { DefaultAgentRunner } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
 import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import { createMemorySessionKkv } from "../helpers/prompt-layout-test-helpers.js";

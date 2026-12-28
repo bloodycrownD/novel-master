@@ -27,7 +27,7 @@ import {  Random  } from "../../src/api/common/util/random.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 import {  ToolResultFormatter  } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 import { modelRequest } from "./model-request-stub.js";
 import {  type LlmChatResult, type LlmProtocolKind  } from "../../src/api/model/llm/index.js";

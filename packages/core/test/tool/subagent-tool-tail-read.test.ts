@@ -16,7 +16,7 @@ import {  subagentTool  } from "../../src/internal/domain/manager/tool/subagent/
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
-} from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+} from "@/internal/domain/model/tool/tool-context.js";
 import {  Agent  } from "../../src/api/model/agent/agent.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import {  Result  } from "../../src/api/common/errors/result.js";

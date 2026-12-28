@@ -24,7 +24,7 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 import type { Model } from "@novel-master/core/model/provider";
 import { modelRequest, type ModelRequestStub } from "./model-request-stub.js";
 import { ModelDefaultSettingsFactory } from "../../src/internal/domain/component/model/model-default-settings.factory.js";

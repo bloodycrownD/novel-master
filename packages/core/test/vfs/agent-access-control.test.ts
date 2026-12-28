@@ -19,7 +19,7 @@ import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
-import type {  BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type {  BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 
 /**
  * 访问规则定向测试（spec Step 8 / §3.3，T-ACC1 + T-ACC2）。

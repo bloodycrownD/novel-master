@@ -24,7 +24,7 @@ import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/mes
 import { SimpleEventBus } from "@novel-master/core/common";
 import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../../helpers/split-tool-registry.js";
-import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import type { VfsManager } from "../../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  createMemorySessionKkv, fileCacheRepositoryOverSessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";

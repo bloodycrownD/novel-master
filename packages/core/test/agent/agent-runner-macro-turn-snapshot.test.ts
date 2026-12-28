@@ -11,7 +11,7 @@ import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
 import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";

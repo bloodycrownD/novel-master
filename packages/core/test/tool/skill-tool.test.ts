@@ -15,7 +15,7 @@ import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/regi
 import {  skillTool  } from "../../src/internal/domain/manager/tool/skill/skill-tool.manager.js";
 import { validateJsonSchema } from "../../src/api/common/validation/json-schema.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/manager/tool/core/tool.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import type {
     Skill,
     SkillLocationFilter,

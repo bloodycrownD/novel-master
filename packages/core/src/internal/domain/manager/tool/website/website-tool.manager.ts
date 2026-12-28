@@ -14,7 +14,8 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
-import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
+import type { WebsiteToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { OverflowSink } from "../core/overflow-sink.manager.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
@@ -39,7 +40,7 @@ type WebsiteToolOutput = string | {
 };
 
 /** 静态 `website` 工具实例；描述逐站点段来自装配期 `siteSnapshot`。 */
-export const websiteTool: Tool<WebsiteToolInput, WebsiteToolOutput, BuiltinToolContext> = {
+export const websiteTool: Tool<WebsiteToolInput, WebsiteToolOutput, WebsiteToolContext> = {
     name: WEBSITE_TOOL_NAME,
     description: (ctx) => {
         const siteList = ctx.website?.siteSnapshot;
@@ -88,8 +89,7 @@ ${siteSection}
             log.warn("website run：ctx.website 未注入（工具未装配网站上下文）");
             return Result.err(websiteResult.error);
         }
-        const website = websiteResult.value;
-        const found = await website.queryById(input.site);
+        const found = await CoreContainer.get("websiteService").queryById(input.site);
         const foundSite = found.ensure((site) => site != null, new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_site_not_found", params: { site: input.site } } }));
         if (!foundSite.ok) {
             return Result.err(foundSite.error);
@@ -100,7 +100,7 @@ ${siteSection}
                 descriptor: { key: "error.tool.website_site_not_runnable", params: { site: site.id } },
             }));
         }
-        const request = website.run(site, input.params ?? {}, ctx.signal);
+        const request = CoreContainer.get("websiteRequestManager").run(site, input.params ?? {}, ctx.signal);
         const outcome = await request.result;
         if (outcome.kind === "failed") {
             return Result.err(outcome.error);

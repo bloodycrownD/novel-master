@@ -17,7 +17,7 @@ import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkill
 import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { MessageBodyText } from "../../src/internal/domain/component/message/message-body-text-formatter.js";

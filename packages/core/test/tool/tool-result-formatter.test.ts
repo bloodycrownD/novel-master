@@ -16,7 +16,7 @@ import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
 import { ToolResultFormats } from "../../src/internal/domain/component/tool/tool-result-formats.registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
-import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext, BuiltinToolSubagentContext } from "@/internal/domain/model/tool/tool-context.js";
 import { FileTools } from "../../src/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
 import { curlTool } from "../../src/internal/domain/manager/tool/curl/curl-tool.manager.js";
 import { skillTool } from "../../src/internal/domain/manager/tool/skill/skill-tool.manager.js";

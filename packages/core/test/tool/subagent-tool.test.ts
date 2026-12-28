@@ -12,7 +12,7 @@ import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+} from "@/internal/domain/model/tool/tool-context.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 /** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
 const agentTools = new AgentTools();

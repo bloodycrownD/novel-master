@@ -12,7 +12,8 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
-import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
+import type { TaskToolContext } from "@/internal/domain/model/tool/tool-context.js";
 
 /** 续用已有子会话的消息数上限；超过就引导去掉 sessionId 新开。 */
 export const TASK_SESSION_RESUME_MAX_MESSAGES = 300;
@@ -51,7 +52,7 @@ const SUBAGENT_MAX_DEPTH = 2;
 const RESUME_GUIDE = "去掉 sessionId 重新调用即可新开一个子会话。";
 
 /** 静态 `task` 工具实例。 */
-export const subagentTool: Tool<TaskToolInput, TaskToolOutput, BuiltinToolContext> = {
+export const subagentTool: Tool<TaskToolInput, TaskToolOutput, TaskToolContext> = {
     name: "task",
     description: (ctx) => {
         const callable = ctx.subagent?.callableAgents ?? [];
@@ -113,7 +114,7 @@ ${callableList}
             return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `已达子代理递归上限（depth=${subagent.depth}），不允许再派生` }));
         }
 
-        const entriesResult = await subagent.agentManager.queryMergedByProjectId(ctx.projectId);
+        const entriesResult = await CoreContainer.get("agentManager").queryMergedByProjectId(ctx.session.projectId);
         if (!entriesResult.ok) {
             return Result.err(entriesResult.error);
         }
@@ -149,7 +150,7 @@ ${callableList}
         const requestedSessionId = input.sessionId?.trim() ?? "";
         let childSessionId: string;
         if (requestedSessionId.length > 0) {
-            const sessionResult = await subagent.sessions.queryById(requestedSessionId);
+            const sessionResult = await CoreContainer.get("sessionRuntimeService").queryById(requestedSessionId);
             if (!sessionResult.ok) { return Result.err(sessionResult.error); }
             if (sessionResult.value == null) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `找不到子会话 "${requestedSessionId}"（可能已被删除）。${RESUME_GUIDE}` }));
@@ -160,7 +161,7 @@ ${callableList}
             if (subagent.isSessionRunActive(requestedSessionId)) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 正在运行中，不能同时续用。${RESUME_GUIDE}` }));
             }
-            const existingRead = await subagent.messages.queryByParams({ sessionId: requestedSessionId });
+            const existingRead = await CoreContainer.get("messageRuntimeService").queryByParams({ sessionId: requestedSessionId });
             if (!existingRead.ok) {
                 return Result.err(existingRead.error);
             }
@@ -170,7 +171,7 @@ ${callableList}
             }
             childSessionId = requestedSessionId;
         } else {
-            const created = await subagent.createChildSession(title);
+            const created = await CoreContainer.get("subagentSession").createChildSession(subagent.parentSessionId, ctx.session.projectId, title);
             if (!created.ok) {
                 return Result.err(created.error);
             }
@@ -197,7 +198,7 @@ ${callableList}
         const result = runOutcome.value;
 
         // 子会话不压缩，按尾读 assistant 取末条文本（limit 8 给连续无正文 step 留余量）。
-        const childMessagesRead = await subagent.messages.queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
+        const childMessagesRead = await CoreContainer.get("messageRuntimeService").queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
         if (!childMessagesRead.ok) {
             return Result.err(childMessagesRead.error);
         }

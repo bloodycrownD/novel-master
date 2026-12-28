@@ -14,7 +14,7 @@ import { AppError, AppErrorOps } from "@novel-master/core/common";
 import { Result } from "../../src/api/common/errors/result.js";
 
 import {  ToolDefinitionsRegistry  } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import {  rejectsErr  } from "../helpers/result-unwrap.js";
 
 const BASE_DEF: AgentDefinition = {

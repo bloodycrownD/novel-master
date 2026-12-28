@@ -7,7 +7,7 @@ import { AgentDefinitionValidator } from "../../src/internal/domain/component/ag
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import { FileToolNames } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
-import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { McpToolSlug } from "../../src/internal/domain/component/mcp/mcp-tool-name-formatter.js";

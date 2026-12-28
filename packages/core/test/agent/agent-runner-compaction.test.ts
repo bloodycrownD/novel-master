@@ -26,7 +26,7 @@ import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { MessageRuntimeService } from "../../src/api/service/message/port/message-runtime.port.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
 import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
 import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";

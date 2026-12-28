@@ -8,6 +8,7 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { validateJsonSchema } from "@/api/common/validation/json-schema.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 import { FsCommandManager } from "../fs-command/fs-command.manager.js";
 import { ToolPathPolicy } from "../../../component/tool/tool-path-policy.js";
@@ -52,9 +53,9 @@ function failedOutcome(error: unknown): ParallelToolOutcome {
  *
  * 登记内部行 `toolRunner`，构造函数不收参数：调用工具时拿名字去全局唯一那张表
  * （toolRegistry 行）查实体，上下文在调用时传进去；本回合可用的名字集合经
- * `ctx.toolNames` 做准入闸。
+ * `ctx.policy.toolNames` 做准入闸、`ctx.policy.allowedPaths` 做路径闸。
  */
-export class ToolRunner<Ctx = unknown> {
+export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
     /** 工具登记表管理器（内部行 toolRegistry；按名字从那张唯一的表查实体）。 */
     private get toolRegistry() { return CoreContainer.get("toolRegistry"); }
 
@@ -65,7 +66,7 @@ export class ToolRunner<Ctx = unknown> {
      * 路径白名单在调用工具前后的固定次序执行。
      */
     async call<Output = unknown>(name: string, input: unknown, ctx: Ctx): Promise<Result<Output, AppError>> {
-        const turnNames = (ctx as { readonly toolNames?: ReadonlySet<string> } | null | undefined)?.toolNames;
+        const turnNames = ctx.policy.toolNames;
         const tool = this.toolRegistry.get(name);
         if (!tool || (turnNames != null && !turnNames.has(name))) {
             return Result.err(new AppError("TOOL_NOT_FOUND", { toolName: name, detail: `Tool not registered: ${name}` }));
@@ -79,13 +80,13 @@ export class ToolRunner<Ctx = unknown> {
         const runInput: unknown = parsedIn.value;
 
         // path 白名单二次校验（schema 之后的第二道闸）。
-        const disallowedPath = ToolPathPolicy.check(runInput, ctx);
+        const disallowedPath = ToolPathPolicy.check(runInput, ctx.policy.allowedPaths);
         if (disallowedPath !== null) {
             return Result.err(new AppError("TOOL_FORBIDDEN", { toolName: name, path: disallowedPath, detail: `Tool path outside allowed scope: ${name} -> ${disallowedPath}` }));
         }
 
         try {
-            const signal = (ctx as { readonly signal?: AbortSignal } | null | undefined)?.signal;
+            const signal = ctx.signal;
             // 进入时 signal 已 abort：在启动工具副作用之前返回取消。
             if (signal?.aborted) {
                 return Result.err(new AppError("TOOL_CANCELLED", { toolName: name }));

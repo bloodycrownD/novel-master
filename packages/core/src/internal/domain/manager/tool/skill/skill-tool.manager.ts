@@ -12,7 +12,8 @@ import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { SKILL_TOOL_NAME, type Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
-import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
+import { CoreContainer } from "@/api/registry/core-container.js";
+import type { SkillToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 
@@ -41,7 +42,7 @@ interface SkillToolLoadOutput {
 const SKILL_LOAD_SEEN_TIP = "该技能 SKILL.md 全文已在本请求提示词中（$ 引用或先前 load），无需重复装载。";
 
 /** 静态 `skill` 工具实例：load 读生效副本，name 先按展示名再按身份 name 匹配。 */
-export const skillTool: Tool<SkillToolInput, SkillToolLoadOutput, BuiltinToolContext> = {
+export const skillTool: Tool<SkillToolInput, SkillToolLoadOutput, SkillToolContext> = {
     name: SKILL_TOOL_NAME,
     description: (ctx) => {
         const usable = (ctx.skills?.effective ?? []).filter((s) => s.effective);
@@ -105,7 +106,7 @@ ${availableSkills}
         } else {
             location = { domain: "global", name: skillId };
         }
-        const found = await skills.service.queryByLocation(location);
+        const found = await CoreContainer.get("skillsService").queryByLocation(location);
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -118,7 +119,7 @@ ${availableSkills}
                 action: "load",
                 name: skillId,
                 domain: skill.domain,
-                projectId: ctx.projectId,
+                projectId: ctx.session.projectId,
                 path: SKILL_ENTRY_FILE,
                 content: SKILL_LOAD_SEEN_TIP,
                 version: skill.version,
@@ -131,7 +132,7 @@ ${availableSkills}
             action: "load",
             name: skillId,
             domain: skill.domain,
-            projectId: ctx.projectId,
+            projectId: ctx.session.projectId,
             path: SKILL_ENTRY_FILE,
             content,
             version: skill.version,

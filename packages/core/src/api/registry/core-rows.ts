@@ -81,7 +81,13 @@ import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
-import type { BuiltinToolContext } from "@/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import { FileTools } from "@/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
+import { subagentTool } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
+import { SubagentSession } from "@/internal/domain/manager/tool/subagent/subagent-session.manager.js";
+import { skillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
+import { curlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
+import { websiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
@@ -571,7 +577,14 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 通道、允许路径清单等）由调用方逐方法上传（见各类头注释与 restore-path 等行注）。
     agentRunner: () => new DefaultAgentRunner(),
     toolRegistry: () => new ToolRegistry(),
-    toolRunner: () => new ToolRunner<BuiltinToolContext>(),
+    toolRunner: () => new ToolRunner<ToolRunScope>(),
+    // 内置工具实体（无状态，托管一代一份）：文件工具工厂与四个单件工具；BuiltinTools 从这里取再去登记。
+    fileTools: () => FileTools,
+    subagentTool: () => subagentTool,
+    skillTool: () => skillTool,
+    curlTool: () => curlTool,
+    websiteTool: () => websiteTool,
+    subagentSession: () => new SubagentSession(),
     fsCommandManager: () => new FsCommandManager(),
     attachmentHydrator: () => new AttachmentHydrator(),
     compactionOps: () => new CompactionOps(),

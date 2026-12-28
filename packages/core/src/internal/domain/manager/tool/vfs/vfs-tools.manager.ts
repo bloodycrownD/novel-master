@@ -5,7 +5,7 @@
  */
 import type { Tool } from "@/internal/domain/manager/tool/core/tool.manager.js";
 import type { VfsGrepMatch } from "@/api/model/vfs/vfs-reading.js";
-import type { BuiltinToolContext } from "../core/builtin-tool-context.manager.js";
+import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { FsCommandParser, type FsCommandResult } from "../../../component/command/fs-command.parser.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../../model/tool/tool-output-limits.js";
@@ -48,11 +48,11 @@ export const FileTools = {
      *
      * nm-style: keep-public — 内置工具工厂是本模块唯一产物，BuiltinTools.register 只做注册编排；4 个测试文件直接构造工具，内联等于把整段工具定义并进注册器。
      *
-     * 访问范围由 `ctx.allowedPaths` 决定：每个工具入口先用 `VfsPathScopePolicy` 校验路径
-     * （越界报 VFS_FORBIDDEN），列表 / 搜索结果按范围过滤；`ctx.allowedPaths` 未给时不限制。
+     * 访问范围由 `ctx.policy.allowedPaths` 决定：每个工具入口先用 `VfsPathScopePolicy` 校验路径
+     * （越界报 VFS_FORBIDDEN），列表 / 搜索结果按范围过滤；`ctx.policy.allowedPaths` 未给时不限制。
      */
-    create(): readonly Tool<any, any, BuiltinToolContext>[] {
-        const read: Tool<{ path: string; offset?: number; limit?: number }, ReadToolOutput, BuiltinToolContext> = {
+    create(): readonly Tool<any, any, VfsToolContext>[] {
+        const read: Tool<{ path: string; offset?: number; limit?: number }, ReadToolOutput, VfsToolContext> = {
             name: "read",
             description: () => `读取单个文件的文本内容。只读，不修改文件。path 使用树内完整绝对路径。
 
@@ -92,11 +92,11 @@ export const FileTools = {
             async run(input, ctx) {
                 const offset = input.offset ?? 1;
                 const limit = input.limit ?? TOOL_OUTPUT_MAX_LINES;
-                const scoped = VfsPathScopePolicy.check(input.path, "read", ctx.allowedPaths);
+                const scoped = VfsPathScopePolicy.check(input.path, "read", ctx.policy.allowedPaths);
                 if (!scoped.ok) {
                     return Result.err(scoped.error);
                 }
-                const raw = await ctx.vfs.read(scoped.value);
+                const raw = await CoreContainer.get("vfsManager").read(scoped.value);
                 if (!raw.ok) {
                     return Result.err(raw.error);
                 }
@@ -140,7 +140,7 @@ export const FileTools = {
             },
         };
 
-        const write: Tool<{ path: string; content: string }, Record<string, never>, BuiltinToolContext> = {
+        const write: Tool<{ path: string; content: string }, Record<string, never>, VfsToolContext> = {
             name: "write",
             description: () => `写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。
 
@@ -168,11 +168,11 @@ export const FileTools = {
                     return Result.err(resolved.error);
                 }
                 const logicalPath = resolved.value;
-                const scoped = VfsPathScopePolicy.check(logicalPath, "write", ctx.allowedPaths);
+                const scoped = VfsPathScopePolicy.check(logicalPath, "write", ctx.policy.allowedPaths);
                 if (!scoped.ok) {
                     return Result.err(scoped.error);
                 }
-                const result = await ctx.vfs.write(scoped.value, input.content);
+                const result = await CoreContainer.get("vfsManager").write(scoped.value, input.content);
                 if (!result.ok) {
                     return Result.err(result.error);
                 }
@@ -186,7 +186,7 @@ export const FileTools = {
             oldString: string;
             newString?: string;
             options?: { replaceAll?: boolean };
-        }, { replacements: number }, BuiltinToolContext> = {
+        }, { replacements: number }, VfsToolContext> = {
             name: "edit",
             description: () => `在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。
 
@@ -209,11 +209,11 @@ export const FileTools = {
             },
             outputSchema: { type: "object", properties: { replacements: { type: "integer" } }, required: ["replacements"] },
             async run(input, ctx) {
-                const scoped = VfsPathScopePolicy.check(input.path, "write", ctx.allowedPaths);
+                const scoped = VfsPathScopePolicy.check(input.path, "write", ctx.policy.allowedPaths);
                 if (!scoped.ok) {
                     return Result.err(scoped.error);
                 }
-                const edited = await ctx.vfs.edit(scoped.value, input.oldString, input.newString ?? "", input.options);
+                const edited = await CoreContainer.get("vfsManager").edit(scoped.value, input.oldString, input.newString ?? "", input.options);
                 if (!edited.ok) {
                     return Result.err(edited.error);
                 }
@@ -228,7 +228,7 @@ export const FileTools = {
             paths?: string[];
             to?: string;
             recursive?: boolean;
-        }, FsCommandResult, BuiltinToolContext> = {
+        }, FsCommandResult, VfsToolContext> = {
             name: "fs",
             description: () => `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。
 
@@ -275,11 +275,11 @@ export const FileTools = {
                 if (!parsed.ok) {
                     return Result.err(parsed.error);
                 }
-                return CoreContainer.get("fsCommandManager").execute(parsed.value, ctx.allowedPaths);
+                return CoreContainer.get("fsCommandManager").execute(parsed.value, ctx.policy.allowedPaths);
             },
         };
 
-        const glob: Tool<{ pattern: string; options?: { cwd?: string } }, GlobToolOutput, BuiltinToolContext> = {
+        const glob: Tool<{ pattern: string; options?: { cwd?: string } }, GlobToolOutput, VfsToolContext> = {
             name: "glob",
             description: () => `按 glob 模式查找路径列表。只返回路径，不读文件内容，返回的路径均为树内完整绝对路径。
 
@@ -304,17 +304,17 @@ export const FileTools = {
             async run(input, ctx) {
                 let options = input.options;
                 if (options?.cwd != null) {
-                    const scopedCwd = VfsPathScopePolicy.check(options.cwd, "read", ctx.allowedPaths);
+                    const scopedCwd = VfsPathScopePolicy.check(options.cwd, "read", ctx.policy.allowedPaths);
                     if (!scopedCwd.ok) {
                         return Result.err(scopedCwd.error);
                     }
                     options = { ...options, cwd: scopedCwd.value };
                 }
-                const allPaths = await ctx.vfs.glob(input.pattern, options);
+                const allPaths = await CoreContainer.get("vfsManager").glob(input.pattern, options);
                 if (!allPaths.ok) {
                     return Result.err(allPaths.error);
                 }
-                const visiblePaths = allPaths.value.filter((path) => VfsPathScopePolicy.allows(path, "read", ctx.allowedPaths));
+                const visiblePaths = allPaths.value.filter((path) => VfsPathScopePolicy.allows(path, "read", ctx.policy.allowedPaths));
                 const capped = ToolOutputLimits.capMatchList(visiblePaths, TOOL_OUTPUT_MAX_MATCHES, (p) => p);
                 return Result.ok({ paths: capped.items, total: capped.total, truncated: capped.truncated });
             },
@@ -331,7 +331,7 @@ export const FileTools = {
                 contextLines?: number;
                 oneMatchPerFile?: boolean;
             };
-        }, GrepToolOutput, BuiltinToolContext> = {
+        }, GrepToolOutput, VfsToolContext> = {
             name: "grep",
             description: () => `在文件**内容**中搜索，返回 path、行号、列号与 excerpt。
 
@@ -376,17 +376,17 @@ export const FileTools = {
             async run(input, ctx) {
                 let options = input.options;
                 if (options?.pathPrefix != null) {
-                    const scopedPrefix = VfsPathScopePolicy.check(options.pathPrefix, "read", ctx.allowedPaths);
+                    const scopedPrefix = VfsPathScopePolicy.check(options.pathPrefix, "read", ctx.policy.allowedPaths);
                     if (!scopedPrefix.ok) {
                         return Result.err(scopedPrefix.error);
                     }
                     options = { ...options, pathPrefix: scopedPrefix.value };
                 }
-                const rawMatches = await ctx.vfs.grep(input.pattern, options);
+                const rawMatches = await CoreContainer.get("vfsManager").grep(input.pattern, options);
                 if (!rawMatches.ok) {
                     return Result.err(rawMatches.error);
                 }
-                const visibleMatches = rawMatches.value.filter((m) => VfsPathScopePolicy.allows(m.path, "write", ctx.allowedPaths));
+                const visibleMatches = rawMatches.value.filter((m) => VfsPathScopePolicy.allows(m.path, "write", ctx.policy.allowedPaths));
                 const withTruncatedExcerpts = visibleMatches.map((m) => ({
                     ...m,
                     excerpt: ToolOutputLimits.truncateLine(m.excerpt).line,

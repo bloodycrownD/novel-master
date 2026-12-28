@@ -32,7 +32,7 @@ import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/regist
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { createMemorySessionKkv } from "../helpers/prompt-layout-test-helpers.js";
 import { noopModelRepository } from "../helpers/noop-model-repo.js";
-import { type BuiltinToolContext } from "../../src/internal/domain/manager/tool/core/builtin-tool-context.manager.js";
+import { type BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { type VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 
