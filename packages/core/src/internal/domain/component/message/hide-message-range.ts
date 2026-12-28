@@ -1,14 +1,13 @@
 /**
- * hide-message 事件：解析 depth slice 的 seq 隐藏范围。
+ * hide-message 事件：从待隐藏的消息里解析出实际要隐藏的 seq 范围。
  *
- * @module domain/manager/depth/resolve-hide-message-range
+ * @module domain/component/message/hide-message-range
  */
 
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
-import type { DepthSlice } from "../../component/depth/depth-slice.parser.js";
 
-interface HideMessageSeqRange {
+export interface HideMessageSeqRange {
     readonly fromSeq: number;
     readonly toSeq: number;
 }
@@ -30,10 +29,9 @@ export const HideMessageRange = {
    * `null`，放弃本次压缩。
    *
    * @param visible - 可见消息（seq 升序）
-   * @param slice - depth 区间
    * @param messageIds - slice 内待隐藏的消息 id
    */
-    resolve(visible: readonly NovelMasterChatMessage[], _slice: DepthSlice, messageIds: readonly string[]): HideMessageSeqRange | null {
+    resolve(visible: readonly NovelMasterChatMessage[], messageIds: readonly string[]): HideMessageSeqRange | null {
         if (messageIds.length === 0) {
             return null;
         }

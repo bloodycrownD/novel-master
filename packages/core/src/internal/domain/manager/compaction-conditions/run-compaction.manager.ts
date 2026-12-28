@@ -29,7 +29,7 @@
  */
 
 import { DepthSliceParser, type DepthSlice } from "@/internal/domain/component/depth/depth-slice.parser.js";
-import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
+import { HideMessageRange } from "@/internal/domain/component/message/hide-message-range.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
@@ -143,7 +143,7 @@ export class CompactionOps {
                 const fullRows = fullRowsOutcome.value;
                 const fullById = new Map(fullRows.map((m) => [m.id, m]));
                 const mergedVisible = visible.map((m) => fullById.get(m.id) ?? m);
-                const range = HideMessageRange.resolve(mergedVisible, slice, ids.value);
+                const range = HideMessageRange.resolve(mergedVisible, ids.value);
                 if (range != null) {
                     // hide 前最后一个检查点：从这里开始进入不可中断尾段（hide →
                     // KKV 清理），中途抛错会留下半应用态。

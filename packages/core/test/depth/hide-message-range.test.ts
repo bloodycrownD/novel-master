@@ -1,5 +1,5 @@
 /**
- * resolve-hide-message-range 单测。
+ * hide-message-range 单测。
  *
  * 最终口径：`startDepth` 是启发式起点，从 slice 最新边界向更旧方向找第一条
  * 真用户输入（user 且非 tool_result），只隐藏严格更旧的消息；锚点起的整轮
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import type { ContentBlock } from "../../src/api/model/message/content-block.js";
-import {  HideMessageRange  } from "../../src/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
+import {  HideMessageRange  } from "../../src/internal/domain/component/message/hide-message-range.js";
 import {  DepthSliceParser, type DepthSlice  } from "../../src/internal/domain/component/depth/depth-slice.parser.js";
 
 function filterVisible(messages: readonly NovelMasterChatMessage[]): NovelMasterChatMessage[] {
@@ -47,7 +47,7 @@ describe("HideMessageRange.resolve", () => {
         const slice = { startDepth: 6 };
         const ids = idsInSlice(vis, slice);
         assert.equal(ids.length, 4);
-        const range = HideMessageRange.resolve(vis, slice, ids);
+        const range = HideMessageRange.resolve(vis, ids);
         assert.ok(range);
         // 边界 seq4 是 assistant，向旧走到 seq3 真用户输入，隐藏 1..2；
         // 保留 seq3..seq10 共 8 条（≥ 7），可见开头为 user。
@@ -64,7 +64,7 @@ describe("HideMessageRange.resolve", () => {
         // …——用户期望的「user assistant tool call tool result」形态。
         const slice = { startDepth: 6 };
         const ids = idsInSlice(vis, slice);
-        const range = HideMessageRange.resolve(vis, slice, ids);
+        const range = HideMessageRange.resolve(vis, ids);
         assert.ok(range);
         assert.equal(range.fromSeq, 1);
         assert.equal(range.toSeq, 2);
@@ -77,7 +77,7 @@ describe("HideMessageRange.resolve", () => {
         // 隐藏 1..8，保留 9..12。
         const slice = { startDepth: 3 };
         const ids = idsInSlice(vis, slice);
-        const range = HideMessageRange.resolve(vis, slice, ids);
+        const range = HideMessageRange.resolve(vis, ids);
         assert.ok(range);
         assert.equal(range.fromSeq, 1);
         assert.equal(range.toSeq, 8);
@@ -87,7 +87,7 @@ describe("HideMessageRange.resolve", () => {
         // n=7，depth 2..4 → seq 3..5；seq5 是真用户输入 → 隐藏 3..4。
         const slice = { startDepth: 2, endDepth: 4 };
         const ids = idsInSlice(visible, slice);
-        const range = HideMessageRange.resolve(visible, slice, ids);
+        const range = HideMessageRange.resolve(visible, ids);
         assert.ok(range);
         assert.equal(range.fromSeq, 3);
         assert.equal(range.toSeq, 4);
@@ -98,7 +98,7 @@ describe("HideMessageRange.resolve", () => {
         // 可隐藏，跳过本次压缩。
         const slice = { startDepth: 6 };
         const ids = idsInSlice(visible, slice);
-        const range = HideMessageRange.resolve(visible, slice, ids);
+        const range = HideMessageRange.resolve(visible, ids);
         assert.equal(range, null);
     });
 
@@ -110,7 +110,7 @@ describe("HideMessageRange.resolve", () => {
         // 放弃压缩返回 null，避免压缩后可见历史以 assistant 开头。
         const slice = { startDepth: 5, endDepth: 8 };
         const ids = idsInSlice(vis, slice);
-        const range = HideMessageRange.resolve(vis, slice, ids);
+        const range = HideMessageRange.resolve(vis, ids);
         assert.equal(range, null);
     });
 });

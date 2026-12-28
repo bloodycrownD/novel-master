@@ -114,11 +114,6 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // agent-runner-deps）消费该契约。同 tool↔agent 的编排对偶先例。
     "manager:compaction-conditions -> manager:agent",
     "manager:agent -> manager:compaction-conditions",
-    // 服务组装（service-composition §8.2 B1）：压缩执行本体落 manager/compaction-conditions
-    // 后，隐藏区间解析直引 manager/depth 的 HideMessageRange.resolve（hide range 解析的唯一
-    // 实现，component 落点撞 R2 跨主题）——压缩与深度解析是同层跨主题的编排对偶，先例同
-    // manager:compaction-conditions ↔ manager:agent 成对边。
-    "manager:compaction-conditions -> manager:depth",
     // —— service-rules（2026-12-10）：编排下沉冒出的新管理器编排对，按 R3「按需引用，
     //     逐处登记」落账 ——
     // R4：会话通道补偿/清理编排落 manager/chat/user-vfs-turn.manager 后，复用 tool 侧
