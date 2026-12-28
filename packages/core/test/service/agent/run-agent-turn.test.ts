@@ -619,7 +619,7 @@ describe("runAgentTurn", () => {
             },
         });
         // error-matrix-final R1：未知异常转 Result（cause 透传），不再 reject。
-        // append 的回滚补偿（delete）走默认 no-op 成功 ⇒ 落 INFRA_UNEXPECTED_ERROR，cause 挂原抛错。
+        // 未知异常转 INFRA_UNEXPECTED_ERROR，cause 挂原抛错。
         const rD = unwrapErr(
             await turnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
@@ -630,8 +630,7 @@ describe("runAgentTurn", () => {
         assert.match((rD.cause as Error).message, /baseline capture failed/);
     });
 
-    // T-SC1（S-1 迁移）：runAgentTurn 的 append+capture 链走 CoordinatedWrite 后，
-    // capture 步骤抛错时必须逆序回滚——删掉刚 append 的 user 消息。
+    // T-SC1：runAgentTurn 的 append+capture 链在 capture 抛错时必须撤掉刚 append 的 user 消息。
     it("T-SC1：capture 抛错时 append 被逆序回滚", async () => {
         const deletedIds: string[] = [];
         const released: Array<{ sessionId: string; messageId: string }> = [];

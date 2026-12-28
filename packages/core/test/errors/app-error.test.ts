@@ -22,7 +22,6 @@ function domainOf(key: string): string {
 
 /** 与 ErrorParamsMap 手工对齐的字段清单（带 ? 尾缀 = 可选）；漂移由下面的占位符守卫与 T-K2 编译期断言抓。 */
 const PARAM_FIELDS: Partial<Record<keyof ErrorParamsMap, readonly string[]>> = {
-    INFRA_ROLLBACK_DEGRADED: ["causeText", "steps", "rollbackErrors?"],
     INFRA_BASELINE_TOO_OLD: ["minimumVersion?"],
     INFRA_UNSUPPORTED_PLATFORM: ["platform"],
     FORMAT_INVALID_VERSION: ["version"],

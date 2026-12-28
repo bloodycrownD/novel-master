@@ -119,7 +119,6 @@ zh-CN:
     decode_invalid_schema: 配置数据不符合 schema：{detail}
     encode_not_supported: 此数据格式不支持写入：{detail}
     aborted: 操作已取消
-    rollback_degraded: 跨资源写在回滚阶段再次失败（原始原因：{cause_text}；回滚失败步骤：{steps}）
     invalid_abort_target: 无法识别的取消目标
     unsupported_platform: 当前平台不受支持：{platform}
     validation_failed: 请求参数校验失败
@@ -409,7 +408,6 @@ en-US:
     decode_invalid_schema: "Config data does not match its schema: {detail}"
     encode_not_supported: "Encoding is not supported for this format: {detail}"
     aborted: Operation cancelled.
-    rollback_degraded: "Coordinated write failed during rollback (original cause: {cause_text}; failed rollback steps: {steps})."
     invalid_abort_target: Unrecognized abort target.
     unsupported_platform: "Unsupported platform: {platform}"
     validation_failed: Request validation failed.

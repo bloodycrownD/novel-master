@@ -1010,72 +1010,29 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
             const shouldAppendNewUser = trimmed !== "" || scannedComposer.length > 0 || hasAnnotateDrafts;
 
-            // S-1：append + capture 这条跨资源写链走 CoordinatedWrite，任一步失败按逆序补偿。
-            // append 的补偿是删掉刚写入的消息；快照只挂在消息行的截断点上，消息删掉快照自然失效。
-            const coordinatedWrite = CoreContainer.get("coordinatedWrite")();
+            // 每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时 undo_send 仍有可回滚点；若仅在 user_ops
+            // 附件非空时才 capture，普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。
             if (shouldAppendNewUser) {
                 stage = "append-user-message";
-                coordinatedWrite.register({
-                    name: "append-user-message",
-                    execute: async () => {
-                        const userMessage = NovelMasterChatMessage.builder()
-                            .role("user")
-                            .content(TextBlocks.fromText(trimmed))
-                            .attachments(mergedAttachments)
-                            .build();
-                        const appended = await this.messages.append(scope.sessionId, userMessage);
-                        // 每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时
-                        // undo_send 仍有可回滚点。若仅在 user_ops 附件非空时才 capture，
-                        // 普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。
-                        // 这里把不变式上提到源头（所有 user append 统一走同一 capture）。
-                        // 步骤已知失败沿 Result 回传，协调器触发逆序补偿。
-                        if (!appended.ok) return Result.err(appended.error);
-                        checkpointAnchorMessageId = appended.value.id;
-                        await options?.onUserMessageAppended?.();
-                        return Result.ok(undefined);
-                    },
-                    rollback: async () => {
-                        const appendedId = checkpointAnchorMessageId;
-                        if (appendedId != null) {
-                            await this.messages.delete(appendedId);
-                        }
-                        return Result.ok(undefined);
-                    },
-                });
-            }
-
-            // capture 步骤：anchor 来自上面的 append execute（execute 内取值，保证 append 成功后才读到）。
-            coordinatedWrite.register({
-                name: "capture-baseline-checkpoint",
-                execute: async () => {
-                    const anchorId = checkpointAnchorMessageId;
-                    if (anchorId == null) return Result.ok(undefined);
-                    stage = "capture-baseline-checkpoint";
-                    const captured = await this.messageCheckpoint.capture(scope.sessionId, scope.projectId, anchorId);
-                    if (!captured.ok) return Result.err(captured.error);
-                    return Result.ok(undefined);
-                },
-                // 没有要撤的：快照只挂在消息行的截断点上，消息被上一步补偿删掉后快照自然失效。
-                rollback: async () => Result.ok(undefined),
-            });
-
-            const coordinatedRun = await coordinatedWrite.run();
-            if (!coordinatedRun.ok) {
-                // 前奏期 append/capture 失败沿 Result 到达：终态记账与下方 catch 同款——
-                // 此刻必在 STARTED 之前，补 FAILED(runId:'') 后沿 Result 交回。
-                // 回滚损坏（error-matrix-final R1：INFRA_ROLLBACK_DEGRADED，回滚清单进
-                // details/cause）不再穿异常兜底，从同一分支显式记账并 WARN——补偿机制
-                // 损坏是系统级警报，不能混在普通业务失败里。
-                if (coordinatedRun.error.key === "INFRA_ROLLBACK_DEGRADED") {
-                    log.warn("CoordinatedWrite 回滚阶段失败（补偿机制受损）", { cause: coordinatedRun.error.cause, error: coordinatedRun.error });
+                const userMessage = NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(trimmed)).attachments(mergedAttachments).build();
+                const appended = await this.messages.append(scope.sessionId, userMessage);
+                if (!appended.ok) {
+                    return finishTurnFailure(appended.error);
                 }
-                this.safePublish(EVENT_AGENT_RUN_FAILED, {
-                    sessionId: scope.sessionId,
-                    projectId: scope.projectId,
-                    runId: "",
-                    error: coordinatedRun.error instanceof Error ? coordinatedRun.error.message : String(coordinatedRun.error),
-                });
-                return Result.err(coordinatedRun.error);
+                checkpointAnchorMessageId = appended.value.id;
+                await options?.onUserMessageAppended?.();
+
+                // 快照只挂在消息行的截断点上：拍失败就把刚追加的消息删掉，不留一条没有回滚点的 user 消息。
+                // 删失败只告警、仍上报原始失败。
+                stage = "capture-baseline-checkpoint";
+                const captured = await this.messageCheckpoint.capture(scope.sessionId, scope.projectId, checkpointAnchorMessageId).catch((error: unknown) => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {}, { cause: error })));
+                if (!captured.ok) {
+                    const removed = await this.messages.delete(checkpointAnchorMessageId).catch((error: unknown) => Result.err(error));
+                    if (!removed.ok) {
+                        log.warn("baseline checkpoint 失败后删除刚追加的 user 消息也失败（会话里留下一条无回滚点的消息）", { sessionId: scope.sessionId, messageId: checkpointAnchorMessageId, error: removed.error });
+                    }
+                    return finishTurnFailure(captured.error);
+                }
             }
 
             // 检查点①：append+capture 已完成（用户消息已落库）——此后的停止不再需要

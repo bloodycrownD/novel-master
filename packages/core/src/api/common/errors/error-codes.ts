@@ -189,7 +189,6 @@ export const ErrorCodes = {
     // 110 INFRA 004-005：IPC 边界兜底（message 是边界格式化的动态文案，messageKey 仅作兜底）。
     INFRA_VALIDATION_FAILED: {code: 110004, desc: "request validation failed", messageKey: "error.infra.validation_failed"},
     INFRA_UNEXPECTED_ERROR: {code: 110005, desc: "unexpected internal error", messageKey: "error.infra.unexpected_error"},
-    INFRA_ROLLBACK_DEGRADED: {code: 110006, desc: "coordinated write rollback partially failed", messageKey: "error.infra.rollback_degraded"},
 
     // 112 SECRET 001-999：密钥的读写。
     SECRET_INVALID_REF: {code: 112001, desc: "invalid secret ref", messageKey: "error.infra.secret_invalid_ref"},

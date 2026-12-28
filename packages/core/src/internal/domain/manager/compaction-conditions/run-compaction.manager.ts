@@ -111,7 +111,8 @@ export class CompactionOps {
     async compactAtMessage(sessionId: string, messageId: string): Promise<Result<number, AppError>> {
         const found = await this.messageRepository.queryById(messageId);
         // queryById 全局按 id 查：跨会话 id 会拿他会话的 seq 对本会话切隐藏状态。
-        const anchor = found.ensure((message) => message != null && message.sessionId === sessionId, new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, sessionId, messageId })).ensure((message) => message.role === "user", new AppError("CHAT_INVALID_ARGUMENT", { detail: "compact anchor role must be user" }));
+        const anchor = found.ensure((message) => message != null && message.sessionId === sessionId, new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${messageId}`, kind: "message", id: messageId, sessionId, messageId }))
+                        .ensure((message) => message.role === "user", new AppError("CHAT_INVALID_ARGUMENT", { detail: "compact anchor role must be user" }));
         if (!anchor.ok) {
             return Result.err(anchor.error);
         }

@@ -551,7 +551,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
     });
 
     // 「catch 分支：非 AbortError 不回滚，错误向上抛」用例已删：checkpoint capture
-    // 已从 runner 管理器上移到服务层 AgentTurnServiceImpl 的 CoordinatedWrite（S-1），
+    // 已从 runner 管理器上移到服务层 AgentTurnServiceImpl 的 append+capture 链，
     // 管理器不再调用 capture，注入的假件不会被命中；服务层语义（capture 失败沿
     // Result 交回 + append 逆序回滚）由 test/service/agent/run-agent-turn.test.ts
     // 「capture 失败后 append 必须被逆序回滚」守着。

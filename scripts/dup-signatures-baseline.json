@@ -646,7 +646,6 @@
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts:176",
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts:212",
       "packages/core/src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.ts:93",
-      "packages/core/src/internal/domain/manager/common/coordinated-write.manager.ts:125",
       "packages/core/src/internal/domain/manager/maintenance/blob-gc.manager.ts:21",
       "packages/core/src/internal/domain/manager/maintenance/checkpoint-record-gc.manager.ts:24",
       "packages/core/src/internal/domain/manager/maintenance/db-maintenance.manager.ts:170",

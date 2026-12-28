@@ -252,7 +252,6 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             fsCommandManager: true,
             attachmentHydrator: true,
             compactionOps: true,
-            coordinatedWrite: true,
         };
         const expected = Object.keys(planRows).sort();
         assert.deepEqual([...registry.rowNames()].sort(), expected);

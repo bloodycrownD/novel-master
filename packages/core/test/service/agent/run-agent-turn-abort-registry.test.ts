@@ -1102,8 +1102,8 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const events = recordingEventBus();
         runtime.eventBus = events.bus;
 
-        // 卡住 capture（coordinatedWrite 的第二步）：此刻用户消息已 append，
-        // coordinatedWrite.run() 一返回就撞检查点①。用来区分 ① 与 ②。
+        // 卡住 capture（append 之后的基线快照）：此刻用户消息已 append，
+        // capture 一返回就撞检查点①。用来区分 ① 与 ②。
         let releaseCapture!: () => void;
         const captureGate = new Promise<void>((resolve) => {
             releaseCapture = resolve;

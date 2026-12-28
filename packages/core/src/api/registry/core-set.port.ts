@@ -83,7 +83,6 @@ import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance
 import type { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import type { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import type { TemplateManager } from "@/internal/domain/manager/template/template.manager.js";
-import type { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
 import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
@@ -429,13 +428,6 @@ export interface CoreContainerRows {
     readonly persistentStateRepository: PersistentState;
     /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
     readonly workplaceViewCacheSlot: WorkplaceViewCacheSlot;
-    // —— 以下为「构造参数整改」线 · CoordinatedWrite 托管新增（同上「管理器全部托管」口径）：
-    // 跨资源写协调器是每次操作一个实例——steps 集合是实例态，注册的一套步骤随 run 一次消费，
-    // 不能像普通行那样一代缓存一份，行体写「返回造实例的函数」（同 coordinatedWrite
-    // 函数行口径）；provider create/edit/delete、agent turn append+capture 两处
-    // 补偿回滚链经本行取，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3）——
-    /** 跨资源写协调器（manager/common/coordinated-write.manager 的 CoordinatedWrite；调用点 `CoreContainer.get("coordinatedWrite")()` 按操作现造实例，随后 register / run）。 */
-    readonly coordinatedWrite: () => CoordinatedWrite;
 }
 
 /** 装配集合：条目 ∪ 内部行 ∪ 行（两端条目行名两两不同，交叉合并即全集）。 */

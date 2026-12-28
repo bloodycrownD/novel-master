@@ -213,7 +213,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.infra.decode_invalid_schema",
     "error.infra.encode_not_supported",
     "error.infra.aborted",
-    "error.infra.rollback_degraded",
     "error.infra.invalid_abort_target",
     "error.infra.open_browser_failed",
     "error.infra.unsupported_platform",

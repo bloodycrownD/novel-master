@@ -1,15 +1,14 @@
 /**
  * 测试用「在第 N 步抛错」注入器（S-1 测试基建，Step 19）。
  *
- * 主要给 `CoordinatedWrite` / 跨资源写相关测试用，但设计成通用工具：它本质是一个
+ * 主要给跨资源写相关测试用，但设计成通用工具：它本质是一个
  * 计数器 + 注入点，调用方拿到 `step(name)` 后可以把它当 `execute` 用，并配合
  * `failAt` / `failOnRollbackAt` 灵活注入失败。
  *
  * 设计取舍：
  * - 不用 sinon / mock 这种重工具，纯函数 + 闭包就够，避免测试基建过度依赖外部库；
  * - 计数从 1 开始（按人类直觉「第几步」），0 / 负数一律不触发；
- * - 默认抛 `Error`，但允许调用方通过 `makeError` 自定义（比如想验证
- *   `INFRA_ROLLBACK_DEGRADED` 的根因类型时）。
+ * - 默认抛 `Error`，但允许调用方通过 `makeError` 自定义根因类型。
  *
  * 错误通道迁移四期适配：WriteStep.execute/rollback 已改收 Result<void, AppError>，
  * 注入器成功路径补齐 `Result.ok(undefined)`；注入失败仍走 throw（未知异常通道，

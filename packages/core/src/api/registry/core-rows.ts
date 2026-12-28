@@ -78,7 +78,6 @@ import { WebsiteRequestManager } from "@/internal/domain/manager/website/website
 import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import { CoordinatedWrite } from "@/internal/domain/manager/common/coordinated-write.manager.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
@@ -576,12 +575,4 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     fsCommandManager: () => new FsCommandManager(),
     attachmentHydrator: () => new AttachmentHydrator(),
     compactionOps: () => new CompactionOps(),
-    // CoordinatedWrite（manager/common/coordinated-write.manager）：跨资源写协调器是「每次
-    // 操作一个实例」的行——steps 集合是实例态，注册的一套步骤随 run 一次消费，不能像普通行
-    // 那样一代缓存一份，行体写「返回造实例的函数」（函数行，同上方 fileAgentDefinitionRepository
-    // 行口径：行缓存造实例的函数，每次调用现造，与原语义一致）。provider create/edit/delete、
-    // agent turn append+capture 两处补偿回滚链经 CoreContainer.get 取此函数按
-    // 操作现造，manager/{chat,provider} 不直引 manager/common 类（方向守卫 R3，同 vfsTreeManager
-    // 行注先例）。
-    coordinatedWrite: () => () => new CoordinatedWrite(),
 };
