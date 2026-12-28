@@ -556,6 +556,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // =自身（file_cache 存子 session 自己的 KKV，仅缓存隔离）。
         const session = new ChatAgentSession(childSessionId, parentSessionId);
 
+        // 消息落库按子会话行解析模型，行上没有智能体会报 AGENT_NOT_CONFIGURED；建子会话时只落了会话行。
+        // 绑的是 task 点名的智能体和 resolveChildModelId 算出的模型；续用时同一子会话以这次为准。
+        const bound = await this.sessions.updateByParams({ id: childSessionId, agentId: def.name, modelId: opts.savedModelId });
+        if (!bound.ok) return Result.err(bound.error);
+
         // task 工具的 prompt 作为子 session 的第一条 user 消息落库，
         // 使子 agent 对话历史完整：LLM 能看到任务描述，UI 浏览页也能展示。
         // 续用（spec G4）时同一条 append 追加到已有子会话末尾，历史不断链。
