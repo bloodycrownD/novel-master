@@ -1,5 +1,5 @@
 /**
- * 回滚确认文案描述。
+ * 回滚确认与降级文案描述。
  *
  * 只产出 descriptor（key + params），不包含文案、不依赖 locale；由 UI 用 JSON
  * catalog + `createTranslator` 渲染。descriptor 形状类型上移公开类型层
@@ -15,6 +15,8 @@ import type { RollbackMode } from "@/api/model/message/rollback-mode.js";
 type RollbackConfirmKey =
     | "chat.rollback.confirm.primary.undo_send"
     | "chat.rollback.confirm.primary.rewind"
+    | "chat.rollback.confirm.degraded.undo_send"
+    | "chat.rollback.confirm.degraded.rewind"
     | "chat.rollback.confirm.backfill";
 
 export type { RollbackConfirmDescriptor, RollbackConfirmKind };
@@ -24,7 +26,11 @@ const ROLLBACK_CONFIRM_KEYS = {
         undo_send: "chat.rollback.confirm.primary.undo_send",
         rewind: "chat.rollback.confirm.primary.rewind",
     },
-} as const satisfies Record<"primary", Record<RollbackMode, RollbackConfirmKey>>;
+    degraded: {
+        undo_send: "chat.rollback.confirm.degraded.undo_send",
+        rewind: "chat.rollback.confirm.degraded.rewind",
+    },
+} as const satisfies Record<"primary" | "degraded", Record<RollbackMode, RollbackConfirmKey>>;
 
 export const RollbackConfirmView = {
 
@@ -32,7 +38,7 @@ export const RollbackConfirmView = {
    * 解析回滚确认 Alert 的 descriptor。
    *
    * @param mode - 由 `ChatMessageClassifier.isUndoSendEligible()` 推导的模式
-   * @param kind - primary / backfill
+   * @param kind - primary / degraded / backfill
    * @param ctx - backfill 时需提供缺失快照路径
    */
     descriptor(mode: RollbackMode, kind: RollbackConfirmKind, ctx?: { missingPaths?: readonly string[] }): RollbackConfirmDescriptor {

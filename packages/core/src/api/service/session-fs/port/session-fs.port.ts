@@ -14,4 +14,7 @@ export interface SessionFsService {
 
     /** 只删对话：删掉这条消息和它后面的全部消息，工作区文件不动。 */
     truncateFrom(messageId: string): Promise<Result<void, AppError>>;
+
+    /** 回滚失败分流：工作区恢复失败（含 cause 链）时才能降级为只删对话。 */
+    isVfsDegradable(error: unknown): boolean;
 }

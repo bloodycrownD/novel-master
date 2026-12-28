@@ -58,12 +58,15 @@
     edit_message_placeholder: Edit message content
     fork_done: "Forked: {name}"
     rollback_success: Rollback completed
+    rollback_truncated: Conversation truncated; workspace not restored
     rollback_blocked_title: Rollback unavailable right now
     rollback_blocked_msg: An agent is running. Stop generation or wait for this turn to finish before rolling back.
     set_floor_done: Set as floor
     set_floor_confirm_title: Set floor at this message?
     set_floor_confirm_msg: Messages before this one are excluded from the prompt; this message and later ones become visible again.
     rollback_confirm_title: Roll back to this message
+    rollback_degraded_title: Delete later messages only
+    workspace_restore_fail_title: Cannot restore workspace
     rollback_continue: Continue rollback
     snapshot_missing: Snapshot missing
     context_up_to_date: Context is already up to date

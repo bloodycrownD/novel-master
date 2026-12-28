@@ -54,7 +54,7 @@ export interface ChatRepositoryPort {
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序（核心 ChatParts.applyTextEdit 逐字）。 */
     applyTextEdit(message: NovelMasterChatMessage, editedText: string): Result<NovelMasterChatMessage, AppError>;
     /** 回滚确认 Alert descriptor（核心 ChatParts.descriptor 逐字，RollbackConfirmView 吸收成员）。 */
-    descriptor(mode: RollbackMode, kind: 'primary' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
+    descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
     /** 聊天链接「路径不存在」文案 descriptor（核心 ChatParts.notFoundMessage 逐字）。 */
     notFoundMessage(path: string): CoreMessageDescriptor;
     /** 识别聊天链接 href 是否指向工作区文件（核心 ChatParts.resolve 逐字：归一化逻辑路径，非工作区目标 null）。 */

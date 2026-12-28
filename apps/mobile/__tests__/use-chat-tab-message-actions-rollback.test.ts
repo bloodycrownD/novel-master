@@ -42,7 +42,9 @@ const composerDraftCoreService = createMemoryComposerDraftService();
 
 fakeServices('chatRepository', new ChatRepository());
 fakeServices('chat', new DefaultChatService());
-fakeServices('sessionFs', {rollbackTo: mockRollbackTo});
+const mockTruncateFrom = jest.fn();
+const mockIsVfsDegradable = jest.fn();
+fakeServices('sessionFs', {rollbackTo: mockRollbackTo, truncateFrom: mockTruncateFrom, isVfsDegradable: mockIsVfsDegradable});
 fakeServices('chatSessionsApi', new SessionsApi());
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
@@ -123,6 +125,8 @@ beforeEach(() => {
     composerDraftCoreService.drafts.clear();
         mockAppConfirm.mockResolvedValue('confirm');
         mockRollbackTo.mockResolvedValue(Result.ok(undefined));
+        mockTruncateFrom.mockResolvedValue(Result.ok(undefined));
+        mockIsVfsDegradable.mockReturnValue(false);
         mockReloadMessages.mockResolvedValue([]);
         mockSetDraftRestoreToken.mockImplementation((updater: number | ((t: number) => number)) => {
             if (typeof updater === 'function') {
@@ -276,5 +280,64 @@ beforeEach(() => {
         // 它自己没写正文：save 未被调用，预置草稿原样。
         expect(composerDraftCoreService.drafts.get('s1')?.text).toBe('unchanged');
         expect(mockSetDraftRestoreToken).not.toHaveBeenCalled();
+    });
+    it('T-DF1: 工作区恢复失败 → 弹降级确认；用户确认后走 truncateFrom 并提示「对话已截断」', async () => {
+        mockIsVfsDegradable.mockReturnValue(true);
+        mockRollbackTo.mockResolvedValue(Result.err(new AppError('SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED', {detail: 'x'})));
+        const anchor = plainUserMessage('hello');
+        const api = mountActions([anchor]);
+
+        await act(async () => {
+            api.handleMessageMenuAction(anchor, 'rollback');
+        });
+        for (let round = 0; round < 4; round++) {
+            await flushRollbackChain();
+        }
+
+        expect(mockAppConfirm).toHaveBeenCalledTimes(2);
+        const degraded = mockAppConfirm.mock.calls[1]![0] as {title: string; confirm: {label: string}};
+        expect(degraded.title).toBe('无法恢复工作区');
+        expect(degraded.confirm.label).toBe('仅删除后续对话');
+        expect(mockTruncateFrom).toHaveBeenCalledWith('m-user');
+        expect(mockRollbackTo).toHaveBeenCalledTimes(1);
+        expect(mockShowToast).toHaveBeenCalledWith('对话已截断，工作区未恢复', {kind: 'info'});
+        expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('回滚失败'), expect.anything());
+    });
+
+    it('T-DF2: 降级确认里点取消 → 不删对话，不弹任何提示', async () => {
+        mockIsVfsDegradable.mockReturnValue(true);
+        mockRollbackTo.mockResolvedValue(Result.err(new AppError('SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED', {detail: 'x'})));
+        mockAppConfirm.mockResolvedValueOnce('confirm').mockResolvedValueOnce('cancel');
+        const anchor = plainUserMessage('hello');
+        const api = mountActions([anchor]);
+
+        await act(async () => {
+            api.handleMessageMenuAction(anchor, 'rollback');
+        });
+        for (let round = 0; round < 4; round++) {
+            await flushRollbackChain();
+        }
+
+        expect(mockAppConfirm).toHaveBeenCalledTimes(2);
+        expect(mockTruncateFrom).not.toHaveBeenCalled();
+        expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    it('T-DF3: 其它回滚失败（不可降级）→ 只弹错误提示，不弹降级确认', async () => {
+        const anchor = plainUserMessage('hello');
+        const api = mountActions([anchor]);
+        mockRollbackTo.mockResolvedValue(Result.err(new AppError('SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND', {detail: 'x'})));
+
+        await act(async () => {
+            api.handleMessageMenuAction(anchor, 'rollback');
+        });
+        for (let round = 0; round < 4; round++) {
+            await flushRollbackChain();
+        }
+
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
+        expect(mockIsVfsDegradable).toHaveBeenCalledTimes(1);
+        expect(mockTruncateFrom).not.toHaveBeenCalled();
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('回滚失败'), expect.objectContaining({kind: 'error'}));
     });
 });

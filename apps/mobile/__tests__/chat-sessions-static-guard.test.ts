@@ -1135,7 +1135,8 @@ const GET_WHITELIST_MEMBERS = new Set(['setMessageFloorAtMessage']);
  *  唯一成员，其余文件对该条目的任意取用仍然红（仓储行不进取用面的口径不变）。 */
 const GET_WHITELIST_SESSION_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
 const GET_WHITELIST_SESSION_NAME = 'sessionFs';
-const GET_WHITELIST_SESSION_MEMBERS = new Set(['rollbackTo']);
+// 回滚失败的降级分流（工作区恢复失败 → 只删对话）取 isVfsDegradable 与 truncateFrom。
+const GET_WHITELIST_SESSION_MEMBERS = new Set(['rollbackTo', 'truncateFrom', 'isVfsDegradable']);
 /** 规则十一③放行的核心条目行：state 是当前模型/服务商指针的只读事实源，界面直接经 Container 取（非服务行）。 */
 const GET_ALLOWED_ENTRY_NAMES = new Set(['state']);
 /** 规则十二④/规则十三成员访问：语句级抽取（剥行/块注释）。 */

@@ -12,6 +12,8 @@ import type { MessageDescriptor } from "@/api/common/i18n/index.js";
 export const CHAT_MESSAGE_KEYS = [
     "chat.rollback.confirm.primary.undo_send",
     "chat.rollback.confirm.primary.rewind",
+    "chat.rollback.confirm.degraded.undo_send",
+    "chat.rollback.confirm.degraded.rewind",
     "chat.rollback.confirm.backfill",
     "chat.rollback.confirm.backfill.file",
     "chat.rollback.confirm.backfill.file.empty",

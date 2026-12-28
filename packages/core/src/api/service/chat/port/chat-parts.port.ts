@@ -71,8 +71,8 @@ export interface ChatPartsService {
     /** 从 tool_use 输入解析技能跳转三元组（供 UI 卡片「跳详情」门控使用）。 */
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined;
 
-    /** 解析回滚确认 Alert 的 descriptor（primary / backfill）。 */
-    descriptor(mode: RollbackMode, kind: "primary" | "backfill", ctx?: { missingPaths?: readonly string[] }): RollbackConfirmDescriptor;
+    /** 解析回滚确认 Alert 的 descriptor（primary / degraded / backfill）。 */
+    descriptor(mode: RollbackMode, kind: "primary" | "degraded" | "backfill", ctx?: { missingPaths?: readonly string[] }): RollbackConfirmDescriptor;
 
     /** Extract readable plain text from content blocks (skips thinking blocks). */
     fromBlocks(blocks: readonly ContentBlock[]): string;
