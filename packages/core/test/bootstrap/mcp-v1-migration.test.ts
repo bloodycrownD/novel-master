@@ -142,14 +142,14 @@ describe("mcp-v1 迁移", () => {
         }
     });
 
-    it("备份含 mcp_server：backupTableManager.dump 读出 mcp_server 行", async () => {
+    it("备份含 mcp_server：backupTableRepository.dump 读出 mcp_server 行", async () => {
         const conn = await openMemoryConn();
         try {
             await NovelMasterBootstrap.init(conn);
             freshCore(conn);
             const repository = new McpServerRepository(new TdbcTemplate(conn));
             unwrap(await repository.insert(new McpServer("backup-mcp", "备份用", true, "http", "https://backup.example.com/mcp", "none", null, { timeoutMs: 120000 })));
-            const snapshot = unwrap(await getInternalRow("backupTableManager").dump(conn));
+            const snapshot = unwrap(await getInternalRow("backupTableRepository").dump(conn));
             assert.equal(snapshot.mcp_server.length, 1);
             assert.equal(snapshot.mcp_server[0]!.id, "backup-mcp");
             assert.equal(snapshot.mcp_server[0]!.transport_type, "http");

@@ -19,7 +19,7 @@ import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-acti
 import { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
-import { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
+import { BackupTableRepository } from "@/internal/domain/repository/backup/impl/backup-table.repository.js";
 import { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
 import { DefaultLlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
@@ -406,7 +406,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 内部行（manager/db-backup 域）：服务商三表备份快照读写编排管理器（dump(conn) /
     // scrub(conn) / ATTACH 副本清空 / 单事务 restore；export / import-database-backup
     // 两管理器经本行取，连接是调用时才知道的值、各方法首参收）。
-    backupTableManager: () => new BackupTableManager(),
+    backupTableRepository: () => new BackupTableRepository(),
     llmProtocolManager: () => new LlmProtocolManager(),
     llmHttpClient: () => new DefaultLlmHttpClient(),
     openaiProtocolRepository: () => new OpenaiProtocolRepository(),

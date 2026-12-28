@@ -117,7 +117,7 @@ import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
-import type { BackupTableManager } from "@/internal/domain/manager/db-backup/backup-table.manager.js";
+import type { BackupTableRepository } from "@/internal/domain/repository/backup/impl/backup-table.repository.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { VfsTreeManager } from "@/internal/domain/manager/vfs/vfs-tree.manager.js";
 import type { VfsMetaManager } from "@/internal/domain/manager/vfs/vfs-meta.manager.js";
@@ -309,8 +309,8 @@ export interface CoreContainerRows {
     readonly agentTools: AgentTools;
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
     readonly databaseBackupExport: DatabaseBackupExport;
-    /** 服务商三表备份快照读写编排管理器（dump(conn) / scrub(conn) / ATTACH 副本清空 scrubInDatabase(conn,…) / 单事务 restore(conn,…)；连接是调用时才知道的值，各方法首参收）。 */
-    readonly backupTableManager: BackupTableManager;
+    /** 备份表仓储：对给定连接做备份表的整组快照导出、清空与写回；连接是调用时才知道的值，各方法首参收。 */
+    readonly backupTableRepository: BackupTableRepository;
     /** LLM 协议管理器：按协议种类路由到协议仓储，并承担已保存模型的协议推断。 */
     readonly llmProtocolManager: LlmProtocolManager;
     /** 协议仓储共用的 HTTP 客户端（取消作用域在这里创建和持有）。 */
