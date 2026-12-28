@@ -23,7 +23,7 @@ import { decodedContentCache } from "@/internal/infra/content-cache/logic/decode
 import { FileCacheCodec } from "@/internal/domain/component/session-kkv/file-cache-codec.js";
 import type { SessionKkvRepository } from "../port/session-kkv.port.js";
 
-/** getMany IN 子句分片大小（双驱动绑参上限的保守值）。 */
+/** getByKeys IN 子句分片大小（双驱动绑参上限的保守值）。 */
 const GET_MANY_CHUNK_SIZE = 400;
 
 /** file_cache 域（分流常量；域的读写清主人是 workplace 的 FileCacheRepository，本仓储只留裸键值面与分流存储）。 */
@@ -45,7 +45,7 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
             const entry = entries[0]!;
             const contentHash = String(entry.content_hash);
             const mtimeMs = Number(entry.mtime_ms);
-            // 解压产物进程内层（见 getMany 的说明）：命中即免掉 blob 行读取与
+            // 解压产物进程内层（见 getByKeys 的说明）：命中即免掉 blob 行读取与
             // inflate，直接用 entry 行的 mtime 还原出与 set 时同形的 JSON。
             const cachedBody = decodedContentCache.get(contentHash);
             if (cachedBody != null) {
@@ -75,7 +75,7 @@ export class SqliteSessionKkvRepository extends BaseRepository implements Sessio
    * TDBC AsyncMutex 设计说明）。miss 键不进结果（与单键 get 缺失即 miss
    * 同口径）；键去重、超 400 分片。
    */
-    async getMany(sessionId: string, domain: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
+    async getByKeys(sessionId: string, domain: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
         const out = new Map<string, string>();
         const unique = [...new Set(keys)];
         if (unique.length === 0) {

@@ -282,7 +282,7 @@ async function runTaskTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, ar
 function turnService(runtime: AgentTurnRuntime) {
     const core = freshCore(runtime.conn);
     // freshCore 新建一代清空了 toolRegistry 行缓存，内置工具要补注册（runner 经
-    // toolRegistry.resolveTools 取定义，空表 = 模型侧 0 工具）。
+    // toolRegistry.getByNames 取定义，空表 = 模型侧 0 工具）。
     BuiltinTools.ensure();
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);

@@ -258,7 +258,7 @@ describe("ModelRequest tools + stream (adapters)", () => {
     it("ToolDefinitionsRegistry.fromRegistry produces serializable schemas", () => {
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const tools = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } });
+        const tools = ToolDefinitionsRegistry.fromRegistry(registry.getByNames(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } });
         assert.ok(tools.length >= 6);
         for (const t of tools) {
             assert.equal(typeof t.name, "string");

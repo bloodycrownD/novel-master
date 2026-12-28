@@ -135,7 +135,7 @@ describe("file-cache-blob-codec 拆分（先哈希后压缩）", () => {
     });
 });
 
-describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
+describe("getByKeys 批量读（两条 IN 查询替代逐键两跳）", () => {
     it("T-M1 多键混合命中/未命中：命中逐字节还原、miss 键不进结果", async () => {
         const ctx = getNovelMasterTestContext();
         const sk = testSessionKkv(ctx.conn);
@@ -145,7 +145,7 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         unwrap(await sk.set(sid, "file_cache", "full:/a.md", v1));
         unwrap(await sk.set(sid, "file_cache", "full:/b.md", v2));
 
-        const got = unwrap(await sk.getMany(sid, "file_cache", [
+        const got = unwrap(await sk.getByKeys(sid, "file_cache", [
             "full:/a.md",
             "full:/b.md",
             "full:/missing.md",
@@ -164,10 +164,10 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         const value = FileCacheCodec.serializeFileCachePayload({ body: "中文正文", mtimeMs: 1758576000123 });
         unwrap(await sk.set(sid, "file_cache", "header:/c.md", value));
         const single = unwrap(await sk.get(sid, "file_cache", "header:/c.md"));
-        const batch = unwrap(await sk.getMany(sid, "file_cache", ["header:/c.md"]));
+        const batch = unwrap(await sk.getByKeys(sid, "file_cache", ["header:/c.md"]));
         assert.equal(batch.get("header:/c.md"), single);
 
-        const empty = unwrap(await sk.getMany(sid, "file_cache", []));
+        const empty = unwrap(await sk.getByKeys(sid, "file_cache", []));
         assert.equal(empty.size, 0);
     });
 
@@ -177,13 +177,13 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         const sid = `m3-${testIsolationSuffix()}`;
         unwrap(await sk.set(sid, "unrelated", "unrelated", "[]"));
         unwrap(await sk.set(sid, "unrelated", "other", "x"));
-        const got = unwrap(await sk.getMany(sid, "unrelated", ["unrelated", "other", "nope"]));
+        const got = unwrap(await sk.getByKeys(sid, "unrelated", ["unrelated", "other", "nope"]));
         assert.equal(got.size, 2);
         assert.equal(got.get("unrelated"), "[]");
         assert.equal(got.get("other"), "x");
     });
 
-    it("T-M4 超 400 键跨片：种 450 键全量 getMany，450 全命中且值正确", async () => {
+    it("T-M4 超 400 键跨片：种 450 键全量 getByKeys，450 全命中且值正确", async () => {
         const ctx = getNovelMasterTestContext();
         const sk = testSessionKkv(ctx.conn);
         const sid = `m4-${testIsolationSuffix()}`;
@@ -203,14 +203,14 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
 
         // 450 键 > GET_MANY_CHUNK_SIZE(400)：实现内部切成 400 + 50 两片，
         // 两片的命中与 miss 归并都要正确——此处全量命中，逐键核对值。
-        const got = unwrap(await sk.getMany(sid, "file_cache", keys));
+        const got = unwrap(await sk.getByKeys(sid, "file_cache", keys));
         assert.equal(got.size, 450);
         for (const [key, value] of expected) {
             assert.equal(got.get(key), value, `键 ${key} 未命中或值不符`);
         }
     });
 
-    it("T-M5 entry 行在而 blob 行被删：getMany 该键 miss，不回退旧表", async () => {
+    it("T-M5 entry 行在而 blob 行被删：getByKeys 该键 miss，不回退旧表", async () => {
         const ctx = getNovelMasterTestContext();
         const sk = testSessionKkv(ctx.conn);
         const sid = `m5-${testIsolationSuffix()}`;
@@ -229,7 +229,7 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         await ctx.conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (?, ?, ?, ?)", [sid, "file_cache", key, "sentinel-legacy-value"]);
         await ctx.conn.execute("DELETE FROM session_file_cache_blob WHERE content_hash = ?", [hash!]);
 
-        const got = unwrap(await sk.getMany(sid, "file_cache", [key]));
+        const got = unwrap(await sk.getByKeys(sid, "file_cache", [key]));
         assert.equal(got.size, 0, "blob 行缺失按 miss 处理，不得回退旧表读哨兵值");
     });
 
@@ -259,7 +259,7 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         await ctx.conn.execute("UPDATE session_file_cache_blob SET encoding = ?, bytes = ?, byte_len = ? WHERE content_hash = ?", [VFS_CONTENT_ENCODING_ZLIB_B64, badB64, badB64.length, corruptHash!]);
         await ctx.conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES (?, ?, ?, ?)", [sid, "file_cache", corruptKey, "sentinel-legacy-value"]);
 
-        const got = unwrap(await sk.getMany(sid, "file_cache", [corruptKey, healthyKey]));
+        const got = unwrap(await sk.getByKeys(sid, "file_cache", [corruptKey, healthyKey]));
         assert.equal(got.size, 1, "坏行只 miss 自己，不拖垮同批其他键");
         assert.equal(got.has(corruptKey), false, "decode 失败按 miss，不回退旧表哨兵值");
         assert.equal(got.get(healthyKey), healthyValue);
@@ -281,7 +281,7 @@ describe("getMany 批量读（两条 IN 查询替代逐键两跳）", () => {
         unwrap(await sk.set(sid, "file_cache", legacyKey, legacyValue));
         unwrap(await sk.set(sid, "file_cache", newKey, newValue));
 
-        const got = unwrap(await sk.getMany(sid, "file_cache", [newKey, legacyKey]));
+        const got = unwrap(await sk.getByKeys(sid, "file_cache", [newKey, legacyKey]));
         assert.equal(got.size, 2);
         assert.equal(got.get(newKey), newValue, "新表键两跳 IN 查询命中");
         assert.equal(got.get(legacyKey), legacyValue, "旧表键经 missing 回退 getManyLegacy 命中");

@@ -19,7 +19,7 @@ export function createMemorySessionKkv(): MemorySessionKkv {
         async get(sessionId, domain, key) {
             return Result.ok(map.get(slot(sessionId, domain, key)) ?? null);
         },
-        async getMany(sessionId, domain, keys) {
+        async getByKeys(sessionId, domain, keys) {
             const found = new Map<string, string>();
             for (const key of keys) {
                 const value = map.get(slot(sessionId, domain, key));
@@ -64,7 +64,7 @@ export function fileCacheRepositoryOverSessionKkv(kkv: MemorySessionKkv): FileCa
     const port = {
         // 内存 kkv 的 get 直接回原始值（无信封），与仓储端口的 string | null 同形
         get: (sessionId: string, key: string) => kkv.get(sessionId, "file_cache", key),
-        getMany: (sessionId: string, keys: readonly string[]) => kkv.getMany(sessionId, "file_cache", keys),
+        getByKeys: (sessionId: string, keys: readonly string[]) => kkv.getByKeys(sessionId, "file_cache", keys),
         set: (sessionId: string, key: string, value: string) => kkv.set(sessionId, "file_cache", key, value),
         clear: (sessionId: string) => kkv.clearDomain(sessionId, "file_cache"),
     };

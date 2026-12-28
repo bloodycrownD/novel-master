@@ -117,7 +117,7 @@ describe("register-mcp-tools 产出的外部工具（原 McpToolAdapter 的意�
         const inputSchema = {type: "object", properties: {sql: {type: "string", description: "要执行的 SQL"}, limit: {type: "integer", minimum: 1}}, required: ["sql"]};
         const registry = mountToolRegistry();
         BuiltinTools.registerMcpTools([enabledTool("db", "query", "执行 SQL 查询", inputSchema)]);
-        const def = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema;
+        const def = ToolDefinitionsRegistry.fromRegistry(registry.getByNames(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema;
         assert.equal(def?.type, "object");
         assert.deepEqual(def?.required, ["sql"]);
         const limit = (def?.properties as Record<string, {type?: string; minimum?: number}>).limit;
@@ -130,14 +130,14 @@ describe("register-mcp-tools 产出的外部工具（原 McpToolAdapter 的意�
     it("T-T6: server 未声明参数定义 → 模型侧为 {type:\"object\", properties:{}}", () => {
         const registry = mountToolRegistry();
         BuiltinTools.registerMcpTools([enabledTool("db", "query", "执行 SQL 查询")]);
-        assert.deepEqual(ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, {type: "object", properties: {}});
+        assert.deepEqual(ToolDefinitionsRegistry.fromRegistry(registry.getByNames(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, {type: "object", properties: {}});
     });
 
     it("T-T7: 声明含 not / if-then-else → 模型侧原样可见，不再回退为空", () => {
         for (const inputSchema of [{type: "object", properties: {a: {not: {type: "string"}}}}, {type: "object", properties: {a: {type: "string"}}, if: {properties: {a: {const: "x"}}}, then: {required: ["b"]}}]) {
             const registry = mountToolRegistry();
             BuiltinTools.registerMcpTools([enabledTool("db", "query", "执行 SQL 查询", inputSchema)]);
-            assert.deepEqual(ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, inputSchema);
+            assert.deepEqual(ToolDefinitionsRegistry.fromRegistry(registry.getByNames(registry.list()), makeRecordingCtx().ctx)[0]?.inputSchema, inputSchema);
         }
     });
 

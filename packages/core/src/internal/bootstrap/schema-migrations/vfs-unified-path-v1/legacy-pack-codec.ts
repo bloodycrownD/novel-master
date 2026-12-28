@@ -242,7 +242,7 @@ export const LegacyPackCodec = {
     // -------------------------------------------------------------------------
 
     /**
-   * 按 pack 的 `format` 分派解码组成员：**读路径（content store get/getMany）
+   * 按 pack 的 `format` 分派解码组成员：**读路径（content store get/getByKeys）
    * 的唯一入口**。
    *
    * @remarks 读侧与打包任务若各写一份逐字近似（两 if + 未知值抛错）的分派，

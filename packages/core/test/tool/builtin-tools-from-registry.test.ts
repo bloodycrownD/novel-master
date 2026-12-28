@@ -23,7 +23,7 @@ describe("T-T8: 自带工具 fromRegistry 输出与拆分前夹具逐字节一�
         const fixture = JSON.parse(fs.readFileSync(FIXTURE_URL, "utf8")) as { readonly tools: unknown };
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const defs = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), CTX);
+        const defs = ToolDefinitionsRegistry.fromRegistry(registry.getByNames(registry.list()), CTX);
         // mcp 占位（spec §D）不在拆分前的夹具内：锁总数 11，自带 10 条单独对夹具（变更点 32：agent 工具退役）。
         assert.equal(defs.length, 11);
         const builtins = defs.filter((def) => def.name !== "mcp");

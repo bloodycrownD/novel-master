@@ -62,7 +62,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         await rejectsErr(() => store.queryByHashes([hash]));
     });
 
-    it("getMany：内存命中的 hash 参与结果但不解压，未命中的照常读库", async () => {
+    it("getByKeys：内存命中的 hash 参与结果但不解压，未命中的照常读库", async () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
         const store = new SqliteVfsContentRepository(new TdbcTemplate(conn));
@@ -80,7 +80,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         assert.equal(result.size, 2, "重复入参自然去重");
     });
 
-    it("全命中时连 blob 表 SQL 都不发（getMany 的零查询形态）", async () => {
+    it("全命中时连 blob 表 SQL 都不发（getByKeys 的零查询形态）", async () => {
         decodedContentCache.clear();
         const ctx = countingCtx!;
         const store = new SqliteVfsContentRepository(new TdbcTemplate(ctx.conn));
@@ -96,7 +96,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         assert.equal(first.size, 3);
         assert.equal(ctx.counter.countBySubstring("FROM vfs_content_blob"), 1, "首读要发一趟 blob 批量查询");
 
-        // 二读：全在内存 → 一条 SQL 都不发（getMany 的 toLoad 为空，循环不进）。
+        // 二读：全在内存 → 一条 SQL 都不发（getByKeys 的 toLoad 为空，循环不进）。
         // 按键逐条比对（两次读的 Map 迭代序可能不同：首读按 SQL 行序落值，
         // 二读按入参序落值——不是缓存语义的一部分，别拿 entries 顺序当断言）。
         ctx.counter.clear();

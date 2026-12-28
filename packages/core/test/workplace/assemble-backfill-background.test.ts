@@ -70,7 +70,7 @@ function gatedFileCache(inner: FileCacheRepository): { repo: FileCacheRepository
     let setCount = 0;
     const repo = {
         get: (sessionId: string, key: string) => inner.get(sessionId, key),
-        getMany: (sessionId: string, keys: readonly string[]) => inner.getMany(sessionId, keys),
+        getByKeys: (sessionId: string, keys: readonly string[]) => inner.getByKeys(sessionId, keys),
         set: async (sessionId: string, key: string, value: string) => {
             setCount++;
             await new Promise<void>((resolve) => gates.push(resolve));
@@ -215,7 +215,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const vfs = fakeVfs("失败静默正文");
         const failingFileCache = {
             get: (sessionId: string, key: string) => Promise.resolve(Result.ok(null)),
-            getMany: (sessionId: string, keys: readonly string[]) => Promise.resolve(Result.ok(new Map<string, string>())),
+            getByKeys: (sessionId: string, keys: readonly string[]) => Promise.resolve(Result.ok(new Map<string, string>())),
             set: (): Promise<never> => Promise.reject(boom),
             clear: (sessionId: string) => Promise.resolve(Result.ok(undefined)),
         } as unknown as FileCacheRepository;
@@ -260,7 +260,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const counted = fileCacheRepositoryOverSessionKkv(inner);
         const kkv = {
             get: (sessionId: string, key: string) => counted.get(sessionId, key),
-            getMany: (sessionId: string, keys: readonly string[]) => counted.getMany(sessionId, keys),
+            getByKeys: (sessionId: string, keys: readonly string[]) => counted.getByKeys(sessionId, keys),
             set: async (sessionId: string, key: string, value: string) => {
                 setCalls++;
                 return counted.set(sessionId, key, value);
@@ -316,7 +316,7 @@ function createMemoryLikeKkv(): SessionKkvPort {
         async get(s, d, k) {
             return Result.ok(map.get(slot(s, d, k)) ?? null);
         },
-        async getMany(s, d, ks) {
+        async getByKeys(s, d, ks) {
             const out = new Map<string, string>();
             for (const k of ks) {
                 const v = map.get(slot(s, d, k));

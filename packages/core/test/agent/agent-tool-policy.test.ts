@@ -68,7 +68,7 @@ describe("agent tool policy", () => {
         const registry = ensuredRegistry();
         const filtered = agentTools.resolveNames(BASE_DEF);
         assert.deepEqual([...filtered].sort(), vfsRegistryNames().sort());
-        assert.equal(ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(filtered), mockToolCtx).length, vfsRegistryNames().length);
+        assert.equal(ToolDefinitionsRegistry.fromRegistry(registry.getByNames(filtered), mockToolCtx).length, vfsRegistryNames().length);
     });
 
     it("T2: allow list restricts LLM tools", () => {
@@ -79,7 +79,7 @@ describe("agent tool policy", () => {
         const registry = ensuredRegistry();
         const filtered = agentTools.resolveNames(def);
         assert.deepEqual([...filtered].sort(), ["grep", "read"]);
-        assert.equal(ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(filtered), mockToolCtx).length, 2);
+        assert.equal(ToolDefinitionsRegistry.fromRegistry(registry.getByNames(filtered), mockToolCtx).length, 2);
         assert.ok(!filtered.has("write"));
     });
 
@@ -90,7 +90,7 @@ describe("agent tool policy", () => {
         };
         const filtered = agentTools.resolveNames(def);
         assert.deepEqual([...filtered], []);
-        assert.equal(ToolDefinitionsRegistry.fromRegistry(ensuredRegistry().resolveTools(filtered), mockToolCtx).length, 0);
+        assert.equal(ToolDefinitionsRegistry.fromRegistry(ensuredRegistry().getByNames(filtered), mockToolCtx).length, 0);
     });
 
     it("T4: deny list removes named tools", () => {
@@ -185,7 +185,7 @@ describe("agent tool policy", () => {
         assert.ok(filtered.has("task"));
         assert.equal(filtered.size, vfsRegistryNames().length - 1);
         // LLM 侧定义也不暴露（ToolDefinitionsRegistry.fromRegistry 只遍历 resolve 后的名单）
-        assert.ok(!ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(filtered), mockToolCtx).some((t) => t.name === "skill"));
+        assert.ok(!ToolDefinitionsRegistry.fromRegistry(registry.getByNames(filtered), mockToolCtx).some((t) => t.name === "skill"));
         // TODO(Step 10)：deny 后 skillsIndex 置空的 D4 联动在提示词预算侧验证；
         // `$` 引用不受影响（注入全文不依赖工具），属后续步骤验收。
     });
@@ -233,7 +233,7 @@ describe("agent tool policy", () => {
         assert.ok(!sub.has("task"));
         assert.ok(sub.has("read"));
         // LLM 侧定义也不暴露（ToolDefinitionsRegistry.fromRegistry 只遍历 resolve 后的名单）
-        assert.ok(!ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(sub), mockToolCtx).some((t) => t.name === "agent"));
+        assert.ok(!ToolDefinitionsRegistry.fromRegistry(registry.getByNames(sub), mockToolCtx).some((t) => t.name === "agent"));
 
         // 孙 agent（depth >= 2，递归上限双保险）：即使 allow 显式含 task 也移除
         const grandDef: AgentDefinition = {

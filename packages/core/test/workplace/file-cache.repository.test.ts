@@ -1,7 +1,7 @@
 /**
  * T-FC1：FileCacheRepository / StreamMetricsRepository（session kkv 域仓储）读写清。
  *
- * 域名收敛进仓储私有常量后的行为契约：file_cache 的 set/get/getMany/clear 只碰
+ * 域名收敛进仓储私有常量后的行为契约：file_cache 的 set/get/getByKeys/clear 只碰
  * 本会话本域，别的域（composer / stream_metrics / unrelated）与会话互不干扰；
  * stream_metrics 的 save/query/clear 是单键快照的覆盖读写删。
  */
@@ -46,16 +46,16 @@ describe("FileCacheRepository (T-FC1)", () => {
         assert.equal(unwrap(await fileCache().get(sessionId, "full:/missing.md")), null);
     });
 
-    it("getMany 批量读：miss 键不进结果", async () => {
+    it("getByKeys 批量读：miss 键不进结果", async () => {
         const sessionId = "fc1-many";
         unwrap(await fileCache().set(sessionId, "full:/a.md", "a"));
         unwrap(await fileCache().set(sessionId, "full:/b.md", "b"));
-        const got = unwrap(await fileCache().getMany(sessionId, ["full:/a.md", "full:/b.md", "full:/gone.md"]));
+        const got = unwrap(await fileCache().getByKeys(sessionId, ["full:/a.md", "full:/b.md", "full:/gone.md"]));
         assert.equal(got.size, 2);
         assert.equal(got.get("full:/a.md"), "a");
         assert.equal(got.get("full:/b.md"), "b");
         assert.equal(got.has("full:/gone.md"), false);
-        assert.equal(unwrap(await fileCache().getMany(sessionId, [])).size, 0);
+        assert.equal(unwrap(await fileCache().getByKeys(sessionId, [])).size, 0);
     });
 
     it("clear 只清本会话 file_cache 域；composer / stream_metrics / unrelated 与别的会话不动", async () => {

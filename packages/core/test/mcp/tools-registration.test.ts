@@ -338,7 +338,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
 
     it("T-P6: 模型侧工具定义里从不出现名为 mcp 的占位工具（展开后的回合名单）", () => {
         const { registry, turnNames } = makeTurn(enabledTools("fs", ["query"]));
-        const defs = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(turnNames), mockToolCtx);
+        const defs = ToolDefinitionsRegistry.fromRegistry(registry.getByNames(turnNames), mockToolCtx);
         assert.ok(defs.length >= 11);
         assert.ok(defs.every((def) => def.name !== "mcp"));
         assert.ok(defs.some((def) => def.name === "mcp__fs__query"));

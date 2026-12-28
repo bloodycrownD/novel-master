@@ -26,3 +26,7 @@ curl 的跨字段规则（协议白名单、请求头数量 / 命名 / 换行 / 
 负责人追问「类型判定表放 util 更好吧、之前没这样的工具吗」：查过 `Guards` / `Coerce` / `Number` 都没有按 JSON 类型名判定的东西（最接近的只有 `Guards.isRecord`、`Coerce.strictNumber`），于是把那张表收成 `Guards.isJsonType(type, value)` 与配套的 `Guards.jsonTypeName(value)`，校验器改为调用它们。
 
 下一步候选：`model-settings-from-json` 等仍在用 zod 的 `PROVIDER_INVALID_ARGUMENT` / `SMART_SORT_RULE_INVALID_ARGUMENT` 链路。
+
+追加（同日）：负责人问 `ToolRegistry.register` 的重名 `assert` 有没有必要。结论是没有——Map 的 key 天然唯一，断言只拦「同名覆盖」，生产里两个调用方（`BuiltinTools.ensure` 的 `get == null` 判断、`registerMcpTools` 的先 `unregister`）都是为绕开它写的垫步。按负责人拍板去掉：`register` 只剩 `set`，同名覆盖且留在原清单位置；两处垫步删除；`tool-registry.test.ts` 的「重名抛错」用例改成「同名覆盖、顺序不变」。
+
+追加（同日）：`getByNames`（原 `resolveTools`）不再 assert 缺失名——负责人指出 MCP 工具是动态注册的，「名单里的名字一定在册」守不住，assert 不合适；现在不在册的名字直接跳过、保持名单顺序。命名约定：批量按 key / 名字取用 `getByXxx`，仓库里的 `getMany` 一并改成 `getByKeys`（session-kkv 与 file_cache 两条链的端口、仓储、管理器、调用方与测试）。

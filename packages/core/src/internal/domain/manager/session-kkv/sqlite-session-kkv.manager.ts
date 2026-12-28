@@ -33,8 +33,8 @@ export class SqliteSessionKkv implements SessionKkvPort {
     }
 
     /** 批量按键读值（miss 键不进结果）：N 键消费方读链收敛到常数条 IN 查询。 */
-    getMany(sessionId: string, domain: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
-        return this.sessionKkvRepository.getMany(sessionId, domain, keys);
+    getByKeys(sessionId: string, domain: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
+        return this.sessionKkvRepository.getByKeys(sessionId, domain, keys);
     }
 
     set(sessionId: string, domain: string, key: string, value: string): Promise<Result<void, AppError>> {

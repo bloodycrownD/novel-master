@@ -155,7 +155,7 @@ export const WorkplaceDisplayAssembler = {
         const fileCache = CoreContainer.get("fileCacheRepository");
         // 批量预取 file_cache：两条 IN 查询（entries + blobs）替代每文件两跳串行 SQL。
         const cacheKeys = entries.map((entry) => FileCacheCodec.fileCacheKey(entry.status, entry.path));
-        const prefetchedResult = await fileCache.getMany(kkvSessionId, cacheKeys);
+        const prefetchedResult = await fileCache.getByKeys(kkvSessionId, cacheKeys);
         if (!prefetchedResult.ok) {
             return new Failed(prefetchedResult.error);
         }

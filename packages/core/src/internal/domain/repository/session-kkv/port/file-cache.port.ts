@@ -17,7 +17,7 @@ export interface FileCacheRepositoryPort {
     get(sessionId: string, key: string): Promise<Result<string | null, AppError>>;
 
     /** 批量按键读值（miss 键不进结果）：N 键消费方读链收敛到常数条 IN 查询。 */
-    getMany(sessionId: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>>;
+    getByKeys(sessionId: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>>;
 
     /** 写单个缓存键（覆盖）。 */
     set(sessionId: string, key: string, value: string): Promise<Result<void, AppError>>;

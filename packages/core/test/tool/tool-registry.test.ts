@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { AssertionError } from "../../src/api/common/util/assert.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
@@ -21,28 +20,21 @@ describe("ToolRegistry", () => {
         assert.ok(registry.get("test.echo"));
     });
 
-    it("rejects duplicate registration", () => {
+    it("same-name registration overwrites in place: the tool is replaced, list order unchanged", () => {
         const registry = mountToolRegistry();
-        registry.register({
-            name: "dup",
-            description: () => "dup",
-            inputSchema: { type: "object", properties: {} },
-            async run() {
-                return Result.ok(null);
-            },
-        });
-        assert.throws(
-            () =>
-                registry.register({
-                    name: "dup",
-                    description: () => "dup2",
-                    inputSchema: { type: "object", properties: {} },
-                    async run() {
-                        return Result.ok(null);
-                    },
-                }),
-            (e) => e instanceof AssertionError && e.message.includes("Tool already registered: dup"),
-        );
+        registry.register({ name: "first", description: () => "first", inputSchema: { type: "object", properties: {} }, async run() { return Result.ok(null); } });
+        registry.register({ name: "dup", description: () => "dup", inputSchema: { type: "object", properties: {} }, async run() { return Result.ok(null); } });
+        registry.register({ name: "dup", description: () => "dup2", inputSchema: { type: "object", properties: {} }, async run() { return Result.ok("replaced"); } });
+        assert.deepEqual(registry.list(), ["first", "dup"]);
+        assert.equal(registry.get("dup")?.description({} as never), "dup2");
+    });
+
+    it("getByNames keeps name order and skips names no longer registered (MCP tools come and go)", () => {
+        const registry = mountToolRegistry();
+        registry.register({ name: "a", description: () => "a", inputSchema: { type: "object", properties: {} }, async run() { return Result.ok(null); } });
+        registry.register({ name: "b", description: () => "b", inputSchema: { type: "object", properties: {} }, async run() { return Result.ok(null); } });
+        assert.deepEqual(registry.getByNames(["b", "gone", "a"]).map((tool) => tool.name), ["b", "a"]);
+        assert.deepEqual(registry.getByNames([]), []);
     });
 
     it("unregisters tools", () => {

@@ -8,7 +8,7 @@ describe("ToolDefinitionsRegistry.fromRegistry parameter descriptions", () => {
     it("edit tool schema includes property descriptions for LLM", () => {
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const edit = ToolDefinitionsRegistry.fromRegistry(registry.resolveTools(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } }).find((t) => t.name === "edit");
+        const edit = ToolDefinitionsRegistry.fromRegistry(registry.getByNames(registry.list()), { subagent: { callableAgents: [{ name: "general" }] } }).find((t) => t.name === "edit");
         assert.ok(edit);
         assert.match(edit!.description, /尾追/);
 

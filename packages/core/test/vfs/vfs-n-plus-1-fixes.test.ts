@@ -67,7 +67,7 @@ describe("T-SC1 grep 批量读 blob", () => {
         // grep 命中全部 500 文件，证明内容批量读正常解出明文。
         assert.equal(matches.length, N);
 
-        // getActiveFiles 走 getMany：500 文件一块（≤500）只需 1 条 blob SELECT；
+        // getActiveFiles 走 getByKeys：500 文件一块（≤500）只需 1 条 blob SELECT；
         // 留 ≤ 2 的余量兼容分块边界调整。
         const blobSelects = c.counter.countBySubstring("FROM vfs_content_blob WHERE content_hash IN");
         assert.ok(blobSelects <= 2, `blob SELECT 次数应 ≤ 2，实际 ${blobSelects}`);

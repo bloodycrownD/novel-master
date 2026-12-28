@@ -27,8 +27,8 @@ export class FileCacheRepository extends BaseRepository implements FileCacheRepo
         return found.map((entry) => entry?.value ?? null);
     }
 
-    getMany(sessionId: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
-        return this.kkvRepository.getMany(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, keys);
+    getByKeys(sessionId: string, keys: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
+        return this.kkvRepository.getByKeys(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, keys);
     }
 
     set(sessionId: string, key: string, value: string): Promise<Result<void, AppError>> {

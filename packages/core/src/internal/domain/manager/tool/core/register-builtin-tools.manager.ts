@@ -68,13 +68,11 @@ export const BuiltinTools = {
         return builtinTools().map((tool) => tool.name);
     },
 
-    /** 确保内置工具在册（幂等：缺位补注册，已知名跳过）；各装配入口按需调用补注册。 */
+    /** 确保内置工具在册（幂等：同名覆盖，名单顺序不变）；各装配入口按需调用补注册。 */
     // nm-style: keep-public — 内置工具注册入口（run-agent-turn 按需补注册，名单筛选与定义校验同源 BuiltinTools.names）；内联会把注册编排上移进 service 层。
     ensure(): void {
         for (const tool of builtinTools()) {
-            if (this.toolRegistry.get(tool.name) == null) {
-                this.toolRegistry.register(tool);
-            }
+            this.toolRegistry.register(tool);
         }
     },
 
@@ -84,7 +82,7 @@ export const BuiltinTools = {
      * 连接 / 协议失败与 `isError: true` 都返回 TOOL_FAILED，超过 50KB 经
      * OverflowSink 落盘），注册进全局表并返回本批注册名（注册序，调用方把它们
      * 并进本回合名字集合）。同名只注册第一个（重复名打 warn）；已在册的同名条目
-     * 先注销再注册，以当代条目换新实体；不在本批条目里的旧 `mcp__` 条目不动。
+     * 直接覆盖换新实体（清单位置不变）。不在本批条目里的旧 `mcp__` 条目不动。
      * 占位 `mcp` 不注销。
      */
     // nm-style: keep-public — 挂载 registerMcpTools 的注册编排（与 ensure 同族）；占位替换与去重认识工具表与启用工具条目，内联会把 tool 域逻辑上移进 service 层。
@@ -99,7 +97,6 @@ export const BuiltinTools = {
                 continue;
             }
             seen.add(name);
-            this.toolRegistry.unregister(name);
             const prefix = `[MCP:${entry.server.id}]`;
             const deps = {
                 call: async (toolName: string, args: unknown, signal: AbortSignal) => {

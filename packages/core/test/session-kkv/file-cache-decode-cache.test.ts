@@ -104,7 +104,7 @@ describe("file_cache × 进程内解压产物层", () => {
         assert.equal(unwrap(await sessionKkv.get(sessionId, "file_cache", key)), null);
     });
 
-    it("getMany：部分命中时命中项不吃投毒、未命中项照常解压", async () => {
+    it("getByKeys：部分命中时命中项不吃投毒、未命中项照常解压", async () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
         const sessionKkv = testSessionKkv(conn);
@@ -123,7 +123,7 @@ describe("file_cache × 进程内解压产物层", () => {
         const cachedHash = await entryHash(conn, sessionId, cachedKey);
         await corruptFileCacheBlob(conn, cachedHash);
 
-        const batch = unwrap(await sessionKkv.getMany(sessionId, "file_cache", [cachedKey, freshKey]));
+        const batch = unwrap(await sessionKkv.getByKeys(sessionId, "file_cache", [cachedKey, freshKey]));
         assert.equal(parsePayload(batch.get(cachedKey)!).body, cachedBody, "命中项走内存（blob 已投毒）");
         assert.equal(parsePayload(batch.get(freshKey)!).body, freshBody, "未命中项照常读库解压");
     });
@@ -148,14 +148,14 @@ describe("file_cache × 进程内解压产物层", () => {
 
         // 第一次读：entry 行 + blob 行各一趟
         ctx.counter.clear();
-        const first = unwrap(await sessionKkv.getMany(sessionId, "file_cache", keys));
+        const first = unwrap(await sessionKkv.getByKeys(sessionId, "file_cache", keys));
         assert.equal(first.size, 3);
         assert.equal(ctx.counter.countBySubstring("FROM session_file_cache_blob"), 1, "首读（池空）要发一趟 blob 批量查询");
 
         // 第二次读：正文全在内存 → blob 查询一条都不发（entry 行照查，它是身份来源）。
         // 按键逐条比对（Map 迭代序不是缓存语义的一部分）。
         ctx.counter.clear();
-        const second = unwrap(await sessionKkv.getMany(sessionId, "file_cache", keys));
+        const second = unwrap(await sessionKkv.getByKeys(sessionId, "file_cache", keys));
         assert.equal(second.size, first.size);
         for (const [key, value] of first) {
             assert.equal(second.get(key), value);
