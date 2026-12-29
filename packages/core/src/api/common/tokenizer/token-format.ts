@@ -2,27 +2,16 @@
  * 紧凑的 token 数量、usage 标签与统计页展示格式化（core 与手机端共用）。
  *
  * 大数值会用 K / M 后缀压缩（例如 2500 → "2.5K"），避免 UI 上挤一长串数字。
- * `TokenFormat.contextUsageLabel` 在已知 context window 时会输出「记号 =/≈ 计数
- * 占比」形式（`服务商 = 78k / 128k (78%)`），未知时退回纯计数
- * （`启发式 ≈ 2.3k tokens`）。
+ * `TokenFormat.contextUsageLabel` 在已知 context window 时会输出「📖 =/≈ 计数
+ * 占比」形式（`📖 = 78k / 128k (78%)`），未知时退回纯计数（`📖 ≈ 2.3k tokens`）。
  *
- * `TokenFormat.sourceBadge`（占用来源 → 记号 + 连接符）是这套标签的唯一事实
- * 来源：实现放在本文件（common）是为了让 mobile 在整体 mock `core/provider`
+ * `TokenFormat.sourceBadge`（占用来源 → 连接符）是这套标签的唯一事实来源：`=`
+ * 表示读数有真实基线，`≈` 表示整个读数都是估算；📖 只标明这是上下文占用，不再带
+ * 来源文字。实现放在本文件（common）是为了让 mobile 在整体 mock `core/provider`
  * 的 jest 套件里也能经 `core/common` 直取真实现，`public/provider` 只是它的
- * 具名再导出。消费方：mobile 占用标签（chat-prompt-tokens）与统计页
- * （apps/mobile/src/lib/logic/usage-stats/format.ts 等）。本文件住 `api/common/tokenizer/`。
+ * 具名再导出。消费方：mobile 占用标签（chat-prompt-tokens）与统计页的占用行
+ * （MetricDetailSheet）。本文件住 `api/common/tokenizer/`。
  */
-
-/**
- * 标签函数的 badge 参数形状（`TokenFormat.sourceBadge` 的返回、`contextUsageLabel`
- * 的入参）：来源记号 `mark`（源/家族展示名）+ `connector`（精确 = / 估算 ≈）。
- * 消费方经结构化类型使用（`sourceBadge(...)` 的返回值直接传入，无具名 import），
- * 不再公开导出。
- */
-interface TokenSourceBadge {
-    readonly mark: string;
-    readonly connector: "=" | "≈";
-}
 
 /**
  * 上下文占用标签专用的紧凑计数：与 {@link TokenFormat.count} 同算法，但单位
@@ -65,14 +54,14 @@ export const TokenFormat = {
     },
 
     /**
-     * 完整上下文占用标签：`{mark} {connector} {cur} / {cw} ({pct}%)`（已知窗口，
-     * 例如 `glm = 78k / 128k (78%)`）或
-     * `{mark} {connector} {X} tokens`（未知窗口）。badge 缺省时退化为无前缀形态。
+     * 完整上下文占用标签：`📖 {connector} {cur} / {cw} ({pct}%)`（已知窗口，
+     * 例如 `📖 = 78k / 128k (78%)`）或 `📖 {connector} {X} tokens`（未知窗口）。
+     * connector 缺省时退化为无前缀形态。
      * 本标签内的数量单位用小写 k/m（与统计页大写 K 的 {@link TokenFormat.count} 区分，
      * 标签视觉更轻）；pct 封顶 999；非法 count 显示 `—`。
      */
-    contextUsageLabel: (count: number, contextWindow?: number, badge?: TokenSourceBadge): string => {
-        const prefix = badge != null ? `${badge.mark} ${badge.connector} ` : "";
+    contextUsageLabel: (count: number, contextWindow?: number, connector?: "=" | "≈"): string => {
+        const prefix = connector != null ? `📖 ${connector} ` : "";
         if (!Number.isFinite(count) || count < 0) {
             return `${prefix}—`;
         }
@@ -85,15 +74,14 @@ export const TokenFormat = {
     },
 
     /**
-     * 占用来源档位 → 标签记号映射（两档）：
+     * 占用来源档位 → 标签连接符（两档）：
      *
-     * - `provider` → `服务商 =`：基线是服务商返回的真实 usage（消息表最新带
-     *   usage 的助手消息归一输入 token）。
-     * - `heuristic` → `启发式 ≈`：按九桶权重估（权重从模型累加器解出，没学过
-     *   即 gpt 起点权重；gpt 不单独成档）。
+     * - `measured` → `=`：读数有真实基线（账本里该会话、该模型最近一次请求的
+     *   归一输入 token，其后追加的消息按权重估增量）。
+     * - `estimated` → `≈`：没有可用基线，整个可见上下文按九桶权重估
+     *   （权重从模型累加器解出，没学过即 gpt 起点权重）。
      */
-    sourceBadge: (source: "provider" | "heuristic"): TokenSourceBadge =>
-        source === "provider" ? {mark: "服务商", connector: "="} : {mark: "启发式", connector: "≈"},
+    sourceBadge: (source: "measured" | "estimated"): "=" | "≈" => (source === "measured" ? "=" : "≈"),
 
     /** 请求流水时间：MM-DD HH:mm（本地时区）。 */
     requestTime: (ms: number): string => {

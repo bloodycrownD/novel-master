@@ -1,5 +1,5 @@
 /**
- * 已保存模型 settings_json 的领域类型（schema v2）。
+ * 已保存模型 settings_json 的领域类型。
  *
  * @module domain/model/provider/model-settings
  */
@@ -9,28 +9,10 @@ import type { ModelSamplingParams } from "./model-sampling-params.js";
 /** 思考强度档位：关 / 低 / 中 / 高。 */
 export type ThinkingLevel = "off" | "low" | "medium" | "high";
 
-/** {@link ModelGenerationSettings} 中的采样小节。 */
+/** 采样小节：开关与采样参数。 */
 export interface ModelSamplingSettings {
     readonly enabled: boolean;
     readonly params?: ModelSamplingParams;
-}
-
-/** 内部预算：不直接映射 HTTP 生成 body。 */
-interface ModelInternalSettings {
-    readonly contextWindowTokens: number;
-}
-
-/** 生成参数：采样与思考强度档位。 */
-interface ModelGenerationSettings {
-    readonly sampling: ModelSamplingSettings;
-    readonly thinkingLevel: ThinkingLevel;
-}
-
-/** 单条已保存模型的完整设置（内存恒为 v2）。 */
-export interface ModelSettings {
-    readonly schemaVersion: 2;
-    readonly internal: ModelInternalSettings;
-    readonly generation: ModelGenerationSettings;
 }
 
 /** {@link ModelSettings} 的部分更新（IPC 保持扁平字段）。 */
@@ -40,38 +22,21 @@ export interface ModelSettingsPatch {
     readonly thinkingLevel?: ThinkingLevel;
 }
 
-export const ModelSettings = {
-    /** 读取上下文窗口 token 上限。 */
-    contextWindowTokens(settings: ModelSettings): number {
-        return settings.internal.contextWindowTokens;
-    },
+/** 单条已保存模型的完整设置。 */
+export class ModelSettings {
+    /** 上下文窗口 token 上限：内部预算，不直接映射 HTTP 生成 body。 */
+    readonly contextWindowTokens: number;
+    readonly sampling: ModelSamplingSettings;
+    readonly thinkingLevel: ThinkingLevel;
 
-    /** 读取生成采样小节。 */
-    sampling(settings: ModelSettings): ModelSamplingSettings {
-        return settings.generation.sampling;
-    },
+    constructor(contextWindowTokens: number, sampling: ModelSamplingSettings, thinkingLevel: ThinkingLevel) {
+        this.contextWindowTokens = contextWindowTokens;
+        this.sampling = sampling;
+        this.thinkingLevel = thinkingLevel;
+    }
 
-    /** 读取思考强度档位。 */
-    thinkingLevel(settings: ModelSettings): ThinkingLevel {
-        return settings.generation.thinkingLevel;
-    },
-
-    /**
-   * 将扁平 patch 合并进已有 v2 设置。
-   *
-   * @param settings 当前设置。
-   * @param patch 部分更新。
-   */
-    applyPatch(settings: ModelSettings, patch: ModelSettingsPatch): ModelSettings {
-        return {
-            schemaVersion: 2,
-            internal: {
-                contextWindowTokens: patch.contextWindowTokens ?? settings.internal.contextWindowTokens,
-            },
-            generation: {
-                sampling: patch.sampling ?? settings.generation.sampling,
-                thinkingLevel: patch.thinkingLevel ?? settings.generation.thinkingLevel,
-            },
-        };
-    },
-} as const;
+    /** 合并部分更新：patch 没给的字段沿用现值。 */
+    with(patch: ModelSettingsPatch): ModelSettings {
+        return new ModelSettings(patch.contextWindowTokens ?? this.contextWindowTokens, patch.sampling ?? this.sampling, patch.thinkingLevel ?? this.thinkingLevel);
+    }
+}

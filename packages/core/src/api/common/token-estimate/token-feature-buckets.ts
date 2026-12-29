@@ -19,8 +19,7 @@
  * @module api/common/token-estimate/token-feature-buckets
  */
 
-import type { LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
+import type { LlmRequestContent } from "@/api/model/llm/index.js";
 
 /** 特征桶名；前七项是字符桶（`other` 按字节），后两项是结构开销。 */
 export type TokenEstimateBucket = "han" | "latin" | "digit" | "hangul" | "cyrillic" | "emoji" | "other" | "message" | "image";
@@ -39,12 +38,6 @@ export const TOKEN_ESTIMATE_START_RATES: TokenEstimateRates = { han: 0.9369, lat
 
 /** 一次请求的特征向量（桶计数）。 */
 export type TokenFeatureVector = Record<TokenEstimateBucket, number>;
-
-/** 估算视角下的一个工具定义（与 `LlmToolDefinition` 同形、协议无关）。 */
-export interface TokenEstimateToolView { name: string; description: string; inputSchema?: unknown }
-
-/** 估算视角下的一次逻辑请求（`LlmChatRequest` 的估算侧窄投影）。 */
-export interface TokenEstimateRequestView { system?: string; messages: readonly NovelMasterChatMessage[]; tools?: readonly TokenEstimateToolView[] }
 
 /** 码点闭区间表（[下界, 上界]）。 */
 type CodePointRange = readonly [number, number];
@@ -78,23 +71,15 @@ function addText(features: TokenFeatureVector, text: string): void {
 
 export const TokenFeatureBuckets = {
     /**
-   * 把逻辑请求（`LlmChatRequest` 形状）转成估算视图：消息与工具各自收窄成
-   * 估算件认识的窄形状，拟合与读取链两侧都经它进估算，不直接依赖请求类。
-   */
-    requestView(input: { system?: string; history: readonly NovelMasterChatMessage[]; tools?: readonly LlmToolDefinition[] | undefined }): TokenEstimateRequestView {
-        return { system: input.system, messages: input.history, tools: input.tools?.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema })) };
-    },
-
-    /**
-   * 逻辑请求 → 九桶特征向量：system、每条消息的全部文本块（text / thinking /
-   * tool_use 的 input / tool_result 内容）、工具定义的 `name + description +
-   * inputSchema` 序列化文本都计入；`message` = 消息条数（system 不计）；
-   * `image` = attachments 里 `type === "image"` 的数量。
-   */
-    extractFeatures(view: TokenEstimateRequestView): TokenFeatureVector {
+     * 请求内容 → 九桶特征向量：system、每条消息的全部文本块（text / thinking /
+     * tool_use 的 input / tool_result 内容）、工具定义的 `name + description +
+     * inputSchema` 序列化文本都计入；`message` = 消息条数（system 不计）；
+     * `image` = attachments 里 `type === "image"` 的数量。
+     */
+    extractFeatures(content: LlmRequestContent): TokenFeatureVector {
         const features: TokenFeatureVector = { han: 0, latin: 0, digit: 0, hangul: 0, cyrillic: 0, emoji: 0, other: 0, message: 0, image: 0 };
-        if (view.system != null) { addText(features, view.system); }
-        for (const message of view.messages) {
+        if (content.system != null) { addText(features, content.system); }
+        for (const message of content.messages) {
             features.message += 1;
             for (const block of message.content) {
                 if (block.type === "text" || block.type === "thinking") { addText(features, block.text); }
@@ -110,7 +95,7 @@ export const TokenFeatureBuckets = {
                 if (attachment.type === "image") { features.image += 1; }
             }
         }
-        for (const tool of view.tools ?? []) { addText(features, `${tool.name} ${tool.description} ${JSON.stringify(tool.inputSchema ?? null)}`); }
+        for (const tool of content.tools ?? []) { addText(features, `${tool.name} ${tool.description} ${JSON.stringify(tool.inputSchema ?? null)}`); }
         return features;
     },
 

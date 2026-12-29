@@ -60,12 +60,6 @@ export class SqliteUsageStatsRepository extends BaseRepository implements UsageS
         return Result.ok(rows.map((row) => String(row.vendor_model_id)));
     }
 
-    /** nm-style: keep-public — UsageStatsPort 端口方法（usage-stats.port.ts:48）；usage-stats.manager 单点经端口调用。 */
-    async lastRequest(sessionId: string): Promise<Result<Row | undefined, AppError>> {
-        const rows = await this.tdbcTemplate.query<Row>(UsageStatsSql.lastRequest, { sessionId });
-        return Result.ok(rows[0]);
-    }
-
     async visibleMessageCount(sessionId: string): Promise<Result<number, AppError>> {
         const rows = await this.tdbcTemplate.query<{ n: number }>(UsageStatsSql.visibleMessageCount, { sessionId });
         return Result.ok(Number(rows[0]?.n ?? 0));

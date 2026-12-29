@@ -10,29 +10,24 @@
  */
 
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { LlmToolDefinition } from "@/api/model/llm/index.js";
-
-interface CompactionConditionModelContext {
-    readonly workspaceModelId: string;
-    readonly savedModelId: string;
-}
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
+import type { LlmRequestContent } from "@/api/model/llm/index.js";
+import type { Model } from "@/api/model/provider/model.js";
 
 export interface CompactionEvaluationContext {
     /** 与展示共用的会话分桶键；runner 填入，禁止从 AgentSession 推断。 */
     readonly sessionId: string;
-    readonly modelContext: CompactionConditionModelContext;
-    readonly promptInput: PromptLlmInput;
+    /** 本 step 正在跑的模型（runner 填入）：占用读口按它取窗口、权重与账本基线。 */
+    readonly model: Model;
+    /**
+     * 本 step 的请求内容（runner 填入）。它是**处理前**的版本：评估要先于压缩
+     * 发生，而压缩会改消息，所以这里拿的是导出归一、思考内容剥离、孤儿工具结果
+     * 归一之前的消息；实际发给服务商的那份比它略小（主要差不发送的思考块）。
+     * 本地 token 计数把 tools 段一并计入，与 API 的 `promptTokens`（含 tools）口径可比。
+     */
+    readonly request: LlmRequestContent;
     readonly layout: AgentPromptLayout;
     readonly ctx: PromptRenderContext;
-    /**
-   * 本次请求随提示词发出的 tools 定义（runner 填入）。
-   *
-   * 本地 token 计数把 tools 段折算进同一序列化串（见
-   * `serializeToolsForTokenCount`），与 API 的 `promptTokens`（含 tools）
-   * 口径可比；缺省则不数 tools（非 runner 调用方的降级路径）。
-   */
-    readonly tools?: readonly LlmToolDefinition[];
     /**
    * runner 本 step 已从 `AgentSession.list()` 拿到的可见消息条数。
    *

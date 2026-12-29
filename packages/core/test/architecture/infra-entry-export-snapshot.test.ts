@@ -137,10 +137,10 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * 89 符号（2026-12-27 启发式估算重构随录）：真分词器退役——ChunkCount /
  * OpenAiStyleMessageCount / TokenizerTextCount / CHARACTERS_PER_TOKEN_RATIO /
  * HeuristicTokenCounter / EncodingRegistry / EncodingHandle / TokenizerFamilyResolver
- * 八件撤出（实现随分词器删除）；token-estimate 九桶估算件七符号并入
+ * 八件撤出（实现随分词器删除）；token-estimate 九桶估算件五符号并入
  * （TokenFeatureBuckets / TOKEN_ESTIMATE_BUCKETS / TokenEstimateBucket /
- * TokenEstimateRates / TokenFeatureVector / TokenEstimateToolView /
- * TokenEstimateRequestView）。`./driver/nmtp` 收敛契约随之整体退役。
+ * TokenEstimateRates / TokenFeatureVector；估算侧的请求视图类型随「请求内容」
+ * 统一为 api/model/llm 的 LlmRequestContent 而撤出）。`./driver/nmtp` 收敛契约随之整体退役。
  * 另随录 TOKEN_ESTIMATE_START_RATES（gpt 起点权重公开给两端流式估算兜底）。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
@@ -215,8 +215,6 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "Text",
         "TokenEstimateBucket",
         "TokenEstimateRates",
-        "TokenEstimateRequestView",
-        "TokenEstimateToolView",
         "TokenFeatureBuckets",
         "TokenFeatureVector",
         "TokenFormat",

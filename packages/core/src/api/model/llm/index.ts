@@ -10,6 +10,7 @@
 import type { ContentBlock, ToolUseData } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 export type LlmProtocolKind = "openai" | "anthropic" | "gemini";
 /** 查不到服务商时使用的协议。 */
@@ -26,6 +27,18 @@ export interface LlmToolDefinition {
     readonly name: string;
     readonly description: string;
     readonly inputSchema: Record<string, unknown>;
+}
+
+/**
+ * 一次模型请求的内容：系统提示词、消息、工具定义。
+ *
+ * 发给服务商的请求由它加上地址、密钥、流式等传输字段构成；上下文估算（权重拟合、
+ * 占用读数、压缩评估）直接读它，两边永远是同一个东西。
+ */
+export interface LlmRequestContent {
+    readonly system?: string;
+    readonly messages: readonly NovelMasterChatMessage[];
+    readonly tools?: readonly LlmToolDefinition[];
 }
 
 /** 流式正文增量。 */

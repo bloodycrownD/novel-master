@@ -10,9 +10,7 @@
  * @module domain/manager/tokenizer/prompt-usage.manager
  */
 
-import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
-import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
-import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
+import type { AppError } from "@/api/common/errors/app-error.js";import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
@@ -44,23 +42,24 @@ export class PromptUsageManager {
    * （run 在途）沿 `Result.ok(null)`；已知失败沿 `Result.err`。
    */
     async estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>> {
-        const built = await this.sessionPromptInputManager.build({ projectId: params.projectId, sessionId: params.sessionId }, undefined, params.shouldBail != null ? { shouldBail: params.shouldBail } : undefined);
+        const scope = { projectId: params.projectId, sessionId: params.sessionId };
+        // 只有带弃权判据时才走可空返回的那一个重载；不带就拿到一定非空的产物。
+        const built = params.shouldBail != null ? await this.sessionPromptInputManager.build(scope, undefined, { shouldBail: params.shouldBail }) : await this.sessionPromptInputManager.build(scope);
         if (!built.ok) {
             return Result.err(built.error);
         }
         const bundle = built.value;
         if (bundle != null) {
             const model = await this.modelManager.queryBySession(params.sessionId);
-            if (!model.ok && !AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {
+            if (!model.ok) {
                 return Result.err(model.error);
             }
-            const savedModelId = model.ok ? model.value.id : undefined;
-            const usage = await this.sessionUsageManager.contextUsage(params.sessionId, savedModelId ?? null, TokenFeatureBuckets.requestView({ system: bundle.input.system, history: bundle.input.messages }));
+            const usage = await this.sessionUsageManager.contextUsage(params.sessionId, bundle.input, model.value);
             if (!usage.ok) {
                 return Result.err(usage.error);
             }
-            const rates = savedModelId != null ? await this.tokenEstimatorStateManager.rates(savedModelId) : TOKEN_ESTIMATE_START_RATES;
-            return Result.ok({ tokenCount: usage.value.tokenCount, contextWindow: usage.value.contextWindow ?? undefined, source: usage.value.source, savedModelId, rates });
+            const rates = await this.tokenEstimatorStateManager.rates(model.value.id);
+            return Result.ok({ tokenCount: usage.value.tokenCount, contextWindow: usage.value.contextWindow, source: usage.value.source, savedModelId: model.value.id, rates });
         }
         return Result.ok(null);
     }

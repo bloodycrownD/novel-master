@@ -27,6 +27,7 @@ export class AgentStreamRowCoalescer {
     private thinking = "";
     private text = "";
     private rowId: string | null = null;
+    private row: NovelMasterChatMessage | null = null;
     private beginPromise: Promise<void> | null = null;
     private beginFailed = false;
     private flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -40,6 +41,11 @@ export class AgentStreamRowCoalescer {
     /** 已经插进去的那一行；还没插或插失败时是 null。 */
     get id(): string | null {
         return this.rowId;
+    }
+
+    /** 建行时落库的那条消息（带会话 id / seq / 创建时间）；还没建出来时为 null。 */
+    get message(): NovelMasterChatMessage | null {
+        return this.row;
     }
 
     /** 收到一个内容增量：累积起来，必要时插行，并安排一次节流写。 */
@@ -102,6 +108,7 @@ export class AgentStreamRowCoalescer {
                 return;
             }
             this.rowId = begun.value.id;
+            this.row = begun.value;
             this.onRowBegun();
         } catch (error) {
             this.beginFailed = true;

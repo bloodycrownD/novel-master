@@ -11,7 +11,6 @@ import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { Model } from "@/api/model/provider/model.js";
 import { ModelDisplayName } from "@/api/model/provider/format-model-display-name.js";
-import { ModelSettings } from "@/api/model/provider/model-settings.js";
 import { ModelDefaultSettingsFactory } from "@/internal/domain/component/model/model-default-settings.factory.js";
 import type { CreateModelInput, ModelQueryParams, UpdateModelInput } from "@/internal/domain/model/model/model-service-types.js";
 import { ModelIdCodec } from "@/internal/domain/component/model/model-id.codec.js";
@@ -152,13 +151,13 @@ export class ModelManager extends BaseManager {
                 return Result.ok(existing.withChanges(changes));
             }
             const defaults = ModelDefaultSettingsFactory.of(existing.vendorModelId);
-            const patch = resetContextWindow === true ? { ...settings, contextWindowTokens: defaults.internal.contextWindowTokens } : (settings ?? {});
+            const patch = resetContextWindow === true ? { ...settings, contextWindowTokens: defaults.contextWindowTokens } : (settings ?? {});
             const windowTokens = patch.contextWindowTokens;
             if (windowTokens != null && (!Number.isInteger(windowTokens) || windowTokens <= 0)) {
                 const failure: Result<Model, AppError> = Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: "contextWindowTokens must be a positive integer", modelId: savedModelId, providerId: existing.providerId }));
                 return failure;
             }
-            const merged = ModelSettings.applyPatch(existing.settings, patch);
+            const merged = existing.settings.with(patch);
             const persistable = ModelSettingsJson.assertPersistable(merged);
             if (!persistable.ok) {
                 const failure: Result<Model, AppError> = Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: persistable.error.message }));

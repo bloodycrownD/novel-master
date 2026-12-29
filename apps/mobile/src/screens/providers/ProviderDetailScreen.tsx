@@ -7,7 +7,7 @@ import {RefreshControl, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
-import {ModelDisplayName, ModelSettings, type LlmProvider} from '@novel-master/core/model/provider';
+import {ModelDisplayName, type LlmProvider} from '@novel-master/core/model/provider';
 import {type EditProviderPatch} from '@novel-master/core/service/provider';
 import {Result} from '@novel-master/core/common';
 import {ProviderConfigForm, type ProviderConfigPatch} from '@/components/provider/ProviderConfigForm';
@@ -101,7 +101,7 @@ export function ProviderDetailScreen() {
                 nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
             }
             return saved.value.map(model => {
-                const sampling = ModelSettings.sampling(model.settings);
+                const sampling = model.settings.sampling;
                 const hasSampling = Boolean(sampling.enabled && sampling.params);
                 const duplicate = (nameCounts.get(ModelKey.name(model.providerId, model.modelName)) ?? 0) > 1;
                 return {

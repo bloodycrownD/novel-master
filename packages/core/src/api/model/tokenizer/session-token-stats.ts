@@ -13,16 +13,13 @@ import type { ContextUsageSource } from "@/internal/domain/model/chat/usage-stat
 
 /** 会话 token 读口统计（null = build 分段弃权，run 在途——沿 `Result.ok(null)` 到达）。 */
 export interface SessionTokenStats {
-    /** token 读数（provider 档 = 基线真值 + 增量估算；heuristic 档 = 整体估算）。 */
+    /** token 读数（measured 档 = 基线真值 + 增量估算；estimated 档 = 整体估算）。 */
     readonly tokenCount: number;
-    /** 模型上下文窗口；没有模型或未设置为 undefined。 */
-    readonly contextWindow: number | undefined;
+    /** 模型上下文窗口（取自会话当前模型的设置）。 */
+    readonly contextWindow: number;
     readonly source: ContextUsageSource;
-    /**
-   * 本轮读数针对的模型身份（`ModelManager.queryBySession` 解析结果；
-   * 无模型时 undefined）。
-   */
-    readonly savedModelId: string | undefined;
-    /** 本轮估算用的九桶权重（模型累加器解出，没学过即 gpt 起点权重；无模型同起点）。 */
+    /** 本轮读数针对的模型（`ModelManager.queryBySession` 解析结果；会话没配模型时读口直接报错）。 */
+    readonly savedModelId: string;
+    /** 本轮估算用的九桶权重（模型累加器解出，没学过即 gpt 起点权重）。 */
     readonly rates: TokenEstimateRates;
 }

@@ -1,3 +1,6 @@
+import type { Row } from "@/api/driver/tdbc.js";
+import { MessageUsage } from "@/api/model/message/message-usage.js";
+
 /**
  * Usage stats 数据类型（接口在 api/service/chat/port，数据类型归 model）。
  *
@@ -149,7 +152,7 @@ export interface UsageStatsRequestPage {
  * （复制的消息不记账，见 usage-record-schema 模块注释），在其自身首次新请求
  * 前保持 null，属预期行为。
  */
-export interface SessionUsageLastRequest {
+export class SessionUsageLastRequest {
     readonly seq: number;
     readonly modelName: string | null;
     readonly provider: string | null;
@@ -158,21 +161,38 @@ export interface SessionUsageLastRequest {
     readonly cacheReadTokens: number | null;
     readonly cacheCreationTokens: number | null;
     readonly atMs: number;
+    /** 账本行的 token 明细（上下文占用估算拿它当基线）；行上没有 token 列时为 undefined。 */
+    readonly usage: MessageUsage | undefined;
+
+    /** 入参是 usage_record 的一行（下划线列名）；数值列缺失按 0，可空列缺失按 null。 */
+    constructor(row: Row) {
+        // 账本行自带消息 seq 快照；异常缺省按 0（展示层不消费 seq）。
+        this.seq = Number(row.message_seq ?? 0);
+        this.modelName = row.model_name == null ? null : String(row.model_name);
+        this.provider = row.provider == null ? null : String(row.provider);
+        this.promptTokens = Number(row.prompt_tokens ?? 0);
+        this.completionTokens = Number(row.completion_tokens ?? 0);
+        this.cacheReadTokens = row.cache_read_tokens == null ? null : Number(row.cache_read_tokens);
+        this.cacheCreationTokens = row.cache_creation_tokens == null ? null : Number(row.cache_creation_tokens);
+        this.atMs = Number(row.created_at_ms);
+        this.usage = MessageUsage.fromRow(row);
+    }
 }
 
 /**
  * 上下文占用读数的来源档位：
- * - `provider`：消息表里查到该模型最新一条带 usage 的可见助手消息作基线，
- *   基线取服务商返回的真实归一输入 token，其后追加的消息按权重估增量；
- * - `heuristic`：没有可用基线，对整个可见上下文按权重估。
+ * - `measured`（真实）：账本（usage_record）里查到该会话、该模型最近一次请求的记录作基线，
+ *   基线取服务商返回的真实归一输入 token，它对应的消息还在可见历史里时，其后的消息按权重估增量；
+ * - `estimated`（估算）：没有可用基线（该模型还没发过请求、换了模型、基线消息已不在可见历史里），
+ *   对整个可见上下文按权重估。
  */
-export type ContextUsageSource = "provider" | "heuristic";
+export type ContextUsageSource = "measured" | "estimated";
 
 /** 上下文占用读数（弹窗占用行、指标条与压缩阈值判定共用的同一份计算）。 */
 export interface ContextUsage {
     readonly tokenCount: number;
-    /** 模型上下文窗口；没有模型或未设置（≤0）为 null（展示「无窗口」、压缩不触发）。 */
-    readonly contextWindow: number | null;
+    /** 模型上下文窗口（取自本次所用模型的设置）。 */
+    readonly contextWindow: number;
     readonly source: ContextUsageSource;
 }
 

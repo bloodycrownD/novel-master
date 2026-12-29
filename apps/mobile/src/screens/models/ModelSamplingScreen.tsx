@@ -7,7 +7,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
-import {ModelSettings, THINKING_LEVEL_SELECT_OPTIONS, type ModelSamplingParams, type Model, type ModelSettingsPatch} from '@novel-master/core/model/provider';
+import {THINKING_LEVEL_SELECT_OPTIONS, type ModelSamplingParams, type ModelSamplingSettings, type Model, type ModelSettingsPatch} from '@novel-master/core/model/provider';
 import {type LlmProtocolKind} from '@novel-master/core/model/llm';
 import {Result} from '@novel-master/core/common';
 import {SamplingForm} from '@/components/provider/SamplingForm';
@@ -41,7 +41,7 @@ export function ModelSamplingScreen() {
     const [loading, setLoading] = useState(true);
     const [resetting, setResetting] = useState(false);
     // 采样的「目标值」：每次提交同步记下，步进器各行各自排队，后一行以前一行的目标值为底合并，不拿旧闭包。
-    const samplingRef = useRef<ReturnType<typeof ModelSettings.sampling>>({enabled: false});
+    const samplingRef = useRef<ModelSamplingSettings>({enabled: false});
     // 所有设置写入排成一条链：跨行的两次提交不会并发落到服务层，后写的不会被先发的覆盖。
     const writeChainRef = useRef<Promise<unknown>>(Promise.resolve());
     // 选项译文在渲染期求值（ui-copy/i18n-1：不在模块 import 期冻结）；引用稳住，选择弹层不会反复重拉。
@@ -67,7 +67,7 @@ export function ModelSamplingScreen() {
             if (!gotProvider.ok) throw gotProvider.error;
             setProtocol(gotProvider.value.protocol);
             savedRef.current = got.value;
-            samplingRef.current = ModelSettings.sampling(got.value.settings);
+            samplingRef.current = got.value.settings.sampling;
             setSaved(got.value);
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error), {kind: 'error'});
@@ -99,11 +99,11 @@ export function ModelSamplingScreen() {
                 }
                 const stored = await Container.get('modelService').updateByParams({savedModelId, settings: patch});
                 if (!stored.ok) {
-                    samplingRef.current = savedRef.current ? ModelSettings.sampling(savedRef.current.settings) : {enabled: false};
+                    samplingRef.current = savedRef.current ? savedRef.current.settings.sampling : {enabled: false};
                     return Result.err(stored.error);
                 }
                 savedRef.current = stored.value;
-                samplingRef.current = ModelSettings.sampling(stored.value.settings);
+                samplingRef.current = stored.value.settings.sampling;
                 setSaved(stored.value);
                 return Result.ok(undefined);
             };
@@ -138,7 +138,7 @@ export function ModelSamplingScreen() {
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!cleared.ok) throw cleared.error;
             savedRef.current = cleared.value;
-            samplingRef.current = ModelSettings.sampling(cleared.value.settings);
+            samplingRef.current = cleared.value.settings.sampling;
             setSaved(cleared.value);
             showToast(coreT({key: "ui.sampling.reset_done"}), {kind: 'success'});
         } catch (error) {
@@ -160,7 +160,7 @@ export function ModelSamplingScreen() {
             }
             setSaved(updated.value);
             savedRef.current = updated.value;
-            samplingRef.current = ModelSettings.sampling(updated.value.settings);
+            samplingRef.current = updated.value.settings.sampling;
             return Result.ok(undefined);
         },
         [savedModelId],
@@ -204,7 +204,7 @@ export function ModelSamplingScreen() {
     }
 
     const vendorModelId = saved.vendorModelId;
-    const sampling = ModelSettings.sampling(saved.settings);
+    const sampling = saved.settings.sampling;
     // 「已自定义」= 采样打开且保存过显式参数（与 ProviderDetail 行徽标 hasSampling 同判据）；只有 enabled 没有 params 的记录按协议默认处理。
     const samplingCustomized = Boolean(sampling.enabled && sampling.params);
 
@@ -224,11 +224,11 @@ export function ModelSamplingScreen() {
             </PreferenceGroup>
             <PreferenceGroup testID="model-sampling-budget">
                 <PreferenceGroupHeader title={coreT({key: "ui.sampling.internal_budget_section"})} testID="model-sampling-budget-header" />
-                <PreferenceTextRow testID="model-sampling-context" accessibilityLabel={contextLabel} title={contextLabel} keyboardType="number-pad" placeholder="0" preference={{mode: 'commit', value: String(ModelSettings.contextWindowTokens(saved.settings)), onCommit: next => commitSettings({contextWindowTokens: Number(next)})}} validate={value => (Number.isInteger(Number(value)) && Number(value) > 0 ? undefined : coreT({key: "ui.sampling.context_limit_positive"}))} />
+                <PreferenceTextRow testID="model-sampling-context" accessibilityLabel={contextLabel} title={contextLabel} keyboardType="number-pad" placeholder="0" preference={{mode: 'commit', value: String(saved.settings.contextWindowTokens), onCommit: next => commitSettings({contextWindowTokens: Number(next)})}} validate={value => (Number.isInteger(Number(value)) && Number(value) > 0 ? undefined : coreT({key: "ui.sampling.context_limit_positive"}))} />
             </PreferenceGroup>
             <PreferenceGroup testID="model-sampling-generation">
                 <PreferenceGroupHeader title={coreT({key: "ui.sampling.generation_section"})} status={samplingCustomized ? coreT({key: "ui.sampling.status_customized"}) : coreT({key: "ui.sampling.status_protocol_default"})} statusTone={samplingCustomized ? 'primary' : 'tertiary'} testID="model-sampling-generation-header" />
-                <PreferenceSegmentRow testID="model-sampling-thinking" accessibilityLabel={thinkingLabel} title={thinkingLabel} options={thinkingLevelOptions} preference={{mode: 'commit', value: ModelSettings.thinkingLevel(saved.settings), onCommit: next => commitSettings({thinkingLevel: next})}} />
+                <PreferenceSegmentRow testID="model-sampling-thinking" accessibilityLabel={thinkingLabel} title={thinkingLabel} options={thinkingLevelOptions} preference={{mode: 'commit', value: saved.settings.thinkingLevel, onCommit: next => commitSettings({thinkingLevel: next})}} />
                 <SamplingForm protocol={protocol} enabled={sampling.enabled} params={sampling.enabled ? sampling.params : undefined} onCommit={commitSampling} />
                 {sampling.enabled ? <PreferenceRow testID="model-sampling-reset" accessibilityLabel={coreT({key: "ui.common.reset_default"})} title={resetting ? coreT({key: "ui.common.restoring"}) : coreT({key: "ui.common.reset_default"})} danger onPress={() => void handleResetSamplingDefaults()} disabled={resetting} /> : null}
             </PreferenceGroup>

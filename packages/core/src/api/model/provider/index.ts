@@ -11,7 +11,7 @@ export type { ModelSamplingParams } from "./model-sampling-params.js";
 export { ProtocolSamplingDefaults, OPENAI_SAMPLING_DEFAULTS, ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS } from "./protocol-sampling-defaults.js";
 export { ModelIdFormat } from "./model-id-format.js";
 export { Model } from "./model.js";
-export type { ThinkingLevel, ModelSettingsPatch } from "./model-settings.js";
+export type { ThinkingLevel, ModelSamplingSettings, ModelSettingsPatch } from "./model-settings.js";
 export { ModelSettings } from "./model-settings.js";
 export { ModelDisplayName } from "./format-model-display-name.js";
 export { THINKING_LEVEL_SELECT_OPTIONS } from "./thinking-level-options.js";

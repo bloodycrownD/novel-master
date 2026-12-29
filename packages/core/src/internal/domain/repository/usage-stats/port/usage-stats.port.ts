@@ -46,9 +46,6 @@ export interface UsageStatsPort {
     /** 当前已保存模型清单（`llm_saved_model.vendor_model_id` 去重）。 */
     listModels(): Promise<Result<string[], AppError>>;
 
-    /** 会话最近一次账本行（usage_record 按 created_at_ms 倒序取首行）。 */
-    lastRequest(sessionId: string): Promise<Result<Row | undefined, AppError>>;
-
     /** 可见口径消息数（hidden 列判定，只剔 hidden 不筛角色）。 */
     visibleMessageCount(sessionId: string): Promise<Result<number, AppError>>;
 

@@ -5,7 +5,7 @@
  * 维度详情（弹窗状态自持于 Live 层独立 state，不进 250ms tick 的 metrics
  * 快照）；「上下文占用」行渲染详情 DTO 的 contextUsage（T-MS1：读数与档位
  * 标签同源自取，主屏 / 子会话屏都能显示占用），标签两档经 TokenFormat
- * 的 sourceBadge + contextUsageLabel 统一给出（服务商 = / 启发式 ≈）。
+ * 的 sourceBadge + contextUsageLabel 统一给出（📖 = / 📖 ≈）。
  * 命中率复用数据统计页 format.ts 的 hitRate/formatHitRate（公式单源）。
  */
 import React, {useEffect, useState} from 'react';
@@ -81,7 +81,7 @@ export function MetricDetailSheet({visible, sessionId, onClose}: Props) {
     const usage = detail?.contextUsage;
     let contextLabel = '—';
     if (usage != null) {
-        contextLabel = TokenFormat.contextUsageLabel(usage.tokenCount, usage.contextWindow ?? undefined, TokenFormat.sourceBadge(usage.source));
+        contextLabel = TokenFormat.contextUsageLabel(usage.tokenCount, usage.contextWindow, TokenFormat.sourceBadge(usage.source));
     }
 
     // 加载中提示；失败态红字错误；就绪后渲染明细

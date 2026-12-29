@@ -66,7 +66,7 @@ export class PreviewThinkingContext {
             const saved = await this.modelRepository.queryById({ id: savedModelId });
             if (!saved.ok) { return Result.err(saved.error); }
             if (saved.value != null) {
-                requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
+                requestThinkingEnabled = saved.value.settings.thinkingLevel !== "off";
             }
             protocol = await CoreContainer.get("llmProtocolManager").fromModelId(savedModelId);
         }

@@ -12,8 +12,9 @@
  * @module domain/manager/usage/token-estimator-state
  */
 
-import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates, type TokenEstimateRequestView } from "@/api/common/token-estimate/token-feature-buckets.js";
+import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRates } from "@/api/common/token-estimate/token-feature-buckets.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
+import type { LlmRequestContent } from "@/api/model/llm/index.js";
 import type { Model } from "@/api/model/provider/model.js";
 import { TokenEstimatorAccumulator } from "@/internal/infra/token-estimator/logic/token-estimator-accumulator.js";
 import { TokenEstimatorJson } from "@/internal/infra/token-estimator/logic/token-estimator-json.js";
@@ -47,7 +48,7 @@ export class TokenEstimatorStateManager extends BaseManager {
    * 叠加一次观测并写回模型列（best-effort，失败只记日志）。离群样本
    * （与当前权重估算之比超出带宽）直接丢弃，不污染矩阵。
    */
-    async observe(savedModel: Model, view: TokenEstimateRequestView, inputTokens: number): Promise<void> {
+    async observe(savedModel: Model, content: LlmRequestContent, inputTokens: number): Promise<void> {
         const savedModelId = savedModel.id;
         const previous = this.writeChains.get(savedModelId) ?? Promise.resolve();
         const run = previous.then(async () => {
@@ -61,7 +62,7 @@ export class TokenEstimatorStateManager extends BaseManager {
                 const parsed = TokenEstimatorJson.parse(found.value);
                 // 坏 JSON 或指纹不符（模型改绑服务商 / 改厂商模型名 / 结构升级）都当没学过，从空状态重学。
                 const state = parsed != null && parsed.fingerprint === fingerprint ? parsed : TokenEstimatorAccumulator.empty(fingerprint);
-                const features = TokenFeatureBuckets.extractFeatures(view);
+                const features = TokenFeatureBuckets.extractFeatures(content);
                 if (TokenEstimatorSolver.isOutlier(state, features, inputTokens)) {
                     log.warn("token_estimator_outlier_skipped", { stage: "observe", savedModelId, inputTokens });
                     return;

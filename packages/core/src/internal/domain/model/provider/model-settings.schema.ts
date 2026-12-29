@@ -1,57 +1,20 @@
 /**
- * {@link ModelSettings} JSON 文档的 Zod schema（v1 读兼容 + v2 canonical）。
+ * {@link ModelSettings} JSON 文档的 Zod schema。
  *
  * @module domain/model/provider/model-settings.schema
  */
 
 import { z } from "zod";
 import { modelSamplingParamsSchema } from "./model-sampling-params.schema.js";
-import { ModelPreprocess } from "./model-preprocess.js";
-import type { ModelSettings } from "@/api/model/provider/model-settings.js";
-
-const savedModelSamplingSettingsSchema = z.object({ enabled: z.boolean(), params: modelSamplingParamsSchema.optional() }).strict();
 
 /** 思考强度档位枚举（持久化 canonical）。 */
 export const thinkingLevelSchema = z.enum(["off", "low", "medium", "high"]);
 
-/**
- * dev-only：将未发布的 `thinking.enabled` 形态映射为 `thinkingLevel`。
- * 不写入 v1.2.7 用户迁移义务；仅减轻本地 dev 库残留。
- */
-const savedModelGenerationObjectSchema = z.object({ sampling: savedModelSamplingSettingsSchema, thinkingLevel: thinkingLevelSchema.default("off") }).strict();
+const savedModelSamplingSettingsSchema = z.object({ enabled: z.boolean(), params: modelSamplingParamsSchema.optional() }).strict();
 
-const savedModelGenerationSettingsSchema = z.preprocess(ModelPreprocess.migrateLegacyThinkingShape, savedModelGenerationObjectSchema);
+/** 文档形态与内存形态同构：扁平三字段。 */
+export const savedModelSettingsSchema = z
+    .object({ contextWindowTokens: z.number().int().positive(), sampling: savedModelSamplingSettingsSchema, thinkingLevel: thinkingLevelSchema })
+    .strict();
 
-const savedModelInternalSettingsSchema = z.object({ contextWindowTokens: z.number().int().positive() }).strict();
-
-/** v2 canonical 文档形态（写盘输出）。 */
-export const savedModelSettingsV2DocumentSchema = z.object({ schemaVersion: z.literal(2), internal: savedModelInternalSettingsSchema, generation: savedModelGenerationSettingsSchema }).strict();
-
-export type ModelSettingsDocument = z.infer<typeof savedModelSettingsV2DocumentSchema>;
-
-/** v1 扁平文档 → v2 内存形态。 */
-const savedModelSettingsV1ObjectSchema = z.object({ schemaVersion: z.literal(1), contextWindowTokens: z.number().int().positive(), sampling: savedModelSamplingSettingsSchema }).strict();
-
-const savedModelSettingsV1DocumentSchema = savedModelSettingsV1ObjectSchema.transform(
-    (doc): ModelSettings => ({
-        schemaVersion: 2,
-        internal: {
-            contextWindowTokens: doc.contextWindowTokens,
-        },
-        generation: {
-            sampling: doc.sampling,
-            thinkingLevel: "off",
-        },
-    })
-);
-
-const savedModelSettingsV2ToMemorySchema = savedModelSettingsV2DocumentSchema.transform(
-    (doc): ModelSettings => ({
-        schemaVersion: 2,
-        internal: doc.internal,
-        generation: doc.generation,
-    })
-);
-
-/** 读盘：接受 v1 或 v2 文档，输出 v2 内存形态；已移除的 `tokenCounterMode` 旧键在入口剥离，带旧键的存量文档仍读得出来。 */
-export const savedModelSettingsSchema = z.preprocess(ModelPreprocess.stripLegacyTokenCounterMode, z.union([savedModelSettingsV1DocumentSchema, savedModelSettingsV2ToMemorySchema]));
+export type ModelSettingsDocument = z.infer<typeof savedModelSettingsSchema>;

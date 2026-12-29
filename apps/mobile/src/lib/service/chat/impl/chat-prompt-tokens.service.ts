@@ -9,7 +9,7 @@
  * @module lib/service/chat/impl/chat-prompt-tokens.service
  */
 
-import {Result, AppError} from '@novel-master/core/common';
+import {Result, AppError, AppErrorOps} from '@novel-master/core/common';
 // badge/label 走 common 入口取真身实现（token-source-label 单源；本套件的
 // jest 会整体 mock `@novel-master/core/service/provider`，经 common 直取可让
 // 对拍用例对上 core 真实现而非 mock 行为）。
@@ -42,17 +42,18 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     async loadResilient(scope: SessionPromptScope, options?: TokenLabelOptions): Promise<Result<string, AppError>> {
         const read = await this.promptUsageRepository.estimateSession({projectId: scope.projectId, sessionId: scope.sessionId, shouldBail: options?.shouldBail});
         if (!read.ok) {
-            // 读口已知失败沿 Result 通道上行（hook 清标签；这里留一拍 warn 便于排查）。
-            labelLog.warn('prompt token read failed', {sessionId: scope.sessionId, error: read.error});
+            // 会话没配模型是正常状态（新会话还没选模型）：没有窗口就没有占用可显示，
+            // 清标签即可，不算读数失败。其余已知失败沿 Result 通道上行（hook 清标签；留一拍 warn 便于排查）。
+            if (!AppErrorOps.is(read.error, 'AGENT_MODEL_NOT_SET')) {
+                labelLog.warn('prompt token read failed', {sessionId: scope.sessionId, error: read.error});
+            }
             return Result.err(read.error);
         }
         if (read.value != null) {
             // 权重随读数带出（estimateSession 返回值自带 savedModelId 与 rates）：回填
             // StreamTokenEstimator 的会话估算落点，流式指标条的实时估算经它取权重。
-            if (read.value.savedModelId != null) {
-                StreamTokenEstimator.noteSessionRates(read.value.savedModelId, read.value.rates);
-            }
-            // 占用标签（源记号 + =/≈ 连接符 + pct + 占比）由 core 的
+            StreamTokenEstimator.noteSessionRates(read.value.savedModelId, read.value.rates);
+            // 占用标签（📖 + =/≈ 连接符 + pct + 占比）由 core 的
             // `TokenFormat.sourceBadge`（两档）+ `TokenFormat.contextUsageLabel` 统一给出。
             return Result.ok(TokenFormat.contextUsageLabel(read.value.tokenCount, read.value.contextWindow, TokenFormat.sourceBadge(read.value.source)));
         }

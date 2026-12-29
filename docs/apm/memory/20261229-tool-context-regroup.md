@@ -1,7 +1,7 @@
 ---
 date: 2026-12-29
 title: 工具上下文按组重划，静态服务改为工具自取登记表
-keywords: BuiltinToolContext, ToolRunScope, AgentToolContext, 工具托管, assembleToolContext, subagentSession, fetchFn
+keywords: BuiltinToolContext, ToolRunScope, AgentToolContext, 工具托管, assembleToolContext, subagentSession, fetchFn, ModelSettings, saved-model-settings-flatten-v1, PersistentPreferencesRepository, UsageRecord
 abstract: 负责人拍板：工具是登记表托管的 manager，静态服务不进上下文；上下文不平铺，按「关心的事」分组；子代理闭包收进服务层单一装配方法
 ---
 
@@ -207,3 +207,153 @@ assistant：
 **验证**：9 个 workspace 类型检查通过；nm-style PASS；一次性脚本（未入库）跑通偏好仓储（默认值、读写往返、desktopUi 默认与往返、非法布尔报 PREFERENCES_INVALID_VALUE）；`builtin-tools.test.ts` 7 条全绿（含经运行器跑类形态工具）。test/architecture 105 条剩 2 红：#7 test 树 import 存在性（全是工具重构留下的旧测试路径）、#19 规则二指向 `internal/domain/model/tool/tool-context.ts` 的 `runChildAgent`（见下）。
 
 **待负责人定**：`model/tool/tool-context.ts` 里 `BuiltinToolSubagentContext.runChildAgent` 是返回 Promise 的函数成员，与守卫「model 不声明异步函数成员」冲突。两条路：文件搬回 manager 目录；或把子代理执行收成管理器行、上下文里不再放闭包。
+
+## 第 22 轮（12-30）：用量账本重写——record 收消息本体，最近请求改构造函数
+
+**用户**：`record(messageId, source)` 为什么只传 id？`UsageRecordSource` 有什么用？`lastRequest` 里逐字段拼装为什么不用构造函数、入参一个 row？→「重写吧」。
+
+**查实**
+- 运行器两条落库路径手里都有完整消息：追加路径 `session.append` 返回落库后的消息；流式路径建行时 `session.append` 的返回值被 `AgentStreamRowCoalescer` 只留了 id。按 id 回读是每个模型步白跑一次数据库。
+- `UsageRecordSource`（服务商协议 / 服务商 id / 模型名）是本轮运行解析出的快照：消息的 usage 只有 token 与耗时，`chat_message.provider` 列已删，事后凭会话查不回「这条消息是哪个服务商出的」。
+- `SessionUsageLastRequest` 是接口，manager 拿原始数据库行逐列 `Number(row.x ?? 0)` 拼——行转模型是仓储的活。
+
+**改动**
+- `UsageRecordManager.record(message, source)`：直接收消息，删 `messageRepository` 依赖与按 id 回读；`lastRequest` 转手方法删除，用量统计服务改取仓储行 `usageRecordRepository.queryLatestBySessionId`。
+- `SessionUsageLastRequest` 改成类，`constructor(row: Row)` 做全部列的收口，并带 `usage`（`MessageUsage.fromRow`）；`usageRecordRepository` 两条查询直接返回该模型；`session-usage.manager` 的锚点读取改按模型字段（`anchor.seq > 0` 等价于原 `message_seq != null`，消息 seq 从 1 起）。
+- `AgentStreamRowCoalescer` 增加 `message` 取值属性，留下建行时落库的消息；运行器流式路径用 builder 把本轮用量补到这条消息上再交账本。
+- `usage-stats` 仓储里没有调用方的 `lastRequest`（端口 + 实现）删除。
+- `source` 保留三项未收成两项：消息上的 `modelName` 由消息管理器按「会话当前保存的模型」解析，运行器的 `savedModel` 是本轮实际跑的模型（子代理可被钉住），两者可能不同，账本以运行器快照为准。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；一次性脚本（未入库）跑通：`record` 收消息落账、无 token 的消息不记、`queryLatestBySessionId` 返回模型且字段与 `usage` 正确、无行回 null、`queryLatestWithModel` 命中。test/architecture 105 条剩 2 红，均为已知（#7 旧测试路径、#19 tool-context 的 runChildAgent 待负责人定）。
+
+## 第 23 轮：账本行改模型类、contextUsage 收签名、build 的可空只跟 shouldBail 走
+
+**用户**：`UsageRecordInsert` 名字对吗？构建应改构造函数（usage / message / source 三个入参）；`sessionSummary` 和注释对得上吗、为什么不是查消息再算、assert 乱用；`contextUsage(sessionId, savedModelId, prompt?)` 莫名其妙。口径选「前者」= 与真实请求同源。
+
+**查实**
+- `UsageRecordInsert` 是接口、全仓唯一 `*Insert` 命名；`UsageRecord` 是 component 里只有一个方法的命名空间，返回字面量。
+- `sessionSummary` 逐条与注释一致；走完整提示词组装是有意的（占用与真实请求同源，系统提示词 / workplace 前缀计入，压缩阈值同口径）。
+- `SessionPromptInputManager.build` 因可选 `shouldBail` 对所有调用方返回 `Bundle | null`，全仓只有一个调用方真的传它；其余两处各写一句 assert。
+- `contextUsage` 四个调用方全都传 `prompt`：「缺省重建」分支是死代码；`savedModelId` 可空只为服务层「会话行已删」时用空视图换出 `tokenCount = 1`。
+
+**改动**
+- `model/usage/usage-record.ts`：`UsageRecord` 类，`constructor(usage, message, source)`；`UsageRecordSource = Pick<…>` 同文件；入账条件（assistant 且 prompt / completion 至少一侧非空）挪进 `UsageRecordManager.record` 两行守卫；component/usage/usage-record-builder.ts 删除（目录已空）。
+- `SessionUsageManager.contextUsage(sessionId, view, model: Model | null)`：删死分支、两处 assert、`sessionPromptInputManager` / `modelRepository` 在该方法的依赖；`sessionSummary` 改为 build → 解析模型 → 拼视图 → 调用。
+- `build` 改重载：`(scope, definition?)` 返回非空；`(scope, definition, { shouldBail })` 返回可空。prompt-usage 按有无 shouldBail 选重载。
+- 压缩触发器：评估上下文只有模型 id，触发器自己 `modelManager.queryById` 后传模型对象。
+- 用量统计服务「会话行已删」直接返回占用为零（`tokenCount: 0`，原为 1）。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；一次性脚本（未入库）跑通：构造函数取值、四类入账条件（有用量记 / 无用量不记 / 非 assistant 不记 / 只有耗时不记）、`contextUsage` 无模型落 heuristic、`sessionSummary` 空会话、`build()` 非空。test/architecture 105 条剩 2 红（#7 旧测试路径，本轮新增 `usage-stats.service.test.ts` 引用已删的 usage-record-builder；#19 tool-context 待定）。
+**留给测试轮**：`test/usage/session-usage.test.ts` 用 `UsageRecordInsert` 字面量、`test/chat/usage-stats.service.test.ts` 用 `UsageRecord.buildFromMessage`。
+
+## 第 24 轮（12-30）：ModelSettings 改成类，设置文档的版本号 / 嵌套 / 旧形态兼容全部清掉
+
+**用户**：`ModelSettings` 这个对象是干嘛的，取个字段要抽方法吗；「合并 patch」不就是构造函数吗；哪来的 v2，没有迁移的事情了 → 全部清理掉。
+
+**查实**
+- `ModelSettings.contextWindowTokens / sampling / thinkingLevel` 三个方法是纯取字段，core 自己都直接读字段不用它们（agent-runner、prompt-preview、解析处）；只有手机端两个界面和 session-usage 在用。
+- 「v2」背后是一整套读兼容：`model-settings.schema.ts` 接受 v1 扁平文档（`schemaVersion: 1`）和 v2 嵌套文档，另有 `ModelPreprocess.migrateLegacyThinkingShape`（dev-only）和 `stripLegacyTokenCounterMode` 两个预处理；`schemaVersion` 全仓无人读。
+- 备份导入是整库文件替换，之后开库时 `runPending` 照常补跑迁移，老备份导入后也会被这条迁移改写，导入侧不需要额外代码。
+- 测试在 `tsconfig.test.json` 单独的项目里，不影响 `npm run typecheck`。
+
+**改动**
+- `api/model/provider/model-settings.ts`：`ModelSettings` 由接口 + 四个方法改成类，`constructor(contextWindowTokens, sampling, thinkingLevel)`，实例方法 `with(patch)` 合并部分更新；`ModelSamplingSettings` 从 index 导出。
+- `model-settings.schema.ts`：只剩一个扁平 `.strict()` schema；v1 / v2 两套 schema 与 transform 删除。`model-preprocess.ts` 整个删除。`ModelSettingsJson.fromJson / toJson / assertPersistable` 改成与类互转。
+- 新增迁移 `saved-model-settings-flatten-v1`（排在 `SCHEMA_MIGRATIONS` 末尾）：对原始 JSON 改写，认嵌套文档、`schemaVersion: 1` 扁平文档、已是目标形态三种；丢弃 `tokenCounterMode`，`generation.thinking.enabled` 折成 `thinkingLevel`（enabled 为 medium / off）；非对象跳过；字节相同不写库。用现成的 `LlmSavedModelSql.queryByParams / updateByParams`，没有新增 mapper SQL。
+- 消费者：`model.manager` 用 `existing.settings.with(patch)`；agent-runner / prompt-preview / session-usage / 默认设置工厂 / 手机端 `ModelSamplingScreen` 与 `ProviderDetailScreen` 全部直接读扁平字段。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS（手机端 227 / 231 两条 PASS_THROUGH 是既有界面回调，只是所在行被改到）；test/bootstrap 新增 `saved-model-settings-flatten-migration.test.ts` 3 条全绿（各代形态改写并可读、目标形态与非对象行字节不变、幂等）；一次性冒烟（未入库）跑通 `with` / round-trip / 默认值 / 严格读取拒绝旧文档与旧键。test/architecture 105 条剩 2 红，均为已知（#7 旧测试路径，本轮又有 16 个测试文件按旧嵌套形状写字面量；#19 tool-context 待定）。
+
+**注意**：这是本会话第一条新增迁移，之后这条路径不再有任何版本号与兼容分支；存量数据只经它改写一次。
+
+## 第 25 轮（12-30）：contextUsage 直接收逻辑输入，估算视图的投影收进方法里
+
+**用户**：`TokenEstimateRequestView` 这个 view 对吗？消息是拼好的吗、包含 workplace 吗 → 改。
+
+**查实**
+- view 来自 `bundle.input`（`PromptLlmInput` = system + messages），是走完「可见消息 → workplace 组装 → 附件水合 → 提示词构建」之后的逻辑请求：workplace 在 system 的常驻前缀里，messages 是水合后的可见历史。
+- 逻辑输入不带工具定义（工具每回合按名单另拼）。三处调用里只有压缩触发器把 `tools` 传进视图，用量弹窗与预览没传；「从逻辑输入拼视图」三处各写一遍。
+
+**改动**
+- `SessionUsageManager.contextUsage(sessionId, input: PromptLlmInput, model, tools?: readonly LlmToolDefinition[])`：方法内部 `TokenFeatureBuckets.requestView(...)` 投影；注释写明不传 `tools` 的读数不含工具段。
+- 三处调用不再各自拼：`sessionSummary` / `prompt-usage` 传 `bundle.input`；`token-ratio-trigger` 传 `evaluation.promptInput, evaluation.tools`。两个调用方的 `TokenFeatureBuckets` import 删除。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 105 条剩 2 红（已知）。纯签名搬运、无行为变化，没有另写测试。
+
+## 第 26 轮（12-30）：请求内容立成一个东西（LlmRequestContent），估算与服务商请求同源
+
+**用户**：contextUsage 的入参很眼熟——发给服务商的和发给统计引擎的是一个东西吧 → 可以。
+
+**查实**
+- 运行器每 step 把同一份三件套（system / messages / tools）手拼了三遍：`LlmChatRequest`（发服务商）、`estimateView`（权重拟合）、`compactionEvaluation.promptInput + tools`（压缩评估）；展示侧再从 `bundle.input` 拼第四遍。类型有三套（`LlmChatRequest` 的一部分、`TokenEstimateRequestView`、`PromptLlmInput` + 散装 tools）。
+- 口径偏差：压缩评估拿到的是处理**前**的消息（未经导出归一 / 思考剥离 / 孤儿归一），比实际发送的略大。顺序无法换（先评估才知是否压缩，压缩会改消息，然后才建请求），只能写明。
+- 第 25 轮的 `(input, model, tools?)` 签名是横挪，没有解决「同一东西被拼多遍」。
+
+**改动**
+- `api/model/llm/index.ts` 新增 `LlmRequestContent { system?, messages, tools? }`：请求的内容部分，不带传输字段。
+- `TokenFeatureBuckets.extractFeatures(content: LlmRequestContent)`；`requestView` 拼装函数、`TokenEstimateToolView`、`TokenEstimateRequestView` 删除，`core/common` 入口少导出两个类型。
+- `SessionUsageManager.contextUsage(sessionId, content: LlmRequestContent, model)`；`TokenEstimatorStateManager.observe(savedModel, content, inputTokens)`。
+- 运行器：消息处理完后建 `requestContent` 一次，`LlmChatRequest` 由它加传输字段构成，权重拟合读同一个对象；压缩评估上下文用 `request`（处理前版本，注释写明）替掉 `promptInput + tools`。
+- `CompactionEvaluationContext.request: LlmRequestContent`。展示侧（用量弹窗 / 预览）照旧传 `bundle.input`（天然是该形状，无工具）。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；一次性冒烟（未入库）跑通 `extractFeatures` 直接吃请求内容且 tools 计入；test/architecture 105 条剩 2 红（已知 #7、#19）。导出符号快照（#15）因撤出两个类型更新过。
+**留给测试轮**：`token-estimator-state.manager.test.ts`、`token-ratio-trigger.test.ts`、`session-usage.test.ts` 引用已删的 `TokenEstimateRequestView` 与 `evaluation.promptInput / tools`。
+
+## 第 27 轮（12-30）：contextUsage 的模型改必填，「没模型」交上层处理
+
+**用户**：`model: Model | null` 为什么可以不传模型 → 模型就不应该为空，对空的处理应该在上层（app 层自己查模型、自己判空）。
+
+**查实**
+- 空模型来自两处：展示侧（`sessionSummary` / `estimateSession`）吞掉 `AGENT_MODEL_NOT_SET` 传 null；压缩触发器只拿到模型 id、回查不到传 null（运行器手里本就有模型对象）。
+- null 的后果是三样一起降级（无窗口、起点权重、不查账本基线）。预览没模型时有意义；触发器那条是绕路凭空造出来的可空。
+- 上层接得住：手机端占用标签 `loadResilient` 读口报错即清标签并记 warn；用量弹窗 `MetricDetailSheet` 把错误文案显示出来。
+
+**改动**
+- `SessionUsageManager.contextUsage(sessionId, content, model: Model)`：必填；去掉 `model?.` / `model == null` 分支与 `TOKEN_ESTIMATE_START_RATES` 直用（权重统一经 `tokenEstimatorStateManager.rates`，它自己兜底起点值）。窗口直接取 `model.settings.contextWindowTokens`。
+- `sessionSummary` / `estimateSession`：`queryBySession` 失败原样上行，不再吞 `AGENT_MODEL_NOT_SET`；`savedModelId` 恒有。
+- `CompactionEvaluationContext`：`modelContext: { workspaceModelId, savedModelId }` 换成 `model: Model`（runner 填 `savedModel`）；`token-ratio-trigger` 删掉 `modelManager` 回查。`workspaceModelId` 无人读，随之消失。
+- 手机端 `ChatPromptTokensService.loadResilient`：`AGENT_MODEL_NOT_SET` 是正常状态，照旧清标签但不再记 warn。
+
+**行为变化**：没配模型的会话，用量弹窗（`MetricDetailSheet`）现在显示「未设置模型」的错误文案，原来是给一个没有窗口的粗略 token 数；占用标签照旧为空。
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 105 条剩 2 红（已知）。一次性冒烟（未入库，真实内存库 + freshCore）跑通必填模型下 `contextUsage` 落估算档、窗口取模型设置。第一次冒烟红是夹具没起库，非实现问题。
+**留给测试轮**：`token-ratio-trigger.test.ts` 还在填 `modelContext`。
+
+## 第 28 轮（12-30）：解释占用来源两档，顺手改正两处过时注释
+
+**用户**：`ContextUsageSource` 的 provider / heuristic 是什么？
+
+**答复要点**：`provider`（界面记号「服务商 =」）= 账本里该会话该模型最近一次请求的真实归一输入 token 作基线，其后追加的消息按权重估增量；`heuristic`（「启发式 ≈」）= 没有可用基线（该模型没发过请求、换了模型、基线消息已不在可见历史），整个可见上下文按权重估。两档用的都是按模型拟合的九桶权重（没学过用 gpt 起点值），差别只在有没有真实基线。压缩触发器对 heuristic 档再乘 0.85 的保守系数。
+
+**改动**：`usage-stats.ts` 与 `token-format.ts` 的注释还写着基线来自「消息表最新带 usage 的助手消息」，自第 22 轮起基线来自账本（usage_record），两处改正。纯注释，未跑类型检查。
+**可跟进**：`ContextUsage.contextWindow` 仍是 `number | null`，模型必填后 null 分支已死，可收成 `number`（牵动 prompt-usage / 触发器 / 标签三处判空）。
+
+## 第 29 轮（12-30）：占用来源两档改名 measured / estimated，界面标签去文字只留 📖 与 =/≈
+
+**用户**：枚举名很奇怪（一个说来源、一个说方法）→ 代码改成「真实 / 估算」对应的英文枚举；界面不用文字，等号 / 约等号已足够，用 `📖= 100k`、`📖≈100k`。
+
+**改动**
+- `ContextUsageSource = "measured" | "estimated"`；占用计算两处返回、用量统计服务「会话已删」兜底、压缩触发器判档同步。
+- 触发器选项 `heuristicSafetyFactor` → `estimatedSafetyFactor`，常量与注释同步。
+- `TokenFormat.sourceBadge(source)` 现在只返回连接符 `"=" | "≈"`；`contextUsageLabel(count, contextWindow?, connector?)` 前缀为 `📖 {connector} `（`📖 = 78k / 128k (78%)`、`📖 ≈ 2.3k tokens`）；`TokenSourceBadge` 接口删除。「服务商」「启发式」两个写死的词不再出现。
+- `SessionTokenStats.savedModelId` 收成必填 `string`（模型必填后不再有 undefined）；手机端 `loadResilient` 去掉对应的判空。
+- 更正第 28 轮的「contextWindow 的 null 分支已死」：用量统计服务在「会话行已删」兜底里仍给 `contextWindow: null`（此时没有模型），所以 `number | null` 仍有真实取值，不收。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 105 条剩 2 红（已知）。一次性冒烟（未入库）跑通两种标签与连接符映射。
+**留给测试轮**：`token-format.test.ts`、`format-token-source-badge.test.ts`、`token-ratio-trigger.test.ts`、`usage-stats.service.test.ts`、`prompt-usage.service.test.ts` 仍用旧档位名 / 旧 badge 形状 / `heuristicSafetyFactor`。
+**可跟进**：流式指标条有个同族的 `StreamTokenSource = "usage" | "heuristic"`，同样是一个说来源、一个说方法，可按同一口径改。
+
+## 第 30 轮（12-30）：删掉「会话已删」的用量兜底，contextWindow 收成必填数字
+
+**用户**：会话都删了，哪里来的用量统计？
+
+**查实**
+- 账本只写不删，会话删除后账本行还在：`queryLatestBySessionId` 查得到、`sessionSummary` 报 `CHAT_NOT_FOUND`，兜底就是为这个组合写的（给读数归零、窗口为空的占位）。
+- 但用量详情弹窗只有一个入口——聊天界面指标条（`ChatStreamMetricsBarLive` → `MetricDetailSheet`），传的是正在看的会话 id；会话删了界面就不在了。兜底实际只有测试在走。第 29 轮「null 仍有真实取值」的说法只在类型上成立，业务上到不了。
+
+**改动**
+- `usage-stats.service.getSessionUsageDetail`：会话累计失败原样上行，兜底删除，`AppErrorOps` import 删除。
+- `ContextUsage.contextWindow: number`；`SessionTokenStats.contextWindow: number`；压缩触发器去掉 `contextWindow != null` 分支；`estimateSession` 去掉 `?? undefined`；手机端 `MetricDetailSheet` 同步去掉 `?? undefined`，头注释的旧标签词改为 📖。
+
+**行为变化**：无（兜底路径不可达）。若真撞上「弹窗开着时会话被删」，弹窗显示「会话不存在」的错误文案，而不是一份归零的读数。
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 105 条剩 2 红（已知）。
+**留给测试轮**：`usage-stats.service.test.ts` 里「会话已删」的用例将不再成立。

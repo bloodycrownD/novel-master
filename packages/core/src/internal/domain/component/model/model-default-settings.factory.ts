@@ -7,7 +7,7 @@
  * @module domain/component/model/model-default-settings.factory
  */
 
-import type { ModelSettings } from "@/api/model/provider/model-settings.js";
+import { ModelSettings } from "@/api/model/provider/model-settings.js";
 
 /** 表里查不到时用的窗口大小。 */
 const DEFAULT_CONTEXT_WINDOW_TOKENS = 256_000;
@@ -47,22 +47,13 @@ const CONTEXT_WINDOW_RULES: readonly { readonly substrings: readonly string[]; r
 /** 新建模型、把设置恢复默认时用的默认设置；无依赖、无内存状态。 */
 export const ModelDefaultSettingsFactory = {
     /**
-     * 按 vendor model id 生成默认设置；读盘缺 thinkingLevel 时仍由 schema 回填为 off。
-     * 上下文窗口按模型名查对照表，先命中先得，表里没有的用 256,000。
+     * 按 vendor model id 生成默认设置。上下文窗口按模型名查对照表，先命中先得，
+     * 表里没有的用 256,000；采样默认关、思考强度默认高。
      */
     of(vendorModelId: string): ModelSettings {
         const id = vendorModelId.toLowerCase();
         const segments = id.split(/[^a-z0-9]+/);
         const matched = CONTEXT_WINDOW_RULES.find((rule) => rule.substrings.some((sub) => (rule.standalone === true ? segments.includes(sub) : id.includes(sub))));
-        return {
-            schemaVersion: 2,
-            internal: {
-                contextWindowTokens: matched?.tokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS,
-            },
-            generation: {
-                sampling: { enabled: false },
-                thinkingLevel: "high",
-            },
-        };
+        return new ModelSettings(matched?.tokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS, { enabled: false }, "high");
     },
 } as const;

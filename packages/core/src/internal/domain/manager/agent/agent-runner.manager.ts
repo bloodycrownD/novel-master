@@ -26,7 +26,6 @@ import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
-import { TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-buckets.js";
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 
@@ -52,7 +51,7 @@ import {
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
 } from "@/api/model/events/event-types.js";
-import type { LlmChatResult, LlmStreamEvent } from "@/api/model/llm/index.js";
+import type { LlmChatResult, LlmRequestContent, LlmStreamEvent } from "@/api/model/llm/index.js";
 import { Random } from "@/api/common/util/random.js";
 import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/model/agent/agent-run-max-steps.js";
 
@@ -233,9 +232,9 @@ export class DefaultAgentRunner {
         const apiKeyFound = await this.providerManager.queryApiKeyByProvider(provider);
         if (!apiKeyFound.ok) { return Result.err(apiKeyFound.error); }
         const apiKey = apiKeyFound.value;
-        const savedSampling = savedModel.settings.generation.sampling;
+        const savedSampling = savedModel.settings.sampling;
         const sampling = savedSampling.enabled && savedSampling.params != null ? savedSampling.params : undefined;
-        const thinkingLevel = savedModel.settings.generation.thinkingLevel;
+        const thinkingLevel = savedModel.settings.thinkingLevel;
         let thinking: ModelThinkingParams | undefined;
         if (thinkingLevel !== "off") {
             thinking = ThinkingLevelPresets.toModelThinkingParams(thinkingLevel, provider.protocol, savedModel.vendorModelId, savedSampling);
@@ -267,7 +266,7 @@ export class DefaultAgentRunner {
 
         // 档位前置门快照：与请求里 thinking 参数的解析同口径
         // （thinkingLevel !== "off" 时才写 body.thinking）。
-        const requestThinkingEnabled = savedModel.settings.generation.thinkingLevel !== "off";
+        const requestThinkingEnabled = savedModel.settings.thinkingLevel !== "off";
 
         // nm-style: keep-closure — 变异捕获 stopReason 是 run() 局部 let（收尾装进 Result，另有 completed / max_steps 两处直接赋值）：该闭包唯一职责是给 11 个取消检查点统一写哨兵值（_branch 参数纯文档），参数化需 {current} 槽或把赋值穿透 11 个 await 点，收益为零且丢检查点标签。
         /**
@@ -467,14 +466,13 @@ export class DefaultAgentRunner {
                 if (persistMessages && compactionConditions != null) {
                     const compactionEvaluation: CompactionEvaluationContext = {
                         sessionId,
-                        modelContext: { workspaceModelId: options.workspaceModelId, savedModelId: options.savedModelId },
-                        promptInput,
+                        model: savedModel,
                         layout: options.definition.prompts,
                         ctx: promptRenderCtx,
-                        // 压缩评估的本地估算必须含 tools 段（与 API 口径可比）；
-                        // sessionKkv 不进评估入参（仓储不当参数传）：token-ratio 触发器
+                        // 处理前的请求内容（消息尚未经导出归一 / 思考剥离 / 孤儿归一），tools 段计入，
+                        // 与 API 口径可比；sessionKkv 不进评估入参（仓储不当参数传）：token-ratio 触发器
                         // 经内部行 sessionKkv 自取，同代同实例，读口照旧命中落库 API 值。
-                        tools,
+                        request: { system: promptInput.system, messages: promptInput.messages, tools },
                         // 本 step 开头那次 session.list() 的条数（prepare 覆盖 visible
                         // 之前取的），供 VisibleFloorTrigger 零读取复用。
                         visibleMessageCount,
@@ -522,11 +520,10 @@ export class DefaultAgentRunner {
                 });
                 const llmMessages = CoreContainer.get("orphanToolResults").normalizeForLlm(strippedMessages);
 
-                // 拟合视图：本 step 实际发出的逻辑请求（history + system + tools，
-                // 非 cliText 投影——cliText 缺工具定义、思考块与每条消息开销，拿它
-                // 拟合会让权重随工具数漂移）。attempt 之间请求相同，构造一次；
-                // usage 到达后按它提取特征观测。
-                const estimateView = TokenFeatureBuckets.requestView({ system: llmInput.system, history: llmMessages, tools: tools.length > 0 ? tools : undefined });
+                // 本 step 实际发出的请求内容：发给服务商的请求由它加传输字段构成，
+                // 权重拟合也读它（不是 cliText 投影——cliText 缺工具定义、思考块与每条消息开销，
+                // 拿它拟合会让权重随工具数漂移）。attempt 之间请求相同，构造一次。
+                const requestContent: LlmRequestContent = { system: llmInput.system, messages: llmMessages, tools: tools.length > 0 ? tools : undefined };
 
                 // 流式 semi-row：首个内容增量到达时插 assistant 行，之后节流写进同一行；一步结束前 settle。
                 const streamRow = new AgentStreamRowCoalescer(session, { sessionId, projectId }, () => { assistantAppendedInRun = true; }, protocol);
@@ -585,9 +582,9 @@ export class DefaultAgentRunner {
                             baseUrl: provider.baseUrl,
                             apiKey,
                             vendorModelId: savedModel.vendorModelId,
-                            history: llmMessages,
-                            system: llmInput.system,
-                            tools: tools.length > 0 ? tools : undefined,
+                            history: requestContent.messages,
+                            system: requestContent.system,
+                            tools: requestContent.tools,
                             stream: options.stream,
                             onStream: onStream == null ? undefined : (ev) => { if (VISIBLE_STREAM_EVENT_TYPES.has(ev.type)) { attemptEmitted = true; } onStream(ev); },
                             sampling,
@@ -700,13 +697,13 @@ export class DefaultAgentRunner {
                 if (!aborted && meaningful && result.usage != null) {
                     const inputTokens = TokenEstimatorSolver.normalizeInputTokens(protocol, result.usage);
                     if (inputTokens != null) {
-                        await this.tokenEstimatorStateManager.observe(savedModel, estimateView, inputTokens);
+                        await this.tokenEstimatorStateManager.observe(savedModel, requestContent, inputTokens);
                     }
                 }
 
                 stepsExecuted += 1;
 
-                let assistantMessageId: string | undefined;
+                let assistantStored: NovelMasterChatMessage | undefined;
                 if (result.blocks.length > 0 && meaningful) {
                     // 落库前先停掉节流定时器、等在途写落地，最终内容以 result.blocks 为准。
                     await streamRow.settle(false);
@@ -732,11 +729,13 @@ export class DefaultAgentRunner {
                     if (streamRow.id != null) {
                         const completed = await session.updateByParams(streamRow.id, completeChanges);
                         if (!completed.ok) { return finishRunFailure(completed.error); }
-                        if (completed.value) {
-                            assistantMessageId = streamRow.id;
+                        const begun = streamRow.message;
+                        if (completed.value && begun != null) {
+                            // 流式行建行时没有用量：把本轮用量补到落库后的那条消息上，账本记的是这一份。
+                            assistantStored = NovelMasterChatMessage.builder().id(begun.id).sessionId(begun.sessionId).seq(begun.seq).role("assistant").modelName(begun.modelName).createdAtMs(begun.createdAtMs).usage(assistantUsage).build();
                         }
                     }
-                    if (assistantMessageId == null) {
+                    if (assistantStored == null) {
                         const assistantMessage = NovelMasterChatMessage.builder()
                             .role("assistant")
                             .content(assistantContent)
@@ -745,12 +744,13 @@ export class DefaultAgentRunner {
                             .build();
                         const appended = await session.append(assistantMessage);
                         if (!appended.ok) { return finishRunFailure(appended.error); }
-                        assistantMessageId = appended.value.id;
+                        assistantStored = appended.value;
                     }
-                    // 用量账本与写消息分开：消息落库后再记。协议 / 服务商配置 id / 模型名
-                    // 取本轮运行解析出的快照（不走已删的 chat_message.provider，服务商后续改名/删除不回写历史行）。不落库的会话查不到这条消息，不记。
+                    const assistantMessageId = assistantStored.id;
+                    // 用量账本与写消息分开：消息落库后再记，直接把落库后的那条消息交给账本（不按 id 回读）。协议 / 服务商配置 id / 模型名
+                    // 取本轮运行解析出的快照（不走已删的 chat_message.provider，服务商后续改名/删除不回写历史行）。不落库的会话不记。
                     if (persistMessages) {
-                        const usageRecorded = await this.usageRecords.record(assistantMessageId, {
+                        const usageRecorded = await this.usageRecords.record(assistantStored, {
                             provider: provider.protocol,
                             providerId: savedModel.providerId,
                             modelName: savedModel.vendorModelId,
