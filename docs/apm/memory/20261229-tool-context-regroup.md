@@ -357,3 +357,4 @@ assistant：
 **行为变化**：无（兜底路径不可达）。若真撞上「弹窗开着时会话被删」，弹窗显示「会话不存在」的错误文案，而不是一份归零的读数。
 **验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 105 条剩 2 红（已知）。
 **留给测试轮**：`usage-stats.service.test.ts` 里「会话已删」的用例将不再成立。
+**提交**：第 22–30 轮合为 `196264c94`（39 个文件）推送；负责人自改的 `docs/Iterations/implementation-simplification/spec.md` 与 `.openidea/` 照旧未带。
