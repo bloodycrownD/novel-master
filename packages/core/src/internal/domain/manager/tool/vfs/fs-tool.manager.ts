@@ -10,7 +10,6 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { FsCommandParser, type FsCommandResult } from "../../../component/command/fs-command.parser.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
 
 interface FsToolInput {
@@ -26,7 +25,7 @@ export class FsTool extends BaseManager implements Tool<FsToolInput, FsCommandRe
     protected readonly row = "fsTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get fsCommandManager(): CoreSet["fsCommandManager"] { return this.container.get("fsCommandManager"); }
+    private get fsCommandManager() { return this.container.get("fsCommandManager"); }
 
     readonly definition: ToolDefinition<VfsToolContext> = {
         name: "fs",

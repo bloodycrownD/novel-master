@@ -46,7 +46,7 @@ type SubagentStreamRuntime = {
 };
 import {  type LlmChatResult  } from "../../../src/api/model/llm/index.js";
 import { modelRequest, type ModelRequestStub } from "../../agent/model-request-stub.js";
-import {  DefaultPersistentPreferences  } from "../../../src/api/service/persistent-preferences/impl/persistent-preferences.service.js";
+import { PersistentPreferencesRepository } from "../../../src/internal/domain/repository/persistent-preferences/impl/persistent-preferences.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
@@ -322,11 +322,11 @@ function turnService(runtime: SubagentStreamRuntime) {
         queryApiKeyByProvider: async () => Result.ok("stub-api-key"),
     } as unknown as ProviderManager);
     registerInternalRow("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
-    // runChildAgent 读 chat.subagentStream 偏好走管理器行 persistentPreferencesManager：
-    // 注入假件（非真服务）时必须同登这一行才拦得到。真 DefaultPersistentPreferences 不能登：
+    // runChildAgent 读 chat.subagentStream 偏好走管理器行 persistentPreferences：
+    // 注入假件（非真服务）时必须同登这一行才拦得到。真 PersistentPreferencesRepository 不能登：
     // 它的方法自身就经本行转调管理器，登上去是无限递归；且真库口径下 preferences 行与真管理器行读同一份 kkv，无须替身。
-    if (runtime.preferences != null && !(runtime.preferences instanceof DefaultPersistentPreferences)) {
-        registerInternalRow("persistentPreferencesManager", runtime.preferences as unknown as CoreSet["persistentPreferencesManager"]);
+    if (runtime.preferences != null && !(runtime.preferences instanceof PersistentPreferencesRepository)) {
+        registerInternalRow("persistentPreferences", runtime.preferences as unknown as CoreSet["persistentPreferences"]);
     }
     return core.get("agentTurnService");
 }
@@ -374,7 +374,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             // runTaskTurn 内部已断言 stopReason === completed（run 不抛）；转发件
             // create-persistent-preferences-manager 已随工厂层退役（di 拍板⑥），偏好
             // 管理器直构、kkv 服务取登记表行（同源 src，见上注）。
-            const streams = await runTaskTurn(new DefaultPersistentPreferences());
+            const streams = await runTaskTurn(new PersistentPreferencesRepository());
             assert.equal(
                 streams[1],
                 true,
@@ -489,7 +489,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
                 "boom 应以失败 tool_result（Error: boom）回流到主 run 第 2 次请求",
             );
         } finally {
-            // turnService 给纯假件同登的 persistentPreferencesManager 替身行留在 CoreServices
+            // turnService 给纯假件同登的 persistentPreferences 替身行留在 CoreServices
             // 全局单例的当代里，会遗留到下一个用例：后续用例开头的 ctx.preferences 写入口
             //（真服务经本行转调管理器）会取到替身而炸。finally 重装一代真条目（install 清行
             // 缓存，替身行回到真管理器）——谁弄脏谁清理，与 T-S4 的 set 反值清理同口径。

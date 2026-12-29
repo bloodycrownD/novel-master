@@ -10,7 +10,6 @@
  */
 
 import type {CoreRows} from '@novel-master/core/registry';
-import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
 import type {PersistentStateService} from '@novel-master/core/service/persistent-state';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AgentService} from '@novel-master/core/service/agent';
@@ -25,9 +24,9 @@ import type {ModelService} from '@novel-master/core/service/model';
 import type {ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
+import type {SkillService} from '@novel-master/core/service/skills';
 import type {TemplateService} from '@novel-master/core/service/template';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
-import type {SkillService} from '@novel-master/core/service/skills';
 import type {CloudSyncStorageCreate} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 import type {SessionStreamUnitManager} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
@@ -35,7 +34,7 @@ import type {SessionStreamUnitManager} from '@/lib/service/chat/port/session-str
 export interface MobileNovelMasterRuntime {
     readonly conn: TdbcConnection;
     readonly state: PersistentStateService;
-    readonly preferences: PersistentPreferences;
+    readonly preferences: CoreRows["persistentPreferences"];
     readonly projects: ProjectService;
     readonly sessions: SessionRuntimeService;
     readonly messages: MessageRuntimeService;

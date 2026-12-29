@@ -8,7 +8,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import type { Model } from "../../src/api/model/provider/model.js";
 import type { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { ThinkingLevel } from "../../src/api/model/provider/model-settings.js";
-import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
+import type { PersistentPreferences } from "../../src/internal/domain/repository/persistent-preferences/port/persistent-preferences.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { LlmProtocolManager } from "../../src/internal/domain/manager/model/llm-protocol.manager.js";

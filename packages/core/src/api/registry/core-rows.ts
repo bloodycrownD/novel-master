@@ -38,7 +38,7 @@ import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/clo
 import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
 import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
-import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
+import { PersistentPreferencesRepository } from "@/internal/domain/repository/persistent-preferences/impl/persistent-preferences.repository.js";
 import { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
 import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
@@ -79,7 +79,6 @@ import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.
 import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
-import type { RegisteredTool } from "@/internal/domain/model/tool/tool.js";
 import { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
@@ -120,7 +119,6 @@ import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/impo
 import { VersionCleanup } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { PurgeDeletedSoft, SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { DefaultKkvService } from "@/api/service/kkv/impl/kkv.service.js";
-import { DefaultPersistentPreferences } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import { PersistentStateServiceImpl } from "@/api/service/persistent-state/impl/persistent-state.service.js";
 import { DefaultSmartSortRuleService } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
 import { DefaultProviderService } from "@/api/service/provider/impl/default-provider.service.js";
@@ -263,10 +261,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 来自 createSessionKkvService（internal/domain/repository/session-kkv/create-session-kkv-service.ts，工厂随红线「不许工厂函数造对象」退役）——端口适配器补成类 SqliteSessionKkv，conn 在类内经取值属性取
     sessionKkv: () => new SqliteSessionKkv(),
 
-    // 来自 createPersistentPreferences（api/factory/persistent-preferences/create-persistent-preferences.ts）；
-    // 转发件 create-persistent-preferences-manager 随工厂层退役（di 方案拍板⑥）；管理器装配（按 kkv
-    // 行现造）收进 DefaultPersistentPreferences 类内取值属性（对象装配拍板②），行体只剩 new。
-    persistentPreferences: () => new DefaultPersistentPreferences(),
+    // 偏好是带默认值的 KKV 键值存取，整体是仓储（原服务转发层与 persistentPreferencesManager 两行合并）。
+    persistentPreferences: () => new PersistentPreferencesRepository(),
 
     // 来自 PersistentStateFactory.create（api/factory/persistent-state/create-persistent-state.ts）；
     // 装配（kkv / sessionKkv 行间取、仓储现造）收进 PersistentStateServiceImpl 类内取值属性（对象装配拍板②），行体只剩 new
@@ -547,7 +543,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 入口共享的进程级取消登记表（基线 MaintenanceService 模块级单例构造一次永生）——
     // 不进名单的话 install 换代（备份导入 / rebootstrap）重建登记表，在途任务的取消落空。
     maintenanceLongTasks: () => new MaintenanceLongTasks(),
-    persistentPreferencesManager: () => new PersistentPreferencesManager(),
     sessionRunUnitManager: () => new SessionRunUnitManager(),
     skillManager: () => new SkillManager(),
     smartSortRuleManager: () => new SmartSortRuleManager(),
@@ -584,15 +579,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 函数清空：依赖改各类内取值属性；调用那一刻才知道的值（会话对象、工具注册表、事务
     // 通道、允许路径清单等）由调用方逐方法上传（见各类头注释与 restore-path 等行注）。
     agentRunner: () => new DefaultAgentRunner(),
-    toolRegistry: (get) => {
-        const registry = new ToolRegistry();
-        // 内置工具不会被注销：表一出生就带着十个内置工具，不需要谁每回合补注册。
-        const builtins: RegisteredTool[] = [get("readTool"), get("writeTool"), get("editTool"), get("fsTool"), get("globTool"), get("grepTool"), get("subagentTool"), get("skillTool"), get("curlTool"), get("websiteTool")];
-        for (const tool of builtins) {
-            registry.register(tool);
-        }
-        return registry;
-    },
+    // 内置工具不会被注销，也不会被每回合补注册：注册表自己在第一次读表时把下面十个工具行登记进来。
+    toolRegistry: () => new ToolRegistry(),
     toolRunner: () => new ToolRunner<ToolRunScope>(),
     // 内置工具清单管理器与 MCP 工具适配器：前者把下面五个工具实体行加 `mcp` 占位登记进表，后者把启用的 MCP 条目变成工具登记进表。
     mcpToolAdapter: () => new McpToolAdapter(),

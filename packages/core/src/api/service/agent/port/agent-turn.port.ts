@@ -29,7 +29,6 @@ import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
-import type { AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
@@ -109,7 +108,7 @@ export interface RunAgentTurnOptions {
 
 /**
  * run 时段会话读口（签名照抄 chat 域 SessionRuntimeService，只收 agent 链用到的三成员）：
- * 为的是不跨域直引 chat 域 port（架构守卫规则①），先例同 manager 层 AgentRunnerSkills。
+ * 为的是不跨域直引 chat 域 port（架构守卫规则①），先例同 manager 层曾经的窄切片写法。
  */
 type AgentTurnSessions = {
     queryById(id: string): Promise<Result<Session | null, AppError>>;
@@ -118,7 +117,7 @@ type AgentTurnSessions = {
 
 /**
  * 偏好读口（签名照抄 persistent-preferences 域 PersistentPreferences，只收 agent 链用到的两成员）：
- * 为的是不跨域直引别域 port（架构守卫规则①），先例同 manager 层 AgentRunnerPreferences。
+ * 为的是不跨域直引别域 port（架构守卫规则①），先例同 manager 层曾经的窄切片写法。
  */
 type AgentTurnPreferences = {
     getSubagentStreamEnabled(): Promise<Result<boolean, AppError>>;
@@ -179,12 +178,6 @@ export interface AgentTurnDeps {    /**
     /** 单树 VFS（统一路径模型唯一服务）：会话/项目/meta 全部走同一棵树。 */
     vfs(): VfsManager;
 
-    /**
-     * 技能服务惰性工厂（skill 工具用）。三端 runtime 均已暴露；
-     * 声明为可选是为了不强制旧测试 mock 补字段——未注入时 skill
-     * 的 run 抛 ToolError，且 description 预算跳过（不产生 IO）。
-     */
-    readonly skills?: () => AgentRunnerSkills;
     /**
      * 偏好窄切片。三端 runtime 对象均已携带完整偏好字段，结构化兼容无需 app 端改动；
      * 声明为可选是为了不强制旧测试 mock 补字段——thinkingContext 未注入

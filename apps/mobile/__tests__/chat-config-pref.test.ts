@@ -1,4 +1,5 @@
-import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
+import type {CoreRows} from '@novel-master/core/registry';
+type PersistentPreferences = CoreRows['persistentPreferences'];
 import type {KkvService} from '@novel-master/core/service/kkv';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/model/persistent-preferences';
 import {CoreServices} from '@novel-master/core/registry';

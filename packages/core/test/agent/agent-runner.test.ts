@@ -5,7 +5,8 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunnerPreferences, AgentRunnerSkills } from "../helpers/agent-runner-narrow-types.js";
 import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
@@ -16,7 +17,7 @@ import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-requ
 import {  Skill  } from "../../src/api/model/skills/skill.js";
 import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
 import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
-import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
+import type { PersistentPreferences } from "../../src/internal/domain/repository/persistent-preferences/port/persistent-preferences.port.js";
 import { AppError } from "@novel-master/core/common";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';

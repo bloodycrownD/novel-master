@@ -95,7 +95,7 @@ import type { CloudSyncService } from "@/api/service/cloud-sync/port/cloud-sync.
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 import type { ModelService } from "@/api/service/model/port/model.port.js";
 import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
-import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
+import type { PersistentPreferences } from "@/internal/domain/repository/persistent-preferences/port/persistent-preferences.port.js";
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import type { SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";
 import type { SessionCacheService } from "@/api/service/session-cache/port/session-cache.port.js";
@@ -160,7 +160,6 @@ import type { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-syn
 import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
 import type { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
-import type { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import type { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import type { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
@@ -384,8 +383,6 @@ export interface CoreContainerRows {
     readonly manualCompactionManager: ManualCompactionManager;
     /** 维护长任务族（备份导入 / 回填 / 各 GC 的统一编排；原 maintenance 行字段直造改行间取）。 */
     readonly maintenanceLongTasks: MaintenanceLongTasks;
-    /** 持久偏好编排管理器（preferences 行实现宿主）。 */
-    readonly persistentPreferencesManager: PersistentPreferencesManager;
     /** 会话运行态单元（run 状态落库 + 取消登记的每会话读写口；原 run-agent-turn 内 memo 直造改行间取）。 */
     readonly sessionRunUnitManager: SessionRunUnitManager;
     /** KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层）。 */

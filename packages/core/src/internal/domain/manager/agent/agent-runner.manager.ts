@@ -30,7 +30,6 @@ import { TokenFeatureBuckets } from "@/api/common/token-estimate/token-feature-b
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 
-import type { Skill, SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
@@ -104,23 +103,6 @@ export interface AgentRunOptions {
 }
 
 /**
- * manager 层不引 api/service：以下窄切片承载原服务端口/单例被本类消费的成员
- * （签名照抄原 port；值由 bootstrap 在装配期注入，单例依赖由 createRunner 默认填充）。
- */
-
-/** skillAttach 附件 hydrate 消费的技能读窄切片（SkillService 两读口，签名照抄 service/skills/port）。 */
-export interface AgentRunnerSkills {
-    queryValidSkillByProjectId(projectId: string): Promise<Result<Skill[], AppError>>;
-    queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>>;
-}
-
-
-/** 思考上下文偏好窄切片（PersistentPreferences 单成员，签名照抄 service/persistent-preferences/port）。 */
-export interface AgentRunnerPreferences {
-    getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
-}
-
-/**
  * Executes agent loops: conditions → LLM → tools → repeat up to maxSteps.
  *
  * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（eventBus / sessionKkv / tokenEstimatorStateManager / skills / preferences /
@@ -156,10 +138,10 @@ export class DefaultAgentRunner {
     private get tokenEstimatorStateManager(): TokenEstimatorStateManager { return CoreContainer.get("tokenEstimatorStateManager"); }
 
     /** skillAttach 附件 hydrate（`$技能` 首次引用附 SKILL.md 全文）的技能服务；与 toolCtx.skills 同一 SkillService 实例，但不随 D4（skill 被 policy deny）置空——显式引用不受工具禁用影响。 */
-    private get skillManager(): AgentRunnerSkills { return CoreContainer.get("skillManager"); }
+    private get skillManager() { return CoreContainer.get("skillManager"); }
 
     /** 思考上下文偏好窄切片（preferences 行，PersistentPreferences 结构满足切片；两轨装配恒传，与原行为一致）。 */
-    private get preferences(): AgentRunnerPreferences { return CoreContainer.get("persistentPreferences"); }
+    private get preferences() { return CoreContainer.get("persistentPreferences"); }
 
     /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
     private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }

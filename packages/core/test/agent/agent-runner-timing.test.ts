@@ -17,13 +17,14 @@ import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-cha
 import type { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
 import {  LlmProvider  } from "../../src/api/model/provider/provider.js";
 import type { ProviderManager } from "../../src/internal/domain/manager/provider/provider.manager.js";
-import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
+import type { PersistentPreferences } from "../../src/internal/domain/repository/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunnerPreferences, AgentRunnerSkills } from "../helpers/agent-runner-narrow-types.js";
 import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";

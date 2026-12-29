@@ -19,7 +19,6 @@ import type { WebsiteToolContext } from "@/internal/domain/model/tool/tool-conte
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import { WEBSITE_TOOL_NAME } from "@/api/model/website/website-site.js";
 
 const log = LogFactory.create("tool.website");
@@ -44,12 +43,12 @@ export class WebsiteTool extends BaseManager implements Tool<WebsiteToolInput, W
     protected readonly row = "websiteTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get overflowSink(): CoreSet["overflowSink"] { return this.container.get("overflowSink"); }
+    private get overflowSink() { return this.container.get("overflowSink"); }
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get websiteService(): CoreSet["websiteService"] { return this.container.get("websiteService"); }
+    private get websiteService() { return this.container.get("websiteService"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get websiteRequestManager(): CoreSet["websiteRequestManager"] { return this.container.get("websiteRequestManager"); }
+    private get websiteRequestManager() { return this.container.get("websiteRequestManager"); }
 
     readonly definition: ToolDefinition<WebsiteToolContext> = {
         name: WEBSITE_TOOL_NAME,

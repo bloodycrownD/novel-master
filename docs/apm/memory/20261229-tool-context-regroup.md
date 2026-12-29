@@ -171,3 +171,39 @@ assistant：
 - 设计口径（记为长期规则）：工具改文件不回写、不失效 `file_cache`；模型要 看 改动后的内容用 read。`edit` / `fs` 不回写不是漏洞。
 
 **验证**：9 个 workspace 类型检查通过，nm-style PASS；`upsertFileCacheAfterWrite` 源码与测试均无残留引用。
+
+## 第 20 轮：删掉 agent-runner 的两个手写「窄切片」接口
+
+**用户**：`AgentRunnerSkills` 为什么是接口？取出来的 `skillManager` 本来就是 manager。
+
+**结论与改动**
+- 来历：早期 runner 的依赖靠 bootstrap 注入，且 manager 层不引 api/service，于是把服务端口的两个方法照抄签名包成接口。现在 runner 自己从登记表取件，`skillManager` 与 runner 同层，照抄的签名只剩「隔一层类型」的作用。
+- 删除 `AgentRunnerSkills` / `AgentRunnerPreferences`；两个取值属性改标 `CoreSet["skillManager"]` / `CoreSet["persistentPreferences"]`；悬空的「以下窄切片」说明一并删除。
+- `agent-turn.port` 的 `skills?` 选项改标 `() => CoreSet["skillsService"]`（它一直是喂给服务层用的那一行），服务层端口不再引用 internal 里的类型。
+- 六个 agent-runner 测试把这两个类型当假件结构用：原样挪到 `test/helpers/agent-runner-narrow-types.ts`，测试只改引用路径；按「测试最后搞」留待统一处理。
+- 未动：`DefaultAgentRunner` 仍未继承 `BaseManager`（走静态 `CoreContainer.get`）；`this.preferences != null` 的永真判断还在；mobile bootstrap 仍手工传 `skills` / `preferences`。同年代的另两个窄切片：`HydratorSkillServiceSlice`、`AssembleWorkplaceDisplayDeps`。
+
+**验证**：9 个 workspace 类型检查通过，nm-style PASS。
+
+## 第 21 轮：偏好从服务层归位到仓储层
+
+**用户**：`persistentPreferences` 这行其实应该放 repo 层，不应该放 Service 层。→「改」。
+
+**现状（查实）**：三层叠着——`DefaultPersistentPreferences`（服务，十个方法全是原样转发）→ `PersistentPreferencesManager`（真正干活：按模块 / 键读写 KKV，读不到给默认值）→ `kkv` 仓储。core 内 agent-runner、prompt-preview 取服务那行，run-agent-turn 取 manager 那行（还手写了窄类型）。
+
+**改动**
+- 新建 `internal/domain/repository/persistent-preferences/`：`port/persistent-preferences.port.ts`（`PersistentPreferences` + `DesktopUiPreferences`）与 `impl/persistent-preferences.repository.ts`（合并原 manager 方法体，底座直接用 `kkvRepository`，「键不存在」= `entry == null`，不再经 KKV_NOT_FOUND 判定）。
+- 删除 `api/service/persistent-preferences/`（端口 / 实现 / 索引）与 `internal/domain/manager/persistent-preferences/`；登记表两行合成一行 `persistentPreferences: () => new PersistentPreferencesRepository()`。
+- run-agent-turn 的手写窄类型删除，改取 `persistentPreferences` 行。
+- 手机端类型改用公开的 `CoreRows["persistentPreferences"]`（runtime.port.ts 与 chat-config-pref.test.ts）；`service/persistent-preferences` 子路径随目录消失（allowlist 两处同步）。
+
+**走过的弯路（守卫抓出来的）**
+- 契约先放 `api/model`：守卫「model 不得声明返回 Promise 的函数成员」拦下 → 改放仓储端口（先例 PersistentState）。
+- 上一轮把 `agent-turn.port` 的 `skills?` 选项标成服务类型，被服务层边界守卫④记成跨服务调用；手机端又碰不到内部行 `skillManager`。查实该选项生产里已是死的（run-agent-turn 两个调用点早已改用自己的 skillManager，手机端无人读 runtime.skills 作此用途）→ 删除 `AgentTurnDeps.skills` 选项；`assembleSkillsToolContext` 的参数改文件内本地结构 `SkillReader`（守卫明说本地窄结构不算）。手机端 runtime 的 `skills()` 保留（容器把它映射成 coreSkills 条目）。
+- `toolRegistry` 行体不是纯 new（之前「表出生即满」造成），构造守卫①拦下 → 改成 `() => new ToolRegistry()`，注册表自己在第一次读表时登记十个内置工具（内置在前、此前已登记的条目原序接后）。
+- 取值属性上的 `CoreSet["x"]` 标注全部去掉：取件口按行名自带类型；且守卫②只许 internal 引 core-container。
+- 边界守卫账本：删两条 persistent-preferences 的登记边；删已失效的 `createSubSession ×2`（run-agent-turn 早已不自己调它）。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；一次性脚本（未入库）跑通偏好仓储（默认值、读写往返、desktopUi 默认与往返、非法布尔报 PREFERENCES_INVALID_VALUE）；`builtin-tools.test.ts` 7 条全绿（含经运行器跑类形态工具）。test/architecture 105 条剩 2 红：#7 test 树 import 存在性（全是工具重构留下的旧测试路径）、#19 规则二指向 `internal/domain/model/tool/tool-context.ts` 的 `runChildAgent`（见下）。
+
+**待负责人定**：`model/tool/tool-context.ts` 里 `BuiltinToolSubagentContext.runChildAgent` 是返回 Promise 的函数成员，与守卫「model 不声明异步函数成员」冲突。两条路：文件搬回 manager 目录；或把子代理执行收成管理器行、上下文里不再放闭包。

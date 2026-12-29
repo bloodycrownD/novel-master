@@ -68,6 +68,7 @@ import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
+import type { Skill } from "@/api/model/skills/skill.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
@@ -224,9 +225,11 @@ function syntheticCancelledResult(): AgentRunResult {
  * 注：skillsIndex（提示词技能索引）的 D4 置空联动属 Step 10，不在本函数范围。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"], projectId: string, toolNames: ReadonlySet<string>): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>> {
-    const service = skills?.();
-    if (service == null) return Result.ok(undefined);
+/** skill 附件 hydrate 只用到技能读口这一个方法；按本地结构声明，不把管理器当参数类型。 */
+type SkillReader = { queryValidSkillByProjectId(projectId: string): Promise<Result<Skill[], AppError>> };
+
+export async function assembleSkillsToolContext(skills: SkillReader, projectId: string, toolNames: ReadonlySet<string>): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>> {
+    const service = skills;
     if (!toolNames.has(SKILL_TOOL_NAME)) return Result.ok(undefined);
     const effective = await service.queryValidSkillByProjectId(projectId);
     if (!effective.ok) return Result.err(effective.error);
@@ -280,10 +283,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get eventBus() { return CoreContainer.get("eventBus"); }
     /** 单树 VFS（内部行 vfsManager 直取实例）。 */
     private get vfs() { return CoreContainer.get("vfsManager"); }
-    /** 技能服务（skill 工具用；消费点包 `() => this.skills` 保持懒取契约形状）。 */
-    private get skills() { return CoreContainer.get("skillsService"); }
-    // nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。
-    private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreContainer.get("persistentPreferencesManager"); }
+    /** 技能管理器（skill 附件 hydrate 用；装配入参保持 `() => this.skills` 的懒取形状）。 */
+    private get skills() { return CoreContainer.get("skillManager"); }
+    /** 行为偏好（仓储行 persistentPreferences；runChildAgent 读 chat.subagentStream 偏好）。 */
+    private get preferences() { return CoreContainer.get("persistentPreferences"); }
     /** MCP 管理器行（内部行 mcpManager，满足 {listEnabledTools} 窄切片）。 */
     private get mcp() { return CoreContainer.get("mcpManager"); }
 
@@ -567,7 +570,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 与「子代理共享父工作区」语义一致。子 agent 自己的 policy 同样生效（deny 时不注入）。
         // 装配失败（effectiveSkills Err）沿 Result 交回 task 工具：经 ToolRunner.call
         // 的 normalizeToolFailure 同一出口收编（与改前 throw 经异常通道同口）。
-        const skillsAssembled = await assembleSkillsToolContext(() => this.skills, parentProjectId, toolNames);
+        const skillsAssembled = await assembleSkillsToolContext(this.skills, parentProjectId, toolNames);
         if (!skillsAssembled.ok) return Result.err(skillsAssembled.error);
         const skillsCtx = skillsAssembled.value;
 
@@ -1078,7 +1081,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // deny 后名单不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
             // 装配失败（effectiveSkills Err）交统一失败收尾：原 throw 进主 catch 的
             // FAILED('') 补发 + onRunFailed + Result.err 分流由 finishTurnFailure 逐字覆盖。
-            const skillsAssembled = await assembleSkillsToolContext(() => this.skills, scope.projectId, toolNames);
+            const skillsAssembled = await assembleSkillsToolContext(this.skills, scope.projectId, toolNames);
             if (!skillsAssembled.ok) return finishTurnFailure(skillsAssembled.error);
             const skillsCtx = skillsAssembled.value;
 

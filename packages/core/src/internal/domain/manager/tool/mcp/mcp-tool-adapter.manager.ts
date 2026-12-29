@@ -18,7 +18,6 @@ import { McpToolResultRenderer } from "@/internal/domain/component/mcp/mcp-tool-
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolSchema } from "@/internal/domain/model/tool/tool.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
 const log = LogFactory.create("tool.mcp");
@@ -33,12 +32,12 @@ export class McpToolAdapter extends BaseManager {
     protected readonly row = "mcpToolAdapter";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get overflowSink(): CoreSet["overflowSink"] { return this.container.get("overflowSink"); }
+    private get overflowSink() { return this.container.get("overflowSink"); }
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get toolRegistry(): CoreSet["toolRegistry"] { return this.container.get("toolRegistry"); }
+    private get toolRegistry() { return this.container.get("toolRegistry"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get mcpManager(): CoreSet["mcpManager"] { return this.container.get("mcpManager"); }
+    private get mcpManager() { return this.container.get("mcpManager"); }
 
     /**
      * 把已启用的 MCP 工具条目逐个登记进全局表，返回本批注册名（条目序，调用方把它们并进本回合名字集合）。

@@ -16,7 +16,6 @@ import { SKILL_TOOL_NAME, type Tool, type ToolDefinition } from "@/internal/doma
 import type { SkillToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 
 /** `skill` 工具输入：只有技能名。 */
@@ -47,7 +46,7 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
     protected readonly row = "skillTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get skillsService(): CoreSet["skillsService"] { return this.container.get("skillsService"); }
+    private get skillsService() { return this.container.get("skillsService"); }
 
     readonly definition: ToolDefinition<SkillToolContext> = {
         name: SKILL_TOOL_NAME,

@@ -16,7 +16,6 @@ import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../../model/tool/tool-output-limits.js";
 import type { Tool, ToolDefinition, ToolSchema } from "@/internal/domain/model/tool/tool.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 
 /** 支持的 HTTP 方法（method 入参枚举来源）。 */
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
@@ -146,7 +145,7 @@ export class CurlTool extends BaseManager implements Tool<CurlToolInput, CurlToo
     protected readonly row = "curlTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get overflowSink(): CoreSet["overflowSink"] { return this.container.get("overflowSink"); }
+    private get overflowSink() { return this.container.get("overflowSink"); }
 
     readonly definition: ToolDefinition<CurlToolContext> = {
         name: "curl",

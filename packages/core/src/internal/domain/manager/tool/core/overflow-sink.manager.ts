@@ -8,7 +8,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
@@ -48,7 +47,7 @@ export class OverflowSink extends BaseManager {
     protected readonly row = "overflowSink";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get vfsManager(): CoreSet["vfsManager"] { return this.container.get("vfsManager"); }
+    private get vfsManager() { return this.container.get("vfsManager"); }
 
     /**
      * 把超预算输出全文落盘到会话 workplace 的 tmp 段，返回 `{savedPath, message}`。

@@ -11,7 +11,6 @@ import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES } from "../../../model/tool/too
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
 
 type ReadToolOutput = {
@@ -33,7 +32,7 @@ export class ReadTool extends BaseManager implements Tool<{ path: string; offset
     protected readonly row = "readTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get vfsManager(): CoreSet["vfsManager"] { return this.container.get("vfsManager"); }
+    private get vfsManager() { return this.container.get("vfsManager"); }
 
     readonly definition: ToolDefinition<VfsToolContext> = {
         name: "read",

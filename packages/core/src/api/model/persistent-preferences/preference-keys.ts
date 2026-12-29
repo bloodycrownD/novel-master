@@ -1,7 +1,7 @@
 /**
  * Canonical `nm-preferences` key constants (single source of truth).
  *
- * @module service/persistent-preferences/impl/preference-keys
+ * @module api/model/persistent-preferences/preference-keys
  */
 
 /** KKV module for behavioral preferences. */

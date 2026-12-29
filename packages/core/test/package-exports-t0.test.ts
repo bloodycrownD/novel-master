@@ -70,7 +70,6 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             // removedKeys 守，本清单只扫活桶防装配符号泄漏。
             "service/vfs", "service/prompt", "service/mcp", "service/maintenance",
             "service/cloud-sync", "service/website", "service/persistent-state",
-            "service/persistent-preferences",
             "model/agent", "model/chat", "model/compaction-conditions", "model/events",
             "model/mcp", "model/persistent-preferences", "model/prompt", "model/provider",
             "model/website", "model/session-kkv", "model/session-run-state", "model/settings",

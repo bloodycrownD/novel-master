@@ -3,6 +3,7 @@
  * 由取值属性持有，负责注册、注销、按名查、列出与按名单回表取实体。
  */
 
+import { CoreContainer } from "@/api/registry/core-container.js";
 import type { RegisteredTool } from "@/internal/domain/model/tool/tool.js";
 
 /**
@@ -17,6 +18,7 @@ import type { RegisteredTool } from "@/internal/domain/model/tool/tool.js";
 export class ToolRegistry {
     /** 全局唯一那张表：名字 → 工具实体，Map 插入序即列出序（模型可见清单的顺序跟它走）。 */
     private readonly table = new Map<string, RegisteredTool>();
+    private filled = false;
 
     /** Registers a tool；同名已在册则覆盖。 */
     register<Ctx>(tool: RegisteredTool<Ctx>): void {
@@ -30,11 +32,13 @@ export class ToolRegistry {
 
     /** Returns a tool by name or `undefined`. */
     get(name: string): RegisteredTool | undefined {
+        this.fillBuiltins();
         return this.table.get(name);
     }
 
     /** Returns all registered tool names (in insertion order). */
     list(): string[] {
+        this.fillBuiltins();
         return [...this.table.keys()];
     }
 
@@ -44,6 +48,7 @@ export class ToolRegistry {
      */
     // nm-style: keep-public — 回表取实体是「列出工具」同族的表操作（get/list/getByNames 同属一张表的读面），生产唯一调用点在 agent-runner 定义面装配、另有 12 处测试直用。
     getByNames(names: Iterable<string>): RegisteredTool[] {
+        this.fillBuiltins();
         const found: RegisteredTool[] = [];
         for (const name of names) {
             const tool = this.table.get(name);
@@ -52,5 +57,27 @@ export class ToolRegistry {
             }
         }
         return found;
+    }
+
+    /**
+     * 第一次读表时登记内置工具，只做一次（登记表行体只允许 new，装配收进类内）。
+     * 内置工具排在前面；此前已登记的条目（如 MCP 工具）保持原相对顺序接在后面。
+     */
+    private fillBuiltins(): void {
+        if (this.filled) {
+            return;
+        }
+        this.filled = true;
+        const earlier = [...this.table];
+        this.table.clear();
+        const builtins: RegisteredTool[] = [CoreContainer.get("readTool"), CoreContainer.get("writeTool"), CoreContainer.get("editTool"), CoreContainer.get("fsTool"), CoreContainer.get("globTool"), CoreContainer.get("grepTool"), CoreContainer.get("subagentTool"), CoreContainer.get("skillTool"), CoreContainer.get("curlTool"), CoreContainer.get("websiteTool")];
+        for (const tool of builtins) {
+            this.register(tool);
+        }
+        for (const [name, tool] of earlier) {
+            if (!this.table.has(name)) {
+                this.table.set(name, tool);
+            }
+        }
     }
 }

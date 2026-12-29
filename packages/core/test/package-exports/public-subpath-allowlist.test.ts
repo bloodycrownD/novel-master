@@ -22,7 +22,6 @@ const SUBPATHS = [
     "service/message",
     "service/mcp",
     "service/maintenance",
-    "service/persistent-preferences",
     "service/persistent-state",
     "service/prompt",
     "service/provider",

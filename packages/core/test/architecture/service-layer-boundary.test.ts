@@ -114,7 +114,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
     "api/registry/core-rows.ts -> @/api/service/kkv/impl/kkv.service.js",
     "api/registry/core-rows.ts -> @/api/service/maintenance/impl/maintenance.service.js",
-    "api/registry/core-rows.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
     "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt.service.js",
@@ -155,7 +154,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
     "api/registry/core-set.port.ts -> @/api/service/maintenance/port/maintenance.port.js",
     "api/registry/core-set.port.ts -> @/api/service/message/port/message-checkpoint.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
     "api/registry/core-set.port.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt.service.js",
@@ -389,7 +387,6 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     //   「SessionService 交集」改直接接口后成员宿主可解析，服务形态调用显形在途
     //   （原交集形态解析不到宿主、扫描不到）；非 this 自调用亦非端口字段转调，
     //   随管理器取件改造清偿。
-    ["api/service/agent/impl/run-agent-turn.service.ts -> SessionRuntimeService.createSubSession ×2", "轮次编排经会话运行时服务建子会话（createSubSession ×2）：runtime 切片改直接接口后显形的在途键；随管理器取件改造清偿"],
     ["api/service/agent/impl/run-agent-turn.service.ts -> SessionRuntimeService.updateByParams ×1", "子代理起跑前绑子会话行（updateByParams ×1）：与 createSubSession 同一编排职责，建子会话后紧接着把 task 点名的智能体与解析出的模型写到行上；随管理器取价改造清偿"],
 ]);
 

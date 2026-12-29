@@ -15,7 +15,6 @@ import { Result } from "@/api/common/errors/result.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { TaskToolContext } from "@/internal/domain/model/tool/tool-context.js";
 
 /** 续用已有子会话的消息数上限；超过就引导去掉 sessionId 新开。 */
@@ -58,13 +57,13 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
     protected readonly row = "subagentTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get agentManager(): CoreSet["agentManager"] { return this.container.get("agentManager"); }
+    private get agentManager() { return this.container.get("agentManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get sessionRuntimeService(): CoreSet["sessionRuntimeService"] { return this.container.get("sessionRuntimeService"); }
+    private get sessionRuntimeService() { return this.container.get("sessionRuntimeService"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get messageRuntimeService(): CoreSet["messageRuntimeService"] { return this.container.get("messageRuntimeService"); }
+    private get messageRuntimeService() { return this.container.get("messageRuntimeService"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get subagentSession(): CoreSet["subagentSession"] { return this.container.get("subagentSession"); }
+    private get subagentSession() { return this.container.get("subagentSession"); }
 
     readonly definition: ToolDefinition<TaskToolContext> = {
         name: "task",
