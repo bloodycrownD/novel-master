@@ -44,7 +44,7 @@ export const AgentDefinitionValidator = {
    * 的往返校验。
    *
    * §一表 5 定案（registeredToolNames 内化自算）随四层拆分回退为入参：探针装配
-   * 名单来源已归管理器层（BuiltinTools.names），组件层够不到；
+   * 名单来源已归管理器层（BUILTIN_TOOL_NAMES），组件层够不到；
    * 全部外部调用点传的仍是同一份内置探针名单，签名只是把「取名单」还给了管理器。
    */
     async validate(def: AgentDefinition, registeredToolNames: ReadonlySet<string>, options: ValidateAgentDefinitionOptions = {}): Promise<Result<void, AgentValidationError>> {

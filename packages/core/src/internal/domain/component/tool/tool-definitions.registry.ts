@@ -6,17 +6,7 @@
  */
 
 import type { LlmToolDefinition } from "@/api/model/llm/index.js";
-import type { ToolSchema } from "@/internal/domain/model/tool/tool.js";
-
-/**
- * 工具定义面（登记表存储形态去掉 `run` 后的普通数据）：装配方从管理器层登记表按名单回表（getByNames）
- * `listTools()` 取好后传入，本零件只对定义做同步映射。
- */
-export type ToolDefinitionSource<Ctx = unknown> = {
-    readonly name: string;
-    readonly description: (ctx: Ctx) => string;
-    readonly inputSchema: ToolSchema;
-};
+import type { ToolDefinition } from "@/internal/domain/model/tool/tool.js";
 
 export const ToolDefinitionsRegistry = {
     /**
@@ -27,7 +17,7 @@ export const ToolDefinitionsRegistry = {
    *
      * nm-style: keep-public — 工具定义 → LLM 工具定义的映射契约（description 装配期求值、inputSchema 浅拷贝防下游改到登记表里的声明）由本方法承载；唯一生产调用方 agent-runner.manager 的装配链只消费定义数组，12 处测试直钉映射口径。
      */
-    fromRegistry<Ctx>(tools: readonly ToolDefinitionSource<Ctx>[], ctx: Ctx): LlmToolDefinition[] {
+    fromRegistry<Ctx>(tools: readonly ToolDefinition<Ctx>[], ctx: Ctx): LlmToolDefinition[] {
         return tools.map((tool) => {
             const inputSchema = {...tool.inputSchema};
             return {

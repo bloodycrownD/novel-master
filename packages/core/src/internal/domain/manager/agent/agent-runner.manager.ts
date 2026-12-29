@@ -201,7 +201,7 @@ export class DefaultAgentRunner {
         // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，runner 不再手动维护。
         const doomLoop = new DoomLoopDetector(options.definition.runtime);
 
-        const tools = ToolDefinitionsRegistry.fromRegistry(this.toolRegistry.getByNames(options.toolNames), toolCtx);
+        const tools = ToolDefinitionsRegistry.fromRegistry(this.toolRegistry.getByNames(options.toolNames).map((tool) => tool.definition), toolCtx);
         // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
         // 回合内技能启停不即时反映）；skill 被 policy 禁用时闭包为空，
         // 索引随之置空（D4：工具与索引同进退）。

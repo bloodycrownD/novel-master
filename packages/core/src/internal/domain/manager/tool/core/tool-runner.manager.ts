@@ -53,7 +53,7 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
         }
 
         // 入参按工具自己的 JSON Schema 声明校验（自带与外部工具同一口径）；不填默认值、不做类型转换，原值交给 run。
-        const parsedIn = JsonSchemaValidator.validate(tool.inputSchema, input);
+        const parsedIn = JsonSchemaValidator.validate(tool.definition.inputSchema, input);
         if (!parsedIn.ok) {
             return InFlightRequest.completed(Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: name, issues: parsedIn.error, detail: `Invalid input for tool: ${name}` })));
         }
@@ -74,8 +74,8 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
                     if (!outcome.value.ok) {
                         return new Completed(Result.err(AppErrorOps.is(outcome.value.error) ? outcome.value.error : new AppError("TOOL_FAILED", { toolName: name, cause: outcome.value.error, detail: `Tool failed: ${name}` })));
                     }
-                    if (tool.outputSchema != null) {
-                        const parsedOut = JsonSchemaValidator.validate(tool.outputSchema, outcome.value.value);
+                    if (tool.definition.outputSchema != null) {
+                        const parsedOut = JsonSchemaValidator.validate(tool.definition.outputSchema, outcome.value.value);
                         if (!parsedOut.ok) {
                             return new Completed(Result.err(new AppError("TOOL_FAILED", { toolName: name, cause: parsedOut.error, detail: `Tool failed: ${name}` })));
                         }

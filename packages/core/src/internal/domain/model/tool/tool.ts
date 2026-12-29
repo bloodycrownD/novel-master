@@ -1,11 +1,12 @@
 /**
- * 工具契约与共享类型：自带工具与外部工具（MCP）同一形状，入参 / 出参声明都是
- * JSON Schema；以及内置 skill 工具名常量。
+ * 工具契约与共享类型：声明（模型看到的那一面）和执行分开；自带工具与外部工具（MCP）同一形状，
+ * 入参 / 出参声明都是 JSON Schema。另有内置工具名单与两个名字常量。
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Result } from "@/api/common/errors/result.js";
+import { FILE_TOOL_NAMES } from "@/internal/domain/model/tool/file-tool-names.js";
 
 /** 工具的入参 / 出参声明：JSON Schema 对象（模型看到的参数定义与运行器校验用的是同一份）。 */
 export type ToolSchema = Readonly<Record<string, unknown>>;
@@ -14,11 +15,22 @@ export type ToolSchema = Readonly<Record<string, unknown>>;
 export const SKILL_TOOL_NAME = "skill";
 
 /**
- * 工具：入参出参都按 JSON Schema 声明，与具体 LLM 工具调用格式无关。
- * 自带工具的声明由工具自己写；外部工具（如 MCP server 提供的工具）的声明是提供方现成的，
- * 原样透给模型，运行器也按它先校验一遍。
+ * agent 定义里表示「全部 MCP 工具」的名字。它不是真能调用的工具：策略的 allow / deny 里写它，
+ * 名单校验时它算内置成员；回合装配时它被摘掉，换成当时已启用的 `mcp__*` 真实工具。
  */
-export interface Tool<Input = unknown, Output = unknown, Ctx = unknown> {
+export const MCP_GROUP_TOOL_NAME = "mcp";
+
+/**
+ * 内置工具名单（注册序）：六个文件工具、task、skill、curl、website，最后是 `mcp` 这个记号。
+ * 名单筛选与 agent 定义保存校验都读它；模型可见清单的顺序也跟它走。
+ */
+export const BUILTIN_TOOL_NAMES: readonly string[] = [...FILE_TOOL_NAMES, "task", SKILL_TOOL_NAME, "curl", "website", MCP_GROUP_TOOL_NAME];
+
+/**
+ * 工具的声明：模型看到的那一面，纯数据、不碰 IO。入参声明同时是运行器的校验依据；
+ * 外部工具（如 MCP server 提供的工具）的声明是提供方现成的，原样透给模型。
+ */
+export interface ToolDefinition<Ctx = unknown> {
     /** Globally unique tool name (e.g. `read`). */
     readonly name: string;
 
@@ -30,6 +42,13 @@ export interface Tool<Input = unknown, Output = unknown, Ctx = unknown> {
 
     /** 可选出参声明；提供时运行器会校验输出，尽早发现契约违约。 */
     readonly outputSchema?: ToolSchema;
+}
+
+/**
+ * 工具：声明 + 执行，与具体 LLM 工具调用格式无关。
+ */
+export interface Tool<Input = unknown, Output = unknown, Ctx = unknown> {
+    readonly definition: ToolDefinition<Ctx>;
 
     /**
      * 执行工具并交出在途请求：结果从这里等，终止从这里发。已知失败走 `Result` 返回值通道；
@@ -38,5 +57,8 @@ export interface Tool<Input = unknown, Output = unknown, Ctx = unknown> {
     run(input: Input, ctx: Ctx): InFlightRequest<Result<Output, AppError>>;
 }
 
-/** 注册表统一存储形态：自带工具与外部工具都是 `Tool`。 */
-export type RegisteredTool<Ctx = unknown> = Tool<any, any, Ctx>;
+/**
+ * 注册表统一存储形态：自带工具与外部工具都是 `Tool`。表是异构的（各工具的上下文类型不同），
+ * 所以上下文按 `any` 存，具体类型由各工具自己的 `run` 签名约束。
+ */
+export type RegisteredTool<Ctx = any> = Tool<any, any, Ctx>;

@@ -4,14 +4,14 @@
  * @module domain/manager/agent/resolve-agent-tools
  */
 
-import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import { BUILTIN_TOOL_NAMES } from "@/internal/domain/model/tool/tool.js";
 import { FilterToolNames } from "@/internal/domain/component/tool/tool-name-filter.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 /**
  * Agent 工具策略过滤（原 AgentTools 对象字面量补成类，登记内部行 agentTools）：
  * 名单筛选本体在组件层 {@link FilterToolNames}（纯计算），本管理器只负责取
- * 内置名单（BuiltinTools.names()，注册序）并调用它——一张全局表后不再有
+ * 内置名单（BUILTIN_TOOL_NAMES，注册序）并调用它——一张全局表后不再有
  * 「列出全部名字、按名单筛、再建一张小表」，筛选产物是名字集合。
  */
 export class AgentTools {
@@ -21,6 +21,6 @@ export class AgentTools {
    * registration order——模型可见清单的顺序跟它走).
    */
     resolveNames(definition: AgentDefinition, options?: { readonly depth?: number }): Set<string> {
-        return FilterToolNames.filter(BuiltinTools.names(), definition, options);
+        return FilterToolNames.filter(BUILTIN_TOOL_NAMES, definition, options);
     }
 }

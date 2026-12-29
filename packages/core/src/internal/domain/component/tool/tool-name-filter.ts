@@ -7,7 +7,6 @@
  */
 
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { FileToolNames } from "../../model/tool/file-tool-names.js";
 
 export const FilterToolNames = {
     /**
@@ -28,11 +27,11 @@ export const FilterToolNames = {
         if (definition.tools?.allow != null) {
             allowed.clear();
             for (const name of definition.tools.allow) {
-                allowed.add(FileToolNames.normalizeAgentToolPolicyName(name));
+                allowed.add(name);
             }
         } else if (definition.tools?.deny != null && definition.tools.deny.length > 0) {
             for (const name of definition.tools.deny) {
-                allowed.delete(FileToolNames.normalizeAgentToolPolicyName(name));
+                allowed.delete(name);
             }
         }
         if (definition.mode === "subagent" || (options?.depth ?? 0) >= 2) {

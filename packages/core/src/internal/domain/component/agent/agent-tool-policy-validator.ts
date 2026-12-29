@@ -4,7 +4,6 @@
  * @module domain/component/agent/agent-tool-policy-validator
  */
 
-import { FILE_TOOL_NAMES, FileToolNames, LEGACY_FILE_TOOL_HINTS } from "@/internal/domain/model/tool/file-tool-names.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AgentToolPolicy } from "@/api/model/agent/agent-definition.js";
@@ -42,14 +41,10 @@ export const AgentToolPolicyValidator = {
                 if (typeof raw !== "string") {
                     return Result.err(new AppError("AGENT_INVALID_TOOL_POLICY", { detail: `${listLabel} must contain only strings` }));
                 }
-                const name = FileToolNames.normalizeAgentToolPolicyName(raw);
-                if (registryNames.has(name)) {
+                if (registryNames.has(raw)) {
                     continue;
                 }
-                const hint = LEGACY_FILE_TOOL_HINTS[name];
-                const v2List = FILE_TOOL_NAMES.join(", ");
-                const suffix = hint != null ? ` Legacy tool "${raw}" was removed; use ${hint} instead. V2 tools: ${v2List}.` : ` Known V2 tools: ${v2List}.`;
-                return Result.err(new AppError("AGENT_INVALID_TOOL_POLICY", { detail: `${listLabel} references unknown tool: ${raw}.${suffix}` }));
+                return Result.err(new AppError("AGENT_INVALID_TOOL_POLICY", { detail: `${listLabel} references unknown tool: ${raw}. Known tools: ${[...registryNames].join(", ")}` }));
             }
         }
         return Result.ok(undefined);

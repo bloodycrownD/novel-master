@@ -20,7 +20,7 @@ export class ToolRegistry {
 
     /** Registers a tool；同名已在册则覆盖。 */
     register<Ctx>(tool: RegisteredTool<Ctx>): void {
-        this.table.set(tool.name, tool as RegisteredTool);
+        this.table.set(tool.definition.name, tool as RegisteredTool);
     }
 
     /** Removes a tool by name. Returns true if removed. */

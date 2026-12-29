@@ -79,14 +79,22 @@ import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.
 import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import type { RegisteredTool } from "@/internal/domain/model/tool/tool.js";
+import { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
+import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
-import { FileTools } from "@/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
-import { subagentTool } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
+import { ReadTool } from "@/internal/domain/manager/tool/vfs/read-tool.manager.js";
+import { WriteTool } from "@/internal/domain/manager/tool/vfs/write-tool.manager.js";
+import { EditTool } from "@/internal/domain/manager/tool/vfs/edit-tool.manager.js";
+import { FsTool } from "@/internal/domain/manager/tool/vfs/fs-tool.manager.js";
+import { GlobTool } from "@/internal/domain/manager/tool/vfs/glob-tool.manager.js";
+import { GrepTool } from "@/internal/domain/manager/tool/vfs/grep-tool.manager.js";
+import { SubagentTool } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import { SubagentSession } from "@/internal/domain/manager/tool/subagent/subagent-session.manager.js";
-import { skillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
-import { curlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
-import { websiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
+import { SkillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
+import { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
+import { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
 import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
@@ -576,14 +584,30 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 函数清空：依赖改各类内取值属性；调用那一刻才知道的值（会话对象、工具注册表、事务
     // 通道、允许路径清单等）由调用方逐方法上传（见各类头注释与 restore-path 等行注）。
     agentRunner: () => new DefaultAgentRunner(),
-    toolRegistry: () => new ToolRegistry(),
+    toolRegistry: (get) => {
+        const registry = new ToolRegistry();
+        // 内置工具不会被注销：表一出生就带着十个内置工具，不需要谁每回合补注册。
+        const builtins: RegisteredTool[] = [get("readTool"), get("writeTool"), get("editTool"), get("fsTool"), get("globTool"), get("grepTool"), get("subagentTool"), get("skillTool"), get("curlTool"), get("websiteTool")];
+        for (const tool of builtins) {
+            registry.register(tool);
+        }
+        return registry;
+    },
     toolRunner: () => new ToolRunner<ToolRunScope>(),
-    // 内置工具实体（无状态，托管一代一份）：文件工具工厂与四个单件工具；BuiltinTools 从这里取再去登记。
-    fileTools: () => FileTools,
-    subagentTool: () => subagentTool,
-    skillTool: () => skillTool,
-    curlTool: () => curlTool,
-    websiteTool: () => websiteTool,
+    // 内置工具清单管理器与 MCP 工具适配器：前者把下面五个工具实体行加 `mcp` 占位登记进表，后者把启用的 MCP 条目变成工具登记进表。
+    mcpToolAdapter: () => new McpToolAdapter(),
+    overflowSink: () => new OverflowSink(),
+    // 十个内置工具（无状态，托管一代一份）；工具表那一行造出来时就带着它们。
+    readTool: () => new ReadTool(),
+    writeTool: () => new WriteTool(),
+    editTool: () => new EditTool(),
+    fsTool: () => new FsTool(),
+    globTool: () => new GlobTool(),
+    grepTool: () => new GrepTool(),
+    subagentTool: () => new SubagentTool(),
+    skillTool: () => new SkillTool(),
+    curlTool: () => new CurlTool(),
+    websiteTool: () => new WebsiteTool(),
     subagentSession: () => new SubagentSession(),
     fsCommandManager: () => new FsCommandManager(),
     attachmentHydrator: () => new AttachmentHydrator(),

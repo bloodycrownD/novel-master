@@ -23,7 +23,7 @@
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
-import {BuiltinTools} from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import {BUILTIN_TOOL_NAMES, MCP_GROUP_TOOL_NAME} from "@/internal/domain/model/tool/tool.js";
 import type {
     AgentToolContext,
     BuiltinToolWebsiteContext,
@@ -236,7 +236,7 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
 
 /**
  * MCP 占位展开（spec §D / Step 10）：在名单筛选**之后**调用。本回合名单含
- * 占位 `mcp` 时，把它从名字集合摘掉，交给 `BuiltinTools.registerMcpTools`
+ * 占位 `mcp` 时，把它从名字集合摘掉，交给 `McpToolAdapter.register`
  * 按 `listEnabledTools()` 读落库的启用工具（不联网）注册 `mcp__` 复合名工具，
  * 并把注册名并进本回合名单。mcp 切片未注入（CLI / 旧 mock 兼容）时只摘占位——
  * 占位不能因为没有东西可替换就留在本回合名单里。
@@ -244,15 +244,15 @@ export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"],
  */
 // assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
 async function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): Promise<void> {
-    if (!toolNames.has("mcp")) return;
-    toolNames.delete("mcp");
+    if (!toolNames.has(MCP_GROUP_TOOL_NAME)) return;
+    toolNames.delete(MCP_GROUP_TOOL_NAME);
     if (mcp == null) return;
     const enabled = await mcp.listEnabledTools();
     if (!enabled.ok) {
         log.warn("读取启用 MCP 工具失败，回退到无 MCP 工具", { detail: enabled.error.message });
         return;
     }
-    for (const name of BuiltinTools.registerMcpTools(enabled.value)) {
+    for (const name of CoreContainer.get("mcpToolAdapter").register(enabled.value)) {
         toolNames.add(name);
     }
 }
@@ -542,9 +542,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             return Result.ok(childPreListCancelled);
         }
 
-        // 装配子 agent 用的工具：内置 11 件进全局唯一那张表（含 mcp 占位，孙 agent 的
-        // task 由 resolve deny），本回合名单 = 名单筛选产物。
-        BuiltinTools.ensure();
+        // 本回合名单 = 名单筛选产物；内置工具在工具表出生时就已登记，不用补注册。
         // 预算候选子代理名单：两层清单 valid 条目、mode !== "primary"、
         // 排除子 agent 自身。invalid 文件不进候选文案。
         // task 是否对 LLM 可见由 AgentTools.resolveNames 的 depth 判断控制（depth>=2 deny）。
@@ -1022,11 +1020,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
 
             stage = "validate-agent-definition";
-            // agent 定义保存校验的 policy 名单 = 内置名单（与注册序一致；校验器的
-            // 名单入参随四层拆分回退为注入，名单来源已归管理器层 BuiltinTools.names）。
-            // 全局唯一那张表此时也补齐内置 11 件（占位 mcp 随后在名单筛选之后展开）。
-            BuiltinTools.ensure();
-            const validation = await AgentDefinitionValidator.validate(definition, new Set(BuiltinTools.names()));
+            // agent 定义保存校验的 policy 名单 = 内置名单（静态常量，与注册序一致）。
+            const validation = await AgentDefinitionValidator.validate(definition, new Set(BUILTIN_TOOL_NAMES));
             if (!validation.ok) {
                 // 前奏期校验已知失败（四期门⑦沿 Result 到达）：终态记账与下方 catch 同款。
                 this.safePublish(EVENT_AGENT_RUN_FAILED, {
@@ -1043,7 +1038,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 模型调用后才报未找到）。mode !== "primary" 排除主 agent、排除当前
             // agent 自身防自递归。内置 general 永远 mode:"subagent"，排除自身后
             // 至少含 general，task 描述始终有内容。
-            // task 是静态内置工具，BuiltinTools.register 已注册（probe 也含 task）；
+            // task 是静态内置工具，内置清单已注册（probe 也含 task）；
             // 这里不单独注册 task，只把 callable 塞进下方 toolCtx.subagent.callableAgents 供 description lambda 读。
             const listed = await this.agentManager.queryMergedByProjectId(scope.projectId);
             if (!listed.ok) {

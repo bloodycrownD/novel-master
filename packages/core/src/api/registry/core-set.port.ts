@@ -132,14 +132,21 @@ import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
 import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import type { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
+import type { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import type { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
 import type { FsCommandManager } from "@/internal/domain/manager/tool/fs-command/fs-command.manager.js";
-import type { FileTools as FileToolsType } from "@/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
-import type { subagentTool as subagentToolValue } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
+import type { ReadTool } from "@/internal/domain/manager/tool/vfs/read-tool.manager.js";
+import type { WriteTool } from "@/internal/domain/manager/tool/vfs/write-tool.manager.js";
+import type { EditTool } from "@/internal/domain/manager/tool/vfs/edit-tool.manager.js";
+import type { FsTool } from "@/internal/domain/manager/tool/vfs/fs-tool.manager.js";
+import type { GlobTool } from "@/internal/domain/manager/tool/vfs/glob-tool.manager.js";
+import type { GrepTool } from "@/internal/domain/manager/tool/vfs/grep-tool.manager.js";
+import type { SubagentTool } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type { SubagentSession } from "@/internal/domain/manager/tool/subagent/subagent-session.manager.js";
-import type { skillTool as skillToolValue } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
-import type { curlTool as curlToolValue } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
-import type { websiteTool as websiteToolValue } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
+import type { SkillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
+import type { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
+import type { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
 import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
@@ -422,12 +429,21 @@ export interface CoreContainerRows {
     readonly toolRegistry: ToolRegistry;
     /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字从 toolRegistry 那张表查实体，本回合可用名单经 ctx.toolNames 调用时上传）。 */
     readonly toolRunner: ToolRunner<ToolRunScope>;
-    /** 内置工具实体（无状态单件；文件工具是工厂对象）。 */
-    readonly fileTools: typeof FileToolsType;
-    readonly subagentTool: typeof subagentToolValue;
-    readonly skillTool: typeof skillToolValue;
-    readonly curlTool: typeof curlToolValue;
-    readonly websiteTool: typeof websiteToolValue;
+    /** MCP 工具适配器（tool/mcp/mcp-tool-adapter.manager 的 McpToolAdapter）：启用的 MCP 条目 → 工具实体并登记。 */
+    readonly mcpToolAdapter: McpToolAdapter;
+    /** 超预算工具输出落盘（tool/core/overflow-sink.manager 的 OverflowSink）；curl / website / MCP 工具与 write 工具经它走。 */
+    readonly overflowSink: OverflowSink;
+    /** 十个内置工具（各是一个类、登记行一份）：六个文件工具 + task / skill / curl / website；工具表那一行造出来时就带着它们。 */
+    readonly readTool: ReadTool;
+    readonly writeTool: WriteTool;
+    readonly editTool: EditTool;
+    readonly fsTool: FsTool;
+    readonly globTool: GlobTool;
+    readonly grepTool: GrepTool;
+    readonly subagentTool: SubagentTool;
+    readonly skillTool: SkillTool;
+    readonly curlTool: CurlTool;
+    readonly websiteTool: WebsiteTool;
     /** 子会话创建（task 工具派生子代理时建行并发事件）。 */
     readonly subagentSession: SubagentSession;
     /** fs 命令管理器（tool/fs-command/fs-command.manager 的 FsCommandManager；fs 工具命令执行与突变分类）。 */

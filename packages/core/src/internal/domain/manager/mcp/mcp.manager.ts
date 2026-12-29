@@ -1,7 +1,7 @@
 /**
  * MCP 管理器（登记行 `mcpManager`）：服务器行读取并组装 DTO（行字段 + 已解析的
  * bearer 令牌与会话编号）、服务器行的增删改与工具状态、密钥读写、会话编号写入与
- * 清除、启用工具读取与清单落库、换编号事务编排。事务经 BaseManager.transactional
+ * 清除、工具调用（带着会话编号发、404 重发一次、成功后写回编号）、启用工具读取与清单落库、换编号事务编排。事务经 BaseManager.transactional
  * 收口：行写入只碰行；删行、换编号连同密钥写在同一事务里，改 URL / 鉴权时同事务
  * 清旧会话；任何一步失败整体回滚；bearer 密钥的覆盖 / 清除是 `setBearerKey` /
  * `clearBearerKey` 两个独立动作。
@@ -20,6 +20,8 @@ import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool
 import { McpConfigValidator } from "@/internal/domain/component/mcp/mcp-config.validator.js";
 import { McpToolSlug } from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import type { Interrupt } from "@/api/common/errors/outcome.js";
+import type { McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 
 export class McpManager extends BaseManager {
     protected readonly row = "mcpManager";
@@ -213,6 +215,55 @@ export class McpManager extends BaseManager {
     async clearSession(serverId: string): Promise<Result<void, AppError>> {
         const deleted = await this.secretManager.deleteByRefs([McpSecretRefs.session(serverId)]);
         return deleted.ok ? Result.ok(undefined) : Result.err(deleted.error);
+    }
+
+    /**
+     * 调一个工具，顺手维护该服务器的会话编号：带着已存的编号发，服务端回 404 就清掉编号重发一次，
+     * 成功后把这次拿到的编号写回。`signal` 按下时在途请求跟着停；取消 / 被替换两种中断原样交还，由调用方收口。
+     */
+    async callTool(serverId: string, toolName: string, args: unknown, signal: AbortSignal): Promise<Result<unknown, McpFailure> | Interrupt> {
+        const found = await this.queryById(serverId);
+        if (!found.ok) {
+            return Result.err({ kind: "unknown", action: "report", detail: found.error.message });
+        }
+        if (found.value == null) {
+            return Result.err({ kind: "unknown", action: "report", detail: `MCP 服务器不存在: ${serverId}` });
+        }
+        const server = found.value;
+        const initialSession = server.sessionId;
+        // 每次尝试都要把调用方的信号桥到当次请求的 abort 并清理监听；命名局部闭包复用两次重发。
+        const invoke = async (sessionId: string | null) => {
+            const request = this.container.get("mcpProtocolRepository").callTool(sessionId === server.sessionId ? server : { ...server, sessionId }, toolName, args);
+            // nm-style: keep-closure — add/removeEventListener 同引用不变量，需要持引用闭包。
+            const onAbort = (): void => {
+                request.abort();
+            };
+            if (signal.aborted) {
+                request.abort();
+            } else {
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+            try {
+                return await request.result;
+            } finally {
+                signal.removeEventListener("abort", onAbort);
+            }
+        };
+        let outcome = await invoke(initialSession);
+        if (outcome.kind === "failed" && initialSession != null && (outcome.error.cause as McpFailure | undefined)?.status === 404) {
+            await this.clearSession(serverId);
+            outcome = await invoke(null);
+        }
+        if (outcome.kind === "completed") {
+            if (outcome.value.sessionId != null) {
+                await this.saveSession(serverId, outcome.value.sessionId);
+            }
+            return Result.ok(outcome.value.value);
+        }
+        if (outcome.kind === "failed") {
+            return Result.err((outcome.error.cause as McpFailure | undefined) ?? { kind: "unknown", action: "report", detail: outcome.error.message });
+        }
+        return outcome;
     }
 
     /**
