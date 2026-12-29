@@ -55,3 +55,20 @@ assistant:
 - 服务层 `assembleToolContext` 的 `toolNames` 参数删除；agent-runner 装配工作区展示改读 `toolCtx.allowedPaths`。
 - `component/tool/tool-path-policy.ts` 生产已无消费者（只剩两个测试文件引用），按「测试最后一起处理」暂留。
 验证：9 个 workspace 类型检查通过，`nm-style check --changed` PASS。
+
+user:
+`completedRequest` 能改成 object namespace 风格吗？`validateJsonSchema` 应该是 component 而不是 common 的吧？而且也应该是 object namespace。
+
+assistant:
+- `in-flight-request.ts`：类型 `InFlightRequest<T>` 之外新增同名常量 `export const InFlightRequest = { completed(...) }`（与 AbortError / RequestAbort 同款），裸函数 `completedRequest` 删除；六个源码文件的调用改成 `InFlightRequest.completed(...)`。
+- 校验器搬到 `internal/domain/component/tool/json-schema-validator.ts`，写成 `export const JsonSchemaValidator = { validate }`；单测跟着搬到 `test/tool/json-schema-validator.test.ts`（路径与调用名机械替换，用例没跑以外的改动）。
+- `JsonSchemaIssue` 没跟着搬：它是 `TOOL_INVALID_ARGUMENT` 载荷的类型，`api/common/errors/app-error.ts` 要引用它，而声明面不能反向依赖 internal。所以类型归声明面的 model：`api/model/tool/json-schema-issue.ts`（负责人指出纯类型该放 model）。
+- 验证：9 个 workspace 类型检查通过，`nm-style check --changed` PASS，校验器单测通过。
+
+user：
+用循环代替递归更好吧？现在看起来很怪，而且 `const issues` 在函数内部被更改而不是作为输出；循环迭代的话整个 check 都能内联到 validate？
+
+assistant：
+校验器改成显式待办栈的单循环，整个折叠进 `JsonSchemaValidator.validate`：`validate` 开头建 `issues`，循环只做「取栈顶帧 → 处理 → 把新帧压回去」，`issues` 不再作为参数传给任何函数。
+帧有两种：`check`（按一份 schema 查一个值，问题记进帧自己的 `issues`）和 `combine`（anyOf / oneOf / allOf 的分支计数，带着 index / passing / sink 进度，每派一个分支就把自己重新入栈等结果）。
+子项逆序入栈以保持生成顺序；`fail` 闭包保留。7 条单测全绿，9 个 workspace 类型检查通过，风格门禁 PASS（之前三个 INLINE_CANDIDATE 和一个 CHAINED_TERNARY 随内联消失）。

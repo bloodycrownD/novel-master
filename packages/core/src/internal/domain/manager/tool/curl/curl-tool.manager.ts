@@ -9,7 +9,7 @@ import { Completed } from "@/api/common/errors/outcome.js";
  */
 import { Encoding } from "@/api/common/util/encoding.js";
 import { Text } from "@/api/common/util/text.js";
-import type { JsonSchemaIssue } from "@/api/common/validation/json-schema.js";
+import type { JsonSchemaIssue } from "@/api/model/tool/json-schema-issue.js";
 import type { CurlToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";

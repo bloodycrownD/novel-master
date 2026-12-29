@@ -15,7 +15,7 @@
 
 import type { MessageParams } from "@/api/common/i18n/index.js";
 import type { ZodIssue } from "zod";
-import type { JsonSchemaIssue } from "@/api/common/validation/json-schema.js";
+import type { JsonSchemaIssue } from "@/api/model/tool/json-schema-issue.js";
 import { CORE_MESSAGE_KEY_PATTERN, type CoreMessageDescriptor, type CoreMessageKey } from "@/api/common/i18n/keys.js";
 import { ErrorCodes, type ErrorCodeDef, type ErrorKey, type ErrorNumber } from "./error-codes.js";
 

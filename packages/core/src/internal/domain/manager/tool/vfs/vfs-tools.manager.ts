@@ -1,4 +1,4 @@
-import { completedRequest } from "@/api/common/cancel/in-flight-request.js";
+import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 /**
  * 内置工作区文件工具（read / write / edit / fs / glob / grep）：每个工具先经
  * VfsPathScopePolicy 校验路径范围，再转给 VfsManager 读写文件树；write 成功后把
@@ -91,7 +91,7 @@ export const FileTools = {
                 required: ["path", "content", "version", "mtimeMs", "offset", "limit", "totalLines", "returnedLines", "truncated"],
             },
             run(input, ctx) {
-                return completedRequest(executeRead(input, ctx));
+                return InFlightRequest.completed(executeRead(input, ctx));
             },
         };
 
@@ -117,7 +117,7 @@ export const FileTools = {
             },
             outputSchema: { type: "object", properties: {} },
             run(input, ctx) {
-                return completedRequest(executeWrite(input, ctx));
+                return InFlightRequest.completed(executeWrite(input, ctx));
             },
         };
 
@@ -149,7 +149,7 @@ export const FileTools = {
             },
             outputSchema: { type: "object", properties: { replacements: { type: "integer" } }, required: ["replacements"] },
             run(input, ctx) {
-                return completedRequest(executeEdit(input, ctx));
+                return InFlightRequest.completed(executeEdit(input, ctx));
             },
         };
 
@@ -203,7 +203,7 @@ export const FileTools = {
                 ],
             },
             run(input, ctx) {
-                return completedRequest(executeFs(input, ctx));
+                return InFlightRequest.completed(executeFs(input, ctx));
             },
         };
 
@@ -230,7 +230,7 @@ export const FileTools = {
                 required: ["paths", "total", "truncated"],
             },
             run(input, ctx) {
-                return completedRequest(executeGlob(input, ctx));
+                return InFlightRequest.completed(executeGlob(input, ctx));
             },
         };
 
@@ -288,7 +288,7 @@ export const FileTools = {
                 required: ["matches", "total", "truncated"],
             },
             run(input, ctx) {
-                return completedRequest(executeGrep(input, ctx));
+                return InFlightRequest.completed(executeGrep(input, ctx));
             },
         };
 

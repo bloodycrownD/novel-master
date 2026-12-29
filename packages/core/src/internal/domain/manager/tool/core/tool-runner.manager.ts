@@ -4,13 +4,12 @@
  * 取消由持有句柄的一方发起，执行器不接触 AbortSignal。
  */
 
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { completedRequest } from "@/api/common/cancel/in-flight-request.js";
+import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { validateJsonSchema } from "@/api/common/validation/json-schema.js";
+import { JsonSchemaValidator } from "@/internal/domain/component/tool/json-schema-validator.js";
 import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 import { FsCommandManager } from "../fs-command/fs-command.manager.js";
@@ -75,13 +74,13 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
     call<Output = unknown>(name: string, input: unknown, ctx: Ctx): InFlightRequest<Result<Output, AppError>> {
         const tool = this.toolRegistry.get(name);
         if (!tool) {
-            return completedRequest(Result.err(new AppError("TOOL_NOT_FOUND", { toolName: name, detail: `Tool not registered: ${name}` })));
+            return InFlightRequest.completed(Result.err(new AppError("TOOL_NOT_FOUND", { toolName: name, detail: `Tool not registered: ${name}` })));
         }
 
         // 入参按工具自己的 JSON Schema 声明校验（自带与外部工具同一口径）；不填默认值、不做类型转换，原值交给 run。
-        const parsedIn = validateJsonSchema(tool.inputSchema, input);
+        const parsedIn = JsonSchemaValidator.validate(tool.inputSchema, input);
         if (!parsedIn.ok) {
-            return completedRequest(Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: name, issues: parsedIn.error, detail: `Invalid input for tool: ${name}` })));
+            return InFlightRequest.completed(Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: name, issues: parsedIn.error, detail: `Invalid input for tool: ${name}` })));
         }
         const runInput: unknown = parsedIn.value;
 
@@ -89,7 +88,7 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
         try {
             request = tool.run(runInput, ctx);
         } catch (e: unknown) {
-            return completedRequest(Result.err(normalizeToolFailure(name, e)));
+            return InFlightRequest.completed(Result.err(normalizeToolFailure(name, e)));
         }
         return {
             result: request.result.then(
@@ -101,7 +100,7 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
                         return new Completed(Result.err(normalizeToolFailure(name, outcome.value.error)));
                     }
                     if (tool.outputSchema != null) {
-                        const parsedOut = validateJsonSchema(tool.outputSchema, outcome.value.value);
+                        const parsedOut = JsonSchemaValidator.validate(tool.outputSchema, outcome.value.value);
                         if (!parsedOut.ok) {
                             return new Completed(Result.err(new AppError("TOOL_FAILED", { toolName: name, cause: parsedOut.error, detail: `Tool failed: ${name}` })));
                         }
@@ -123,7 +122,7 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
     // nm-style: keep-public — 工具执行器的并发批入口（agent-runner 经登记 toolRunner 调用）；并发 worker 循环与同路径串行化是编排逻辑本
     runParallel(calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): InFlightRequest<ParallelToolOutcome[]> {
         if (calls.length === 0) {
-            return completedRequest([]);
+            return InFlightRequest.completed([]);
         }
         const concurrency = Math.min(options?.concurrency ?? DEFAULT_PARALLEL_CONCURRENCY, calls.length);
         const outcomes: ParallelToolOutcome[] = new Array(calls.length);

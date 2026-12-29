@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
-import { validateJsonSchema } from "../../src/api/common/validation/json-schema.js";
+import { JsonSchemaValidator } from "../../src/internal/domain/component/tool/json-schema-validator.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs/vfs-tools.manager.js";
 import {  MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
@@ -764,7 +764,7 @@ describe("T-CS02-03: edit 工具 schema 拒绝空串 oldString", () => {
 
     it("oldString 为空串 → 入参校验失败（不再把空串透给纯函数层）", () => {
         assert.ok(schema, "edit 工具应暴露 inputSchema");
-        assert.ok(!validateJsonSchema(schema, { path: "/a.md", oldString: "", newString: "x" }).ok, "空串 oldString 必须被 schema 拦下");
-        assert.ok(validateJsonSchema(schema, { path: "/a.md", oldString: "a", newString: "x" }).ok, "非空 oldString 不得被误伤");
+        assert.ok(!JsonSchemaValidator.validate(schema, { path: "/a.md", oldString: "", newString: "x" }).ok, "空串 oldString 必须被 schema 拦下");
+        assert.ok(JsonSchemaValidator.validate(schema, { path: "/a.md", oldString: "a", newString: "x" }).ok, "非空 oldString 不得被误伤");
     });
 });

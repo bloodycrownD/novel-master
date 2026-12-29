@@ -17,8 +17,10 @@ export interface InFlightRequest<T> {
     abort(): void;
 }
 
-/** 不需要取消的工作直接包成在途请求：结果原样完成，abort() 没有任何效果。 */
-// nm-style: keep-bare — 无状态纯函数按负责人偏好写裸函数（同 validateJsonSchema，2026-12-29）。
-export function completedRequest<T>(result: T | Promise<T>): InFlightRequest<T> {
-    return { result: Promise.resolve(result).then((value) => new Completed(value)), abort: () => {} };
-}
+/** 在途请求的构造入口。 */
+export const InFlightRequest = {
+    /** 不需要取消的工作直接包成在途请求：结果原样完成，abort() 没有任何效果。 */
+    completed<T>(result: T | Promise<T>): InFlightRequest<T> {
+        return { result: Promise.resolve(result).then((value) => new Completed(value)), abort: () => {} };
+    },
+};

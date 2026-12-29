@@ -1,4 +1,4 @@
-import { completedRequest } from "@/api/common/cancel/in-flight-request.js";
+import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 /**
  * `skill` 工具：只保留 load 一个动作，按技能名（展示名或身份 name）装载生效副本的
  * SKILL.md 全文。
@@ -86,7 +86,7 @@ ${availableSkills}
         required: ["action", "name", "domain", "projectId", "path", "content", "version", "truncated"],
     },
     run(input, ctx) {
-        return completedRequest(executeSkill(input, ctx));
+        return InFlightRequest.completed(executeSkill(input, ctx));
     },
 };
 

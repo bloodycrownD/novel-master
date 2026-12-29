@@ -13,7 +13,7 @@ import { Json } from "@/api/common/util/json.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { Text } from "@/api/common/util/text.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { completedRequest } from "@/api/common/cancel/in-flight-request.js";
+import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { Completed } from "@/api/common/errors/outcome.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import { McpToolResultRenderer } from "@/internal/domain/component/mcp/mcp-tool-result-formatter.js";
@@ -45,7 +45,7 @@ const builtinTools = (): RegisteredTool[] => [
         inputSchema: NO_INPUT_JSON_SCHEMA,
         // run 不可达：占位的唯一出口是装配期的注销与替换，到不了模型；兜底走 TOOL_FAILED，不走异常。
         run() {
-            return completedRequest(Result.err(new AppError("TOOL_FAILED", { toolName: "mcp", detail: "占位工具不可调用：装配期应已被替换或注销" })));
+            return InFlightRequest.completed(Result.err(new AppError("TOOL_FAILED", { toolName: "mcp", detail: "占位工具不可调用：装配期应已被替换或注销" })));
         },
     },
 ] as RegisteredTool[];
