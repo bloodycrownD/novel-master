@@ -72,3 +72,30 @@ assistant：
 校验器改成显式待办栈的单循环，整个折叠进 `JsonSchemaValidator.validate`：`validate` 开头建 `issues`，循环只做「取栈顶帧 → 处理 → 把新帧压回去」，`issues` 不再作为参数传给任何函数。
 帧有两种：`check`（按一份 schema 查一个值，问题记进帧自己的 `issues`）和 `combine`（anyOf / oneOf / allOf 的分支计数，带着 index / passing / sink 进度，每派一个分支就把自己重新入栈等结果）。
 子项逆序入栈以保持生成顺序；`fail` 闭包保留。7 条单测全绿，9 个 workspace 类型检查通过，风格门禁 PASS（之前三个 INLINE_CANDIDATE 和一个 CHAINED_TERNARY 随内联消失）。
+
+## 第 12 轮：运行器三个小函数内联（2026-12-29）
+
+**user：** `normalizeToolFailure` 按形状判 `name`/`code` 太绕，`isAppError` 直接返回、否则包一层就行；`isAbortError` / `failedOutcome` 能一行解决就内联，没必要抽出来。
+
+**assistant：** 三个函数和 `TOOL_PASSTHROUGH_KEYS` 白名单全部内联删除。归一改成 `AppErrorOps.is(e) ? e : new AppError("TOOL_FAILED", …)`；「跨 duplicate module 实例 instanceof 会漏」的理由在同文件的 `failedOutcome` 里就没被当真（它用的就是 `instanceof`）。白名单去掉后，工具内部抛出的非 TOOL_* `AppError` 也原样透传，与 `Result.err` 返回通道口径一致（十个工具无一直接 throw AppError，实际影响为零）。AbortError 仍按形状判（没有可靠的共同基类），用提前返回写，避免连续三元。`tool-runner.test.ts` 当前 2 过 3 红，红的是在途请求改造带来的、留待测试统一处理。
+
+## 第 13 轮：edit 并发锁从工具运行器收进 VFS（2026-12-29）
+
+**user：** `runParallel` 里按路径串行化有必要吗？写操作只有 replace 和全文覆盖，顺序会影响结果吗？追问：edit 是读改写，事务和锁是干啥的；edit 的并发处理不该在 tool runner 做，应该用 select for update 行锁，或者 replace 一条 SQL 完成；认可「在 vfsManager.edit 里按路径加锁，不同文件互不影响」，并问要不要所有写操作都加锁。
+
+**assistant：**
+- 真正会丢数据的只有「同批里对同一文件多个 edit」：`vfsManager.edit` 是读全文 → 内存替换 → 整份写回，读在写事务之外，两边基于同一份原文写回，后写的盖掉先写的，且静默无报错。「写完又 edit」「同批写两次」是模型犯糊涂，串行化救不了。
+- 行锁在这个栈里走不通：SQLite 没有 `SELECT … FOR UPDATE`；op-sqlite 驱动在已有事务时开的是 SAVEPOINT（嵌套）而不是排队，所以把 edit 包进事务也不会互斥。「replace 一条 SQL」也不现实：内容表按内容哈希寻址，哈希在 JS 里算，且 SQLite 的 `replace()` 只替换全部。
+- 做法：`api/common/util/concurrency.ts` 新增 `KeyedAsyncMutex`（按键分道的 FIFO 互斥，键无排队者时自动清理）；`vfsManager.edit` 先规范化路径，再整段进 `editLocks.run(path, …)`。锁是模块级常量而不是实例字段，因为事务里会现造「事务内实例」，锁必须所有实例共用。
+- `runParallel` 里 `pathTail` 链（约 15 行）删除；`FsCommandManager.classifyMutatingToolCall` 生产唯一消费者消失，连同方法、三个只为它服务的 import 一起删除（14 处测试引用留待测试统一处理）。skill 工具只读，技能文件的编辑走通用文件工具 → `vfsManager.edit`，覆盖面不变。
+- 「所有写操作都加锁」的评估（待负责人定）：`write` / `mkdir` 是单次决定、已在事务里，谁后落盘听谁就是覆盖语义；`rm` / `mv` / 批量移动动的是整棵子树，按单路径加锁粒度不对，要锁全部后代或父目录，没有实证的 bug 前不值得。倾向只锁 edit 这一处读改写。
+- 验证：9 个 workspace 类型检查通过，`nm-style check --changed` PASS；`KeyedAsyncMutex` 冒烟（同键依次、不同键并发、失败不阻塞后续、用完清理）通过。edit 端到端的并发用例留待测试统一处理时补。
+
+**user：** 有写单元测试吗？担心出现死锁等并发 bug。
+
+**assistant：** 补了两组单测（node:test）：
+- `test/common/keyed-async-mutex.test.ts` 7 条：同键 FIFO、不同键并发、失败不阻塞后续且原样抛、任务内再入队另一个键不死锁、200 个任务跨 10 键时每键内部保序、结果不串、空闲后键自动清空。
+- `test/vfs/vfs-edit-lock.test.ts` 6 条（真库，better-sqlite3）：同文件两处并发编辑都落地、同文件 40 处并发编辑都落地、一次失败不把锁留在手里、不同文件并发都落地、`//` 写法与规范路径走同一把锁、锁被占时别的文件照常。每条带 10 秒超时，真死锁会报失败而不是挂住。
+- 变异验证：把 edit 的锁换成不加锁的等价写法后连跑 3 次，稳定红 3 条（同文件两处 / 40 处 / 重复分隔符），内容是 `'alpha\nBETA\n'` 这种丢修改的形态；另外 3 条（失败后、不同文件、互不阻塞）不依赖锁，绿是预期的。带锁连跑 9 次 6/6 全绿。
+- 首次变异写错（拆成未调用的 async 箭头，edit 返回函数），6 条全红，是拆法错误不是测试问题；改成 `Promise.resolve().then(async () => …)` 后结论才成立。
+- 死锁面分析：`KeyedAsyncMutex` 两种死锁形态是同键重入和跨键互相等待；`edit` 持锁期间只调 `read` / `write`，两者不取锁。锁序是 editLock → 驱动事务互斥（better-sqlite3 驱动 `transaction` 自带 mutex），反向（持驱动互斥再调 edit）在 better-sqlite3 上会先被 `NESTED_TRANSACTION` 拦掉，目前没有这条调用路径；已在 `edit` 注释里写明不要在持锁期间再调 edit。

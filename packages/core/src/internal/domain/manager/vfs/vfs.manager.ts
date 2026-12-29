@@ -9,6 +9,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
+import { KeyedAsyncMutex } from "@/api/common/util/concurrency.js";
 import { VfsEditCalculator } from "@/internal/domain/component/vfs/vfs-edit-calculator.js";
 import { VfsEntryNameValidator } from "@/internal/domain/component/vfs/vfs-entry-name.validator.js";
 import { VfsGrepCalculator } from "@/internal/domain/component/vfs/vfs-grep-calculator.js";
@@ -20,6 +21,9 @@ import type { VfsBatchMoveOutcome, VfsEntryMeta } from "@/api/model/vfs/vfs-entr
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
 
 const log = LogFactory.create("vfs.manager");
+
+// 模块级而不是实例字段：事务里会现造本类的「事务内实例」，锁必须是所有实例共用的那一份。
+const editLocks = new KeyedAsyncMutex();
 
 /** 删除的可选项：`recursive` 为 true 才删非空目录；`source` 是删除记录记成谁做的，不传按用户操作。 */
 export interface VfsRmOptions {
@@ -237,20 +241,31 @@ export class VfsManager extends BaseManager {
         });
     }
 
+    /**
+     * 编辑是「读全文 → 内存里替换 → 整份写回」：读在写事务之外，同一文件的并发编辑会各自基于同一份原文写回，后写的盖掉先写的。
+     * 所以按路径加锁串行，不同文件互不等待。
+     * 持锁期间只做 read / write，不要在里面再调 edit：同一把锁重入会永久等待。
+     */
     async edit(path: string, oldString: string, newString: string, options?: { replaceAll?: boolean }): Promise<Result<{ replacements: number }, AppError>> {
-        const current = await this.read(path);
-        if (!current.ok) {
-            return Result.err(current.error);
+        const resolved = Path.normalize(path);
+        if (!resolved.ok) {
+            return Result.err(resolved.error);
         }
-        const computed = VfsEditCalculator.calculate(current.value.content, oldString, newString, { replaceAll: options?.replaceAll, path });
-        if (!computed.ok) {
-            return Result.err(computed.error);
-        }
-        const written = await this.write(path, computed.value.content);
-        if (!written.ok) {
-            return Result.err(written.error);
-        }
-        return Result.ok({ replacements: computed.value.replacements });
+        return editLocks.run(resolved.value, async () => {
+            const current = await this.read(resolved.value);
+            if (!current.ok) {
+                return Result.err(current.error);
+            }
+            const computed = VfsEditCalculator.calculate(current.value.content, oldString, newString, { replaceAll: options?.replaceAll, path });
+            if (!computed.ok) {
+                return Result.err(computed.error);
+            }
+            const written = await this.write(resolved.value, computed.value.content);
+            if (!written.ok) {
+                return Result.err(written.error);
+            }
+            return Result.ok({ replacements: computed.value.replacements });
+        });
     }
 
     async mkdir(path: string): Promise<Result<void, AppError>> {

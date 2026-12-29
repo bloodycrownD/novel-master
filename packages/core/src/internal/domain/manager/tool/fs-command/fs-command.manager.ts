@@ -1,15 +1,11 @@
 /**
- * `fs` 命令工具的管理器：把一次工具调用分类成是否突变 / 涉及哪些路径（write、edit、fs、skill），
- * 以及在 VfsManager 上执行解析后的 rm / rmdir / mv / mvBatch / cp / mkdir / ls 命令。
+ * `fs` 命令工具的管理器：在 VfsManager 上执行解析后的 rm / rmdir / mv / mvBatch / cp / mkdir / ls 命令。
  */
-import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
-import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
-import { FsCommandParser, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command.parser.js";
+import type { FsCommandResult, ParsedFsCommand } from "@/internal/domain/component/command/fs-command.parser.js";
 import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsPathScopePolicy, type VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -19,45 +15,6 @@ export class FsCommandManager extends BaseManager {
 
     // nm-style: keep-local — 依赖写成私有取值属性，方法体只经属性取（nm-tmp-rule 3.11）。
     private get vfsManager(): VfsManager { return this.container.get("vfsManager"); }
-
-    /**
-     * 分类单次 tool 调用是否突变及涉及路径（write / edit / fs / skill）。
-     *
-     * - write / edit：有非空 `path` 时返回 `[path]`，否则 `paths=null`。
-     * - fs：委托 `FsCommandParser.classify`；无 action 时 `paths=null`（不串行化）。
-     * - skill：load/read/list 只读；write/edit 突变，按域 + 技能文件逻辑路径合成键串行化。
-     * - 其他 tool：`mutating=false`、`paths=null`。
-     */
-    // nm-style: keep-public — 唯一生产引用在 tool/core 的 ToolRunner，另有 14 个测试直接调用；不跨包内联。
-    static classifyMutatingToolCall(name: string, input: unknown): FsCommandClassification {
-        if (name === "write" || name === "edit") {
-            const path = (input as { path?: unknown }).path;
-            return { mutating: true, paths: typeof path === "string" && path.length > 0 ? [path] : null };
-        }
-        if (name === "fs") {
-            return FsCommandParser.classify(input);
-        }
-        if (name === SKILL_TOOL_NAME) {
-            const record = input as { action?: unknown; name?: unknown; domain?: unknown; path?: unknown } | null | undefined;
-            const action = record?.action;
-            if (action !== "write" && action !== "edit") {
-                return { mutating: false, paths: null };
-            }
-            const skillName = record?.name;
-            const domain = record?.domain;
-            const effectiveDomain = action === "write" && domain == null ? "project" : domain;
-            if (typeof skillName !== "string" || skillName.length === 0 || (effectiveDomain !== "global" && effectiveDomain !== "project")) {
-                return { mutating: true, paths: null };
-            }
-            const path = record?.path;
-            const resolved = SkillPathsResolver.resolveRelPath(skillName, typeof path === "string" ? path : undefined);
-            if (!resolved.ok) {
-                return { mutating: true, paths: null };
-            }
-            return { mutating: true, paths: [`skill:${effectiveDomain}:${SKILLS_ROOT}/${skillName}/${resolved.value}`] };
-        }
-        return { mutating: false, paths: null };
-    }
 
     /** 在 VFS 上执行解析后的 fs 命令；VFS 返回的失败原样交还。 */
     async execute(parsed: ParsedFsCommand, prefixes: VfsPathPrefixes): Promise<Result<FsCommandResult, AppError>> {

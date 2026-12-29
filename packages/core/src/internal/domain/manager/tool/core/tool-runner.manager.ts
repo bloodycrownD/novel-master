@@ -12,7 +12,6 @@ import { Result } from "@/api/common/errors/result.js";
 import { JsonSchemaValidator } from "@/internal/domain/component/tool/json-schema-validator.js";
 import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
-import { FsCommandManager } from "../fs-command/fs-command.manager.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
 /** A single tool invocation for parallel dispatch. */
@@ -27,32 +26,8 @@ export type ParallelToolOutcome =
     | { readonly ok: false; readonly error: unknown }
     | { readonly ok: false; readonly error: AppError; readonly kind: "cancelled"; readonly reason: AbortReason };
 
-const DEFAULT_PARALLEL_CONCURRENCY = 8;
-
-/** runner 直通的业务错误 key（TOOL_* 五码）；其余错误包成 TOOL_FAILED。 */
-const TOOL_PASSTHROUGH_KEYS = new Set(["TOOL_NOT_FOUND", "TOOL_INVALID_ARGUMENT", "TOOL_FAILED", "TOOL_FORBIDDEN", "TOOL_CANCELLED"]);
-
-// nm-style: keep-public — AbortError 形状判定（跨 duplicate module 实例 instanceof 会漏）是取消通道收口的契约本体，不内联进归一表达式。
-function isAbortError(e: unknown): boolean {
-    return typeof e === "object" && e !== null && "name" in e && (e as { name: unknown }).name === "AbortError";
-}
-
-/** 工具失败归一化：TOOL_* 族直通，其余包成 TOOL_FAILED（cause 带原错误）。 */
-function normalizeToolFailure(name: string, e: unknown): AppError {
-    // 按形状判定工具错误（跨 duplicate module 实例时 instanceof 会漏）。
-    if (typeof e === "object" && e !== null) {
-        const candidate = e as { name?: unknown; code?: unknown };
-        if (typeof candidate.name === "string" && TOOL_PASSTHROUGH_KEYS.has(candidate.name) && typeof candidate.code === "number") {
-            return e as AppError;
-        }
-    }
-    return new AppError("TOOL_FAILED", { toolName: name, cause: e, detail: `Tool failed: ${name}` });
-}
-
-/** 取消裁定：`TOOL_CANCELLED` 收成取消 outcome，其余原样落失败。 */
-function failedOutcome(error: unknown): ParallelToolOutcome {
-    return AppErrorOps.is(error, "TOOL_CANCELLED") ? { ok: false, error, kind: "cancelled", reason: "user-stop" } : { ok: false, error };
-}
+/** 整批工具调用的同时起工上限：手机端单条 SQLite 连接、内存与网络都紧，模型一回合吐出再多调用也只放这么多同时跑，其余排队。 */
+const PARALLEL_CONCURRENCY = 16;
 
 /**
  * Executes tools from the single tool registry with schema validation and consistent errors.
@@ -88,7 +63,7 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
         try {
             request = tool.run(runInput, ctx);
         } catch (e: unknown) {
-            return InFlightRequest.completed(Result.err(normalizeToolFailure(name, e)));
+            return InFlightRequest.completed(Result.err(AppErrorOps.is(e) ? e : new AppError("TOOL_FAILED", { toolName: name, cause: e, detail: `Tool failed: ${name}` })));
         }
         return {
             result: request.result.then(
@@ -97,7 +72,7 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
                         return new Cancelled("user-stop");
                     }
                     if (!outcome.value.ok) {
-                        return new Completed(Result.err(normalizeToolFailure(name, outcome.value.error)));
+                        return new Completed(Result.err(AppErrorOps.is(outcome.value.error) ? outcome.value.error : new AppError("TOOL_FAILED", { toolName: name, cause: outcome.value.error, detail: `Tool failed: ${name}` })));
                     }
                     if (tool.outputSchema != null) {
                         const parsedOut = JsonSchemaValidator.validate(tool.outputSchema, outcome.value.value);
@@ -107,8 +82,13 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
                     }
                     return new Completed(Result.ok(outcome.value.value as Output));
                 },
-                // 工具执行体抛出的错误在这里收口；AbortError 与调用方 abort 同一条取消通道。
-                (e: unknown): Outcome<Result<Output, AppError>> => new Completed(Result.err(isAbortError(e) ? new AppError("TOOL_CANCELLED", { toolName: name }) : normalizeToolFailure(name, e))),
+                // 工具执行体抛出的错误在这里收口；AbortError 与调用方 abort 同一条取消通道（原生 DOMException 和 Node 的 Error 子类没有可靠共同基类，按形状判）。
+                (e: unknown): Outcome<Result<Output, AppError>> => {
+                    if (typeof e === "object" && e !== null && (e as { name?: unknown }).name === "AbortError") {
+                        return new Completed(Result.err(new AppError("TOOL_CANCELLED", { toolName: name })));
+                    }
+                    return new Completed(Result.err(AppErrorOps.is(e) ? e : new AppError("TOOL_FAILED", { toolName: name, cause: e, detail: `Tool failed: ${name}` })));
+                },
             ),
             abort: () => request.abort(),
         };
@@ -116,18 +96,16 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
 
     /**
      * Runs multiple tool calls in parallel with bounded concurrency.
-     * 同 path 的突变调用按路径串行化；结果顺序与 calls 一致，单个失败收进 outcome 不抛出。
+     * 结果顺序与 calls 一致，单个失败收进 outcome 不抛出。
      * 返回整批的在途请求：abort() 会按下所有已起的调用，还没起的不起，都收成取消。
      */
-    // nm-style: keep-public — 工具执行器的并发批入口（agent-runner 经登记 toolRunner 调用）；并发 worker 循环与同路径串行化是编排逻辑本
-    runParallel(calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): InFlightRequest<ParallelToolOutcome[]> {
+    // nm-style: keep-public — 工具执行器的并发批入口（agent-runner 经登记 toolRunner 调用）；并发 worker 循环是编排逻辑本体，内联进消费方会把「先交句柄再起工」和取消收口的次序搬出运行器。
+    runParallel(calls: readonly ToolCall[], ctx: Ctx): InFlightRequest<ParallelToolOutcome[]> {
         if (calls.length === 0) {
             return InFlightRequest.completed([]);
         }
-        const concurrency = Math.min(options?.concurrency ?? DEFAULT_PARALLEL_CONCURRENCY, calls.length);
+        const concurrency = Math.min(PARALLEL_CONCURRENCY, calls.length);
         const outcomes: ParallelToolOutcome[] = new Array(calls.length);
-        // 同 path 的突变调用串行化：每个 path 维护一条 tail promise 链。
-        const pathTail = new Map<string, Promise<void>>();
         const requests: InFlightRequest<Result<unknown, AppError>>[] = [];
         let nextIndex = 0;
         let aborted = false;
@@ -138,37 +116,22 @@ export class ToolRunner<Ctx extends ToolRunScope = ToolRunScope> {
                     const index = nextIndex++;
                     const call = calls[index]!;
                     if (aborted) {
-                        outcomes[index] = failedOutcome(new AppError("TOOL_CANCELLED", { toolName: call.name }));
+                        outcomes[index] = { ok: false, error: new AppError("TOOL_CANCELLED", { toolName: call.name }), kind: "cancelled", reason: "user-stop" };
                         continue;
-                    }
-                    const paths = FsCommandManager.classifyMutatingToolCall(call.name, call.input).paths;
-                    let release: (() => void) | undefined;
-                    if (paths != null && paths.length > 0) {
-                        const prevTails = paths.map((path) => pathTail.get(path) ?? Promise.resolve());
-                        const gate = new Promise<void>((resolve) => {
-                            release = resolve;
-                        });
-                        const myTail = Promise.all(prevTails).then(() => gate);
-                        for (const path of paths) {
-                            pathTail.set(path, myTail);
-                        }
-                        await Promise.all(prevTails);
                     }
                     const request = this.call(call.name, call.input, ctx);
                     requests.push(request);
                     try {
                         const settled = await request.result;
                         if (settled.kind !== "completed") {
-                            outcomes[index] = failedOutcome(new AppError("TOOL_CANCELLED", { toolName: call.name }));
+                            outcomes[index] = { ok: false, error: new AppError("TOOL_CANCELLED", { toolName: call.name }), kind: "cancelled", reason: "user-stop" };
                         } else if (settled.value.ok) {
                             outcomes[index] = { ok: true, output: settled.value.value };
                         } else {
-                            outcomes[index] = failedOutcome(settled.value.error);
+                            outcomes[index] = AppErrorOps.is(settled.value.error, "TOOL_CANCELLED") ? { ok: false, error: settled.value.error, kind: "cancelled", reason: "user-stop" } : { ok: false, error: settled.value.error };
                         }
                     } catch (error: unknown) {
-                        outcomes[index] = failedOutcome(error);
-                    } finally {
-                        release?.();
+                        outcomes[index] = { ok: false, error };
                     }
                 }
             })))

@@ -87,3 +87,21 @@ export class AsyncMutex {
         return result;
     }
 }
+
+/** 按键分道的 FIFO 互斥：同键的 {@link KeyedAsyncMutex.run} 依次执行，不同键互不等待；某键没有排队者时自动清掉，键不会越积越多。 */
+export class KeyedAsyncMutex {
+    private readonly tails = new Map<string, Promise<void>>();
+
+    /** 入队 `fn` 并返回它的结果。 */
+    run<T>(key: string, fn: () => T | Promise<T>): Promise<T> {
+        const result = (this.tails.get(key) ?? Promise.resolve()).then(fn);
+        const tail = result.then(() => undefined, () => undefined);
+        this.tails.set(key, tail);
+        void tail.then(() => {
+            if (this.tails.get(key) === tail) {
+                this.tails.delete(key);
+            }
+        });
+        return result;
+    }
+}
