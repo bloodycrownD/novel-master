@@ -660,3 +660,5 @@ assistant：
 - 两个观察点加 keep-branch（注释必须紧贴 if 那一行才生效，放在上一行取值语句前不生效）。
 
 **验证**：9 个 workspace 类型检查通过；nm-style hygiene=4（手机端容器文件旧账，无新增）；check:branch 新增 36（与提交状态持平）；test/architecture 103 过 2 红（已知）；session-prompt-input 7 条（改 6、新增「完成后 abort 无效」；abort 用例改为：发起后立刻 abort → 结果落 cancelled 且不被改写）连跑三遍全绿；其余指定测试全绿。运行器路径（onCancel 接线）无端到端测试。
+
+**提交**：第 36–49 轮合在 `4be18a9a3`（69 个文件；负责人的 docs/Iterations/implementation-simplification/spec.md 与 .openidea/ 未带）。
