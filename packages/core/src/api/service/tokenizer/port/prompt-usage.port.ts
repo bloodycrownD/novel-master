@@ -6,13 +6,14 @@
  * @module api/service/tokenizer/port/prompt-usage
  */
 
+import type { SessionScope } from "@/api/model/session/session-scope.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { EstimateSessionParams } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 
 /** token 用量读口服务（apps 的 chat-prompt-tokens 消费）。 */
 export interface PromptUsageService {
-    /** 会话 token 读口（`PromptUsageManager.estimateSession` 转调；弃权沿 null）。 */
-    estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>>;
+    /** 会话 token 读口（`PromptUsageManager.estimateSession` 转调）：在途请求，按停落 `Replaced`。 */
+    estimateSession(params: SessionScope): InFlightRequest<Result<SessionTokenStats, AppError>>;
 }

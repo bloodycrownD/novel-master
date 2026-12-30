@@ -6,6 +6,7 @@
  * @module domain/model/tool/tool-context
  */
 
+import type { SessionScope } from "@/api/model/session/session-scope.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
@@ -37,7 +38,7 @@ export interface RunChildAgentOptions {
  * 工具准入名单不在这里：持有名单的是 agent-runner，它在派发前校验。
  */
 export interface ToolRunScope {
-    readonly session: { readonly projectId: string; readonly sessionId: string };
+    readonly session: SessionScope;
 }
 
 /** `task` 工具独有的子代理装配闭包：只留捕获了「父回合」状态的几样；主 / 子装配点各注入一份（孙 agent 时 task 已被名单筛选 deny）。 */

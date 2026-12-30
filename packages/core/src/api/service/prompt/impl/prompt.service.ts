@@ -15,10 +15,11 @@
  * @module api/service/prompt/impl/prompt
  */
 
+import type { SessionScope } from "@/api/model/session/session-scope.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { PromptPreviewTurns } from "@/internal/domain/component/prompt/tool-args-preview-formatter.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -37,12 +38,12 @@ export class DefaultPromptService implements PromptServicePort {
     }
 
     /** 真实提示词预览九步链（R6）：逐方法转调 PromptPreviewManager.buildRealTurns。 */
-    async previewRealTurns(params: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
+    async previewRealTurns(params: SessionScope): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         return this.previewManager.buildRealTurns(params);
     }
 
     /** 会话提示词输入组装（R7）：逐方法转调 SessionPromptInputManager.build；弃权沿 null 通道（裁决 A）。 */
-    buildSessionPromptInput(params: { projectId: string; sessionId: string }): Promise<Result<SessionPromptInputBundle | null, AppError>> {
+    buildSessionPromptInput(params: SessionScope): Promise<Result<SessionPromptInputBundle | null, AppError>> {
         return this.sessionPromptInputManager.build(params);
     }
 }

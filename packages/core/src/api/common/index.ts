@@ -94,7 +94,7 @@ export { ErrorCodes, type ErrorKey } from "./errors/error-codes.js";
 // （service-rules spec §1.1）。
 export { AbortError } from "./errors/abort-error.js";
 // 取消作用域创建件（layer-exports 漏网归位）：apps 的业务 service / ipc 直接
-// 消费 create / fromController / bailedInterrupt，不是装配输入；定义体已平移
+// 消费 create / fromController，不是装配输入；定义体已平移
 // 进本目录 cancel/（spec §1.1）。
 export { AbortScopeFactory } from "./cancel/abort-scope-factory.js";
 export type { InFlightRequest } from "./cancel/in-flight-request.js";

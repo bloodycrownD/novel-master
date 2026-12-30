@@ -13,18 +13,19 @@
  * @module api/service/prompt/port/prompt
  */
 
+import type { SessionScope } from "@/api/model/session/session-scope.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
-import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 
 /** prompt 域服务（预览 / R6·R7 会话编排）。 */
 export interface PromptService {
     /** 工具入参 JSON 的格子预览（`PromptPreviewTurns.formatToolUsePreviewJson` 转调）。 */
     formatToolUsePreviewJson(inputJson: string): string;
     /** 真实提示词预览九步链（R6；`PromptPreviewManager.buildRealTurns` 转调；AssertionError 弃权通道住管理器）。 */
-    previewRealTurns(params: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>>;
+    previewRealTurns(params: SessionScope): Promise<Result<readonly PromptPreviewTurn[], AppError>>;
     /** 会话提示词输入组装（R7；`SessionPromptInputManager.build` 转调；弃权是空值不是异常——裁决 A）。 */
-    buildSessionPromptInput(params: { projectId: string; sessionId: string }): Promise<Result<SessionPromptInputBundle | null, AppError>>;
+    buildSessionPromptInput(params: SessionScope): Promise<Result<SessionPromptInputBundle | null, AppError>>;
 }

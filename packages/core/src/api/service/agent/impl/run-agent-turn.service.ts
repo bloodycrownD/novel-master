@@ -20,6 +20,8 @@
  * @module service/agent/impl/run-agent-turn.service
  */
 
+import type { SessionScope } from "@/api/model/session/session-scope.js";
+import type { StreamFinalRateSnapshot } from "@/api/model/chat/stream-final-rate.js";
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
@@ -58,9 +60,7 @@ import type {
     AgentTurnDeps,
     AgentTurnWebsiteConfig,
     AgentTurnService,
-    AgentTurnScope,
     RunAgentTurnOptions,
-    SessionFinalRateInput
 } from "../port/agent-turn.port.js";
 import {LogFactory} from "@/api/common/log/log-factory.js";
 import {AbortRegistry} from "@/internal/domain/component/abort/abort-registry.js";
@@ -69,7 +69,7 @@ import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-a
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import type { Skill } from "@/api/model/skills/skill.js";
-import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
+import type {SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
 const log = LogFactory.create("agent.turn");
@@ -321,7 +321,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         return this.runUnitManager.canAcceptRun(sessionId);
     }
 
-    acceptRun(input: SessionRunAcceptInput): void {
+    acceptRun(input: SessionScope): void {
         this.runUnitManager.acceptRun(input);
     }
 
@@ -361,7 +361,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         return this.runUnitManager.hydrateRunStates();
     }
 
-    writeSessionFinalRate(sessionId: string, payload: SessionFinalRateInput | null): void {
+    writeSessionFinalRate(sessionId: string, payload: StreamFinalRateSnapshot | null): void {
         this.runUnitManager.writeFinalRate(sessionId, payload);
     }
 
@@ -376,7 +376,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     }
     }
 
-    private publishPreludeRunFinished(scope: AgentTurnScope): void {
+    private publishPreludeRunFinished(scope: SessionScope): void {
     this.safePublish(EVENT_AGENT_RUN_FINISHED, {
         sessionId: scope.sessionId,
         projectId: scope.projectId,
@@ -480,7 +480,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     // 与主 run 的 scope 语义对齐，只是 projectId 来自 parentProjectId 而非父
     // sessionId —— 子 run 的 FINISHED('') 必须归属子会话，否则 mobile 子会话页
     // 的 refcount / 停止按钮永远收不到终态。
-    const childScope: AgentTurnScope = {
+    const childScope: SessionScope = {
         sessionId: childSessionId,
         projectId: parentProjectId,
     };
@@ -689,7 +689,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     }
     }
 
-    async run(scope: AgentTurnScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
+    async run(scope: SessionScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
     // 主 run 始终自建 internalController 作为注册目标。根 scope 与它绑定在同一个
     // WeakMap memoize 上：`agentAbortRegistry.register(sessionId, internalController)`
     // 内部取到的就是本 run 的根 scope，`registry.abort(sessionId)` → controller.abort()

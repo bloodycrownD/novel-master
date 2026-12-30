@@ -56,9 +56,3 @@ export interface PromptRenderContext {
    */
     readonly workplaceFingerprint?: string;
 }
-
-/** Structured input for model request services. */
-export interface PromptLlmInput {
-    readonly system?: string;
-    readonly messages: readonly NovelMasterChatMessage[];
-}

@@ -7,6 +7,7 @@
  * @module domain/manager/prompt/render-prompt
  */
 
+import type { LlmRequestContent } from "@/api/model/llm/index.js";
 import { ChatMessageClassifier } from "../../component/message/chat-message.classifier.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageLike } from "../../../../api/common/i18n/index.js";
@@ -17,7 +18,7 @@ import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
-import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
+import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import { ToolResultViews } from "@/api/model/chat/presentation/tool-result-view.js";
 import type { AppError } from "../../../../api/common/errors/app-error.js";
@@ -30,7 +31,7 @@ import type {
     PromptTurnCardData,
 } from "@/api/model/prompt/prompt-preview.js";
 
-export type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
+export type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 
 /** One segment from the single assembly traversal (preview / serialize / preview turns). */
 interface PromptAssemblySegment {
@@ -487,7 +488,7 @@ export class PromptBuilder {
   /**
    * 构建 LLM 输入：system 字段 + persist 合成消息 + chat + dynamic（wire 形态；dynamic 宏展开失败沿 `Result.err` 回传，调用方按 `!ok` 分支收口）。
    *
-   * @remarks 本方法**不能**由 assembly 段转出（刻意保留独立实现）：`PromptLlmInput.messages`
+   * @remarks 本方法**不能**由 assembly 段转出（刻意保留独立实现）：`LlmRequestContent.messages`
    * 是 `NovelMasterChatMessage`，而 assembly 段是面向预览的文本投影——段里没有 `sessionId` /
    * `content`（blocks 结构）/ `modelName` /
    * `createdAtMs` / `hidden` / `attachments` / `usage`；`MessageBodyText.formatForCliPreview`
@@ -495,7 +496,8 @@ export class PromptBuilder {
    * 只含 thinking 的可见消息产出 0 段。按段反推消息必然失真。两处 gating 的语义
    * 由 lifecycle 测试（zones/assembly/llmInput 三组）共同钉住。
    */
-  async llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptLlmInput, AppError>> {
+  // nm-style: keep-public — 提示词构建器的公开入口（组装引擎经它出逻辑输入，测试直接钉它），不是可内联的单点函数。
+  async llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<LlmRequestContent, AppError>> {
     const agentStepIndex = resolveAgentStepIndex(options);
     const messages: NovelMasterChatMessage[] = [];
 

@@ -34,8 +34,6 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope
 import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
-import type { SessionKkvPort } from "@/api/model/session-kkv/session-kkv.js";
-import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
 import type { MessageStreamChanges } from "@/api/model/message/message-changes.js";
@@ -130,14 +128,11 @@ export class DefaultAgentRunner {
     /** 事件总线（条目）。 */
     private get eventBus() { return CoreContainer.get("eventBus"); }
 
-    /** 会话 KKV（内部行 sessionKkv）。 */
-    private get sessionKkv(): SessionKkvPort { return CoreContainer.get("sessionKkv"); }
-
     /** token 估算累加器写口（管理器行，登记由读取链落）：每轮成功返回后观测一次。 */
     private get tokenEstimatorStateManager(): TokenEstimatorStateManager { return CoreContainer.get("tokenEstimatorStateManager"); }
 
-    /** skillAttach 附件 hydrate（`$技能` 首次引用附 SKILL.md 全文）的技能服务；与 toolCtx.skills 同一 SkillService 实例，但不随 D4（skill 被 policy deny）置空——显式引用不受工具禁用影响。 */
-    private get skillManager() { return CoreContainer.get("skillManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
 
     /** 思考上下文偏好窄切片（preferences 行，PersistentPreferences 结构满足切片；两轨装配恒传，与原行为一致）。 */
     private get preferences() { return CoreContainer.get("persistentPreferences"); }
@@ -361,73 +356,37 @@ export class DefaultAgentRunner {
                 let visible = await session.list();
                 // 压缩评估要的只是「可见条数」；VisibleFloorTrigger 自己再 list() 一次
                 // 就是每 step 的第二次全会话读。条数在此处定死并透传，触发器零读取。
-                // 必须在下方 prepare 覆盖 visible 之前取：那份数组已不是 message 列表。
                 const visibleMessageCount = visible.length;
                 if (signal?.aborted) {
                     await handleAbort("after_session_list");
                     break;
                 }
 
-                // assemble 先于 prepare：常驻前缀 S0 计入 seen，与最终提示词可见序一致。
-                // 规则评估按 wtRootPath（子 agent 时=父工作区）；file_cache 的 KKV 存取按
-                // session.kkvScopeSessionId（永远=自身，子会话缓存隔离）。
-                // checkpoint（LongTaskHooks）：组装段是无观察点的长原子块，
-                // 停止要等它跑完才能兑现；按文件粒度检查 signal。中止沿
-                // Outcome.cancelled/replaced 返回值到达，必须在此显式路由进
-                // handleAbort——不能再依赖下方 catch 的 signal?.aborted 兜底判定。
-                // fingerprint：组装顺产的内容指纹不能丢——压缩评估链
-                // （token-ratio trigger 消费 evaluation.ctx）靠它命中估算记忆、走增量
-                // 分解；丢掉则 run 侧全程无指纹（既不命中记忆也不分解，①②批收益在
-                // 评估链归零）。与 desktop build 的 ctx 同款透传（见
-                // session-prompt-input.service.ts 的 `workplaceFingerprint: fingerprint`）。
-                // sessionKkv 依赖随 WorkplaceDisplayAssembler 改造收进该类内取值属性（对象装配拍板②），装配入参不再携带。
-                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: CoreContainer.get("vfsManager"), allowedPaths: toolCtx.allowedPaths, layout: options.definition.prompts };
-                const assembleOptions: AssembleWorkplaceDisplayOptions = {
-                    kkvSessionId: session.kkvScopeSessionId,
-                    checkpoint: () => AbortScopeFactory.interruptOf(signal),
-                };
-                const assembled = await WorkplaceDisplayAssembler.assemble(session.workplaceScopeSessionId, assembleDeps, assembleOptions);
-                if (assembled.kind === "cancelled" || assembled.kind === "replaced") {
-                    await handleAbort("after_assemble_workplace");
-                    break;
-                }
-                if (assembled.kind === "failed") {
-                    // 组装内的已知失败（如路径解析）：交统一失败收尾（FAILED 事件 +
-                    // 失败消息落库 + Result.err 交回），不吞成中断。
-                    return finishRunFailure(assembled.error);
-                }
-                const { workplaceDisplay, files, prefixPaths, visiblePaths, fingerprint } = assembled.value;
-                if (signal?.aborted) {
-                    await handleAbort("after_assemble_workplace");
-                    break;
-                }
-
-                const prepareRuntime = {
+                // 提示词输入引擎（与预览 / token 读口同一条链）：workplace 组装 → 附件水合 → 渲染。
+                // 规则评估按 wtRootPath（子 agent 时 = 父工作区）；file_cache 按 session 自身
+                // （kkvScopeSessionId 永远 = 自身，子会话缓存隔离）。组装段是无观察点的长原子块，
+                // 引擎按文件粒度调 checkpoint，中止沿 null 返回——在此显式路由进 handleAbort，
+                // 不能依赖下方 catch 的 signal?.aborted 兜底判定。
+                // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。
+                const assembled = await this.sessionPromptInput.assemble({
                     sessionId,
-                    sessionKkv: this.sessionKkv,
-                    vfs: CoreContainer.get("vfsManager"),
-                    allowedPaths: toolCtx.allowedPaths,
-                    // seenPaths 只吃 full 档（attach 去重 S0）；workplaceSeenPaths 吃全量可见档
-                    // （workplace 省略判定）——两者分家是 S0 对齐的关键。
-                    seenPaths: prefixPaths,
-                    workplaceSeenPaths: visiblePaths,
-                    extraInfo: options.definition.prompts.customAttach,
-                    now: turnNow,
-                    workplaceRootPath: wtRootPath,
-                    filetree: turnFiletree,
-                    // skillAttach hydrate：`$技能` 首次引用附 SKILL.md 全文。
-                    // 用 skills 服务而非 toolCtx.skills——后者在 skill 被 policy
-                    // deny（D4）时置空，而显式引用不受工具禁用影响。
-                    skills: this.skillManager,
                     projectId,
-                };
-                const prepared = await CoreContainer.get("promptAssembler").prepare(visible, prepareRuntime);
-                if (!prepared.ok) { return finishRunFailure(prepared.error); }
-                visible = prepared.value;
-                if (signal?.aborted) {
-                    await handleAbort("after_prepare_user_messages");
+                    workplaceRootPath: wtRootPath,
+                    layout: options.definition.prompts,
+                    visible,
+                    allowedPaths: toolCtx.allowedPaths,
+                    now: turnNow,
+                    filetree: turnFiletree,
+                    skillsIndex,
+                    agentStepIndex: step,
+                    checkpoint: () => AbortScopeFactory.interruptOf(signal),
+                });
+                if (assembled == null) {
+                    await handleAbort("after_prompt_input_assemble");
                     break;
                 }
+                if (!assembled.ok) { return finishRunFailure(assembled.error); }
+                const { renderContext: promptRenderCtx, input: promptInput } = assembled.value;
 
                 // skill load seen 共享（方向 A）：把本请求可见窗口内 `$` 引用过的
                 // 技能名回填进 skills 闭包，load 工具据此返回短提示（与 $ 附件
@@ -436,7 +395,7 @@ export class DefaultAgentRunner {
                 if (skillsSeenCtx?.referencedNames != null) {
                     const names = skillsSeenCtx.referencedNames;
                     names.clear();
-                    for (const m of visible) {
+                    for (const m of promptRenderCtx.messages) {
                         for (const a of m.attachments ?? []) {
                             if (a.action === "skillAttach" && typeof a.skillName === "string" && a.skillName !== "") {
                                 names.add(a.skillName);
@@ -444,24 +403,6 @@ export class DefaultAgentRunner {
                         }
                     }
                 }
-
-                const promptRenderCtx = {
-                    workplaceDisplay,
-                    messages: visible,
-                    vfs: CoreContainer.get("vfsManager"),
-                    now: turnNow,
-                    workplaceRootPath: wtRootPath,
-                    filetree: turnFiletree,
-                    skillsIndex,
-                    // 结构化文件清单（预览侧 workplace 二级卡数据源）：组装顺产直通。
-                    workplaceFiles: files,
-                    // 组装指纹随 ctx 进压缩评估：只被 token 读口
-                    // （记忆键 / 增量分解的按指纹缓存）消费，渲染侧忽略——零行为影响。
-                    workplaceFingerprint: fingerprint,
-                };
-                const promptInputBuilt = await CoreContainer.get("promptBuilder").llmInput(options.definition.prompts, promptRenderCtx, { agentStepIndex: step });
-                if (!promptInputBuilt.ok) { return finishRunFailure(promptInputBuilt.error); }
-                const promptInput = promptInputBuilt.value;
 
                 if (persistMessages && compactionConditions != null) {
                     const compactionEvaluation: CompactionEvaluationContext = {
@@ -473,8 +414,7 @@ export class DefaultAgentRunner {
                         // 与 API 口径可比；sessionKkv 不进评估入参（仓储不当参数传）：token-ratio 触发器
                         // 经内部行 sessionKkv 自取，同代同实例，读口照旧命中落库 API 值。
                         request: { system: promptInput.system, messages: promptInput.messages, tools },
-                        // 本 step 开头那次 session.list() 的条数（prepare 覆盖 visible
-                        // 之前取的），供 VisibleFloorTrigger 零读取复用。
+                        // 本 step 开头那次 session.list() 的条数，供 VisibleFloorTrigger 零读取复用。
                         visibleMessageCount,
                     };
                     const evaluated = await compactionConditions!.shouldRequestCompaction(options.session, compactionEvaluation);
@@ -504,7 +444,7 @@ export class DefaultAgentRunner {
                 const llmInput = promptInput;
                 const zones = CoreContainer.get("promptBuilder").zones(options.definition.prompts, {
                     agentStepIndex: step,
-                    workplaceDisplay,
+                    workplaceDisplay: promptRenderCtx.workplaceDisplay,
                     skillsIndex,
                 });
                 const protocol = provider.protocol;

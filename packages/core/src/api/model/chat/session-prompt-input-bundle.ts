@@ -1,23 +1,20 @@
 /**
- * 会话提示词输入组装的产物（real prompt / token count 共用；R7 公开类型层）。
- *
- * 组装本体 `SessionPromptInputManager.build` 在
- * `internal/domain/manager/chat/session-prompt-input.manager`（管理器层）；
- * 本文件只承载产物形状——它出现在公开服务签名
- * `PromptService.buildSessionPromptInput` 的返回类型上，类型家按数据类型层
- * 归位（rules §三 公开面第二样）。
+ * 提示词输入的组装产物：agent 定义、提示词布局、渲染上下文与最终逻辑输入。
+ * 预览与 token 读口经公开服务签名 `PromptService.buildSessionPromptInput` 拿到它。
  *
  * @module api/model/chat/session-prompt-input-bundle
  */
 
+import type { LlmRequestContent } from "@/api/model/llm/index.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 
-/** 会话提示词输入组装的产物（real prompt / token count 共用）。 */
 export interface SessionPromptInputBundle {
     readonly definition: AgentDefinition;
     readonly layout: AgentPromptLayout;
-    readonly ctx: PromptRenderContext;
-    readonly input: PromptLlmInput;
+    /** 渲染上下文：workplace 展示文本、水合后的可见消息、结构化文件清单与组装指纹。 */
+    readonly renderContext: PromptRenderContext;
+    /** 发给模型的逻辑输入（system + messages）。 */
+    readonly input: LlmRequestContent;
 }

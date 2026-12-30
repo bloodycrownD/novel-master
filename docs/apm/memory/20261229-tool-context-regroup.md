@@ -358,3 +358,112 @@ assistant：
 **验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 105 条剩 2 红（已知）。
 **留给测试轮**：`usage-stats.service.test.ts` 里「会话已删」的用例将不再成立。
 **提交**：第 22–30 轮合为 `196264c94`（39 个文件）推送；负责人自改的 `docs/Iterations/implementation-simplification/spec.md` 与 `.openidea/` 照旧未带。
+
+## 第 31 轮（12-30）：提示词输入引擎——SessionPromptInputManager 重写，运行器那份手抄并入
+
+**用户**：重写这个类；getter 乱引用 Service，命名风格也不对；这个类本质是提示词引擎吗？
+
+**查实**
+- 是提示词引擎：workplace 组装 → 附件水合（promptAssembler.prepare）→ 渲染（promptBuilder.llmInput）。头注释写「与 agent-runner 同源」，实际是两份手抄（本类一份、agent-runner 回合循环 371–464 一份），差别只是几个参数。
+- `messageRuntimeService` 行是服务：底下「服务 → messageManager → messageRepository」两层纯转手。`skillManager` 取值属性标的是手写窄切片 `HydratorSkillServiceSlice`，`workplaceManager` 标的是 `Pick<…>`。
+- 本地命名 `wt` / `wtRootPath` / `ctx` / `prepareRuntime`；产物字段 `ctx`。头注释满是历史考古（R7、error-matrix-final R3、2026-09-30…）。
+- `handleAbort(_branch)` 的分支标签没人读；`PromptRenderContext` 没有 `vfs` 字段（运行器往渲染上下文里塞的 vfs 是惰性的）。
+
+**改动**
+- `SessionPromptInputManager extends BaseManager`，八个依赖全是私有取值属性（含 keep-public 标注），读消息改 `messageRepository`，去掉两个手写窄类型标注。
+- 新增 `assemble(params: PromptInputParams)`：调用方自带可见消息与回合快照（工作区根、路径白名单、now / filetree / skillsIndex、步序号、checkpoint），返回 `Result<SessionPromptInput, AppError> | null`（null = 中止）。`build(scope, definition?, options?)` = 解析 agent + 读可见消息 + assemble。
+- agent-runner 回合循环 94 行手抄换成一次 `this.sessionPromptInput.assemble({...})`（41 行）；删掉运行器里不再用的 `sessionKkv` / `skillManager` 取值属性与三处引入。
+- 产物字段 `ctx` → `renderContext`（core 的 bundle 模型、手机端手抄的同形端口、session-usage / prompt-preview 两处读方）。
+- 预览里「未传 shouldBail 不该为空」的 AssertionError 分支（上一轮起已是死代码）删除。
+- `AbortScopeFactory` 本类改从 `@/api/common/cancel/abort-scope-factory.js` 引（component 下那个壳文件还有 6 个消费方，未动）。
+
+**自查抓到的回归**：引擎首版给附件水合漏传 `allowedPaths`（可选字段，类型检查抓不到），逐字段对照旧代码时发现并补上——不补的话子代理能读白名单之外的附件。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 剩 2 条已知红；新写 `test/chat/session-prompt-input.test.ts` 4 条（build 按会话解析并水合、弃权返回 null、assemble 与 build 同链、检查点命中返回 null）连跑三遍全绿；builtin-tools 7 条、vfs-edit-lock 6 条全绿。
+**验证缺口**：agent-runner 跑完整回合的那批测试（agent-runner-*）在改动前后都是红的（工具契约那一刀留下），所以「回合循环调引擎」这条路目前只有类型检查 + 逐字段对照 + 引擎自身测试做保证，没有跑通的端到端测试。建议测试轮先修 agent-runner-*。
+
+## 第 32 轮（12-30）：token 读口改为在途请求，build 的重载与弃权判据删除
+
+**用户**：build 怎么这么多重载？「弃权」是 abort 吗？提示词计算是耗时任务吗，inflight 不能实现这个功能吗？→「改吧」。
+
+**查实**
+- 两个重载是第 31 轮为删三处「不该为空」断言加的类型承诺（不传 shouldBail → 非空）；运行时只有第二个签名存在。四个调用方里只有 prompt-usage 传回调，且它还得写三元去选重载。
+- `shouldBail` 不是 abort：手机端页签 hook 传来的布尔判据（视图切走 / run 在途），`build` 用 `AbortScopeFactory.bailedInterrupt` 包成 `Replaced` 中断喂给引擎检查点。预览与读口这条路上没有 AbortSignal。
+- 计时（桌面 Node + 内存库，一次性脚本，已删）：300 条消息 / 逻辑输入 14 万字符，`build` 5–17ms（稳定约 6ms，大头是读消息），`assemble` ≤1ms。手机上约慢一个量级；未含 token 估算与真机 SQLite。结论：不是长任务，是一小块同步主线程活，卡顿只来自与发送链抢线程。
+- `chatSubviewRef` 只服务于弃权判据，判据删后一并删除。
+
+**改动**
+- `SessionPromptInputManager.build(scope, definition?)`：单签名、产物一定非空；`SessionPromptBuildOptions` / `SessionPromptInputResult` 删除；检查点恒「不中止」，assemble 返回 null 走 `[invariant]` 断言。引擎的 checkpoint 只剩 run 侧（agent-runner）在用。
+- `PromptUsageManager.estimateSession(params): InFlightRequest<Result<SessionTokenStats, AppError>>`：`abort()` 让结果立刻落 `Replaced`（Promise.race），计算体是私有 `read`，没有中途检查点。`EstimateSessionParams.shouldBail` 删除。
+- 服务端口 / 实现 `PromptUsageService.estimateSession` 同步改为返回在途请求。
+- `AbortScopeFactory.bailedInterrupt` 删除（唯一消费者没了）；index.ts 注释同步。
+- 手机端：`ChatPromptTokenLabel.loadResilient(scope): InFlightRequest<Result<string, AppError>>`；`TokenLabelOptions` / `BailCheck` 删除；空串「保留旧标签」哨兵删除。`chat-prompt-tokens.service` 只把完成分支的读数加工成标签（`toLabel`）。
+- `useChatTabScope`：单槽 `chatTokenLabelRequestRef`，三个时机按停——视图离开 conversation（useLayoutEffect on chatSubview）、防抖槽换 key（换会话）、卸载。结果非完成分支即「没有新读数」，保留旧标签、不写 meta、不置 hasLabel。
+- **口径变化（需知）**：旧判据的第二个子句「run 起步后让路」没有保留——读数只有几毫秒，hook 里没有 run 起步的事件可挂，落地闸（frozen）本来就不在 run 期间写标签。
+- 注释同步：prompt-preview 头注释与 ② 行、RealPromptScreen、mobile prompt-preview.service 头注释里的 shouldBail 字样清除。
+
+**自查**：第一版给 build 走不到的 null 分支随手编了错误码 `PROMPT_ASSEMBLY_ABORTED`，改为 `[invariant]` 断言；新测试首版假设「没配模型 → AGENT_MODEL_NOT_SET」，实测测试库有默认模型、读数成功，改成断言读数形状。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS（两条 AMBIGUOUS 为提示：estimateSession 在端口/实现/管理器同名）；test/architecture 103 过 2 红（已知两条：测试树旧路径、tool-context.ts 规则冲突；repo-as-parameter 在 HEAD 状态下同样红，已对照）；新写 `test/tokenizer/prompt-usage.test.ts` 3 条连跑三遍全绿（正常读数、发起后立刻按停落 Replaced、落定后按停无效）；session-prompt-input 3 条、builtin-tools 7 条、vfs-edit-lock 6 条全绿。
+**验证缺口**：手机端 hook 的三个按停时机没有自动化测试（现有 jest 用例按旧签名写）。
+**留给测试轮**：引用 `shouldBail` / `TokenLabelOptions` / `loadResilient` 旧签名 / `bailedInterrupt` 的旧测试。
+
+## 第 33 轮（12-30）：会话定位形状收成一个 SessionScope
+
+**用户**：`scope: { projectId: string; sessionId: string }` 这个形状眼熟，搜一下有没有对应接口 →「收」。
+
+**查实**：同一形状有五个名字——core `AgentTurnScope`（服务端口，8 文件）、`SessionRef`（事件载荷，字段序相反，语义是数据不是定位参数）；mobile `SessionPromptScope` / `PromptPreviewScope` / `SessionWorkplaceBlockScope`（三个端口各一份）。另有 9 处内联字面量（7 文件）。
+
+**改动**
+- 新建 `api/model/session/session-scope.ts`：`SessionScope { readonly projectId; readonly sessionId }`，经 `api/model/session/index.ts` 导出（`@novel-master/core/model/session`）。
+- 四个旧名字（除 `SessionRef`）与 9 处内联全部换成 `SessionScope`，共 21 个文件；core 内引 `@/api/model/session/session-scope.js`，mobile 引 `@novel-master/core/model/session`。
+- 公开入口变化：`@novel-master/core/service/agent` 撤出 `AgentTurnScope`（mobile `lib/service/agents/index.ts` 的同名再导出一起删）。
+- `SessionRef` 留在事件模型不动。
+
+**过程**：一次性脚本（已删）跑了两遍都在末尾前抛错——第一遍语法错（未动文件），第二遍摘名字的正则没覆盖「排在列表第一位且 `{` 后带空格」，第三遍（可重入版）跑完除一个没有任何 import 的端口文件；模型文件因此没被脚本建出来，手工补的。教训：脚本抛错前已写入的文件要靠「可重入 + 类型检查」兜底，不能默认「抛错 = 没动」。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS（补了 `WorkplaceBlockManager.clearSessionKkv` 的端口实现保留标注）；test/architecture 103 过 2 红（已知两条）；公开入口快照 66 条 65 过，1 红（duplicate-export-consistency：registry 包路径 vs 相对路径的实例一致性，在 HEAD 状态下同样红，与本轮无关）；prompt-usage 3 / session-prompt-input 3 / builtin-tools 7 / vfs-edit-lock 6 全绿。
+**留给测试轮**：旧测试里引用 `AgentTurnScope` / `SessionPromptScope` / `PromptPreviewScope` / `SessionWorkplaceBlockScope` 的用例。
+
+## 第 34 轮（12-30）：重复模型盘点（只探索，未改代码）
+
+**用户**：`PromptLlmInput` 缺工具定义有问题；prompt / model / agent / session 域的 interface / class / type 很多重复相似，探索一下能否收敛。
+
+**方法**：三个 Explore 子代理分域并行（prompt+llm / agent+tool+mcp+skills / session+run-state+kkv+usage），主代理逐条抽查关键结论。
+
+**抽查属实**
+- `PromptLlmInput`（api/model/prompt/prompt-render-context.ts:61）= `LlmRequestContent`（api/model/llm/index.ts:38）去掉 `tools?`，严格子集；后者注释已写「两边永远是同一个东西」。
+- 同形状多名字：`{projectId, sessionId}` 还有 `EstimateSessionParams`（prompt-usage.manager.ts，即本轮自己写的入参）、`SessionRunAcceptInput`（session-run-unit.manager.ts:51，字段序相反）、`SessionRef`（事件载荷）；`ToolRunScope.session` 是内联字面量（tool-context.ts:40）。
+- 手机端手抄（根因：核心 `api/model/chat/index.ts` 不导出这些类型，手机端只能自己声明）：`SessionPromptInputBundle`、`ComposerSendIntent` / `ComposerSendIntentInput` / `ComposerSendScanOutcome`（chat.port.ts）、`RunStateWritethrough`（对应核心 internal 的 `RunStateWritethroughCoalescer`）、`AgentMode`（lib/model/agents/agent-editor-form.ts:11，与核心同名并存）。
+- 手机端手写子集：`AgentRunOptions` = 核心 `RunAgentTurnOptions` 去掉 4 个字段；`SessionStreamStartOptions` = 它 + `onSettled`。
+- 核心内部重复：`ComposerSendIntent(Input)` 在 api/model/chat 与 component/chat/composer-send-policy.ts 各一份；`PersistentStateService`（服务端口）与 `PersistentState`（仓储端口）13 个方法逐字一致；`SessionRunStateStore`（manager）是 `SessionRunStateService` 的窄复述；`SessionFinalRateInput` 与未导出的 `StreamFinalRateSnapshot` 同 4 字段。
+- `SessionAgentMeta`（核心 api/model/agent）只有桶导出、零真实消费者；手机端 `ChatAgentMeta` 是它的形状 + `tokenLabel`。
+- 近似但应保留：`AgentDefinition` vs zod wire 文档、`ToolDefinition` vs `McpToolDefinition`、`McpStoredTool`（库内行）、`ParsedSkillFrontMatter` vs 写回 patch、各 SQL 聚合行、`PromptPreviewSegment` vs `PromptTextCardData`、`PersistTextPromptBlock` vs `DynamicPromptBlock`、`MobileScopeSnapshot`（字段可空）。
+- 子代理互相矛盾处已核实：agent 域报告称 `ChatAgentMeta` 是 `SessionAgentMeta` 的复制、session 域报告称无核心对应——前者对（核心那份是死的）。
+
+**自我更正**：第 33 轮称「9 处内联全部换掉」不完整——漏了带 `readonly` 的写法：核心 `ToolRunScope.session` 1 处、手机端手动压缩链 4 处（manual-compaction.manager / service / port、messages.port）。`hooks/common/types.ts:24` 的可空路由参数不是同一形状，不算。
+
+**建议收敛顺序（待负责人点头）**：① `PromptLlmInput` 并入 `LlmRequestContent`；② `SessionScope` 收编 `EstimateSessionParams` / `SessionRunAcceptInput` / `ToolRunScope.session` / 手机端 4 处内联，`SessionRef` 改别名；③ 核心 chat 桶补导出 → 删手机端 4 组手抄；④ `ComposerSendIntent` 两份合一、`PersistentStateService` 改再导出、`SessionAgentMeta` 删或并；⑤ 手机端 `AgentRunOptions` / `SessionStreamStartOptions` 用 `Pick` 从核心派生。
+
+## 第 35 轮（12-30）：重复模型收敛落地（第 34 轮五批）
+
+**用户**：「全做吧」。
+
+**已落地**
+- 批 1：`PromptLlmInput` 删除，全部改用 `LlmRequestContent`（构建器产物 / 引擎产物 / 核心与手机的组装产物类型）。`api/model/prompt` 出口撤出该类型。
+- 批 2：`SessionScope` 收编 `EstimateSessionParams`（读口入参直接用 SessionScope）、`SessionRunAcceptInput`、`ToolRunScope.session`、手机端手动压缩链 4 处内联；`SessionRef` 改为 `SessionScope` 的别名（事件载荷保留名字）。
+- 批 3：核心 `api/model/chat` 桶补导出 `SessionPromptInputBundle` / `ComposerSendIntent` / `ComposerSendIntentInput` / `ComposerSendScanOutcome` / `StreamFinalRateSnapshot`；手机端四组手抄删除（组装产物、composer 三型、`AgentMode`）；核心提示词服务端口与实现的产物类型改从模型引，管理器不再转出。
+- 批 4：composer 三型归 `api/model/chat/composer-send-intent.ts`（组件层副本、管理器里的扫描产物类型删除）；`SessionFinalRateInput` 删除、改用导出的 `StreamFinalRateSnapshot`；死的 `SessionAgentMeta` 连文件删除（两个桶出口同步）。
+- 批 5：手机端 `AgentRunOptions = Pick<RunAgentTurnOptions, 六项>`，`SessionStreamStartOptions = AgentRunOptions & { onSettled? }`。
+- 公开入口变化：`model/prompt` 撤 `PromptLlmInput`；`model/chat` 增 5 个类型；`model/agent` 与 `service/agent` 撤 `SessionAgentMeta`。
+
+**没做 / 撤回（有依据）**
+- `PersistentStateService` 改「仓储端口再导出」被 `service-no-storage` 守卫拦下（规则①：api/service 不得 import internal/domain/repository）——已撤回原样。它仍是 13 个方法的逐字副本；真要收，得像偏好那次一样退役这层服务壳（登记表行 + 手机端消费者），需负责人单独拍板。
+- `SessionRunStateStore`（manager）不并 `SessionRunStateService`：核心里没有任何 manager 引 api/service 类型的先例，层规则是真的。
+- 手机端 `RunStateWritethrough` 手抄保留：核心那份在 internal 组件里、不在公开面；为一个手机本地契约去扩公开面不划算。
+- 顺手发现但未动：手机端 `SessionPromptInputService.build` 仍声明可能返回 null（核心已非空），注释里的「分段弃权」已过时——留给后续。
+
+**过程**：第 34 轮的自我更正属实——带 `readonly` 的 5 处内联这次才清掉。批 1–2 脚本漏删 `PromptLlmInput` 定义块（文档注释文字与预设不符），被类型检查抓到后手工修；批 3–5 改用「全部内存计算 + 每处核对命中 + 统一写盘」的脚本，四次被核对拦在写盘之前（锚点差异：模型层类型没写 readonly、类型别名以 `};` 结尾、一个类型是引入而非声明），均未产生半途写入。写盘后类型检查又抓到两处：扫描服务实现仍从管理器引扫描产物类型；手机端 `AgentMode` 只转出未引入。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS（补了 `PromptBuilder.llmInput` 的保留标注）；test/architecture 103 过 2 红（已知两条）；公开入口快照 65/66（已知那条实例一致性）；prompt-usage 3 / session-prompt-input 3 / builtin-tools 7 / vfs-edit-lock 6 全绿。
+**留给测试轮**：引用 `PromptLlmInput` / `EstimateSessionParams` / `SessionRunAcceptInput` / `SessionFinalRateInput` / `SessionAgentMeta` 的旧测试，以及手机端按旧的手写类型写的 jest 用例。

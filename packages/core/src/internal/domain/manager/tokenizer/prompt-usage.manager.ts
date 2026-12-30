@@ -3,26 +3,25 @@
  *
  * 读数出自一份计算：build（会话提示词输入组装）→ 会话当前模型
  * （`ModelManager.queryBySession`）→
- * `SessionUsageManager.contextUsage`（provider 档基线真值 + 增量估算 /
- * heuristic 档整体估算）→ 权重随读数带出（两端流式指标条增量估算用）。
- * 读数单相，一次返回；弃权沿 null（run 在途，调用方保留旧读数）。
+ * `SessionUsageManager.contextUsage`（measured 档基线真值 + 增量估算 /
+ * estimated 档整体估算）→ 权重随读数带出（两端流式指标条增量估算用）。
+ *
+ * 读口是在途请求：调用方不要这次读数时 `abort()`，结果落 `Replaced`、旧读数由调用方保留。
+ * 计算本身只有几毫秒、没有中途检查点——按停只是让结果立刻落定，跑完的那份就地丢弃。
  *
  * @module domain/manager/tokenizer/prompt-usage.manager
  */
 
-import type { AppError } from "@/api/common/errors/app-error.js";import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
+import type { SessionScope } from "@/api/model/session/session-scope.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import { Result } from "@/api/common/errors/result.js";
+import { Completed, Replaced } from "@/api/common/errors/outcome.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
-/** {@link PromptUsageManager.estimateSession} 的入参。 */
-export interface EstimateSessionParams {
-    /** 项目 id（会话提示词输入组装的 scope 段）。 */
-    readonly projectId: string;
-    /** 会话 id。 */
-    readonly sessionId: string;
-    /** 「run 在途」判据（可选）：透传 build 分段检查点；命中沿 null 返回，调用方保留旧读数。 */
-    readonly shouldBail?: () => boolean;
-}
+type SessionTokenRead = Result<SessionTokenStats, AppError>;
 
 export class PromptUsageManager {
     /** 会话提示词输入组装（内部行 sessionPromptInputManager）。 */
@@ -37,30 +36,28 @@ export class PromptUsageManager {
     /** 按模型读写 token 估算累加器（内部行 tokenEstimatorStateManager；权重随读数带出）。 */
     private get tokenEstimatorStateManager() { return CoreContainer.get("tokenEstimatorStateManager"); }
 
-    /**
-   * 会话 token 读口：build → 模型解析 → contextUsage → 权重。build 分段弃权
-   * （run 在途）沿 `Result.ok(null)`；已知失败沿 `Result.err`。
-   */
-    async estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>> {
-        const scope = { projectId: params.projectId, sessionId: params.sessionId };
-        // 只有带弃权判据时才走可空返回的那一个重载；不带就拿到一定非空的产物。
-        const built = params.shouldBail != null ? await this.sessionPromptInputManager.build(scope, undefined, { shouldBail: params.shouldBail }) : await this.sessionPromptInputManager.build(scope);
+    /** 会话 token 读口：build → 模型解析 → contextUsage → 权重。已知失败沿结果的 `Result.err`。 */
+    estimateSession(params: SessionScope): InFlightRequest<SessionTokenRead> {
+        const controller = new AbortController();
+        const replaced = new Promise<Outcome<SessionTokenRead>>((resolve) => controller.signal.addEventListener("abort", () => resolve(new Replaced()), { once: true }));
+        return { result: Promise.race([this.read(params).then((value) => new Completed(value)), replaced]), abort: () => controller.abort() };
+    }
+
+    // nm-style: keep-public — 读口必须同步交出在途请求，计算体只能另成一个异步方法，内联不了。
+    private async read(params: SessionScope): Promise<SessionTokenRead> {
+        const built = await this.sessionPromptInputManager.build({ projectId: params.projectId, sessionId: params.sessionId });
         if (!built.ok) {
             return Result.err(built.error);
         }
-        const bundle = built.value;
-        if (bundle != null) {
-            const model = await this.modelManager.queryBySession(params.sessionId);
-            if (!model.ok) {
-                return Result.err(model.error);
-            }
-            const usage = await this.sessionUsageManager.contextUsage(params.sessionId, bundle.input, model.value);
-            if (!usage.ok) {
-                return Result.err(usage.error);
-            }
-            const rates = await this.tokenEstimatorStateManager.rates(model.value.id);
-            return Result.ok({ tokenCount: usage.value.tokenCount, contextWindow: usage.value.contextWindow, source: usage.value.source, savedModelId: model.value.id, rates });
+        const model = await this.modelManager.queryBySession(params.sessionId);
+        if (!model.ok) {
+            return Result.err(model.error);
         }
-        return Result.ok(null);
+        const usage = await this.sessionUsageManager.contextUsage(params.sessionId, built.value.input, model.value);
+        if (!usage.ok) {
+            return Result.err(usage.error);
+        }
+        const rates = await this.tokenEstimatorStateManager.rates(model.value.id);
+        return Result.ok({ tokenCount: usage.value.tokenCount, contextWindow: usage.value.contextWindow, source: usage.value.source, savedModelId: model.value.id, rates });
     }
 }

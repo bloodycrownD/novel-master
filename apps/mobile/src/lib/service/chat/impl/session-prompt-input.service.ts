@@ -6,9 +6,10 @@
  * promptRepository 仓储行取核心服务（spec §3.2 #4）。端口与随迁类型见
  * `../port/session-prompt-input.port.ts`。
  */
+import type {SessionScope} from '@novel-master/core/model/session';
 import {type Result, type AppError} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
-import type {SessionPromptInputBundle, SessionPromptInputService as SessionPromptInputServicePort, SessionPromptScope} from '../port/session-prompt-input.port';
+import type {SessionPromptInputBundle, SessionPromptInputService as SessionPromptInputServicePort} from '../port/session-prompt-input.port';
 
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：登记行 sessionPromptInput
 // 对手机端读口的唯一通道（组装编排已下沉核心，消费方只剩一行转调壳）。
@@ -20,7 +21,7 @@ export class SessionPromptInputService implements SessionPromptInputServicePort 
 
     // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：chip 读口经登记行
     // sessionPromptInput 触达的唯一通道（R7 缩壳后的一行转调），不按单点引用内联。
-    async build(scope: SessionPromptScope): Promise<Result<SessionPromptInputBundle | null, AppError>> {
+    async build(scope: SessionScope): Promise<Result<SessionPromptInputBundle | null, AppError>> {
         return this.promptRepository.buildSessionPromptInput({projectId: scope.projectId, sessionId: scope.sessionId});
     }
 }

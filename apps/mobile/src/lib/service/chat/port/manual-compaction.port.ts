@@ -9,6 +9,7 @@
  * `SessionDetailScreen.handleCompact`，两份在「失败出口补哪些 UI 尾巴、抛错
  * 出口补哪些 UI 尾巴」上已漂移五处。本入口把编排收成唯一一份。
  */
+import type {SessionScope} from '@novel-master/core/model/session';
 import type {Outcome} from '@novel-master/core/common';
 
 /**
@@ -51,5 +52,5 @@ export interface ManualCompactionService {
    * `Outcome.cancelled`/`replaced` 原样作为返回值透出，调用方按 kind 判断。
    * 取消只跑 `onFinally`（清理尾巴），不触发 `onFailed`（取消不是失败）。
    */
-    run(scope: {readonly projectId: string; readonly sessionId: string}, hooks?: ManualCompactionHooks): Promise<Outcome<void>>;
+    run(scope: SessionScope, hooks?: ManualCompactionHooks): Promise<Outcome<void>>;
 }

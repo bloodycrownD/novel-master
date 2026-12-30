@@ -12,11 +12,11 @@
  *
  * @module lib/manager/agent-run.manager
  */
+import type {SessionScope} from '@novel-master/core/model/session';
 import {AppLog} from '@/lib/utils/app-log';
 import {CoreServices} from '@novel-master/core/registry';
 import type {AgentTurnService} from '@novel-master/core/service/agent';
 import type { AgentRunOptions } from "@/lib/service/agents/port/agent-run.port";
-import type { AgentTurnScope } from "@novel-master/core/service/agent";
 
 const log = AppLog.create('agents.run');
 
@@ -27,7 +27,7 @@ export class AgentRunManager {
     }
 
     /** Appends a user message and runs the agent loop (streaming via event bus). */
-    async run(scope: AgentTurnScope, userContent: string, options?: AgentRunOptions) {
+    async run(scope: SessionScope, userContent: string, options?: AgentRunOptions) {
         return this.agentTurnCoreService.run(scope, userContent, {
             ...options,
             // nm-style: keep-public — run 失败日志增强策略（__DEV__ 门 + 错误形状归一）是本管理器唯一的存在意义，定义点即唯一接线点（core agentTurn 按回调契约触发），内联无处可去。

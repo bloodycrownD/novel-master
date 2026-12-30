@@ -19,7 +19,6 @@ export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID } from "./general-agent.j
 export { PENDING_RUN_ID } from "./pending-run-id.js";
 export { AgentPickerRows } from "./picker-rows.js";
 export type { AgentPickerRow } from "./picker-rows.js";
-export type { SessionAgentMeta } from "./session-agent-meta.js";
 export type { StoredConfigAssessment, StoredConfigInvalidCode } from "./stored-config-assessment.js";
 export type { StoredConfigHealth } from "./stored-config-health.js";
 export { AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels } from "./stored-config-labels.js";

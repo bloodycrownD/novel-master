@@ -4,4 +4,3 @@
  * 一律经登记表取用：`Container.get('agentRunService')`（@/lib/container）。
  */
 export type { AgentRunOptions, AgentRunService } from "./port/agent-run.port";
-export type { AgentTurnScope } from "@novel-master/core/service/agent";

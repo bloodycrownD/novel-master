@@ -1,6 +1,7 @@
 /**
  * React Navigation param lists (prototype pageId → route names).
  */
+import type {SessionScope} from '@novel-master/core/model/session';
 import type {NavigatorScreenParams} from '@react-navigation/native';
 import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import type {AgentMode} from '@novel-master/core/model/agent';
@@ -133,7 +134,7 @@ export type RootStackParamList = {
         rootLabel: string;
     };
     /** 会话详情页：承载原 SessionActionsDrawer 五项能力 + agent/model 来源展示。 */
-    SessionDetail: {projectId: string; sessionId: string};
+    SessionDetail: SessionScope;
     /** 子代理会话只读浏览页：主会话点击 task 工具卡片跳转到此。文件在共享的父会话工作区，parentSessionId 用于 FileEditor 的 session scope。 */
     SubagentSessionView: {
         projectId: string;

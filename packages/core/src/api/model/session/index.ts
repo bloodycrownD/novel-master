@@ -8,3 +8,4 @@
  */
 
 export { Session } from "./session.js";
+export type { SessionScope } from "./session-scope.js";

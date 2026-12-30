@@ -19,6 +19,7 @@
  * @module domain/manager/session-run-state/session-run-unit-manager
  */
 
+import type { SessionScope } from "@/api/model/session/session-scope.js";
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -48,11 +49,6 @@ export interface SessionRunHydration {
 }
 
 /** {@link SessionRunUnitManager.acceptRun} 的受理入参。 */
-export interface SessionRunAcceptInput {
-    readonly sessionId: string;
-    readonly projectId: string;
-}
-
 /** 受理即写 starting 行的占位（runId 未回填用空串，RUN_STARTED 到达后覆盖）。 */
 const STARTING_ROW_RUN_ID = "";
 const STARTING_ROW_ZERO_METRICS: Readonly<{ textChars: number; thinkingChars: number; completionTokens: number }> = {textChars: 0, thinkingChars: 0, completionTokens: 0};
@@ -97,7 +93,7 @@ export class SessionRunUnitManager {
      * 用空串占位，RUN_STARTED 到达后覆盖）。杀进程落在受理空窗内时，重启
      * 水合会把该行识别为中断现场。
      */
-    acceptRun(input: SessionRunAcceptInput): void {
+    acceptRun(input: SessionScope): void {
         const {sessionId, projectId} = input;
         this.statuses.set(sessionId, "starting");
         this.recordRunState({

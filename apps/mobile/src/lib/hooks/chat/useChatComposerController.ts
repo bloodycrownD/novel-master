@@ -34,6 +34,7 @@
  * 布尔翻转时**过桥）。翻转出的 `keyboardUp` 经 props 进 `NativeChatComposer`，
  * 由它做 dock 底 padding 的归零/回落（`resolveDockBottomPadding`）。
  */
+import type {SessionScope} from '@novel-master/core/model/session';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
@@ -41,7 +42,6 @@ import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/lib/utils/i18n/core';
 import { type MessageAttachment } from '@novel-master/core/model/message';
 import {assert} from '@novel-master/core/common';
-import type { AgentTurnScope } from "@/lib/service/agents";
 
 import {Container} from '@/lib/container';
 import {FormatError} from '@/lib/errors/format-error';
@@ -91,7 +91,7 @@ export type ComposerFullscreenPayload = {text: string};
 
 type UseChatComposerControllerOptions = {
     /** 会话 scope（`AgentRunScope` = `{projectId, sessionId}`，两者皆必填）。 */
-    readonly scope: AgentTurnScope;
+    readonly scope: SessionScope;
     /** 工作区有模型（hintRow 显隐的真源，**不能**用 `inputDisabled` 代替）。 */
     readonly hasModel: boolean;
     /** 当前会话 run 活跃（消费方从单元投影派生：status 为 starting|running）。 */

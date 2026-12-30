@@ -11,7 +11,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import type { ChatAgentMeta } from '@/lib/model/chat/chat-agent-meta';
 import {Container} from '@/lib/container';
-import type {TokenLabelOptions} from '@/lib/service/chat';
+import type {InFlightRequest} from '@novel-master/core/common';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
@@ -69,15 +69,14 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const [currentProject, setCurrentProjectMeta] = useState<Project | undefined>();
     const [panel, setPanel] = useState<SessionListPanel>('sessions');
     const [chatSubview, setSubview] = useState<ChatSubview>('sessions');
-    // chatSubview 的同步镜像：chip 精确升级轮的弃权判据要在异步链里同步读
-    // 「视图是否还在对话」——state 本身闭包老化，ref 永远最新。
-    // 赋值放 useLayoutEffect 而非 render body（cr2-B-1）：并发根下被丢弃的
-    // 渲染同样会执行 render body 的赋值，ref 可能停在从未提交过的值上；误判
-    // 方向对称，其中「误判在 conversation」恰好让 2.2s 计数照跑。同文件
-    // tokenLabelSessionRef 是同一口径的先例。
-    const chatSubviewRef = useRef<ChatSubview>(chatSubview);
+    // 在途的 token 标签读数（单槽：只记最近发起的一次）。视图切走、换会话、卸载时按停——
+    // 核心侧让这次读数落 Replaced（没有新读数），旧标签保留，重进会话时触发链会重新算。
+    const chatTokenLabelRequestRef = useRef<InFlightRequest<Result<string, AppError>> | null>(null);
     useLayoutEffect(() => {
-        chatSubviewRef.current = chatSubview;
+        // 这轮刷新没有观众了（2026-10-01 切会话后卡顿）：不等它跑完，直接按停。
+        if (chatSubview !== 'conversation') {
+            chatTokenLabelRequestRef.current?.abort();
+        }
     }, [chatSubview]);
     const [convPanel, setConvPanel] = useState<ConversationPanel>('chat');
     const [projectDrawerOpen, setProjectDrawerOpen] = useState(false);
@@ -154,7 +153,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     };
     const chatTokenLabelDebounceRef = useRef<ChatTokenSlot>(initialSlot);
 
-    // nm-style: keep-local — 回调承载 token 标签防抖槽/在途/弃权状态机，内联回 useCallback 会让调用参数跨行
+    // nm-style: keep-local — 回调承载 token 标签防抖槽/在途/按停状态机，内联回 useCallback 会让调用参数跨行
     const runRefreshImpl = async () => {
         // meta 未加载（undefined）时保持未加载态：partial 更新不能凭空造出
         // 残缺的 meta 对象（缺字段的假 meta 会被当成已加载渲染）。
@@ -179,18 +178,17 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         // loadChatAgentMeta 重建 meta（tokenLabel 归 ''）先清场，不会串显。
         setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel: prev.tokenLabel || '…'}));
         try {
-            const tokenLabelOptions: TokenLabelOptions = {
-                // 中途弃权（2026-09-30 回滚竞态）：本刷新起跑后 run 才注册时，冻结闸
-                // 管不到已经在跑的这一轮——读口中途判据命中即让路返回，把 JS 线程与
-                // SQLite 让给发送链。只在已有标签可保时弃权：切进运行中会话的首帧照算。
-                shouldBail: () =>
-                    // 视图已切走（2026-10-01 切会话后卡顿）：这轮刷新没有观众——
-                    // 弃权保旧标签，重进会话时触发链会重新算。不受 hasLabel
-                    // 限制：新会话首刷撞上退出同样该弃（chip 空白到下次进入，可接受）。
-                    chatSubviewRef.current !== 'conversation' || (chatTokenLabelDebounceRef.current.hasLabel && Container.get('chatPromptTokens').isAgentRunInFlight(sessionId)),
-            };
-            const tokenLabelPromise = Container.get('chatPromptTokens').loadResilient({projectId, sessionId}, tokenLabelOptions);
-            const labelResult = await tokenLabelPromise;
+            const request = Container.get('chatPromptTokens').loadResilient({projectId, sessionId});
+            chatTokenLabelRequestRef.current = request;
+            const outcome = await request.result;
+            if (chatTokenLabelRequestRef.current === request) {
+                chatTokenLabelRequestRef.current = null;
+            }
+            // 被按停（视图切走 / 换会话 / 卸载）：没有新读数——保留旧标签，不写 meta、不置 hasLabel。
+            if (outcome.kind !== 'completed') {
+                return;
+            }
+            const labelResult = outcome.value;
             // 真失败（错误通道迁移四期：build/resolve/fallback 的已知失败走
             // Result.err）：清标签同样过闸——旧会话的失败不得抹掉新会话的显示。
             // 这里**刻意不过 frozen**：真失败（DB 读取、家族解析）时宁可清空，
@@ -202,16 +200,15 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 return;
             }
             const tokenLabel = labelResult.value;
-            // 空串 = 中途弃权（读口 build 分段让路）：保留旧标签，不写 meta、不置 hasLabel。
-            // 落地前过会话身份闸（2026-09-30 切会话残留第三源）：防抖槽换 key 不
-            // 取消在途轮，本刷新闭包里的 sessionId 若已被切走，读数就地丢弃。
+            // 落地前过会话身份闸（2026-09-30 切会话残留第三源）：防抖槽换 key 时旧会话
+            // 在途的读数已按停，本刷新闭包里的 sessionId 若已被切走，读数就地丢弃。
             // run 在途冻结（token-source-freeze）：发送期间已有标签时，本次读数不写
             // ——启发式首读（标签 `启发式 ≈`）会把基线在前的 `服务商 =` 顶掉。旧值只差
             // 新增的一条消息，run 结束后的刷新（onSettled → transcript 变化）会算出
             // 新值；首刷（hasLabel=false）不冻，否则切进运行中会话时 chip 会
             // 空白到 run 结束。
             const frozen = slot.hasLabel && Container.get('chatPromptTokens').isAgentRunInFlight(sessionId);
-            if (tokenLabel !== '' && tokenLabelSessionRef.current === sessionId && !frozen) {
+            if (tokenLabelSessionRef.current === sessionId && !frozen) {
                 setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel}));
                 // 冻结判据维护：刷出非空标签后，本会话才有「可冻结的旧值」可保。
                 if (chatTokenLabelDebounceRef.current.key === `${projectId}#${sessionId}`) {
@@ -238,7 +235,9 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         const key = `${projectId ?? ''}#${sessionId ?? ''}`;
         const slot = chatTokenLabelDebounceRef.current;
         if (slot.key !== key) {
-            // 换会话：旧 key 的计时作废（在途一轮让它自然落定，不再挂新 caller）。
+            // 换会话：旧 key 的计时作废，旧会话在途的读数按停（它落地本就过不了身份闸），
+            // 不再挂新 caller。
+            chatTokenLabelRequestRef.current?.abort();
             if (slot.timer != null) {
                 clearTimeout(slot.timer);
                 slot.timer = null;
@@ -302,9 +301,10 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const refreshDeps = [projectId, sessionId, runRefresh];
     const refreshChatTokenLabel = useCallback(refreshLabelImpl, refreshDeps);
 
-    // 卸载清理：别让挂起的防抖计时在组件卸载后再触发 setState。
+    // 卸载清理：别让挂起的防抖计时在组件卸载后再触发 setState；在途读数一并按停。
     useEffect(
         () => () => {
+            chatTokenLabelRequestRef.current?.abort();
             const slot = chatTokenLabelDebounceRef.current;
             if (slot.timer != null) {
                 clearTimeout(slot.timer);

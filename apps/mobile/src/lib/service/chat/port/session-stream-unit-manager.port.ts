@@ -12,15 +12,15 @@
  * - manager 对外契约（构造参数、startRun options、三桥、run 态持久层窄口、
  *   settled 投影与 idle 消息面读口形状）。
  */
+import type {SessionScope} from '@novel-master/core/model/session';
 import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
-import type { MessageAttachment } from '@novel-master/core/model/message'
-import type { ComposerDraftTokenRange, AnnotateDraft } from "@novel-master/core/model/chat";
 import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
+import type {AgentRunOptions} from '@/lib/service/agents/port/agent-run.port';
 
 // ─────────────────────────── 单元投影契约（随迁自 session-stream-unit.ts） ───────────────────────────
 
@@ -196,36 +196,16 @@ export interface SessionStreamUnitView {
 
 /** fire-and-forget 的 runAgentTurn 形状（测试可注入 mock）。 */
 export type RunAgentTurnFn = (
-    scope: {projectId: string; sessionId: string},
+    scope: SessionScope,
     content: string,
     options?: SessionStreamStartOptions,
 ) => Promise<unknown> | Promise<{ok: false; error: unknown}> | Promise<{ok: true; value: {stopReason?: unknown}}>;
 
-/** startRun 的 options 契约（供 ChatComposer.executeRun 等 UI 侧消费）。 */
-export interface SessionStreamStartOptions {
-    /** 原样透传给 runAgentTurn。 */
-    readonly stream?: boolean;
-    readonly annotateDrafts?: readonly AnnotateDraft[];
-    readonly allowResumeWithoutInput?: boolean;
-    /**
-   * D9：Composer 确认胶囊区间（**已换算到 trim 后正文坐标**；空/缺失 →
-   * core 全量扫描不掩码）。core 发送挂点把这几段替换成等长空白后再全量扫描，
-   * 贴邻 chip（`$A$$B$` / `@path@$技能$`）的触发符不再参与全量识别。
-   */
-    readonly excludedScanRanges?: readonly ComposerDraftTokenRange[];
-    /**
-   * Composer 显式附件（D9 区间扫描结果由此透传；core 只放行
-   * `source === 'attach'`，并在合并时位于 existing 位 = 区间结果优先）。
-   */
-    readonly attachments?: readonly MessageAttachment[];
-    /**
-   * 用户消息 append 成功后回调（透传 runAgentTurn 同名回调）——
-   * UI 侧在此清批注草稿与输入草稿（失败不丢草稿的既有语义不变）。
-   */
-    readonly onUserMessageAppended?: () => void | Promise<void>;
+/** 开始一次 run 的选项：发送选项（见 `AgentRunOptions`）加 run 终态回调。 */
+export type SessionStreamStartOptions = AgentRunOptions & {
     /** run 终态回调（由事件订阅驱动，与 UI 面板可见性无关）。 */
     readonly onSettled?: (status: SessionStreamRunSettledStatus) => void;
-}
+};
 
 /** startRun 同步返回的受理/拒绝结果（拒绝时带明确错误信息）。 */
 export type SessionStreamStartResult = {readonly ok: true} | {readonly ok: false; readonly error: string};

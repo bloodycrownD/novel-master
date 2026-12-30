@@ -24,12 +24,7 @@ import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.sc
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-
-/** 发送链区间扫描产物（空区间时为固定空对象，调用方可直接判空）。 */
-export type ComposerSendScanOutcome = {
-    readonly attachments: readonly MessageAttachment[];
-    readonly excludedScanRanges: readonly ComposerDraftTokenRange[];
-};
+import type { ComposerSendScanOutcome } from "@/api/model/chat/composer-send-intent.js";
 
 /** 无区间（旧草稿 / 手输无胶囊）的发送扫描结果：core 全量扫描零掩码。 */
 const EMPTY_COMPOSER_SEND_SCAN: ComposerSendScanOutcome = {

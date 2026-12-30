@@ -5,21 +5,7 @@
  */
 
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-
-export type ComposerSendIntentInput = {
-    text: string;
-    canResumeWithoutInput: boolean;
-    hasAnnotateDrafts?: boolean;
-    hasModel?: boolean;
-    running?: boolean;
-};
-
-export type ComposerSendIntent = {
-    hasSendable: boolean;
-    allowResumeWithoutInput: boolean;
-    attachOnly: readonly [];
-    sendDisabled: boolean;
-};
+import type { ComposerSendIntent, ComposerSendIntentInput } from "@/api/model/chat/composer-send-intent.js";
 
 /** 发送门闩策略。 */
 export const ComposerSendPolicy = {

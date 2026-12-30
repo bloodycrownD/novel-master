@@ -66,12 +66,13 @@ export class SessionUsageManager extends BaseManager {
             return Result.err(usage.error);
         }
         let toolUseCount = 0;
-        for (const message of bundle.ctx.messages) {
+        const messages = bundle.renderContext.messages;
+        for (const message of messages) {
             for (const block of message.content) {
                 if (block.type === "tool_use") { toolUseCount += 1; }
             }
         }
-        return Result.ok({ visibleMessageCount: bundle.ctx.messages.length, toolUseCount, contextUsage: usage.value });
+        return Result.ok({ visibleMessageCount: messages.length, toolUseCount, contextUsage: usage.value });
     }
 
     /**

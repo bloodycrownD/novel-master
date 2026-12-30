@@ -8,6 +8,9 @@
  * @module api/model/chat/composer-send-intent
  */
 
+import type { ComposerDraftTokenRange } from "./composer-draft.schema.js";
+import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
+
 export type ComposerSendIntentInput = {
     text: string;
     canResumeWithoutInput: boolean;
@@ -21,4 +24,10 @@ export type ComposerSendIntent = {
     allowResumeWithoutInput: boolean;
     attachOnly: readonly [];
     sendDisabled: boolean;
+};
+
+/** 发送链区间扫描产物（空区间时为固定空对象，调用方可直接判空）。 */
+export type ComposerSendScanOutcome = {
+    readonly attachments: readonly MessageAttachment[];
+    readonly excludedScanRanges: readonly ComposerDraftTokenRange[];
 };

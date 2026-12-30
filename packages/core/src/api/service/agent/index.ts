@@ -16,8 +16,7 @@ export type { AgentRulesService, AgentActivityService } from "./port/agent-parts
 export { AGENT_RUN_RESOLVE_KEYS } from "./port/agent-parts.port.js";
 export type { StoredConfigInvalidCode, StoredConfigHealth } from "@/api/model/agent/stored-config-health.js";
 export type { AgentPickerRow } from "@/api/model/agent/picker-rows.js";
-export type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 export type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
 export type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
-export type { AgentTurnScope, AgentTurnDeps, AgentTurnService, RunAgentTurnOptions } from "./port/agent-turn.port.js";
+export type { AgentTurnDeps, AgentTurnService, RunAgentTurnOptions } from "./port/agent-turn.port.js";
 export { mapResolveError } from "./impl/run-agent-turn.service.js";

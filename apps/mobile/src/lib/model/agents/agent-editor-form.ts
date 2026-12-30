@@ -2,13 +2,13 @@
  * Agent 编辑器表单的数据契约（表单字段形状与枚举值）。
  * 纯类型：无函数。编辑器行为逻辑见 `@/lib/logic/agents/agent-editor-state`。
  */
-import type { AgentDefinition } from "@novel-master/core/model/agent";
+import type { AgentDefinition, AgentMode } from "@novel-master/core/model/agent";
 import type { DynamicPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
 
 export type ToolsMode = "default" | "allow" | "deny";
 
-/** 智能体作用域（与域 {@link AgentDefinition}["mode"] 对应）。 */
-export type AgentMode = "primary" | "subagent" | "all";
+/** 智能体作用域：直接用核心的 {@link AgentDefinition}["mode"]，这里只转出。 */
+export type {AgentMode};
 
 /** Agent 编辑器表单（三区 layout，非扁平 prompts）。 */
 export type AgentEditorFormInput = {

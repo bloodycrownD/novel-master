@@ -42,7 +42,7 @@ export function RealPromptScreen() {
     const [openGroupIds, setOpenGroupIds] = useState<ReadonlySet<string>>(() => new Set());
     /**
    * load 请求序号（竞态守卫）：每次发起前 ++，响应回来后对不上号即整轮丢弃。
-   * 预览取数没有中止点（`buildSessionPromptInputAdapter` 不传 shouldBail，行为不变），
+   * 预览取数没有中止点，
    * 快速进出聚焦时旧响应可能后到、盖掉新一轮数据，故按序号过滤（与
    * `TokenUsageStatsScreen.reloadSeqRef` 同款）。
    */

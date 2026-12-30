@@ -3,24 +3,16 @@
  * Mobile agent run adapter — thin wrapper over core `AgentTurnService.run`。
  * 实现住 `impl/agent-run.service.ts`（`AgentRunService` 类，spec §5.5 改类）。
  */
-import {type AgentTurnScope} from '@novel-master/core/service/agent';
+import type {SessionScope} from '@novel-master/core/model/session';
+import type {RunAgentTurnOptions} from '@novel-master/core/service/agent';
 import {type AgentRunResult} from '@novel-master/core/model/agent';
 import type {AppError, Result} from '@novel-master/core/common';
-import type { MessageAttachment } from '@novel-master/core/model/message'
-import type { ComposerDraftTokenRange, AnnotateDraft } from "@novel-master/core/model/chat";
 
 
-export type AgentRunOptions = {
-    readonly stream?: boolean;
-    readonly allowResumeWithoutInput?: boolean;
-    readonly attachments?: readonly MessageAttachment[];
-    readonly annotateDrafts?: readonly AnnotateDraft[];
-    /** D9：确认胶囊区间（已换算到 trim 后正文坐标；空/缺失退回全量扫描）。 */
-    readonly excludedScanRanges?: readonly ComposerDraftTokenRange[];
-    readonly onUserMessageAppended?: () => void | Promise<void>;
-};
+/** 发送选项：核心 `RunAgentTurnOptions` 里界面能给的六项；作用域、流式回调等由手机端适配层自己注入。 */
+export type AgentRunOptions = Pick<RunAgentTurnOptions, "stream" | "allowResumeWithoutInput" | "attachments" | "annotateDrafts" | "excludedScanRanges" | "onUserMessageAppended">;
 
 export interface AgentRunService {
     /** Appends a user message and runs the agent loop (streaming via event bus). */
-    run(scope: AgentTurnScope, userContent: string, options?: AgentRunOptions): Promise<Result<AgentRunResult, AppError>>;
+    run(scope: SessionScope, userContent: string, options?: AgentRunOptions): Promise<Result<AgentRunResult, AppError>>;
 }

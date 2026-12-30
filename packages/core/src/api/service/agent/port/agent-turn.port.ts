@@ -16,6 +16,7 @@
  * @module api/service/agent/port/agent-turn
  */
 
+import type { SessionScope } from "@/api/model/session/session-scope.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
@@ -33,17 +34,12 @@ import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
-
-/** 一次 agent 对话回合的定位（项目 + 会话）。 */
-export interface AgentTurnScope {
-    readonly projectId: string;
-    readonly sessionId: string;
-}
+import type { SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
+import type { StreamFinalRateSnapshot } from "@/api/model/chat/stream-final-rate.js";
 
 /** {@link RunAgentTurnOptions.onAfterResolveModel} 的解析上下文快照。 */
 export interface RunAgentTurnAfterResolveContext {
-    readonly scope: AgentTurnScope;
+    readonly scope: SessionScope;
     readonly definition: AgentDefinition;
     readonly savedModelId: string;
     readonly workspaceModelId: string;
@@ -100,7 +96,7 @@ export interface RunAgentTurnOptions {
     readonly onRunFailed?: (ctx: {
         readonly stage: string;
         readonly error: unknown;
-        readonly scope: AgentTurnScope;
+        readonly scope: SessionScope;
         readonly savedModelId?: string;
         readonly stream: boolean
     }) => void;
@@ -209,7 +205,7 @@ export interface AgentTurnService {
      * 失败沿 `Result.err` 交回；事件副作用顺序（含前奏期 FAILED('') 补发）
      * 与实现本体逐位一致。
      */
-    run(scope: AgentTurnScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
+    run(scope: SessionScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
 
     /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
     isRunActive(sessionId: string): boolean;
@@ -221,7 +217,7 @@ export interface AgentTurnService {
     canAcceptRun(sessionId: string): boolean;
 
     /** 受理：状态机登记 starting 并写 starting 行（runId 空串占位，R14）。 */
-    acceptRun(input: SessionRunAcceptInput): void;
+    acceptRun(input: SessionScope): void;
 
     /** 状态机登记是否 starting|running（端上单元活跃判据的核心对应）。 */
     isRunStateActive(sessionId: string): boolean;
@@ -256,14 +252,5 @@ export interface AgentTurnService {
      * 身份加固字段，空串省略）；payload 空 = 删掉上一轮残留（本轮无速率时必须
      * 清，防水合把旧速率拼到本轮）。展示派生值——写失败只丢速率段（吞错留日志）。
      */
-    writeSessionFinalRate(sessionId: string, payload: SessionFinalRateInput | null): void;
+    writeSessionFinalRate(sessionId: string, payload: StreamFinalRateSnapshot | null): void;
 }
-
-/** {@link AgentTurnService.writeSessionFinalRate} 的载荷（速率快照结构化入参，序列化在核心管理器内完成）。 */
-export type SessionFinalRateInput = {
-    readonly rate: number;
-    readonly tokens: number;
-    readonly atMs: number;
-    /** 本次 run 身份（加固字段）；空串/缺省 = 旧格式值（水合兼容采用）。 */
-    readonly runId?: string;
-};

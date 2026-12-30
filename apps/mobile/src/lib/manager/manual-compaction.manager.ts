@@ -14,6 +14,7 @@
  *
  * @module lib/manager/manual-compaction.manager
  */
+import type {SessionScope} from '@novel-master/core/model/session';
 import type {Outcome} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import type {ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
@@ -24,7 +25,7 @@ export class ManualCompactionManager {
         return Container.get('compactionRepository');
     }
 
-    async run(scope: {readonly projectId: string; readonly sessionId: string}, hooks: ManualCompactionHooks = {}): Promise<Outcome<void>> {
+    async run(scope: SessionScope, hooks: ManualCompactionHooks = {}): Promise<Outcome<void>> {
         const outcome = await this.compactionRepository.runManualCompaction({projectId: scope.projectId, sessionId: scope.sessionId});
         if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') {
             try {

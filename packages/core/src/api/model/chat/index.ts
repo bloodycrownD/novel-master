@@ -20,10 +20,13 @@ export type { ChatMessageKey } from "./keys.js";
 export type { AtPathRef } from "./at-path-ref.js";
 export type { ChatLinkRoute, ChatLinkTarget } from "./chat-link-route.js";
 export type { SkillToolRef } from "./skill-tool-ref.js";
+export type { ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome } from "./composer-send-intent.js";
+export type { SessionPromptInputBundle } from "./session-prompt-input-bundle.js";
 // —— format 公式段（api/format.ts 的 mdl 部分，无状态公式派生，plan §0.3 放宽）——
 export { StreamMetricsLine } from "./format-stream-metrics-line.js";
 export type { StreamMetricsLineInput, StreamMetricsLineParts } from "./format-stream-metrics-line.js";
 export { StreamFinalRate } from "./stream-final-rate.js";
+export type { StreamFinalRateSnapshot } from "./stream-final-rate.js";
 /**
  * 「基线 + 增量」读值口径的两个纯函数（stream-metrics-native ①）：双端
  * 单元 / hook 共用的单点声明，避免同一公式各写一遍、命名各写一套。

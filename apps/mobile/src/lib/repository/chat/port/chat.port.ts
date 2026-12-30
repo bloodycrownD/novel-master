@@ -6,35 +6,13 @@
  */
 import type {ChatPartsService} from '@novel-master/core/service/chat';
 import type { NovelMasterChatMessage, MessageAttachment, RollbackMode } from '@novel-master/core/model/message'
-import type { ComposerDraftTokenRange } from '@novel-master/core/model/chat';
+import type { ComposerDraftTokenRange, ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome } from '@novel-master/core/model/chat';
+export type {ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome};
 import type {AppError, Result} from '@novel-master/core/common';
 
 /** descriptor/notFoundMessage 的返回类型包外无独立导出（core model/common 桶未转出），经核心端口成员索引取型防漂移。 */
 type RollbackConfirmDescriptor = ReturnType<ChatPartsService['descriptor']>;
 type CoreMessageDescriptor = ReturnType<ChatPartsService['notFoundMessage']>;
-
-/** 发送门闩入参（core api/model/chat/composer-send-intent 同构本地声明：该深路径不在 core exports 放行面，spec §3.3 两端本地结构化类型口径）。 */
-export type ComposerSendIntentInput = {
-    text: string;
-    canResumeWithoutInput: boolean;
-    hasAnnotateDrafts?: boolean;
-    hasModel?: boolean;
-    running?: boolean;
-};
-
-/** 发送门闩判定结果（core ComposerSendIntent 同构本地声明）。 */
-export type ComposerSendIntent = {
-    hasSendable: boolean;
-    allowResumeWithoutInput: boolean;
-    attachOnly: readonly [];
-    sendDisabled: boolean;
-};
-
-/** 发送链区间扫描产物（核心 ComposerSendScanOutcome 同构本地声明：核心未从公开桶转出）。 */
-export type ComposerSendScanOutcome = {
-    readonly attachments: readonly MessageAttachment[];
-    readonly excludedScanRanges: readonly ComposerDraftTokenRange[];
-};
 
 export interface ChatRepositoryPort {
     /** 全量扫描正文里的 `@path` 与 `$技能` token（atPaths 在前、skills 在后，与核心拼接顺序逐位一致）。 */

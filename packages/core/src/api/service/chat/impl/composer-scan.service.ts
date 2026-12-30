@@ -14,7 +14,7 @@ import type { ComposerSendIntent, ComposerSendIntentInput } from "@/api/model/ch
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { ComposerSendScanOutcome } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
+import type { ComposerSendScanOutcome } from "@/api/model/chat/composer-send-intent.js";
 import type { ChatAttachmentScanService as ChatAttachmentScanServicePort } from "../port/composer-scan.port.js";
 
 /** 无状态扫描单例（发送链门闩与区间编排经本单例暴露）。 */

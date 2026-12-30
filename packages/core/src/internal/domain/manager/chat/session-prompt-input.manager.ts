@@ -1,145 +1,156 @@
 /**
- * 会话提示词输入组装管理器（R7 · mobile session-prompt-input 与 desktop
- * session-prompt-input.service 的合并单源）：可见会话消息 + worktree/VFS
- * 上下文 → 当前 Agent 的 LLM 输入（real prompt / token count 共用）。
+ * 提示词输入引擎：一步请求的逻辑输入只在这里组装——常驻工作区前缀（workplace）→
+ * 附件水合（`PromptAssembler.prepare`）→ 渲染（`PromptBuilder.llmInput`）。
+ * agent-runner 每个 step 经 {@link SessionPromptInputManager.assemble} 调它（消息自己带进来）；
+ * 预览与 token 读口经 {@link SessionPromptInputManager.build} 调它（由本类解析 agent、读可见消息）。
  *
- * 链路与 core runner 同源（run-agent-turn.service.ts:7-9 头注释）：
- * resolveForProject → 可见消息 → workplace 组装 → PromptAssembler.prepare →
- * PromptBuilder.llmInput。零件全部现成（internal manager 直调，不引服务）。
- *
- * 弃权是空值不是异常：六处弃权点（resolve 后 / 可见读中断 / 读后 / 组装中断 /
- * 组装后 / prepare 后）沿 `Result.ok(null)` 返回——调用方判 null 保留旧标签
- * （error-matrix-final R3：异常哨兵退役）。两端 impl 的弃权分支逐字迁移。
+ * 中止走返回值不走异常：`assemble` 的 `checkpoint` 命中即返回 `null`，由调用方按各自口径收尾。
+ * 只有 run 侧会中止；读口（预览 / token 标签）没有中止点，组装只有几毫秒，不要这次读数时
+ * 由调用方把结果丢掉。
  *
  * @module domain/manager/chat/session-prompt-input
  */
 
-import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
-import { CoreContainer } from "@/api/registry/core-container.js";
+import type { LlmRequestContent } from "@/api/model/llm/index.js";
+import type { SessionScope } from "@/api/model/session/session-scope.js";
+import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import { assert } from "@/api/common/util/assert.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import type { HydratorSkillServiceSlice } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
+import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
+import type { VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 
-/** 会话提示词输入组装的产物（形状类型真源在 api/model/chat，此处按原路径再导出保既有 import 方）。 */
-export type { SessionPromptInputBundle };
-
-/** build 的分段弃权判据：真值即返回 null 哨兵（run 在途，调用方保留旧标签）。 */
-export interface SessionPromptBuildOptions {
-    readonly shouldBail?: () => boolean;
+/** 一步请求的组装入参：会话与工作区、本步可见消息、回合快照。 */
+export interface PromptInputParams {
+    /** file_cache 归属的会话。 */
+    readonly sessionId: string;
+    readonly projectId: string;
+    /** 规则评估与文件读取的会话工作区根；子 agent 时是父会话的工作区。 */
+    readonly workplaceRootPath: string;
+    readonly layout: AgentPromptLayout;
+    /** 本步可见消息（读口已在 SQL 层滤掉 hidden）。 */
+    readonly visible: readonly NovelMasterChatMessage[];
+    /** agent 链传会话可见前缀，workplace 回填读取先过路径闸；不传不限制。 */
+    readonly allowedPaths?: VfsPathPrefixes;
+    /** 回合快照：宏展开用的时间与 `$filetree` 预渲染结果；不传则渲染时现取。 */
+    readonly now?: Date;
+    readonly filetree?: string;
+    readonly skillsIndex?: readonly PromptSkillIndexEntry[];
+    /** 本步在回合里的序号，决定 once 类动态块是否渲染；缺省 0。 */
+    readonly agentStepIndex?: number;
+    /** 组装段之间的中止检查：返回非空即中止。 */
+    readonly checkpoint: () => Interrupt | null;
 }
 
-/** null = build 分段弃权（run 在途，调用方保留旧标签）；弃权走返回值不走异常。 */
-export type SessionPromptInputResult = Promise<Result<SessionPromptInputBundle | null, AppError>>;
+/** 组装产物；`build` 在此基础上再带 agent 定义。 */
+export interface SessionPromptInput {
+    readonly layout: AgentPromptLayout;
+    readonly renderContext: PromptRenderContext;
+    readonly input: LlmRequestContent;
+}
 
-/** 会话提示词输入组装管理器（编排体；分段弃权判据 shouldBail 逐段挂拦）。 */
-export class SessionPromptInputManager {
-    /** 可见消息读口（SQL 层滤 hidden）。 */
-    private get messages() { return CoreContainer.get("messageRuntimeService"); }
+export class SessionPromptInputManager extends BaseManager {
+    protected readonly row = "sessionPromptInputManager";
 
-    /** 会话级 KKV（workplace 组装与 prepare 消费）。 */
-    private get sessionKkv() { return CoreContainer.get("sessionKkv"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get messageRepository() { return this.container.get("messageRepository"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get agentResolveManager() { return this.container.get("agentResolveManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get sessionKkv() { return this.container.get("sessionKkv"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get vfsManager() { return this.container.get("vfsManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get workplaceManager() { return this.container.get("workplaceManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get skillManager() { return this.container.get("skillManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get promptAssembler() { return this.container.get("promptAssembler"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get promptBuilder() { return this.container.get("promptBuilder"); }
 
-    /** 单树 VFS 读口（vfsManager 行）。 */
-    private get vfs(): VfsManager { return CoreContainer.get("vfsManager"); }
-
-    /** workplace 管理器（内部行 workplaceManager；rootPath 是每个用到它的方法的首个参数，调用点按根上传）。 */
-    private get workplaceManager(): Pick<WorkplaceManager, "evaluateRuleView"> { return CoreContainer.get("workplaceManager"); }
-
-    /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
-    private get skillManager(): HydratorSkillServiceSlice { return CoreContainer.get("skillManager"); }
+    /** 解析 agent、读可见消息，再走 {@link assemble}（无中止点，产物一定非空）。 */
+    async build(scope: SessionScope, definition?: AgentDefinition): Promise<Result<SessionPromptInputBundle, AppError>> {
+        let resolved = definition;
+        if (resolved == null) {
+            const found = await this.agentResolveManager.resolveDefinitionForSession(scope.projectId, scope.sessionId);
+            if (!found.ok) { return Result.err(found.error); }
+            resolved = found.value.definition;
+        }
+        // 只拉可见消息：大会话里 hidden（压缩 / 置位产物）往往占多数，全量拉回并逐条解压是秒级卡顿。
+        const visibleRead = await this.messageRepository.queryByParams({ sessionId: scope.sessionId, hidden: false });
+        if (!visibleRead.ok) { return Result.err(visibleRead.error); }
+        const assembled = await this.assemble({
+            sessionId: scope.sessionId,
+            projectId: scope.projectId,
+            workplaceRootPath: VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId),
+            layout: resolved.prompts,
+            visible: visibleRead.value,
+            checkpoint: () => null,
+        });
+        // build 的检查点恒为「不中止」，assemble 不会返回 null。
+        assert(assembled != null, "[invariant] assemble aborted without a checkpoint source");
+        if (!assembled.ok) { return Result.err(assembled.error); }
+        const { layout, renderContext, input } = assembled.value;
+        return Result.ok({ definition: resolved, layout, renderContext, input });
+    }
 
     /**
-   * 组装当前 Agent + 会话的 LLM 输入。已知失败沿 `Result.err`。返回值是否可为空只取决于
-   * 有没有传 `shouldBail`：传了的分段弃权（run 在途）返回 `Result.ok(null)`——弃权是数据
-   * 不是错误（error-matrix-final R3）；没传的调用方拿到的产物一定非空。
-   */
-    build(scope: { projectId: string; sessionId: string }, definition?: AgentDefinition): Promise<Result<SessionPromptInputBundle, AppError>>;
-    build(scope: { projectId: string; sessionId: string }, definition: AgentDefinition | undefined, options: SessionPromptBuildOptions): SessionPromptInputResult;
-    async build(scope: { projectId: string; sessionId: string }, definition?: AgentDefinition, options?: SessionPromptBuildOptions): SessionPromptInputResult {
-        // 分段弃权：每段之间看一眼「run 是不是已经起步了」。mobile 真机实锤过
-        // 这条链会把 POST 派发从 +1.2s 拖到 +19.6s（build 与发送链抢同一条 SQLite
-        // 连接），desktop main 是同进程同连接，问题一模一样。
-        const shouldBail = options?.shouldBail;
+     * 组装一步请求的逻辑输入。已知失败沿 `Result.err`；`checkpoint` 命中返回 `null`（中止是数据不是错误）。
+     * workplace 段内部按文件粒度调 `checkpoint`，中止后第一个文件边界就停。
+     */
+    async assemble(params: PromptInputParams): Promise<Result<SessionPromptInput, AppError> | null> {
+        const { sessionId, projectId, layout, visible, checkpoint } = params;
+        const workplaceDeps = { workplace: this.workplaceManager, workplaceRootPath: params.workplaceRootPath, vfs: this.vfsManager, allowedPaths: params.allowedPaths, layout };
+        const workplace = await WorkplaceDisplayAssembler.assemble(sessionId, workplaceDeps, { checkpoint });
+        // 组装内的已知失败（如路径解析）沿 Result 返回，不吞成中止。
+        if (workplace.kind === "failed") { return Result.err(workplace.error); }
+        if (workplace.kind !== "completed") { return null; }
+        const { workplaceDisplay, files, prefixPaths, visiblePaths, fingerprint } = workplace.value;
+        if (checkpoint() != null) { return null; }
 
-        // 未预传入 definition 时才走 resolver（与双端同款的短路逻辑），
-        // 透传 scope.sessionId 让 core 解析链读到会话级绑定。
-        let resolved: AgentDefinition;
-        if (definition != null) {
-            resolved = definition;
-        } else {
-            const resolvedAgent = await CoreContainer.get("agentResolveManager").resolveDefinitionForSession(scope.projectId, scope.sessionId);
-            if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
-            resolved = resolvedAgent.value.definition;
-        }
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
-
-        // 只拉可见消息（SQL 层滤 hidden）：chip 的 prompt 组装只消费可见历史，
-        // 大会话里 hidden（压缩/置位产物）往往占多数，全量拉回并逐条解压正文
-        // 在大会话上是秒级卡顿（与 mobile 同款修法）。
-        const visibleRead = await this.messages.queryByParams({ sessionId: scope.sessionId, hidden: false });
-        if (!visibleRead.ok) { return Result.err(visibleRead.error); }
-        const visibleMessages = visibleRead.value;
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
-        const wtRootPath = VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId);
-        const wt = this.workplaceManager;
-        const vfs = this.vfs;
-        // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
-        // 挂分段弃权判据（2026-09-30 mobile「16s 原子组装段」治本的同款下沉）：
-        // run 起步后本刷新在第一个文件边界就死；中止沿 Outcome.cancelled/replaced
-        // 返回，此处映射 null 哨兵，读口判 null 的口径不变（error-matrix-final R3）。
-        // fingerprint 透传给 ctx——token 估算读数的记忆缓存靠它免掉
-        // 重复序列化/计数。
-        const workplaceArgs = { sessionKkv: this.sessionKkv, workplace: wt, workplaceRootPath: wtRootPath, vfs, layout: resolved.prompts };
-        const assembleOptions = { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
-        const assembled = await WorkplaceDisplayAssembler.assemble(scope.sessionId, workplaceArgs, assembleOptions);
-        if (assembled.kind === "failed") {
-            // 组装内的已知失败（如路径解析）沿 Result 返回，
-            // 不吞成弃权；收口在 token 读口的 resilient（err → fallback 降级）与
-            // preview 的 IPC err 转码。
-            return Result.err(assembled.error);
-        }
-        if (assembled.kind !== "completed") {
-            return Result.ok(null);
-        }
-        const { workplaceDisplay, files: workplaceFiles, prefixPaths, visiblePaths, fingerprint } = assembled.value;
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
-        const prepareRuntime = {
-            sessionId: scope.sessionId,
+        // assemble 先于 prepare：常驻前缀计入 seen，附件去重与最终提示词的可见序一致。
+        // seenPaths 只吃 full 档（attach 去重）；workplaceSeenPaths 吃全量可见档（workplace 省略判定）。
+        const prepared = await this.promptAssembler.prepare(visible, {
+            sessionId,
+            projectId,
             sessionKkv: this.sessionKkv,
-            vfs,
+            vfs: this.vfsManager,
+            // 智能体链传会话可见前缀：越界的附件按读失败 / 空清单处理。
+            allowedPaths: params.allowedPaths,
             seenPaths: prefixPaths,
-            // S0 双读（v1.5.30）：attach 去重只吃 full 档，workplace 省略判定吃全量可见档。
             workplaceSeenPaths: visiblePaths,
-            extraInfo: resolved.prompts.customAttach,
-            now: new Date(),
-            workplaceRootPath: wtRootPath,
-            // skillAttach hydrate（`$技能` 首次引用附全文），与 agent-runner 同源。
+            extraInfo: layout.customAttach,
+            now: params.now ?? new Date(),
+            workplaceRootPath: params.workplaceRootPath,
+            filetree: params.filetree,
+            // 技能读口不经过工具上下文：显式 `$技能` 引用不受工具禁用影响。
             skills: this.skillManager,
-            projectId: scope.projectId,
-        };
-        const prepared = await CoreContainer.get("promptAssembler").prepare(visibleMessages, prepareRuntime);
+        });
         if (!prepared.ok) { return Result.err(prepared.error); }
-        const messages = prepared.value;
-        if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) { return Result.ok(null); }
-        const ctx: PromptRenderContext = {
+        if (checkpoint() != null) { return null; }
+
+        const renderContext: PromptRenderContext = {
             workplaceDisplay,
-            messages,
-            workplaceRootPath: wtRootPath,
-            // 结构化文件清单（预览侧 workplace 二级卡数据源）：组装顺产直通。
-            workplaceFiles,
+            messages: prepared.value,
+            workplaceRootPath: params.workplaceRootPath,
+            // 结构化文件清单（预览侧 workplace 二级卡数据源）。
+            workplaceFiles: files,
+            // 组装指纹：token 估算读数的记忆缓存靠它免掉重复序列化 / 计数。
             workplaceFingerprint: fingerprint,
+            now: params.now,
+            filetree: params.filetree,
+            skillsIndex: params.skillsIndex,
         };
-        // 预览与 token 计数默认 agentStepIndex 为 0，含 once dynamic 块。
-        const built = await CoreContainer.get("promptBuilder").llmInput(resolved.prompts, ctx);
+        const built = await this.promptBuilder.llmInput(layout, renderContext, { agentStepIndex: params.agentStepIndex ?? 0 });
         if (!built.ok) { return Result.err(built.error); }
-        return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value });
+        return Result.ok({ layout, renderContext, input: built.value });
     }
 }

@@ -7,6 +7,7 @@
  * @module lib/service/chat/impl/manual-compaction.service
  */
 
+import type {SessionScope} from '@novel-master/core/model/session';
 import type {Outcome} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import type {ManualCompactionHooks, ManualCompactionService as ManualCompactionServicePort} from '../port/manual-compaction.port';
@@ -19,7 +20,7 @@ export class ManualCompactionService implements ManualCompactionServicePort {
         return Container.get('manualCompactionManager');
     }
 
-    async run(scope: {readonly projectId: string; readonly sessionId: string}, hooks: ManualCompactionHooks = {}): Promise<Outcome<void>> {
+    async run(scope: SessionScope, hooks: ManualCompactionHooks = {}): Promise<Outcome<void>> {
         return this.manualCompactionManager.run(scope, hooks);
     }
 }

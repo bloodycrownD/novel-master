@@ -3,15 +3,12 @@
  * `impl/workplace-block.service.ts`（WorkplaceBlockManager 类，实例经
  * 登记表 `Container.get('workplaceBlock')` 取用）。
  */
-export interface SessionWorkplaceBlockScope {
-    readonly projectId: string;
-    readonly sessionId: string;
-}
+import type {SessionScope} from '@novel-master/core/model/session';
 
 export interface WorkplaceBlockService {
     /**
-   * 手动重置常驻工作区缓存：清会话文件缓存域，并清 Composer 上条。
-   * 不必清 annotate store。
-   */
-    clearSessionKkv(scope: SessionWorkplaceBlockScope): Promise<{workplaceDisplay: string; capturedAtMs: number}>;
+     * 手动重置常驻工作区缓存：清会话文件缓存域，并清 Composer 上条。
+     * 不必清 annotate store。
+     */
+    clearSessionKkv(scope: SessionScope): Promise<{workplaceDisplay: string; capturedAtMs: number}>;
 }

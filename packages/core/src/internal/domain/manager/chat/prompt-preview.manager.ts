@@ -7,19 +7,13 @@
  * 会话当前模型（ModelManager.queryBySession）→ previewThinkingContext → ThinkingContextFilter.applyForLlm →
  * PromptBuilder.previewTurns。
  *
- * AssertionError 弃权通道归属预览链：预览固定不传 shouldBail，核心编排内
- * sessionPromptInput 的 null 分支不可达时按现口径抛 AssertionError——nm-throw
- * keep 注释与文案自两端适配器逐字随迁（desktop prompt-preview.service.ts:45 /
- * mobile prompt-preview.service.ts:57）。
- *
  * @module domain/manager/chat/prompt-preview
  */
 
-import { AssertionError } from "@/api/common/util/assert.js";
+import type { SessionScope } from "@/api/model/session/session-scope.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmProtocolKind } from "@/api/model/llm/index.js";
-import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
@@ -74,7 +68,7 @@ export class PreviewThinkingContext {
     }
 }
 
-/** 真实提示词预览编排管理器（预览固定不传 shouldBail，弃权分支不可达）。 */
+/** 真实提示词预览编排管理器。 */
 export class PromptPreviewManager {
     /** 会话提示词输入组装管理器（R7；内部行 sessionPromptInputManager，无状态）。 */
     private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
@@ -84,22 +78,15 @@ export class PromptPreviewManager {
 
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
-    async buildRealTurns(scope: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
+    async buildRealTurns(scope: SessionScope): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① resolveForProject（Err 并进本编排通道）。
         const resolvedAgent = await CoreContainer.get("agentResolveManager").resolveDefinitionForSession(scope.projectId, scope.sessionId);
         if (!resolvedAgent.ok) { return Result.err(resolvedAgent.error); }
         const definition = resolvedAgent.value.definition;
-        // ② 会话提示词输入组装（预览不传 shouldBail）。
+        // ② 会话提示词输入组装（预览没有中止点，产物一定非空）。
         const built = await this.sessionPromptInput.build(scope, definition);
         if (!built.ok) { return Result.err(built.error); }
-        const bundle: SessionPromptInputBundle | null = built.value;
-        if (bundle == null) {
-            // 预览不传 shouldBail，弃权不可达——编程错误（error-matrix-final R3 后
-            // build 返回值含 null），按不变量破断言出。
-            // nm-throw: keep — 本项目编程错误约定：不变量破坏（预览固定不传 shouldBail，弃权分支代码写错才可达），按总纲走 AssertionError，不占产品码，依赖方 IPC 兜底转码收口
-            throw new AssertionError("prompt preview 未传 shouldBail，弃权不应出现");
-        }
-        const { layout, ctx } = bundle;
+        const { layout, renderContext } = built.value;
         // ③ 技能预算（与 agent-runner 同源：effectiveSkills 生效清单）。D4 联动：
         // resolve 后名单不含 skill（policy 禁用）时保持 undefined，预览不出现
         // 技能索引段——工具与索引同进退；清单读取失败沿 Result.err 接力不静默降级。
@@ -126,15 +113,15 @@ export class PromptPreviewManager {
         const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve(model.ok ? model.value.id : undefined);
         if (!thinkingResult.ok) { return Result.err(thinkingResult.error); }
         const thinking = thinkingResult.value;
-        // ⑥ 预览输入 ctx.messages 不含合成消息，但容量 1 判定只看 assistant 消息，
+        // ⑥ 预览输入 renderContext.messages 不含合成消息，但容量 1 判定只看 assistant 消息，
         // 判定代码与 wire 侧同一段，两侧保留集合一致（T-PV2）。
-        const filteredMessages = ThinkingContextFilter.applyForLlm(ctx.messages, {
+        const filteredMessages = ThinkingContextFilter.applyForLlm(renderContext.messages, {
             enabled: thinking.enabled,
             protocol: thinking.protocol,
             retainProtocolMinimum: false,
             requestThinkingEnabled: thinking.requestThinkingEnabled,
         });
-        const previewCtx: PromptRenderContext = skillsIndex != null ? { ...ctx, skillsIndex, messages: filteredMessages } : { ...ctx, messages: filteredMessages };
+        const previewCtx: PromptRenderContext = skillsIndex != null ? { ...renderContext, skillsIndex, messages: filteredMessages } : { ...renderContext, messages: filteredMessages };
         // ⑦ structured turns。
         const turns = await CoreContainer.get("promptBuilder").previewTurns(layout, previewCtx, { includeThinkingBlocks: thinking.enabled });
         if (!turns.ok) { return Result.err(turns.error); }
