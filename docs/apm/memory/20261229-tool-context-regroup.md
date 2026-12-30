@@ -467,3 +467,5 @@ assistant：
 
 **验证**：9 个 workspace 类型检查通过；nm-style PASS（补了 `PromptBuilder.llmInput` 的保留标注）；test/architecture 103 过 2 红（已知两条）；公开入口快照 65/66（已知那条实例一致性）；prompt-usage 3 / session-prompt-input 3 / builtin-tools 7 / vfs-edit-lock 6 全绿。
 **留给测试轮**：引用 `PromptLlmInput` / `EstimateSessionParams` / `SessionRunAcceptInput` / `SessionFinalRateInput` / `SessionAgentMeta` 的旧测试，以及手机端按旧的手写类型写的 jest 用例。
+
+**提交（第 31–35 轮）**：`342bfe48e`，已推送；负责人自改的 `docs/Iterations/implementation-simplification/spec.md` 与 `.openidea/` 照旧未带。
