@@ -5,7 +5,7 @@
  *
  * @module lib/service/vfs/impl/workplace-block.service
  */
-import type {SessionScope} from '@novel-master/core/model/session';
+import type {SessionScope} from '../../../model/scope/session-scope';
 import {CoreServices} from '@novel-master/core/registry';
 import type {WorkplaceBlockService as WorkplaceBlockPort} from '../port/workplace-block.port';
 

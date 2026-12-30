@@ -16,6 +16,7 @@ import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-works
 import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
+import type { SessionPromptInput } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import type { AgentToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
@@ -175,7 +176,7 @@ export class DefaultAgentRunner {
 
         const maxSteps = options.maxSteps ?? options.definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
         // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，runner 不再手动维护。
-        const doomLoop = new DoomLoopDetector(options.definition.runtime);
+        const doomLoop = new DoomLoopDetector();
 
         const tools = ToolDefinitionsRegistry.fromRegistry(this.toolRegistry.getByNames(options.toolNames).map((tool) => tool.definition), toolCtx);
         // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
@@ -193,11 +194,6 @@ export class DefaultAgentRunner {
         // 父工作区）。workplace 根与 VFS 归属同一 session 视图。
         const wtRootPath = VfsRoots.sessionWorkplace(projectId, session.workplaceScopeSessionId);
 
-        // 宏展开回合快照：时间戳与 $filetree 在 run 开始时取一次，回合内所有 step 复用。
-        // 回合内的变更只来自 agent 自己的工具调用（模型已从工具轮次得知），
-        // 固定快照不丢信息，且让回合内每步请求成为前一步的纯追加，提升 provider 前缀缓存命中。
-        const turnNow = new Date();
-
         // run 级 usage 累计基线（跨 step 存活）：前序 step 请求 done 后并入的
         // 输出侧终值之和。每 step 流中 usage 事件是 step 口径累计，透传前以
         // 该基线换算为 run 级（多 step 累加），payload 直接带 run 级值、消费端
@@ -212,20 +208,26 @@ export class DefaultAgentRunner {
         // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
         // （STARTED 未发，入口壳补 FAILED('')）。
         const savedModelFound = await this.modelRepository.queryById({ id: options.savedModelId, enabled: true });
-        if (!savedModelFound.ok) { return Result.err(savedModelFound.error); }
+        if (!savedModelFound.ok) {
+            return Result.err(savedModelFound.error);
+        }
         if (savedModelFound.value == null) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: options.savedModelId }));
         }
         const savedModel = savedModelFound.value;
         // 发请求要用的服务商、密钥、采样与思考参数一轮只解析一次；循环里每一步只换消息。
         const providerFound = await this.providerManager.queryById(savedModel.providerId);
-        if (!providerFound.ok) { return Result.err(providerFound.error); }
+        if (!providerFound.ok) {
+            return Result.err(providerFound.error);
+        }
         if (providerFound.value == null) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${savedModel.providerId}`, providerId: savedModel.providerId }));
         }
         const provider = providerFound.value;
         const apiKeyFound = await this.providerManager.queryApiKeyByProvider(provider);
-        if (!apiKeyFound.ok) { return Result.err(apiKeyFound.error); }
+        if (!apiKeyFound.ok) {
+            return Result.err(apiKeyFound.error);
+        }
         const apiKey = apiKeyFound.value;
         const savedSampling = savedModel.settings.sampling;
         const sampling = savedSampling.enabled && savedSampling.params != null ? savedSampling.params : undefined;
@@ -324,28 +326,10 @@ export class DefaultAgentRunner {
         }
 
         try {
-            // wt 提升到循环外（仅取一次）：工作区管理器经内部行 workplaceManager 取（零参行，
-            // §5.4 核心内部链直用管理器不走应用侧门面——与 run-agent-turn 同款），run 内根
-            // 路径 wtRootPath 作为方法参数逐调用上传；每步重建会让评估链 inFlight 并发去重
-            // 跨 step 失效，提升语义不变。
-            const wt = CoreContainer.get("workplaceManager");
-            // 回合快照预取：文本含 `$filetree` 时渲染一次供回合内全部 step 复用，
-            // 否则不渲染（回退实时渲染，等价旧行为——不含该宏时也不会走到渲染）。
-            const macroLayout = options.definition.prompts;
-            const macroParts: string[] = [];
-            if (typeof macroLayout.customAttach === "string") {
-                macroParts.push(macroLayout.customAttach);
-            }
-            if (macroLayout.dynamicEnabled === true) {
-                macroParts.push(...macroLayout.dynamic.map((block) => block.content));
-            }
-            const wantsTree = macroParts.join("\n").includes("$filetree");
-            let turnFiletree: string | undefined;
-            if (wantsTree) {
-                const rendered = await wt.renderFileTree(wtRootPath);
-                if (!rendered.ok) { return finishRunFailure(rendered.error); }
-                turnFiletree = rendered.value;
-            }
+            // 回合快照（时间、`$filetree`）由提示词输入引擎按 runId 记：时间戳与文件树在回合内
+            // 第一次用到时取一次、所有 step 复用——回合内的变更只来自 agent 自己的工具调用
+            // （模型已从工具轮次得知），固定快照不丢信息，且让每步请求成为前一步的纯追加，
+            // 提升 provider 前缀缓存命中。run 结束在 finally 里 releaseRun。
             for (let step = 0; step < maxSteps; step++) {
                 if (signal?.aborted) {
                     await handleAbort("loop_start");
@@ -364,29 +348,36 @@ export class DefaultAgentRunner {
 
                 // 提示词输入引擎（与预览 / token 读口同一条链）：workplace 组装 → 附件水合 → 渲染。
                 // 规则评估按 wtRootPath（子 agent 时 = 父工作区）；file_cache 按 session 自身
-                // （kkvScopeSessionId 永远 = 自身，子会话缓存隔离）。组装段是无观察点的长原子块，
-                // 引擎按文件粒度调 checkpoint，中止沿 null 返回——在此显式路由进 handleAbort，
+                // （kkvScopeSessionId 永远 = 自身，子会话缓存隔离）。运行器终止时连带掐断这一次
+                // 组装，引擎在文件边界自己停下——非完成分支在此显式路由进 handleAbort，
                 // 不能依赖下方 catch 的 signal?.aborted 兜底判定。
                 // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。
-                const assembled = await this.sessionPromptInput.assemble({
+                const assembling = this.sessionPromptInput.assemble({
                     sessionId,
                     projectId,
                     workplaceRootPath: wtRootPath,
                     layout: options.definition.prompts,
                     visible,
                     allowedPaths: toolCtx.allowedPaths,
-                    now: turnNow,
-                    filetree: turnFiletree,
+                    runId,
                     skillsIndex,
                     agentStepIndex: step,
-                    checkpoint: () => AbortScopeFactory.interruptOf(signal),
                 });
-                if (assembled == null) {
+                const detachAssemble = scope.onCancel(() => assembling.abort());
+                let assembled: Outcome<Result<SessionPromptInput, AppError>>;
+                try {
+                    assembled = await assembling.result;
+                } finally {
+                    detachAssemble();
+                }
+                if (assembled.kind !== "completed") {
                     await handleAbort("after_prompt_input_assemble");
                     break;
                 }
-                if (!assembled.ok) { return finishRunFailure(assembled.error); }
-                const { renderContext: promptRenderCtx, input: promptInput } = assembled.value;
+                if (!assembled.value.ok) {
+                    return finishRunFailure(assembled.value.error);
+                }
+                const { renderContext: promptRenderCtx, input: promptInput } = assembled.value.value;
 
                 // skill load seen 共享（方向 A）：把本请求可见窗口内 `$` 引用过的
                 // 技能名回填进 skills 闭包，load 工具据此返回短提示（与 $ 附件
@@ -418,7 +409,9 @@ export class DefaultAgentRunner {
                         visibleMessageCount,
                     };
                     const evaluated = await compactionConditions!.shouldRequestCompaction(options.session, compactionEvaluation);
-                    if (!evaluated.ok) { return finishRunFailure(evaluated.error); }
+                    if (!evaluated.ok) {
+                        return finishRunFailure(evaluated.error);
+                    }
                     const shouldCompact = evaluated.value;
                     if (signal?.aborted) {
                         await handleAbort("after_compaction_eval");
@@ -434,7 +427,9 @@ export class DefaultAgentRunner {
                         const compaction = compactionMessages == null ? null : CoreContainer.get("compactionOps");
                         assert(compaction != null, "compaction requires messages");
                         const hiddenDepth = await compactionConditions!.getHideStartDepth();
-                        if (!hiddenDepth.ok) { return finishRunFailure(hiddenDepth.error); }
+                        if (!hiddenDepth.ok) {
+                            return finishRunFailure(hiddenDepth.error);
+                        }
                         const hideStartDepth = hiddenDepth.value;
                         await compaction.run({ sessionId, hideStartDepth });
                         stepCompactionEmitted = true;
@@ -564,7 +559,9 @@ export class DefaultAgentRunner {
                         break;
                     }
                     // 失败交统一失败收尾；流式时结果从结束事件上取，被取消也带着已输出的内容，存下来之后再退出。
-                    if (requested.kind === "failed") { return finishRunFailure(requested.error); }
+                    if (requested.kind === "failed") {
+                        return finishRunFailure(requested.error);
+                    }
                     const value = requested.kind === "completed" ? requested.value : undefined;
                     interrupted = requested.kind !== "completed";
                     const streamed = stepResult ?? value;
@@ -668,7 +665,9 @@ export class DefaultAgentRunner {
                     };
                     if (streamRow.id != null) {
                         const completed = await session.updateByParams(streamRow.id, completeChanges);
-                        if (!completed.ok) { return finishRunFailure(completed.error); }
+                        if (!completed.ok) {
+                            return finishRunFailure(completed.error);
+                        }
                         const begun = streamRow.message;
                         if (completed.value && begun != null) {
                             // 流式行建行时没有用量：把本轮用量补到落库后的那条消息上，账本记的是这一份。
@@ -683,7 +682,9 @@ export class DefaultAgentRunner {
                             .extra(result.extra)
                             .build();
                         const appended = await session.append(assistantMessage);
-                        if (!appended.ok) { return finishRunFailure(appended.error); }
+                        if (!appended.ok) {
+                            return finishRunFailure(appended.error);
+                        }
                         assistantStored = appended.value;
                     }
                     const assistantMessageId = assistantStored.id;
@@ -695,7 +696,9 @@ export class DefaultAgentRunner {
                             providerId: savedModel.providerId,
                             modelName: savedModel.vendorModelId,
                         });
-                        if (!usageRecorded.ok) { return finishRunFailure(usageRecorded.error); }
+                        if (!usageRecorded.ok) {
+                            return finishRunFailure(usageRecorded.error);
+                        }
                     }
                     assistantAppendedInRun = true;
                     if (publishRunLifecycle) {
@@ -844,7 +847,9 @@ export class DefaultAgentRunner {
                     break;
                 }
                 const appendedResults = await session.append(NovelMasterChatMessage.builder().role("user").content(toolResults).build());
-                if (!appendedResults.ok) { return finishRunFailure(appendedResults.error); }
+                if (!appendedResults.ok) {
+                    return finishRunFailure(appendedResults.error);
+                }
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_STEP_COMMITTED, {
                         sessionId,
@@ -871,6 +876,8 @@ export class DefaultAgentRunner {
             } else {
                 return finishRunFailure(e);
             }
+        } finally {
+            this.sessionPromptInput.releaseRun(runId);
         }
 
         if (publishRunLifecycle) {

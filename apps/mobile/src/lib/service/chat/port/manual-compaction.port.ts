@@ -9,7 +9,7 @@
  * `SessionDetailScreen.handleCompact`，两份在「失败出口补哪些 UI 尾巴、抛错
  * 出口补哪些 UI 尾巴」上已漂移五处。本入口把编排收成唯一一份。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
+import type {SessionScope} from '../../../model/scope/session-scope';
 import type {Outcome} from '@novel-master/core/common';
 
 /**

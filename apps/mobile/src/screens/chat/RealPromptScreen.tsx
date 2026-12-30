@@ -104,8 +104,7 @@ export function RealPromptScreen() {
                 lastSessionRef.current = sessionId;
             }
             try {
-                const previewScope = {projectId, sessionId};
-                const built = await Container.get('promptPreview').buildRealTurns(previewScope);
+                const built = await Container.get('promptPreview').buildRealTurns(sessionId);
                 if (requestId !== requestIdRef.current) {
                     return; // 过期响应：新一轮取数已在途，丢弃本轮结果。
                 }

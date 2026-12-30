@@ -9,7 +9,6 @@
  * @module lib/service/chat/impl/chat-prompt-tokens.service
  */
 
-import type {SessionScope} from '@novel-master/core/model/session';
 import {Result, AppError, AppErrorOps, Outcome} from '@novel-master/core/common';
 import type {InFlightRequest} from '@novel-master/core/common';
 import type {SessionTokenStats} from '@novel-master/core/model/tokenizer';
@@ -42,11 +41,11 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     }
 
     // nm-style: keep-public — ChatPromptTokenLabel 端口实现（hook 经 Container 取件按名调用），不是可内联的单点函数。
-    loadResilient(scope: SessionScope): InFlightRequest<Result<string, AppError>> {
-        const read = this.promptUsageRepository.estimateSession({projectId: scope.projectId, sessionId: scope.sessionId});
+    loadResilient(sessionId: string): InFlightRequest<Result<string, AppError>> {
+        const read = this.promptUsageRepository.estimateSession(sessionId);
         // 在途请求原样透出：调用方按停时核心侧落 Replaced（没有新读数）；这里只把完成分支的读数加工成标签。
         return {
-            result: read.result.then(outcome => Outcome.map(outcome, stats => this.toLabel(scope.sessionId, stats))),
+            result: read.result.then(outcome => Outcome.map(outcome, stats => this.toLabel(sessionId, stats))),
             abort: () => read.abort(),
         };
     }

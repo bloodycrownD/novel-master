@@ -3,7 +3,6 @@
  *
  * @module domain/model/events/event-types
  */
-import type { SessionScope } from "../session/session-scope.js";
 
 /** User-configurable and lifecycle event type strings. */
 export const EVENT_AGENT_RUN_STARTED = "agent.run.started" as const;
@@ -138,8 +137,11 @@ export interface ProjectDeletePayload {
     readonly sessionIds: readonly string[];
 }
 
-/** 一个会话的归属定位（事件载荷用的名字）：形状就是 `SessionScope`。 */
-export type SessionRef = SessionScope;
+/** 一个会话的归属定位（事件载荷用的名字）：项目 + 会话。 */
+export interface SessionRef {
+    readonly projectId: string;
+    readonly sessionId: string;
+}
 
 export type SessionCreatePayload = SessionRef;
 

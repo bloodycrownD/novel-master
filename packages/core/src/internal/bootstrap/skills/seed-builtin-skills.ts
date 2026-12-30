@@ -70,7 +70,6 @@ description: 智能体定义管理指南：直接编辑 meta/agents/ 下的 YAML
 - model（可选，string）：固定模型指针。陷阱：值是 savedModelId（保存模型的 UUID），不是模型名——填模型名会在保存时校验失败。不知道该填什么就整个字段省略，会话沿用当前模型。
 - runtime（可选，对象）：
   - maxSteps：单回合最大工具步数；
-  - doomLoopThreshold / doomLoopCrossRoundWindow：死循环检测阈值与跨回合窗口。
 - tools（可选，对象）：工具策略，allow / deny 两个数组二选一（同时给会校验失败），元素必须是已注册工具名；缺省 = 全部已注册工具可用。工具名拼错会在保存校验时报具体名字。
 
 ## prompts 三区布局

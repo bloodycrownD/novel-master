@@ -3,7 +3,6 @@
  * Mobile agent run adapter — thin wrapper over core `AgentTurnService.run`。
  * 实现住 `impl/agent-run.service.ts`（`AgentRunService` 类，spec §5.5 改类）。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
 import type {RunAgentTurnOptions} from '@novel-master/core/service/agent';
 import {type AgentRunResult} from '@novel-master/core/model/agent';
 import type {AppError, Result} from '@novel-master/core/common';
@@ -14,5 +13,5 @@ export type AgentRunOptions = Pick<RunAgentTurnOptions, "stream" | "allowResumeW
 
 export interface AgentRunService {
     /** Appends a user message and runs the agent loop (streaming via event bus). */
-    run(scope: SessionScope, userContent: string, options?: AgentRunOptions): Promise<Result<AgentRunResult, AppError>>;
+    run(sessionId: string, userContent: string, options?: AgentRunOptions): Promise<Result<AgentRunResult, AppError>>;
 }

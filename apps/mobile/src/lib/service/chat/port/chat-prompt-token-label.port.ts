@@ -5,7 +5,6 @@
  * 本端口只剩读口转调、run 在途判定与实时估算权重预热三口。实现住
  * `../impl/chat-prompt-tokens.service.ts`。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
 import type {Result, AppError, InFlightRequest} from '@novel-master/core/common';
 
 /**
@@ -20,7 +19,7 @@ export interface ChatPromptTokenLabel {
      * `estimateSession`（返回类型随核心 SessionTokenStats），标签由 core
      * `TokenFormat` 两档（真实 `=` / 估算 `≈`）统一给出。
      */
-    loadResilient(scope: SessionScope): InFlightRequest<Result<string, AppError>>;
+    loadResilient(sessionId: string): InFlightRequest<Result<string, AppError>>;
 
     /** run 在途判定的薄委托：hook 的冻结闸经这里读核心 run 服务（isRunActive）。 */
     isAgentRunInFlight(sessionId: string): boolean;

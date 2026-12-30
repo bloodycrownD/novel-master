@@ -16,7 +16,6 @@
  * @module api/service/agent/port/agent-turn
  */
 
-import type { SessionScope } from "@/api/model/session/session-scope.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
@@ -39,7 +38,7 @@ import type { StreamFinalRateSnapshot } from "@/api/model/chat/stream-final-rate
 
 /** {@link RunAgentTurnOptions.onAfterResolveModel} 的解析上下文快照。 */
 export interface RunAgentTurnAfterResolveContext {
-    readonly scope: SessionScope;
+    readonly session: Session;
     readonly definition: AgentDefinition;
     readonly savedModelId: string;
     readonly workspaceModelId: string;
@@ -96,7 +95,7 @@ export interface RunAgentTurnOptions {
     readonly onRunFailed?: (ctx: {
         readonly stage: string;
         readonly error: unknown;
-        readonly scope: SessionScope;
+        readonly session: Session;
         readonly savedModelId?: string;
         readonly stream: boolean
     }) => void;
@@ -205,7 +204,7 @@ export interface AgentTurnService {
      * 失败沿 `Result.err` 交回；事件副作用顺序（含前奏期 FAILED('') 补发）
      * 与实现本体逐位一致。
      */
-    run(scope: SessionScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
+    run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
 
     /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
     isRunActive(sessionId: string): boolean;
@@ -216,8 +215,8 @@ export interface AgentTurnService {
     /** 受理门禁（R14 双判据）：状态机 starting|running 在途或 registry 已注册即拒绝。 */
     canAcceptRun(sessionId: string): boolean;
 
-    /** 受理：状态机登记 starting 并写 starting 行（runId 空串占位，R14）。 */
-    acceptRun(input: SessionScope): void;
+    /** 受理：状态机登记 starting（starting 行在 run() 读到会话行后落库，runId 空串占位，R14）。 */
+    acceptRun(sessionId: string): void;
 
     /** 状态机登记是否 starting|running（端上单元活跃判据的核心对应）。 */
     isRunStateActive(sessionId: string): boolean;

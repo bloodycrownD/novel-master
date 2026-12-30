@@ -6,7 +6,7 @@
  * @module domain/model/tool/tool-context
  */
 
-import type { SessionScope } from "@/api/model/session/session-scope.js";
+import type { Session } from "@/api/model/session/session.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
@@ -38,17 +38,17 @@ export interface RunChildAgentOptions {
  * 工具准入名单不在这里：持有名单的是 agent-runner，它在派发前校验。
  */
 export interface ToolRunScope {
-    readonly session: SessionScope;
+    readonly session: Session;
 }
 
 /** `task` 工具独有的子代理装配闭包：只留捕获了「父回合」状态的几样；主 / 子装配点各注入一份（孙 agent 时 task 已被名单筛选 deny）。 */
 export interface BuiltinToolSubagentContext {
-    /** 直接父会话 id：主装配点填 `scope.sessionId`、子装配点填 `childSessionId`；建子会话与续用归属校验都用它。 */
+    /** 直接父会话 id：主装配点填 `session.id`、子装配点填 `childSessionId`；建子会话与续用归属校验都用它。 */
     readonly parentSessionId: string;
     /** 目标子会话当前是否有 in-flight run（软闸，给出可读引导文案）；abort 登记表是回合服务的私有状态，所以由装配点绑好。 */
     readonly isSessionRunActive: (sessionId: string) => boolean;
     /** 派生 AbortController 并跑完子 agent；已知失败沿 Result 回传，返回值不含正文（task 自己取末条 assistant text）。 */
-    readonly runChildAgent: (def: AgentDefinition, childSessionId: string, opts: RunChildAgentOptions) => Promise<Result<AgentRunResult, AppError>>;
+    readonly runChildAgent: (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions) => Promise<Result<AgentRunResult, AppError>>;
     /** 解析子 agent 模型：子 pin → 父 savedModelId → 报错（不走 workspace fallback）。 */
     readonly resolveChildModelId: (def: AgentDefinition) => Result<ResolveChildModelIdResult, AppError>;
     /** 当前 agent 的递归深度：主 agent depth=0，子 depth=1，孙 depth=2。 */

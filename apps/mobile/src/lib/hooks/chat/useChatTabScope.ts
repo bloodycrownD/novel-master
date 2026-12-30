@@ -178,7 +178,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         // loadChatAgentMeta 重建 meta（tokenLabel 归 ''）先清场，不会串显。
         setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel: prev.tokenLabel || '…'}));
         try {
-            const request = Container.get('chatPromptTokens').loadResilient({projectId, sessionId});
+            const request = Container.get('chatPromptTokens').loadResilient(sessionId);
             chatTokenLabelRequestRef.current = request;
             const outcome = await request.result;
             if (chatTokenLabelRequestRef.current === request) {

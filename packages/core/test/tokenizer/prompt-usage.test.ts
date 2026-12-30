@@ -9,7 +9,7 @@ novelMasterTestFixture();
 
 const TIMEOUT = { timeout: 10_000 };
 
-/** 建一个没配模型的会话，返回作用域与 token 读口。 */
+/** 建一个没配模型的会话，返回会话 id 与 token 读口。 */
 async function newScope(): Promise<{ projectId: string; sessionId: string; manager: PromptUsageManager }> {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
@@ -19,9 +19,9 @@ async function newScope(): Promise<{ projectId: string; sessionId: string; manag
 
 describe("会话 token 读口（在途请求）", () => {
     it("不按停时落到完成分支：带着 token 数与上下文窗口的读数", TIMEOUT, async () => {
-        const { projectId, sessionId, manager } = await newScope();
+        const { sessionId, manager } = await newScope();
 
-        const outcome = await manager.estimateSession({ projectId, sessionId }).result;
+        const outcome = await manager.estimateSession(sessionId).result;
 
         assert.ok(outcome.kind === "completed");
         assert.ok(outcome.value.ok);
@@ -30,17 +30,17 @@ describe("会话 token 读口（在途请求）", () => {
     });
 
     it("发起后立刻按停：落 Replaced，不等计算", TIMEOUT, async () => {
-        const { projectId, sessionId, manager } = await newScope();
+        const { sessionId, manager } = await newScope();
 
-        const request = manager.estimateSession({ projectId, sessionId });
+        const request = manager.estimateSession(sessionId);
         request.abort();
 
         assert.equal((await request.result).kind, "replaced");
     });
 
     it("落定之后再按停没有任何效果", TIMEOUT, async () => {
-        const { projectId, sessionId, manager } = await newScope();
-        const request = manager.estimateSession({ projectId, sessionId });
+        const { sessionId, manager } = await newScope();
+        const request = manager.estimateSession(sessionId);
 
         const settled = await request.result;
         request.abort();

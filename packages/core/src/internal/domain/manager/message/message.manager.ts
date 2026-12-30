@@ -46,7 +46,7 @@ export class MessageManager extends BaseManager {
         const createdAtMs = Date.now();
         let vendorModelId: string | null = null;
         if (message.role === "assistant") {
-            const model = await this.modelManager.queryBySession(sessionId);
+            const model = await this.modelManager.queryBySession(foundSession.value);
             if (!model.ok) {
                 return Result.err(model.error);
             }

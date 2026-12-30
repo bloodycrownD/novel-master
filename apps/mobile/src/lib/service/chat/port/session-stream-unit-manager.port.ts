@@ -12,7 +12,6 @@
  * - manager 对外契约（构造参数、startRun options、三桥、run 态持久层窄口、
  *   settled 投影与 idle 消息面读口形状）。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
 import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
@@ -196,7 +195,7 @@ export interface SessionStreamUnitView {
 
 /** fire-and-forget 的 runAgentTurn 形状（测试可注入 mock）。 */
 export type RunAgentTurnFn = (
-    scope: SessionScope,
+    sessionId: string,
     content: string,
     options?: SessionStreamStartOptions,
 ) => Promise<unknown> | Promise<{ok: false; error: unknown}> | Promise<{ok: true; value: {stopReason?: unknown}}>;

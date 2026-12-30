@@ -3,7 +3,6 @@
  * RealPromptScreen（界面层）的唯一出口——界面不许触 runtime 与 core 服务
  * （守卫规则三）。实现住 `../impl/prompt-preview.service.ts`。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
 import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
 import type {Result, AppError} from '@novel-master/core/common';
 
@@ -17,7 +16,7 @@ export interface PromptPreviewService {
      * nm-style: keep-public — RealPromptScreen（界面层）的唯一出口：界面不许触
      * runtime 与 core 服务（守卫规则三），内联进屏即破坏 mobile-boundary 分层。
      */
-    buildRealTurns(scope: SessionScope): Promise<Result<readonly PromptPreviewTurn[], AppError>>;
+    buildRealTurns(sessionId: string): Promise<Result<readonly PromptPreviewTurn[], AppError>>;
 
     /** 工具入参 JSON 的格子预览（core PromptService.formatToolUsePreviewJson 逐字转调，PromptToolGroupCard 消费）。 */
     formatToolUsePreviewJson(inputJson: string): string;

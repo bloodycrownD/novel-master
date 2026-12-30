@@ -15,8 +15,8 @@
 
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/result.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/result.js";
 import type { AgentRulesService } from "../port/agent-parts.port.js";
 
 /** Agent 规则零件服务：无状态转调面（实例经登记表 agentRules 行取；本体经内部行 agentResolveManager 取，依赖束随拍板②退役）。 */
@@ -26,8 +26,5 @@ export class DefaultAgentRulesService implements AgentRulesService {
     }
     resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
         return CoreContainer.get("agentResolveManager").resolveCurrentDefinition(projectId);
-    }
-    resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
-        return CoreContainer.get("agentResolveManager").resolveApplicationModelIdForRun(definition, sessionId);
     }
 }

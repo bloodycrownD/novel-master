@@ -11,4 +11,3 @@ export type {SessionStreamUnitManager, SessionStreamUnitView, SessionStreamUnitS
 export type {ChatPromptTokenLabel} from './port/chat-prompt-token-label.port';
 export type {ChatTranscriptEngine} from './port/chat-transcript-engine.port';
 export type {PromptPreviewService} from './port/prompt-preview.port';
-export type {SessionPromptInputService} from './port/session-prompt-input.port';

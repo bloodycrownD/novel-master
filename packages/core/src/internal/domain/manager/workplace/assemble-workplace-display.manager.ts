@@ -121,7 +121,8 @@ export const WorkplaceDisplayAssembler = {
      * @param sessionId - file_cache 的 KKV 归属 session id（缺省路由目标）
      */
     async assemble(sessionId: string, deps: AssembleWorkplaceDisplayDeps, options?: AssembleWorkplaceDisplayOptions): Promise<Outcome<AssembleWorkplaceDisplayResult>> {
-        if (!AgentPromptLayout.hasWorkplace(deps.layout)) {
+        // nm-style: keep-branch — 未启用常驻工作区时返回空结果，主体保持平铺（同 agent-definition-preprocess 的预处理防御）。
+        if (typeof deps.layout.workplace !== "string" || deps.layout.workplace.length === 0) {
             return new Completed({ workplaceDisplay: "", files: [], prefixPaths: [], visiblePaths: [], fingerprint: "" });
         }
 

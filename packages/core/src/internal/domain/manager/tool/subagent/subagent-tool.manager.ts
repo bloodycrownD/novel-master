@@ -180,7 +180,9 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
         let childSessionId: string;
         if (requestedSessionId.length > 0) {
             const sessionResult = await this.sessionRuntimeService.queryById(requestedSessionId);
-            if (!sessionResult.ok) { return Result.err(sessionResult.error); }
+            if (!sessionResult.ok) {
+                return Result.err(sessionResult.error);
+            }
             if (sessionResult.value == null) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `找不到子会话 "${requestedSessionId}"（可能已被删除）。${RESUME_GUIDE}` }));
             }
@@ -220,7 +222,7 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
             prompt: input.prompt,
             ...(attachments != null ? { attachments } : {}),
         };
-        const runOutcome = await subagent.runChildAgent(def, childSessionId, runInput);
+        const runOutcome = await subagent.runChildAgent(def, hit.fileName, childSessionId, runInput);
         if (!runOutcome.ok) {
             return Result.err(runOutcome.error);
         }

@@ -51,7 +51,6 @@ import {ChatTranscriptEngine} from '../service/chat/impl/chat-transcript-engine.
 import {ManualCompactionService} from '../service/chat/impl/manual-compaction.service';
 import {MessagesService} from '../service/chat/impl/messages.service';
 import {PromptPreviewService} from '../service/chat/impl/prompt-preview.service';
-import {SessionPromptInputService} from '../service/chat/impl/session-prompt-input.service';
 import {SessionsApi} from '../service/chat/impl/sessions-api.service';
 import {ChatConfigService} from '../service/chat-config/impl/chat-config.service';
 import {CloudSyncFlowManager} from '../service/cloud-sync/impl/cloud-sync-coordinator';
@@ -174,7 +173,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     promptPreview: () => new PromptPreviewService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
-    sessionPromptInput: () => new SessionPromptInputService(),
     // —— chat/projects/scope/vfs 域行（W3 批，spec §3.2/§5.2 最终态）——
     // 构造期绑定行（spec §3.2 ◆ 清单）注释随 deps 退役：原 spread pick + manager 五闭包改类内取值属性（sessionLifecycle 行随 B10 合并删除，evict 清场进 SessionService.delete）
     // nm-style: keep-public — 行表按字符串键动态取用（Container.get('sessionService')：useChatTabScope / SessionDetailScreen 等），按名计数链不上字符串键。

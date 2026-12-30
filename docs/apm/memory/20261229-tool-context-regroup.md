@@ -469,3 +469,194 @@ assistant：
 **留给测试轮**：引用 `PromptLlmInput` / `EstimateSessionParams` / `SessionRunAcceptInput` / `SessionFinalRateInput` / `SessionAgentMeta` 的旧测试，以及手机端按旧的手写类型写的 jest 用例。
 
 **提交（第 31–35 轮）**：`342bfe48e`，已推送；负责人自改的 `docs/Iterations/implementation-simplification/spec.md` 与 `.openidea/` 照旧未带。
+
+## 第 36 轮（12-30）：模型层的工具函数内联（AgentPromptLayout 命名空间）
+
+**用户**：`AgentPromptLayout` 这个工具却放 model 了；两个判定都只有一行，可以直接内联。
+
+**查实**：`api/model/prompt/agent-prompt-layout.ts` 里有个与接口同名的 `as const` 对象，两个一行判定 `hasWorkplace`（非空 string）/ `hasCustomAttach`（trim 后非空）。调用点 7 处：核心 `normalize-agent-prompt-layout`（各 1）、`render-prompt.manager`（hasWorkplace ×3）、`assemble-workplace-display.manager`（取反 1）、手机端 `agent-editor-state`（各 1）；另有 1 处旧测试。对象经 `api/model/prompt` 出口作为值导出，接口类型反而没在 type 出口里（靠同名借光）。这是第 34 轮盘点漏掉的一类：模型层里的工具函数。
+
+**改动**：7 处调用全部写开（`typeof x.workplace === "string" && x.workplace.length > 0`；取反处按德摩根展开）；命名空间对象删除；出口改为只导出类型 `AgentPromptLayout` 与两个常量。行为不变（保留了 `typeof` 守卫，防线上 `workplace: true` 之类的非字符串）。
+
+**过程**：脚本第一版对对象块的文档注释文字猜错，被核对拦在写盘前；改按行定位后写盘。写盘后类型检查抓到手机端一处——那个文件后面还把 `AgentPromptLayout` 当类型用，人家把引入整行摘掉了，补回 `type` 引入。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 103 过 2 红（已知）；四组针对性测试全绿。
+**留给测试轮**：`test/prompt/workplace-layout-c0.test.ts` 仍调 `AgentPromptLayout.hasWorkplace`。
+
+## 第 37 轮（12-30）：死循环检测收成一条规则，两个 doom 配置项写死
+
+**用户**：`doomLoopCrossRoundWindow` 是什么？`doomLoopThreshold` 支持配置吗？应该用常量写死 3 → 窗口和交替检测是什么？→「可以」。
+
+**查实**
+- `runtime.doomLoopThreshold`（默认 3）只数**单步内部**的同名同入参连击；`runtime.doomLoopCrossRoundWindow`（默认 4，须为 ≥4 偶数否则静默关闭）只是跨步「甲乙甲乙」交替检测的回看长度。
+- 两项校验层可配，但手机端编辑器只暴露 `maxSteps`，内置 agent / 技能种子都没设，唯一读者是检测器构造函数。
+- **缺口（已修）**：最典型的死循环——同一调用每步一个、连发多步——两条旧规则都抓不到（连击凑不满、交替要求甲乙不同），只能靠 maxSteps 兜底。
+
+**改动**
+- `DoomLoopDetector` 重写：同一工具 + 逐字节相同入参，在轨迹里连续出现 `THRESHOLD = 3` 次即判，不分是否同一步；轨迹只留最近 3 个。`DoomLoopConfig`、`DEFAULT_CROSS_ROUND_WINDOW`、无人调用的 `reset()`、交替检测全部删除。
+- 定义类型（含 patch 形态）与 zod 校验里的两个 doom 字段删除；技能说明文档一行删除；运行器改为 `new DoomLoopDetector()`。
+- 口径变化：甲乙交替不再判死循环（由 maxSteps 兜底）；旧 YAML 若带这两个键会被严格校验拒绝（按「不兼容旧的」口径，需用户删掉那两行）。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 103 过 2 红（已知）；新写 `test/agent/doom-loop-detector.test.ts` 5 条连跑三遍全绿（每步一个第三步判、单步三个判、被不同调用打断从头数、入参不同不判、交替不判）。
+**留给测试轮**：`test/agent/doom-loop.test.ts`、`test/agent/agent-registry.service.test.ts` 按旧规则 / 旧字段写。
+
+## 第 38 轮（12-30）：答疑——Session 上有 projectId，那 SessionScope 为什么还要带
+
+**用户**：session 上没有 projectId 吗？
+
+**查实**：`Session` 有 `projectId`（`chat_session.project_id`），会话仓储只按 id 查，项目不是键的一部分。`SessionScope.projectId` 是「随身带」而不是「定位键」：消费它的约 29 处（run-agent-turn 10、提示词引擎 3、预览 2、用量读口 1、手机端 9）需要的是工作区根路径这类不按会话 id 寻址的东西，而调用入口（界面导航、端口）手里只有会话 id 加当前项目 id，不给就得为拿项目 id 多读一次库。
+
+**结论（评估，未改代码）**：保持现状。手里已有 `Session` 行却仍拼 scope 的只有 4 处，属于可接受的冗余；只收会话 id 再回查会把一次库读取摊到每个读口上。若要收，方向是这 4 处直接把 `Session` 传下去，但会引入第二种约定，不建议。
+
+## 第 39 轮（12-30）：纠偏第 38 轮——SessionScope 的 projectId 大多是冗余的（评估，未改代码）
+
+**用户**：传 sessionId 的地方没有不查 session 的，session 上就有 projectId；`resolveDefinitionForSession` 明明是按 agentId 查 agent 却包了好几层；AgentDefinition 本身不带 agentId 才导致乱包对象。让核实「用 scope 的地方是不是都查过 session」。
+
+**核实（两个 Explore 子代理全量盘点 + 主代理抽查原文）**
+- `resolveDefinitionForSession(projectId, sessionId)`：先 `sessionManager.queryById(sessionId)` 读出行，却用传入的 projectId 去查 agent，行上的 `projectId` 不读；返回 `{ source: "session", agentId, definition }`，其中 `source` 是常量、`agentId` 三个调用方没人读，都只取 `definition`。
+- `AgentDefinition` 没有 `id` 字段：agent 行（`Agent` 有 id / layer / projectId / definition）转成定义时只返回 `agent.definition`，id 在这里丢掉，所以外面才要另带 agentId。
+- core 里收 `SessionScope` 的可执行方法 11 个：7 个冗余（路径上都读了会话行）、2 个部分（`AgentTurnServiceImpl.run`、`SessionPromptInputManager.build`：读了行，但也在读行之前 / 不读行的分支上用 projectId）、3 个真需要（`acceptRun` 落运行状态行、前置取消的事件载荷——它们不读会话）。成对的 `(projectId, sessionId)` 方法（清理、模板拉推、检查点捕获、`VfsRoots.*`）确实要 projectId 拼路径，但一个都不读会话行，而调用方手里几乎都有 `Session` 行（`DefaultTemplateService.projectOf` 甚至专门读一次行只为取 projectId）。
+- `run()` 一次运行里同一行会话被 `queryById` 至少 3 次（解析 agent、解析模型、追加消息）。
+- 手机端：聊天页签链路里 `Session` 行本来就在上下文里（`scope.currentSession`）；真正「只有 sessionId」的入口只有通知点击（当前代码还用当前项目 id 去猜，跨项目会猜错）、`RealPromptScreen` 无参兜底、子会话页。
+
+**结论**：用户对。第 38 轮「保持现状」的结论作废。建议方向：① `AgentDefinition` 增加 `id`，`resolveDefinitionForSession(session: Session)` 直接返回定义，包装类型删除；② 核心入口只收 `sessionId`、顶部读一次会话行，内部链路传 `Session`；`SessionScope` 退到手机端边界（导航参数、scope 快照），进核心的第一跳就换成行；只需两个 id 的地方（运行状态行、VFS 根路径、事件载荷）读 `session.projectId`。等负责人点头再动。
+
+## 第 40 轮（12-30）：会话 → agent 的解析挪进 AgentManager（评估，未改代码）
+
+**用户**：`resolveDefinitionForSession` 应该挪到 agent manager，变成 `queryAgentBySessionId`。
+
+**核实**
+- 有同形先例：`ModelManager.queryBySession(sessionId)` 收会话 id → 读会话行 → 用行上的 `projectId` / `agentId` 取模型，直接返回 `Model`，不包对象。agent 侧照它做即可。
+- 防环：`SessionManager` 已经依赖 `AgentManager`（新建会话落默认 agent），所以 `AgentManager` 里读会话要走 `sessionRepository.queryById(id, { deleted: false })`，不要再取 `sessionManager`，否则两个管理器互相依赖。取值属性是惰性的，成环不会崩，但没必要留。
+- 顺带：`AgentResolveManager.resolveDefinitionForProject(projectId, agentId)` 与 `AgentManager.queryMergedById(projectId, agentId)` 是同一套「项目层优先、全局兜底」；`resolveCurrentDefinition` 也返回 `{ agentId, definition }` 这种包装。去掉 ForSession 后解析管理器剩：当前 agent 解析两个、ForProject、运行模型解析、错误键映射。
+- `AgentDefinition` 加 id 的影响面小：非测试代码里构造它的地方 7 处。
+
+**待负责人定**：方法名用 `queryAgentBySessionId` 还是与模型侧对称的 `queryBySession`；本轮只做这一步，还是连同「核心链路传 Session、SessionScope 退到手机端边界」一起做。
+
+## 第 41 轮（12-30）：agent_id 是不是 JSON、能否一条 SQL JOIN（答疑，未改代码）
+
+**用户**：`sessionRepository.queryById(id, { deleted: false })`——agentId 是放在 JSON 字段里吗？有没有办法一条 SQL join 查出来。
+
+**核实**
+- `chat_session.agent_id` 是独立的 TEXT 列，不在 JSON 里。
+- agent 定义不是数据库表里的行：是 VFS 里的 YAML 文件（`vfs_entry` 一行 + `vfs_content_blob` 里 zlib 压缩的正文）。`AgentSql.queryByParams` 本身已经是 entry JOIN content，取回字节后要在 JS 里解压、按 YAML 解析、算 valid，才得到 `AgentDefinition`。
+- 所以「会话 → 定义」一条 SQL 做不到。JOIN 最多能把「会话行 + agent 文件字节」并成一条（路径要在 SQL 里按 `/…/{agentId}.yaml` 拼，全局兜底还得第二个 LEFT JOIN 加 COALESCE），省的是本地 SQLite 一次主键读，代价是绕开 AgentRepository 的解码、把路径布局耦合进生成的 SQL。
+
+**结论**：不值得。按会话查 agent 保持两条语句（会话行、agent 文件）；真正该省的是一次 run 里同一行会话被读 3 次——入口读一次、整条链路传 `Session`。
+
+## 第 42 轮（12-30）：按会话查 agent 归位 AgentManager；核心链路读一次会话行、传 Session；SessionScope 退出核心
+
+**用户**：「全做吧」。
+
+**第一步（主代理）**
+- `AgentManager.queryBySession(session: Session)`：用会话行上的 `projectId` / `agentId` 走 `queryMergedById`，直接返回定义；未绑 agent → `CHAT_NOT_FOUND`，绑定的 agent 不存在 → `AGENT_REFERENCED_NOT_FOUND`。收已读出的行而不是 id——每个调用方手里都有行，按 id 回查是多余的一次读取。
+- 删除 `AgentResolveManager.resolveDefinitionForSession`、包装类型 `ResolvedAgentForSession`（`source` 是常量、`agentId` 无人读）、与 `queryMergedById` 重复的 `resolveDefinitionForProject`。
+- **没有给 `AgentDefinition` 加 id**（与用户设想不同，已说明）：身份是文件名，定义是可导入导出的严格 YAML 文档；身份加定义这对东西就是现有的 `Agent` 行模型；包装删掉后没有消费者需要定义旁边的 id。
+- 过程事故：替换 run 调用行时字符串拼接出错（多了一层括号、取错容器行），类型检查抓到后手修。
+
+**第二步（子代理实现，主代理核对）**
+- 核心入口只收 `sessionId`：`AgentTurnService.run / acceptRun`、`PromptService.previewRealTurns / buildSessionPromptInput`、`PromptUsageService.estimateSession`。入口读一次会话行（`sessionRepository.queryById(id, { deleted: false })`），链路传 `Session`；`ModelManager.queryBySession` 同样改收行。
+- `acceptRun(sessionId)` 只登记内存状态；持久化的 starting 行由 `run()` 读到会话行后立刻写（`SessionRunUnitManager.recordStartingRunState`）。`SessionRunState.projectId` 的读者：手机端重启水合、核心的按项目清理与计数。
+- `SessionScope` 从核心删除；`SessionRef` 在事件模型里独立定义（线上形状不变）；手机端本地类型 `apps/mobile/src/lib/model/scope/session-scope.ts` 只服务导航参数与 scope 快照。
+- `ToolRunScope.session` 改为 `Session`。
+- 主代理核对后补删：`AgentRulesService.resolveApplicationModelIdForRun`（服务层成员已无调用方）；管理器方法收成 `resolveApplicationModelIdForRun(session)`，去掉「不带会话取定义 pin」的死分支与 `definition` 参数。
+- 读取次数：预览 1 次、占用标签 1 次、run 主链路入口 1 次（原来各 2–3 次）。残留：`MessageManager.append` 每条消息仍按 id 读一次会话行（消息写入入口自己的校验，未动）。
+- 口径变化：starting 行的落盘从 `acceptRun` 挪到 `run()` 读到会话行之后，中间若进程被杀则没有 starting 行可水合。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；test/architecture 103 过 2 红（已知）；指定测试（doom 5、按会话查 agent 4、用量读口 3、引擎 3、工具 7、edit 锁 6）连跑两遍全绿。手机端 jest 未跑（旧用例按旧入参写，归测试轮）。
+**留给测试轮**：`agent-runner-*`、`agent-resolve*`、`model.manager`、`prompt-preview`、`session-run-unit` 等按 `SessionScope` / 旧签名写的用例；手机端 `__tests__` 里的旧 mock。
+
+## 第 43 轮（12-30）：答疑——AgentManager.queryBySession 这个封装的意义（未改代码）
+
+**用户**：这个封装有什么意义吗？不还是根据 agentId 查询吗？
+
+**核实**：方法体 = `queryMergedById(session.projectId, session.agentId)` + 两处错误归一：会话未绑 agent → `CHAT_NOT_FOUND`；绑定的 agent 两层都查不到（`queryMergedById` 返回 null）→ `AGENT_REFERENCED_NOT_FOUND`（在运行链路的 resolve 键集合里）。三个调用方（run、提示词引擎 build、预览）共用；删掉则三处各写一遍 null 处理。
+
+**发现的不一致**：模型侧 `ModelManager.queryBySession` 对同一件事用的是另一套口径——未绑 agent 报 `AGENT_NOT_CONFIGURED`；绑定的 agent 定义不存在时**静默回落**到会话记录的兜底模型（`definition.value?.model || fallbackModelId`）。同一会话状态，取 agent 报「引用不存在」、取模型却能跑。
+
+**建议（待负责人定）**：封装保留为「会话的 agent 缺失时怎么报错」的唯一落点；把模型侧口径对齐到它（未绑 → `CHAT_NOT_FOUND`，引用的 agent 不存在 → `AGENT_REFERENCED_NOT_FOUND`，不再静默回落）。
+
+## 第 44 轮（12-30）：去掉 queryBySession 壳；合并查找「查不到即错误」；修子会话按名字绑 agent 的遗留
+
+**用户**：这些校验是调用方的事，不该放 agent 管理器；`queryMergedById` 为什么不直接返回 `Result<AgentDefinition, AppError>`——会话查出空是错误，别的查出空就是正确？→「子会话 agentId 存名字」是 bug 或历史遗留吧？
+
+**查实**
+- `agentId: def.name` 来自提交 f785dc318（修「子代理写第一条回复报 AGENT_NOT_CONFIGURED」）：当时闭包只拿到定义、没有 id，就把展示名写进了 `agentId` 列。task 工具选人时清单行上本来有 `agent.id`（`hit.fileName`）。模型解析那边「agent 找不到就静默用会话记录的模型」一直在给它兜底。
+
+**改动**
+- 删除 `AgentManager.queryBySession`。「会话没绑 agent」回到调用方：run（CHAT_NOT_FOUND「session not found or unconfigured」，与原解析器同键同文案，走 throw 边界并带 `nm-throw: keep`）、提示词引擎 `build`。预览不再自己解析 agent，直接 `build(session)` 取 `bundle.definition`。
+- `queryMergedById` 改为 `Result<AgentDefinition, AppError>`：两层都没有 → `AGENT_NOT_FOUND`。中途加过一个 `findMergedById`（可空），修掉子会话绑定后已删。
+- `runChildAgent(def, agentId, childSessionId, opts)`：闭包与 `BuiltinToolSubagentContext` 多收 `agentId`；子会话行绑 `agentId`（文件 id）。续用旧子会话时起跑前会重绑，所以旧的「名字值」在下一次运行即被纠正。
+- `ModelManager.queryBySession` 改用 `queryMergedById`：会话绑定的 agent 不存在 → `AGENT_NOT_FOUND`，不再静默回落。`resolveCurrentDefinition` 的 null 分支随之删除；`AGENT_REFERENCED_NOT_FOUND` 不再有生产者（码表、描述符类型、i18n 仍在，未删）。
+- 口径变化：run 路径「绑定的 agent 不存在」从 `AGENT_REFERENCED_NOT_FOUND` 变为 `AGENT_NOT_FOUND`（同在 resolve 键集合内）；`MessageManager.append` 写 assistant 消息时同样会因 agent 不存在而失败（原先静默用兜底模型名）；手机端模型选择弹窗只吞 CHAT_NOT_FOUND / AGENT_NOT_CONFIGURED / AGENT_MODEL_NOT_SET，agent 文件被删后会看到 AGENT_NOT_FOUND。
+
+**过程事故**：几处字符串 / 行号脚本改动出错（多删了 `const bound` 行、重复了一行守卫、throw 块被拼坏），均由类型检查 / 门禁抓到后按行号重写修正。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS（throw-audit blockers=0）；test/architecture 103 过 2 红（已知）；指定测试全绿，`agent-merged-lookup` 4 条（项目层优先、全局兜底、查不到 AGENT_NOT_FOUND、模型解析对缺失 agent 报错）连跑三遍。子代理链路没有端到端测试覆盖（旧用例红），`runChildAgent` 的新参数只经类型检查与逐处核对。
+
+## 第 45 轮（12-30）：if 括号换行；补跑 check:branch 收掉上一轮漏掉的 3 处守卫倒挂
+
+**用户**：if 括号换行。
+
+**改动**
+- 未提交改动涉及的 7 个核心文件里，`if (x) { …; }` 单行形态全部展开成多行，共 44 处（含这些文件里此前已提交的单行写法：agent-resolve 4、agent-runner 12、prompt-preview 7、session-prompt-input 9、subagent-tool 1；agent-runner 还剩 4 处是 `break;` / 赋值体和超长的 else-if，未动）。手机端改动里没有单行 if。
+- `npm run check:branch` 对照提交状态是 36 → 39，多出的 3 处是第 44 轮新写的（那一轮只跑了 nm-style check，没跑 check:branch）：
+  - `DoomLoopDetector.checkStep`：「不够 3 个就 ok」「不全相同就 ok」两个短守卫合成一个条件 `length >= THRESHOLD && first != null && every(same)`，命中报错，否则 ok。
+  - `AssembleWorkplaceDisplayManager.assemble` 的「未启用常驻工作区返回空结果」、`AgentTurnServiceImpl.run` 的「会话没绑 agent」：加 `nm-style: keep-branch`（前置检查、主体保持平铺，同 agent-definition-preprocess 先例）。
+- 顺手去掉 agent.manager.ts 里 4 行行尾空白。
+
+**过程事故**：第一个探针脚本带了写盘，把检测器那段替换成了占位文本 ` doom`，下一个脚本因锚点不匹配报错才发现，随后按实际文本重写修正；通知里加了「探针不写盘」一条。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS（throw-audit blockers=0）；check:branch 新增 36 处，与提交状态持平；test/architecture 103 过 2 红（已知）；指定测试连跑三遍全绿（doom-loop-detector 5 条在合并条件后仍全过）。
+
+## 第 46 轮（12-30）：build 去掉没人传的可选 definition；服务 / 端口上残留的「产物可空」清掉
+
+**用户**：`build(session, definition?)` 谁在用？definition 可选是什么意思？和 buildSessionPromptInput 冲突了吧。
+
+**查实**：`build` 的调用方是预览、占用读数、用量详情三个管理器，全部只传会话行，没有一个传 definition；`buildSessionPromptInput(sessionId)` 的唯一调用方是 api 服务入口（手机端经仓储 → 服务转调）。两者不是同一件事的两个版本：一个是「按会话 id 的入口」（读一次会话行），一个是「手里已有会话行时的组装步骤」；服务层按架构规则不碰存储，入口只能住在管理器里，所以两个都保留。
+
+**改动**：`build(session)` 去掉可选参数和那层 `let resolved / if (resolved == null)` 包装，`resolved` 中间变量一并去掉；管理器里不再用的 `AgentDefinition` 引入删除。上一轮之前漏改的旧形状一起清：核心服务端口、服务实现、手机端服务端口与实现里 `SessionPromptInputBundle | null` 改成不可空（弃权通道早已换成在途请求），手机端仓储上「弃权是空值」的注释改正。`build` 里「会话没绑 agent」的前置检查加 keep-branch（同 run 入口）。
+
+**验证**：9 个 workspace 类型检查通过；nm-style PASS；check:branch 新增 36 处（与提交状态持平）；test/architecture 103 过 2 红（已知）；prompt-usage 3、session-prompt-input 3、agent-merged-lookup 4 全绿。
+
+## 第 47 轮（12-30）：buildSessionPromptInput 整条死链删除
+
+**用户**：为啥要传 id？应用层不能自己查 session 吗？干嘛要 manager 额外包一层。
+
+**查实**：这条链已经没有消费者。占用标签 / 预览走的是 PromptUsageManager.estimateSession(sessionId) 和 PromptPreviewManager（各自入口读会话行）；手机端 SessionPromptInputService 只剩容器登记（`sessionPromptInput`）和 service-set 类型位，没有任何调用。链路：手机端服务 → 手机端仓储 PromptRepository.buildSessionPromptInput → 核心 PromptService → SessionPromptInputManager.buildSessionPromptInput → build(session)。
+
+**改动**：删除管理器 `buildSessionPromptInput` 与随之无用的 `sessionRepository` 取值属性；核心 PromptService 端口与实现去掉该成员（预览那一半保留）；手机端删 `session-prompt-input.service.ts`、`session-prompt-input.port.ts` 两个文件、容器登记行与引入、service-set 类型位、chat/index 的类型转出、仓储方法；四处提到它的注释改正。SessionPromptInputManager 现在只剩 `build(session)` 与 `assemble(params)`。
+
+**门禁说明**：`npx nm-style check --changed` 变成 FINDINGS（hygiene=4、exit 1），4 条全在 apps/mobile/src/lib/container/index.ts：登记行 `agentTurn`（提交状态下生产引用就是 0）、`streamUnitTuning`、`toCallable`（单点引用可内联）、`__callRow`（测试专用导出）。这 4 处在提交状态就存在，只是这个文件本轮第一次进入改动扫描范围才被报出来，不是本轮引入；未处理，待负责人定（agentTurn 行可能是真死行）。4 条 AMBIGUOUS（服务 / 管理器同名）按规则不阻断、不计数。
+
+**验证**：9 个 workspace 类型检查通过；check:branch 新增 36 处（与提交状态持平）；test/architecture 103 过 2 红（已知）；prompt-usage 3、session-prompt-input 3、agent-merged-lookup 4、doom-loop-detector 5 连跑两遍全绿。手机端 sessionPromptInput 登记行删除后没有运行时验证（只有类型检查），留测试轮。
+
+## 第 48 轮（12-30）：回合快照（时间 / `$filetree`）改进引擎，按 runId 记缓存；入参不再带值
+
+**用户**：now / filetree 应该是实时计算的，为啥还要属性？→ 应该是两个单独的计算函数（如 getNow(key)），key 不变从缓存取、否则实时算；缓存不应该保留在入参里。
+
+**查实**：`now` / `filetree` 是可选入参，只为运行器的「回合快照」策略存在——run 开始取一次，回合内每步复用，让每步请求是上一步的纯追加（provider 前缀缓存）。运行器为此在循环外先判断布局是否含 `$filetree`、提前渲染。读口（预览 / 占用标签）从不传，走 `DynamicMacrosExpansion.expand` 里的实时兜底。用户举的 `agentStepIndex` 在一个回合内每步都变（0、1、2…），不能当键；一次 run = 一个回合，用 `runId`。
+
+**改动**
+- `PromptInputParams`：`now?` / `filetree?` 删除，换成 `runId?`（所属回合；读口不传 = 实时）。
+- `SessionPromptInputManager`：私有 `turnNow` / `turnFiletree` 两个按 runId 的 Map；`getNow(runId)`、`getFiletree(runId, workplaceRootPath)` 两个计算函数（首次取、回合内复用，带 keep-public 标注：负责人拍板单列）；`releaseRun(runId)` 清理入口。`assemble` 里「布局含 `$filetree` 才渲染」的判断从运行器搬进来。
+- `AgentRunnerManager`：删 `turnNow`、`wt`、wantsTree 预渲染段；assemble 传 `runId`；主 try/catch 加 `finally { sessionPromptInput.releaseRun(runId) }`。
+
+**验证**：9 个 workspace 类型检查通过；nm-style hygiene=4（仍是手机端 container/index.ts 的旧账，本轮无新增）；check:branch 新增 36 处（与提交状态持平）；test/architecture 103 过 2 红（已知）；session-prompt-input 6 条（新增 3 条：读口不带预取值、同 runId 复用、releaseRun 后重取）连跑三遍全绿，其余指定测试全绿。运行器路径（finally 释放）无端到端测试。
+
+**未做（上一轮提的）**：skillsIndex 中间类型与两处手抄；`build` 读口不传技能清单导致占用读数不含技能索引。
+
+## 第 49 轮（12-30）：assemble 改为返回在途请求；中止判据不再进入参
+
+**用户**：checkpoint 为什么会在入参里？引擎自己内部要终止，自己搞个本地变量就好了；除了网络 IO，InFlight 不是没有别的用法。（之前两轮人家的「InFlight 管不了内部停止」「换成 AbortScope 传参」的说法都被否掉。）
+
+**定下来的口径**：可中止的操作统一返回 InFlightRequest，取消开关是干活一方的本地状态（本地 AbortController / AbortScope），调用方只按 abort()；入参不带任何中止判据（闭包、scope 都不带）。仓库里的同款：工具 run 返回在途请求；PromptUsageManager.estimateSession；运行器给模型请求挂 `scope.onCancel(() => inFlight.abort())`。
+
+**改动**
+- `PromptInputParams.checkpoint` 删除。
+- `SessionPromptInputManager.assemble(params): InFlightRequest<Result<SessionPromptInput, AppError>>`：同步建 `AbortController`，结果 = `Promise.race([组装体, abort 事件 → Cancelled("user-stop")])`；组装体是私有 `assembleInput(params, scope)`（`AbortScopeFactory.fromController(controller)` 造的本地作用域，带 keep-public 标注：在途请求必须同步交出）。工作区组装的长任务钩子、两个段间观察点都看这个本地 scope；命中就把 Interrupt 原样返回（它是 Outcome 的取消 / 替换分支）。已知失败是 `Result.err`（完成分支里包着 Result，与工具、用量读口同形）。
+- `build`（读口）：从不 abort，等 result，断言落完成分支再解 Result。
+- `AgentRunnerManager`：`scope.onCancel(() => assembling.abort())` → `await assembling.result`（finally 里 detach，与模型请求同款）；非完成分支 → handleAbort("after_prompt_input_assemble")；失败 → finishRunFailure。运行器不再 import AbortScopeFactory 的 interruptOf 用法（工厂本身仍用于 create）。
+- 两个观察点加 keep-branch（注释必须紧贴 if 那一行才生效，放在上一行取值语句前不生效）。
+
+**验证**：9 个 workspace 类型检查通过；nm-style hygiene=4（手机端容器文件旧账，无新增）；check:branch 新增 36（与提交状态持平）；test/architecture 103 过 2 红（已知）；session-prompt-input 7 条（改 6、新增「完成后 abort 无效」；abort 用例改为：发起后立刻 abort → 结果落 cancelled 且不被改写）连跑三遍全绿；其余指定测试全绿。运行器路径（onCancel 接线）无端到端测试。

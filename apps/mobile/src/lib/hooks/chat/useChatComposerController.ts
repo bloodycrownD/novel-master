@@ -34,7 +34,7 @@
  * 布尔翻转时**过桥）。翻转出的 `keyboardUp` 经 props 进 `NativeChatComposer`，
  * 由它做 dock 底 padding 的归零/回落（`resolveDockBottomPadding`）。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
+import type {SessionScope} from '../../model/scope/session-scope';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';

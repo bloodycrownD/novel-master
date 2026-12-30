@@ -19,7 +19,7 @@
  * @module domain/manager/session-run-state/session-run-unit-manager
  */
 
-import type { SessionScope } from "@/api/model/session/session-scope.js";
+import type { Session } from "@/api/model/session/session.js";
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -48,7 +48,6 @@ export interface SessionRunHydration {
     readonly settledRows: readonly SessionRunHydratedSettled[];
 }
 
-/** {@link SessionRunUnitManager.acceptRun} 的受理入参。 */
 /** 受理即写 starting 行的占位（runId 未回填用空串，RUN_STARTED 到达后覆盖）。 */
 const STARTING_ROW_RUN_ID = "";
 const STARTING_ROW_ZERO_METRICS: Readonly<{ textChars: number; thinkingChars: number; completionTokens: number }> = {textChars: 0, thinkingChars: 0, completionTokens: 0};
@@ -88,17 +87,17 @@ export class SessionRunUnitManager {
         return status === "starting" || status === "running";
     }
 
-    /**
-     * 受理：登记 starting 并写 starting 行（一次性事件不走节流；runId 未回填
-     * 用空串占位，RUN_STARTED 到达后覆盖）。杀进程落在受理空窗内时，重启
-     * 水合会把该行识别为中断现场。
-     */
-    acceptRun(input: SessionScope): void {
-        const {sessionId, projectId} = input;
+    /** 受理：只登记内存 starting（run 读到会话行后再落 starting 行）。 */
+    acceptRun(sessionId: string): void {
         this.statuses.set(sessionId, "starting");
+    }
+
+    /** run 读到会话行后落 starting 行（一次性事件不走节流；runId 未回填用空串占位，RUN_STARTED 到达后覆盖）。 */
+    // nm-style: keep-public — run 入口在读到会话行后调用；starting 行形状只在这里维护。
+    recordStartingRunState(session: Session): void {
         this.recordRunState({
-            sessionId,
-            projectId,
+            sessionId: session.id,
+            projectId: session.projectId,
             runId: STARTING_ROW_RUN_ID,
             status: "starting",
             startedAtMs: 0,

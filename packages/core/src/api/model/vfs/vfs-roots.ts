@@ -12,7 +12,6 @@
  * @module domain/component/vfs/vfs-roots
  */
 
-import type { SessionScope } from "@/api/model/session/session-scope.js";
 import { assert } from "@/api/common/util/assert.js";
 import { Path } from "@/api/common/util/path.js";
 
@@ -80,7 +79,7 @@ export const VfsRoots = {
    * 路径 → 会话上下文：等于会话根或在会话根 `/<…>` 之下才返回（段边界比对，
    * `/projects/p/sessions/s2` 不是会话 `s` 的子路径）；否则 null。
    */
-    sessionContextOfPath(path: string): SessionScope | null {
+    sessionContextOfPath(path: string): { readonly projectId: string; readonly sessionId: string } | null {
         const m = path.match(/^\/projects\/([^/]+)\/sessions\/([^/]+)(\/|$)/);
         return m == null ? null : { projectId: m[1]!, sessionId: m[2]! };
     },

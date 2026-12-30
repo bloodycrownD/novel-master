@@ -36,7 +36,7 @@ export class RunRepository implements RunRepository {
         return this.agentTurnCoreService.canAcceptRun(sessionId);
     }
 
-    /** 受理：状态机登记 starting 并写 starting 行（runId 空串占位，R14）。（契约类型经索引透传。） */
+    /** 受理：状态机登记 starting（starting 行在 run 读到会话行后落库，runId 空串占位，R14）。（契约类型经索引透传。） */
     acceptRun(...args: Parameters<AgentTurnService['acceptRun']>): ReturnType<AgentTurnService['acceptRun']> {
         return this.agentTurnCoreService.acceptRun(...args);
     }

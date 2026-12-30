@@ -6,14 +6,15 @@
 
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
+import type { Session } from "@/api/model/session/session.js";
 
 /**
  * run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND /
- * AGENT_MODEL_NOT_SET / AGENT_REFERENCED_NOT_FOUND）。
+ * AGENT_MODEL_NOT_SET）。
  *
  * R16 归一进核心：真源随本管理器下沉，`api/service/agent` 出口与
  * 应用层拼会话智能体标签的「智能体已删除」 归一判定都从这一份取。
@@ -22,7 +23,7 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
  * 即红）：集合本体退到模块私有了，出口只留消费面用到的 has 读口——消费方
  * （会话 meta 归一判定）只调 has，Set 的其余成员从来没人用。
  */
-const AGENT_RUN_RESOLVE_KEY_SET: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
+const AGENT_RUN_RESOLVE_KEY_SET: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET"]);
 
 /** run 解析链已知失败的归一判定读口（命名空间对象字面量，装配守卫放行形态）。 */
 export const AGENT_RUN_RESOLVE_KEYS = {
@@ -44,16 +45,15 @@ export class AgentResolveManager extends BaseManager {
     /** 两层清单窄切片（agentManager 行：项目层覆盖全局）。 */
     private get agentManager() { return this.container.get("agentManager"); }
 
-    /** 会话级智能体配置读口（sessionManager 行）。 */
-    private get sessionManager() { return this.container.get("sessionManager"); }
-
     /** 会话当前模型读口（modelManager 行：queryBySession 唯一实现所在）。 */
     private get modelManager() { return this.container.get("modelManager"); }
 
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
         const fromState = await this.persistentStateRepository.getCurrentAgentId();
-        if (!fromState.ok) { return Result.err(fromState.error); }
+        if (!fromState.ok) {
+            return Result.err(fromState.error);
+        }
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
@@ -76,97 +76,42 @@ export class AgentResolveManager extends BaseManager {
     // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service，mobile agents.service 经其消费），是多消费方的跨层单一入口。
     async resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
         const resolvedId = await this.resolveCurrentId(projectId);
-        if (!resolvedId.ok) { return Result.err(resolvedId.error); }
+        if (!resolvedId.ok) {
+            return Result.err(resolvedId.error);
+        }
         const agentId = resolvedId.value;
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
         }
-        const definition = await this.resolveDefinitionForProject(projectId, agentId);
+        const definition = await this.agentManager.queryMergedById(projectId, agentId);
         if (!definition.ok) {
-            if (AppErrorOps.is(definition.error, "AGENT_NOT_FOUND")) {
-                return Result.err(new AppError("AGENT_NOT_FOUND", { agentId }));
-            }
             return Result.err(definition.error);
         }
         return Result.ok({ agentId, definition: definition.value });
     }
 
-    /** 按项目解析定义：项目层有效定义优先，其次全局层；projectId 缺省只看全局层。 */
-    async resolveDefinitionForProject(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        if (projectId != null && projectId.length > 0) {
-            const project = await this.agentManager.queryAgentFromProject(projectId, agentId);
-            if (!project.ok) {
-                return Result.err(project.error);
-            }
-            if (project.value != null) {
-                return Result.ok(project.value);
-            }
-        }
-        const global = await this.agentManager.queryAgentFromGlobal(agentId);
-        if (!global.ok) {
-            return Result.err(global.error);
-        }
-        if (global.value == null) {
-            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
-        }
-        return Result.ok(global.value);
-    }
-
     /**
-   * 解析对话 Agent 的 savedModelId：带 sessionId 时走 `ModelManager.queryBySession`
-   * （智能体定义 pin 的模型优先，会话记录的模型兜底），不带 sessionId 时只取传入
-   * 定义的 pin 模型。
-   *
-   * workspace 层已移除：不再从 state.getCurrentModelId() 回退。返回的
-   * `workspaceModelId` 仅用于下游压缩评估等消费方，由 state 读取后透传，
-   * 不参与 savedModelId 解析优先级。
-   * 五期门⑦：state / sessions 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，
-   * 由 turn loop（mapResolveError）/ 调用端点收口。
-   */
-    // nm-style: keep-public — resolve 语义族成员（core turn loop 的 mapResolveError 包装与 api 门面 agent-parts.service 消费），跨层单一入口保留。
-    async resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
+     * 解析本次运行的模型：会话上生效的模型（智能体定义 pin 的优先，会话记录的兜底）加上工作区当前模型。
+     * `workspaceModelId` 只给下游压缩评估透传，不参与 `savedModelId` 的解析优先级。
+     * 五期门⑦：state / model 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，由 turn loop（mapResolveError）收口。
+     */
+    // nm-style: keep-public — run 回合经 mapResolveError 包装调用；两个管理器（state、model）的取值在这里汇成一个结果，属 resolve 语义族成员。
+    async resolveApplicationModelIdForRun(session: Session): Promise<Result<ResolvedRunModelIds, AppError>> {
         const currentModel = await this.persistentStateRepository.getCurrentModelId();
-        if (!currentModel.ok) { return Result.err(currentModel.error); }
-        const workspaceModelId = currentModel.value ?? "";
-        let resolved: string | undefined;
-        if (sessionId != null && sessionId !== "") {
-            const model = await this.modelManager.queryBySession(sessionId);
-            if (!model.ok) { return Result.err(model.error); }
-            resolved = model.value.id;
-        } else {
-            resolved = definition.model;
+        if (!currentModel.ok) {
+            return Result.err(currentModel.error);
         }
-        if (resolved == null || resolved === "") {
+        const model = await this.modelManager.queryBySession(session);
+        if (!model.ok) {
+            return Result.err(model.error);
+        }
+        if (model.value.id === "") {
             return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
         }
-        return Result.ok({ savedModelId: resolved, workspaceModelId });
+        return Result.ok({ savedModelId: model.value.id, workspaceModelId: currentModel.value ?? "" });
     }
 
-    /** 按项目 + 会话解析运行时定义：会话持有的 agentId 走两层解析；引用的智能体不存在报 AGENT_REFERENCED_NOT_FOUND。 */
-    async resolveDefinitionForSession(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForSession, AppError>> {
-        const session = await this.sessionManager.queryById(sessionId);
-        if (!session.ok) {
-            return Result.err(session.error);
-        }
-        const agentId = session.value?.agentId;
-        if (agentId != null) {
-            const definition = await this.resolveDefinitionForProject(projectId, agentId);
-            if (!definition.ok) {
-                // 解析失败归一 AGENT_REFERENCED_NOT_FOUND，保留原始错误消息便于诊断。
-                return Result.err(new AppError("AGENT_REFERENCED_NOT_FOUND", { agentId, detail: definition.error.message }));
-            }
-            return Result.ok({ source: "session", agentId, definition: definition.value });
-        }
-        return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${sessionId}`, kind: "session", id: sessionId }));
-    }
 }
-
-/** {@link AgentResolveManager.resolveDefinitionForSession} 的解析结果；runner 仅消费 definition。 */
-export type ResolvedAgentForSession = {
-    readonly source: "session";
-    readonly agentId: string;
-    readonly definition: AgentDefinition;
-};
 
 /** {@link AgentResolveManager.resolveApplicationModelIdForRun} 的解析结果：savedModelId 参与请求，workspaceModelId 供压缩评估透传。 */
 type ResolvedRunModelIds = { savedModelId: string; workspaceModelId: string };

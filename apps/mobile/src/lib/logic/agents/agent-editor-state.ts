@@ -1,6 +1,6 @@
 import {AgentPromptLayoutValidator, type AgentDefinition} from "@novel-master/core/model/agent";
 import type { DynamicPromptBlock, PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
-import {AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt";
+import {DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT, type AgentPromptLayout} from "@novel-master/core/model/prompt";
 import { ErrorMessage } from "@novel-master/core/common";
 import { ModelIdFormat } from "@novel-master/core/model/provider";
 import { coreT } from "@/lib/utils/i18n/core";
@@ -215,9 +215,9 @@ export const AgentEditorState = {
             systemContent: def.prompts.system ?? "",
             persistEnabled: def.prompts.persistEnabled ?? false,
             dynamicEnabled: def.prompts.dynamicEnabled ?? false,
-            workplaceEnabled: AgentPromptLayout.hasWorkplace(def.prompts),
+            workplaceEnabled: typeof def.prompts.workplace === 'string' && def.prompts.workplace.length > 0,
             workplaceAssistantText: workplaceText,
-            customAttachEnabled: AgentPromptLayout.hasCustomAttach(def.prompts),
+            customAttachEnabled: typeof def.prompts.customAttach === 'string' && def.prompts.customAttach.trim().length > 0,
             customAttachText,
             skillsEnabled: def.prompts.skillsEnabled ?? true,
             skillsPrefixText: def.prompts.skillsPrefix ?? DEFAULT_SKILLS_INDEX_PREFIX,

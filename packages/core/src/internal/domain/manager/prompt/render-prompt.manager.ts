@@ -97,7 +97,7 @@ function formatSkillsIndexBody(entries: readonly PromptSkillIndexEntry[], prefix
  * → persist 文本 → chat → dynamic。
  *
  * 五期门⑦：dynamic 宏展开失败沿 `Result.err` 回传（不再 throw）——调用方（turn loop /
- * 两端 buildSessionPromptInput / chip 读口）按 `!ok` 分支收口。
+ * chip 读口）按 `!ok` 分支收口。
  */
 async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<readonly PromptAssemblySegment[], AppError>> {
     const agentStepIndex = resolveAgentStepIndex(options);
@@ -127,7 +127,7 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
     }
 
     // `workplace` 开且展示非空时追加 user 文件树 + assistant 配置确认语两段。
-    if (AgentPromptLayout.hasWorkplace(layout) && ctx.workplaceDisplay.trim() !== "") {
+    if (typeof layout.workplace === "string" && layout.workplace.length > 0 && ctx.workplaceDisplay.trim() !== "") {
         segments.push({
             id: "prompt-workplace",
             role: "user",
@@ -472,7 +472,7 @@ export class PromptBuilder {
   // nm-style: keep-public — PromptBuilder 对外预览/装配读口之一：promptPreview 服务与 token 链消费，测试直接覆盖。
   zones(layout: AgentPromptLayout, options?: LlmExportZonesOptions): LlmExportZones {
     const agentStepIndex = resolveAgentStepIndex(options);
-    const injectWorkplace = AgentPromptLayout.hasWorkplace(layout) && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
+    const injectWorkplace = typeof layout.workplace === "string" && layout.workplace.length > 0 && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
     const textBlockCount = layout.persist.length;
     const persistCount = (options?.skillsIndex?.length ? 1 : 0) + (injectWorkplace ? 2 : 0) + (layout.persistEnabled === true ? textBlockCount : 0);
     // dynamic 区一律 once 语义：仅 step 0 注入（缺省 0 ⇒ preview/token 链恒含）。
@@ -506,7 +506,7 @@ export class PromptBuilder {
     }
 
     // `workplace` 开且展示非空时追加 user 文件树 + assistant 配置确认语（assemble 已包 `<workplace>`，此处勿再包）。
-    if (AgentPromptLayout.hasWorkplace(layout) && ctx.workplaceDisplay.trim() !== "") {
+    if (typeof layout.workplace === "string" && layout.workplace.length > 0 && ctx.workplaceDisplay.trim() !== "") {
       messages.push(syntheticPromptMessage("prompt:workplace", "user", ctx.workplaceDisplay, ctx));
       messages.push(syntheticPromptMessage("prompt:workplace:done", "assistant", layout.workplace!, ctx));
     }

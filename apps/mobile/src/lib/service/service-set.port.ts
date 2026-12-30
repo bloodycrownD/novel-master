@@ -39,7 +39,6 @@ import type {ChatTranscriptEngine} from './chat/port/chat-transcript-engine.port
 import type {ManualCompactionService} from './chat/port/manual-compaction.port';
 import type {MessagesService} from './chat/port/messages.port';
 import type {PromptPreviewService} from './chat/port/prompt-preview.port';
-import type {SessionPromptInputService} from './chat/port/session-prompt-input.port';
 import type {SessionsApi} from './chat/port/sessions-api.port';
 import type {SessionStreamUnitManager} from './chat/port/session-stream-unit-manager.port';
 import type {SessionService} from '@/api/session/session.service';
@@ -171,8 +170,6 @@ export interface ServiceRows {
     /** 消息长按回滚唯一通道 + 回滚失败分流三查询（§7.2）。 */
     /** 真实提示词预览：agent prompts + structured turns（RealPromptScreen 唯一出口）。 */
     readonly promptPreview: PromptPreviewService;
-    /** 会话提示词输入组装：可见消息 + worktree/VFS 上下文 → LLM 输入（real prompt / token count 共用）。 */
-    readonly sessionPromptInput: SessionPromptInputService;
     /** 会话服务：核心包会话端口的手机端实现，加复制拦截与运行状态。 */
     readonly sessionService: SessionService;
     /** 项目服务：核心包项目端口的手机端实现，薄转发。 */

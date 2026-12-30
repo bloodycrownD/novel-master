@@ -7,7 +7,7 @@
  * @module lib/service/chat/impl/manual-compaction.service
  */
 
-import type {SessionScope} from '@novel-master/core/model/session';
+import type {SessionScope} from '../../../model/scope/session-scope';
 import type {Outcome} from '@novel-master/core/common';
 import {Container} from '@/lib/container';
 import type {ManualCompactionHooks, ManualCompactionService as ManualCompactionServicePort} from '../port/manual-compaction.port';

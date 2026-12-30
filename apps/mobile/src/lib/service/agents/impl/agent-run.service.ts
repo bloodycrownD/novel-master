@@ -5,7 +5,6 @@
  * 现取（core 方法体读 deps.X 那一刻才查登记表拿当前代条目，不攥本代快照），
  * 行为与返回值逐字不变。端口面见 `../port/agent-run.port.ts`。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
 import {Container} from '@/lib/container';
 import type { AgentRunOptions } from "../port/agent-run.port";
 import type {AgentRunService as AgentRunServicePort} from '../port/agent-run.port';
@@ -18,7 +17,7 @@ export class AgentRunService implements AgentRunServicePort {
     }
 
     /** Appends a user message and runs the agent loop (streaming via event bus). */
-    async run(scope: SessionScope, userContent: string, options?: AgentRunOptions) {
-        return this.agentRunManager.run(scope, userContent, options);
+    async run(sessionId: string, userContent: string, options?: AgentRunOptions) {
+        return this.agentRunManager.run(sessionId, userContent, options);
     }
 }

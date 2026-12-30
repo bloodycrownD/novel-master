@@ -74,8 +74,8 @@ export const AgentPromptLayoutNormalize = {
             ...(layout.system != null && layout.system.trim() !== "" ? { system: layout.system } : {}),
             ...(layout.persistEnabled === true ? { persistEnabled: true } : {}),
             ...(layout.dynamicEnabled === true ? { dynamicEnabled: true } : {}),
-            ...(AgentPromptLayout.hasWorkplace(layout) ? { workplace: layout.workplace } : {}),
-            ...(AgentPromptLayout.hasCustomAttach(layout) ? { customAttach: layout.customAttach } : {}),
+            ...(typeof layout.workplace === "string" && layout.workplace.length > 0 ? { workplace: layout.workplace } : {}),
+            ...(typeof layout.customAttach === "string" && layout.customAttach.trim().length > 0 ? { customAttach: layout.customAttach } : {}),
             ...(layout.skillsEnabled === false ? { skillsEnabled: false } : {}),
             // 与 AgentPromptLayoutValidator.validateFromMaps 逐字对齐：`skillsEnabled` 是「缺省 = 开」。
             ...(skillsPrefix != null ? { skillsPrefix } : {}),

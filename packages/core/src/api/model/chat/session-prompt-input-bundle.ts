@@ -1,6 +1,6 @@
 /**
  * 提示词输入的组装产物：agent 定义、提示词布局、渲染上下文与最终逻辑输入。
- * 预览与 token 读口经公开服务签名 `PromptService.buildSessionPromptInput` 拿到它。
+ * 预览、占用读数与用量详情经 SessionPromptInputManager 拿到它。
  *
  * @module api/model/chat/session-prompt-input-bundle
  */

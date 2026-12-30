@@ -25,8 +25,6 @@ export interface AgentRulesService {
     resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>>;
     /** 解析当前 agent 定义；未配置 / 找不到沿 `Result.err` 回传。 */
     resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
-    /** 解析对话 Agent 的 savedModelId（带 sessionId 时走 ModelManager.queryBySession；不带时取定义 pin）。 */
-    resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>>;
 }
 
 /**

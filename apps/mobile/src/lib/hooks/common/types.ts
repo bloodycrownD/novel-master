@@ -1,7 +1,7 @@
 /**
  * React Navigation param lists (prototype pageId → route names).
  */
-import type {SessionScope} from '@novel-master/core/model/session';
+import type {SessionScope} from '../../model/scope/session-scope';
 import type {NavigatorScreenParams} from '@react-navigation/native';
 import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import type {AgentMode} from '@novel-master/core/model/agent';

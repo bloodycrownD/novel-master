@@ -82,8 +82,6 @@ const agentToolPolicyDocumentSchema = z.object({ allow: z.array(z.string().min(1
 
 const agentRuntimeShape = {
     maxSteps: z.number().int().positive().optional(),
-    doomLoopThreshold: z.number().int().positive().optional(),
-    doomLoopCrossRoundWindow: z.number().int().positive().optional(),
 };
 
 const agentRuntimeSchema = z.object(agentRuntimeShape).strict().optional();

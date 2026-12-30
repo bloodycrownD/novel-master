@@ -47,22 +47,6 @@ export const DEFAULT_WORKPLACE_ASSISTANT_TEXT = "我看到工作区了";
 /** 技能索引段默认前缀语（`prompts.skillsPrefix` 缺省/空时使用）；含技能命名规范说明（§3.4，让模型每轮可见）。 */
 export const DEFAULT_SKILLS_INDEX_PREFIX = "当前可用技能（每条为 展示名（身份 name）：描述（来源域），正文经 skill 工具按需读取）。技能命名规范：新建技能时用合规 name（小写字母、数字、连字符，1-64 字符）建目录，SKILL.md 的 frontmatter 写 name（须与目录名一致）与 displayName（展示名，可中文）：";
 
-export const AgentPromptLayout = {
-    /**
-   * 布局是否启用常驻工作区（开 = 非空 string）。
-   */
-    hasWorkplace(layout: Pick<AgentPromptLayout, "workplace">): boolean {
-        return typeof layout.workplace === "string" && layout.workplace.length > 0;
-    },
-
-    /**
-   * 布局是否带自定义附加信息（开 = trim 后非空 string；缺省 = 关）。
-   */
-    hasCustomAttach(layout: Pick<AgentPromptLayout, "customAttach">): boolean {
-        return typeof layout.customAttach === "string" && layout.customAttach.trim().length > 0;
-    },
-} as const;
-
 /**
  * Agent Prompt 布局（本域现行形态）。
  * chat 为运行时槽位，不出现在配置中。

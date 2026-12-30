@@ -52,12 +52,12 @@ export class SessionUsageManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const built = await this.sessionPromptInputManager.build({ projectId: session.projectId, sessionId });
+        const built = await this.sessionPromptInputManager.build(session);
         if (!built.ok) {
             return Result.err(built.error);
         }
         const bundle = built.value;
-        const model = await this.modelManager.queryBySession(sessionId);
+        const model = await this.modelManager.queryBySession(session);
         if (!model.ok) {
             return Result.err(model.error);
         }

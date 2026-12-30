@@ -10,6 +10,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { Model } from "@/api/model/provider/model.js";
+import type { Session } from "@/api/model/session/session.js";
 import { ModelDisplayName } from "@/api/model/provider/format-model-display-name.js";
 import { ModelDefaultSettingsFactory } from "@/internal/domain/component/model/model-default-settings.factory.js";
 import type { CreateModelInput, ModelQueryParams, UpdateModelInput } from "@/internal/domain/model/model/model-service-types.js";
@@ -29,7 +30,6 @@ export class ModelManager extends BaseManager {
     private get modelRepository() { return this.container.get("modelRepository"); }
     private get providerManager() { return this.container.get("providerManager"); }
     private get persistentState() { return this.container.get("persistentStateRepository"); }
-    private get sessionManager() { return this.container.get("sessionManager"); }
     private get agentManager() { return this.container.get("agentManager"); }
 
     /** 按条件查模型；条件里带了服务商编号时，先确认这个服务商存在。 */
@@ -52,15 +52,8 @@ export class ModelManager extends BaseManager {
      * 否则用会话记录的兜底模型。会话不存在、会话没绑智能体、两边都没配模型、
      * 模型查不到，一律报错。
      */
-    async queryBySession(sessionId: string): Promise<Result<Model, AppError>> {
-        const foundSession = await this.sessionManager.queryById(sessionId);
-        if (!foundSession.ok) {
-            return Result.err(foundSession.error);
-        }
-        if (foundSession.value == null) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
-        }
-        const { projectId, agentId, modelId: fallbackModelId } = foundSession.value;
+    async queryBySession(session: Session): Promise<Result<Model, AppError>> {
+        const { projectId, agentId, modelId: fallbackModelId } = session;
         if (agentId == null) {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
         }

@@ -6,7 +6,7 @@
  * 实现住 `../impl/messages.service.ts`（MessagesService 类，登记行
  * chatMessages，spec §3.2）。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
+import type {SessionScope} from '../../../model/scope/session-scope';
 import type { NovelMasterChatMessage, MessageQuery, MessageChanges } from '@novel-master/core/model/message';
 import type { Session } from '@novel-master/core/model/session';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';

@@ -68,7 +68,7 @@ export class OverflowSink extends BaseManager {
         }
         // 工具名带路径段（如 `a/b`）按子目录拼入。`..` 逃出会话工作区时 join 失败，按 Result 错误拒绝落盘；
         // 退一格（只离开 tmp、仍在工作区内）join 不拦，调用方的工具名是常量或已登记的 MCP 工具名，不会带 `..`。
-        const savedPath = Path.join(VfsRoots.sessionWorkplace(ctx.session.projectId, ctx.session.sessionId), OVERFLOW_SINK_DIR, `${input.tool}-${now.getFullYear()}${month}${day}-${rand4}.${extension}`);
+        const savedPath = Path.join(VfsRoots.sessionWorkplace(ctx.session.projectId, ctx.session.id), OVERFLOW_SINK_DIR, `${input.tool}-${now.getFullYear()}${month}${day}-${rand4}.${extension}`);
         if (!savedPath.ok) {
             return Result.err(savedPath.error);
         }

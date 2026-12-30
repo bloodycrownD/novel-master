@@ -3,7 +3,7 @@
  * `impl/workplace-block.service.ts`（WorkplaceBlockManager 类，实例经
  * 登记表 `Container.get('workplaceBlock')` 取用）。
  */
-import type {SessionScope} from '@novel-master/core/model/session';
+import type {SessionScope} from '../../../model/scope/session-scope';
 
 export interface WorkplaceBlockService {
     /**

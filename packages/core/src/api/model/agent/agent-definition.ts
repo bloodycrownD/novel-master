@@ -27,8 +27,6 @@ export interface AgentDefinition {
     readonly model?: string;
     readonly runtime?: {
         readonly maxSteps?: number;
-        readonly doomLoopThreshold?: number;
-        readonly doomLoopCrossRoundWindow?: number;
     };
     /** Optional tool allow/deny policy (default: all registered tools). */
     readonly tools?: AgentToolPolicy;
@@ -50,8 +48,6 @@ interface AgentPromptLayoutPatch {
 /** runtime 的部分更新：未提供的键保留、`null` 清除。 */
 interface AgentRuntimePatch {
     readonly maxSteps?: number | null;
-    readonly doomLoopThreshold?: number | null;
-    readonly doomLoopCrossRoundWindow?: number | null;
 }
 
 /** tools 的部分更新：allow/deny 数组整体替换；两者同时存在由校验层拒绝。 */

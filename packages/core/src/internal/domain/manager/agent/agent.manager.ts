@@ -52,13 +52,18 @@ export class AgentManager extends BaseManager {
         return Result.ok([...merged.values()].sort((a, b) => a.id.localeCompare(b.id)));
     }
 
-    /** 项目视角的单条有效定义：项目层有就用项目层的，没有再看全局层；两层都没有（或都无效）返回 null。 */
-    async queryMergedById(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition | null, AppError>> {
+
+    /** 项目视角的单条定义，必须存在：项目层有就用项目层的，没有再看全局层；两层都没有沿 `AGENT_NOT_FOUND` 回传。 */
+    async queryMergedById(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
         const project = await this.queryAgentFromProject(projectId ?? "", agentId);
-        if (!project.ok || project.value != null) {
-            return project;
+        const found = !project.ok || project.value != null ? project : await this.queryAgentFromGlobal(agentId);
+        if (!found.ok) {
+            return Result.err(found.error);
         }
-        return this.queryAgentFromGlobal(agentId);
+        if (found.value == null) {
+            return Result.err(new AppError("AGENT_NOT_FOUND", { detail: `agent not found: ${agentId}`, agentId }));
+        }
+        return Result.ok(found.value);
     }
 
     /** 只查项目层的单条有效定义：没有（或定义无效）返回 null，不回落全局层。 */

@@ -26,8 +26,4 @@ export class PromptRepository implements PromptRepository {
         return this.promptCoreService.previewRealTurns(...args);
     }
 
-    /** 会话提示词输入组装（R7 编排住核心管理器；弃权是空值不是异常——裁决 A）。（契约类型经索引透传。） */
-    buildSessionPromptInput(...args: Parameters<PromptService['buildSessionPromptInput']>): ReturnType<PromptService['buildSessionPromptInput']> {
-        return this.promptCoreService.buildSessionPromptInput(...args);
-    }
 }

@@ -1172,10 +1172,10 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             unit.attachWebview(handle);
         }
         this.units.set(sessionId, unit);
-        // Step 5：受理即写 starting 行（R14：受理经核心 acceptRun——状态机登记
-        // starting + starting 行落库，runId 未回填用空串占位，RUN_STARTED 到达后
+        // Step 5：受理即登记 starting 状态（R14：受理经核心 acceptRun；核心在 run
+        // 读到会话行后再落 starting 行，runId 未回填用空串占位，RUN_STARTED 到达后
         // 覆盖）。杀进程落在受理空窗内时，重启水合会把该行识别为中断现场。
-        this.runRepository.acceptRun({sessionId, projectId});
+        this.runRepository.acceptRun(sessionId);
         this.notifyChanged();
         this.agentActivityCoreService.increment();
         // 受理后按需刷新保活通知：消息通知总开关开启才操作（开关关时受理不
@@ -1189,7 +1189,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             log.error('startKeepAlive failed', {sessionId, err});
         });
 
-        void this.agentRunManager.run({projectId, sessionId}, content, {
+        void this.agentRunManager.run(sessionId, content, {
             stream: options?.stream,
             annotateDrafts: options?.annotateDrafts,
             allowResumeWithoutInput: options?.allowResumeWithoutInput,
