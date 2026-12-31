@@ -34,9 +34,9 @@ export const DEFAULT_SUBAGENT_DEFINITION: AgentDefinition = {
         system: "你是一个通用助手，可以读写文件、搜索内容，完成主代理委派的任务。",
         persist: [],
         dynamic: [],
-        // 常驻工作区开启：子 agent 每轮注入 <workplace> 前缀（按父工作区规则直接评估，
-        // 文件缓存存子 session 自己的 KKV）。确记语沿用 DEFAULT_WORKPLACE_ASSISTANT_TEXT。
-        workplace: "i have seen workplace",
+        // 常驻工作区开启：子 agent 每轮注入工作区前缀（system-load name="workplace"，按父工作区规则直接评估，
+        // 文件缓存存子 session 自己的 KKV）。
+        workplace: true,
     },
     tools: undefined,
 };

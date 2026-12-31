@@ -268,10 +268,9 @@ export function AgentEditorForm(props: Props) {
         withToast(commitOptimistic(prev => ({...prev, toolsSelected: next}))).catch(() => undefined);
     }, [commitOptimistic, withToast]);
 
-    /** 工作区开关的提交接线：开关自带默认文案兜底（withWorkplaceToggle）。 */
+    /** 工作区开关的提交接线（纯布尔开关，走整表单提交）。 */
     const commitWorkplaceToggle = useCallback((next: boolean): Promise<Result<void, Error>> => {
-        const wp = AgentEditorState.withWorkplaceToggle(next, formRef.current.workplaceAssistantText);
-        return commitForm({...formRef.current, workplaceEnabled: wp.workplaceEnabled, workplaceAssistantText: wp.workplaceAssistantText});
+        return commitForm({...formRef.current, workplaceEnabled: next});
     }, [commitForm]);
 
     // nm-style: keep-local — YAML 导入/导出是已落盘条目的附属能力，多行回调 + deps 无法单行

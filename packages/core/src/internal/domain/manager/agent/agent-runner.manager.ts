@@ -16,7 +16,7 @@ import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-works
 import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
-import type { SessionPromptInput } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import type { PromptContext } from "@/internal/domain/manager/chat/prompt-context.manager.js";
 import type { AgentToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
@@ -134,6 +134,8 @@ export class DefaultAgentRunner {
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get promptContext() { return CoreContainer.get("promptContextManager"); }
 
     /** 思考上下文偏好窄切片（preferences 行，PersistentPreferences 结构满足切片；两轨装配恒传，与原行为一致）。 */
     private get preferences() { return CoreContainer.get("persistentPreferences"); }
@@ -181,14 +183,8 @@ export class DefaultAgentRunner {
         const tools = ToolDefinitionsRegistry.fromRegistry(this.toolRegistry.getByNames(options.toolNames).map((tool) => tool.definition), toolCtx);
         // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
         // 回合内技能启停不即时反映）；skill 被 policy 禁用时闭包为空，
-        // 索引随之置空（D4：工具与索引同进退）。
-        const skillBudget = toolCtx.skills?.effective.filter((s) => s.effective);
-        const skillsIndex = skillBudget?.map((s) => ({
-            name: s.name,
-            displayName: s.displayName ?? s.name,
-            description: s.description ?? "",
-            domain: s.domain,
-        }));
+        // 索引随之置空（D4：工具与索引同进退）。技能对象直接交给引擎，展示字段由渲染侧回落。
+        const skills = toolCtx.skills?.effective.filter((s) => s.effective);
         // 常驻工作区根：从 session 拿归属 id。主 session 等于自身；子 session
         // 指向父 session（子 agent 在父 session 工作区工作，规则评估与文件列表都按
         // 父工作区）。workplace 根与 VFS 归属同一 session 视图。
@@ -346,38 +342,40 @@ export class DefaultAgentRunner {
                     break;
                 }
 
-                // 提示词输入引擎（与预览 / token 读口同一条链）：workplace 组装 → 附件水合 → 渲染。
-                // 规则评估按 wtRootPath（子 agent 时 = 父工作区）；file_cache 按 session 自身
-                // （kkvScopeSessionId 永远 = 自身，子会话缓存隔离）。运行器终止时连带掐断这一次
-                // 组装，引擎在文件边界自己停下——非完成分支在此显式路由进 handleAbort，
-                // 不能依赖下方 catch 的 signal?.aborted 兜底判定。
+                // 上下文收集 + 提示词拼接（与预览 / token 读口同一条链）：规则评估按 wtRootPath（子 agent 时 =
+                // 父工作区），file_cache 按 session 自身（kkvScopeSessionId 永远 = 自身，子会话缓存隔离）。
+                // 运行器终止时连带掐断这一次收集，收集体在文件边界自己停下——非完成分支在此显式路由进
+                // handleAbort，不能依赖下方 catch 的 signal?.aborted 兜底判定。
                 // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。
-                const assembling = this.sessionPromptInput.assemble({
+                const collecting = this.promptContext.collect({
                     sessionId,
                     projectId,
                     workplaceRootPath: wtRootPath,
+                    allowedPaths: toolCtx.allowedPaths,
                     layout: options.definition.prompts,
                     visible,
-                    allowedPaths: toolCtx.allowedPaths,
                     runId,
-                    skillsIndex,
-                    agentStepIndex: step,
+                    skills,
                 });
-                const detachAssemble = scope.onCancel(() => assembling.abort());
-                let assembled: Outcome<Result<SessionPromptInput, AppError>>;
+                const detachCollect = scope.onCancel(() => collecting.abort());
+                let collected: Outcome<Result<PromptContext, AppError>>;
                 try {
-                    assembled = await assembling.result;
+                    collected = await collecting.result;
                 } finally {
-                    detachAssemble();
+                    detachCollect();
                 }
-                if (assembled.kind !== "completed") {
-                    await handleAbort("after_prompt_input_assemble");
+                if (collected.kind !== "completed") {
+                    await handleAbort("after_prompt_context_collect");
                     break;
                 }
-                if (!assembled.value.ok) {
-                    return finishRunFailure(assembled.value.error);
+                if (!collected.value.ok) {
+                    return finishRunFailure(collected.value.error);
                 }
-                const { renderContext: promptRenderCtx, input: promptInput } = assembled.value.value;
+                const assembled = await this.sessionPromptInput.assemble({ layout: options.definition.prompts, context: collected.value.value, agentStepIndex: step });
+                if (!assembled.ok) {
+                    return finishRunFailure(assembled.error);
+                }
+                const { renderContext: promptRenderCtx, input: promptInput } = assembled.value;
 
                 // skill load seen 共享（方向 A）：把本请求可见窗口内 `$` 引用过的
                 // 技能名回填进 skills 闭包，load 工具据此返回短提示（与 $ 附件
@@ -440,7 +438,7 @@ export class DefaultAgentRunner {
                 const zones = CoreContainer.get("promptBuilder").zones(options.definition.prompts, {
                     agentStepIndex: step,
                     workplaceDisplay: promptRenderCtx.workplaceDisplay,
-                    skillsIndex,
+                    skills,
                 });
                 const protocol = provider.protocol;
                 const exportMessages = CoreContainer.get("llmExport").normalize(llmInput.messages, zones);
@@ -877,7 +875,7 @@ export class DefaultAgentRunner {
                 return finishRunFailure(e);
             }
         } finally {
-            this.sessionPromptInput.releaseRun(runId);
+            this.promptContext.releaseRun(runId);
         }
 
         if (publishRunLifecycle) {

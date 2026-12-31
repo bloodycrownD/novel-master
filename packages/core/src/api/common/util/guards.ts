@@ -61,6 +61,8 @@ function extensionOf(path: string): string {
     return base.slice(dot + 1).toLowerCase();
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const Guards = {
     /** 判断值是不是非数组的普通对象（JSON object）。只排除 `null` 与数组，不校验原型。 */
     isRecord: (value: unknown): value is Record<string, unknown> =>
@@ -83,6 +85,9 @@ export const Guards = {
      * 「trim 后非空」的取值口径走 `Coerce.nonEmptyText`。
      */
     isNonEmptyString: (value: unknown): value is string => typeof value === "string" && value.length > 0,
+
+    /** 值是不是 UUID 文本（8-4-4-4-12 位十六进制，大小写都算）。 */
+    isUuid: (value: unknown): value is string => typeof value === "string" && UUID_PATTERN.test(value),
 
     /** 值是否符合 JSON 类型名（`string` / `number` / `integer` / `boolean` / `object` / `array` / `null`，即 JSON Schema `type` 关键字的取值）；`NaN` / `Infinity` 不算 number。 */
     isJsonType: (type: string, value: unknown): boolean => {

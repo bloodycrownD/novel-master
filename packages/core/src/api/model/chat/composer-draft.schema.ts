@@ -1,24 +1,26 @@
 /**
- * Composer 草稿 wire 类型与 zod 校验（session kkv `composer` 域 `draft` 键）。
+ * Composer 草稿 wire 类型与手写校验（session kkv `composer` 域 `draft` 键）。
  *
  * 形状 `{ text, attachments, tokenRanges?, annotates }`；attachments **仅** `source === 'attach'`
  *（解析时规范化剥掉 workplace / user_ops）；tokenRanges 为可选的确认胶囊区间，
  * 语义上 `undefined`（旧草稿，允许兜底扫描）≠ `[]`（确认无胶囊）；annotates 是
  * 未发送的批注草稿，随整份草稿一起持久化（由 ComposerDraftService 统一读写）。
+ * 只读认识的键，其余键一律忽略；结构不符与区间规则失败沿 `Result.err` 返回，不抛。
  *
  * @module domain/model/chat/composer-draft.schema
  */
 
-import { z } from "zod";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/result.js";
+import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
-import { annotateDraftSchema, type AnnotateDraft } from "./annotate-draft.schema.js";
-import { messageAttachmentObjectSchema, messageAttachmentSchema, type MessageAttachment } from "../message/message-attachment.schema.js";
+import { AnnotateDraftSchema, type AnnotateDraft } from "./annotate-draft.schema.js";
+import { MessageAttachmentSchema, type MessageAttachment } from "../message/message-attachment.schema.js";
 
 /** Composer 草稿中允许持久的附件（仅 attach）。 */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 仅作为 ComposerDraftAttachment 的类型源，运行期由 messageAttachmentSchema 校验
-const composerDraftAttachmentSchema = messageAttachmentObjectSchema.omit({ source: true }).extend({ source: z.literal("attach") });
-
-type ComposerDraftAttachment = z.infer<typeof composerDraftAttachmentSchema>;
+interface ComposerDraftAttachment extends MessageAttachment {
+    source: "attach";
+}
 
 /**
  * 单个确认胶囊区间：`[start, end)`，UTF-16 码元偏移。
@@ -27,41 +29,27 @@ type ComposerDraftAttachment = z.infer<typeof composerDraftAttachmentSchema>;
  * 零长度区间、native 侧 `RangeEditAdjustment` 会剔除，两侧行为不一，不让它进 wire。
  * `text.length` 越界、区间有序性、重叠都不在 schema 层校验——越界由消费侧防御。
  */
-const composerDraftTokenRangeShape = z.object({
-    start: z.number().int().nonnegative(),
-    end: z.number().int().nonnegative(),
-});
-
-const composerDraftTokenRangeSchema = composerDraftTokenRangeShape.refine((range) => range.start < range.end, { message: "error.chat.composer_token_range_order" });
-
-const composerDraftTokenRangesSchema = z.array(composerDraftTokenRangeSchema);
-
-/** Composer 草稿中的确认胶囊区间（storage 层与 UI 的 token-ranges 共用）。 */
-export type ComposerDraftTokenRange = z.infer<typeof composerDraftTokenRangeSchema>;
+export interface ComposerDraftTokenRange {
+    start: number;
+    end: number;
+}
 
 /**
  * Composer 草稿对象。
  *
  * nm-style: keep-public — 草稿写侧 schema 与单测入口。
  */
-export const composerDraftSchema = z.object({
-    text: z.string(),
-    attachments: z.array(messageAttachmentSchema).transform((items) => items.filter((item): item is ComposerDraftAttachment => item.source === "attach")),
+export interface ComposerDraft {
+    text: string;
+    attachments: ComposerDraftAttachment[];
     /**
-   * 确认胶囊区间。**不设 default**：`undefined`（旧草稿，允许消费侧兜底扫描）
-   * 与 `[]`（确认无胶囊，禁止扫描）语义不同，不能被默认值抹平。
-   */
-    tokenRanges: composerDraftTokenRangesSchema.optional(),
+     * 确认胶囊区间。**不设 default**：`undefined`（旧草稿，允许消费侧兜底扫描）
+     * 与 `[]`（确认无胶囊，禁止扫描）语义不同，不能被默认值抹平。
+     */
+    tokenRanges?: ComposerDraftTokenRange[];
     /** 未发送的批注草稿；随整份草稿持久化，读侧缺省补 `[]`。 */
-    annotates: z.array(annotateDraftSchema),
-}).strict();
-
-/**
- * Composer 草稿（`ComposerDraftSchema.parseJson` 返回类型）。
- *
- * nm-style: keep-public — parseJson 返回类型，两端输入框的草稿契约。
- */
-export type ComposerDraft = z.infer<typeof composerDraftSchema>;
+    annotates: AnnotateDraft[];
+}
 
 /** save 写侧入参：只改正文/附件/区间，annotates 由服务保留。 */
 export type ComposerDraftSaveInput = {
@@ -81,24 +69,116 @@ const EMPTY_COMPOSER_DRAFT: ComposerDraft = {
 /** `composer_draft` JSON 写侧入参（`tokenRanges` 缺失表示不写该字段；`annotates` 缺省 `[]`）。 */
 type ComposerDraftInput = ComposerDraftSaveInput & { annotates?: readonly AnnotateDraft[] };
 
+/** 嵌套字段路径：根前缀为空时直接给字段名，否则点号分级。 */
+function childPath(prefix: string, key: string): string {
+    return prefix === "" ? key : `${prefix}.${key}`;
+}
+
+/** 非负整数（0-based UTF-16 offset）。 */
+function isNonNegativeInteger(value: unknown): value is number {
+    return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** 单个确认胶囊区间解码。 */
+function decodeTokenRange(raw: unknown, prefix: string): Result<ComposerDraftTokenRange, AppError> {
+    if (!Guards.isRecord(raw)) {
+        return Result.err(SerializationDecode.invalid(prefix, "object"));
+    }
+    if (!isNonNegativeInteger(raw.start)) {
+        return Result.err(SerializationDecode.invalid(childPath(prefix, "start"), "non-negative integer"));
+    }
+    if (!isNonNegativeInteger(raw.end)) {
+        return Result.err(SerializationDecode.invalid(childPath(prefix, "end"), "non-negative integer"));
+    }
+    if (raw.start >= raw.end) {
+        return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.composer_token_range_order" } }));
+    }
+    const start = raw.start;
+    const end = raw.end;
+    return Result.ok({ start, end });
+}
+
+/** 确认胶囊区间数组解码；元素错误路径带下标前缀。 */
+function decodeTokenRanges(raw: unknown, prefix: string): Result<ComposerDraftTokenRange[], AppError> {
+    if (Array.isArray(raw)) {
+        const ranges: ComposerDraftTokenRange[] = [];
+        for (const [index, item] of raw.entries()) {
+            const decoded = decodeTokenRange(item, childPath(prefix, String(index)));
+            if (!decoded.ok) {
+                return Result.err(decoded.error);
+            }
+            ranges.push(decoded.value);
+        }
+        return Result.ok(ranges);
+    }
+    return Result.err(SerializationDecode.invalid(prefix, "array"));
+}
+
 export const ComposerDraftSchema = {
     /** 类型守卫：附件是否为 attach 源。 */
     isAttachment(item: MessageAttachment): item is ComposerDraftAttachment {
         return item.source === "attach";
     },
 
+    /** 整份草稿解码；只读认识的键，非 attach 附件规范化剥掉。 */
+    decode(raw: unknown): Result<ComposerDraft, AppError> {
+        if (!Guards.isRecord(raw)) {
+            return Result.err(SerializationDecode.invalid("", "object"));
+        }
+        if (typeof raw.text !== "string") {
+            return Result.err(SerializationDecode.invalid("text", "string"));
+        }
+        if (!Array.isArray(raw.attachments)) {
+            return Result.err(SerializationDecode.invalid("attachments", "array"));
+        }
+        if (raw.tokenRanges !== undefined && !Array.isArray(raw.tokenRanges)) {
+            return Result.err(SerializationDecode.invalid("tokenRanges", "array"));
+        }
+        if (!Array.isArray(raw.annotates)) {
+            return Result.err(SerializationDecode.invalid("annotates", "array"));
+        }
+        const text = raw.text;
+        const attachments: ComposerDraftAttachment[] = [];
+        for (const [index, item] of raw.attachments.entries()) {
+            const decoded = MessageAttachmentSchema.decode(item, `attachments.${index}`);
+            if (!decoded.ok) {
+                return Result.err(decoded.error);
+            }
+            if (ComposerDraftSchema.isAttachment(decoded.value)) {
+                attachments.push(decoded.value);
+            }
+        }
+        let tokenRanges: ComposerDraftTokenRange[] | undefined;
+        if (raw.tokenRanges !== undefined) {
+            const decoded = decodeTokenRanges(raw.tokenRanges, "tokenRanges");
+            if (!decoded.ok) {
+                return Result.err(decoded.error);
+            }
+            tokenRanges = decoded.value;
+        }
+        const annotates: AnnotateDraft[] = [];
+        for (const [index, item] of raw.annotates.entries()) {
+            const decoded = AnnotateDraftSchema.decode(item, `annotates.${index}`);
+            if (!decoded.ok) {
+                return Result.err(decoded.error);
+            }
+            annotates.push(decoded.value);
+        }
+        return Result.ok({ text, attachments, ...(tokenRanges !== undefined ? { tokenRanges } : {}), annotates });
+    },
+
     /**
-   * 解析草稿 JSON；NULL/空/非法 → 空草稿。含非 attach 的附件会被剥掉。
-   *
-   * 口径（逐条降级，与 `MessageAttachmentSchema.parseJson` 对齐）：**非法附件/非法批注
-   * 逐条丢弃、正文永不因它们而丢**；只有顶层不是 record 形状时才整体降级为空草稿。
-   * 附件形态跨版本演进过，整对象一次判废会让「一条坏附件」把用户写了一半的正文一起吃掉。
-   * 写侧（serializeJson）保持严格，宽容不回灌。
-   *
-   * `tokenRanges` 同属「坏了只丢自己」：字段缺失或非法 → 结果对象**不含该自有键**
-   * （等价于「旧草稿，允许兜底扫描」），text/attachments/annotates 照常保留。
-   * `annotates` 缺省/非数组 → `[]`（旧 JSON 没有该字段，读起来自然得到空数组）。
-   */
+     * 解析草稿 JSON；NULL/空/非法 → 空草稿。含非 attach 的附件会被剥掉。
+     *
+     * 口径（逐条降级）：**非法附件/非法批注逐条丢弃、正文永不因它们而丢**；
+     * 只有顶层不是 record 形状时才整体降级为空草稿。
+     * 附件形态跨版本演进过，整对象一次判废会让「一条坏附件」把用户写了一半的正文一起吃掉。
+     * 写侧（serializeJson）保持严格，宽容不回灌。
+     *
+     * `tokenRanges` 同属「坏了只丢自己」：字段缺失或非法 → 结果对象**不含该自有键**
+     *（等价于「旧草稿，允许兜底扫描」），text/attachments/annotates 照常保留。
+     * `annotates` 缺省/非数组 → `[]`（旧 JSON 没有该字段，读起来自然得到空数组）。
+     */
     parseJson(raw: string | null | undefined): ComposerDraft {
         if (raw == null || raw === "") {
             return { ...EMPTY_COMPOSER_DRAFT, attachments: [], annotates: [] };
@@ -118,51 +198,52 @@ export const ComposerDraftSchema = {
         const items = Array.isArray(parsed.attachments) ? parsed.attachments : [];
         // 逐条降级，并在收窄时完成来源分档：非 attach 源直接丢掉，正文永不因附件而丢。
         const attachments = items.flatMap((item) => {
-            const result = messageAttachmentSchema.safeParse(item);
-            return result.success && ComposerDraftSchema.isAttachment(result.data) ? [result.data] : [];
+            const decoded = MessageAttachmentSchema.decode(item);
+            return decoded.ok && ComposerDraftSchema.isAttachment(decoded.value) ? [decoded.value] : [];
         });
         // 批注逐条校验，非法项丢弃、合法项保序保留；缺省/非数组 → []。
         const annotateItems = Array.isArray(parsed.annotates) ? parsed.annotates : [];
         const annotates = annotateItems.flatMap((item) => {
-            const result = annotateDraftSchema.safeParse(item);
-            return result.success ? [result.data] : [];
+            const decoded = AnnotateDraftSchema.decode(item);
+            return decoded.ok ? [decoded.value] : [];
         });
-        // 逐字段重建而不直接回解析结果：tokenRanges 缺失/非法时**不写自有键**，
-        // 否则 zod optional 自带的 `tokenRanges: undefined` 会让既有
-        // `node:assert/strict` deepEqual 断言（`{ text, attachments, annotates }` 形状）翻红。
+        // 逐字段重建而不直接回解析结果：tokenRanges 缺失/非法时不写自有键，
+        // 否则带 undefined 的自有键会让既有 `node:assert/strict` deepEqual 断言翻红。
         const draft: ComposerDraft = { text, attachments, annotates };
         if (parsed.tokenRanges !== undefined) {
-            const ranges = composerDraftTokenRangesSchema.safeParse(parsed.tokenRanges);
-            if (ranges.success) draft.tokenRanges = ranges.data;
+            const ranges = decodeTokenRanges(parsed.tokenRanges, "tokenRanges");
+            if (ranges.ok) {
+                draft.tokenRanges = ranges.value;
+            }
         }
         return draft;
     },
 
     /**
-   * 序列化草稿；空正文、无附件且无批注 → `null`（等价清空，不写空对象；
-   * 只有批注的草稿仍然写出 JSON）。写入前规范化：附件仅保留 `source === 'attach'`，
-   * 批注逐条按 schema 过滤非法项（缺省 `[]`）。
-   *
-   * `tokenRanges` 有值时**过滤非法区间后透传**：丢掉 `start >= end`、负数、非整数等坏条目，
-   * 其余照写；全被过滤写 `[]`，**不抛错**——落库链永不被 ranges 炸，与 parse 同口径。
-   * `undefined`（旧草稿语义，允许兜底扫描）不写该字段；`[]`（确认无胶囊）照写。
-   */
+     * 序列化草稿；空正文、无附件且无批注 → `null`（等价清空，不写空对象；
+     * 只有批注的草稿仍然写出 JSON）。写入前规范化：附件仅保留 `source === 'attach'`，
+     * 批注逐条按 schema 过滤非法项（缺省 `[]`）。
+     *
+     * `tokenRanges` 有值时**过滤非法区间后透传**：丢掉 `start >= end`、负数、非整数等坏条目，
+     * 其余照写；全被过滤写 `[]`，**不抛错**——落库链永不被 ranges 炸，与 parse 同口径。
+     * `undefined`（旧草稿语义，允许兜底扫描）不写该字段；`[]`（确认无胶囊）照写。
+     */
     serializeJson(draft: ComposerDraftInput | null | undefined): string | null {
         if (draft == null) {
             return null;
         }
         const attachments = draft.attachments.filter(ComposerDraftSchema.isAttachment);
         const annotates = (draft.annotates ?? []).flatMap((item) => {
-            const result = annotateDraftSchema.safeParse(item);
-            return result.success ? [result.data] : [];
+            const decoded = AnnotateDraftSchema.decode(item);
+            return decoded.ok ? [decoded.value] : [];
         });
-        if (draft.text === "" && attachments.length === 0 && annotates.length === 0) {
-            return null;
+        if (draft.text !== "" || attachments.length !== 0 || annotates.length !== 0) {
+            const normalized: ComposerDraft = { text: draft.text, attachments, annotates };
+            if (draft.tokenRanges !== undefined) {
+                normalized.tokenRanges = draft.tokenRanges.filter((range): range is ComposerDraftTokenRange => decodeTokenRange(range, "tokenRanges").ok);
+            }
+            return JSON.stringify(normalized);
         }
-        const normalized: ComposerDraft = { text: draft.text, attachments, annotates };
-        if (draft.tokenRanges !== undefined) {
-            normalized.tokenRanges = draft.tokenRanges.filter((range): range is ComposerDraftTokenRange => composerDraftTokenRangeSchema.safeParse(range).success);
-        }
-        return JSON.stringify(normalized);
+        return null;
     },
 } as const;

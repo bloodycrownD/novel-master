@@ -5,15 +5,7 @@
  */
 
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-
-/** 技能索引条目（生产方预解析；render-prompt 只做纯拼装，无 IO）。 */
-export interface PromptSkillIndexEntry {
-    readonly name: string;
-    /** 展示名（front matter displayName；缺省回落 name 由构造侧填实，M1-38）。 */
-    readonly displayName: string;
-    readonly description: string;
-    readonly domain: "global" | "project";
-}
+import type { Skill } from "@/api/model/skills/skill.js";
 
 /** workplace 结构化文件条目（`assembleWorkplaceDisplay` 顺产，预览侧二级卡数据源）。 */
 interface PromptWorkplaceFileEntry {
@@ -36,10 +28,10 @@ export interface PromptRenderContext {
     /** 回合快照的 `{{$filetree}}` 预渲染结果；传入时优先于 {@link workplaceRootPath} 实时渲染。 */
     readonly filetree?: string;
     /**
-   * 生效技能索引（名称 + 描述 + 来源域），由生产方按 projectId 预算
-   * （`SkillService.effectiveSkills`）；空/缺省不产生技能索引段。
-   */
-    readonly skillsIndex?: readonly PromptSkillIndexEntry[];
+     * 要列进技能索引段的生效技能（技能对象本身，展示名 / 描述缺省由渲染侧回落）；
+     * 空/缺省不产生技能索引段。
+     */
+    readonly skills?: readonly Skill[];
     /**
    * workplace 的**结构化文件清单**（`assembleWorkplaceDisplay` 顺产）：
    * 预览侧 workplace 二级卡的数据源——不从 `workplaceDisplay` 展示串反解

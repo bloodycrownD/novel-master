@@ -222,7 +222,7 @@ function syntheticCancelledResult(): AgentRunResult {
  * effectiveSkills 读取失败沿 `Result.err` 交回，由调用方收口（主装配点交
  * finishTurnFailure、子装配点交 task 工具），不静默降级成「无技能工具」。
  *
- * 注：skillsIndex（提示词技能索引）的 D4 置空联动属 Step 10，不在本函数范围。
+ * 注：技能索引的 D4 置空联动属 Step 10，不在本函数范围。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
 /** skill 附件 hydrate 只用到技能读口这一个方法；按本地结构声明，不把管理器当参数类型。 */

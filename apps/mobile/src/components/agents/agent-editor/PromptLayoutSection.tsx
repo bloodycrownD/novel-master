@@ -1,6 +1,7 @@
 /**
  * 「提示词布局」区（comp-rest/C-3 自 AgentEditorForm 拆出）：
- * 系统区 / 技能索引区 / 常驻工作区 / 持久化区 / 会话区 / 动态区。
+ * 系统区 / 常驻工作区 / 持久化区 / 会话区 / 动态区（技能索引没有配置项，随 skill 工具出现）。
+ * 常驻与动态两区的开关只管卡片显隐和「保存时写不写这一区的块」——布局上没有区域开关，有块就拼。
  * 编辑态区域开关与各区长文本都是布局分组里的 commit 行（弹窗确认即落库，
  * 已改「改了就存」）；新建草稿态只改本地表单、点保存才落盘。偏好对象由父级经
  * fieldPref 接线，工作区开关走 onWorkplaceToggle；持久化与动态两区的区块列表
@@ -8,9 +9,8 @@
  * 失败回滚 + toast）。
  */
 import React from 'react';
-import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
 import {Result} from '@novel-master/core/common';
-import {AgentEditorState, PROMPT_REGION_LABELS, WORKPLACE_ASSISTANT_TEXT_LABEL, WORKPLACE_BLOCK_LABEL} from '@/lib/logic/agents/agent-editor-state';
+import {AgentEditorState, PROMPT_REGION_LABELS, WORKPLACE_BLOCK_LABEL} from '@/lib/logic/agents/agent-editor-state';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -24,7 +24,7 @@ type Props = {
     form: AgentEditorFormState;
     /** 字段偏好接线工厂（编辑态 commit / 新建态 draft），父级持有 formRef 真源。 */
     fieldPref: <K extends keyof AgentEditorFormState>(key: K) => Preference<AgentEditorFormState[K]>;
-    /** 工作区开关：开态空文案有默认兜底（withWorkplaceToggle），不能走通用字段接线。 */
+    /** 工作区开关的提交接线（独立回调，父级包好失败 toast）。 */
     onWorkplaceToggle: (next: boolean) => Promise<Result<void, Error>>;
     /** 动态区内容的乐观写入（内联键入流与全屏回填共用）。 */
     setDynamic: (apply: (prev: AgentEditorFormState['dynamic']) => AgentEditorFormState['dynamic']) => void;
@@ -62,14 +62,7 @@ export function PromptLayoutSection({form, fieldPref, onWorkplaceToggle, setDyna
                 {form.systemEnabled ? (
                     <PreferenceLongTextBoxRow testID="agent-editor-system-content" accessibilityLabel={PROMPT_REGION_LABELS.systemContent} title={PROMPT_REGION_LABELS.systemContent} placeholder={PROMPT_REGION_LABELS.systemPlaceholderShort} preference={fieldPref('systemContent')} disabled={readOnly} />
                 ) : null}
-                <PreferenceSwitchRow testID="agent-editor-skills-enabled" accessibilityLabel={PROMPT_REGION_LABELS.skillsBlocks} icon="sparkles" title={PROMPT_REGION_LABELS.skillsBlocks} preference={fieldPref('skillsEnabled')} disabled={readOnly} />
-                {form.skillsEnabled ? (
-                    <PreferenceLongTextBoxRow testID="agent-editor-skills-prefix" accessibilityLabel={coreT({key: "ui.agent.skills_prefix_label"})} title={coreT({key: "ui.agent.skills_prefix_label"})} placeholder={DEFAULT_SKILLS_INDEX_PREFIX} preference={fieldPref('skillsPrefixText')} disabled={readOnly} />
-                ) : null}
                 <PreferenceSwitchRow testID="agent-editor-workplace-enabled" accessibilityLabel={WORKPLACE_BLOCK_LABEL} icon="chat" title={WORKPLACE_BLOCK_LABEL} preference={workplacePref} disabled={readOnly} />
-                {form.workplaceEnabled ? (
-                    <PreferenceLongTextBoxRow testID="agent-editor-workplace-text" accessibilityLabel={WORKPLACE_ASSISTANT_TEXT_LABEL} title={WORKPLACE_ASSISTANT_TEXT_LABEL} placeholder={WORKPLACE_ASSISTANT_TEXT_LABEL} preference={fieldPref('workplaceAssistantText')} disabled={readOnly} />
-                ) : null}
                 <PreferenceSwitchRow testID="agent-editor-persist-enabled" accessibilityLabel={PROMPT_REGION_LABELS.persistBlocks} icon="doc" title={PROMPT_REGION_LABELS.persistBlocks} preference={fieldPref('persistEnabled')} disabled={readOnly} />
                 <PreferenceSwitchRow testID="agent-editor-custom-attach-enabled" accessibilityLabel={PROMPT_REGION_LABELS.chatBlocks} icon="link" title={PROMPT_REGION_LABELS.chatBlocks} preference={fieldPref('customAttachEnabled')} disabled={readOnly} />
                 {form.customAttachEnabled ? (

@@ -7,7 +7,6 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { LocalizedMessage } from "@/api/common/i18n/localized-message.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { AgentToolPolicyValidator } from "./agent-tool-policy-validator.js";
 import { AgentPromptLayoutValidator } from "@/api/model/agent/agent-prompt-layout.validator.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
@@ -39,8 +38,8 @@ export const AgentDefinitionValidator = {
    * 写入门禁拦截字段缺失 / 形状错误的 definition。WHY：`agent` 工具 create/update
    * 把 LLM 的原始 JSON 直接收进来（D5 宽松收包），字段级校验是本函数的职责。
    * 缺 name 曾在旧注册表写入入口的 `def.name.trim()` 裸抛 TypeError；
-   * 形状错误的行还可能「写得进、读不出」——读侧 `rowToDefinition` 走 strict zod decode，
-   * 一行毒数据会让整个注册表 list()/get() 全部失败。故在写入前完成与读侧同一 schema
+   * 形状错误的行还可能「写得进、读不出」——读侧 `rowToDefinition` 走同一份格式解码，
+   * 一行毒数据会让整个注册表 list()/get() 全部失败。故在写入前完成与读侧同一份格式
    * 的往返校验。
    *
    * §一表 5 定案（registeredToolNames 内化自算）随四层拆分回退为入参：探针装配
@@ -75,26 +74,12 @@ export const AgentDefinitionValidator = {
             const detail = layout.error.message;
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.field_invalid", params: { detail: LocalizedMessage.paramOf(detail) } } }));
         }
-        // 终极防线：wire 往返（toWire → 与读侧同一 schema decode）。mode / model
-        // uuid / runtime / 块形状 / 未知键等其余字段错误在此以 zod 消息拒绝，
-        // 保证写入门禁与读门禁完全一致。toWire 对畸形输入可能抛 TypeError，统一转译。
-        try {
-            // toWire 的块名唯一性门禁已 Result 化（五期门⑦）：Err 走与旧 catch 同一条转译。
-            const wire = agentDefinitionSchema.toWire(def);
-            if (!wire.ok) {
-                const detail = wire.error.message;
-                return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.field_invalid", params: { detail: LocalizedMessage.paramOf(detail) } } }));
-            }
-            // decode 已 Result 化（错误通道迁移四期）：Err 走与旧 catch 同一条转译。
-            const decoded = SerializationDecode.decode(wire.value, agentDefinitionSchema);
-            if (!decoded.ok) {
-                const detail = decoded.error.message;
-                return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.field_invalid", params: { detail: LocalizedMessage.paramOf(detail) } } }));
-            }
-        } catch (error) {
-            // schema 层同步失败协议（读侧 transform / preprocess 抛 PROMPT_* 等）在这里
-            // 统一转译成定义级失败，保留原始 message。
-            const detail = error instanceof Error ? error.message : String(error);
+        // 终极防线：wire 往返（toWire → 与读侧同一份格式解码）。mode / model / runtime /
+        // 块形状等其余字段错误在此拒绝，保证写入门禁与读门禁一致（不认识的键两边都忽略）。
+        const wire = agentDefinitionSchema.toWire(def);
+        const roundTrip = wire.ok ? agentDefinitionSchema.decode(wire.value) : wire;
+        if (!roundTrip.ok) {
+            const detail = roundTrip.error.message;
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.field_invalid", params: { detail: LocalizedMessage.paramOf(detail) } } }));
         }
         const pin = def.model;

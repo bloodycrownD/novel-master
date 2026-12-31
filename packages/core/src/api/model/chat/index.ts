@@ -1,6 +1,6 @@
 /**
  * chat 域数据契约出口（`@novel-master/core/model/chat`）：会话 / 项目 / 输入框的
- * 数据类型、zod schema 与流式公式派生。消息的数据类型走 `@novel-master/core/model/message`；
+ * 数据类型、wire 格式解码器与流式公式派生。消息的数据类型走 `@novel-master/core/model/message`；
  * 带规则的零件与服务端口走 `@novel-master/core/service/chat`。
  *
  * @module api/model/chat

@@ -77,18 +77,15 @@ description: 智能体定义管理指南：直接编辑 meta/agents/ 下的 YAML
 prompts 承载 agent 的全部提示词配置：
 
 - system（可选，string，单段）：系统提示词，映射 API 的 system 字段。整个 agent 只有一段 system，不要拆多段。
-- persist（可选，数组，缺省空数组）：持久区文本块，按顺序组成开场对话（user / assistant 剧本）。块形态：
+- persist（可选，数组，缺省空数组）：持久区文本块，按顺序组成开场对话（user / assistant 剧本）；有块就参与组装，空数组不拼，最后一块必须是 assistant。块形态：
 
       { "name": "块名", "type": "text", "role": "user", "content": "内容" }
 
   陷阱：persist 只收 type 为 "text" 的块。旧编辑器的过渡态 worktree 块（type 为 "worktree"）读入时会被剥成文本，但 definition 写出时必须 omit——不要带 worktree 块。
-- persistEnabled（可选，boolean，缺省 false）：持久区开关；false 时 persist 数组保留但不参与组装。
-- dynamic（可选，数组，缺省空数组）：动态区文本块，形态同 persist。需要按上下文动态注入的内容放这里。
-- dynamicEnabled（可选，boolean，缺省 false）：动态区开关。
-- workplace（可选，string）：常驻工作区的助手确认语。陷阱：这是非空字符串，不是布尔——旧格式的 true 会被兼容读成「【done】」，但写出必须是字符串（开 = 非空字符串；关 = 整个字段省略）。开启后 agent 会话带常驻工作区，助手看到工作区内容后回一句确认语。
+- dynamic（可选，数组，缺省空数组）：动态区文本块，形态同 persist，每回合只在第一步注入一次。需要按上下文动态注入的内容放这里；有块就至少两块，第一块必须是 assistant、最后一块必须是 user。不想要哪一区，就让那一区的数组为空，没有另外的开关。
+- workplace（可选，true）：常驻工作区开关；开 = true，关 = 整个字段省略（不要写字符串）。开启后 agent 会话带常驻工作区：每一步在对话之前注入一条 user 消息，内容是当前工作区的文件树与正文；没有可配置的助手确认语。
 - customAttach（可选，string）：自定义附加信息，运行时以纯文本注入；开 = trim 后非空，关 = 省略。
-- skillsEnabled（可选，boolean，缺省 true）：技能能力总开关。陷阱：置 false 会联动摘除 skill 工具并不注入技能索引（用户显式 $ 引用不受影响）——这个 agent 不能再用 skill load。
-- skillsPrefix（可选，string）：技能索引段前缀语；缺省用默认文案，一般不用改。
+- 技能索引：没有单独的配置项，随 skill 工具一起出现；不想让这个 agent 用技能，在 tools.deny 里写上 "skill"。
 
 ## 完整示例（YAML）
 
@@ -100,7 +97,6 @@ prompts 承载 agent 的全部提示词配置：
     mode: all
     prompts:
       system: 你是资深中文小说英译者，译文自然流畅，不逐字硬译。
-      persistEnabled: true
       persist:
         - name: greet
           type: text
@@ -110,8 +106,6 @@ prompts 承载 agent 的全部提示词配置：
           type: text
           role: assistant
           content: 准备完毕，请提供原文。
-      dynamicEnabled: false
-      dynamic: []
 
 进阶示例（workplace / runtime / tools / mode）：
 
@@ -122,13 +116,16 @@ prompts 承载 agent 的全部提示词配置：
     model: 0f9a3b2e-1c4d-4e5f-8a7b-9c0d1e2f3a4b
     prompts:
       system: 你是小说编辑，改稿保留作者声音。
-      dynamicEnabled: true
       dynamic:
+        - name: focus_begin
+          type: text
+          role: assistant
+          content: 收到，我本轮只处理当前章节。
         - name: focus
           type: text
           role: user
           content: 本轮只处理当前章节。
-      workplace: 我看到工作区了
+      workplace: true
       customAttach: 修改稿统一放 work/ 目录。
     runtime:
       maxSteps: 40

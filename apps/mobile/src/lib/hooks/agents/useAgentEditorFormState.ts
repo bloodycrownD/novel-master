@@ -11,7 +11,6 @@ import {useCallback, useMemo, useRef, useState} from 'react';
 import {Agent, AgentDefault, AgentDefinitionWire, type AgentDefinition, type AgentMode, type StoredConfigInvalidCode} from '@novel-master/core/model/agent';
 import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
 import type { EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
-import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
 import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
@@ -43,11 +42,9 @@ type InvalidAgentConfig = {
 type InvalidConfigState = InvalidAgentConfig | null;
 
 /** 表单全量状态：AgentEditorFormInput 的可变数组、必有字段版本（制控输入直接用）。 */
-export type AgentEditorFormState = Omit<AgentEditorFormInput, 'persist' | 'dynamic' | 'customAttachEnabled' | 'customAttachText' | 'skillsEnabled' | 'skillsPrefixText' | 'description'> & {
+export type AgentEditorFormState = Omit<AgentEditorFormInput, 'persist' | 'dynamic' | 'customAttachEnabled' | 'customAttachText' | 'description'> & {
     customAttachEnabled: boolean;
     customAttachText: string;
-    skillsEnabled: boolean;
-    skillsPrefixText: string;
     description: string;
     persist: EditorPersistPromptBlock[];
     dynamic: DynamicPromptBlock[];
@@ -74,13 +71,8 @@ export const AgentEditorFormState = {
             persistEnabled: false,
             dynamicEnabled: false,
             workplaceEnabled: false,
-            workplaceAssistantText: '',
             customAttachEnabled: false,
             customAttachText: '',
-            // 技能能力总开关（缺省开）：关 = 不注入技能索引且不注册 skill 工具。
-            skillsEnabled: true,
-            // 技能索引前缀语（索引段首行，缺省默认文案）。
-            skillsPrefixText: DEFAULT_SKILLS_INDEX_PREFIX,
             // 人类可读的 agent 描述（对应域 description，多行文本）。
             description: '',
             persist: [],
@@ -111,11 +103,8 @@ export const AgentEditorFormState = {
             persistEnabled: promptForm.persistEnabled,
             dynamicEnabled: promptForm.dynamicEnabled,
             workplaceEnabled: promptForm.workplaceEnabled,
-            workplaceAssistantText: promptForm.workplaceAssistantText,
             customAttachEnabled: promptForm.customAttachEnabled ?? false,
             customAttachText: promptForm.customAttachText ?? '',
-            skillsEnabled: promptForm.skillsEnabled ?? true,
-            skillsPrefixText: promptForm.skillsPrefixText ?? DEFAULT_SKILLS_INDEX_PREFIX,
             description: promptForm.description ?? '',
             persist: [...promptForm.persist],
             dynamic: [...promptForm.dynamic],

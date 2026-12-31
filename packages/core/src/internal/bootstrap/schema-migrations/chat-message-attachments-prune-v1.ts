@@ -10,7 +10,7 @@
 
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import { messageAttachmentSchema } from "@/api/model/message/message-attachment.schema.js";
+import { MessageAttachmentSchema } from "@/api/model/message/message-attachment.schema.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
@@ -37,7 +37,7 @@ export const ChatMessageAttachmentsPruneV1: SchemaMigration = {
                 } catch {
                     items = null;
                 }
-                const kept = Array.isArray(items) ? items.filter((item) => messageAttachmentSchema.safeParse(item).success) : [];
+                const kept = Array.isArray(items) ? items.filter((item) => MessageAttachmentSchema.decode(item).ok) : [];
                 if (Array.isArray(items) && kept.length === items.length) {
                     continue;
                 }

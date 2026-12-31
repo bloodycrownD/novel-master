@@ -24,8 +24,8 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 type SessionTokenRead = Result<SessionTokenStats, AppError>;
 
 export class PromptUsageManager {
-    /** 会话提示词输入组装（内部行 sessionPromptInputManager）。 */
-    private get sessionPromptInputManager() { return CoreContainer.get("sessionPromptInputManager"); }
+    /** 提示词上下文收集（内部行 promptContextManager）：占用读数经它的读口入口 build 取到拼好的输入。 */
+    private get promptContext() { return CoreContainer.get("promptContextManager"); }
 
     /** 会话仓储（estimateSession 入口按 sessionId 读一次会话行）。 */
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -59,7 +59,7 @@ export class PromptUsageManager {
 
     // nm-style: keep-public — 读口必须同步交出在途请求，计算体只能另成一个异步方法，内联不了。
     private async read(session: Session): Promise<SessionTokenRead> {
-        const built = await this.sessionPromptInputManager.build(session);
+        const built = await this.promptContext.build(session);
         if (!built.ok) {
             return Result.err(built.error);
         }

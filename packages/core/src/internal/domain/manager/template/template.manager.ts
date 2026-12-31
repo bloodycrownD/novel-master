@@ -74,7 +74,7 @@ export class TemplateManager extends BaseManager {
         if (pulled.ok && options.clearCheckpoints) {
             // 拉取是会话 scope 的整树覆盖（文件正文 / 路径树 / 规则全变），必须对齐 prompt 缓存：清
             // file_cache 两域并失效 prompt token cache。不清的话 file_cache 读口命中即无条件返回、不
-            // 校验 mtime，智能体的 <workplace> 前缀会继续注入已被替换掉的旧正文。
+            // 校验 mtime，智能体的工作区前缀（system-load name="workplace"）会继续注入已被替换掉的旧正文。
             await SessionPromptCaches.clear(sessionId);
         }
         return pulled;

@@ -16,7 +16,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { AgentYamlCodec } from "@/api/model/agent/agent-yaml-codec.js";
 import { AgentPromptLayoutValidator } from "@/api/model/agent/agent-prompt-layout.validator.js";
 import { agentDefinitionSchema } from "@/api/model/agent/agent-definition.schema.js";
@@ -41,8 +40,8 @@ export const AgentMaterializer = {
         };
         const rows = await tdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(VfsUnifiedPathMigrationSql.listAgentRows, {});
         for (const row of rows) {
-            const decoded = SerializationDecode.decode(JSON.parse(String(row.promptsJson)) as unknown, agentDefinitionSchema);
-            // 布局校验上移（裁决 I）：schema 只做结构 strip/parse，解析成功后在这里显式
+            const decoded = agentDefinitionSchema.decode(JSON.parse(String(row.promptsJson)) as unknown);
+            // 布局校验上移：格式解码只做结构解析，解析成功后在这里显式
             // 校验布局；失败与 decode 失败同通道（毒行跳过并记数），错误 key / detail 不变。
             const layout = decoded.ok ? AgentPromptLayoutValidator.validate(decoded.value.prompts) : null;
             if (!decoded.ok || (layout != null && !layout.ok)) {

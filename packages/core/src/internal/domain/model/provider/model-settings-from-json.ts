@@ -14,11 +14,12 @@ type ModelSettingsError = AppError<"PROVIDER_INVALID_ARGUMENT">;
 export const ModelSettingsJson = {
     /** 将 plain JSON 解析并校验为 {@link ModelSettings}。 */
     fromJson(raw: unknown): Result<ModelSettings, ModelSettingsError> {
-        const parsed = savedModelSettingsSchema.safeParse(raw);
-        if (!parsed.success) {
-            return Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: parsed.error.message, issues: parsed.error.issues }));
+        const decoded = savedModelSettingsSchema.decode(raw);
+        if (decoded.ok) {
+            const document = decoded.value;
+            return Result.ok(new ModelSettings(document.contextWindowTokens, document.sampling, document.thinkingLevel));
         }
-        return Result.ok(new ModelSettings(parsed.data.contextWindowTokens, parsed.data.sampling, parsed.data.thinkingLevel));
+        return Result.err(new AppError("PROVIDER_INVALID_ARGUMENT", { detail: decoded.error.message, issues: [{ message: decoded.error.message }] }));
     },
 
     /** 将 {@link ModelSettings} 序列化为 JSON 文档。 */

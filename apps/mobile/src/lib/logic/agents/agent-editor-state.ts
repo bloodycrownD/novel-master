@@ -1,6 +1,6 @@
 import {AgentPromptLayoutValidator, type AgentDefinition} from "@novel-master/core/model/agent";
 import type { DynamicPromptBlock, PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
-import {DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT, type AgentPromptLayout} from "@novel-master/core/model/prompt";
+import {type AgentPromptLayout} from "@novel-master/core/model/prompt";
 import { ErrorMessage } from "@novel-master/core/common";
 import { ModelIdFormat } from "@novel-master/core/model/provider";
 import { coreT } from "@/lib/utils/i18n/core";
@@ -35,12 +35,6 @@ export const ROLE_OPTIONS = PROMPT_BLOCK_ROLES.map((role) => ({
 
 /** 常驻工作区在编辑器中的类型标签（菜单与徽章；不展示 wire 槽位名）。 */
 export const WORKPLACE_BLOCK_LABEL = coreT({ key: "ui.agent.workplace_label" });
-
-/** 常驻工作区助手确认语字段标签。 */
-export const WORKPLACE_ASSISTANT_TEXT_LABEL = coreT({ key: "ui.agent.assistant_text_label" });
-
-/** 开态但确认语为空时的保存失败文案（W9 显式阻断，不依赖区域门闩）。 */
-const WORKPLACE_ASSISTANT_TEXT_REQUIRED_MESSAGE = coreT({ key: "ui.agent.assistant_text_required" });
 
 /** Agent 编辑器三区 Prompt 用户可见文案（wire 字段名与类型名保持英文）。 */
 export const PROMPT_REGION_LABELS = {
@@ -110,33 +104,15 @@ export const AgentEditorState = {
         return textBlocks.filter((_, index) => index !== textIndex);
     },
 
-    /**
-   * 常驻工作区开关变更：关保持文案；开且文案 trim 空则预填默认确认语（T-WP8）。
-   */
-    // nm-style: keep-public — 承载「开且空文案必须预填默认确认语」的 W9/T-WP8 不变量，唯一调用点是状态机入口而非逻辑归宿。
-    withWorkplaceToggle: (enabled: boolean, workplaceAssistantText: string): Pick<AgentEditorFormInput, "workplaceEnabled" | "workplaceAssistantText"> => {
-        if (!enabled) {
-            return {
-                workplaceEnabled: false,
-                workplaceAssistantText,
-            };
-        }
-        return {
-            workplaceEnabled: true,
-            workplaceAssistantText: workplaceAssistantText.trim() === "" ? DEFAULT_WORKPLACE_ASSISTANT_TEXT : workplaceAssistantText,
-        };
-    },
-
     /** 新建 Agent 默认 Prompt 表单片段。 */
     // nm-style: keep-public — 出厂缺省形状是表单初始化与智能体服务建条目共用的默认值契约，不是单点转手。
-    createDefaultAgentEditorPrompts: (): Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "workplaceAssistantText" | "customAttachEnabled" | "customAttachText" | "persist" | "dynamic"> => {
+    createDefaultAgentEditorPrompts: (): Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "customAttachEnabled" | "customAttachText" | "persist" | "dynamic"> => {
         return {
             systemEnabled: false,
             systemContent: "",
             persistEnabled: false,
             dynamicEnabled: false,
             workplaceEnabled: false,
-            workplaceAssistantText: "",
             customAttachEnabled: false,
             customAttachText: "",
             persist: [],
@@ -151,7 +127,7 @@ export const AgentEditorState = {
 
     /** 统计与区域开关绑定的有效 Prompt 来源数量（每区至多计 1）。 */
     // nm-style: keep-public — 「至少保留一个 Prompt 来源」校验的不变量载体（prompt_block_min 门），build 与测试都锚定这条口径。
-    countEffectiveFormPromptSources: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "workplaceAssistantText" | "persist" | "dynamic">): number => {
+    countEffectiveFormPromptSources: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "persist" | "dynamic">): number => {
         let count = 0;
         if (input.systemEnabled && input.systemContent.trim() !== "") {
             count += 1;
@@ -162,7 +138,7 @@ export const AgentEditorState = {
         if (input.dynamicEnabled && input.dynamic.length > 0) {
             count += 1;
         }
-        if (input.workplaceEnabled && input.workplaceAssistantText.trim() !== "") {
+        if (input.workplaceEnabled) {
             count += 1;
         }
         return count;
@@ -170,14 +146,14 @@ export const AgentEditorState = {
 
     /** 统计表单中有效 Prompt 来源数量（删除块时校验下限）。 */
     // nm-style: keep-public — 删除块时的下限守卫：exclude* 参数与计数口径是一对不变量，拆到调用点会让「删一块后仍须 ≥1」失去单源。
-    countFormPromptSources: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "workplaceEnabled" | "workplaceAssistantText" | "persist" | "dynamic">, options?: { excludePersistTextIndex?: number; excludeDynamicIndex?: number }): number => {
+    countFormPromptSources: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "workplaceEnabled" | "persist" | "dynamic">, options?: { excludePersistTextIndex?: number; excludeDynamicIndex?: number }): number => {
         let count = 0;
         if (input.systemEnabled && input.systemContent.trim() !== "") {
             count += 1;
         }
         const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(input.persist);
         count += textBlocks.filter((_, index) => index !== options?.excludePersistTextIndex).length;
-        if (input.workplaceEnabled && input.workplaceAssistantText.trim() !== "") {
+        if (input.workplaceEnabled) {
             count += 1;
         }
         count += input.dynamic.filter((_, index) => index !== options?.excludeDynamicIndex).length;
@@ -204,46 +180,40 @@ export const AgentEditorState = {
         };
     },
 
-    /** AgentDefinition → 编辑器表单 Prompt 字段。 */
-    definitionToForm: (def: AgentDefinition): Pick<AgentEditorFormInput, "mode" | "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "workplaceAssistantText" | "customAttachEnabled" | "customAttachText" | "skillsEnabled" | "skillsPrefixText" | "description" | "persist" | "dynamic"> => {
+    /** AgentDefinition → 编辑器表单 Prompt 字段。某区的块非空，该区卡片就是展开的。 */
+    definitionToForm: (def: AgentDefinition): Pick<AgentEditorFormInput, "mode" | "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "customAttachEnabled" | "customAttachText" | "description" | "persist" | "dynamic"> => {
         const system = def.prompts.system?.trim() ?? "";
-        const workplaceText = typeof def.prompts.workplace === "string" ? def.prompts.workplace : "";
         const customAttachText = typeof def.prompts.customAttach === "string" ? def.prompts.customAttach : "";
         return {
             mode: def.mode ?? "all",
             systemEnabled: system.length > 0,
             systemContent: def.prompts.system ?? "",
-            persistEnabled: def.prompts.persistEnabled ?? false,
-            dynamicEnabled: def.prompts.dynamicEnabled ?? false,
-            workplaceEnabled: typeof def.prompts.workplace === 'string' && def.prompts.workplace.length > 0,
-            workplaceAssistantText: workplaceText,
+            persistEnabled: def.prompts.persist.length > 0,
+            dynamicEnabled: def.prompts.dynamic.length > 0,
+            workplaceEnabled: def.prompts.workplace === true,
             customAttachEnabled: typeof def.prompts.customAttach === 'string' && def.prompts.customAttach.trim().length > 0,
             customAttachText,
-            skillsEnabled: def.prompts.skillsEnabled ?? true,
-            skillsPrefixText: def.prompts.skillsPrefix ?? DEFAULT_SKILLS_INDEX_PREFIX,
             description: def.description ?? "",
             persist: [...def.prompts.persist],
             dynamic: [...def.prompts.dynamic],
         };
     },
 
-    /** 表单 Prompt 字段 → {@link AgentPromptLayout}（system 关闭时 omit）。 */
-    layoutFromFormInput: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "workplaceAssistantText" | "customAttachEnabled" | "customAttachText" | "skillsEnabled" | "skillsPrefixText" | "persist" | "dynamic">): AgentPromptLayout => {
+    // nm-style: keep-public — 「表单 → 布局」的具名换算步骤：build 经它落库、测试有十二处直接钉它，内联会把卡片开关与「写不写这一区的块」的对应关系散进 build。
+    /**
+     * 表单 Prompt 字段 → {@link AgentPromptLayout}（system / workplace / customAttach 关闭时 omit）。
+     * 布局上没有区域开关：卡片关着的区，保存时不写它的块（写成空数组）。
+     */
+    layoutFromFormInput: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "customAttachEnabled" | "customAttachText" | "persist" | "dynamic">): AgentPromptLayout => {
         const system = input.systemEnabled && input.systemContent.trim() !== "" ? input.systemContent : undefined;
         const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(input.persist);
-        const workplaceText = input.workplaceAssistantText.trim();
         const customAttachText = (input.customAttachText ?? "").trim();
         return {
             ...(system != null ? { system } : {}),
-            ...(input.persistEnabled ? { persistEnabled: true } : {}),
-            ...(input.dynamicEnabled ? { dynamicEnabled: true } : {}),
-            ...(input.workplaceEnabled && workplaceText !== "" ? { workplace: workplaceText } : {}),
+            ...(input.workplaceEnabled ? { workplace: true } : {}),
             ...(input.customAttachEnabled && customAttachText !== "" ? { customAttach: customAttachText } : {}),
-            ...(input.skillsEnabled === false ? { skillsEnabled: false } : {}),
-            // 前缀语等于默认值 / 空时 omit（落库省噪音；关闭时前缀无意义一并 omit）
-            ...((input.skillsPrefixText ?? "").trim() !== "" && (input.skillsPrefixText ?? "").trim() !== DEFAULT_SKILLS_INDEX_PREFIX.trim() && input.skillsEnabled !== false ? { skillsPrefix: (input.skillsPrefixText ?? "").trim() } : {}),
-            persist: [...textBlocks],
-            dynamic: [...input.dynamic],
+            persist: input.persistEnabled ? [...textBlocks] : [],
+            dynamic: input.dynamicEnabled ? [...input.dynamic] : [],
         };
     },
 
@@ -272,29 +242,19 @@ export const AgentEditorState = {
             persistEnabled: input.persistEnabled,
             dynamicEnabled: input.dynamicEnabled,
             workplaceEnabled: input.workplaceEnabled,
-            workplaceAssistantText: input.workplaceAssistantText,
             customAttachEnabled: input.customAttachEnabled ?? false,
             customAttachText: input.customAttachText ?? "",
-            skillsEnabled: input.skillsEnabled ?? true,
-            skillsPrefixText: input.skillsPrefixText ?? "",
             description: input.description ?? "",
             persist: input.persist,
             dynamic: input.dynamic,
         });
     },
 
-    // nm-style: keep-public — 表单→AgentDefinition 的整条校验状态机（W9 空文案门 / 布局校验 / UUID 格式 / 工具策略），单点调用但承载全部落库不变量。
+    // nm-style: keep-public — 表单→AgentDefinition 的整条校验状态机（布局校验 / UUID 格式 / 工具策略），单点调用但承载全部落库不变量。
     // 布局校验器直接使用 model 层的 AgentPromptLayoutValidator（logic 层不调服务）。
     buildAgentDefinitionFromForm: (input: AgentEditorFormInput): { ok: true; definition: AgentDefinition } | { ok: false; message: string } => {
         if (!input.name.trim()) {
             return { ok: false, message: coreT({ key: "ui.agent.name_required" }) };
-        }
-        // W9：开态空文案显式阻断（hasAnyPromptRegionEnabled 不含 workplace）
-        if (input.workplaceEnabled && input.workplaceAssistantText.trim() === "") {
-            return {
-                ok: false,
-                message: WORKPLACE_ASSISTANT_TEXT_REQUIRED_MESSAGE,
-            };
         }
         if (AgentEditorState.hasAnyPromptRegionEnabled(input) && AgentEditorState.countEffectiveFormPromptSources(input) === 0) {
             return { ok: false, message: coreT({ key: "ui.agent.prompt_block_min" }) };

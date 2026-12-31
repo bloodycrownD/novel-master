@@ -23,20 +23,16 @@ export type AgentEditorFormInput = {
     toolsSelected: readonly string[];
     systemEnabled: boolean;
     systemContent: string;
+    /** 持久区卡片的展开开关（纯编辑器状态）：关着时保存不写这一区的块；布局上没有开关，有块就拼。 */
     persistEnabled: boolean;
+    /** 动态区卡片的展开开关（纯编辑器状态）：同 persistEnabled。 */
     dynamicEnabled: boolean;
-    /** 常驻工作区开关（与域 `prompts.workplace` 对应）。 */
+    /** 常驻工作区开关（与域 `prompts.workplace` 的 true 对应；没有可配置的确认语）。 */
     workplaceEnabled: boolean;
-    /** 常驻工作区助手确认语（开时默认取 core 的 DEFAULT_WORKPLACE_ASSISTANT_TEXT）。 */
-    workplaceAssistantText: string;
     /** 自定义附加信息开关（与域 `prompts.customAttach` 对应）。 */
     customAttachEnabled?: boolean;
     /** 自定义附加信息文本（开但 trim 空时静默省略，不阻断保存）。 */
     customAttachText?: string;
-    /** 技能能力总开关（与域 `prompts.skillsEnabled` 对应；缺省开）。 */
-    skillsEnabled?: boolean;
-    /** 技能索引前缀语（与域 `prompts.skillsPrefix` 对应；等于默认值时 omit）。 */
-    skillsPrefixText?: string;
     /** 人类可读的 agent 描述（与域 `description` 对应；多行文本，空则 omit）。 */
     description?: string;
     persist: readonly EditorPersistPromptBlock[];

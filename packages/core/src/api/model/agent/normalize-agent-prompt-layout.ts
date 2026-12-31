@@ -44,12 +44,12 @@ export const AgentPromptLayoutNormalize = {
         });
         const missed: NormalizedOptionalField[] = [];
         for (const field of Object.keys(NORMALIZED_OPTIONAL_FIELDS) as NormalizedOptionalField[]) {
-            // ⚠️ 用 !== 而非 in：某字段被「写了但值不对」（如 skillsEnabled 写成 === true）同样要红。
+            // ⚠️ 用 !== 而非 in：某字段被「写了但值不对」同样要红。
             if (normalized[field] !== NORMALIZE_FIELD_SENTINELS[field]) {
                 missed.push(field);
             }
         }
-        assert(missed.length === 0, `[invariant] AgentPromptLayoutNormalize.normalizeDomain 白名单漏字段：${missed.join("、")}。` + `NORMALIZED_OPTIONAL_FIELDS 声明了这些字段，但 normalize 没有原样回吐哨兵值 —— ` + `多半是对应的条件 spread 被删了，或分支条件写反（如 skillsEnabled 写成 === true）。`);
+        assert(missed.length === 0, `[invariant] AgentPromptLayoutNormalize.normalizeDomain 白名单漏字段：${missed.join("、")}。` + `NORMALIZED_OPTIONAL_FIELDS 声明了这些字段，但 normalize 没有原样回吐哨兵值 —— ` + `多半是对应的条件 spread 被删了，或分支条件写反。`);
     },
 
     /**
@@ -61,24 +61,14 @@ export const AgentPromptLayoutNormalize = {
    * 的「全字段白名单往返」用例夹具；③ 本文件上方 {@link NORMALIZED_OPTIONAL_FIELDS} 的
    * 编译期穷举守卫与 {@link AgentPromptLayoutNormalize.assertNormalizeCoversAllFields} 的运行期断言。
    * 前两者漏了就静默丢字段，三者缺一不可。
-   * ⚠️ 各字段的省略语义**不统一**，勿照抄邻居：
-   * `persistEnabled` / `dynamicEnabled` 用 `=== true`（缺省 = 关），
-   * 而 `skillsEnabled` 用 `=== false`（缺省 = 开，仅显式 false 表示关闭，
-   * 见 `agent-definition.schema.ts`）——写成 `=== true` 会把用户已关闭的技能能力过滤掉。
+   * 可选字符串字段一律「trim 后非空才保留」；`persist` / `dynamic` 有块就拼、为空不拼。
    */
     normalizeDomain(layout: AgentPromptLayout): AgentPromptLayout {
         const persist = layout.persist.filter((block): block is PersistTextPromptBlock => (block as { type?: string }).type === "text");
-        const prefixRaw = layout.skillsPrefix;
-        const skillsPrefix = typeof prefixRaw === "string" && prefixRaw.trim().length > 0 ? prefixRaw : undefined;
         return {
             ...(layout.system != null && layout.system.trim() !== "" ? { system: layout.system } : {}),
-            ...(layout.persistEnabled === true ? { persistEnabled: true } : {}),
-            ...(layout.dynamicEnabled === true ? { dynamicEnabled: true } : {}),
-            ...(typeof layout.workplace === "string" && layout.workplace.length > 0 ? { workplace: layout.workplace } : {}),
+            ...(layout.workplace === true ? { workplace: true } : {}),
             ...(typeof layout.customAttach === "string" && layout.customAttach.trim().length > 0 ? { customAttach: layout.customAttach } : {}),
-            ...(layout.skillsEnabled === false ? { skillsEnabled: false } : {}),
-            // 与 AgentPromptLayoutValidator.validateFromMaps 逐字对齐：`skillsEnabled` 是「缺省 = 开」。
-            ...(skillsPrefix != null ? { skillsPrefix } : {}),
             persist,
             dynamic: [...layout.dynamic],
         };
@@ -94,20 +84,14 @@ export const AgentPromptLayoutNormalize = {
  *
  * 之所以要这道锁：`AgentPromptLayoutNormalize.normalizeDomain` 靠一串条件 spread 逐字段重建返回对象，
  * 漏一条 spread **既不编译报错也不测试红**，只是静默丢字段。该病已连续发作两次
- * （`customAttach`、后是 `skillsEnabled` / `skillsPrefix`），且 `skillsEnabled` 漏掉的后果
- * 不是少个字段而是**语义反转**——`false` 掉成 `undefined`，下游按「缺省 = 开」处理，
- * 用户关了技能能力却仍在注入。
+ * （`customAttach`、后是 `skillsPrefix`）。
  *
  * ⚠️ 值全写 `null`：本表只表达「键集合」，不表达取值；取值由 {@link NORMALIZE_FIELD_SENTINELS} 负责。
  */
 export const NORMALIZED_OPTIONAL_FIELDS = {
     system: null,
-    persistEnabled: null,
-    dynamicEnabled: null,
     workplace: null,
     customAttach: null,
-    skillsEnabled: null,
-    skillsPrefix: null,
 } satisfies Record<Exclude<keyof AgentPromptLayout, "persist" | "dynamic">, null>;
 
 /** {@link NORMALIZED_OPTIONAL_FIELDS} 的键类型（编译期与上面那张表同源，不会漂移）。 */
@@ -116,17 +100,11 @@ export type NormalizedOptionalField = keyof typeof NORMALIZED_OPTIONAL_FIELDS;
 /**
  * 每个可选字段的**非省略形态哨兵值**。
  *
- * 哨兵逐个选在「normalize 必须保留」的那一侧：`persistEnabled` / `dynamicEnabled` 取 `true`
- * （缺省 = 关），`skillsEnabled` 取 **`false`**（缺省 = 开、仅显式 false 才是关），
- * 其余字符串字段取非空且 trim 后非空的值。
+ * 哨兵逐个选在「normalize 必须保留」的那一侧：字符串字段取非空且 trim 后非空的值。
  * ⚠️ 两张表是**分开的**（一张只管键、一张只管值），所以测试里有一条断言专查它们键集是否一致。
  */
 export const NORMALIZE_FIELD_SENTINELS = {
     system: "__sentinel__system",
-    persistEnabled: true,
-    dynamicEnabled: true,
-    workplace: "__sentinel__workplace",
+    workplace: true,
     customAttach: "__sentinel__customAttach",
-    skillsEnabled: false,
-    skillsPrefix: "__sentinel__skillsPrefix",
 } satisfies Record<NormalizedOptionalField, Exclude<AgentPromptLayout[NormalizedOptionalField], undefined>>;

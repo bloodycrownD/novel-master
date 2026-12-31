@@ -63,6 +63,7 @@ import type { SessionManager } from "@/internal/domain/manager/session/session.m
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import type { PromptContextManager } from "@/internal/domain/manager/chat/prompt-context.manager.js";
 import type { SessionRollbackManager } from "@/internal/domain/manager/chat/session-rollback.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import type { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
@@ -308,6 +309,8 @@ export interface CoreContainerRows {
     readonly promptPreviewManager: PromptPreviewManager;
     /** 会话提示词输入组装管理器（prompt / promptOrchestration 行与 promptPreviewManager 共用）。 */
     readonly sessionPromptInputManager: SessionPromptInputManager;
+    /** 提示词上下文收集（工作区前缀、回合快照、附件水合；读口入口 build）。 */
+    readonly promptContextManager: PromptContextManager;
     /** 会话回滚编排（sessionFs 行回滚链的编排本体：读消息 → 检查点回滚 → 清文件缓存 → 草稿重置）。 */
     readonly sessionRollbackManager: SessionRollbackManager;
     /** 会话分叉状态机（MessageManager.fork 的收口本体）。 */

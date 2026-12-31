@@ -4,8 +4,6 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc"
 import type { CoreRows } from "@novel-master/core/registry";
 type PersistentPreferences = CoreRows["persistentPreferences"];
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
-// api/internal 重组：SerializationDecode 已随根面收窄退出公开面（plan §3），core 内部消费改从源模块取。
-import {  SerializationDecode  } from "../../src/api/common/serialization/serialization-decode.js";
 import { type AgentService } from "@novel-master/core/service/agent";
 // api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。
 import {  agentDefinitionSchema  } from "../../src/api/model/agent/agent-definition.schema.js";
@@ -82,12 +80,8 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
         seededModel = reused.find((m) => m.vendorModelId === "gpt-test")!;
     }
     // 种子化一个默认 agent + workspace 指针，让多数调用 ctx.sessions.create() 的测试
-    // 无需手动设置 workspace agent 也能跑。decode 已 Result 化（safeParse 边界），
-    // 夹具是测试边界：unwrap 解包，Err 即 throw（result-unwrap 语义）。
-    const seedDefinition = unwrap(SerializationDecode.decode(
-        { schemaVersion: 1, name: "测试默认 Agent", model: seededModel.id, prompts: { persist: {}, dynamic: {} } },
-        agentDefinitionSchema,
-    ));
+    // 无需手动设置 workspace agent 也能跑。夹具是测试边界：unwrap 解包，Err 即 throw。
+    const seedDefinition = unwrap(agentDefinitionSchema.decode({ schemaVersion: 1, name: "测试默认 Agent", model: seededModel.id, prompts: { persist: {}, dynamic: {} } }));
     const insertedAgent = await agentService.insert(new Agent("test-default-agent", "global", null, 0, "", Result.ok(seedDefinition)));
     assert.ok(insertedAgent.ok || AppErrorOps.is(insertedAgent.error, "AGENT_DUPLICATE_NAME"), `夹具播种默认 agent 失败：${insertedAgent.ok ? "" : insertedAgent.error.message}`);
     await state.setCurrentAgentId("test-default-agent");

@@ -113,7 +113,7 @@ export const WorkplaceDisplayAssembler = {
      * 2. 每轮按当前条目规则直接评估（无会话级规则副本）；无可见文件 → 返回空结果
      * 3. 按 path/status 读 `file_cache`（kkvSessionId）；miss → VFS（单树读）→ 内容直接
      *    用于组装，压缩+落库后台 fire-and-forget（不挡读者，见 load-or-fill-file-cache）
-     * 4. `renderFileBlock` + `joinFileBlocks`；返回前包 `<workplace>`；
+     * 4. `renderFileBlock` + `joinFileBlocks`；返回前包 `<system-load name="workplace">`；
      *    `visiblePaths` = 全部可见 path（规范化，全量语义）；
      *    `prefixPaths` = 其中 `status === "full"` 的子集（attach 去重 S0 入集口径）
      * 5. `checkpoint` 命中 → `cancelled` / `replaced`；`Path.normalize` 失败 → `failed`。
@@ -122,7 +122,7 @@ export const WorkplaceDisplayAssembler = {
      */
     async assemble(sessionId: string, deps: AssembleWorkplaceDisplayDeps, options?: AssembleWorkplaceDisplayOptions): Promise<Outcome<AssembleWorkplaceDisplayResult>> {
         // nm-style: keep-branch — 未启用常驻工作区时返回空结果，主体保持平铺（同 agent-definition-preprocess 的预处理防御）。
-        if (typeof deps.layout.workplace !== "string" || deps.layout.workplace.length === 0) {
+        if (deps.layout.workplace !== true) {
             return new Completed({ workplaceDisplay: "", files: [], prefixPaths: [], visiblePaths: [], fingerprint: "" });
         }
 
@@ -199,8 +199,8 @@ export const WorkplaceDisplayAssembler = {
         }
         const workplaceBody = WorkplaceDisplay.joinFileBlocks(blocks);
         return new Completed({
-            // 常驻前缀唯一包裹出口：非空 display 外包一层 `<workplace>`（空串不包）。
-            workplaceDisplay: workplaceBody === "" ? "" : `<workplace>\n${workplaceBody}\n</workplace>`,
+            // 常驻前缀唯一包裹出口：非空 display 外包一层 `<system-load name="workplace">`（空串不包）。
+            workplaceDisplay: workplaceBody === "" ? "" : `<system-load name="workplace">\n${workplaceBody}\n</system-load>`,
             files,
             prefixPaths,
             visiblePaths,

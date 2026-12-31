@@ -40,7 +40,7 @@ export const SkillFrontMatterParser = {
    * 解析 SKILL.md 全文，产出 front matter 元数据与有效性。
    *
    * 有效 = front matter 存在、YAML 可解析、且通过 skillFrontMatterSchema
-   * （name 与 description 非空，无未知键；status 弱字段放行）。
+   * （name 与 description 非空，displayName 给了也非空；未知键忽略）。
    */
     parse(source: string): ParsedSkillFrontMatter {
         const split = FrontMatter.splitMarkdown(source);
@@ -57,12 +57,11 @@ export const SkillFrontMatterParser = {
         const raw: unknown = text.value;
         const disabled = Guards.isRecord(raw) && raw.status === "disabled";
 
-        const parsed = skillFrontMatterSchema.safeParse(raw);
-        if (!parsed.success) {
-            const issue = parsed.error.issues[0];
+        const parsed = skillFrontMatterSchema.decode(raw);
+        if (!parsed.ok) {
             return {
                 valid: false,
-                invalidReason: { key: "error.skill.front_matter_field_invalid", params: { message: LocalizedMessage.paramOf(issue?.message ?? "unknown") } },
+                invalidReason: { key: "error.skill.front_matter_field_invalid", params: { message: LocalizedMessage.paramOf(parsed.error.message) } },
                 name: SkillFrontMatterParser.pickStringField(raw, "name"),
                 description: SkillFrontMatterParser.pickStringField(raw, "description"),
                 displayName: SkillFrontMatterParser.pickStringField(raw, "displayName"),
@@ -70,6 +69,6 @@ export const SkillFrontMatterParser = {
             };
         }
 
-        return { valid: true, name: parsed.data.name, description: parsed.data.description, displayName: parsed.data.displayName ?? null, disabled };
+        return { valid: true, name: parsed.value.name, description: parsed.value.description, displayName: parsed.value.displayName ?? null, disabled };
     },
 } as const;

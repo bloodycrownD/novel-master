@@ -6,14 +6,12 @@
  * @module domain/model/provider/model-id-format
  */
 
-import { z } from "zod";
-
-const uuidSchema = z.string().uuid();
+import { Guards } from "@/api/common/util/guards.js";
 
 /** Saved model id 格式判定集合。 */
 export const ModelIdFormat = {
-    /** Returns true when `id` matches UUID v4/v7 format (Zod uuid). */
+    /** Returns true when `id` matches the UUID text shape (8-4-4-4-12 hex, case-insensitive). */
     isFormat(id: string): boolean {
-        return uuidSchema.safeParse(id).success;
+        return Guards.isUuid(id);
     },
 } as const;

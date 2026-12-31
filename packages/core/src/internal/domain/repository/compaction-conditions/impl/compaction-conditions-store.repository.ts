@@ -5,7 +5,6 @@
  * @module domain/repo/compaction-conditions/compaction-conditions-store.repository
  */
 
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { compactionConditionsSchema } from "@/internal/domain/model/compaction-conditions/compaction-conditions.schema.js";
 import { DEFAULT_HIDE_START_DEPTH, type CompactionConditions } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
@@ -25,11 +24,6 @@ function visibleFloorOf(doc: Record<string, unknown>): number | undefined {
         return doc["visible-floor"] as number;
     }
     return undefined;
-}
-
-/** decode 失败转码：CONFIG_DECODE_INVALID_SCHEMA → 本域码。 */
-function invalidSchemaError(error: AppError): AppError {
-    return new AppError("COMPACTION_CONDITIONS_INVALID_SCHEMA", { detail: error.message });
 }
 
 export class DefaultCompactionConditionsStore implements CompactionConditionsStore {
@@ -57,8 +51,10 @@ export class DefaultCompactionConditionsStore implements CompactionConditionsSto
                     ...(visibleFloor != null ? { visibleFloor } : {}),
                     hideStartDepth: DEFAULT_HIDE_START_DEPTH,
                 };
-                const validated = SerializationDecode.decode(migrated, compactionConditionsSchema);
-                if (!validated.ok) return Result.err(invalidSchemaError(validated.error));
+                const validated = compactionConditionsSchema.decode(migrated);
+                if (!validated.ok) {
+                    return Result.err(new AppError("COMPACTION_CONDITIONS_INVALID_SCHEMA", { detail: validated.error.message }));
+                }
                 const saved = await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
                 if (!saved.ok) return Result.err(saved.error);
                 return Result.ok(validated.value);
@@ -75,22 +71,26 @@ export class DefaultCompactionConditionsStore implements CompactionConditionsSto
                     ...(visibleFloor != null ? { visibleFloor } : {}),
                     hideStartDepth: DEFAULT_HIDE_START_DEPTH,
                 };
-                const validated = SerializationDecode.decode(migrated, compactionConditionsSchema);
-                if (!validated.ok) return Result.err(invalidSchemaError(validated.error));
+                const validated = compactionConditionsSchema.decode(migrated);
+                if (!validated.ok) {
+                    return Result.err(new AppError("COMPACTION_CONDITIONS_INVALID_SCHEMA", { detail: validated.error.message }));
+                }
                 const saved = await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
                 if (!saved.ok) return Result.err(saved.error);
                 return Result.ok(validated.value);
             }
         }
-        const direct = SerializationDecode.decode(parsed, compactionConditionsSchema);
-        if (!direct.ok) return Result.err(invalidSchemaError(direct.error));
+        const direct = compactionConditionsSchema.decode(parsed);
+        if (!direct.ok) {
+            return Result.err(new AppError("COMPACTION_CONDITIONS_INVALID_SCHEMA", { detail: direct.error.message }));
+        }
         return Result.ok(direct.value);
     }
 
     async setConditions(conditions: CompactionConditions): Promise<Result<void, AppError>> {
-        const validated = SerializationDecode.decode(conditions, compactionConditionsSchema);
+        const validated = compactionConditionsSchema.decode(conditions);
         if (!validated.ok) {
-            return Result.err(invalidSchemaError(validated.error));
+            return Result.err(new AppError("COMPACTION_CONDITIONS_INVALID_SCHEMA", { detail: validated.error.message }));
         }
         return this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
     }

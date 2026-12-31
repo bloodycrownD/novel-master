@@ -35,12 +35,8 @@ export interface AgentDefinition {
 /** prompts 的部分更新：未提供的键保留、`null` 清除、persist/dynamic 数组整体替换。 */
 interface AgentPromptLayoutPatch {
     readonly system?: string | null;
-    readonly persistEnabled?: boolean | null;
-    readonly dynamicEnabled?: boolean | null;
-    readonly workplace?: string | null;
+    readonly workplace?: true | null;
     readonly customAttach?: string | null;
-    readonly skillsEnabled?: boolean | null;
-    readonly skillsPrefix?: string | null;
     readonly persist?: readonly PersistTextPromptBlock[] | null;
     readonly dynamic?: readonly DynamicPromptBlock[] | null;
 }

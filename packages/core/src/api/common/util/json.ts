@@ -86,7 +86,7 @@ export const Json = {
 
     /**
      * 解析 JSON 文本并按 `is` 判定形状：解析失败或形状不符都返回 Err，不抛。
-     * 类型在运行时不存在，所以「按类型解析」要传一个类型守卫（zod 的 `.safeParse` 也可以包成守卫）。
+     * 类型在运行时不存在，所以「按类型解析」要传一个类型守卫（手写解码器返回的 `Result` 也可以包成守卫）。
      */
     parseAs: <T>(text: string, is: (value: unknown) => value is T): Result<T, Error> => {
         const parsed = Json.parseText(text);

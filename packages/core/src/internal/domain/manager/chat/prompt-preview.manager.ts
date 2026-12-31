@@ -14,8 +14,7 @@ import type { Session } from "@/api/model/session/session.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { DEFAULT_LLM_PROTOCOL, type LlmProtocolKind } from "@/api/model/llm/index.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
-import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -74,11 +73,9 @@ export class PreviewThinkingContext {
 
 /** 真实提示词预览编排管理器。 */
 export class PromptPreviewManager {
-    /** 会话提示词输入组装管理器（R7；内部行 sessionPromptInputManager，无状态）。 */
-    private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
+    /** 提示词上下文收集（内部行 promptContextManager）：预览经它的读口入口 build 取到拼好的输入。 */
+    private get promptContext() { return CoreContainer.get("promptContextManager"); }
 
-    /** 技能读口（effectiveSkills 生效清单预算用；skills 行，返回类型经 CoreSet 行类型推断——api/service 的端口类型不经 manager 域直接 import，方向守卫 R4）。 */
-    private get skillManager() { return CoreContainer.get("skillManager"); }
 
     /** 会话仓储（预览入口按 sessionId 读一次会话行）。 */
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -101,30 +98,12 @@ export class PromptPreviewManager {
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(session: Session): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① 会话提示词输入组装（预览没有中止点，产物一定非空）。
-        const built = await this.sessionPromptInput.build(session);
+        const built = await this.promptContext.build(session);
         if (!built.ok) {
             return Result.err(built.error);
         }
-        const { definition, layout, renderContext } = built.value;
-        // ② 技能预算（与 agent-runner 同源：effectiveSkills 生效清单）。D4 联动：
-        // resolve 后名单不含 skill（policy 禁用）时保持 undefined，预览不出现
-        // 技能索引段——工具与索引同进退；清单读取失败沿 Result.err 接力不静默降级。
-        const previewToolNames = CoreContainer.get("agentTools").resolveNames(definition);
-        let skillsIndex: readonly PromptSkillIndexEntry[] | undefined = undefined;
-        if (previewToolNames.has(SKILL_TOOL_NAME)) {
-            const effective = await this.skillManager.queryValidSkillByProjectId(session.projectId);
-            if (!effective.ok) {
-                return Result.err(effective.error);
-            }
-            skillsIndex = effective.value
-                .filter((s) => s.effective)
-                .map((s) => ({
-                    name: s.name,
-                    displayName: s.displayName ?? s.name,
-                    description: s.description ?? "",
-                    domain: s.domain,
-                }));
-        }
+        const { layout, renderContext } = built.value;
+        // 技能索引段随 build 进 renderContext.skills（与 skill 工具同进退，D4 联动在引擎的读口入口里定）。
         // ④ 会话现在该用的模型（思考档位读数）；没有模型时按默认思考上下文继续。
         const model = await CoreContainer.get("modelManager").queryBySession(session);
         if (!model.ok && !AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {
@@ -144,7 +123,7 @@ export class PromptPreviewManager {
             retainProtocolMinimum: false,
             requestThinkingEnabled: thinking.requestThinkingEnabled,
         });
-        const previewCtx: PromptRenderContext = skillsIndex != null ? { ...renderContext, skillsIndex, messages: filteredMessages } : { ...renderContext, messages: filteredMessages };
+        const previewCtx: PromptRenderContext = { ...renderContext, messages: filteredMessages };
         // ⑦ structured turns。
         const turns = await CoreContainer.get("promptBuilder").previewTurns(layout, previewCtx, { includeThinkingBlocks: thinking.enabled });
         if (!turns.ok) {

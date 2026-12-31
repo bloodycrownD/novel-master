@@ -34,19 +34,6 @@ type PersistWorktreePromptBlock = {
 /** 编辑器 persist 块（含过渡态 worktree）；域 {@link AgentPromptLayout.persist} 仅 text。 */
 export type EditorPersistPromptBlock = PersistTextPromptBlock | PersistWorktreePromptBlock;
 
-
-/**
- * wire `workplace: true` 读入后的兼容助手确认语
- *（与现网 tool-turn bridge 字面一致，但常驻路径语义独立，勿再 import bridge 常量）。
- */
-export const WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT = "【done】";
-
-/** Agent 编辑器首次开启常驻工作区时的默认助手确认语。 */
-export const DEFAULT_WORKPLACE_ASSISTANT_TEXT = "我看到工作区了";
-
-/** 技能索引段默认前缀语（`prompts.skillsPrefix` 缺省/空时使用）；含技能命名规范说明（§3.4，让模型每轮可见）。 */
-export const DEFAULT_SKILLS_INDEX_PREFIX = "当前可用技能（每条为 展示名（身份 name）：描述（来源域），正文经 skill 工具按需读取）。技能命名规范：新建技能时用合规 name（小写字母、数字、连字符，1-64 字符）建目录，SKILL.md 的 frontmatter 写 name（须与目录名一致）与 displayName（展示名，可中文）：";
-
 /**
  * Agent Prompt 布局（本域现行形态）。
  * chat 为运行时槽位，不出现在配置中。
@@ -54,31 +41,16 @@ export const DEFAULT_SKILLS_INDEX_PREFIX = "当前可用技能（每条为 展�
 export interface AgentPromptLayout {
     /** 可选单段 system；映射到 API `system` 字段。 */
     readonly system?: string;
-    /** 持久区开关；缺省视为 `false`（组装跳过 persist）。 */
-    readonly persistEnabled?: boolean;
-    /** 动态区开关；缺省视为 `false`（组装跳过 dynamic）。 */
-    readonly dynamicEnabled?: boolean;
     /**
-   * 常驻工作区助手确认语；缺省 = 关；开 = 非空 string
-   *（wire 可读 `true` → {@link WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT}）。
-   */
-    readonly workplace?: string;
+     * 常驻工作区开关；缺省 = 关，开 = `true`。开启后每一步在可见消息之前注入一条 user 消息：
+     * 当前工作区的文件树与内容（`<system-load name="workplace">` 包裹），不配助手确认语，直接接用户的下一条消息。
+     */
+    readonly workplace?: true;
     /**
    * 自定义附加信息（运行时注入 `<extra-info>` 纯文本块）；缺省 = 关；
    * 开 = trim 后非空 string（空则静默省略）。
    */
     readonly customAttach?: string;
-    /**
-   * 技能能力总开关；缺省视为 `true`（注入技能索引 + 注册 skill 工具）。
-   * `false` = 不注入索引且不注册 skill 工具（AgentTools.resolveNames 摘除，
-   * D4 联动随之生效）；用户显式 `$` 引用不受影响。
-   */
-    readonly skillsEnabled?: boolean;
-    /**
-   * 技能索引前缀语；缺省/空 = {@link DEFAULT_SKILLS_INDEX_PREFIX}。
-   * 仅 `skillsEnabled !== false` 时有意义。
-   */
-    readonly skillsPrefix?: string;
     /** 持久区文本块（不含 worktree 块）。 */
     readonly persist: readonly PersistTextPromptBlock[];
     readonly dynamic: readonly DynamicPromptBlock[];

@@ -112,6 +112,7 @@ import { SessionManager } from "@/internal/domain/manager/session/session.manage
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import { PromptContextManager } from "@/internal/domain/manager/chat/prompt-context.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -403,6 +404,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     usageStatsAggregator: () => new UsageStatsAggregator(),
     promptPreviewManager: () => new PromptPreviewManager(),
     sessionPromptInputManager: () => new SessionPromptInputManager(),
+    promptContextManager: () => new PromptContextManager(),
     sessionRollbackManager: () => new SessionRollbackManager(),
     chatLinkRouter: () => new ChatLinkRouter(),
 

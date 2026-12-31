@@ -14,7 +14,6 @@
  */
 
 import type { MessageParams } from "@/api/common/i18n/index.js";
-import type { ZodIssue } from "zod";
 import type { JsonSchemaIssue } from "@/api/model/tool/json-schema-issue.js";
 import { CORE_MESSAGE_KEY_PATTERN, type CoreMessageDescriptor, type CoreMessageKey } from "@/api/common/i18n/keys.js";
 import { ErrorCodes, type ErrorCodeDef, type ErrorKey, type ErrorNumber } from "./error-codes.js";
@@ -115,7 +114,7 @@ export interface ErrorParamsMap {
     PROVIDER_INVALID_MODEL_NAME: { readonly modelId?: string };
     PROVIDER_MODEL_NAME_DUPLICATE: { readonly modelId?: string; readonly providerId?: string };
     PROVIDER_INVALID_MODEL_ID: { readonly modelId?: string };
-    PROVIDER_INVALID_ARGUMENT: { readonly modelId?: string; readonly providerId?: string; readonly issues?: readonly ZodIssue[] };
+    PROVIDER_INVALID_ARGUMENT: { readonly modelId?: string; readonly providerId?: string; readonly issues?: readonly { readonly path?: string; readonly message: string }[] };
     /** status 是非 2xx 响应的状态码。 */
     PROVIDER_HTTP_ERROR: { readonly status?: number; readonly providerId?: string };
     /** timeoutMs 仅在 transport 自己报出预算时携带（流式已无整调用预算，公共层不再触发超时）。 */
@@ -141,7 +140,7 @@ export interface ErrorParamsMap {
     PROMPT_UNKNOWN_FIELD: { readonly offset?: number };
     PROMPT_UNSUPPORTED_SYNTAX: { readonly offset?: number };
     PROMPT_INVALID_MACRO: { readonly cause?: unknown };
-    SMART_SORT_RULE_INVALID_ARGUMENT: { readonly ruleId?: number; readonly issues?: readonly ZodIssue[] };
+    SMART_SORT_RULE_INVALID_ARGUMENT: { readonly ruleId?: number; readonly issues?: readonly { readonly path?: string; readonly message: string }[] };
     SMART_SORT_RULE_INVALID_PATTERN: { readonly ruleId?: number };
     SMART_SORT_RULE_NOT_FOUND: { readonly ruleId?: number };
     SMART_SORT_RULE_CONFLICT: { readonly ruleId?: number };

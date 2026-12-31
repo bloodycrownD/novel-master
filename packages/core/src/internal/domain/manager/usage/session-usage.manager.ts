@@ -35,7 +35,8 @@ export class SessionUsageManager extends BaseManager {
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get modelManager() { return this.container.get("modelManager"); }
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
-    private get sessionPromptInputManager() { return this.container.get("sessionPromptInputManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get promptContext() { return this.container.get("promptContextManager"); }
     private get tokenEstimatorStateManager() { return this.container.get("tokenEstimatorStateManager"); }
 
     /**
@@ -52,7 +53,7 @@ export class SessionUsageManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const built = await this.sessionPromptInputManager.build(session);
+        const built = await this.promptContext.build(session);
         if (!built.ok) {
             return Result.err(built.error);
         }

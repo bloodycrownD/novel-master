@@ -11,7 +11,6 @@ import { Guards } from "@/api/common/util/guards.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { AgentPromptLayout, DynamicPromptBlock, PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";
-import { WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } from "@/api/model/prompt/agent-prompt-layout.js";
 import { AgentPromptLayoutWire } from "./agent-prompt-layout-wire.js";
 import { AgentPromptLayoutNormalize } from "./normalize-agent-prompt-layout.js";
 import { DynamicMacros } from "./dynamic-macros.js";
@@ -19,18 +18,12 @@ import { DynamicMacros } from "./dynamic-macros.js";
 /** 本模块的领域失败：布局结构不合法，或布局内的宏不合法。 */
 export type PromptLayoutError = AppError<"PROMPT_INVALID_LAYOUT" | "PROMPT_INVALID_MACRO">;
 
-/** wire 布局的开关与可选字段（缺省语义见各字段注释）。 */
+/** wire 布局的可选字段（缺省语义见各字段注释）。 */
 interface AgentPromptLayoutWireOptions {
-    readonly persistEnabled?: boolean;
-    readonly dynamicEnabled?: boolean;
-    /** wire：`boolean | string`；域开 = 非空 string。 */
-    readonly workplace?: boolean | string;
+    /** wire：`true` = 开；缺省 / `false` = 关。 */
+    readonly workplace?: boolean;
     /** 自定义附加信息纯文本；trim 后空视为关（不注入）。 */
     readonly customAttach?: string;
-    /** 技能能力总开关；缺省 true。`false` 时不注入技能索引且不注册 skill 工具。 */
-    readonly skillsEnabled?: boolean;
-    /** 技能索引前缀语；trim 后空视为默认（不写域字段）。 */
-    readonly skillsPrefix?: string;
 }
 
 export const AgentPromptLayoutValidator = {
@@ -139,24 +132,7 @@ export const AgentPromptLayoutValidator = {
             dynamic.push({ name, type: "text", role, content: record.content });
         }
 
-        const persistEnabled = options?.persistEnabled === true;
-        const dynamicEnabled = options?.dynamicEnabled === true;
-        // wire `prompts.workplace`（boolean | string）归一为域内非空 string；关则 undefined。
-        // 失败：空串 / 仅空白 / 非 boolean 非 string；`true` 兼容为常驻助手文本。
-        const workplaceWire = options?.workplace;
-        let workplace: string | undefined;
-        if (workplaceWire === undefined || workplaceWire === false) {
-            workplace = undefined;
-        } else if (workplaceWire === true) {
-            workplace = WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT;
-        } else if (typeof workplaceWire === "string") {
-            if (workplaceWire.trim().length < 1) {
-                return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.workplace_nonempty_string" } }));
-            }
-            workplace = workplaceWire;
-        } else {
-            return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.workplace_type" } }));
-        }
+        const workplace = options?.workplace === true ? true : undefined;
         const customAttachRaw = options?.customAttach;
         const customAttach = typeof customAttachRaw === "string" && customAttachRaw.trim().length > 0 ? customAttachRaw : undefined;
         if (customAttach != null) {
@@ -167,17 +143,14 @@ export const AgentPromptLayoutValidator = {
             }
         }
 
-        if (persistEnabled) {
-            if (persist.length < 1) {
-                return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.persist_needs_blocks" } }));
-            }
+        if (persist.length > 0) {
             const last = persist[persist.length - 1]!;
             if (last.role !== "assistant") {
                 return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.persist_last_role" } }));
             }
         }
 
-        if (dynamicEnabled) {
+        if (dynamic.length > 0) {
             if (dynamic.length < 2) {
                 return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.dynamic_needs_two_blocks" } }));
             }
@@ -191,16 +164,10 @@ export const AgentPromptLayoutValidator = {
             }
         }
 
-        const prefixRaw = options?.skillsPrefix;
-        const skillsPrefix = typeof prefixRaw === "string" && prefixRaw.trim().length > 0 ? prefixRaw : undefined;
         return Result.ok({
             ...(system != null && system.trim() !== "" ? { system } : {}),
-            ...(persistEnabled ? { persistEnabled: true } : {}),
-            ...(dynamicEnabled ? { dynamicEnabled: true } : {}),
             ...(workplace != null ? { workplace } : {}),
             ...(customAttach != null ? { customAttach } : {}),
-            ...(options?.skillsEnabled === false ? { skillsEnabled: false } : {}),
-            ...(skillsPrefix != null ? { skillsPrefix } : {}),
             persist,
             dynamic,
         });
@@ -240,12 +207,8 @@ export const AgentPromptLayoutValidator = {
         }
 
         return AgentPromptLayoutValidator.validateFromMaps(persistMap, dynamicMap, layout.system, {
-            persistEnabled: layout.persistEnabled,
-            dynamicEnabled: layout.dynamicEnabled,
             workplace: layout.workplace,
             customAttach: layout.customAttach,
-            skillsEnabled: layout.skillsEnabled,
-            skillsPrefix: layout.skillsPrefix,
         });
     },
 } as const;

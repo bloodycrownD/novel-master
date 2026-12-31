@@ -1,6 +1,6 @@
 /**
  * 消息数据契约出口（`@novel-master/core/model/message`）：消息行的数据类型、
- * 附件 zod schema、字面构造器与回滚相关的类型。带规则的消息零件走
+ * 附件 wire 格式解码器、字面构造器与回滚相关的类型。带规则的消息零件走
  * `@novel-master/core/service/chat`（ChatPartsService），回滚与运行时读口走
  * `@novel-master/core/service/message`。
  *

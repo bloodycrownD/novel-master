@@ -5,16 +5,12 @@ import { freshCore } from "../helpers/fresh-core.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 import { Agent } from "../../src/api/model/agent/agent.js";
-import { SerializationDecode } from "../../src/api/common/serialization/serialization-decode.js";
 import { agentDefinitionSchema } from "../../src/api/model/agent/agent-definition.schema.js";
 
 novelMasterTestFixture();
 
 function decodedDefinition(name: string, description: string) {
-    return SerializationDecode.decode(
-        { schemaVersion: 1, name, description, prompts: { persist: {}, dynamic: {} } },
-        agentDefinitionSchema,
-    );
+    return agentDefinitionSchema.decode({ schemaVersion: 1, name, description, prompts: { persist: {}, dynamic: {} } });
 }
 
 describe("AgentManager 两层合并查找", () => {

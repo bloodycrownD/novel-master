@@ -15,10 +15,11 @@ import { Text } from "../../../../api/common/util/text.js";
 import { TextBlocks } from "@/api/model/message/text-blocks.js";
 import { MessageBodyText, flushTextCard } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/message/content-block.js";
-import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
+import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
-import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
+import type { Skill } from "@/api/model/skills/skill.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import { ToolResultViews } from "@/api/model/chat/presentation/tool-result-view.js";
 import type { AppError } from "../../../../api/common/errors/app-error.js";
@@ -57,10 +58,10 @@ export interface PromptAssemblyOptions {
     readonly includeThinkingBlocks?: boolean;
 }
 
-/** `PromptBuilder.zones` 的可选区来源：workplace 展示串 / 技能索引条目。 */
+/** `PromptBuilder.zones` 的可选区来源：workplace 展示串 / 生效技能。 */
 interface LlmExportZonesOptions extends PromptAssemblyOptions {
     readonly workplaceDisplay?: string;
-    readonly skillsIndex?: readonly PromptSkillIndexEntry[];
+    readonly skills?: readonly Skill[];
 }
 
 function resolveAgentStepIndex(options?: PromptAssemblyOptions): number {
@@ -80,16 +81,14 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
     };
 }
 
-/** 技能索引段正文：前缀语（缺省默认）+ 每条「展示名（身份 name）：描述（来源域）」。 */
-function formatSkillsIndexBody(entries: readonly PromptSkillIndexEntry[], prefix?: string): string {
-    const lines = entries.map((entry) => {
-        const description = entry.description.trim();
-        const descSuffix = description !== "" ? `：${description}` : "";
-        const idSuffix = entry.displayName !== entry.name ? `（${entry.name}）` : "";
-        return `- ${entry.displayName}${idSuffix}${descSuffix}（${entry.domain}）`;
-    });
-    const header = prefix != null && prefix.trim().length > 0 ? prefix.trim() : DEFAULT_SKILLS_INDEX_PREFIX;
-    return [header, ...lines].join("\n");
+/**
+ * 技能索引段正文：`<system-load name="skills">` 包裹的一张 Markdown 表格（skill | description），
+ * 不带任何自然语言的前缀说明；表格里的 name 就是 skill 工具收的 name，description 缺省留空。
+ */
+function formatSkillsIndexBody(skills: readonly Skill[]): string {
+    const cell = (text: string): string => text.replace(/\s*\r?\n\s*/g, " ").replace(/\|/g, "\\|").trim();
+    const rows = skills.map((skill) => `| ${cell(skill.name)} | ${cell((skill.description ?? "").trim())} |`);
+    return ["<system-load name=\"skills\">", "| skill | description |", "| --- | --- |", ...rows, "</system-load>"].join("\n");
 }
 
 /**
@@ -114,20 +113,18 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
         });
     }
 
-    // skillsEnabled=false（技能总开关关）：不注入索引段（resolve 侧已摘 skill 工具，
-    // 此处渲染层双保险——ctx 直接携带 skillsIndex 也不注入）。
-    if (layout.skillsEnabled !== false && ctx.skillsIndex != null && ctx.skillsIndex.length > 0) {
+    if (ctx.skills != null && ctx.skills.length > 0) {
         segments.push({
             id: "prompt-skills",
             role: "user",
             title: "skills",
-            body: formatSkillsIndexBody(ctx.skillsIndex, layout.skillsPrefix),
+            body: formatSkillsIndexBody(ctx.skills),
             source: "template",
         });
     }
 
-    // `workplace` 开且展示非空时追加 user 文件树 + assistant 配置确认语两段。
-    if (typeof layout.workplace === "string" && layout.workplace.length > 0 && ctx.workplaceDisplay.trim() !== "") {
+    // `workplace` 开且展示非空时追加一条 user 工作区段；不配助手确认语，直接接后面的消息。
+    if (layout.workplace === true && ctx.workplaceDisplay.trim() !== "") {
         segments.push({
             id: "prompt-workplace",
             role: "user",
@@ -135,25 +132,16 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
             body: ctx.workplaceDisplay,
             source: "template",
         });
-        segments.push({
-            id: "prompt-workplace-done",
-            role: "assistant",
-            title: "workplace · done",
-            body: layout.workplace!,
-            source: "template",
-        });
     }
 
-    if (layout.persistEnabled === true) {
-        for (const block of layout.persist) {
-            segments.push({
-                id: `persist-${block.name}`,
-                role: block.role,
-                title: block.name,
-                body: block.content,
-                source: "template",
-            });
-        }
+    for (const block of layout.persist) {
+        segments.push({
+            id: `persist-${block.name}`,
+            role: block.role,
+            title: block.name,
+            body: block.content,
+            source: "template",
+        });
     }
 
     for (let messageIndex = 0; messageIndex < ctx.messages.length; messageIndex++) {
@@ -179,7 +167,8 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
         }
     }
 
-    if (layout.dynamicEnabled === true && agentStepIndex === 0) {
+    // 动态区每回合只注入一次：仅 step 0（缺省 0 ⇒ 预览 / 读口恒含）。
+    if (agentStepIndex === 0) {
         for (const block of layout.dynamic) {
             const expanded = await CoreContainer.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
             if (!expanded.ok) {
@@ -466,17 +455,17 @@ export class PromptBuilder {
   /**
    * 计算 `llmInput` 输出 messages 的三区边界（纯计算）。
    *
-   * @remarks 传入 `workplaceDisplay` 时与注入逻辑一致：空串不算 workplace 双段；
-   * `skillsIndex` 非空时计入 persist 前缀（技能索引合成消息 1 条）。
+   * @remarks 传入 `workplaceDisplay` 时与注入逻辑一致：空串不算 workplace 段；
+   * `skills` 非空时计入 persist 前缀（技能索引合成消息 1 条）。
    */
   // nm-style: keep-public — PromptBuilder 对外预览/装配读口之一：promptPreview 服务与 token 链消费，测试直接覆盖。
   zones(layout: AgentPromptLayout, options?: LlmExportZonesOptions): LlmExportZones {
     const agentStepIndex = resolveAgentStepIndex(options);
-    const injectWorkplace = typeof layout.workplace === "string" && layout.workplace.length > 0 && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
+    const injectWorkplace = layout.workplace === true && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
     const textBlockCount = layout.persist.length;
-    const persistCount = (options?.skillsIndex?.length ? 1 : 0) + (injectWorkplace ? 2 : 0) + (layout.persistEnabled === true ? textBlockCount : 0);
+    const persistCount = (options?.skills?.length ? 1 : 0) + (injectWorkplace ? 1 : 0) + textBlockCount;
     // dynamic 区一律 once 语义：仅 step 0 注入（缺省 0 ⇒ preview/token 链恒含）。
-    const dynamicCount = layout.dynamicEnabled === true && agentStepIndex === 0 ? layout.dynamic.length : 0;
+    const dynamicCount = agentStepIndex === 0 ? layout.dynamic.length : 0;
     return { persistCount, dynamicCount };
   }
 
@@ -501,25 +490,22 @@ export class PromptBuilder {
     const agentStepIndex = resolveAgentStepIndex(options);
     const messages: NovelMasterChatMessage[] = [];
 
-    if (layout.skillsEnabled !== false && ctx.skillsIndex != null && ctx.skillsIndex.length > 0) {
-      messages.push(syntheticPromptMessage("prompt:skills", "user", formatSkillsIndexBody(ctx.skillsIndex, layout.skillsPrefix), ctx));
+    if (ctx.skills != null && ctx.skills.length > 0) {
+      messages.push(syntheticPromptMessage("prompt:skills", "user", formatSkillsIndexBody(ctx.skills), ctx));
     }
 
-    // `workplace` 开且展示非空时追加 user 文件树 + assistant 配置确认语（assemble 已包 `<workplace>`，此处勿再包）。
-    if (typeof layout.workplace === "string" && layout.workplace.length > 0 && ctx.workplaceDisplay.trim() !== "") {
+    // `workplace` 开且展示非空时追加一条 user 工作区段（assemble 已包 `<system-load name="workplace">`，此处勿再包）；不配助手确认语。
+    if (layout.workplace === true && ctx.workplaceDisplay.trim() !== "") {
       messages.push(syntheticPromptMessage("prompt:workplace", "user", ctx.workplaceDisplay, ctx));
-      messages.push(syntheticPromptMessage("prompt:workplace:done", "assistant", layout.workplace!, ctx));
     }
 
-    if (layout.persistEnabled === true) {
-      for (const block of layout.persist) {
-        messages.push(syntheticPromptMessage(`prompt:${block.name}`, block.role, block.content, ctx));
-      }
+    for (const block of layout.persist) {
+      messages.push(syntheticPromptMessage(`prompt:${block.name}`, block.role, block.content, ctx));
     }
 
     messages.push(...ctx.messages.filter((m) => !m.hidden));
 
-    if (layout.dynamicEnabled === true && agentStepIndex === 0) {
+    if (agentStepIndex === 0) {
       for (const block of layout.dynamic) {
         const expanded = await CoreContainer.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
         if (!expanded.ok) {
