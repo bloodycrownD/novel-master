@@ -11,19 +11,19 @@ import type {AgentTurnService} from '@novel-master/core/service/agent';
 
 /** runRepository 行的仓储类：依赖经取值属性现取（核心行 agentTurn）。 */
 export class RunRepository implements RunRepository {
-    /** core run 单元服务（核心行 agentTurn：受理/写通/水合/收尾 + isSessionRunActive/cancelRun/run）。 */
+    /** core run 单元服务（核心行 agentTurn：受理/写通/水合/收尾 + queryRun/cancelRun/submitRun）。 */
     private get agentTurnCoreService(): CoreRows['agentTurnService'] {
         return CoreServices.get('agentTurnService');
     }
 
     /** Append 一条 user 消息（可选）并跑 agent loop（失败沿 Result.err 交回）。（契约类型不进公开出口，签名经索引透传。） */
-    run(...args: Parameters<AgentTurnService['run']>): ReturnType<AgentTurnService['run']> {
-        return this.agentTurnCoreService.run(...args);
+    submitRun(...args: Parameters<AgentTurnService['submitRun']>): ReturnType<AgentTurnService['submitRun']> {
+        return this.agentTurnCoreService.submitRun(...args);
     }
 
     /** 该 sessionId 当前是否注册了 in-flight run controller（R14）。 */
-    isSessionRunActive(sessionId: string): boolean {
-        return this.agentTurnCoreService.isSessionRunActive(sessionId);
+    queryRun(sessionId: string) {
+        return this.agentTurnCoreService.queryRun(sessionId);
     }
 
     /** 中断指定 sessionId 的当前 run（未注册静默 no-op，R14）。（契约类型经索引透传。） */

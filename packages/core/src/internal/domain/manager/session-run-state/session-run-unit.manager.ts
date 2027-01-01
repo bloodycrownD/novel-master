@@ -77,7 +77,7 @@ export class SessionRunUnitManager {
         if (status === "starting" || status === "running") {
             return false;
         }
-        return !CoreContainer.get("agentTurnService").isSessionRunActive(sessionId);
+        return CoreContainer.get("agentTurnService").queryRun(sessionId) == null;
     }
 
     /** 该会话当前登记是否 starting|running（端上 isActiveUnit / hasActiveRun 的核心对应）。 */

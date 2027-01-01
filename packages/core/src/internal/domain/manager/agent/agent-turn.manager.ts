@@ -112,15 +112,14 @@ export class AgentTurnManager extends BaseManager {
     /** 在途运行本身，按会话 id 记；主运行与子运行记在同一张表上。没发起这个运行的一方按 id 取到它再按停。 */
     private readonly activeRuns = new Map<string, InFlightRequest<AgentRunResult>>();
 
-    /** 该会话当前是否登记着在途运行（服务层的占用判定与受理门禁经它读）。 */
-    isSessionRunActive(sessionId: string): boolean {
-        return this.activeRuns.has(sessionId);
+    /** 查询该会话登记着的在途运行，没有就交回 null：「在不在途」由调用方自己判，要等结果的从这里拿 `result`。 */
+    queryRun(sessionId: string): InFlightRequest<AgentRunResult> | null {
+        return this.activeRuns.get(sessionId) ?? null;
     }
 
     /** 中断该会话的在途运行：按下它的停止按钮，运行在下一个检查点自己停下；未登记时什么都不做。 */
-    async cancelRun(sessionId: string): Promise<Result<void, AppError>> {
+    cancelRun(sessionId: string): void {
         this.activeRuns.get(sessionId)?.abort();
-        return Result.ok(undefined);
     }
 
     // nm-style: keep-public — task 接线闭包握住的子运行在途请求：承载登记 / 反注册生命周期（try / finally）与一百多行前奏，内联会把闭包撑成两百行。
@@ -267,7 +266,7 @@ export class AgentTurnManager extends BaseManager {
     }
 
     /** 发起一轮运行，交回在途请求：结果在检查点或运行器停下时落定——跑完是 Completed、按停是 Cancelled("user-stop")、已知失败是 Failed；`abort()` 按下这一轮的停止信号。 */
-    run(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult> {
+    submitRun(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult> {
         const controller = new AbortController();
         const request: InFlightRequest<AgentRunResult> = {
             result: Promise.resolve().then(async () => {

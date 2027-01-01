@@ -135,13 +135,13 @@ export interface AgentTurnService {
      * 事件副作用顺序（含前奏期 FAILED('') 补发）
      * 与实现本体逐位一致。
      */
-    run(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult>;
+    submitRun(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult>;
 
-    /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
-    isSessionRunActive(sessionId: string): boolean;
+    /** 查询该 sessionId 登记着的在途运行，没有就交回 null；受理门禁与占用判定自己判 `!= null`。 */
+    queryRun(sessionId: string): InFlightRequest<AgentRunResult> | null;
 
     /** 中断指定 sessionId 的当前 run（控制器按 `"user-stop"` 中断；未注册静默 no-op，R14）。 */
-    cancelRun(sessionId: string): Promise<Result<void, AppError>>;
+    cancelRun(sessionId: string): void;
 
     /** 受理门禁（R14 双判据）：状态机 starting|running 在途或 registry 已注册即拒绝。 */
     canAcceptRun(sessionId: string): boolean;

@@ -32,16 +32,16 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get agentTurnManager(): AgentTurnManager { return CoreContainer.get("agentTurnManager"); }
     private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
 
-    run(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult> {
-        return this.agentTurnManager.run(sessionId, input);
+    submitRun(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult> {
+        return this.agentTurnManager.submitRun(sessionId, input);
     }
 
-    isSessionRunActive(sessionId: string): boolean {
-        return this.agentTurnManager.isSessionRunActive(sessionId);
+    queryRun(sessionId: string): InFlightRequest<AgentRunResult> | null {
+        return this.agentTurnManager.queryRun(sessionId);
     }
 
-    cancelRun(sessionId: string): Promise<Result<void, AppError>> {
-        return this.agentTurnManager.cancelRun(sessionId);
+    cancelRun(sessionId: string): void {
+        this.agentTurnManager.cancelRun(sessionId);
     }
 
     canAcceptRun(sessionId: string): boolean {

@@ -497,7 +497,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         // 与注册时机无关；该场景由 finally 兜底）。
         this.calibrationProbe = RunFinishCalibrationProbe.create({
             activeSessionIds: () => this.listCalibratableSessionIds(),
-            isRunRegistered: sessionId => this.runRepository.isSessionRunActive(sessionId),
+            isRunRegistered: sessionId => this.runRepository.queryRun(sessionId) != null,
             // 校准收尾（终态事件丢失的兜底）：走与 FAILED 事件等效的收尾路径——
             // runId 所有权匹配则 settle('failed')，refcount/持久层/通知/保活照常
             // 收口。经 startRun 发起的 run 的 runAgentTurn promise 挂死场景同样
@@ -1196,7 +1196,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             log.error('startKeepAlive failed', {sessionId, err});
         });
 
-        void this.agentTurnService.run(sessionId, input).result.then(outcome => {
+        void this.agentTurnService.submitRun(sessionId, input).result.then(outcome => {
             // 已知失败沿 Failed 分支到达：终态事件已由 core 补发，此处走与 catch 同款
             // 的兜底收尾（事件已 settled 时 finishRun 幂等拦截）。
             if (outcome.kind === 'failed') {
@@ -1290,16 +1290,16 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /**
    * 停止该会话的当前 run（会话列表「停止生成」入口，Step 6 接线）。
    *
-   * R14：中止单源在核心——经 runRepository.isSessionRunActive 判在途（未注册 false）、
+   * R14：中止单源在核心——经 runRepository.queryRun 判在途（未登记为 null）、
    * cancelRun 派发（retain/freeze 时序与 `user-stop` 记账由 core 负责）。
    * 后续 FINISHED 事件照常经事件路径收尾。
    */
     stop(sessionId: string): boolean {
         // nm-style: keep-branch — 没有在途运行就没有可停的东西，提前返回。
-        if (!this.runRepository.isSessionRunActive(sessionId)) {
+        if (!this.runRepository.queryRun(sessionId) != null) {
             return false;
         }
-        void this.runRepository.cancelRun(sessionId);
+        this.runRepository.cancelRun(sessionId);
         return true;
     }
 
