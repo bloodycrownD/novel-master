@@ -109,8 +109,8 @@ export class AgentTurnManager extends BaseManager {
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get sessionRunUnitManager() { return this.container.get("sessionRunUnitManager"); }
 
-    /** 在途运行的按停句柄，按会话 id 记；主运行与子运行记在同一张表上。 */
-    private readonly activeRuns = new Map<string, AbortController>();
+    /** 在途运行本身，按会话 id 记；主运行与子运行记在同一张表上。没发起这个运行的一方按 id 取到它再按停。 */
+    private readonly activeRuns = new Map<string, InFlightRequest<AgentRunResult>>();
 
     /** 该会话当前是否登记着在途运行（服务层的占用判定与受理门禁经它读）。 */
     isSessionRunActive(sessionId: string): boolean {
@@ -129,10 +129,7 @@ export class AgentTurnManager extends BaseManager {
         const controller = new AbortController();
         // 占位排在任何慢操作之前：同一子会话同一时刻只允许一条在途运行；派发期间的按停（父运行级联、子会话屏幕的停止）不会丢。
         const busy = this.activeRuns.has(childSessionId);
-        if (!busy) {
-            this.activeRuns.set(childSessionId, controller);
-        }
-        return {
+        const request: InFlightRequest<AgentRunResult> = {
             result: Promise.resolve().then(async () => {
                 const foundChild = await this.sessionRepository.queryById(childSessionId, { deleted: false });
                 if (!foundChild.ok) {
@@ -256,32 +253,37 @@ export class AgentTurnManager extends BaseManager {
                     return new Completed(runResult.value);
                 } finally {
                     // 只摘自己那一条：抢位置失败的一方不删赢家的登记。
-                    if (this.activeRuns.get(childSessionId) === controller) {
+                    if (this.activeRuns.get(childSessionId) === request) {
                         this.activeRuns.delete(childSessionId);
                     }
                 }
             }),
             abort: () => controller.abort(),
         };
+        if (!busy) {
+            this.activeRuns.set(childSessionId, request);
+        }
+        return request;
     }
 
     /** 发起一轮运行，交回在途请求：结果在检查点或运行器停下时落定——跑完是 Completed、按停是 Cancelled("user-stop")、已知失败是 Failed；`abort()` 按下这一轮的停止信号。 */
     run(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult> {
         const controller = new AbortController();
-        // 登记排在任何慢操作之前：发送期间的停止不会丢。
-        this.activeRuns.set(sessionId, controller);
-        return {
+        const request: InFlightRequest<AgentRunResult> = {
             result: Promise.resolve().then(async () => {
                 try {
                     return await this.runTurn(sessionId, input, controller.signal);
                 } finally {
-                    if (this.activeRuns.get(sessionId) === controller) {
+                    if (this.activeRuns.get(sessionId) === request) {
                         this.activeRuns.delete(sessionId);
                     }
                 }
             }),
             abort: () => controller.abort(),
         };
+        // 登记排在任何慢操作之前：发送期间的停止不会丢。
+        this.activeRuns.set(sessionId, request);
+        return request;
     }
 
     private async runTurn(sessionId: string, input: UserInput, signal: AbortSignal): Promise<Outcome<AgentRunResult>> {
