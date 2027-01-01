@@ -17,6 +17,7 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
@@ -130,10 +131,11 @@ export interface AgentTurnDeps {    /**
 export interface AgentTurnService {
     /**
      * Append 一条 user 消息（可选）并跑 agent loop（经 eventBus 流式）。
-     * 失败沿 `Result.err` 交回；事件副作用顺序（含前奏期 FAILED('') 补发）
+     * 结果在检查点或运行器停下时落定：跑完 Completed、按停 Cancelled("user-stop")、已知失败 Failed；
+     * 事件副作用顺序（含前奏期 FAILED('') 补发）
      * 与实现本体逐位一致。
      */
-    run(sessionId: string, input: UserInput): Promise<Result<AgentRunResult, AppError>>;
+    run(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult>;
 
     /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
     isSessionRunActive(sessionId: string): boolean;

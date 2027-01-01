@@ -45,7 +45,7 @@ return { result: computed, abort: () => controller.abort() };
 
 ### 1.3 `abort()` 必须真的被活消费
 
-只有真发网络请求的**叶子**才建 `AbortController()`、把信号递给 `fetch`。不做网络请求的单元（只是循环，或者手里握着内层请求）不建控制器、不递信号：它的停止状态只有「我被按停过没有」一个布尔，加上当前握着的内层请求；它的 `abort()` 就是布尔置真、再按一下内层请求。参考 `AgentTurnManager.createTurnStop` 与 `AgentRunner.run`。叶子的写法：
+只有真发网络请求的**叶子**才建 `AbortController()`、把信号递给 `fetch`。不做网络请求的单元（只是循环，或者手里握着内层请求）不往下游递信号：停止状态就是「我被按停过没有」，握着内层请求的单元用一个 `AbortController()` 表达它（`signal.aborted` 就是那个布尔，控制器本身满足 `AbortHandle`，可以直接登记）；握内层请求是把它的 `abort` 挂到信号上（`signal.addEventListener("abort", request.abort, { once: true })`，已停就立刻按一下），不自己手搓「布尔 + 内层槽 + hold」。只循环、不握内层请求的单元一个布尔就够。参考 `AgentTurnManager.run` / `runChildAgent` 与 `AgentRunner.run`。叶子的写法：
 
 ```ts
 // ✅ 信号递到 fetch 上：网络层当场断
@@ -54,7 +54,7 @@ return { result: this.execute(input, ctx, controller.signal).then((value) => new
 // execute 内部：fetch(url, { signal })；循环里：if (signal.aborted) return new Cancelled(reason);
 ```
 
-递给下游的信号，下游**必须读**。上游递了、下游没接，`abort()` 就是空转——测试里不会红，用户按停止也没反应。站点之间要传「停了没有」，传读函数 `isStopped: () => boolean`，不传信号；下层本身就交回在途请求的什么都不传。外部调用方递进来的裸信号（端口上的 `cancel.signal`）在单元入口监听一次，回调里做本单元的 `abort()`，finally 里解绑。仓库里没有 `AbortScope`（2027-01-01 负责人删：接口 + 工厂 + 实现类太重），也不要在非叶子站点造控制器：2027-01-01 人家把作用域原样换成 `AbortController` 留在上层，被负责人指出「不是说用布尔吗」后又收了一遍。
+递给下游的信号，下游**必须读**。上游递了、下游没接，`abort()` 就是空转——测试里不会红，用户按停止也没反应。站点之间要传「停了没有」，传读函数 `isStopped: () => boolean`，不传信号；下层本身就交回在途请求的什么都不传。外部调用方递进来的裸信号（端口上的 `cancel.signal`）在单元入口监听一次，回调里做本单元的 `abort()`，finally 里解绑。仓库里没有 `AbortScope`（2027-01-01 负责人删：接口 + 工厂 + 实现类太重）；上面说的控制器只是本单元自己的停止状态，不是往下游递的信号。
 
 停不了的步骤两头都要处理：按停落在它里面的，等它跑完，在它后面放一个检查点把中断交还、**不交它的结果**。
 
@@ -88,7 +88,7 @@ return prepared;
 | --- | --- | --- |
 | 停不了 | `InFlightRequest.wrap(work)` | 七个文件类工具、执行器早退 |
 | 真发网络请求的叶子 | 自己建 `AbortController`，信号递给 `fetch`，`{ result, abort: () => controller.abort() }` | curl、MCP 适配器、website、task 四个工具、HTTP 客户端 |
-| 只是循环，或握着内层请求 | 一个布尔 `stopped` 加当前的内层请求；`abort()` 置真并按停内层；超时用自己的 `setTimeout(() => abort(), ms)`；外部 `cancel.signal` 入口监听一次 | 发送管理器、运行器、提示词输入、手动压缩、长任务维护、用量统计 |
+| 只是循环，或握着内层请求 | 只循环：一个布尔 `stopped`；握内层请求：一个 `AbortController()` 当停止状态，内层请求的 `abort` 挂到它的信号上。`abort()` 按下它；超时用自己的 `setTimeout(() => abort(), ms)`；外部 `cancel.signal` 入口监听一次 | 发送管理器、运行器、提示词输入、手动压缩、长任务维护、用量统计 |
 | 多步流程 | 只留「当前一步」的句柄，`abort()` 转给它；子请求的分支原样透传 | mcp-client、mcp-fetch、model-fetch |
 
 包装别人的在途请求（映射结果、早退）时：`abort` 委托给子请求，分支原样透传或按 §1.2 映射，别改写原因。
@@ -97,7 +97,7 @@ return prepared;
 
 ## 3. 消费方
 
-- **从来不按停、只要值**：像别处一样 `await request.result` 后按分支处理（不可能的分支交 `INFRA_UNEXPECTED_ERROR`），不要断言「必须完成」。更根本的做法是让这种活别返回在途请求：按停另有来路的站点返回普通 `Promise`（`AgentTurnManager.run`，按停走 `cancelRun`）；能按停但结果永远是值的站点交 `{ result: Promise<Result>, abort }` 这种只有结果和停止两个成员的句柄（`AgentRunner.run` 的 `AgentRunHandle`），不套四分支。
+- **从来不按停、只要值**：像别处一样 `await request.result` 后按分支处理（不可能的分支交 `INFRA_UNEXPECTED_ERROR`），不要断言「必须完成」。按停另有来路（按会话 id 找到同一个请求再 `abort`，如 `cancelRun`）不改变「单元交回在途请求」这一条（`AgentTurnManager.run` 交回的请求本身就登记在表里）；能按停但结果永远是值的站点交 `{ result: Promise<Result>, abort }` 这种只有结果和停止两个成员的句柄（`AgentRunner.run` 的 `AgentRunHandle`），不套四分支。
 - **会按停**：监听本侧信号、回调里 `request.abort()`，`await request.result`，按 `kind` 分支。`cancelled` 与 `replaced` 现在都没有真实生产者的区别对待需求，但别把 `failed` 并进「已取消」。
 - 手机端界面：`cancelled` 静默、`failed` 提示；写注释时说清核心侧落哪个分支。
 - 接口与端口的注释要如实写「按停落在哪个分支、什么时候落定」。「重复发起返回同一个在途请求」只有取模型列表、取 MCP 工具两处做到，别的站点别这么写。
@@ -126,7 +126,7 @@ return prepared;
 | --- | --- | --- |
 | `InFlightRequest.cancelable(worker)`：`Promise.race` 让结果立刻落「已取消」，worker 后台继续；加在 `api/common` 当通用工厂 | 赛跑 + 通用封装，两条都反了；两个调用点的 worker 根本不读作用域，`abort()` 是假的 | 1.1 / 1.3 / 1.4 |
 | 文件树渲染停不了，却用带 `abort()` 的壳包着 | 装样子；按停后它照样跑完、照样发布缓存 | 0 / 1.3 |
-| task 工具建了控制器、把信号递进了 `runChildAgent` 的选项，`runChildAgent` 从不读它 | 信号断在半路：按停 task 句柄停不掉子代理，只有父运行级联能停 | 1.3 |
+| task 工具建了控制器、把信号递进了 `runChildAgent` 的选项，`runChildAgent` 从不读它 | 信号断在半路：按停 task 句柄停不掉子代理，只有父运行级联能停。2027-01-01 改成子运行交回在途请求、task 工具握住它，选项里的 `signal` 删除 | 1.3 |
 | `ToolRunner.call` 把工具交还的任何非完成分支改写成 `Cancelled("user-stop")` | 工具的 `Failed` 被当成取消，原因丢失 | 1.5 |
 | 端口注释写「按停落 `Replaced`」，实现早已落 `Cancelled`；接口注释写「重复发起返回同一个请求」，只有两处做到 | 注释说的不是代码做的 | 3 |
 | 用量估算读口的注释说「按停只是让结果立刻落定，跑完的那份就地丢弃」 | 承认了活停不下来还留着 `abort()` | 0 / 1.3 |

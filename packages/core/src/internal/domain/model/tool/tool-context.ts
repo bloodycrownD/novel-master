@@ -11,6 +11,7 @@ import type { Session } from "@/api/model/session/session.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
@@ -24,7 +25,6 @@ interface ResolveChildModelIdResult {
 export interface RunChildAgentOptions {
     readonly savedModelId: string;
     readonly workspaceModelId: string;
-    readonly signal: AbortSignal;
     readonly maxSteps?: number;
     /** task 工具入参的 prompt 正文；run 前写进子 session 作为第一条 user 消息（UI 可见、LLM 能看到任务描述）。 */
     readonly prompt?: string;
@@ -46,7 +46,7 @@ export interface TaskRunWiring {
     /** 目标子会话当前是否有 in-flight run（软闸，给出可读引导文案）；abort 登记表是回合服务的私有状态，所以由装配点绑好。 */
     readonly isSessionRunActive: (sessionId: string) => boolean;
     /** 派生 AbortController 并跑完子 agent；已知失败沿 Result 回传，返回值不含正文（task 自己取末条 assistant text）。 */
-    readonly runChildAgent: (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions) => Promise<Result<AgentRunResult, AppError>>;
+    readonly runChildAgent: (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions) => InFlightRequest<AgentRunResult>;
     /** 解析子 agent 模型：子 pin → 父 savedModelId → 报错（不走 workspace fallback）。 */
     readonly resolveChildModelId: (def: AgentDefinition) => Result<ResolveChildModelIdResult, AppError>;
     /** 当前 agent 的递归深度：主 agent depth=0，子 depth=1，孙 depth=2。 */

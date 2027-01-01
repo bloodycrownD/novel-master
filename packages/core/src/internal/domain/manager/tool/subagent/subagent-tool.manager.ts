@@ -1,4 +1,6 @@
-import { Completed } from "@/api/common/errors/outcome.js";
+import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
+import type { AbortHandle, InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 /**
  * `task` 工具：主 agent 在对话回合内派生子 agent 执行子任务并回收末条回复。
  *
@@ -119,14 +121,19 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
         },
     };
 
-    run(input: TaskToolInput, ctx: TaskToolContext) {
-        // 本工具自己的在途请求：abort() 按下控制器，在途的请求带着这个信号停下。
-        const controller = new AbortController();
-        return { result: this.executeTask(input, ctx, controller.signal).then((value) => new Completed(value)), abort: () => controller.abort() };
+    /** 交回在途请求：唯一停得了的一步是子运行，`abort()` 按下它；本侧被停过就不交结果——停不了的收尾步骤跑完后在结果里落 Cancelled。 */
+    run(input: TaskToolInput, ctx: TaskToolContext): InFlightRequest<Result<TaskToolOutput, AppError>> {
+        let stopped = false;
+        let child: AbortHandle | null = null;
+        const hold = (request: InFlightRequest<AgentRunResult>): InFlightRequest<AgentRunResult> => { if (stopped) request.abort(); child = request; return request; };
+        return {
+            result: Promise.resolve().then(() => this.executeTask(input, ctx, hold)).then((value) => (stopped ? new Cancelled("user-stop") : new Completed(value))),
+            abort: () => { stopped = true; child?.abort(); },
+        };
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async executeTask(input: TaskToolInput, ctx: TaskToolContext, signal: AbortSignal): Promise<Result<TaskToolOutput, AppError>> {
+    private async executeTask(input: TaskToolInput, ctx: TaskToolContext, hold: (request: InFlightRequest<AgentRunResult>) => InFlightRequest<AgentRunResult>): Promise<Result<TaskToolOutput, AppError>> {
         const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
         if (!subagentResult.ok) {
             return Result.err(subagentResult.error);
@@ -217,16 +224,17 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
         const runInput = {
             savedModelId,
             workspaceModelId,
-            signal,
             maxSteps: def.runtime?.maxSteps,
             prompt: input.prompt,
             ...(attachments != null ? { attachments } : {}),
         };
-        const runOutcome = await subagent.runChildAgent(def, hit.fileName, childSessionId, runInput);
-        if (!runOutcome.ok) {
-            return Result.err(runOutcome.error);
+        const childOutcome = await hold(subagent.runChildAgent(def, hit.fileName, childSessionId, runInput)).result;
+        // nm-style: keep-branch — 子运行的失败原样交还，提前返回。
+        if (childOutcome.kind === "failed") {
+            return Result.err(childOutcome.error);
         }
-        const result = runOutcome.value;
+        // 被停（父运行级联 / 子会话屏幕的停止）沿 Cancelled 到达：按工具契约回流 stopped 标记与中断前文本。Replaced 没有生产者，不单独立分支。
+        const result: AgentRunResult = childOutcome.kind === "completed" ? childOutcome.value : {stop: "cancelled"};
 
         // 子会话不压缩，按尾读 assistant 取末条文本（limit 8 给连续无正文 step 留余量）。
         const childMessagesRead = await this.messageRuntimeService.queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });

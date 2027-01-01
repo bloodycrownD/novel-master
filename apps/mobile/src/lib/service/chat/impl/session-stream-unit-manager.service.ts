@@ -1196,43 +1196,34 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             log.error('startKeepAlive failed', {sessionId, err});
         });
 
-        void this.agentTurnService.run(sessionId, input).then(result => {
-                // 已知失败沿 Result.err 到达（四期门⑦）：终态事件已由 core 补发，此处走
-                // 与 catch 同款的兜底收尾（事件已 settled 时 finishRun 幂等拦截）。
-                const failure = (result as {ok?: unknown} | null | undefined)?.ok === false ? (result as {error: unknown}).error : undefined;
-                if (failure != null) {
-                    const current = this.units.get(sessionId);
-                    if (
-                        current === unit &&
-                        current.getRunId() == null &&
-                        !StreamUnitStatus.isSettled(current.getStatus())
-                    ) {
-                        this.uiBridge?.onError(failure instanceof Error ? failure.message : String(failure));
-                    }
-                    return;
+        void this.agentTurnService.run(sessionId, input).result.then(outcome => {
+            // 已知失败沿 Failed 分支到达：终态事件已由 core 补发，此处走与 catch 同款
+            // 的兜底收尾（事件已 settled 时 finishRun 幂等拦截）。
+            if (outcome.kind === 'failed') {
+                const current = this.units.get(sessionId);
+                if (
+                    current === unit &&
+                    current.getRunId() == null &&
+                    !StreamUnitStatus.isSettled(current.getStatus())
+                ) {
+                    this.uiBridge?.onError(outcome.error instanceof Error ? outcome.error.message : String(outcome.error));
                 }
-                // 前奏期停止（2026-09-30）：core 在检查点命中 abort 时以合成 cancelled
-                // 结果收尾（stepsExecuted=0、无模型请求）。
-                //
-                // r3-run-1 起 core 会在返回前补发一条终态事件：检查点命中发
-                // FINISHED(runId:'')、前奏抛错发 FAILED(runId:'')——**事件路径优先
-                // 收口**，所以这段 .then **降级为幂等兜底**：事件已收口过时单元已
-                // settled，finishRun 的 settle 状态机把它挡成 no-op。之所以还留着，
-                // 是为了兜住「事件真的丢了」的形态；受理时写的 starting 行与
-                // starting 单元仍需按 FINISHED 同款语义收尾（cancelled 归 finished
-                // 家族，流式中途停止同样走 finishRun('finished')）。
-                // RunAgentTurnFn 契约是 Promise<unknown>，按 stop 字段窄化取用。
-                // 四期起生产实现沿 Result 回传——cancelled 的 stopReason 在 ok 分支的
-                // value 上（顶层读到的是 undefined，取消兜底会静默失效，spec-2-core
-                // §2.2 的「停止被当成功」形态）；兼容注入 mock 的裸 AgentRunResult。
-                const resultRecord = result as {ok?: unknown; value?: {stop?: unknown}; stop?: unknown} | null | undefined;
-                const runStopReason = resultRecord?.ok === true ? resultRecord.value?.stop : resultRecord?.stop;
-                if (runStopReason === 'cancelled') {
-                    const current = this.units.get(sessionId);
-                    if (current === unit && current.getRunId() == null) {
-                        this.finishRun(sessionId, '', {status: 'finished'});
-                    }
+                return;
+            }
+            // 前奏期停止：core 在检查点命中 abort 时落 Cancelled（stepsExecuted=0、无模型请求）。
+            //
+            // core 会在返回前补发一条终态事件：检查点命中发 FINISHED(runId:'')——
+            // **事件路径优先收口**，所以这段降级为幂等兜底：事件已收口过时单元已
+            // settled，finishRun 的 settle 状态机把它挡成 no-op。之所以还留着，
+            // 是为了兜住「事件真的丢了」的形态；受理时写的 starting 行与 starting
+            // 单元仍需按 FINISHED 同款语义收尾（cancelled 归 finished 家族，流式中途
+            // 停止同样走 finishRun('finished')）。运行器中途被停带真实 runId，只走事件路径。
+            if (outcome.kind === 'cancelled') {
+                const current = this.units.get(sessionId);
+                if (current === unit && current.getRunId() == null) {
+                    this.finishRun(sessionId, '', {status: 'finished'});
                 }
+            }
             })
             .catch(err => {
                 log.error('run failed', {
@@ -1304,6 +1295,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * 后续 FINISHED 事件照常经事件路径收尾。
    */
     stop(sessionId: string): boolean {
+        // nm-style: keep-branch — 没有在途运行就没有可停的东西，提前返回。
         if (!this.runRepository.isSessionRunActive(sessionId)) {
             return false;
         }
