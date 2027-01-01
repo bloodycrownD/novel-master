@@ -1640,3 +1640,4 @@ const depth = parentSessionId != null ? 1 : 0;
 
 **落地**：`AgentRunResult = { stop: "completed" | "max_steps" | "cancelled"; last?: LlmChatResult }`。`ModelRoundSummary`、`PreludeCancelledRunResult`、三个死字段与 `"error"` 删除；agent-turn 里五个前奏取消点共用一个模块常量 `RUN_CANCELLED = {stop: "cancelled"}`；两处读 `stopReason` 的调用点改读 `stop`。事件 `EVENT_AGENT_RUN_FINISHED` 的负载字段仍叫 `stopReason`，没动。
 - 续：事件 `EVENT_AGENT_RUN_FINISHED` 的负载字段也统一成 `stop`（类型直接取 `AgentRunResult["stop"]`，不再是裸 `string`）；手机端订阅方不读这个字段，无需改。
+- 续：负责人问 `AgentTurnManager.createTurnStop` 是什么、像在途请求又不是。结论：它就是在途规矩 1.3 里「非叶子站点 = 一个布尔 + 当前内层请求」的参考实现（规矩正文就拿它举例），不是 `InFlightRequest`——在途请求是叶子交出去的返回值，它是上层握着的停止状态；`hold` 解决的是「按停发生在运行器启动之前的那几个 await 间隙」。和 `AgentRunner.run` 里同形状的一份是真重复（前奏期运行器还不存在、`cancelRun` 又必须在第一个 await 之前登记，所以两层各一份），未改。
