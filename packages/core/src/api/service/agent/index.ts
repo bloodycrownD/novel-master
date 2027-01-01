@@ -19,4 +19,3 @@ export type { AgentPickerRow } from "@/api/model/agent/picker-rows.js";
 export type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
 export type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
 export type { AgentTurnDeps, AgentTurnService } from "./port/agent-turn.port.js";
-export type { RunAgentTurnOptions } from "@/api/model/agent/run-agent-turn-options.js";

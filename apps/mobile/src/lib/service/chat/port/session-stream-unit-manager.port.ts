@@ -19,7 +19,7 @@ import type {SessionRunStateSettleInput} from '@novel-master/core/service/sessio
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
-import type {AgentRunOptions} from '@/lib/service/agents/port/agent-run.port';
+import type {UserInput} from '@novel-master/core/model/agent';
 
 // ─────────────────────────── 单元投影契约（随迁自 session-stream-unit.ts） ───────────────────────────
 
@@ -196,13 +196,16 @@ export interface SessionStreamUnitView {
 /** fire-and-forget 的 runAgentTurn 形状（测试可注入 mock）。 */
 export type RunAgentTurnFn = (
     sessionId: string,
-    content: string,
+    input: UserInput,
     options?: SessionStreamStartOptions,
 ) => Promise<unknown> | Promise<{ok: false; error: unknown}> | Promise<{ok: true; value: {stopReason?: unknown}}>;
 
 /** 开始一次 run 的选项：发送选项（见 `AgentRunOptions`）加 run 终态回调。 */
-export type SessionStreamStartOptions = AgentRunOptions & {
-    /** run 终态回调（由事件订阅驱动，与 UI 面板可见性无关）。 */
+/** 开始一次 run 的选项：两个生命周期回调，由 manager 的事件订阅驱动。 */
+export type SessionStreamStartOptions = {
+    /** 运行开始时调用（用户消息已落库、运行器已起步）。 */
+    readonly onStarted?: () => void;
+    /** run 终态回调（与 UI 面板可见性无关）。 */
     readonly onSettled?: (status: SessionStreamRunSettledStatus) => void;
 };
 
@@ -366,7 +369,7 @@ export interface SessionStreamUnitManager {
     /** 同步水合（会话切换防闪）：view cache 命中即采纳进 idle 视图、miss 清空；有单元 no-op。 */
     hydrateSessionMessages(sessionId: string, projectId: string): void;
     /** 发起 run：per-session 门禁 + fire-and-forget；同步返回受理/拒绝结果。 */
-    startRun(sessionId: string, projectId: string, content: string, options?: SessionStreamStartOptions): SessionStreamStartResult;
+    startRun(sessionId: string, projectId: string, input: UserInput, options?: SessionStreamStartOptions): SessionStreamStartResult;
     /** 停止该会话的当前 run（「停止生成」入口；经 runRepository 中止，未注册返回 false）。 */
     stop(sessionId: string): boolean;
     /** Provider retry 重建 runtime 前的销毁：退订事件、销毁单元、递减 refcount、停前台服务。 */

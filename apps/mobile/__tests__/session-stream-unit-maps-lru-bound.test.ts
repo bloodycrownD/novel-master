@@ -72,7 +72,7 @@ function createManager(opts: {
     Container.register('sessions', {get: jest.fn(async (id: string) => ({id, title: id}))} as never);
     Container.register('projects', {get: jest.fn(async (id: string) => ({id, name: id}))} as never);
     Container.register('messages', {} as never);
-    Container.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
+    Container.register('agentTurn', {run: jest.fn(async () => undefined)} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // 持久化段生产恒启用（构造参数整改：原 runStateService 开关哨兵随纯内存死分支删除，
     // 触达一律经 runRepository 假件）。

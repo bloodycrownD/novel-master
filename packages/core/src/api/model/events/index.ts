@@ -48,5 +48,6 @@ export type {
     SessionRenamePayload,
     VfsTransferPayload,
 } from "./event-types.js";
+export { PreludeRunFinishedEvent, TurnRunFailedEvent } from "./event-types.js";
 export type { EventPayloadMap } from "./event-payload-map.js";
 export type { EventSubscription } from "./event-subscription.js";

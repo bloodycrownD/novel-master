@@ -30,6 +30,7 @@ import {Container} from '@/lib/container';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {UserInput} from '@novel-master/core/model/agent';
 
 const TEST_SETTLED_GRACE_MS = 5_000;
 
@@ -164,7 +165,7 @@ function buildHarness(options?: {
     Container.register('messages', {
         queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     } as never);
-    Container.register('agentRunManager', {run: runAgentTurn} as never);
+    Container.register('agentTurn', {run: runAgentTurn} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     Container.register('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: async () => undefined} as never);
     Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
@@ -183,7 +184,7 @@ function driveRun(
     manager: SessionStreamUnitManager,
     deltaCount = 8,
 ): void {
-    manager.startRun('s1', 'p1', 'hi');
+    manager.startRun('s1', 'p1', new UserInput('hi'));
     eventBus.publish(EVENT_AGENT_RUN_STARTED, {
         sessionId: 's1',
         projectId: 'p1',
@@ -277,7 +278,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
 
     it('同 tick 多 delta 不产生爆表率：实时速率 0/null，第二时刻样本到达后恢复（B-1 交叉验收）', () => {
         const h = buildHarness();
-        h.manager.startRun('s1', 'p1', 'hi');
+        h.manager.startRun('s1', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
@@ -485,7 +486,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         ).not.toBeNull();
 
         // 第二轮：同会话零输出 run（无 delta → 采样器无样本），事件路径收尾。
-        first.manager.startRun('s1', 'p1', '再来一次');
+        first.manager.startRun('s1', 'p1', new UserInput('再来一次'));
         first.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',

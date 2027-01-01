@@ -11,7 +11,6 @@
 import {LazyRegistry, type RegistryAccessor, type RegistryRow} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import {AgentRunManager} from '@/lib/manager/agent-run.manager';
 import {DbBackupManager} from '@/lib/manager/db-backup.manager';
 import {ManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
@@ -42,7 +41,6 @@ import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 import {RunRepository} from '@/lib/repository/run/impl/run.repository';
 import {SessionService} from '@/api/session/session.service';
 import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
-import {AgentRunService} from '../service/agents/impl/agent-run.service';
 import {AppearanceService} from '../service/appearance/impl/appearance.service';
 import {AnnotateDraftService} from '../service/chat/impl/annotate-draft.service';
 import {DefaultChatService} from '../service/chat/impl/chat.service';
@@ -198,8 +196,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // （行间取 compactionConditions / mcp / skills 懒提供者等）；
     // 本行只转手取
     agentTurn: get => CoreServices.get('agentTurnService'),
-    // 智能体 run 管理器（同层依赖整改②）：run 本体与 onRunFailed 日志增强逻辑（sessionStreamUnitManager 行消费，agentRun 服务行改薄壳转调）
-    agentRunManager: () => new AgentRunManager(),
     // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行，负责人
     // 2026-12-13 口径；原拟的 runStateService 行随「纯内存模式」死分支删除退役）——
     // 实时 token 估算器工厂（原组装根 app-entry 注入的 tokenEstimatorFactory 收进本行；
@@ -210,9 +206,6 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 流式单元编排器的调优旋钮（原构造旋钮参数收进本配置行；行体给生产缺省值，
     // 测试经 Container.register('streamUnitTuning', …) 换数据，不往构造函数里塞）。
     streamUnitTuning: () => ({settledGraceMs: undefined, maxSettledUnits: SESSION_STREAM_MAX_SETTLED_UNITS, yieldQuantum: YieldQuantum.create()}),
-    // agentRun 行：逻辑住 agentRunManager（同层依赖整改②），本行改薄壳转调
-    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
-    agentRun: () => new AgentRunService(),
     // —— files 域行（W4 批，spec §3.2/§5.2 最终态）——
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     files: () => new FilesService(),

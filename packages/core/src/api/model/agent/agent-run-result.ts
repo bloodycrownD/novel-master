@@ -22,3 +22,11 @@ export interface AgentRunResult {
     readonly stopReason: "completed" | "max_steps" | "error" | "cancelled";
     readonly rounds: readonly ModelRoundSummary[];
 }
+
+/** 前奏期被按停时合成的运行结果：一步没跑、没有轮次（与运行器循环入口的取消路径同形状）。 */
+export class PreludeCancelledRunResult implements AgentRunResult {
+    readonly stepsExecuted = 0;
+    readonly finished = false;
+    readonly stopReason = "cancelled";
+    readonly rounds = [];
+}

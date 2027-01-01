@@ -11,7 +11,9 @@
   "DEFAULT_SUBAGENT_DEFINITION",
   "GENERAL_AGENT_ID",
   "PENDING_RUN_ID",
+  "PreludeCancelledRunResult",
   "STORED_CONFIG_LABELS",
   "StoredConfigLabels",
+  "UserInput",
   "agentDefinitionSchema"
 ]

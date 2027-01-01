@@ -26,6 +26,7 @@ import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-u
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
+import {UserInput} from '@novel-master/core/model/agent';
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
 const SESSION_STREAM_INGRESS_COALESCE_MS = 32;
@@ -104,7 +105,7 @@ function createHarness(options?: {
     Container.register('runRepository', runRepository as never);
     Container.register('sessions', sessions as never);
     Container.register('projects', projects as never);
-    Container.register('agentRunManager', {run: runAgentTurn} as never);
+    Container.register('agentTurn', {run: runAgentTurn} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // 消息读口（settle 后 tail 回源）：空尾读口，管线断言不消费消息面。
     Container.register('messages', {queryByParams: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
@@ -217,7 +218,7 @@ function startRunningRun(
     projectId = 'p',
 ): void {
     h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-    expect(h.manager.startRun(sessionId, projectId, 'hi').ok).toBe(true);
+    expect(h.manager.startRun(sessionId, projectId, new UserInput('hi')).ok).toBe(true);
     publishStarted(h.eventBus, sessionId, runId);
 }
 
@@ -341,7 +342,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
     it('starting 态（RUN_STARTED 未达）的 delta 忽略；同 runId 重复 STARTED 不重置', () => {
         const h = createHarness();
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('hi')).ok).toBe(true);
 
         // 受理空窗内到达的 delta（理论乱序，防御）：无 runId 所有权，忽略
         publishTextDelta(h.eventBus, 'a', 'r1', 'early');
@@ -599,7 +600,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
         // settled 单元被 startRun 替换吸收：新单元除计时起点外天然零值
         // （起点随受理置位——starting 阶段指标条即显示）
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        expect(h.manager.startRun('a', 'p', 'again').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('again')).ok).toBe(true);
         const starting = h.manager.snapshot('a');
         expect(starting?.status).toBe('starting');
         expect(starting?.metrics).toEqual({
@@ -621,7 +622,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
     it('T-U4-6: 受理即置计时起点，RUN_STARTED 回填不重置', () => {
         const h = createHarness();
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        expect(h.manager.startRun('a', 'p', 'r1').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('r1')).ok).toBe(true);
         const beginAt = h.manager.snapshot('a')?.startedAtMs;
         // starting 阶段（事件未回填）指标条即有起点——用户请求时刻起算
         expect(beginAt).toBeGreaterThan(0);
@@ -948,8 +949,8 @@ describe('T-U13: 跨项目并行等价', () => {
 
         // sa 在跑：sa 的重复发起被拒，sb 的再发起也被拒（各自门禁），
         // 但第三个会话不受任何影响
-        expect(h.manager.startRun('sa', 'p1', 'again').ok).toBe(false);
-        expect(h.manager.startRun('sc', 'p3', 'fresh').ok).toBe(true);
+        expect(h.manager.startRun('sa', 'p1', new UserInput('again')).ok).toBe(false);
+        expect(h.manager.startRun('sc', 'p3', new UserInput('fresh')).ok).toBe(true);
     });
 });
 
@@ -1006,7 +1007,7 @@ describe('settled 旧单元替换吸收：句柄迁移（HANDLE-NULL 回归）',
 
         // 第二轮 run：替换吸收 settled 旧单元——句柄必须迁移，
         // 否则新单元全程无句柄（会话内不渲染，重进注入才可见）。
-        expect(h.manager.startRun('s1', 'p', 'again').ok).toBe(true);
+        expect(h.manager.startRun('s1', 'p', new UserInput('again')).ok).toBe(true);
         publishStarted(h.eventBus, 's1', 'r2');
         publishTextDelta(h.eventBus, 's1', 'r2', 'second run text');
         // settle 前的同步冲刷绕过定时器节拍（T-U2 收尾冲刷手法），直达
@@ -1327,7 +1328,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
         publishFinished(h.eventBus, 'a', 'r1');
         advanceStreamTimers();
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        expect(h.manager.startRun('a', 'p', 'again').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('again')).ok).toBe(true);
         publishStarted(h.eventBus, 'a', 'r2');
         // 两条估算器随新单元重新构造（工厂再被调用两次）。
         expect(created).toHaveLength(4);

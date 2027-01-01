@@ -84,6 +84,7 @@ jest.mock('../src/ui/dialog/AppModal', () => {
 import {ChatStreamMetricsBarLive} from '../src/components/chat/ChatStreamMetricsBarLive';
 // eslint-disable-next-line import/first
 import {ChatStreamMetricsBar} from '../src/components/chat/ChatStreamMetricsBar';
+import {UserInput} from '@novel-master/core/model/agent';
 
 function buildHarness(): {
     manager: SessionStreamUnitManager;
@@ -117,7 +118,7 @@ function buildHarness(): {
         queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     });
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
-    fakeServices('agentRunManager', {run: mockRunAgentTurn});
+    fakeServices('agentTurn', {run: mockRunAgentTurn});
     fakeServices('runRepository', runRepository);
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
     fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
@@ -222,7 +223,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
     it('无单元（宽限销毁后）：退 settled 投影显示「上次生成」', () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockManager.startRun('s1', 'p1', 'hi');
+        mockManager.startRun('s1', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
@@ -259,7 +260,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
     it('冻结态显示末值速率段（「上次生成 … · N tok/s」）', () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockManager.startRun('s1', 'p1', 'hi');
+        mockManager.startRun('s1', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
@@ -293,7 +294,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
     it('活跃 run：快照 live 计时显示「生成中」（agentRunning=true）', () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockManager.startRun('s1', 'p1', 'hi');
+        mockManager.startRun('s1', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
@@ -323,7 +324,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
     it('T-M10: heuristic→usage 覆盖瞬间滑窗重 seed，速率无尖刺', () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockManager.startRun('s1', 'p1', 'hi');
+        mockManager.startRun('s1', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',

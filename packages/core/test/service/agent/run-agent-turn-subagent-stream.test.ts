@@ -21,7 +21,7 @@ import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { Agent } from "../../../src/api/model/agent/agent.js";
-import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import { UserInput } from "../../../src/api/model/agent/user-input.js";
 import type { LlmProtocolManager } from "../../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmProtocolKind } from "../../../src/api/model/llm/index.js";
 import type { LlmChatRequest } from "../../../src/internal/domain/model/llm/llm-chat-request.js";
@@ -165,9 +165,9 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
         createdAtMs: 0,
         updatedAtMs: 0,
         settings: {
-            schemaVersion: 2,
-            internal: { contextWindowTokens: 100000 },
-            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            contextWindowTokens: 100000,
+            sampling: { enabled: false },
+            thinkingLevel: "off",
         },
     };
     // 主 run 与子 run（def.model=PROJECT_MODEL_ID）各一行；旧行为是 findById(any) 恒回
@@ -201,7 +201,7 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
                 handlers.set(type, set);
             }
             set.add(handler);
-            return () => set!.delete(handler);
+            return { unsubscribe: () => set!.delete(handler) };
         },
         unsubscribe: (type: string, handler: (payload: unknown) => void) => {
             handlers.get(type)?.delete(handler);
@@ -278,11 +278,8 @@ async function runTaskTurn(
     unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
     const result = unwrap(await turnService(runtime).run(
-        { projectId: project.id, sessionId: session.id },
-        "请派生子代理完成任务",
-        // 主会话开关走 options.stream 链路（本测试不动它）：固定 false，
-        // 便于把「子 run 的 stream」与「主 run 的 stream」区分开。
-        { stream: false, onStream: () => {} },
+        session.id,
+        new UserInput("请派生子代理完成任务"),
     ));
     assert.equal(result.stopReason, "completed");
 
@@ -291,9 +288,6 @@ async function runTaskTurn(
         3,
         `应有 3 次 model 调用（主/子/主），实际=${modelRequests.streams.length}`,
     );
-    // 第一次调用是主 run：stream 跟随 runAgentTurn 的 options.stream（false），
-    // 证明子 run 的取值不是被主会话链路带过去的。
-    assert.equal(modelRequests.streams[0], false, "主 run 应跟随主会话开关 false");
     return modelRequests.streams;
 }
 
@@ -303,9 +297,6 @@ async function runTaskTurn(
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: SubagentStreamRuntime) {
     const core = freshCore(runtime.conn);
-    // freshCore 新建一代清空了 toolRegistry 行缓存，内置工具要补注册（runner 经
-    // toolRegistry.getByNames 取定义，空表 = 模型侧 0 工具）。
-    BuiltinTools.ensure();
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
@@ -454,6 +445,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
                 modelRequests,
                 preferences: {
                     getThinkingContextEnabled: async () => Result.ok(false),
+                    getLlmStreamEnabled: async () => Result.ok(true),
                     // 注入「读失败」的偏好窄切片（Result 通道：非 PREFERENCES_INVALID_VALUE 的 Err 重抛）
                     getSubagentStreamEnabled: async () => Result.err(new Error("boom")),
                 } as unknown as AgentTurnDeps["preferences"],
@@ -464,9 +456,8 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
             const result = unwrap(await turnService(runtime).run(
-                { projectId: project.id, sessionId: session.id },
-                "请派生子代理完成任务",
-                { stream: false, onStream: () => {} },
+                session.id,
+                new UserInput("请派生子代理完成任务"),
             ));
 
             // ① task 工具失败回流后主 run 继续收尾，run 本身不炸。
@@ -537,7 +528,7 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        const result = unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
+        const result = unwrap(await turnService(runtime).run(session.id, new UserInput("请派生子代理完成任务")));
 
         // 主 run 收到子 run 失败的 tool_result 后照常收尾。
         assert.equal(result.stopReason, "completed");

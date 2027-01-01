@@ -16,10 +16,7 @@ import { Guards } from "@/api/common/util/guards.js";
  *
  * **预览投影权威**（新稿）：半开 `renderStart` / `renderEnd`（`[start, end)`），
  * 相对 MD 渲染后、Recogito 所挂容器的可见正文（UTF-16，与 Recogito `target.selector` 一致）。
- *
- * `startOffset` / `endOffset` / 行列：旧 VFS soft offset 路径，可读可写以兼容存量；
- * **不再作为预览投影权威**（A12：仅有旧 offset 的草稿可不投影高亮，chip/详情/发送仍可用）。
- *
+ * 新草稿必写；缺省的是没有渲染区间的旧草稿，这类草稿不投影高亮，但发送照常。
  * nm-style: keep-public — AnnotateDraft 类型源与单测入口。
  */
 export interface AnnotateDraft {
@@ -37,23 +34,9 @@ export interface AnnotateDraft {
      * MD 渲染正文 / Recogito 容器坐标系半开终点（不含）；须严格大于 `renderStart`。
      */
     renderEnd?: number;
-    /**
-     * 旧 VFS soft offset 起点（UTF-16；相对 VFS 全文；`[startOffset, endOffset)`）。
-     * 非预览投影权威；缺省兼容旧草稿。
-     */
-    startOffset?: number;
-    /**
-     * 旧 VFS soft offset 终点（不含）；须严格大于 `startOffset`。非预览投影权威。
-     */
-    endOffset?: number;
-    /** 宽松窗口起始行（1-based，含）；由 offset 派生；非预览投影权威。 */
+    /** 批注所在的源文件行窗口（1-based，含）。发送时由核心按划词原文反查补上，给模型读附件时多一个位置提示。 */
     startLine?: number;
-    /** 宽松窗口结束行（1-based，含）；非预览投影权威。 */
     endLine?: number;
-    /** 起始列（1-based，含）；缺省表示自行首；非预览投影权威。 */
-    startCol?: number;
-    /** 结束列（1-based，含）；缺省表示至行尾；非预览投影权威。 */
-    endCol?: number;
 }
 
 /** 嵌套字段路径：根前缀为空时直接给字段名，否则点号分级。 */
@@ -95,23 +78,11 @@ export const AnnotateDraftSchema = {
         if (raw.renderEnd !== undefined && !isNonNegativeInteger(raw.renderEnd)) {
             return Result.err(SerializationDecode.invalid(childPath(prefix, "renderEnd"), "non-negative integer"));
         }
-        if (raw.startOffset !== undefined && !isNonNegativeInteger(raw.startOffset)) {
-            return Result.err(SerializationDecode.invalid(childPath(prefix, "startOffset"), "non-negative integer"));
-        }
-        if (raw.endOffset !== undefined && !isNonNegativeInteger(raw.endOffset)) {
-            return Result.err(SerializationDecode.invalid(childPath(prefix, "endOffset"), "non-negative integer"));
-        }
         if (raw.startLine !== undefined && !isPositiveInteger(raw.startLine)) {
             return Result.err(SerializationDecode.invalid(childPath(prefix, "startLine"), "positive integer"));
         }
         if (raw.endLine !== undefined && !isPositiveInteger(raw.endLine)) {
             return Result.err(SerializationDecode.invalid(childPath(prefix, "endLine"), "positive integer"));
-        }
-        if (raw.startCol !== undefined && !isPositiveInteger(raw.startCol)) {
-            return Result.err(SerializationDecode.invalid(childPath(prefix, "startCol"), "positive integer"));
-        }
-        if (raw.endCol !== undefined && !isPositiveInteger(raw.endCol)) {
-            return Result.err(SerializationDecode.invalid(childPath(prefix, "endCol"), "positive integer"));
         }
         if ((raw.renderStart === undefined) !== (raw.renderEnd === undefined)) {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.annotate_render_range_pair_required" } }));
@@ -119,24 +90,14 @@ export const AnnotateDraftSchema = {
         if (raw.renderStart !== undefined && raw.renderEnd !== undefined && raw.renderStart >= raw.renderEnd) {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.annotate_render_range_order" } }));
         }
-        if ((raw.startOffset === undefined) !== (raw.endOffset === undefined)) {
-            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.annotate_offset_pair_required" } }));
-        }
-        if (raw.startOffset !== undefined && raw.endOffset !== undefined && raw.startOffset >= raw.endOffset) {
-            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.annotate_offset_order" } }));
-        }
         const id = raw.id;
         const path = raw.path;
         const originalText = raw.originalText;
         const userAnnotation = raw.userAnnotation;
         const renderStart = raw.renderStart;
         const renderEnd = raw.renderEnd;
-        const startOffset = raw.startOffset;
-        const endOffset = raw.endOffset;
         const startLine = raw.startLine;
         const endLine = raw.endLine;
-        const startCol = raw.startCol;
-        const endCol = raw.endCol;
         return Result.ok({
             id,
             path,
@@ -144,12 +105,8 @@ export const AnnotateDraftSchema = {
             userAnnotation,
             ...(renderStart !== undefined ? { renderStart } : {}),
             ...(renderEnd !== undefined ? { renderEnd } : {}),
-            ...(startOffset !== undefined ? { startOffset } : {}),
-            ...(endOffset !== undefined ? { endOffset } : {}),
             ...(startLine !== undefined ? { startLine } : {}),
             ...(endLine !== undefined ? { endLine } : {}),
-            ...(startCol !== undefined ? { startCol } : {}),
-            ...(endCol !== undefined ? { endCol } : {}),
         });
     },
 

@@ -263,7 +263,7 @@ export class AgentFinishedNotification {
     /**
    * 申请 Android 13+ POST_NOTIFICATIONS 运行时权限。
    *
-   * 申请时机由调用方（AgentRunManager）钉死为「首次发起 run 且通知开关为开」。
+   * 申请时机由调用方（agentTurnService）钉死为「首次发起 run 且通知开关为开」。
    * 拒绝后置降级标记、不再重复申请；Android 13 以下与 iOS 直接视为已授权
    * （iOS 本次不承诺通知，实际不走到发送路径）。
    */

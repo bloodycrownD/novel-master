@@ -229,7 +229,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
     fakeServices('messages', mockRuntime.messages);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
     // options) 触达——断言面保持打在 mockRunAgentTurn 上。
-    fakeServices('agentRunManager', {run: mockRunAgentTurn});
+    fakeServices('agentTurn', {run: mockRunAgentTurn});
     // 通知与保活走真类实例（生产同款；notifee 经 jest 全局映射走 mock）。
     fakeServices('notifications', new AgentFinishedNotification());
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
@@ -631,6 +631,7 @@ jest.mock('../src/components/agents/AgentPickerModal', () => ({
 
 import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
 import {ChatSubrow} from '@/components/chat/ChatSubrow';
+import {UserInput} from '@novel-master/core/model/agent';
 
 /**
  * 会话行 ⋮ 菜单（SessionRowMenu mock 的 props，按 sessionId 认领）。
@@ -805,7 +806,7 @@ describe('ChatTabScreen integration', () => {
             };
         });
         // 先建立 s1 的活跃单元（startRun 受理 + RUN_STARTED 回填）。
-        mockHarnessManager!.startRun('s1', 'p1', 'hi');
+        mockHarnessManager!.startRun('s1', 'p1', new UserInput('hi'));
         mockRuntime.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
@@ -850,7 +851,7 @@ describe('ChatTabScreen integration', () => {
         // 断的仍是「单元 ingress 合并窗 → apply 节拍 → 投影 partial」这条节拍链）。
         await act(async () => {
             const bus = mockRuntime.eventBus;
-            mockHarnessManager!.startRun('s1', 'p1', 'hi');
+            mockHarnessManager!.startRun('s1', 'p1', new UserInput('hi'));
             bus.publish(EVENT_AGENT_RUN_STARTED, {
                 sessionId: 's1',
                 projectId: 'p1',
@@ -884,7 +885,7 @@ describe('ChatTabScreen integration', () => {
         // 重进恢复现场：s1 的 run 进行中且单元已有 partial；统一宿主是这屏唯一
         // 转录面，sessionSnapshot 与注入 delta 都经桥的 postToWeb（webview mock
         // 落盘）按序记录。
-        mockHarnessManager!.startRun('s1', 'p1', 'hi');
+        mockHarnessManager!.startRun('s1', 'p1', new UserInput('hi'));
         mockRuntime.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
@@ -1000,7 +1001,7 @@ describe('ChatTabScreen integration', () => {
         expect(sessionRowMenu('s1').running).toBe(false);
 
         // s1 run 活跃（受理即 starting）：菜单 running 判据置位，选中即走 stop。
-        mockHarnessManager!.startRun('s1', 'p1', 'hi');
+        mockHarnessManager!.startRun('s1', 'p1', new UserInput('hi'));
         await act(async () => {
             await Promise.resolve();
         });
@@ -1361,7 +1362,7 @@ describe('ChatTabScreen integration', () => {
 
         // 发起 run 并回填 runId：hasUnit=true，消息面切到单元投影。
         await act(async () => {
-            mockHarnessManager!.startRun('s1', 'p1', 'hi');
+            mockHarnessManager!.startRun('s1', 'p1', new UserInput('hi'));
             mockRuntime.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
                 sessionId: 's1',
                 projectId: 'p1',

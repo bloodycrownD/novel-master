@@ -47,6 +47,7 @@ import {Container} from '@/lib/container';
 import type { ChatMessageData } from '@novel-master/core/model/message';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
+import {UserInput} from '@novel-master/core/model/agent';
 
 // R14：受理门禁/状态机/写通/水合真源收核心（session-run-unit.manager）——dist 直构
 // 真管理器 + 真 agent abort registry（与生产装配同源，session-stream-unit-persist.test
@@ -213,7 +214,7 @@ function createHarness(options?: {
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
     // options) 触达——断言面保持打在 runAgentTurn 上。
-    Container.register('agentRunManager', {run: runAgentTurn} as never);
+    Container.register('agentTurn', {run: runAgentTurn} as never);
     // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
     // 随行数据给；原 runStateService 持久层开关随纯内存死分支删除，触达一律经 runRepository 假件）。
     Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
@@ -297,7 +298,7 @@ function startRunningRun(
     projectId = 'p',
 ): void {
     h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-    expect(h.manager.startRun(sessionId, projectId, 'hi').ok).toBe(true);
+    expect(h.manager.startRun(sessionId, projectId, new UserInput('hi')).ok).toBe(true);
     publishStarted(h.eventBus, sessionId, runId, projectId);
 }
 
@@ -1056,7 +1057,7 @@ describe('F-B3 守卫：替换吸收只发生在「消费型 + settled + 换了 
         // 发起型 run 必须「在飞」（runAgentTurn 挂起）：若它立刻 resolve，startRun 的
         // .then 兜底会把单元摘掉，后续 RUN_STARTED 会走消费型落点，测的就不是这道守卫。
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         await flushAsync();
         publishStarted(h.eventBus, 'a', 'r1');
         publishFinished(h.eventBus, 'a', 'r1');

@@ -43,8 +43,6 @@ const ZH_CN: MessageCatalog<CoreMessageKey> = {
   "error.chat.attachment_path_blank": "附件路径不能为空串或纯空白",
   "error.chat.annotate_render_range_pair_required": "renderStart 与 renderEnd 须成对出现",
   "error.chat.annotate_render_range_order": "须满足 renderStart < renderEnd（半开区间 [start, end)）",
-  "error.chat.annotate_offset_pair_required": "startOffset 与 endOffset 须成对出现",
-  "error.chat.annotate_offset_order": "须满足 startOffset < endOffset（半开区间 [start, end)）",
   "error.chat.composer_token_range_order": "tokenRange 需满足 start < end（零长度区间拒收）",
   "error.chat.attachment_skill_name_required": "skillAttach 附件必须携带非空 skillName",
   "error.chat.attachment_name_display_tag_forbidden": "name 禁止为 action:path 展示 tag（须 name=path）",

@@ -104,6 +104,7 @@ import type {
 import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {EventSubscription} from '@novel-master/core/common';
+import type {UserInput} from '@novel-master/core/model/agent';
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {AgentActivityService} from '@novel-master/core/service/agent';
 import type {SessionRunState} from '@novel-master/core/model/session-run-state';
@@ -199,9 +200,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private get messages() {
         return Container.get('messages');
     }
-    /** 智能体 run 管理器（登记行 agentRunManager）：run 入口与 onRunFailed 日志增强住该管理器（同层依赖整改②）。 */
-    private get agentRunManager() {
-        return Container.get('agentRunManager');
+    /** 发起一轮运行（登记行 agentTurn，逻辑体是核心的 agentTurnService）。 */
+    private get agentTurnService() {
+        return Container.get('agentTurn');
     }
     /** 通知与保活模块（登记行 notifications）。 */
     private get notifications() {
@@ -216,6 +217,8 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         return CoreServices.get('composerDraftService');
     }
     private readonly units = new Map<string, SessionStreamUnit>();
+    /** 发起型 run 的「运行开始」回调，按会话 id 存到开始或单元销毁为止。 */
+    private readonly onStarteds = new Map<string, () => void>();
     private subscriptions: EventSubscription[] = [];
     /**
    * 子会话链接反查表：childSessionId → parentSessionId。
@@ -364,6 +367,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                     // 覆盖写（runId/startedAtMs 回填；一次性事件不走节流）。消费型单元跳过。
                     this.runRepository.markRunStarted(sessionId);
                     this.runRepository.recordRunState(this.runStateRowFromSnapshot(unit));
+                    this.onStarteds.get(sessionId)?.();
                 }
                 this.notifyChanged();
             }),
@@ -1130,7 +1134,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * units 替换吸收、refcount increment 与持久层 starting 行写入。
    */
     // prettier-ignore
-    startRun(sessionId: string, projectId: string, content: string, options?: SessionStreamStartOptions): SessionStreamStartResult {
+    startRun(sessionId: string, projectId: string, input: UserInput, options?: SessionStreamStartOptions): SessionStreamStartResult {
         if (this.disposed) {
             return {ok: false, error: coreT({key: "ui.chat.runtime_rebuilding"})};
         }
@@ -1166,6 +1170,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             onGraceExpired: expired => this.handleGraceExpired(sessionId, expired),
             onProjectionChanged: () => this.notifyChanged(),
         });
+        if (options?.onStarted != null) {
+            this.onStarteds.set(sessionId, options.onStarted);
+        }
         unit.begin();
         unit.inheritStreamRowIds(inheritedIds);
         for (const handle of inheritedHandles) {
@@ -1189,17 +1196,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             log.error('startKeepAlive failed', {sessionId, err});
         });
 
-        void this.agentRunManager.run(sessionId, content, {
-            stream: options?.stream,
-            annotateDrafts: options?.annotateDrafts,
-            allowResumeWithoutInput: options?.allowResumeWithoutInput,
-            // D9：区间扫描结果与掩码区间同步透传（白名单漏一处 = 静默断链；
-            // core 对 attachments 过滤非 attach，对 excludedScanRanges 做掩码）。
-            excludedScanRanges: options?.excludedScanRanges,
-            attachments: options?.attachments,
-            onUserMessageAppended: options?.onUserMessageAppended,
-        })
-            .then(result => {
+        void this.agentTurnService.run(sessionId, input).then(result => {
                 // 已知失败沿 Result.err 到达（四期门⑦）：终态事件已由 core 补发，此处走
                 // 与 catch 同款的兜底收尾（事件已 settled 时 finishRun 幂等拦截）。
                 const failure = (result as {ok?: unknown} | null | undefined)?.ok === false ? (result as {error: unknown}).error : undefined;
@@ -1589,6 +1586,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * 天然 no-op。
    */
     private removeUnit(sessionId: string, unit: SessionStreamUnit): void {
+        this.onStarteds.delete(sessionId);
         // 消息面交接（Step 7 收口）：销毁前把投影消息面挪进 idle 视图——宽限
         // 销毁/LRU 淘汰/替换沿上，消息显示源从投影切 idle 无缝不断档。单元
         // 消息面为空时保留既有 idle（防 run 前历史消息被闪掉）。接管映射同批

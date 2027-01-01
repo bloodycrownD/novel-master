@@ -36,6 +36,7 @@ jest.mock('@/lib/container', () => ({
     Container: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices} from '../test-utils/fake-services';
+import {UserInput} from '@novel-master/core/model/agent';
 
 // R14：受理门禁/状态机/写通 coalescer/水合的真源收核心（session-run-unit.manager）。
 // dist 直构真管理器 + 真 agent abort registry（与生产同款装配：共享泛化 registry +
@@ -249,7 +250,7 @@ function createHarness(options?: {
     fakeServices('sessions', sessions);
     fakeServices('projects', projects);
     fakeServices('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))});
-    fakeServices('agentRunManager', {run: runAgentTurn});
+    fakeServices('agentTurn', {run: runAgentTurn});
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     fakeServices('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: options?.yieldQuantum ?? (async () => undefined)} as never);
     fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
@@ -315,7 +316,7 @@ function startRunningRun(
     runId: string,
 ): void {
     h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-    expect(h.manager.startRun(sessionId, 'p', 'hi').ok).toBe(true);
+    expect(h.manager.startRun(sessionId, 'p', new UserInput('hi')).ok).toBe(true);
     publishStarted(h.eventBus, sessionId, runId);
 }
 
@@ -745,7 +746,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
 
         // 旧 run 已死：startRun 门禁不阻塞（interrupted 不算 active）
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        const result = h.manager.startRun('s1', 'p', '再试一次');
+        const result = h.manager.startRun('s1', 'p', new UserInput('再试一次'));
         expect(result.ok).toBe(true);
 
         // 替换吸收：无双单元并存；新单元 starting、指标/partial/链接按新 run 重置
@@ -901,7 +902,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         const h = createHarness({runStateStore: fake.store});
         // 构造已 kick 水合（微任务在途），水合完成前先受理新 run
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        expect(h.manager.startRun('s1', 'p', '新 run').ok).toBe(true);
+        expect(h.manager.startRun('s1', 'p', new UserInput('新 run')).ok).toBe(true);
         await h.manager.hydrate();
 
         // 新 run 单元保留（starting），未被陈旧行覆盖成 interrupted

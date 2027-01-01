@@ -29,6 +29,7 @@ import notifee from '@notifee/react-native';
 import {onForegroundEventUnsubscribe} from '../test-utils/notifee-mock';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import {fakeServices} from '../test-utils/fake-services';
+import {UserInput} from '@novel-master/core/model/agent';
 
 // 树内实现已切登记表取件：Container.get 接 fake-services 槽（spec §10.1），harness 逐用例重灌。
 jest.mock('@/lib/container', () => ({
@@ -105,7 +106,7 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
     fakeServices('sessions', sessions);
     fakeServices('projects', projects);
     fakeServices('messages', messages);
-    fakeServices('agentRunManager', {run: runAgentTurn as never});
+    fakeServices('agentTurn', {run: runAgentTurn as never});
     fakeServices('notifications', new AgentFinishedNotification());
     // 构造参数整改：旋钮与估算器工厂收进登记槽（yieldQuantum 同步 mock——fake timers
     // 下无需真实定时器；估算器工厂给 gpt 起点权重）。
@@ -174,12 +175,8 @@ describe('SessionStreamUnitManager', () => {
         }
     });
 
-    it('D9: startRun 的 excludedScanRanges/attachments 原样透传给 runAgentTurn', () => {
+    it('startRun 把用户输入（正文与附件）原样交给核心 run', () => {
         const h = createHarness();
-        const excludedScanRanges = [
-            {start: 0, end: 13},
-            {start: 13, end: 18},
-        ];
         const attachments: MessageAttachment[] = [
             {
                 name: 'a.md',
@@ -190,17 +187,8 @@ describe('SessionStreamUnitManager', () => {
             },
         ];
 
-        expect(
-            h.manager.startRun('a', 'p', '$agent-config$节拍成章', {
-                excludedScanRanges,
-                attachments,
-            }).ok,
-        ).toBe(true);
-        expect(h.runAgentTurn).toHaveBeenCalledWith(
-            {projectId: 'p', sessionId: 'a'},
-            '$agent-config$节拍成章',
-            expect.objectContaining({excludedScanRanges, attachments}),
-        );
+        expect(h.manager.startRun('a', 'p', new UserInput('$agent-config$节拍成章', attachments)).ok).toBe(true);
+        expect(h.runAgentTurn).toHaveBeenCalledWith('a', new UserInput('$agent-config$节拍成章', attachments));
     });
 
     it('水合语义：markHydrated 前投影一律 null（会话呈现为无 run）；置位后可读并通知', () => {
@@ -210,7 +198,7 @@ describe('SessionStreamUnitManager', () => {
 
         // 受理发生在水合完成前（写侧不被水合挡住），投影仍读不到
         expect(h.manager.isHydrated()).toBe(false);
-        expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('hi')).ok).toBe(true);
         publishStarted(h.eventBus, 'a', 'r1');
         expect(h.manager.snapshot('a')).toBe(null);
 
@@ -241,7 +229,7 @@ describe('SessionStreamUnitManager', () => {
         const unsubscribe = h.manager.subscribe(() => events.push('notify'));
 
         // 受理 → starting（runId 未知）
-        expect(h.manager.startRun('s1', 'p', 'hi').ok).toBe(true);
+        expect(h.manager.startRun('s1', 'p', new UserInput('hi')).ok).toBe(true);
         expect(h.manager.snapshot('s1')).toEqual(
             expect.objectContaining({status: 'starting', runId: null}),
         );
@@ -265,7 +253,7 @@ describe('SessionStreamUnitManager', () => {
 
         // 退订后不再通知
         unsubscribe();
-        expect(h.manager.startRun('s2', 'p', 'again').ok).toBe(true);
+        expect(h.manager.startRun('s2', 'p', new UserInput('again')).ok).toBe(true);
         expect(events).toHaveLength(3);
         expect(h.manager.snapshot('s2')).toEqual(
             expect.objectContaining({status: 'starting'}),
@@ -346,7 +334,7 @@ describe('SessionStreamUnitManager', () => {
                 value: {id, name: `项目-${id}`},
             })),
         });
-        fakeServices('agentRunManager', {run: runAgentTurn as never});
+        fakeServices('agentTurn', {run: runAgentTurn as never});
         fakeServices('notifications', new AgentFinishedNotification());
         // 构造参数整改：原持久层开关参数随纯内存死分支删除（受理即写 starting 行恒生效），
         // 旋钮收进 streamUnitTuning 槽。
@@ -356,7 +344,7 @@ describe('SessionStreamUnitManager', () => {
         liveManagers.push(manager);
         manager.markHydrated();
 
-        expect(manager.startRun('a', 'p', '前奏期停止').ok).toBe(true);
+        expect(manager.startRun('a', 'p', new UserInput('前奏期停止')).ok).toBe(true);
         // 受理即写 starting 行（既有语义；R14 起经 runRepository.acceptRun 收口核心）
         expect(runRepository.acceptRun).toHaveBeenCalledWith({sessionId: 'a', projectId: 'p'});
         // 受理空窗内在途读数已是真（core register 在 runAgentTurn 入口执行）：
@@ -388,7 +376,7 @@ describe('SessionStreamUnitManager', () => {
         // run 结束后反注册：在途读数翻假、stop 不再转发、门禁放行下一轮
         expect(runRepository.isSessionRunActive('a')).toBe(false);
         expect(manager.stop('a')).toBe(false);
-        expect(manager.startRun('a', 'p', '再来一轮').ok).toBe(true);
+        expect(manager.startRun('a', 'p', new UserInput('再来一轮')).ok).toBe(true);
         await flushAsync();
     });
 
@@ -400,14 +388,14 @@ describe('SessionStreamUnitManager', () => {
         const settledA = jest.fn();
         const settledB = jest.fn();
 
-        expect(h.manager.startRun('a', 'p', 'hi', {onSettled: settledA})).toEqual({
+        expect(h.manager.startRun('a', 'p', new UserInput('hi'), {onSettled: settledA})).toEqual({
             ok: true,
         });
         publishStarted(h.eventBus, 'a', 'r1');
         expect(h.manager.hasActiveRun('a')).toBe(true);
 
         // A 活跃期间 B 受理（旧全局单 run 模式会拦截）
-        expect(h.manager.startRun('b', 'p', 'yo', {onSettled: settledB})).toEqual({
+        expect(h.manager.startRun('b', 'p', new UserInput('yo'), {onSettled: settledB})).toEqual({
             ok: true,
         });
         publishStarted(h.eventBus, 'b', 'r2');
@@ -432,7 +420,7 @@ describe('SessionStreamUnitManager', () => {
         const h = createHarness();
         h.runRepository.canAcceptRun.mockImplementation(sessionId => sessionId !== 'a');
 
-        const result = h.manager.startRun('a', 'p', 'hi');
+        const result = h.manager.startRun('a', 'p', new UserInput('hi'));
         expect(result.ok).toBe(false);
         if (!result.ok) {
             expect(result.error.length).toBeGreaterThan(0);
@@ -449,9 +437,9 @@ describe('SessionStreamUnitManager', () => {
         // 核心受理门禁尚未置拒（受理→register 的异步空窗）
         h.runRepository.canAcceptRun.mockReturnValue(true);
 
-        expect(h.manager.startRun('a', 'p', 'first').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('first')).ok).toBe(true);
         // 空窗内第二个同会话 run 必须被 starting 态单元拦住
-        const second = h.manager.startRun('a', 'p', 'second');
+        const second = h.manager.startRun('a', 'p', new UserInput('second'));
         expect(second.ok).toBe(false);
         if (!second.ok) {
             expect(second.error.length).toBeGreaterThan(0);
@@ -465,7 +453,7 @@ describe('SessionStreamUnitManager', () => {
         h.runAgentTurn.mockImplementation(
             () => new Promise<undefined>(() => undefined),
         );
-        expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('hi')).ok).toBe(true);
         publishStarted(h.eventBus, 'a', 'r1');
         expect(CoreServices.get('agentActivityService').isActive()).toBe(true);
 
@@ -483,7 +471,7 @@ describe('SessionStreamUnitManager', () => {
             () => new Promise<undefined>(() => undefined),
         );
         const settled = jest.fn();
-        h.manager.startRun('a', 'p', 'hi', {onSettled: settled});
+        h.manager.startRun('a', 'p', new UserInput('hi'), {onSettled: settled});
 
         publishStarted(h.eventBus, 'a', 'r1');
         expect(CoreServices.get('agentActivityService').isActive()).toBe(true); // increment 只在受理路径
@@ -498,7 +486,7 @@ describe('SessionStreamUnitManager', () => {
         const h = createHarness();
         h.runAgentTurn.mockRejectedValue(new Error('early boom'));
 
-        expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('hi')).ok).toBe(true);
         expect(CoreServices.get('agentActivityService').isActive()).toBe(true); // 受理路径已同步 increment
 
         await flushAsync();
@@ -508,7 +496,7 @@ describe('SessionStreamUnitManager', () => {
 
         // 后续 run 不被卡死（refcount 已回落即可重新受理）
         h.runAgentTurn.mockResolvedValue(undefined);
-        expect(h.manager.startRun('a', 'p', 'again').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('again')).ok).toBe(true);
         await flushAsync();
     });
 
@@ -516,7 +504,7 @@ describe('SessionStreamUnitManager', () => {
         const h = createHarness();
         h.runAgentTurn.mockRejectedValue(new Error('late boom'));
 
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         publishStarted(h.eventBus, 'a', 'r1');
         publishFinished(h.eventBus, 'a', 'r1'); // 事件路径已 decrement + settle
         expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
@@ -533,7 +521,7 @@ describe('SessionStreamUnitManager', () => {
         const onError = jest.fn();
         h.manager.setUiBridge({onError});
 
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         publishStarted(h.eventBus, 'a', 'r1');
         publishFailed(h.eventBus, 'a', 'r1'); // 事件路径：onError + 收尾
         await flushAsync(); // throw 路径随后到达
@@ -560,7 +548,7 @@ describe('SessionStreamUnitManager', () => {
         const onError = jest.fn();
         h.manager.setUiBridge({onError});
 
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         publishStarted(h.eventBus, 'a', 'r1');
         publishFailed(h.eventBus, 'a', 'r-other'); // 旧连接残留的 runId
         expect(onError).not.toHaveBeenCalled();
@@ -580,7 +568,7 @@ describe('SessionStreamUnitManager', () => {
         const onError = jest.fn();
         h.manager.setUiBridge({onError});
 
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         // RUN_STARTED 从未发出；事件入口已有 runId === '' 放行分支。
         h.eventBus.publish(EVENT_AGENT_RUN_FAILED, {
             sessionId: 'a',
@@ -605,7 +593,7 @@ describe('SessionStreamUnitManager', () => {
             stopReason: 'cancelled',
             rounds: [],
         });
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_FINISHED, {
             sessionId: 'a',
             projectId: 'p',
@@ -631,7 +619,7 @@ describe('SessionStreamUnitManager', () => {
         const h = createHarness();
         h.runAgentTurn.mockRejectedValue(new Error('前奏炸了'));
         const onSettled = jest.fn();
-        h.manager.startRun('a', 'p', 'hi', {onSettled});
+        h.manager.startRun('a', 'p', new UserInput('hi'), {onSettled});
 
         // 只发一个不匹配的 runId：事件路径不会 settle 任何东西。
         h.eventBus.publish(EVENT_AGENT_RUN_FAILED, {
@@ -655,7 +643,7 @@ describe('SessionStreamUnitManager', () => {
         h.runAgentTurn.mockImplementation(
             () => new Promise<undefined>(() => undefined),
         );
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         publishStarted(h.eventBus, 'a', 'r1');
         publishFinished(h.eventBus, 'a', 'r1');
 
@@ -675,7 +663,7 @@ describe('SessionStreamUnitManager', () => {
 
         // settled 单元不阻塞新 run（门禁只认 starting|running）
         const settled = jest.fn();
-        expect(h.manager.startRun('a', 'p', 'hi', {onSettled: settled}).ok).toBe(
+        expect(h.manager.startRun('a', 'p', new UserInput('hi'), {onSettled: settled}).ok).toBe(
             true,
         );
         // 替换吸收：删旧建新，无双单元并存；新单元状态机回 starting、字段按新 run 重置
@@ -716,7 +704,7 @@ describe('SessionStreamUnitManager', () => {
             h.runAgentTurn.mockImplementation(
                 () => new Promise<undefined>(() => undefined),
             );
-            h.manager.startRun('a', 'p', 'hi');
+            h.manager.startRun('a', 'p', new UserInput('hi'));
             publishStarted(h.eventBus, 'a', 'r1');
             publishFinished(h.eventBus, 'a', 'r1');
             expect(h.manager.snapshot('a')?.status).toBe('finished');
@@ -747,7 +735,7 @@ describe('SessionStreamUnitManager', () => {
         expect(h.manager.snapshot('s9')?.status).toBe('interrupted');
 
         // 活跃单元不计入 LRU 槽位：settled 8 个 + active 1 个并存
-        h.manager.startRun('active', 'p', 'hi');
+        h.manager.startRun('active', 'p', new UserInput('hi'));
         publishStarted(h.eventBus, 'active', 'ra');
         expect(h.manager.unitCount()).toBe(MAX_SETTLED_UNITS + 1);
         expect(h.manager.snapshot('s2')?.status).toBe('interrupted'); // 不因 active 入表被淘汰
@@ -760,10 +748,10 @@ describe('SessionStreamUnitManager', () => {
             () => new Promise<undefined>(() => undefined),
         );
         // 活跃 2 个（starting + running）+ settled 1 个
-        h.manager.startRun('a', 'p', '1');
-        h.manager.startRun('b', 'p', '2');
+        h.manager.startRun('a', 'p', new UserInput('1'));
+        h.manager.startRun('b', 'p', new UserInput('2'));
         publishStarted(h.eventBus, 'a', 'r1');
-        h.manager.startRun('c', 'p', '3');
+        h.manager.startRun('c', 'p', new UserInput('3'));
         publishStarted(h.eventBus, 'c', 'r3');
         publishFinished(h.eventBus, 'c', 'r3');
         expect(CoreServices.get('agentActivityService').isActive()).toBe(true);
@@ -778,9 +766,9 @@ describe('SessionStreamUnitManager', () => {
         expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
 
         // dispose 后拒绝新 run
-        const rejected = h.manager.startRun('d', 'p', '4');
+        const rejected = h.manager.startRun('d', 'p', new UserInput('4'));
         expect(rejected.ok).toBe(false);
-        expect(h2.manager.startRun('d', 'p', '4').ok).toBe(true);
+        expect(h2.manager.startRun('d', 'p', new UserInput('4')).ok).toBe(true);
         publishStarted(h2.eventBus, 'd', 'r9');
         publishFinished(h2.eventBus, 'd', 'r9');
         expect(CoreServices.get('agentActivityService').isActive()).toBe(false);
@@ -874,7 +862,7 @@ describe('SessionStreamUnitManager', () => {
 
         // 活跃 run 单元不入集
         h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
-        h.manager.startRun('c', 'p', 'hi');
+        h.manager.startRun('c', 'p', new UserInput('hi'));
         publishStarted(h.eventBus, 'c', 'r1');
         expect(h.manager.interruptedSessionIds().has('c')).toBe(false);
         expect(new Set(h.manager.interruptedSessionIds())).toEqual(
@@ -882,7 +870,7 @@ describe('SessionStreamUnitManager', () => {
         );
 
         // interrupted 单元重跑（替换吸收）：出集并通知
-        h.manager.startRun('a', 'p', 'again');
+        h.manager.startRun('a', 'p', new UserInput('again'));
         publishStarted(h.eventBus, 'a', 'r2');
         expect(h.manager.interruptedSessionIds().has('a')).toBe(false);
         expect(new Set(h.manager.interruptedSessionIds())).toEqual(new Set(['b']));
@@ -904,7 +892,7 @@ describe('SessionStreamUnitManager', () => {
         });
 
         // 受理即 starting → 入集
-        expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
+        expect(h.manager.startRun('a', 'p', new UserInput('hi')).ok).toBe(true);
         expect(new Set(h.manager.activeSessionIds())).toEqual(new Set(['a']));
         const afterStart = notified;
 
@@ -929,7 +917,7 @@ describe('SessionStreamUnitManager', () => {
         expect(notified).toBeGreaterThan(afterRunning);
 
         // 另一会话在跑时本会话收尾：集合只剩对方（per-session 判定，非全局）
-        expect(h.manager.startRun('b', 'p', 'hi').ok).toBe(true);
+        expect(h.manager.startRun('b', 'p', new UserInput('hi')).ok).toBe(true);
         publishStarted(h.eventBus, 'b', 'r2');
         expect(new Set(h.manager.activeSessionIds())).toEqual(new Set(['b']));
         publishFinished(h.eventBus, 'b', 'r2');
@@ -972,7 +960,7 @@ describe('SessionStreamUnitManager', () => {
             const idleNotificationId = idle.id;
             displayNotificationMock.mockClear();
 
-            h.manager.startRun('a', 'p', 'hi');
+            h.manager.startRun('a', 'p', new UserInput('hi'));
             await flushAsync();
             // 两段式调用序列保留（计数重排）：受理第一段（无标签 start）常驻下
             // no-op——受理零新增刷新；标签查回后带标签刷新恰好 1 次，同 id 原位
@@ -1031,7 +1019,7 @@ describe('SessionStreamUnitManager', () => {
             await new AgentFinishedNotification().setResidentEnabled(true);
             displayNotificationMock.mockClear();
 
-            h.manager.startRun('a', 'p', 'hi');
+            h.manager.startRun('a', 'p', new UserInput('hi'));
             await flushAsync();
 
             // 受理链路不被标签查询阻塞：run 已受理（agent 计数活跃、单元
@@ -1067,7 +1055,7 @@ describe('SessionStreamUnitManager', () => {
                 isNotificationEnabled: async () => false,
             });
 
-            h.manager.startRun('a', 'p', 'hi');
+            h.manager.startRun('a', 'p', new UserInput('hi'));
             await flushAsync();
             // 开关关：受理（第一段登记 + 第二段带标签）全程零通知刷新
             // （PRD 需求 2：开关关闭时受理不产生任何通知刷新）
@@ -1092,7 +1080,7 @@ describe('SessionStreamUnitManager', () => {
                 isNotificationEnabled: async () => true,
             });
             await new AgentFinishedNotification().setResidentEnabled(true);
-            h1.manager.startRun('a', 'p', 'hi');
+            h1.manager.startRun('a', 'p', new UserInput('hi'));
             await flushAsync();
             // 常驻前置空闲 1 次 + 带标签刷新 1 次，最后一条为「正在生成」
             expect(notifee.displayNotification).toHaveBeenCalledTimes(2);
@@ -1115,7 +1103,7 @@ describe('SessionStreamUnitManager', () => {
                 isNotificationEnabled: async () => true,
             });
             await new AgentFinishedNotification().setResidentEnabled(true);
-            h2.manager.startRun('b', 'p', 'hi');
+            h2.manager.startRun('b', 'p', new UserInput('hi'));
             await flushAsync();
 
             stopForegroundServiceMock.mockClear();

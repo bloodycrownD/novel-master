@@ -40,6 +40,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/lib/utils/i18n/core';
+import { UserInput } from '@novel-master/core/model/agent';
 import { type MessageAttachment } from '@novel-master/core/model/message';
 import {assert} from '@novel-master/core/common';
 
@@ -473,7 +474,7 @@ export function useChatComposerController({
    * ------------------------------------------------------------------ */
 
     const executeRun = useCallback(
-        async (content: string, allowResumeWithoutInput: boolean) => {
+        async (content: string) => {
             setError(undefined);
 
             // 发送前先读整份草稿（annotates 真源在核心，无内存缓存）：读失败 run 不受理。
@@ -528,37 +529,21 @@ export function useChatComposerController({
             };
 
             try {
-                const streamPref = await Container.get('chatConfig').preferences.getLlmStreamEnabled();
-                if (!streamPref.ok) {
-                    // 偏好读取失败（错误通道迁移四期）：run 未受理，与本地异常同终端——
-                    // 反馈错误、不影响单元投影。
-                    setError(FormatError.format(streamPref.error));
-                    return;
-                }
-                const stream = streamPref.value;
                 // 门禁由 manager 的 per-session 单元拒绝（返回明确错误），run 本体
                 // fire-and-forget；refcount 与收尾归 manager。
                 const manager = Container.get('chatMessages').streamUnits();
                 // invariant：Provider 仅在 manager 装配完成后才置 status='ready'（类型亦非可空），此分支不可达
                 assert(manager != null, '运行时尚未就绪，请稍后重试');
-                const started = manager.startRun(sessionId, scope.projectId, content, {
-                    stream,
-                    allowResumeWithoutInput,
-                    // D9：区间扫描结果随 run 下传，core 以 existing 位合并（区间结果
-                    // 优先于掩码后的全量扫描）；excludedScanRanges 让 core 的全量扫描
-                    // 看不到胶囊内触发符（`@path@$技能$` 不再污染路径、`$A$$B$` 不重复挂载）。
-                    // 空数组不传：undefined 与 `[]` 在 core 侧行为等价，不传更贴近旧调用形态。
-                    attachments: sendAttachments.length > 0 ? sendAttachments : undefined,
-                    excludedScanRanges: sendScan.value.excludedScanRanges.length > 0 ? sendScan.value.excludedScanRanges : undefined,
-                    annotateDrafts: annotateDrafts.length > 0 ? annotateDrafts : undefined,
-                    onUserMessageAppended: () => {
-                        // append 成功后再清输入：clearComposerNow 已把整份草稿（含批注）
-                        // 清掉，避免失败时丢草稿。
-                        clearComposerNow();
-                        void Promise.resolve(streamHandlersRef.current.onMessagesChanged()).catch(() => undefined);
+                const started = manager.startRun(sessionId, scope.projectId, new UserInput(content, [...sendAttachments, ...annotateDrafts]), {
+                    onStarted: () => {
+                        // 运行已开始再清输入：发送没被受理时草稿不丢。
+                        if (shouldClearComposer) {
+                            clearComposerNow();
+                            void Promise.resolve(streamHandlersRef.current.onMessagesChanged()).catch(() => undefined);
+                        }
                     },
                     onSettled: () => {
-                        // 空续跑等路径可能不走 append 回调——结束后兜底清草稿
+                        // 空续跑等路径不走「运行开始」——结束后兜底清草稿
                         if (shouldClearComposer) {
                             clearComposerNow();
                         }
@@ -622,9 +607,9 @@ export function useChatComposerController({
         }
 
         const content = text.trim();
-        const {hasSendable, allowResumeWithoutInput} = sendIntent;
+        const {hasSendable} = sendIntent;
 
-        if (!hasSendable && !allowResumeWithoutInput) {
+        if (!hasSendable) {
             return;
         }
 
@@ -632,7 +617,7 @@ export function useChatComposerController({
             return;
         }
 
-        await executeRun(content, allowResumeWithoutInput);
+        await executeRun(content);
         // 依赖刻意只留真正在体内读的：`canResumeWithoutInput` 已经由 `sendIntent`
         // 带进来了（再列一遍等于把「可空发续跑」这条派生值拆成两个真源），
         // `sessionId` 只经 `executeRun` / `terminate` 间接用到。

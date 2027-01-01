@@ -13,8 +13,9 @@ import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-
 import {  UserMessageFormatter  } from "../../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "../../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {  messageAttachmentSchema, type MessageAttachment  } from "../../../src/api/model/message/message-attachment.schema.js";
+import {  MessageAttachmentSchema, type MessageAttachment  } from "../../../src/api/model/message/message-attachment.schema.js";
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
+import {  UserInput  } from "../../../src/api/model/agent/user-input.js";
 import type { AnnotateDraft } from "../../../src/api/model/chat/annotate-draft.schema.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具。
@@ -152,6 +153,11 @@ function turnService(runtime: TestRuntime) {
     // resolve 链（AgentResolveManager）读的是 sessionManager 行而非 sessionRuntimeService：同一份桩登记到这两行，
     // queryById 供 resolveDefinitionForSession / resolveApplicationModelIdForRun 取会话级 agentConfig。
     registerInternalRow("sessionManager", runtime.sessions as unknown as CoreSet["sessionManager"]);
+    // 用例统一用假会话 id "s1"（projectId "p1"）：agentTurnManager 运行入口经 sessionRepository.queryById 读会话行。
+    registerInternalRow(
+        "sessionRepository",
+        { queryById: async (id: string) => Result.ok({ id, projectId: "p1", agentId: "a1" }) } as unknown as CoreSet["sessionRepository"],
+    );
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpointManager as unknown as CoreSet["messageCheckpointManager"]);
     // modelRequestService 行随 model-request 中间层退役：runner 阶段的模型请求失败
@@ -190,20 +196,15 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 最小：断言空 content + annotate 不抛「消息不能为空」，且 delete 未调用。
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p1", sessionId: "s1" },
-                "",
-                {
-                    allowResumeWithoutInput: true,
-                    annotateDrafts: [
-                        {
-                            id: "a1",
-                            path: "/note.md",
-                            originalText: "选区",
-                            userAnnotation: "说明",
-                        },
-                    ],
-                    stream: false,
-                },
+                "s1",
+                new UserInput("", [
+                    {
+                        id: "a1",
+                        path: "/note.md",
+                        originalText: "选区",
+                        userAnnotation: "说明",
+                    },
+                ]),
             ));
         } catch {
             // runner 缺依赖可能失败；门闩与 append 语义仍可检
@@ -217,9 +218,8 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         assert.equal(atts.some((a) => a.action === "write"), false);
     });
 
-    it("T-AN3: append 成功后附件含 annotate action XML；回调可触发", async () => {
+    it("T-AN3: append 成功后附件含 annotate action XML", async () => {
         let appendedAtts: readonly MessageAttachment[] | undefined;
-        let callbackCount = 0;
         const runtime = await makeRuntime({
             append: async (_s, message) => {
                 appendedAtts = message.attachments;
@@ -229,22 +229,15 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
 
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p1", sessionId: "s1" },
-                "hello",
-                {
-                    annotateDrafts: [
-                        {
-                            id: "d1",
-                            path: "/c.md",
-                            originalText: "原文",
-                            userAnnotation: "批",
-                        },
-                    ],
-                    stream: false,
-                    onUserMessageAppended: () => {
-                        callbackCount += 1;
+                "s1",
+                new UserInput("hello", [
+                    {
+                        id: "d1",
+                        path: "/c.md",
+                        originalText: "原文",
+                        userAnnotation: "批",
                     },
-                },
+                ]),
             ));
         } catch {
             // runner 可能失败
@@ -258,7 +251,6 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         assert.match(ann[0]!.content ?? "", /name="annotate"/);
         assert.match(ann[0]!.content ?? "", /"originalText"/);
         assert.match(ann[0]!.content ?? "", /"userAnnotation"/);
-        assert.equal(callbackCount, 1);
     });
 
     it("T-AN6: 同 path 两条 annotate concat 进落库；禁 path 去重丢条", async () => {
@@ -303,12 +295,8 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         });
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p1", sessionId: "s1" },
-                "hello",
-                {
-                    annotateDrafts: drafts,
-                    stream: false,
-                },
+                "s1",
+                new UserInput("hello", drafts),
             ));
         } catch {
             // runner 可能失败；append 语义仍可检
@@ -333,7 +321,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         assert.equal(att.path, "/desktop.md");
         assert.equal(att.action, "annotate");
         assert.equal(att.name, "/desktop.md");
-        assert.equal(messageAttachmentSchema.safeParse(att).success, true);
+        assert.equal(MessageAttachmentSchema.decode(att).ok, true);
     });
 
     it("无输入且无 annotate → 仍返回消息不能为空", async () => {
@@ -342,9 +330,8 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         await rejectsErr(
             () =>
                 turnService(runtime).run(
-                    { projectId: "p1", sessionId: "s1" },
-                    "  ",
-                    { stream: false },
+                    "s1",
+                    new UserInput("  "),
                 ),
             (err: unknown) =>
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY") && err.messageKey === "error.agent.message_empty"),
@@ -410,19 +397,15 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
 
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p1", sessionId: "s1" },
-                "hi",
-                {
-                    annotateDrafts: [
-                        {
-                            id: "d1",
-                            path: "/note.md",
-                            originalText: "find-me",
-                            userAnnotation: "就是这",
-                        },
-                    ],
-                    stream: false,
-                },
+                "s1",
+                new UserInput("hi", [
+                    {
+                        id: "d1",
+                        path: "/note.md",
+                        originalText: "find-me",
+                        userAnnotation: "就是这",
+                    },
+                ]),
             ));
         } catch {
             // runner 可能失败；append 已发生即可
@@ -451,19 +434,15 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
 
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p1", sessionId: "s1" },
-                "hi",
-                {
-                    annotateDrafts: [
-                        {
-                            id: "d1",
-                            path: "/missing.md",
-                            originalText: "x",
-                            userAnnotation: "y",
-                        },
-                    ],
-                    stream: false,
-                },
+                "s1",
+                new UserInput("hi", [
+                    {
+                        id: "d1",
+                        path: "/missing.md",
+                        originalText: "x",
+                        userAnnotation: "y",
+                    },
+                ]),
             ));
         } catch {
             // runner 可能失败
@@ -492,19 +471,15 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
 
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p1", sessionId: "s1" },
-                "hi",
-                {
-                    annotateDrafts: [
-                        {
-                            id: "d1",
-                            path: "/note.md",
-                            originalText: "不存在的选区文本 xyz",
-                            userAnnotation: "y",
-                        },
-                    ],
-                    stream: false,
-                },
+                "s1",
+                new UserInput("hi", [
+                    {
+                        id: "d1",
+                        path: "/note.md",
+                        originalText: "不存在的选区文本 xyz",
+                        userAnnotation: "y",
+                    },
+                ]),
             ));
         } catch {
             // runner 可能失败
@@ -530,21 +505,17 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
 
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p1", sessionId: "s1" },
-                "hi",
-                {
-                    annotateDrafts: [
-                        {
-                            id: "d1",
-                            path: "/note.md",
-                            originalText: "target",
-                            userAnnotation: "y",
-                            startLine: 99,
-                            endLine: 99,
-                        },
-                    ],
-                    stream: false,
-                },
+                "s1",
+                new UserInput("hi", [
+                    {
+                        id: "d1",
+                        path: "/note.md",
+                        originalText: "target",
+                        userAnnotation: "y",
+                        startLine: 99,
+                        endLine: 99,
+                    },
+                ]),
             ));
         } catch {
             // runner 可能失败

@@ -6,6 +6,7 @@ import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
+import {UserInput} from '@novel-master/core/model/agent';
 
 // 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：进程级 Agent 运行标记经核心
 // 常驻行取（计数跨 install 换代保留）；写入口（increment/decrement/setActive）只在核心行
@@ -125,7 +126,7 @@ describe('agent-activity', () => {
             Container.register('sessions', sessions as never);
             Container.register('projects', projects as never);
             Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-            Container.register('agentRunManager', {run: runAgentTurn} as never);
+            Container.register('agentTurn', {run: runAgentTurn} as never);
             Container.register('runRepository', runRepository as never);
             // 消息读口（settle 后 kickTailReloadQuietly 回源）：T-P7 只钉 refcount，
             // 给空尾读口让回源空转。消息管线回源已统一走 queryByParams
@@ -150,7 +151,7 @@ describe('agent-activity', () => {
         it('受理即活跃；FINISHED 事件收尾后归零', () => {
             const h = createManagerHarness();
             try {
-                expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
+                expect(h.manager.startRun('a', 'p', new UserInput('hi')).ok).toBe(true);
                 // 受理路径同步 increment——RUN_STARTED 之前守卫就必须生效
                 expect(agentActivity.isActive()).toBe(true);
 
@@ -176,7 +177,7 @@ describe('agent-activity', () => {
         it('FAILED 事件收尾后同样归零（备份/云同步守卫随之解除）', () => {
             const h = createManagerHarness();
             try {
-                h.manager.startRun('a', 'p', 'hi');
+                h.manager.startRun('a', 'p', new UserInput('hi'));
                 h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
                     sessionId: 'a',
                     projectId: 'p',
@@ -198,7 +199,7 @@ describe('agent-activity', () => {
             const h = createManagerHarness();
             h.runAgentTurn.mockRejectedValue(new Error('early boom'));
             try {
-                h.manager.startRun('a', 'p', 'hi');
+                h.manager.startRun('a', 'p', new UserInput('hi'));
                 expect(agentActivity.isActive()).toBe(true);
 
                 await flushAsync();
@@ -213,8 +214,8 @@ describe('agent-activity', () => {
         it('跨会话并行时归零发生在最后一个 run 收尾（守卫覆盖整个活跃窗口）', () => {
             const h = createManagerHarness();
             try {
-                h.manager.startRun('a', 'p', '1');
-                h.manager.startRun('b', 'p', '2');
+                h.manager.startRun('a', 'p', new UserInput('1'));
+                h.manager.startRun('b', 'p', new UserInput('2'));
                 expect(agentActivity.isActive()).toBe(true);
 
                 h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {

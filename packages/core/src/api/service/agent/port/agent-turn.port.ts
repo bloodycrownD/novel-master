@@ -133,7 +133,7 @@ export interface AgentTurnService {
      * 失败沿 `Result.err` 交回；事件副作用顺序（含前奏期 FAILED('') 补发）
      * 与实现本体逐位一致。
      */
-    run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
+    run(sessionId: string, input: UserInput): Promise<Result<AgentRunResult, AppError>>;
 
     /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
     isSessionRunActive(sessionId: string): boolean;
@@ -182,5 +182,5 @@ export interface AgentTurnService {
      */
     writeSessionFinalRate(sessionId: string, payload: StreamFinalRateSnapshot | null): void;
 }
-import type {RunAgentTurnOptions} from "@/api/model/agent/run-agent-turn-options.js";
+import type {UserInput} from "@/api/model/agent/user-input.js";
 import type { Session } from "@/api/model/session/session.js";

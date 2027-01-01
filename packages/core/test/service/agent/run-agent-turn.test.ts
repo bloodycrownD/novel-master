@@ -6,9 +6,7 @@ import type { AgentDefinition } from "../../../src/api/model/agent/agent-definit
 import {  Agent  } from "../../../src/api/model/agent/agent.js";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
-import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
-import type { ComposerDraftTokenRange } from "../../../src/api/model/chat/composer-draft.schema.js";
-import type { MessageAttachment } from "../../../src/api/model/message/message-attachment.schema.js";
+import {  UserInput  } from "../../../src/api/model/agent/user-input.js";
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：turnService 用 freshCore 装新一代登记表、假件逐行登记，
@@ -22,19 +20,6 @@ import type { PersistentStateService } from "../../../src/api/service/persistent
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
-
-/** 发送侧（mobile）区间扫描口径：逐区间 slice 单独扫（D9）。 */
-function scanComposerRanges(
-    text: string,
-    ranges: readonly ComposerDraftTokenRange[]
-): MessageAttachment[] {
-    const out: MessageAttachment[] = [];
-    for (const range of ranges) {
-        const slice = text.slice(range.start, range.end);
-        out.push(...AttachmentScanner.scanAtPaths(slice), ...AttachmentScanner.scanSkills(slice));
-    }
-    return out;
-}
 
 // 模型 pin 必须是模型表里真实存在的行（queryBySession 按 savedModelId 查行，查不到即
 // AGENT_MODEL_NOT_SET）：统一 pin 夹具种入的模型行 ctx.seededModel。
@@ -192,6 +177,11 @@ function turnService(runtime: AgentTurnRuntime) {
         // Session 实体摊平后智能体绑定是 agentId/modelId 字段（agentConfig 读口退役）。
         { queryById: async (id: string) => Result.ok({ id, agentId: "a1" }) } as unknown as CoreSet["sessionManager"],
     );
+    // 用例统一用假会话 id "s"（projectId "p"）：agentTurnManager 运行入口经 sessionRepository.queryById 读会话行。
+    registerInternalRow(
+        "sessionRepository",
+        { queryById: async (id: string) => Result.ok({ id, projectId: "p", agentId: "a1" }) } as unknown as CoreSet["sessionRepository"],
+    );
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
@@ -200,11 +190,11 @@ function turnService(runtime: AgentTurnRuntime) {
 }
 
 describe("runAgentTurn", () => {
-    it("returns AGENT_MESSAGE_EMPTY when input is empty and resume is not allowed", async () => {
+    it("returns AGENT_MESSAGE_EMPTY when input is empty and there is no message to resume", async () => {
         await rejectsErr(
             turnService(await makeRuntime({})).run(
-                { projectId: "p", sessionId: "s" },
-                "",
+                "s",
+                new UserInput(""),
             ),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
@@ -229,9 +219,8 @@ describe("runAgentTurn", () => {
         });
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p", sessionId: "s" },
-                "",
-                { allowResumeWithoutInput: true },
+                "s",
+                new UserInput(""),
             ));
         } catch {
             // Runner deps are stubbed; reaching runner means resume gate passed.
@@ -254,9 +243,8 @@ describe("runAgentTurn", () => {
                     { role: "assistant", content: [] },
                 ],
             })).run(
-                { projectId: "p", sessionId: "s" },
-                "",
-                { allowResumeWithoutInput: true },
+                "s",
+                new UserInput(""),
             ),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
@@ -277,8 +265,16 @@ describe("runAgentTurn", () => {
         });
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p", sessionId: "s" },
-                "请看 @notes/a.md",
+                "s",
+                new UserInput("请看 @notes/a.md", [
+                    {
+                        name: "a.md",
+                        source: "attach",
+                        type: "text",
+                        content: null,
+                        path: "/notes/a.md",
+                    },
+                ]),
             ));
         } catch {
             // runner deps stubbed
@@ -304,110 +300,22 @@ describe("runAgentTurn", () => {
         });
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p", sessionId: "s" },
-                "再提 @notes/a.md",
-                {
-                    attachments: [
-                        {
-                            name: "a.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
-                            path: "/notes/a.md",
-                        },
-                    ],
-                },
+                "s",
+                new UserInput("再提 @notes/a.md", [
+                    {
+                        name: "a.md",
+                        source: "attach",
+                        type: "text",
+                        content: null,
+                        path: "/notes/a.md",
+                    },
+                ]),
             ));
         } catch {
             // runner deps stubbed
         }
         assert.equal(appendedOptions?.attachments?.length, 1);
         assert.equal(appendedOptions?.attachments?.[0]?.path, "/notes/a.md");
-    });
-
-    it("T-CA9: attachments 区间结果 + excludedScanRanges 掩码驱动发送挂点补挂（贴邻 chip）", async () => {
-        let appendedOptions:
-            | {
-                    attachments?: readonly {
-                        path?: string;
-                        action?: string;
-                        skillName?: string;
-                        source?: string;
-                    }[];
-                }
-            | undefined;
-        const runtime = await makeRuntime({
-            append: async (_sid, message) => {
-                appendedOptions = message;
-                return { id: "m-ca9" };
-            },
-        });
-        const text = "$agent-config$节拍成章";
-        const ranges: ComposerDraftTokenRange[] = [
-            { start: 0, end: 13 },
-            { start: 13, end: 18 },
-        ];
-        try {
-            unwrap(await turnService(runtime).run( { projectId: "p", sessionId: "s" }, text, {
-                attachments: scanComposerRanges(text, ranges),
-                excludedScanRanges: ranges,
-            }));
-        } catch {
-            // runner deps stubbed
-        }
-        const attachments = appendedOptions?.attachments ?? [];
-        assert.deepEqual(
-            attachments
-                .filter((a) => a.action === "skillAttach")
-                .map((a) => a.skillName)
-                .sort(),
-            ["agent-config", "节拍成章"],
-            "贴邻两颗技能都应挂载（全量扫描只认第一颗）",
-        );
-    });
-
-    it("T-CA9: excludedScanRanges 掩码后 @path 不被贴邻 $技能 污染", async () => {
-        let appendedOptions:
-            | {
-                    attachments?: readonly {
-                        path?: string;
-                        action?: string;
-                        skillName?: string;
-                        source?: string;
-                    }[];
-                }
-            | undefined;
-        const runtime = await makeRuntime({
-            append: async (_sid, message) => {
-                appendedOptions = message;
-                return { id: "m-ca9-path" };
-            },
-        });
-        const text = "@docs/a.md$写作";
-        const ranges: ComposerDraftTokenRange[] = [
-            { start: 0, end: 10 },
-            { start: 10, end: 13 },
-        ];
-        try {
-            unwrap(await turnService(runtime).run( { projectId: "p", sessionId: "s" }, text, {
-                attachments: scanComposerRanges(text, ranges),
-                excludedScanRanges: ranges,
-            }));
-        } catch {
-            // runner deps stubbed
-        }
-        const attachments = appendedOptions?.attachments ?? [];
-        assert.deepEqual(
-            attachments.filter((a) => a.path != null).map((a) => a.path),
-            ["/docs/a.md"],
-            "路径附件不得被 $技能 粘成 /docs/a.md$写作",
-        );
-        assert.deepEqual(
-            attachments
-                .filter((a) => a.action === "skillAttach")
-                .map((a) => a.skillName),
-            ["写作"],
-        );
     });
 
     it("仅 attach attachments 非空允许发送并 append", async () => {
@@ -419,17 +327,15 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await turnService(runtime).run( { projectId: "p", sessionId: "s" }, "", {
-                attachments: [
-                    {
-                        name: "a.md",
-                        source: "attach",
-                        type: "text",
-                        content: null,
-                        path: "/a.md",
-                    },
-                ],
-            }));
+            unwrap(await turnService(runtime).run( "s", new UserInput("", [
+                {
+                    name: "a.md",
+                    source: "attach",
+                    type: "text",
+                    content: null,
+                    path: "/a.md",
+                },
+            ])));
         } catch {
             // runner deps stubbed
         }
@@ -455,30 +361,28 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await turnService(runtime).run( { projectId: "p", sessionId: "s" }, "", {
-                attachments: [
-                    {
-                        name: "preview-wp",
-                        source: "workplace",
-                        type: "text",
-                        content: null,
-                        path: "/stale-preview.md",
-                    },
-                    {
-                        name: "preview-ops",
-                        source: "user_ops",
-                        type: "text",
-                        content: null,
-                    },
-                    {
-                        name: "chip.md",
-                        source: "attach",
-                        type: "text",
-                        content: null,
-                        path: "/chip.md",
-                    },
-                ],
-            }));
+            unwrap(await turnService(runtime).run( "s", new UserInput("", [
+                {
+                    name: "preview-wp",
+                    source: "workplace",
+                    type: "text",
+                    content: null,
+                    path: "/stale-preview.md",
+                },
+                {
+                    name: "preview-ops",
+                    source: "user_ops",
+                    type: "text",
+                    content: null,
+                },
+                {
+                    name: "chip.md",
+                    source: "attach",
+                    type: "text",
+                    content: null,
+                    path: "/chip.md",
+                },
+            ])));
         } catch {
             // runner deps stubbed
         }
@@ -512,7 +416,7 @@ describe("runAgentTurn", () => {
         });
         await rejectsErr(
             () =>
-                turnService(runtime).run( { projectId: "p", sessionId: "s" }, ""),
+                turnService(runtime).run( "s", new UserInput("")),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
                 assert.equal(renderError(err), "消息不能为空");
@@ -543,7 +447,7 @@ describe("runAgentTurn", () => {
             },
         });
         await rejectsErr(
-            () => turnService(runtime).run( { projectId: "p", sessionId: "s" }, ""),
+            () => turnService(runtime).run( "s", new UserInput("")),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
                 assert.equal(renderError(err), "消息不能为空");
@@ -569,7 +473,7 @@ describe("runAgentTurn", () => {
         });
         await rejectsErr(
             () =>
-                turnService(runtime).run( { projectId: "p", sessionId: "s" }, ""),
+                turnService(runtime).run( "s", new UserInput("")),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
                 assert.equal(renderError(err), "消息不能为空");
@@ -595,8 +499,8 @@ describe("runAgentTurn", () => {
         });
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: "p", sessionId: "s" },
-                "只是一条纯文本消息",
+                "s",
+                new UserInput("只是一条纯文本消息"),
             ));
         } catch {
             // runner deps stubbed；走到 capture 即说明 baseline 已写
@@ -622,8 +526,8 @@ describe("runAgentTurn", () => {
         // 未知异常转 INFRA_UNEXPECTED_ERROR，cause 挂原抛错。
         const rD = unwrapErr(
             await turnService(runtime).run(
-                { projectId: "p", sessionId: "s" },
-                "纯文本消息",
+                "s",
+                new UserInput("纯文本消息"),
             ),
         );
         assert.equal(rD.key, "INFRA_UNEXPECTED_ERROR");
@@ -649,8 +553,8 @@ describe("runAgentTurn", () => {
         // error-matrix-final R1：未知异常转 INFRA_UNEXPECTED_ERROR（cause 透传），不再 reject。
         const rC = unwrapErr(
             await turnService(runtime).run(
-                { projectId: "p", sessionId: "s" },
-                "会触发 capture 失败的消息",
+                "s",
+                new UserInput("会触发 capture 失败的消息"),
             ),
         );
         assert.equal(rC.key, "INFRA_UNEXPECTED_ERROR");

@@ -1524,3 +1524,70 @@ const depth = parentSessionId != null ? 1 : 0;
 **顺带答的「createTurnStop 是干嘛的、和 activeRuns 有什么区别、状态有用吗」**：`activeRuns` 是按会话 id 的索引（在途判定、受理门禁、子会话抢位置、task 接线的在途查询）；`createTurnStop` 是被索引的那一轮运行自己的停止状态——布尔只在前奏段（运行器还没起来）被 5 处检查点读，`inner` 握运行器句柄让停止传得到。两份都有用、不重复。可收的一小块：`agent-turn` 的 `hold` 写成了可换握 + `release` 解绑的通用样子，但一轮只握运行器一个句柄，换握和解绑都用不上（运行器自己的 `hold` 才需要通用）。等负责人发话再收。
 
 **验证**：核心包 tsc 0 + build 过、手机端 build tsc 0、eslint 0。手机端 jest：`chat-stream-metrics-bar-live` 过；`chat-prompt-tokens`（改名相关的委托用例过，红的是标签文案 `=` / `≈` 与读口 mock 返回 undefined）、`subagent-session-screen-metrics`（红的同样是指标文案与 handler 引用）与改名无关，是存量。改动未提交。
+
+## 第 113 轮（01-01）：safePublish 删除，顺带暴露 3 处「管理器发事件」
+
+**负责人**：「怎么还有 safePublish？pub 还能 throw 吗？」→「删除」。
+
+**事实**：`SimpleEventBus.publish`（`simple-event-bus.ts:49–61`）对每个订阅者都包了 try/catch，订阅者抛错走 `onHandlerError`（默认 console.error），异常不会冒出来；`publish` 里其余只有一次 `Map.get`。核心包另有 28 处裸调 `bus.publish`。`safePublish` 唯一有点用的是 `this.eventBus?.` 的问号——迁就测试里的老 mock（占位 eventBus），属于让生产代码迁就测试。
+
+**改法**：`safePublish`、`subscribeQuietly`（迁就老 mock 的裸退订函数 + 退订再包 try）删除；3 处改 `this.eventBus.publish(...)`，2 处改 `this.eventBus.subscribe(...)`；`publishPreludeRunFinished` 有 5 处调用是真复用，保留、只改身体；注释里「subscribe 走空安全迁就老 mock」的三行删掉。`agent-turn.manager.ts` +6 / −49。核心包 tsc 0、eslint 0。
+
+**暴露的问题（未处理，等负责人定）**：临时准则 3.9「领域事件由服务层发，管理器不碰事件总线」（门禁 id `manager-publish`）。以前这 3 处藏在 `safePublish` 后面，检查器按 `this.eventBus.publish` 的文本匹配看不到；现在改成直调，门禁 tmp-rule 从 30 变 33——多出的正是这 3 处（`publishPreludeRunFinished`、`finishTurnFailure`、`runTurn` 的校验失败）。基线里已有的同类只有运行器的 3 处。两条路：① 当存量登记进 `scripts/tmp-rule-baseline.json`（和运行器那 3 处同待遇）；② 按 3.9 把发事件挪到服务层——但 `agent-turn` 现在承载整轮链路、服务只是薄门面，挪动范围大。改测试让它们不再用占位 eventBus 也还没做。改动未提交。
+
+**追加（负责人：「可以内联吧？完全用一个构造函数替代，入参就一个 Session」）**：`publishPreludeRunFinished` 方法删掉。负责人说的「构造函数」是 **class 的 constructor**——人家先写成普通函数、又写成 `static of`、又把构造器写成收两个 id，连错三次被骂「听不懂什么叫构造函数吗？我 tm 说的是 class」。最终：文件内两个 class——`PreludeRunFinished(session)`（只收 `Session`；`runId` 空、`stopReason: "cancelled"`、`vfsMutated: false` 是字段初值）与 `TurnRunFailed(session, error)`（错误在里面取一句话）；字段在构造器里赋值、不用 getter（事件负载要能 JSON 往返）；`implements` 事件类型文件里的负载接口。7 处调用改成 `this.eventBus.publish(常量, new X(session))`。失败发布其实只有 2 处（之前把辅助方法本身算进去了）。`agent-turn.manager.ts` 相对提交 +41 / −73。核心包 tsc 0、eslint 0；门禁 branch 30、tmp-rule 33（多出的 3 处是 `manager-publish`，仍等负责人定）。**记牢：负责人说「构造函数」= class 的 constructor，不是工厂函数、不是静态方法。**
+
+## 第 114 轮（01-01）：三个数据类搬进模型层；syntheticCancelledResult 换成 class
+
+**负责人**：`syntheticCancelledResult()` 也能用 class 的构造替代；这些 class 应该放 model（仓库里别的事件已经用了 class）；问「你确定这个 class 不会被 app 复用吗」。
+
+**盘点**：`api/model` 里本来就是「只有构造的数据类」的惯例——`api/model/llm` 的 `TextDeltaStreamEvent` / `EndStreamEvent` / `LlmChatResult`，实体类 `Session` / `Message` 等。手机端对 `EVENT_AGENT_RUN_FINISHED` / `FAILED` 只订阅、不发布（`session-stream-unit-manager.service.ts:370–381`），`AgentRunResult` 也只消费不构造——**目前 app 没有复用构造，但它们是公开契约的一部分，放模型层、从公开入口导出，app 要用时才拿得到**。
+
+**改法**：
+- `api/model/events/event-types.ts`：`PreludeRunFinishedEvent(session)`、`TurnRunFailedEvent(session, error)`，挨着负载接口（`implements AgentRunFinishedPayload` / `AgentRunFailedPayload`），`Session` 按类型导入；`events/index.ts` 导出两个 class。
+- `api/model/agent/agent-run-result.ts`：`PreludeCancelledRunResult implements AgentRunResult`（0 步、未完成、cancelled、无轮次，全是字段初值，无参构造）；`agent/index.ts` 导出。
+- `agent-turn.manager.ts`：本地两个 class 删除；`syntheticCancelledResult` 与只转一手的 `preludeAbortResult` 三元一起删除，5 处前奏检查点改成 `stop.isStopped() ? new PreludeCancelledRunResult() : undefined`；7 处发事件用 `new PreludeRunFinishedEvent(session)` / `new TurnRunFailedEvent(session, error)`。相对提交 +17 / −102。
+- 白名单快照 `public-model-agent-allowlist.json`、`public-model-events-allowlist.json` 加三个名字。
+
+**验证**：核心包 tsc 0 + build 过、手机端 build tsc 0、eslint 0；子路径白名单 48/0、出口解析 7/0、重复导出 1/0、common 面 4/0；门禁 branch 30、tmp-rule 33（3 处 `manager-publish` 仍等负责人定）。改动未提交。**做错过的点**：Python 脚本里 `index('}')` 截到对象字面量里的第一个花括号，留下多余 `}`；`AgentRunResult` 类型导入被误删——都是靠 tsc 抓回来再修的。
+
+## 第 115 轮（01-01）：agent-turn.manager.ts 的缩进
+
+**负责人**：「是没格式化过吗？看的真难受」。
+
+**事实**：核心包**没有格式化工具**（全仓只有 `apps/mobile` 配了 prettier `format:check`），`packages/core` 全靠手写对齐。这个文件是 102 轮从服务层搬过来新建的，搬的时候方法体就和方法声明同级，`try` 嵌套跟着歪。
+
+**没做的事与原因**：不拿 prettier 过整文件——它会把刻意一行的长签名、长调用拆开（与 nm-code-style「签名 / 调用 / 错误构造一行」冲突），且门禁按行的形状认站点，整文件重排会搅乱数字。
+
+**做法**：用 TypeScript 语法树做一次纯缩进校正——块内语句的缩进应为块开头缩进 + 4，只挪行首空格。每一步用 `git diff --no-index -w` 证明无内容差异。踩的坑：① 第一版跳过单行语句，`const` 留在原地更花，去掉重跑；② `{ return …; }` 这种单行块体里的语句被当成块内语句，整行多缩进一级（10 个取值属性 + `createTurnStop` 里两行），逐行退回；③ 语句前面的注释不在语句节点范围内不会跟着挪，手工挪 1 行。收尾用同一语法树校验「块内语句缩进全部一致」。核心包 tsc 0、eslint 0；门禁 30 / 33 不变。改动未提交。**教训：批量改缩进要 (a) 跳过「语句与块开头同行」的情况，(b) 连同紧贴在语句上方的注释一起挪，(c) 每步 diff -w 自证。**
+
+## 第 116 轮（01-01）：负责人点评 RunAgentTurnOptions（只盘点，未改）
+
+**负责人的意见**：`userContent: string` 太狭义，用户输入应是消息格式（支持图片等负载），附件 / 批注草稿都是「用户在输入框附加的内容」，应是一个 class 的 `userInput`；`stream` 是设置里的，不该当参数、应 core 自己查；`allowResumeWithoutInput` 不该是参数（app 侧禁用按钮即可，core 不禁止）；`onStream` CLI 没了、app 不用，应删；`excludedScanRanges` 像是 app 展示功能，为什么传后端；`annotateDrafts` 不如并进附件（联合类型）；三个回调是干嘛的。
+
+**盘点结论（逐条有据）**：
+- `stream`：手机端从核心偏好 `chatConfig.preferences.getLlmStreamEnabled()` 读出来再传回核心（`useChatComposerController.ts:531–545`）；子运行的 `subagentStream` 偏好早就是核心自己读的。**核心—app—核心绕一圈，参数可删。**
+- `allowResumeWithoutInput`：判据 `ComposerSendPolicy.evaluate` 本来就在核心（`composer-send-policy.ts:20`），经 chat 服务算给 app，app 再传回 `run`；核心 474–478 行按它决定「报 AGENT_MESSAGE_EMPTY」还是「查末条是不是 user 续跑」。**也是绕一圈；核心可以自己判：没输入时看末条角色，是 user 就续跑，否则报错。**
+- `onStream`：全仓没有任何调用方传它（协议层的 `req.onStream` 是另一回事）。**死参数。**
+- `onAfterResolveModel`：全仓没有调用方。**死回调。**
+- `onRunFailed`：唯一调用方是手机端 `agent-run.manager.ts`，只做 `__DEV__` 下的日志；而失败本来就有 `EVENT_AGENT_RUN_FAILED` 事件。**可删。**
+- `onUserMessageAppended`：手机端用它「追加成功后才清输入框，失败不丢草稿」；`EVENT_AGENT_RUN_STARTED` 由运行器发布、在追加 user 之后，**可改订阅该事件。**
+- `excludedScanRanges`：核心会对正文做 `@路径` / `$技能` 全量扫描；胶囊插入不带分隔空格，贴邻 token 会被扫错，所以 app 把胶囊区间传给核心做掩码，同时把胶囊预扫结果当附件传入。**根子是「扫描一半在 app、一半在核心」；要收就得定扫描归谁。**
+- `userContent` / `attachments` / `annotateDrafts`：核心在 613 行用三者合成 user 消息（正文 + 合并附件），批注草稿本来就被核心物化成附件 XML（`AttachmentXmlCodec.encodeAnnotateAttachment`）。**负责人说得对：这是一个「用户这次提交的输入」对象，应是一个 class；批注可以作为附件的一个分支。**
+
+**建议的目标形状（等负责人定）**：`run(sessionId, input: UserInput)`，`UserInput` 是模型层 class：正文 + 附件（含批注分支）；`stream`、续跑判据核心自取；三个回调与 `onStream` 删除；`excludedScanRanges` 取决于扫描归属。
+
+## 第 117 轮（01-01）：run 入参收成 UserInput（负责人拍板并开工）
+
+**负责人的定调**：核心不在乎展示，正文里的 `@路径` / `$技能` 引用由 app 解析成附件（用户输入的附件本来就是它解析的），核心拿原文 + 附件清单就行；扫描的语法两边还对不上（手机端闭合写法 `@x@` / `$x$`，核心扫描器仍是不认结尾的开口写法），`excludedScanRanges` 掩的就是这个洞。
+
+**做法（已落地，未提交）**：
+- 模型层新增 `packages/core/src/api/model/agent/user-input.ts`：`class UserInput { constructor(readonly text: string, readonly attachments: readonly (MessageAttachment | AnnotateDraft)[] = []) {} }`，从 `model/agent` 公开导出（快照只收运行时导出 `UserInput`，`UserInputAttachment` 是纯类型不进快照）。
+- 核心 `AgentTurnManager.run(sessionId, input)`：删掉正文扫描与合并、`excludedScanRanges`、`stream` 参数（改为自己读 `persistentPreferences.getLlmStreamEnabled()`，读失败退回流式并记日志，口径同子会话）、`allowResumeWithoutInput`（没输入时看末条角色，是 user 就续跑，否则 `AGENT_MESSAGE_EMPTY`）、四个回调。`RunAgentTurnOptions` 文件删除。
+- 手机端：`startRun(sessionId, projectId, input: UserInput, {onStarted?, onSettled?})`；输入框把「路径 / 技能附件 + 批注草稿」合成一个 `UserInput`；「追加成功后清输入框」改成 `onStarted`（运行开始事件到达时触发，空续跑等不走开始的路径仍由 `onSettled` 兜底）。`agentRunManager`、`AgentRunService`、`agent-run.port`、`runRepository.run` 转发层删除——它们唯一的存在意义是 `onRunFailed` 开发日志；流式单元管理器直接取 `agentTurn` 行。测试里的假件行名从 `agentRunManager` 改成 `agentTurn`。
+- `ComposerSendScan.scanForSend`（app 请核心解析草稿）没动。
+
+**验证里的坑**：
+- 手机端从核心的 dist 读类型，核心改接口后要先 `npm run build` 再查手机端。
+- 手机端 `session-stream-unit-persist` / `s6-wiring` / `manager.service` 里的「前奏期停止」几条红是存量：源码在 R14 之后 `acceptRun(sessionId)` 传的是字符串，测试假件还按 `{sessionId}` 对象读，和这次改动无关（HEAD 源码同样）。
+- 核心的 run 服务测试（`run-agent-turn.test.ts` 等）一直按 `run({projectId, sessionId}, text, options)` 的旧形状调用，是存量过时，这次一并改成新签名。

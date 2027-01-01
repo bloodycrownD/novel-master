@@ -145,8 +145,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.chat.attachment_path_blank",
     "error.chat.annotate_render_range_pair_required",
     "error.chat.annotate_render_range_order",
-    "error.chat.annotate_offset_pair_required",
-    "error.chat.annotate_offset_order",
     "error.chat.composer_token_range_order",
     "error.chat.attachment_skill_name_required",
     "error.chat.attachment_name_display_tag_forbidden",

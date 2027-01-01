@@ -23,6 +23,7 @@ import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-s
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import {Container} from '@/lib/container';
 import type { ChatMessageData } from '@novel-master/core/model/message';
+import {UserInput} from '@novel-master/core/model/agent';
 
 const CLOCK_START_MS = 2_000_000;
 
@@ -104,7 +105,7 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     Container.register('messages', messages as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
-    Container.register('agentRunManager', {run: () => new Promise(() => undefined)} as never);
+    Container.register('agentTurn', {run: () => new Promise(() => undefined)} as never);
     // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
     // 随行数据给），估算器工厂给 gpt 起点权重。
     Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
@@ -196,7 +197,7 @@ function startRun(
     sessionId: string,
     runId: string,
 ): void {
-    expect(h.manager.startRun(sessionId, 'p', 'hi').ok).toBe(true);
+    expect(h.manager.startRun(sessionId, 'p', new UserInput('hi')).ok).toBe(true);
     publishStarted(h.eventBus, sessionId, runId);
 }
 
@@ -340,7 +341,7 @@ describe('tool-use 订阅与 tools-only stream-batch（T-SP16）', () => {
     });
 
     it('非 running（starting）与错 runId 的 tool-use 忽略', () => {
-        h.manager.startRun('s', 'p', 'hi');
+        h.manager.startRun('s', 'p', new UserInput('hi'));
         // starting：runId 未回填
         publishToolUse(h.eventBus, 's', 'r1', 'tool-early');
         expect(h.manager.snapshot('s')?.streamRows.at(-1)?.tools).toEqual([]);

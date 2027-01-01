@@ -50,7 +50,7 @@ export const AttachmentXmlCodec = {
             originalText: draft.originalText,
             userAnnotation: draft.userAnnotation
         };
-        for (const key of ["renderStart", "renderEnd", "startOffset", "endOffset", "startLine", "endLine", "startCol", "endCol"] as const) {
+        for (const key of ["renderStart", "renderEnd", "startLine", "endLine"] as const) {
             const value = draft[key];
             if (value != null) {
                 params[key] = value;
@@ -89,12 +89,8 @@ export const AttachmentXmlCodec = {
             let userAnnotation = "";
             let renderStart: number | undefined;
             let renderEnd: number | undefined;
-            let startOffset: number | undefined;
-            let endOffset: number | undefined;
             let startLine: number | undefined;
             let endLine: number | undefined;
-            let startCol: number | undefined;
-            let endCol: number | undefined;
             if (typeof att.content === "string") {
                 const actions = UserVfsTurnViewBuilder.parseActions(att.content);
                 const annotate = actions.find((a) => a.name === "annotate");
@@ -106,30 +102,22 @@ export const AttachmentXmlCodec = {
                     userAnnotation = Coerce.string(annotate.params.userAnnotation);
                     renderStart = Coerce.integerAtLeast(annotate.params.renderStart, 0);
                     renderEnd = Coerce.integerAtLeast(annotate.params.renderEnd, 0);
-                    startOffset = Coerce.integerAtLeast(annotate.params.startOffset, 0);
-                    endOffset = Coerce.integerAtLeast(annotate.params.endOffset, 0);
                     startLine = Coerce.integerAtLeast(annotate.params.startLine, 1);
                     endLine = Coerce.integerAtLeast(annotate.params.endLine, 1);
-                    startCol = Coerce.integerAtLeast(annotate.params.startCol, 1);
-                    endCol = Coerce.integerAtLeast(annotate.params.endCol, 1);
                 }
             }
             if (!path || AnnotateDraftSchema.isMessagePath(path)) {
                 continue;
             }
             const renderOk = renderStart != null && renderEnd != null && renderStart < renderEnd;
-            const offsetsOk = startOffset != null && endOffset != null && startOffset < endOffset;
             out.push({
                 id: `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
                 path,
                 originalText,
                 userAnnotation,
                 ...(renderOk ? {renderStart, renderEnd} : {}),
-                ...(offsetsOk ? {startOffset, endOffset} : {}),
                 ...(startLine != null ? {startLine} : {}),
                 ...(endLine != null ? {endLine} : {}),
-                ...(startCol != null ? {startCol} : {}),
-                ...(endCol != null ? {endCol} : {}),
             });
         }
         return out;

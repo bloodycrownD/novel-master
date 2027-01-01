@@ -22,12 +22,8 @@ const ANNOTATE = {
     userAnnotation: "批注",
     renderStart: 0,
     renderEnd: 4,
-    startOffset: 10,
-    endOffset: 14,
     startLine: 2,
     endLine: 2,
-    startCol: 1,
-    endCol: 4,
 };
 
 const DRAFT = {
@@ -120,9 +116,7 @@ describe("chat wire decoders: structural errors carry paths", () => {
             [{ userAnnotation: 1 }, "userAnnotation: expected string"],
             [{ renderStart: -1 }, "renderStart: expected non-negative integer"],
             [{ renderEnd: 1.5 }, "renderEnd: expected non-negative integer"],
-            [{ startOffset: "10" }, "startOffset: expected non-negative integer"],
             [{ startLine: 0 }, "startLine: expected positive integer"],
-            [{ endCol: 0 }, "endCol: expected positive integer"],
         ];
         for (const [patch, expectedDetail] of cases) {
             const error = failureOf(AnnotateDraftSchema.decode({ ...ANNOTATE, ...patch }));
@@ -175,14 +169,11 @@ describe("chat wire decoders: preserved business errors", () => {
         assert.deepEqual(mismatch.messageParams, { expected: "/right.md" });
     });
 
+
     it("批注区间业务错误保留 i18n descriptor", () => {
         const { renderEnd: _renderEnd, ...withoutRenderEnd } = ANNOTATE;
         assertBusinessError(AnnotateDraftSchema.decode(withoutRenderEnd), "error.chat.annotate_render_range_pair_required");
         assertBusinessError(AnnotateDraftSchema.decode({ ...ANNOTATE, renderStart: 4, renderEnd: 4 }), "error.chat.annotate_render_range_order");
-
-        const { endOffset: _endOffset, ...withoutEndOffset } = ANNOTATE;
-        assertBusinessError(AnnotateDraftSchema.decode(withoutEndOffset), "error.chat.annotate_offset_pair_required");
-        assertBusinessError(AnnotateDraftSchema.decode({ ...ANNOTATE, startOffset: 14, endOffset: 10 }), "error.chat.annotate_offset_order");
     });
 
     it("composer tokenRanges 顺序错误保留 i18n descriptor", () => {

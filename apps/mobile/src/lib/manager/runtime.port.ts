@@ -71,8 +71,7 @@ export interface MobileNovelMasterRuntime {
     readonly chatParts: CoreRows['chatPartsService'];
     /**
    * 会话流式单元编排器（门禁、事件驱动 refcount、通知、前台保活、
-   * per-session 单元注册表与投影订阅）。Step 6 起替换旧 agentRunManager
-   * （不留双轨，调用方同批改完）。
+   * per-session 单元注册表与投影订阅）。run 入口直接取核心的 agentTurn 行。
    *
    * 工厂阶段不实例化（避免纯工厂带副作用）；由 src/bootstrap/app-entry 的
    * startMobileApp 在 runtime 创建完成后装配（构造注入 core 的

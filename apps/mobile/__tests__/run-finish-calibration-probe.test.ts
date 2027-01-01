@@ -20,6 +20,7 @@ import {
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
+import {UserInput} from '@novel-master/core/model/agent';
 
 // R14：受理门禁/在途判定的真源收核心——dist 直构真 SessionRunUnitManager + 真 agent
 // abort registry（与生产装配同源，session-stream-unit-persist.test 同款 harness）。
@@ -244,7 +245,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
         // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，
         // 挂起实现保持「终态只由校准兜底驱动」的现场。
-        Container.register('agentRunManager', {run: runAgentTurn} as never);
+        Container.register('agentTurn', {run: runAgentTurn} as never);
         // 消息读口已收敛 queryByParams 单口（返回 Result 空集；旧 listBySession/Tail/Page 已退役）。
         Container.register('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))} as never);
         Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
@@ -258,7 +259,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
     it('事件丢失（registry 已无注册）→ 轮询校准 settle(failed) 且 refcount 归零', async () => {
         // runAgentTurn 挂起 + FINISHED 永不到达 = 终态事件丢失现场。
         const h = createManagerHarness();
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 'a',
             projectId: 'p',
@@ -277,7 +278,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
 
     it('前台回焦触发校准（AppState → active 走 calibrate 路径）', async () => {
         const h = createManagerHarness();
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 'a',
             projectId: 'p',
@@ -293,7 +294,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
 
     it('starting 单元（RUN_STARTED 未达、runId 未回填）不参与校准——受理空窗防误杀', async () => {
         const h = createManagerHarness();
-        h.manager.startRun('a', 'p', 'hi');
+        h.manager.startRun('a', 'p', new UserInput('hi'));
         expect(h.manager.snapshot('a')?.status).toBe('starting');
 
         appStateListener('active');

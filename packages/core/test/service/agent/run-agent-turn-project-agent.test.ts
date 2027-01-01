@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { AppErrorOps } from "../../../src/api/common/errors/app-error.js";
-import {  SerializationDecode  } from "../../../src/api/common/serialization/serialization-decode.js";
-import type { ZodType } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { Agent } from "../../../src/api/model/agent/agent.js";
+import {  UserInput  } from "../../../src/api/model/agent/user-input.js";
+import { SimpleEventBus } from "@novel-master/core/common";
 import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -17,9 +17,9 @@ import {  SqliteProjectRepository  } from "../../../src/internal/domain/reposito
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
-/** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
-function decode<T>(raw: unknown, schema: ZodType<T>): T {
-    return unwrap(SerializationDecode.decode(raw, schema));
+/** agent 定义 wire 文档解码（已改返回 Result）：测试内统一解包——Ok 取 value，Err 抛 error。 */
+function decode(raw: unknown): AgentDefinition {
+    return unwrap(agentDefinitionSchema.decode(raw));
 }
 
 /** 幂等覆盖写（旧 upsert 语义）：位置已占转整篇替换——"global-agent" 在跨用例间重种。 */
@@ -46,7 +46,7 @@ const customDefinition: AgentDefinition = {
             {
                 name: "sys",
                 type: "text",
-                role: "user",
+                role: "assistant",
                 content: "CUSTOM_PROJECT_PROMPT",
             },
         ],
@@ -64,6 +64,7 @@ type ProjectAgentRuntime = {
     readonly modelRequests: AgentTurnDeps["modelRequests"];
     readonly eventBus: AgentTurnDeps["eventBus"];
     readonly sessions: AgentTurnDeps["sessions"];
+    readonly observed: { definition?: AgentDefinition; savedModelId?: string };
 };
 
 async function makeRuntime(
@@ -73,17 +74,18 @@ async function makeRuntime(
         conn: ctx.conn,
         state: ctx.state,
         messages: {
-            listBySession: async () => [],
-            append: async () => ({ id: "m1", role: "user", content: [] }),
-            delete: async () => undefined,
+            queryByParams: async () => Result.ok([]),
+            append: async () => Result.ok({ id: "m1", role: "user", content: [] }),
+            delete: async () => Result.ok(undefined),
         } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {
             capture: async () => Result.ok(undefined),
             release: async () => Result.ok(undefined),
         } as unknown as AgentTurnDeps["messageCheckpointManager"],
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
-        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
+        eventBus: new SimpleEventBus() as unknown as AgentTurnDeps["eventBus"],
         sessions: ctx.sessions as unknown as AgentTurnDeps["sessions"],
+        observed: {},
     };
 }
 
@@ -97,6 +99,17 @@ function turnService(runtime: ProjectAgentRuntime) {
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpointManager"]);
     registerInternalRow("modelRequestService", runtime.modelRequests as unknown as CoreSet["modelRequestService"]);
     registerInternalRow("eventBus", runtime.eventBus);
+    // 运行器桩：捕获解析后的 definition / savedModelId（旧 onAfterResolveModel 回调位点现由 runner 入参承载）。
+    registerInternalRow("agentRunner", {
+        run: (input: { definition: AgentDefinition; savedModelId: string }) => {
+            runtime.observed.definition = input.definition;
+            runtime.observed.savedModelId = input.savedModelId;
+            return {
+                result: Promise.resolve(Result.ok({ stepsExecuted: 0, finished: true, stopReason: "completed" as const, rounds: [] })),
+                abort: () => {},
+            };
+        },
+    } as unknown as CoreSet["agentRunner"]);
     return core.get("agentTurnService");
 }
 
@@ -111,13 +124,12 @@ describe("runAgentTurn project agent config", () => {
                 name: "全局 Agent",
                 prompts: {
                     persist: {
-                        sys: { type: "text", role: "user", content: "GLOBAL_PROMPT" },
+                        sys: { type: "text", role: "assistant", content: "GLOBAL_PROMPT" },
                     },
                     dynamic: {},
                 },
                 model: ctx.seededModel.id,
             },
-            agentDefinitionSchema,
         ));
         unwrap(await ctx.state.setCurrentAgentId("global-agent"));
         unwrap(await ctx.state.setCurrentModelId(ctx.seededModel.id));
@@ -130,22 +142,17 @@ describe("runAgentTurn project agent config", () => {
         unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "global-agent" }));
 
         const runtime = await makeRuntime(ctx);
-        let capturedDefinition: AgentDefinition | undefined;
 
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: project.id, sessionId: session.id },
-                "hello",
-                {
-                    onAfterResolveModel: async (resolveCtx) => {
-                        capturedDefinition = resolveCtx.definition;
-                    },
-                },
+                session.id,
+                new UserInput("hello"),
             ));
         } catch {
-            // runner deps stubbed; onAfterResolveModel runs before runner
+            // runner deps stubbed; resolve 发生在进入 runner 之前
         }
 
+        const capturedDefinition = runtime.observed.definition;
         assert.ok(capturedDefinition != null);
         // 走 session 级 global-agent，不是项目专属 customDefinition。
         assert.equal(capturedDefinition.name, "全局 Agent");
@@ -166,13 +173,12 @@ describe("runAgentTurn project agent config", () => {
                 name: "全局 Agent",
                 prompts: {
                     persist: {
-                        sys: { type: "text", role: "user", content: "GLOBAL_PROMPT" },
+                        sys: { type: "text", role: "assistant", content: "GLOBAL_PROMPT" },
                     },
                     dynamic: {},
                 },
                 model: ctx.seededModel.id,
             },
-            agentDefinitionSchema,
         ));
         unwrap(await ctx.state.setCurrentAgentId("global-agent"));
         unwrap(await ctx.state.setCurrentModelId(ctx.seededModel.id));
@@ -184,13 +190,12 @@ describe("runAgentTurn project agent config", () => {
                 name: "会话绑定 Agent",
                 prompts: {
                     persist: {
-                        sys: { type: "text", role: "user", content: "SESSION_BIND_PROMPT" },
+                        sys: { type: "text", role: "assistant", content: "SESSION_BIND_PROMPT" },
                     },
                     dynamic: {},
                 },
                 model: ctx.seededModel.id,
             },
-            agentDefinitionSchema,
         ));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -198,23 +203,17 @@ describe("runAgentTurn project agent config", () => {
         unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "session-bind-agent" }));
 
         const runtime = await makeRuntime(ctx);
-        let capturedDefinition: AgentDefinition | undefined;
-        let capturedModel: string | undefined;
         try {
             unwrap(await turnService(runtime).run(
-                { projectId: project.id, sessionId: session.id },
-                "hello",
-                {
-                    onAfterResolveModel: async (resolveCtx) => {
-                        capturedDefinition = resolveCtx.definition;
-                        capturedModel = resolveCtx.savedModelId;
-                    },
-                },
+                session.id,
+                new UserInput("hello"),
             ));
         } catch {
-            // runner deps stubbed; onAfterResolveModel runs before runner
+            // runner deps stubbed; resolve 发生在进入 runner 之前
         }
 
+        const capturedDefinition = runtime.observed.definition;
+        const capturedModel = runtime.observed.savedModelId;
         // 透传 sessionId 后 resolver 走 session 分支，拿到 bind agent 的 definition。
         assert.ok(capturedDefinition != null);
         assert.equal(capturedDefinition.name, "会话绑定 Agent");

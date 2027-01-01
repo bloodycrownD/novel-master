@@ -147,7 +147,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
     fakeServices('messages', mockMessagesDeps);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
     // options) 触达——断言面保持打在 mockRunAgentTurn 上。
-    fakeServices('agentRunManager', {run: mockRunAgentTurn});
+    fakeServices('agentTurn', {run: mockRunAgentTurn});
     fakeServices('notifications', new AgentFinishedNotification());
     fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
     fakeServices('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});

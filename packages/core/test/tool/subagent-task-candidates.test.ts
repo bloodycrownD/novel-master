@@ -31,17 +31,18 @@ import type { LlmProtocolManager } from "../../src/internal/domain/manager/model
 import type { AgentTurnService } from "../../src/api/service/agent/port/agent-turn.port.js";
 import { CoreContainer } from "../../src/api/registry/core-container.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
-import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
+import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { Completed } from "../../src/api/common/errors/outcome.js";
 import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
 import { Agent } from "../../src/api/model/agent/agent.js";
+import { UserInput } from "../../src/api/model/agent/user-input.js";
 import type { AgentManager } from "../../src/internal/domain/manager/agent/agent.manager.js";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
-import { subagentTool } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "@/internal/domain/model/tool/tool-context.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/api/model/llm/index.js";
+import type { TaskToolInput, TaskToolOutput } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 // 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
 // 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
 import { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
@@ -97,7 +98,17 @@ function makeTaskToolCtx(projectId: string, manager: AgentManager, capturedDefs:
             return Result.ok({ stepsExecuted: 1, finished: true, stopReason: "completed" as const, rounds: [] });
         },
     };
-    return { vfs: {} as unknown as VfsManager, projectId, sessionId: "parent", subagent };
+    return { vfs: {} as unknown as VfsManager, projectId, sessionId: "parent", session: { id: "parent", projectId } as never, subagent };
+}
+
+async function runTask(input: TaskToolInput, ctx: BuiltinToolContext): Promise<Result<TaskToolOutput, AppError>> {
+    const subagent = (ctx as unknown as { subagent: { createChildSession: (title: string) => Promise<Result<string, AppError>> } }).subagent;
+    registerInternalRow("subagentSession", {
+        createChildSession: async (_parentId: string, _projectId: string, title?: string) => subagent.createChildSession(title ?? ""),
+    } as never);
+    const outcome = await CoreContainer.get("subagentTool").run(input, ctx as never).result;
+    assert.equal(outcome.kind, "completed", "task tool 应已完成");
+    return (outcome as { readonly value: Result<TaskToolOutput, AppError> }).value;
 }
 
 /** 一轮纯文本完成响应。 */
@@ -133,9 +144,9 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): 
         createdAtMs: 0,
         updatedAtMs: 0,
         settings: {
-            schemaVersion: 2,
-            internal: { contextWindowTokens: 100000 },
-            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            contextWindowTokens: 100000,
+            sampling: { enabled: false },
+            thinkingLevel: "off",
         },
     };
     // 主 run 与子 run（child-worker def.model=PROJECT_MODEL_ID）各一行；旧行为是
@@ -199,7 +210,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         // 收进 Map——同层重名收敛为一条，subagent-tool 的「命中多个定义文件」歧义分支在合并视图下
         // 已不可达。用例改钉现行行为：恰好派发一次、派发的就是该展示名的定义。
         const capturedDefs: AgentDefinition[] = [];
-        const out = unwrap(await subagentTool.run({ description: "t", prompt: "p", subagentName: name }, makeTaskToolCtx(pid, registry, capturedDefs)));
+        const out = unwrap(await runTask({ description: "t", prompt: "p", subagentName: name }, makeTaskToolCtx(pid, registry, capturedDefs)));
         assert.equal(capturedDefs.length, 1, "同层重名收敛后应恰好派发一次");
         assert.equal(capturedDefs[0]!.name, name, "派发的应是该展示名的定义");
         assert.ok(out.subagentSessionId != null && out.subagentSessionId.length > 0, "应回流子会话 id");
@@ -214,7 +225,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         await writeAgentFile(ctx, `${VfsRoots.agentRoot("project", pid)}/agent-p-${testIsolationSuffix()}.yaml`, unwrap(AgentYamlCodec.encode(subagentDef(name, { description: "项目覆盖版" }))));
 
         const capturedDefs: AgentDefinition[] = [];
-        unwrap(await subagentTool.run({ description: "t", prompt: "p", subagentName: name }, makeTaskToolCtx(pid, registry, capturedDefs)));
+        unwrap(await runTask({ description: "t", prompt: "p", subagentName: name }, makeTaskToolCtx(pid, registry, capturedDefs)));
         assert.equal(capturedDefs.length, 1, "跨层同名收敛后应正常派发（不报歧义）");
         assert.equal(capturedDefs[0]!.description, "项目覆盖版", "派发的应是被覆盖后生效的项目层版本");
     });
@@ -231,7 +242,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
         const capturedDefs: AgentDefinition[] = [];
         await rejectsErr(
-            subagentTool.run({ description: "t", prompt: "p", subagentName: ghostName }, makeTaskToolCtx(pid, registry, capturedDefs)),
+            runTask({ description: "t", prompt: "p", subagentName: ghostName }, makeTaskToolCtx(pid, registry, capturedDefs)),
             (err: unknown) => {
                 if (!AppErrorOps.is(err, "TOOL_FAILED")) return assert.fail(`应报 TOOL_FAILED，实际：${err instanceof Error ? err.message : err}`);
                 assert.ok(err.message.includes(`未找到名为 "${ghostName}"`), `invalid 展示名应查无此代理，实际：${err.message}`);
@@ -258,7 +269,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turn.run( { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
+        unwrap(await turn.run(session.id, new UserInput("你好")));
         assert.equal(modelRequests.toolsByCall.length, 1);
         assertTaskDescription(modelRequests.toolsByCall[0], goodName, ghostName, ghostFile, "主 run");
     });
@@ -286,7 +297,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        const result = unwrap(await turn.run( { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
+        const result = unwrap(await turn.run(session.id, new UserInput("请派生子代理")));
         assert.equal(result.stopReason, "completed");
         assert.equal(modelRequests.toolsByCall.length, 3, `应恰好 3 次 model 调用（主/子/主），实际=${modelRequests.toolsByCall.length}`);
         // 子装配点 ：1326 同型 filter 的行为面：清单含 invalid 条目时子 run 仍正常装配

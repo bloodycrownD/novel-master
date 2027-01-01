@@ -36,6 +36,7 @@ import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { Agent } from "../../../src/api/model/agent/agent.js";
+import { UserInput } from "../../../src/api/model/agent/user-input.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import type { AgentTurnDeps } from "../../../src/api/service/agent/port/agent-turn.port.js";
@@ -51,6 +52,7 @@ import { LlmProvider } from "../../../src/api/model/provider/provider.js";
 import type { ProviderManager } from "../../../src/internal/domain/manager/provider/provider.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  FileCacheCodec  } from "../../../src/internal/domain/component/session-kkv/file-cache-codec.js";
+import {  FileCache  } from "../../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import { VfsRuleCodec } from "../../../src/internal/domain/component/vfs/vfs-rule-codec.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -79,7 +81,7 @@ const childAgentDef: AgentDefinition = {
 /** T-SS-7 用：开启常驻工作区的子 agent（触发 workplace 装配 + KKV 快照写入）。 */
 const workplaceChildAgentDef: AgentDefinition = {
     ...childAgentDef,
-    prompts: { persist: [], dynamic: [], workplace: "i have seen workplace" },
+    prompts: { persist: [], dynamic: [], workplace: true },
 };
 
 function writeToolUseResponse(toolUseId: string, filePath: string, content: string): LlmChatResult {
@@ -187,7 +189,7 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
                 handlers.set(type, set);
             }
             set.add(handler);
-            return () => set!.delete(handler);
+            return { unsubscribe: () => set!.delete(handler) };
         },
         unsubscribe: (type: string, handler: (payload: unknown) => void) => {
             handlers.get(type)?.delete(handler);
@@ -242,9 +244,9 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
         createdAtMs: 0,
         updatedAtMs: 0,
         settings: {
-            schemaVersion: 2,
-            internal: { contextWindowTokens: 100000 },
-            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            contextWindowTokens: 100000,
+            sampling: { enabled: false },
+            thinkingLevel: "off",
         },
     };
     // 主 run 与子 run（def.model=PROJECT_MODEL_ID）各一行；旧行为是 findById(any) 恒回
@@ -478,7 +480,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run(parent.id, new UserInput("派生子代理")));
 
         assert.ok(childIds.length === 1, "应只创建 1 个子 session");
         assert.deepEqual(vfsWrites, [`${parentRoot}/t3.md`], "子 agent 写文件经登记表 vfsManager 行（同一棵树，无 per-session 分派）");
@@ -515,7 +517,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写文件", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run(parent.id, new UserInput("派生子代理写文件")));
 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
@@ -557,7 +559,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写后读", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run(parent.id, new UserInput("派生子代理写后读")));
 
         // 子 agent read/write 走同一父工作区视图：read 的 tool_result 应含刚写的内容。
         const childId = childIds[0]!;
@@ -620,7 +622,7 @@ describe("T-SS-6：子 agent VFS 变更通知（vfsMutated 标志）", () => {
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run(parent.id, new UserInput("派生子代理")));
 
         const childId = childIds[0]!;
 
@@ -680,7 +682,8 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理装配工作区", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run(parent.id, new UserInput("派生子代理装配工作区")));
+        await FileCache.settlePendingBackfills();
 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
@@ -759,7 +762,7 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "连派两个子代理", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run(parent.id, new UserInput("连派两个子代理")));
 
         assert.equal(childIds.length, 2, "应创建 2 个兄弟子 session");
         const [childA, childB] = childIds;

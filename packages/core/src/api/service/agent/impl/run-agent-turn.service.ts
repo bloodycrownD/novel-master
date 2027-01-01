@@ -17,7 +17,7 @@ import type {StreamFinalRateSnapshot} from "@/api/model/chat/stream-final-rate.j
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
-import type {RunAgentTurnOptions} from "@/api/model/agent/run-agent-turn-options.js";
+import type {UserInput} from "@/api/model/agent/user-input.js";
 import type {AgentTurnService} from "../port/agent-turn.port.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import type {AgentTurnManager} from "@/internal/domain/manager/agent/agent-turn.manager.js";
@@ -31,8 +31,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get agentTurnManager(): AgentTurnManager { return CoreContainer.get("agentTurnManager"); }
     private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
 
-    async run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
-        return this.agentTurnManager.run(sessionId, userContent, options);
+    async run(sessionId: string, input: UserInput): Promise<Result<AgentRunResult, AppError>> {
+        return this.agentTurnManager.run(sessionId, input);
     }
 
     isSessionRunActive(sessionId: string): boolean {

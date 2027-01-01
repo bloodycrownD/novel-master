@@ -9,7 +9,6 @@ import type {CompactionConditionsService, CompactionRunService} from '@novel-mas
 import type {PromptUsageService} from '@novel-master/core/service/tokenizer';
 import type {SessionCacheService} from '@novel-master/core/service/session-cache';
 import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {AgentRunManager} from '@/lib/manager/agent-run.manager';
 import type {DbBackupManager} from '@/lib/manager/db-backup.manager';
 import type {ManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 import type {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
@@ -28,7 +27,6 @@ import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {MaintenanceRepositoryPort} from '@/lib/repository/maintenance/port/maintenance.port';
 import type { PromptService } from "@novel-master/core/service/prompt";
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
-import type {AgentRunService} from './agents/port/agent-run.port';
 import type {AgentsService} from '@/api/agents/agents.service';
 import type {AppearanceService} from './appearance/port/appearance.port';
 import type {AnnotateDraftService} from './chat/port/annotate-draft.port';
@@ -190,16 +188,12 @@ export interface ServiceRows {
     readonly workplaceBlock: WorkplaceBlockService;
     /** 聊天发送编排（core AgentTurnService 接口面）：核心包工厂 AgentServiceFactory.createTurnService(deps) 一次性装配；deps 经 registry 的 lazySlice 懒载体整体懒解析（撞名键映射 skills←coreSkills、mcp←coreMcp，§3.2，不标 ◆）。 */
     readonly agentTurn: AgentTurnService;
-    /** 智能体 run 管理器（类 AgentRunManager 的实例；run 本体与 onRunFailed 日志增强逻辑，agentRun 行改薄壳转调，sessionStreamUnitManager 行消费，同层依赖整改②）。 */
-    readonly agentRunManager: AgentRunManager;
     // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行；
     // 原拟的 runStateService 行随「纯内存模式」死分支删除退役：生产恒持久化、开关无消费方）——
     /** 实时 token 估算器工厂（组装根 app-entry 原注入的 tokenEstimatorFactory 收进本行；按会话模型解析，未就绪用 gpt 起点权重）。 */
     readonly tokenEstimatorFactory: SessionStreamTokenEstimatorFactory;
     /** 流式单元编排器的调优旋钮（yieldQuantum / settledGraceMs / maxSettledUnits，原构造旋钮参数收进本配置行；行体给生产缺省值，测试经 register 换数据）。 */
     readonly streamUnitTuning: SessionStreamUnitTuning;
-    /** 跑一轮对话唯一通道：逻辑本体住 agentRunManager（onRunFailed 日志增强随逻辑搬入，同层依赖整改②），本行改薄壳转调；manager 接芯 runAgentTurn 消费（§4.2）。 */
-    readonly agentRun: AgentRunService;
     // files 域行（W4 批，spec §3.2/§5.2 最终态）：工厂行 + read() 去形参（engine）
     /** 程序化文件操作唯一出口：会话保存 / zip 字节拾取 / VFS 与工作区手机端句柄 / 模板同步两口。 */
     readonly files: FilesService;

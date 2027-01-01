@@ -200,8 +200,6 @@ hello world
             path,
             originalText: 'hello',
             userAnnotation: '旧稿',
-            startOffset: content.indexOf('hello'),
-            endOffset: content.indexOf('hello') + 5,
         });
 
         await act(async () => {

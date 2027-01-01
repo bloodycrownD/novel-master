@@ -26,13 +26,9 @@ describe("T-RG1 annotateDraftSchema renderStart/renderEnd", () => {
             path: "/old.md",
             originalText: "旧",
             userAnnotation: "说明",
-            startOffset: 10,
-            endOffset: 14,
         });
         assert.equal(legacy.renderStart, undefined);
         assert.equal(legacy.renderEnd, undefined);
-        assert.equal(legacy.startOffset, 10);
-        assert.equal(legacy.endOffset, 14);
 
         const bare = annotateDraftSchema.parse({
             id: "r3",
@@ -140,8 +136,6 @@ describe("T-RG1 annotateDraftSchema renderStart/renderEnd", () => {
         assert.equal(legacyParsed.length, 1);
         assert.equal(legacyParsed[0]!.renderStart, undefined);
         assert.equal(legacyParsed[0]!.renderEnd, undefined);
-        assert.equal(legacyParsed[0]!.startOffset, 2);
-        assert.equal(legacyParsed[0]!.endOffset, 5);
     });
 
     it("残缺/非法 render 对在 parse 时丢弃", () => {

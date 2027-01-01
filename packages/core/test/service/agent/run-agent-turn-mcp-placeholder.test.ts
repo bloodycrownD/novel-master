@@ -20,7 +20,7 @@ import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { Agent } from "../../../src/api/model/agent/agent.js";
-import { BuiltinTools } from "../../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
+import { UserInput } from "../../../src/api/model/agent/user-input.js";
 import type { LlmProtocolManager } from "../../../src/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmProtocolKind } from "../../../src/api/model/llm/index.js";
 import type { LlmChatRequest } from "../../../src/internal/domain/model/llm/llm-chat-request.js";
@@ -164,11 +164,11 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
         modelName: "test-model",
         createdAtMs: 0,
         updatedAtMs: 0,
-        settings: {
-            schemaVersion: 2,
-            internal: { contextWindowTokens: 100000 },
-            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
-        },
+                settings: {
+                    contextWindowTokens: 100000,
+                    sampling: { enabled: false },
+                    thinkingLevel: "off",
+                },
     };
     // 主 run 与子 run（def.model=PROJECT_MODEL_ID）各一行；旧行为是 findById(any) 恒回
     // enabled 行，真库等价形态 = 两行都种（projectModelEnabled 供「子模型已关闭」用例翻转）。
@@ -201,7 +201,7 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
                 handlers.set(type, set);
             }
             set.add(handler);
-            return () => set!.delete(handler);
+            return { unsubscribe: () => set!.delete(handler) };
         },
         unsubscribe: (type: string, handler: (payload: unknown) => void) => {
             handlers.get(type)?.delete(handler);
@@ -251,7 +251,7 @@ async function runSingleTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, 
     const runtime = await makeRuntime(ctx, { modelRequests, mcp: args.mcp });
     await ctx.state.setCurrentAgentId("test-default-agent");
     unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
-    const result = unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "打个招呼", { stream: false, onStream: () => {} }));
+    const result = unwrap(await turnService(runtime).run(session.id, new UserInput("打个招呼")));
     assert.equal(result.stopReason, "completed");
     return modelRequests.toolNames;
 }
@@ -269,7 +269,7 @@ async function runTaskTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, ar
     const runtime = await makeRuntime(ctx, { modelRequests, mcp: args.mcp });
     await ctx.state.setCurrentAgentId("test-default-agent");
     unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
-    const result = unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
+    const result = unwrap(await turnService(runtime).run(session.id, new UserInput("请派生子代理完成任务")));
     assert.equal(result.stopReason, "completed");
     assert.equal(modelRequests.toolNames.length, 3, `应有 3 次 model 调用（主/子/主），实际=${modelRequests.toolNames.length}`);
     return modelRequests.toolNames;
@@ -281,9 +281,6 @@ async function runTaskTurn(ctx: ReturnType<typeof getNovelMasterTestContext>, ar
  * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
 function turnService(runtime: AgentTurnRuntime) {
     const core = freshCore(runtime.conn);
-    // freshCore 新建一代清空了 toolRegistry 行缓存，内置工具要补注册（runner 经
-    // toolRegistry.getByNames 取定义，空表 = 模型侧 0 工具）。
-    BuiltinTools.ensure();
     registerInternalRow("persistentStateService", runtime.state);
     registerInternalRow("sessionRuntimeService", runtime.sessions as unknown as CoreSet["sessionRuntimeService"]);
     registerInternalRow("messageRuntimeService", runtime.messages as unknown as CoreSet["messageRuntimeService"]);

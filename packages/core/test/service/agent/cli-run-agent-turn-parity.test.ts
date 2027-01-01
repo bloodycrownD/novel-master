@@ -11,8 +11,8 @@ import {  describe, it  } from "node:test";
 import {  Result  } from "../../../src/api/common/errors/result.js";
 import { type AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
 import {  Agent  } from "../../../src/api/model/agent/agent.js";
-import type { AgentTurnService } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
+import {  UserInput  } from "../../../src/api/model/agent/user-input.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
@@ -41,7 +41,7 @@ const customDefinition: AgentDefinition = {
             {
                 name: "sys",
                 type: "text",
-                role: "user",
+                role: "assistant",
                 content: "CUSTOM_PROJECT_PROMPT",
             },
         ],
@@ -58,7 +58,7 @@ const globalDefinition: AgentDefinition = {
             {
                 name: "sys",
                 type: "text",
-                role: "user",
+                role: "assistant",
                 content: "GLOBAL_PROMPT",
             },
         ],
@@ -74,6 +74,7 @@ type TestRuntime = {
     readonly messageCheckpointManager: AgentTurnDeps["messageCheckpointManager"];
     readonly eventBus: AgentTurnDeps["eventBus"];
     readonly sessions: AgentTurnDeps["sessions"];
+    readonly observed: { definition?: AgentDefinition; savedModelId?: string };
 };
 
 async function makeRuntime(
@@ -86,6 +87,7 @@ async function makeRuntime(
         messageCheckpointManager: ctx.messageCheckpoint,
         eventBus: new SimpleEventBus(),
         sessions: sessionManagerFor(),
+        observed: {},
     };
 }
 
@@ -93,21 +95,13 @@ async function runUntilRunner(
     runtime: TestRuntime,
     scope: { projectId: string; sessionId: string },
     content: string,
-    options?: Parameters<AgentTurnService["run"]>[2],
-): Promise<AgentDefinition | undefined> {
-    let capturedDefinition: AgentDefinition | undefined;
+): Promise<TestRuntime["observed"]> {
     try {
-        unwrap(await turnService(runtime).run( scope, content, {
-            ...options,
-            onAfterResolveModel: async (resolveCtx) => {
-                capturedDefinition = resolveCtx.definition;
-                await options?.onAfterResolveModel?.(resolveCtx);
-            },
-        }));
+        unwrap(await turnService(runtime).run(scope.sessionId, new UserInput(content)));
     } catch {
         // runner deps stubbed；definition / flush 已在 runner 之前完成
     }
-    return capturedDefinition;
+    return runtime.observed;
 }
 
 /** di 测试改道：假件逐行登记进一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），
@@ -122,6 +116,17 @@ function turnService(runtime: TestRuntime) {
     registerInternalRow("messageCheckpointManager", runtime.messageCheckpointManager as unknown as CoreSet["messageCheckpointManager"]);
     registerInternalRow("eventBus", runtime.eventBus);
     registerInternalRow("vfsManager", getInternalRow("vfsManager") as unknown as CoreSet["vfsManager"]);
+    // 运行器桩：捕获解析后的 definition / savedModelId（旧 onAfterResolveModel 回调位点现由 runner 入参承载）。
+    registerInternalRow("agentRunner", {
+        run: (input: { definition: AgentDefinition; savedModelId: string }) => {
+            runtime.observed.definition = input.definition;
+            runtime.observed.savedModelId = input.savedModelId;
+            return {
+                result: Promise.resolve(Result.ok({ stepsExecuted: 0, finished: true, stopReason: "completed" as const, rounds: [] })),
+                abort: () => {},
+            };
+        },
+    } as unknown as CoreSet["agentRunner"]);
     return core.get("agentTurnService");
 }
 
@@ -156,10 +161,10 @@ describe("cli-run-agent-turn parity", () => {
             "hello",
         );
 
-        assert.ok(captured != null);
+        assert.ok(captured.definition != null);
         // 走 session 级 global-agent，不是项目专属 customDefinition。
-        assert.equal(captured.name, "全局 Agent");
-        assert.equal(captured.prompts.persist[0]?.content, "GLOBAL_PROMPT");
+        assert.equal(captured.definition.name, "全局 Agent");
+        assert.equal(captured.definition.prompts.persist[0]?.content, "GLOBAL_PROMPT");
     });
 
     it("T-R2：空续跑 + 已执行 VFS 写后 transcript 顺序不变（无 ops 注入，E-core）", async () => {
@@ -178,7 +183,6 @@ describe("cli-run-agent-turn parity", () => {
             runtime,
             { projectId: project.id, sessionId: session.id },
             "",
-            { allowResumeWithoutInput: true },
         );
 
         const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
@@ -210,7 +214,6 @@ describe("cli-run-agent-turn parity", () => {
             runtime,
             { projectId: project.id, sessionId: session.id },
             "",
-            { allowResumeWithoutInput: true },
         );
 
         const after = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));

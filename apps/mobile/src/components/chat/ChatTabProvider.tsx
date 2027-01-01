@@ -377,7 +377,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         }
     }, [manager, sessionId, projectId]);
 
-    // composer 的 onUserMessageAppended / onSettled 回调驱动：force 回源刷新
+    // composer 的运行开始 / 结束回调驱动：force 回源刷新
     // 消息面（用户消息行进基线；低频调用不合并）+ 刷新 token 讇签。
     const refreshChatTokenLabel = scope.refreshChatTokenLabel;
     const handleMessagesChanged = useCallback(

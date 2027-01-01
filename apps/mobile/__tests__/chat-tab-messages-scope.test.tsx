@@ -71,7 +71,7 @@ function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
     Container.register('sessions', runtime.sessions as never);
     Container.register('projects', runtime.projects as never);
     Container.register('messages', runtime.messages as never);
-    Container.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
+    Container.register('agentTurn', {run: jest.fn(async () => undefined)} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
     Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});

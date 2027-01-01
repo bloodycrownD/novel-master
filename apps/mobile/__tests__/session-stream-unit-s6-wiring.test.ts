@@ -20,6 +20,7 @@ import {Container} from '@/lib/container';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import {UserInput} from '@novel-master/core/model/agent';
 
 const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,
@@ -65,7 +66,7 @@ function buildHarness(): {
     Container.register('messages', {
         queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     } as never);
-    Container.register('agentRunManager', {run: mockRunAgentTurn as never} as never);
+    Container.register('agentTurn', {run: mockRunAgentTurn as never} as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // 持久化段生产恒启用（构造参数整改：原 runStateService 开关哨兵随纯内存死分支删除，
     // 受理即走 runRepository.acceptRun 登记，stop 的在途判定链路成立；触达一律经 runRepository 假件）。
@@ -117,7 +118,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
     });
 
     function startMainRun(): void {
-        h.manager.startRun('s1', 'p1', 'hi');
+        h.manager.startRun('s1', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
@@ -234,13 +235,13 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         h.manager.dispose();
         h = buildHarness();
 
-        h.manager.startRun('s1', 'p1', 'hi');
+        h.manager.startRun('s1', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's1',
             projectId: 'p1',
             runId: 'r1',
         });
-        h.manager.startRun('s3', 'p1', 'hi');
+        h.manager.startRun('s3', 'p1', new UserInput('hi'));
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
             sessionId: 's3',
             projectId: 'p1',

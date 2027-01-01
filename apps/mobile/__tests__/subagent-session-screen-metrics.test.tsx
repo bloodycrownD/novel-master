@@ -192,7 +192,7 @@ function buildHarness(): {
         queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     });
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
-    fakeServices('agentRunManager', {run: jest.fn()});
+    fakeServices('agentTurn', {run: jest.fn()});
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
     // 构造参数整改：旋钮与估算器工厂收进登记槽（yieldQuantum 同步 mock——fake timers
     // 下无需真实定时器；宽限期钉住 30s；估算器工厂给 gpt 起点权重）。

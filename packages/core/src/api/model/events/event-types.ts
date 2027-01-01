@@ -4,6 +4,8 @@
  * @module domain/model/events/event-types
  */
 
+import type {Session} from "@/api/model/session/session.js";
+
 /** User-configurable and lifecycle event type strings. */
 export const EVENT_AGENT_RUN_STARTED = "agent.run.started" as const;
 export const EVENT_AGENT_RUN_FINISHED = "agent.run.finished" as const;
@@ -57,6 +59,34 @@ export interface AgentRunFailedPayload {
     readonly projectId: string;
     readonly runId: string;
     readonly error: string;
+}
+
+/** 前奏期取消的终态事件：运行器还没起来，runId 为空、没有 VFS 改动。 */
+export class PreludeRunFinishedEvent implements AgentRunFinishedPayload {
+    readonly runId = "";
+    readonly stopReason = "cancelled";
+    readonly vfsMutated = false;
+    readonly sessionId: string;
+    readonly projectId: string;
+
+    constructor(session: Session) {
+        this.sessionId = session.id;
+        this.projectId = session.projectId;
+    }
+}
+
+/** 一轮运行失败、且运行器自己没发过终态时补发的事件：runId 为空，错误取一句话。 */
+export class TurnRunFailedEvent implements AgentRunFailedPayload {
+    readonly runId = "";
+    readonly sessionId: string;
+    readonly projectId: string;
+    readonly error: string;
+
+    constructor(session: Session, error: unknown) {
+        this.sessionId = session.id;
+        this.projectId = session.projectId;
+        this.error = error instanceof Error ? error.message : String(error);
+    }
 }
 
 export interface AgentStreamTextDeltaPayload {
