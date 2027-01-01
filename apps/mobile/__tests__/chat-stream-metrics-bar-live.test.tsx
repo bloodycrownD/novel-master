@@ -94,7 +94,7 @@ function buildHarness(): {
     // 给空转桩——受理门禁常开、run 态读写/水合/收尾 no-op。
     const runRepository = {
         canAcceptRun: () => true,
-        isRunActive: () => false,
+        isSessionRunActive: () => false,
         markRunStarted: () => undefined,
         recordRunState: () => undefined,
         writeThroughRunState: () => undefined,
@@ -102,7 +102,7 @@ function buildHarness(): {
         forgetRunState: () => undefined,
         acceptRun: () => undefined,
         settleRunState: () => undefined,
-        abortRun: () => false,
+        cancelRun: () => false,
         hydrateRunStates: async () => ({interruptedRows: [], settledRows: []}),
         writeSessionFinalRate: () => undefined,
     };

@@ -106,7 +106,7 @@ describe('agent-activity', () => {
             // refcount 生命周期，受理门禁恒放行、持久层触达全数收桩。
             const runRepository = {
                 canAcceptRun: jest.fn(() => true),
-                isRunActive: jest.fn(() => false),
+                isSessionRunActive: jest.fn(() => false),
                 acceptRun: jest.fn(),
                 markRunStarted: jest.fn(),
                 recordRunState: jest.fn(),
@@ -118,7 +118,7 @@ describe('agent-activity', () => {
                 flushRunState: jest.fn(),
                 forgetRunState: jest.fn(),
                 hydrateRunStates: jest.fn(async () => []),
-                abortRun: jest.fn(),
+                cancelRun: jest.fn(),
             };
             // 对象装配改道（原构造注入 deps）：服务假件逐名登记进登记表，构造只留数据参数（空 params）。
             Container.register('eventBus', eventBus as never);

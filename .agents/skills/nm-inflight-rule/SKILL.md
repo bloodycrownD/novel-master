@@ -97,7 +97,7 @@ return prepared;
 
 ## 3. 消费方
 
-- **从来不按停、只要值**：像别处一样 `await request.result` 后按分支处理（不可能的分支交 `INFRA_UNEXPECTED_ERROR`），不要断言「必须完成」。更根本的做法是让这种活别返回在途请求：按停另有来路的站点返回普通 `Promise`（`AgentTurnManager.run`，按停走 `abortRun`）；能按停但结果永远是值的站点交 `{ result: Promise<Result>, abort }` 这种只有结果和停止两个成员的句柄（`AgentRunner.run` 的 `AgentRunHandle`），不套四分支。
+- **从来不按停、只要值**：像别处一样 `await request.result` 后按分支处理（不可能的分支交 `INFRA_UNEXPECTED_ERROR`），不要断言「必须完成」。更根本的做法是让这种活别返回在途请求：按停另有来路的站点返回普通 `Promise`（`AgentTurnManager.run`，按停走 `cancelRun`）；能按停但结果永远是值的站点交 `{ result: Promise<Result>, abort }` 这种只有结果和停止两个成员的句柄（`AgentRunner.run` 的 `AgentRunHandle`），不套四分支。
 - **会按停**：监听本侧信号、回调里 `request.abort()`，`await request.result`，按 `kind` 分支。`cancelled` 与 `replaced` 现在都没有真实生产者的区别对待需求，但别把 `failed` 并进「已取消」。
 - 手机端界面：`cancelled` 静默、`failed` 提示；写注释时说清核心侧落哪个分支。
 - 接口与端口的注释要如实写「按停落在哪个分支、什么时候落定」。「重复发起返回同一个在途请求」只有取模型列表、取 MCP 工具两处做到，别的站点别这么写。

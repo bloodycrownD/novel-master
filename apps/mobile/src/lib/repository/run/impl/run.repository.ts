@@ -11,7 +11,7 @@ import type {AgentTurnService} from '@novel-master/core/service/agent';
 
 /** runRepository 行的仓储类：依赖经取值属性现取（核心行 agentTurn）。 */
 export class RunRepository implements RunRepository {
-    /** core run 单元服务（核心行 agentTurn：受理/写通/水合/收尾 + isRunActive/abortRun/run）。 */
+    /** core run 单元服务（核心行 agentTurn：受理/写通/水合/收尾 + isSessionRunActive/cancelRun/run）。 */
     private get agentTurnCoreService(): CoreRows['agentTurnService'] {
         return CoreServices.get('agentTurnService');
     }
@@ -22,13 +22,13 @@ export class RunRepository implements RunRepository {
     }
 
     /** 该 sessionId 当前是否注册了 in-flight run controller（R14）。 */
-    isRunActive(sessionId: string): boolean {
-        return this.agentTurnCoreService.isRunActive(sessionId);
+    isSessionRunActive(sessionId: string): boolean {
+        return this.agentTurnCoreService.isSessionRunActive(sessionId);
     }
 
     /** 中断指定 sessionId 的当前 run（未注册静默 no-op，R14）。（契约类型经索引透传。） */
-    abortRun(...args: Parameters<AgentTurnService['abortRun']>): ReturnType<AgentTurnService['abortRun']> {
-        return this.agentTurnCoreService.abortRun(...args);
+    cancelRun(...args: Parameters<AgentTurnService['cancelRun']>): ReturnType<AgentTurnService['cancelRun']> {
+        return this.agentTurnCoreService.cancelRun(...args);
     }
 
     /** 受理门禁（R14 双判据）：状态机 starting|running 在途或 registry 已注册即拒绝。 */

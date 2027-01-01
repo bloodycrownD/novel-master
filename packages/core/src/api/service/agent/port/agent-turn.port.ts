@@ -122,7 +122,7 @@ export interface AgentTurnDeps {    /**
  * Agent turn 服务（App 发送编排入口；实现为 run-agent-turn.service 的
  * {@link AgentTurnServiceImpl} 类）。
  *
- * R14 扩员：run 生命周期与 run 态持久化——`isRunActive`/`abortRun` 吃掉
+ * R14 扩员：run 生命周期与 run 态持久化——`isSessionRunActive`/`cancelRun` 吃掉
  * desktop agent.ts 对 agentAbortRegistry 的直打；受理门禁/状态机/写通/水合/
  * 收尾编排住 run 单元管理器（核心收受理/状态机/写通/水合，两端留投影/缓冲/
  * 通知/保活），本服务逐方法转调。
@@ -136,10 +136,10 @@ export interface AgentTurnService {
     run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
 
     /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
-    isRunActive(sessionId: string): boolean;
+    isSessionRunActive(sessionId: string): boolean;
 
     /** 中断指定 sessionId 的当前 run（控制器按 `"user-stop"` 中断；未注册静默 no-op，R14）。 */
-    abortRun(sessionId: string): Promise<Result<void, AppError>>;
+    cancelRun(sessionId: string): Promise<Result<void, AppError>>;
 
     /** 受理门禁（R14 双判据）：状态机 starting|running 在途或 registry 已注册即拒绝。 */
     canAcceptRun(sessionId: string): boolean;

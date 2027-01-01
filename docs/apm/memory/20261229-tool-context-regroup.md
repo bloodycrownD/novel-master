@@ -1512,3 +1512,15 @@ const depth = parentSessionId != null ? 1 : 0;
 **改法**：`AbortHandle = Pick<InFlightRequest<unknown>, "abort">` 定义在 `in-flight-request.ts` 里（和 `InFlightRequest` 放一起，按路径引用，不进公开出口），五个管理器（用量统计、云同步的单槽位、手动压缩、长任务、`agent-turn` 的 `activeRuns`）全部引它；`agent-turn` 的本地别名删掉，`InFlightRequest` 导入改成只导类型。核心包 tsc 0、手机端 build tsc 0；门禁 30 / 30。**原则记牢：一个形状出现两处以上就复用（一处定义），只有一处才内联；判断顺序是先看出现了几次。**
 
 顺带记：`InFlightRequest` 的同名接口 + 同名对象不能合并（接口是纯类型），TS 里「类型 + 静态入口」合体只有 `class`，而 class 形态 01-01 已被负责人否掉；现在这种写法与全局 `Promise`、仓库自己的 `Outcome` / `Result` 同款。改动未提交。
+
+## 第 112 轮（01-01）：两个成员定名；createTurnStop 与 activeRuns 的分工
+
+**负责人**：想按 `queryByXxx` 风格改名（`queryStatusBySessionId` / `abortBySessionId`），问人家的意见，随后「按你建议改吧」。
+
+**盘点支撑**：核心包里 `queryBy*` 103 处全是取数据（返回行 / `Result`）；返回布尔的判断是 `isXxx`（41 处，如 `isAgentActive`、`isBusy`）；对外的取消入口兄弟管理器清一色 `cancelXxx`（15 处：`cancelSync` / `cancelBackup` / `cancelStats` / `cancelManualCompaction`），`abortXxx` 只有 5 处。**定名规矩：取数据用 `queryBy`，布尔判断用 `isXxx`，对外取消入口用 `cancelXxx`、对内按停句柄才叫 abort；只有一个键时不带 `By`。**
+
+**改法**：`abortRun` → `cancelRun`（63 处），`isRunActive` → `isSessionRunActive`（84 处），29 个文件（核心 4 + 测试 1、手机端源码 7 + 测试 17、规范文档 1）。手机端读的是核心包 `dist` 里的类型声明，改名后要 `npm run build` 核心包，手机端类型检查才过。
+
+**顺带答的「createTurnStop 是干嘛的、和 activeRuns 有什么区别、状态有用吗」**：`activeRuns` 是按会话 id 的索引（在途判定、受理门禁、子会话抢位置、task 接线的在途查询）；`createTurnStop` 是被索引的那一轮运行自己的停止状态——布尔只在前奏段（运行器还没起来）被 5 处检查点读，`inner` 握运行器句柄让停止传得到。两份都有用、不重复。可收的一小块：`agent-turn` 的 `hold` 写成了可换握 + `release` 解绑的通用样子，但一轮只握运行器一个句柄，换握和解绑都用不上（运行器自己的 `hold` 才需要通用）。等负责人发话再收。
+
+**验证**：核心包 tsc 0 + build 过、手机端 build tsc 0、eslint 0。手机端 jest：`chat-stream-metrics-bar-live` 过；`chat-prompt-tokens`（改名相关的委托用例过，红的是标签文案 `=` / `≈` 与读口 mock 返回 undefined）、`subagent-session-screen-metrics`（红的同样是指标文案与 handler 引用）与改名无关，是存量。改动未提交。

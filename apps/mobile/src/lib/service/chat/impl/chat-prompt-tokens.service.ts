@@ -70,7 +70,7 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     }
 
     // run 在途判定的薄委托：hook 的冻结闸经这里读核心 run 服务。
-    readonly isAgentRunInFlight: ChatPromptTokenLabel['isAgentRunInFlight'] = sessionId => this.runRepository.isRunActive(sessionId);
+    readonly isAgentRunInFlight: ChatPromptTokenLabel['isAgentRunInFlight'] = sessionId => this.runRepository.isSessionRunActive(sessionId);
 
     // 实时 token 估算的权重预热薄委托：界面壳会话切换时调用，转发 StreamTokenEstimator，
     // 依赖两件现取（权重读口走会话估算落点，取值属性懒解析，重建后读到新代条目）。

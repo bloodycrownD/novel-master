@@ -185,7 +185,7 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreContainer 内部行现取：
         // 按行登记假件（sessionRunState 内存空 store；streamMetricsRepository 空转——
         // 缺行会让收尾写速率抛错、跳过 refcount decrement，正是本套件要抓的红）；
-        // agentTurn 只露 isRunActive（本套件的在途判定走本地 abort registry 适配器）。
+        // agentTurn 只露 isSessionRunActive（本套件的在途判定走本地 abort registry 适配器）。
         const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
         registerInternalRow('sessionRunStateService', {
             async upsert() {
@@ -200,11 +200,11 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
             save: async () => ({ok: true as const, value: undefined}),
             clear: async () => ({ok: true as const, value: undefined}),
         });
-        registerInternalRow('agentTurnService', {isRunActive: () => false});
+        registerInternalRow('agentTurnService', {isSessionRunActive: () => false});
         const coreRunUnit = new SessionRunUnitManager();
         const runRepository = {
-            isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
-            abortRun: async (sessionId: string) => {
+            isSessionRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
+            cancelRun: async (sessionId: string) => {
                 agentAbortRegistry.abort(sessionId);
                 return {ok: true as const, value: undefined};
             },

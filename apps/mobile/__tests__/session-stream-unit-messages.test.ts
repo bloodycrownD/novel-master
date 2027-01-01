@@ -165,11 +165,11 @@ function createHarness(options?: {
         save: async () => ({ok: true as const, value: undefined}),
         clear: async () => ({ok: true as const, value: undefined}),
     });
-    registerInternalRow('agentTurnService', {isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
+    registerInternalRow('agentTurnService', {isSessionRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
     const coreRunUnit = new SessionRunUnitManager();
     const runRepository = {
-        isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
-        abortRun: async (sessionId: string) => {
+        isSessionRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
+        cancelRun: async (sessionId: string) => {
             agentAbortRegistry.abort(sessionId);
             return {ok: true as const, value: undefined};
         },

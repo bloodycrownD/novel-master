@@ -17,7 +17,7 @@
  * - 消息面：有单元走投影，无单元（run 已结束且单元出表）本地回源。
  *
  * 只读：无 composer；agent 运行中时显示停止按钮（经 manager.stop 传会话 id，
- * 走 core 的 abortRun）。
+ * 走 core 的 cancelRun）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Linking, Pressable, Text, View} from 'react-native';
@@ -269,7 +269,7 @@ export function SubagentSessionScreen() {
         if (sessionId == null) {
             return;
         }
-        // 与主会话停止入口一致：按会话 id 经 core 的 abortRun 触发中断；
+        // 与主会话停止入口一致：按会话 id 经 core 的 cancelRun 触发中断；
         // 后续 FINISHED 照常走事件路径收尾（投影回落、按钮消失）。
         manager.stop(sessionId);
     }, [manager, sessionId]);

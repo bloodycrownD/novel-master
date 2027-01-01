@@ -13,7 +13,7 @@
  *
  * 与 agent abort registry 的关系：registry 由 turn 服务统一构建（共享泛化
  * registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6），门禁的第二判据
- * 经 agentTurn 行的 isRunActive 读它——core 的 register 在 runAgentTurn 函数
+ * 经 agentTurn 行的 isSessionRunActive 读它——core 的 register 在 runAgentTurn 函数
  * 入口执行，受理即在途。
  *
  * @module domain/manager/session-run-state/session-run-unit-manager
@@ -67,7 +67,7 @@ export class SessionRunUnitManager {
     /**
      * 受理门禁（mobile startRun 的 per-session 双判据）：该会话存在
      * starting|running 状态登记，或该会话已有在途 run——第二判据经 agentTurn
-     * 行的 isRunActive 端口成员读同一份 agent abort registry（原构造注入
+     * 行的 isSessionRunActive 端口成员读同一份 agent abort registry（原构造注入
      * `agentAbortRegistry.has` 的同一判定；core 的 register 在 runAgentTurn 函数
      * 入口执行，受理即在途）——任一为真即拒绝。settled 登记不阻塞新 run
      * （interrupted 等终态在受理时被替换吸收，删旧建新）。
@@ -77,7 +77,7 @@ export class SessionRunUnitManager {
         if (status === "starting" || status === "running") {
             return false;
         }
-        return !CoreContainer.get("agentTurnService").isRunActive(sessionId);
+        return !CoreContainer.get("agentTurnService").isSessionRunActive(sessionId);
     }
 
     /** 该会话当前登记是否 starting|running（端上 isActiveUnit / hasActiveRun 的核心对应）。 */

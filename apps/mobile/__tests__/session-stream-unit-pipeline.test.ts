@@ -84,7 +84,7 @@ function createHarness(options?: {
     // runRepository（R14 收口）替身：受理门禁恒放行、在途判定恒 false、持久层触达收桩。
     const runRepository = {
         canAcceptRun: jest.fn(() => true),
-        isRunActive: jest.fn(() => false),
+        isSessionRunActive: jest.fn(() => false),
         acceptRun: jest.fn(),
         markRunStarted: jest.fn(),
         recordRunState: jest.fn(),
@@ -96,7 +96,7 @@ function createHarness(options?: {
         flushRunState: jest.fn(),
         forgetRunState: jest.fn(),
         hydrateRunStates: jest.fn(async () => []),
-        abortRun: jest.fn(),
+        cancelRun: jest.fn(),
     };
     // 七个服务依赖已改登记表现取（对象装配拍板②）：逐槽给替身（条目优先于行），
     // 构造期即读 eventBus（订阅），其余调用时现取。

@@ -30,8 +30,8 @@ const heuristicStats = (tokenCount: number, contextWindow: number | undefined): 
 function stubServices(): {label: ChatPromptTokenLabel} {
     // token 读口仓储行：estimateSession 即本套件的全部读数驱动缝。
     Container.register('promptUsageRepository', {estimateSession: mockEstimateSession} as never);
-    // core run 服务仓储行：isRunActive 即 run 在途冻结/弃权的判据缝。
-    Container.register('runRepository', {isRunActive: mockIsRunActive} as never);
+    // core run 服务仓储行：isSessionRunActive 即 run 在途冻结/弃权的判据缝。
+    Container.register('runRepository', {isSessionRunActive: mockIsRunActive} as never);
     // primeModelHint 薄委托的三件注入（本套件无预热用例，空壳即可）。
     Container.register('sessions', {} as never);
     Container.register('agentService', {} as never);
@@ -117,7 +117,7 @@ describe('chat-prompt-tokens.service（单相）', () => {
         expect(mockEstimateSession.mock.calls[0]![0]).toEqual({projectId: 'p', sessionId: 's-bail-absent'});
     });
 
-    it('isAgentRunInFlight 薄委托：转发核心 run 服务 isRunActive', () => {
+    it('isAgentRunInFlight 薄委托：转发核心 run 服务 isSessionRunActive', () => {
         mockIsRunActive.mockReturnValue(true);
         expect(stubServices().label.isAgentRunInFlight('s-run')).toBe(true);
         expect(mockIsRunActive).toHaveBeenCalledWith('s-run');

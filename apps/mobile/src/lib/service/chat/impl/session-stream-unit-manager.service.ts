@@ -493,7 +493,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         // 与注册时机无关；该场景由 finally 兜底）。
         this.calibrationProbe = RunFinishCalibrationProbe.create({
             activeSessionIds: () => this.listCalibratableSessionIds(),
-            isRunRegistered: sessionId => this.runRepository.isRunActive(sessionId),
+            isRunRegistered: sessionId => this.runRepository.isSessionRunActive(sessionId),
             // 校准收尾（终态事件丢失的兜底）：走与 FAILED 事件等效的收尾路径——
             // runId 所有权匹配则 settle('failed')，refcount/持久层/通知/保活照常
             // 收口。经 startRun 发起的 run 的 runAgentTurn promise 挂死场景同样
@@ -1302,15 +1302,15 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /**
    * 停止该会话的当前 run（会话列表「停止生成」入口，Step 6 接线）。
    *
-   * R14：中止单源在核心——经 runRepository.isRunActive 判在途（未注册 false）、
-   * abortRun 派发（retain/freeze 时序与 `user-stop` 记账由 core 负责）。
+   * R14：中止单源在核心——经 runRepository.isSessionRunActive 判在途（未注册 false）、
+   * cancelRun 派发（retain/freeze 时序与 `user-stop` 记账由 core 负责）。
    * 后续 FINISHED 事件照常经事件路径收尾。
    */
     stop(sessionId: string): boolean {
-        if (!this.runRepository.isRunActive(sessionId)) {
+        if (!this.runRepository.isSessionRunActive(sessionId)) {
             return false;
         }
-        void this.runRepository.abortRun(sessionId);
+        void this.runRepository.cancelRun(sessionId);
         return true;
     }
 

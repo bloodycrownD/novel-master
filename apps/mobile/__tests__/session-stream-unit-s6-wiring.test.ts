@@ -5,7 +5,7 @@
  * - 主会话（startRun 发起）+ 子会话（RUN_STARTED lazy 消费型单元）并行：
  *   事件按 sessionId 路由互不串扰，各屏句柄收各自的流式载荷；
  * - 多会话并行时逐个停止互不影响、全部停止后无残留（manager 无 active
- *   单元、agentActive refcount 归零）；stop→runRepository.abortRun（R14 中止单源在核心）。
+ *   单元、agentActive refcount 归零）；stop→runRepository.cancelRun（R14 中止单源在核心）。
  */
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
@@ -31,8 +31,8 @@ function buildHarness(): {
     runRepository: {
         canAcceptRun: jest.Mock<() => boolean>;
         acceptRun: jest.Mock<(p: {sessionId: string}) => Set<string>>;
-        isRunActive: jest.Mock<(sessionId: string) => boolean>;
-        abortRun: jest.Mock<(sessionId: string) => Promise<void>>;
+        isSessionRunActive: jest.Mock<(sessionId: string) => boolean>;
+        cancelRun: jest.Mock<(sessionId: string) => Promise<void>>;
     };
 } {
     const eventBus = new SimpleEventBus();
@@ -42,7 +42,7 @@ function buildHarness(): {
     const runRepository = {
         canAcceptRun: jest.fn(() => true),
         acceptRun: jest.fn((p: {sessionId: string}) => activeRuns.add(p.sessionId)),
-        isRunActive: jest.fn((sessionId: string) => activeRuns.has(sessionId)),
+        isSessionRunActive: jest.fn((sessionId: string) => activeRuns.has(sessionId)),
         hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
         markRunStarted: jest.fn(),
         recordRunState: jest.fn(),
@@ -50,7 +50,7 @@ function buildHarness(): {
         flushRunState: jest.fn(),
         settleRunState: jest.fn(),
         forgetRunState: jest.fn(),
-        abortRun: jest.fn(async (sessionId: string) => {
+        cancelRun: jest.fn(async (sessionId: string) => {
             activeRuns.delete(sessionId);
         }),
         writeSessionFinalRate: jest.fn(),
@@ -230,7 +230,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         expect(CoreServices.get('agentActivityService').isActive()).toBe(true);
     });
 
-    it('多会话并行逐个停止互不影响；全部停止后无残留（stop→runRepository.abortRun，R14 中止单源在核心）', () => {
+    it('多会话并行逐个停止互不影响；全部停止后无残留（stop→runRepository.cancelRun，R14 中止单源在核心）', () => {
         h.manager.dispose();
         h = buildHarness();
 
@@ -251,8 +251,8 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
 
         // 停止 s1（会话列表「停止生成」入口）：abort 只命中 s1，s3 不受影响。
         expect(h.manager.stop('s1')).toBe(true);
-        expect(h.runRepository.abortRun).toHaveBeenCalledWith('s1');
-        expect(h.runRepository.abortRun).toHaveBeenCalledTimes(1);
+        expect(h.runRepository.cancelRun).toHaveBeenCalledWith('s1');
+        expect(h.runRepository.cancelRun).toHaveBeenCalledTimes(1);
         // 停止后 core 发 FINISHED 收尾（事件路径）——s1 单元 settled、出活跃集。
         h.eventBus.publish(EVENT_AGENT_RUN_FINISHED, {
             sessionId: 's1',

@@ -127,9 +127,9 @@ function buildHarnessManager(): SessionStreamUnitManager {
     // session-stream-unit-manager.service.test 的同名假件同形状）；中止登记表随
     // AgentAbortRegistry 收核心，端上不再持 registry。
     const runRepository = {
-        isRunActive: jest.fn((_sessionId: string) => false),
+        isSessionRunActive: jest.fn((_sessionId: string) => false),
         canAcceptRun: jest.fn((_sessionId: string) => true),
-        abortRun: jest.fn(async (_sessionId: string) => ({ok: true as const, value: undefined})),
+        cancelRun: jest.fn(async (_sessionId: string) => ({ok: true as const, value: undefined})),
         acceptRun: jest.fn(),
         markRunStarted: jest.fn(),
         recordRunState: jest.fn(),

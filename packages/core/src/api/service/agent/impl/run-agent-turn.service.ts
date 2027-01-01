@@ -35,12 +35,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         return this.agentTurnManager.run(sessionId, userContent, options);
     }
 
-    isRunActive(sessionId: string): boolean {
-        return this.agentTurnManager.isRunActive(sessionId);
+    isSessionRunActive(sessionId: string): boolean {
+        return this.agentTurnManager.isSessionRunActive(sessionId);
     }
 
-    abortRun(sessionId: string): Promise<Result<void, AppError>> {
-        return this.agentTurnManager.abortRun(sessionId);
+    cancelRun(sessionId: string): Promise<Result<void, AppError>> {
+        return this.agentTurnManager.cancelRun(sessionId);
     }
 
     canAcceptRun(sessionId: string): boolean {

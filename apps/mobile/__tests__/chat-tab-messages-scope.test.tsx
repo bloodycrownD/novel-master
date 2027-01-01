@@ -52,11 +52,11 @@ function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
         },
     };
     Container.register('eventBus', eventBus as never);
-    // runRepository 假件：hydrateRunStates 空灌（本套件不驱水合）、isRunActive 供收尾校准探针轮询；
+    // runRepository 假件：hydrateRunStates 空灌（本套件不驱水合）、isSessionRunActive 供收尾校准探针轮询；
     // 构造参数整改后持久化段恒触达，补齐全套桩成员（桩而已，断言面不变）。
     Container.register('runRepository', {
         hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
-        isRunActive: jest.fn(() => false),
+        isSessionRunActive: jest.fn(() => false),
         canAcceptRun: jest.fn(() => true),
         acceptRun: jest.fn(),
         markRunStarted: jest.fn(),
@@ -66,7 +66,7 @@ function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
         settleRunState: jest.fn(),
         writeSessionFinalRate: jest.fn(),
         forgetRunState: jest.fn(),
-        abortRun: jest.fn(async () => undefined),
+        cancelRun: jest.fn(async () => undefined),
     } as never);
     Container.register('sessions', runtime.sessions as never);
     Container.register('projects', runtime.projects as never);

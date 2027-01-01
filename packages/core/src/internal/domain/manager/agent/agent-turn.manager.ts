@@ -171,12 +171,12 @@ export class AgentTurnManager extends BaseManager {
     private readonly activeRuns = new Map<string, AbortHandle>();
 
     /** 该会话当前是否登记着在途运行（服务层的占用判定与受理门禁经它读）。 */
-    isRunActive(sessionId: string): boolean {
+    isSessionRunActive(sessionId: string): boolean {
         return this.activeRuns.has(sessionId);
     }
 
     /** 中断该会话的在途运行：按下它的停止按钮，运行在下一个检查点自己停下；未登记时什么都不做。 */
-    async abortRun(sessionId: string): Promise<Result<void, AppError>> {
+    async cancelRun(sessionId: string): Promise<Result<void, AppError>> {
         this.activeRuns.get(sessionId)?.abort();
         return Result.ok(undefined);
     }
@@ -370,7 +370,7 @@ export class AgentTurnManager extends BaseManager {
     }
     }
 
-    /** 发起一轮运行。按停不经返回值，走 abortRun：它经在途运行表找到这一轮的句柄。 */
+    /** 发起一轮运行。按停不经返回值，走 cancelRun：它经在途运行表找到这一轮的句柄。 */
     async run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
         const {stop, abort} = createTurnStop();
         const handle = {abort};

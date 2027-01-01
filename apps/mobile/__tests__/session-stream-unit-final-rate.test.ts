@@ -138,10 +138,10 @@ function buildHarness(options?: {
         },
     }) as never);
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('streamMetricsRepository', options?.streamMetrics ?? noopStreamMetricsRepository());
-    CoreServices.register('agentTurnService', {isRunActive: () => false} as never);
+    CoreServices.register('agentTurnService', {isSessionRunActive: () => false} as never);
     const runRepository = {
         canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),
-        isRunActive: (sessionId: string) => runUnit.isRunStateActive(sessionId),
+        isSessionRunActive: (sessionId: string) => runUnit.isRunStateActive(sessionId),
         markRunStarted: (sessionId: string) => runUnit.markRunStarted(sessionId),
         recordRunState: (state: SessionRunState) => runUnit.recordRunState(state),
         writeThroughRunState: (state: SessionRunState) => runUnit.writeThroughRunState(state),
@@ -149,7 +149,7 @@ function buildHarness(options?: {
         forgetRunState: (sessionId: string) => runUnit.forgetRunState(sessionId),
         acceptRun: (input: {sessionId: string; projectId: string}) => runUnit.acceptRun(input),
         settleRunState: (input: SessionRunStateSettleInput) => runUnit.settleRunState(input),
-        abortRun: (_sessionId: string) => false,
+        cancelRun: (_sessionId: string) => false,
         hydrateRunStates: () => runUnit.hydrateRunStates(),
         writeSessionFinalRate: (sessionId: string, payload: {readonly rate: number; readonly tokens: number; readonly atMs: number; readonly runId?: string} | null) => runUnit.writeFinalRate(sessionId, payload),
     };

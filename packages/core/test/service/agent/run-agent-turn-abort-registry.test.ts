@@ -37,7 +37,7 @@ import {AbortScope} from "../../../src/api/common/cancel/abort-scope.js";
 
 // 构造改道（service-rules §4.2/§5.4）：abort 登记表收进 AgentTurnServiceImpl 构造期
 // 自建（共享 AbortRegistry + ABORT_KEY.agent 命名空间），测试经服务的
-// isRunActive / abortRun 观测与中断；根 scope 断言（T-S24）改挂
+// isSessionRunActive / cancelRun 观测与中断；根 scope 断言（T-S24）改挂
 // AbortRegistry.prototype.register 的观测窗（先例：本文件 T-BACKFILL-ABORT 的
 // checkpoint 原型观测面），用后 restore。
 import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-registry.js";
@@ -438,7 +438,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
                 1: () => {
                     assert.equal(seenChildIds.length, 1, "应已创建 1 个子会话");
                     capturedChildSessionId = seenChildIds[0];
-                    assert.equal(service.isRunActive(capturedChildSessionId!), true, "子 run 期间 childSessionId 应在 registry 中");
+                    assert.equal(service.isSessionRunActive(capturedChildSessionId!), true, "子 run 期间 childSessionId 应在 registry 中");
                 },
             },
         });
@@ -474,8 +474,8 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
 
         // run 结束后所有 controller 反注册。
         assert.ok(capturedChildSessionId != null, "应捕获到 childSessionId");
-        assert.equal(service.isRunActive(capturedChildSessionId), false, "子 run 结束后 childSessionId 应从 registry 反注册");
-        assert.equal(service.isRunActive(session.id), false, "主 run 结束后 parentSessionId 应从 registry 反注册");
+        assert.equal(service.isSessionRunActive(capturedChildSessionId), false, "子 run 结束后 childSessionId 应从 registry 反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "主 run 结束后 parentSessionId 应从 registry 反注册");
     });
 
     it("T-A4：父 abort → 子 childController.abort → 子 run cancelled → task 回流 stopped=true", async () => {
@@ -504,9 +504,9 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
                 1: () => {
                     assert.equal(seenChildIds.length, 1, "应已创建 1 个子会话");
                     // 此时 parentSessionId 应在 registry 中（主 run 注册的 internalController）。
-                    // abortRun(parentSessionId) → internalController.abort
+                    // cancelRun(parentSessionId) → internalController.abort
                     // → parentSignal fire → childController.abort → 子 run cancelled。
-                    void service.abortRun(session.id);
+                    void service.cancelRun(session.id);
                     const rootScope = registered.last();
                     assert.ok(rootScope != null, "主 run 应已把 internalController 注册进 registry");
                     assert.equal(
@@ -552,7 +552,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
             registered.restore();
         }
 
-        // 父级 abort 直接中断了主 run（abortRun(parentSessionId) → internalController.abort
+        // 父级 abort 直接中断了主 run（cancelRun(parentSessionId) → internalController.abort
         // → 主 runner 检测 signal.aborted → stopReason=cancelled）。这证明 registry 到主 run 的
         // 中断路径生效。
         assert.equal(result.stopReason, "cancelled", `父 abort 后主 run stopReason 应为 cancelled，实际=${result.stopReason}`);
@@ -564,11 +564,11 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         // run 结束后子 controller 反注册（try/finally unregister 兑现）。
         // A-24 起：abort 走 ToolRunner 取消竞速，主 run 先返回、子 run 在后台收敛，
         // 反注册是「最终一致」——轮询等等它落定（最多 1s）。
-        for (let i = 0; i < 40 && service.isRunActive(childSessionId); i += 1) {
+        for (let i = 0; i < 40 && service.isSessionRunActive(childSessionId); i += 1) {
             await new Promise((resolve) => setTimeout(resolve, 25));
         }
-        assert.equal(service.isRunActive(childSessionId), false, "子 run 结束后 childSessionId 应从 registry 反注册");
-        assert.equal(service.isRunActive(session.id), false, "主 run 结束后 parentSessionId 应从 registry 反注册");
+        assert.equal(service.isSessionRunActive(childSessionId), false, "子 run 结束后 childSessionId 应从 registry 反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "主 run 结束后 parentSessionId 应从 registry 反注册");
 
         // 子 agent 被 abort 后的回流语义验证：task 工具 cancelled 分支返回 stopped=true。
         // 由于主 run 被 abort 后不会 append tool_result（主 runner L507 在 append 前 break），
@@ -595,7 +595,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive / abortRun 观测与中断。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive / cancelRun 观测与中断。
         let modelCalls = 0;
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
@@ -644,10 +644,10 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await entered;
         // 关键不变量（注册前移）：run 被受理即算在途——前奏期间 stopRun 必须能找到
         // controller。修前这里是 false，abort 被静默丢弃、run 照旧发请求。
-        assert.equal(service.isRunActive(session.id), true, "前奏期间 run 必须已注册（否则停止意图会被丢掉）");
+        assert.equal(service.isSessionRunActive(session.id), true, "前奏期间 run 必须已注册（否则停止意图会被丢掉）");
 
         // 用户按停止（mobile stopRun / desktop ipcAgentAbort 同语义）。
-        await service.abortRun(session.id);
+        await service.cancelRun(session.id);
         releaseCapture();
 
         const result = unwrap(await runPromise);
@@ -660,7 +660,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
             messages.some((m) => m.role === "user"),
             "停止前已 append 的用户消息应保留"
         );
-        assert.equal(service.isRunActive(session.id), false, "run 收尾后必须反注册（门禁不得锁死）");
+        assert.equal(service.isSessionRunActive(session.id), false, "run 收尾后必须反注册（门禁不得锁死）");
     });
 
     // 2026-09-30「停止要等 14 秒」治本点：workplace 组装曾是 16s 级无观察点
@@ -687,7 +687,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
             unwrap(workplaceSeeded);
         }
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive / abortRun 观测与中断。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive / cancelRun 观测与中断。
         let modelCalls = 0;
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
@@ -751,8 +751,8 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "组装期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
-        assert.equal(service.isRunActive(session.id), true, "runner 期（组装中）必须判活为真");
-        await service.abortRun(session.id);
+        assert.equal(service.isSessionRunActive(session.id), true, "runner 期（组装中）必须判活为真");
+        await service.cancelRun(session.id);
         releaseRead();
 
         const result = unwrap(await runPromise);
@@ -763,7 +763,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         assert.equal(events.finished().length, 1, "恰好一条 FINISHED");
         const runId = events.finished()[0]?.payload.runId;
         assert.ok(typeof runId === "string" && runId.length > 0, "runner 期终态带真实 runId（非前奏空串形态）");
-        assert.equal(service.isRunActive(session.id), false, "run 收尾后必须反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "run 收尾后必须反注册");
     });
 
     // r3-run-4：入口检查点⓪。与 ①② 的语义差一档——⓪ 命中时用户消息**尚未落库**，
@@ -773,7 +773,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive 观测。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive 观测。
         let modelCalls = 0;
         let captureCalls = 0;
         const modelRequests: ModelRequestStub = {
@@ -822,7 +822,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         assert.equal(events.finished()[0]!.payload.vfsMutated, false);
         assert.equal(events.started().length, 0);
         assert.equal(events.failed().length, 0, "正常取消不是失败");
-        assert.equal(service.isRunActive(session.id), false, "收尾后必须反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "收尾后必须反注册");
     });
 
     // r3-run-4 验收③ + r3-test-1 第 1 条：list 期间的停止。
@@ -837,7 +837,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive / abortRun 观测与中断。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive / cancelRun 观测与中断。
         let modelCalls = 0;
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
@@ -879,7 +879,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
             await entered;
             // 前奏尾段仍在途时送达停止（真机 2026-09-30 场景：15 次点按全落在这窗口）。
-            await service.abortRun(session.id);
+            await service.cancelRun(session.id);
             listGateHandle.release();
 
             result = unwrap(await runPromise);
@@ -905,7 +905,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         assert.equal(events.finished()[0]!.payload.vfsMutated, false);
         assert.equal(events.started().length, 0, "runner 未起步，无 STARTED");
         assert.equal(events.failed().length, 0, "正常取消无 FAILED");
-        assert.equal(service.isRunActive(session.id), false, "run 收尾后必须反注册（门禁不得锁死）");
+        assert.equal(service.isSessionRunActive(session.id), false, "run 收尾后必须反注册（门禁不得锁死）");
     });
 
     // 检查点④：skills 预算之后的最后一段前奏窗口。与③的区别是 skills **跑过了**，
@@ -914,7 +914,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive / abortRun 观测与中断。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive / cancelRun 观测与中断。
         let modelCalls = 0;
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
@@ -949,7 +949,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "技能预算期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
-        await service.abortRun(session.id);
+        await service.cancelRun(session.id);
         releaseSkills();
 
         const result = unwrap(await runPromise);
@@ -961,7 +961,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         assert.equal(events.finished()[0]!.payload.runId, "");
         assert.equal(events.started().length, 0);
         assert.equal(events.failed().length, 0);
-        assert.equal(service.isRunActive(session.id), false, "收尾后反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "收尾后反注册");
     });
 });
 
@@ -970,7 +970,7 @@ describe("流式超时收敛后的 registry 自愈（T-T6 / llm-stream-timeout�
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive 观测。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive 观测。
 
         // 第一次 run：model 调用窗口内 registry 已注册（门禁视角「进行中」），
         // 随后以流中断超时收敛上抛（模拟传输层 watchdog 兜底后的状态）。
@@ -1010,13 +1010,13 @@ describe("流式超时收敛后的 registry 自愈（T-T6 / llm-stream-timeout�
 
         // 超时收敛后 finally 反注册兑现：不泄漏（现状挂死时 finally 永不执行，
         // registry 恒真导致同会话门禁锁死——本修复后随超时错误上抛自然消除）
-        assert.equal(service.isRunActive(session.id), false, "超时收敛后 sessionId 应从 registry 反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "超时收敛后 sessionId 应从 registry 反注册");
 
         // 同会话立即再发：正常完成（startRun 门禁放行）
         const result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "同会话再发", { stream: false, onStream: () => {} }));
         assert.equal(result.stopReason, "completed");
         assert.equal(calls, 2);
-        assert.equal(service.isRunActive(session.id), false, "第二次 run 结束后 sessionId 应再次反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "第二次 run 结束后 sessionId 应再次反注册");
     });
 });
 
@@ -1035,7 +1035,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.abortRun 中断。
+        // 登记表收进服务内部（§4.2）：经 service.cancelRun 中断。
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
                 throw new Error("检查点命中不该发模型请求");
@@ -1064,7 +1064,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         try {
             const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏尾段按停止", { stream: false });
             await entered;
-            await service.abortRun(session.id);
+            await service.cancelRun(session.id);
             listGateHandle.release();
 
             result = unwrap(await runPromise);
@@ -1088,7 +1088,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.abortRun 中断。
+        // 登记表收进服务内部（§4.2）：经 service.cancelRun 中断。
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
                 throw new Error("检查点命中不该发模型请求");
@@ -1132,7 +1132,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏中段按停止", { stream: false });
         await entered;
-        await service.abortRun(session.id);
+        await service.cancelRun(session.id);
         releaseCapture();
 
         const result = unwrap(await runPromise);
@@ -1148,7 +1148,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive 观测。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive 观测。
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
                 throw new Error("前奏就炸了，不该走到模型");
@@ -1202,7 +1202,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         assert.equal(events.finished().length, 0, "抛错路径不发 FINISHED（终态唯一：failed）");
         assert.equal(events.started().length, 0, "runner 未起步，无 STARTED");
         assert.equal(onRunFailedCalls, 0, "前奏失败不调 onRunFailed（它的语义是 runner 期失败的前奏快照）");
-        assert.equal(service.isRunActive(session.id), false, "收尾后必须反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "收尾后必须反注册");
     });
 
     it("T-RUNNER-FAILED: runner 起步后失败 → 恰好一条 FAILED(真实 runId)，零条 FAILED('')", async () => {
@@ -1251,7 +1251,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         const ctx = getNovelMasterTestContext();
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive 观测。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive 观测。
         const modelRequests: ModelRequestStub = {
             request: () => modelRequest(async () => {
                 throw new Error("不该走到模型");
@@ -1288,7 +1288,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         assert.equal(events.started().length, 0, "STARTED 已下移到主 try 紧前：这条窗口抛错不得再发 STARTED");
         assert.equal(events.failed().length, 1, "由入口壳补恰好一条 FAILED('')，终态不缺位");
         assert.equal(events.failed()[0]!.payload.runId, "");
-        assert.equal(service.isRunActive(session.id), false, "收尾后反注册，后续 run 不会被 AGENT_BUSY 锁死");
+        assert.equal(service.isSessionRunActive(session.id), false, "收尾后反注册，后续 run 不会被 AGENT_BUSY 锁死");
     });
 });
 
@@ -1329,7 +1329,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.isRunActive / abortRun 观测与中断。
+        // 登记表收进服务内部（§4.2）：经 service.isSessionRunActive / cancelRun 观测与中断。
         const seenChildIds: string[] = [];
         let childSessionCreated = false;
 
@@ -1390,10 +1390,10 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
 
             // r3-run-3 核心：前奏窗口内子会话已在 registry。修前 register 排在全部
             // 装配之后，这里是 false → 子会话页的停止按钮点了等于没点。
-            assert.equal(service.isRunActive(childSessionId), true, "子 run 前奏期间 childSessionId 必须已注册（register 前移）");
+            assert.equal(service.isSessionRunActive(childSessionId), true, "子 run 前奏期间 childSessionId 必须已注册（register 前移）");
 
             // 子会话页按停止。
-            await service.abortRun(childSessionId);
+            await service.cancelRun(childSessionId);
             gate.release();
 
             result = unwrap(await runPromise);
@@ -1428,8 +1428,8 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         assert.notEqual(mainFinished[0]!.payload.runId, "", "主 run 的 FINISHED 带真实 runId");
 
         // finally 收尾。
-        assert.equal(service.isRunActive(childSessionId), false, "子 run 收尾后必须从 registry 反注册");
-        assert.equal(service.isRunActive(session.id), false, "父 run 同样反注册");
+        assert.equal(service.isSessionRunActive(childSessionId), false, "子 run 收尾后必须从 registry 反注册");
+        assert.equal(service.isSessionRunActive(session.id), false, "父 run 同样反注册");
     });
 
     it("T-CHILD-CP1: 进入子 run 时停止已到达 → 子检查点①兑现：子 run 未走到模型、task prompt 未落库", async () => {
@@ -1445,7 +1445,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
 
-        // 登记表收进服务内部（§4.2）：经 service.abortRun 中断、isRunActive 观测。
+        // 登记表收进服务内部（§4.2）：经 service.cancelRun 中断、isSessionRunActive 观测。
         const seenChildIds: string[] = [];
 
         let modelCalls = 0;
@@ -1480,7 +1480,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
                         const child = await originalCreateSubSession(parentId, projId, title);
                         if (!child.ok) throw child.error;
                         seenChildIds.push(child.value.id);
-                        await service.abortRun(session.id);
+                        await service.cancelRun(session.id);
                         return child;
                     };
                 }
@@ -1506,6 +1506,6 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         assert.equal(childFinished.length, 1, "子检查点①命中同样发一条 FINISHED('')，且归属子会话");
         assert.equal(childFinished[0]!.payload.runId, "");
         assert.equal(childFinished[0]!.payload.vfsMutated, false);
-        assert.equal(service.isRunActive(childSessionId), false, "收尾后反注册（检查点①命中走的就是 finally 这条路）");
+        assert.equal(service.isSessionRunActive(childSessionId), false, "收尾后反注册（检查点①命中走的就是 finally 这条路）");
     });
 });

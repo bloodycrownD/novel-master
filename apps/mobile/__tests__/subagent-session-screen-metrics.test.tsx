@@ -168,7 +168,7 @@ function buildHarness(): {
     const runRepository = {
         canAcceptRun: jest.fn(() => true),
         acceptRun: jest.fn(),
-        isRunActive: jest.fn(() => false),
+        isSessionRunActive: jest.fn(() => false),
         hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
         markRunStarted: jest.fn(),
         recordRunState: jest.fn(),
@@ -176,7 +176,7 @@ function buildHarness(): {
         flushRunState: jest.fn(),
         settleRunState: jest.fn(),
         forgetRunState: jest.fn(),
-        abortRun: jest.fn(async () => undefined),
+        cancelRun: jest.fn(async () => undefined),
         writeSessionFinalRate: jest.fn(),
     };
     // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取，harness 逐槽给替身；

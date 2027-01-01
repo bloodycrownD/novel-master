@@ -213,7 +213,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
     fakeServices('runRepository', {
         canAcceptRun: jest.fn(() => true),
         acceptRun: jest.fn(),
-        isRunActive: jest.fn(() => false),
+        isSessionRunActive: jest.fn(() => false),
         hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
         markRunStarted: jest.fn(),
         recordRunState: jest.fn(),
@@ -221,7 +221,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
         flushRunState: jest.fn(),
         settleRunState: jest.fn(),
         forgetRunState: jest.fn(),
-        abortRun: jest.fn(async () => undefined),
+        cancelRun: jest.fn(async () => undefined),
         writeSessionFinalRate: jest.fn(),
     });
     fakeServices('sessions', mockRuntime.sessions);
@@ -1009,7 +1009,7 @@ describe('ChatTabScreen integration', () => {
         await act(async () => {
             sessionRowMenu('s1').onSelect('stop');
         });
-        expect(stopSpy).toHaveBeenCalledWith('s1'); // R14：stop 直收 sessionId，abort 键拼装在核心 abortRun 内
+        expect(stopSpy).toHaveBeenCalledWith('s1'); // R14：stop 直收 sessionId，abort 键拼装在核心 cancelRun 内
         stopSpy.mockRestore();
     });
 

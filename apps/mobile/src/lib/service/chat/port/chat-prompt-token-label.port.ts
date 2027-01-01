@@ -21,7 +21,7 @@ export interface ChatPromptTokenLabel {
      */
     loadResilient(sessionId: string): InFlightRequest<Result<string, AppError>>;
 
-    /** run 在途判定的薄委托：hook 的冻结闸经这里读核心 run 服务（isRunActive）。 */
+    /** run 在途判定的薄委托：hook 的冻结闸经这里读核心 run 服务（isSessionRunActive）。 */
     isAgentRunInFlight(sessionId: string): boolean;
 
     /** 实时 token 估算的权重预热：界面壳会话切换时调用，转发 StreamTokenEstimator.primeModelHint。 */
