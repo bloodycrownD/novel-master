@@ -132,7 +132,7 @@ export const ComposerDraftSchema = {
             if (!decoded.ok) {
                 return Result.err(decoded.error);
             }
-            if (decoded.value !== null && ComposerDraftSchema.isRef(decoded.value)) {
+            if (ComposerDraftSchema.isRef(decoded.value)) {
                 attachments.push(decoded.value);
             }
         }
@@ -187,7 +187,7 @@ export const ComposerDraftSchema = {
         // 逐条降级：认不出的附件直接丢掉，正文永不因附件而丢。
         const attachments = items.flatMap((item) => {
             const decoded = MessageAttachmentSchema.decode(item);
-            return decoded.ok && decoded.value !== null && ComposerDraftSchema.isRef(decoded.value) ? [decoded.value] : [];
+            return decoded.ok && ComposerDraftSchema.isRef(decoded.value) ? [decoded.value] : [];
         });
         // 批注逐条校验，非法项丢弃、合法项保序保留；缺省/非数组 → []。
         const annotateItems = Array.isArray(parsed.annotates) ? parsed.annotates : [];

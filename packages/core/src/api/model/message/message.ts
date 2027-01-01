@@ -112,10 +112,10 @@ export class NovelMasterChatMessage {
             if (!parsedAttachments.ok) {
                 return Result.err(new AppError("CHAT_MESSAGE_CORRUPT", { detail: `chat_message ${messageId} attachments_json 不是合法 JSON 数组：${parsedAttachments.error.message}`, messageId, field: "attachments_json" }));
             }
-            // 旧格式附件在这里读成新形态；没有对应形态的旧记录与坏条目逐条丢弃，不牵连消息。
+            // 不认识的条目（含旧格式）逐条丢弃，不牵连消息。
             attachments = parsedAttachments.value.flatMap((item) => {
                 const decoded = MessageAttachmentSchema.decode(item);
-                return decoded.ok && decoded.value != null ? [decoded.value] : [];
+                return decoded.ok ? [decoded.value] : [];
             });
             if (attachments.length === 0) {
                 attachments = undefined;

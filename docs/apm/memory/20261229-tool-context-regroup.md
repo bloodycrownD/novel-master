@@ -1628,3 +1628,5 @@ const depth = parentSessionId != null ? 1 : 0;
 - `SerializationDecode.invalid` 这个壳没意义，但 95 处调用、要并进 `AppError` 静态工厂，留到单独一轮。
 
 - `SerializationDecode.invalid` 最终也是**直接删**（负责人：一行的没必要封装，机械替换更方便）：10 个文件 94 处改成 `new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: …})`，路径前缀非字面量时写 `[path, `expected …`].filter(Boolean).join(": ")`（根上前缀为空就不带冒号，等价旧行为，且不引入三元）。教训：**一行函数的归宿是内联，不是换个壳保留**。
+
+- **旧格式兼容整个删除**（负责人：「兼容旧格式干嘛？直接忽略不就好了？」）：`MessageAttachmentSchema.decode` 只认 `kind`，不认识的条目（含打平前的 `source`/`action`/`content` 旧格式）沿 `Result.err` 返回，读消息和读草稿时逐条丢弃。代价：老会话里打平之前写入的附件（文件、技能、批注）从此不再展示、不再进提示词。前面「旧格式读成新形态」「对老会话的三处行为变化」两条作废。
