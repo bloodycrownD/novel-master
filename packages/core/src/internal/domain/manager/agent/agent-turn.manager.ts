@@ -251,8 +251,8 @@ export class AgentTurnManager extends BaseManager {
                     if (runResult.value.stop === "cancelled") return new Cancelled("user-stop");
                     return new Completed(runResult.value);
                 } finally {
-                    // 只摘自己那一条：抢位置失败的一方不删赢家的登记。
-                    if (this.activeRuns.get(childSessionId) === request) {
+                    // 没抢到位置的一方没登记过，不能删掉正在跑的那一轮。
+                    if (!busy) {
                         this.activeRuns.delete(childSessionId);
                     }
                 }
@@ -273,9 +273,7 @@ export class AgentTurnManager extends BaseManager {
                 try {
                     return await this.runTurn(sessionId, input, controller.signal);
                 } finally {
-                    if (this.activeRuns.get(sessionId) === request) {
-                        this.activeRuns.delete(sessionId);
-                    }
+                    this.activeRuns.delete(sessionId);
                 }
             }),
             abort: () => controller.abort(),
