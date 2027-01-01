@@ -5,6 +5,7 @@
  */
 
 import type {Session} from "@/api/model/session/session.js";
+import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 
 /** User-configurable and lifecycle event type strings. */
 export const EVENT_AGENT_RUN_STARTED = "agent.run.started" as const;
@@ -49,7 +50,8 @@ export interface AgentRunFinishedPayload {
     readonly sessionId: string;
     readonly projectId: string;
     readonly runId: string;
-    readonly stopReason: string;
+    /** 运行怎么收场，同 AgentRunResult.stop。 */
+    readonly stop: AgentRunResult["stop"];
     /** 本次 run 内是否曾突变 session VFS（任意 tool 轮） */
     readonly vfsMutated?: boolean;
 }
@@ -64,7 +66,7 @@ export interface AgentRunFailedPayload {
 /** 前奏期取消的终态事件：运行器还没起来，runId 为空、没有 VFS 改动。 */
 export class PreludeRunFinishedEvent implements AgentRunFinishedPayload {
     readonly runId = "";
-    readonly stopReason = "cancelled";
+    readonly stop = "cancelled";
     readonly vfsMutated = false;
     readonly sessionId: string;
     readonly projectId: string;

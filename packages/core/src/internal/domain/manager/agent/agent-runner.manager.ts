@@ -297,7 +297,7 @@ export class DefaultAgentRunner {
                 stopStreamingRowOnStop = null;
                 await handleAbort("catch_abort");
                 if (publishRunLifecycle) {
-                    bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stopReason, vfsMutated: vfsMutatedInRun });
+                    bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: stopReason, vfsMutated: vfsMutatedInRun });
                 }
                 return Result.ok({ stop: stopReason, last });
             }
@@ -825,7 +825,7 @@ export class DefaultAgentRunner {
                 sessionId,
                 projectId,
                 runId,
-                stopReason,
+                stop: stopReason,
                 vfsMutated: vfsMutatedInRun,
             });
         }

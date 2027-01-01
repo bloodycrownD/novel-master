@@ -1639,4 +1639,4 @@ const depth = parentSessionId != null ? 1 : 0;
 **盘点（只写不读的死字段）**：`stepsExecuted`、`finished`、`rounds` 全仓零读者；`stopReason` 只有两处读（子代理工具、手机端流管理器识别取消）；`"error"` 值从未产出（出错走 `Result.err`）；`finished` 恒等于 `stopReason === "completed"`。
 
 **落地**：`AgentRunResult = { stop: "completed" | "max_steps" | "cancelled"; last?: LlmChatResult }`。`ModelRoundSummary`、`PreludeCancelledRunResult`、三个死字段与 `"error"` 删除；agent-turn 里五个前奏取消点共用一个模块常量 `RUN_CANCELLED = {stop: "cancelled"}`；两处读 `stopReason` 的调用点改读 `stop`。事件 `EVENT_AGENT_RUN_FINISHED` 的负载字段仍叫 `stopReason`，没动。
-
+- 续：事件 `EVENT_AGENT_RUN_FINISHED` 的负载字段也统一成 `stop`（类型直接取 `AgentRunResult["stop"]`，不再是裸 `string`）；手机端订阅方不读这个字段，无需改。
