@@ -24,7 +24,6 @@
     message_actions: Message actions
     attach_group_title: "Attachments ({count})"
     attach_src:
-      workspace: workspace
       dir: directory
       file: file
   chat:

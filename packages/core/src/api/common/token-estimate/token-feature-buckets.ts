@@ -92,7 +92,7 @@ export const TokenFeatureBuckets = {
                 // redacted_thinking 是原样回传的密文占位，口径不计
             }
             for (const attachment of message.attachments ?? []) {
-                if (attachment.type === "image") { features.image += 1; }
+                if (attachment.kind === "image") { features.image += 1; }
             }
         }
         for (const tool of content.tools ?? []) { addText(features, `${tool.name} ${tool.description} ${JSON.stringify(tool.inputSchema ?? null)}`); }

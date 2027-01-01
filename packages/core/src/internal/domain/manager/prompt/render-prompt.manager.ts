@@ -218,13 +218,13 @@ const WORKPLACE_LINE_PREFIX = /^\d+\|/;
 const TOOL_RESULT_LINE_PREFIX = /^ +\d+\|/;
 
 /**
- * user 附件 action 块（`userAttach` / `workplaceChange`）：JSON 正文在 `"content": "…"` 值内。
+ * user 附件的文件引用 action 块（`userAttach`）：JSON 正文在 `"content": "…"` 值内。
  *
- * @remarks 只圈这两类是因为它们的 `content` **必是** `renderFileBlockBody` 的行号正文；
+ * @remarks 只圈这一类是因为它的 `content` **必是** `renderFileBlockBody` 的行号正文；
  * `skillAttach` 的 `content` 是 SKILL.md 原始全文（无行号）、`annotate` 压根没有
  * `content` 键——把它们放进来就是拿行号判据去砍无行号正文，属误伤。
  */
-const LINE_NUMBERED_ATTACHMENT_ACTION = /<action name="(?:userAttach|workplaceChange)">[\s\S]*?<\/action>/g;
+const LINE_NUMBERED_ATTACHMENT_ACTION = /<action name="userAttach">[\s\S]*?<\/action>/g;
 
 /**
  * `"content": "…"` 三段（前缀 / 值体 / 收尾引号）。

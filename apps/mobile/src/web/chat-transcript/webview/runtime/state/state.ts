@@ -27,17 +27,11 @@ export type ToolCallRow = {
     skillRef?: SkillToolRef;
 };
 
-/** 消息附件芯片。 */
-export type AttachmentChip = {
-    source?: string;
-    type?: string;
-    name?: string;
-    path?: string;
-    /** skillAttach 专用：技能名真源（message-blocks 行构建透传；旧数据可能缺省）。 */
-    skillName?: string;
-    action?: string;
-    content?: string | null;
-};
+/** 消息附件芯片（与 TranscriptAttachmentView 同形）。 */
+export type AttachmentChip =
+    | {kind: 'file' | 'image' | 'dir'; path: string}
+    | {kind: 'skill'; name: string}
+    | {kind: 'annotate'; path: string; originalText: string; userAnnotation: string};
 
 /** 行状态：流式起源的行恒有；纯历史行没有该字段。 */
 export type TranscriptRowStatus = 'streaming' | 'finished';

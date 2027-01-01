@@ -146,9 +146,6 @@ const ERROR_MESSAGE_KEYS = [
     "error.chat.annotate_render_range_pair_required",
     "error.chat.annotate_render_range_order",
     "error.chat.composer_token_range_order",
-    "error.chat.attachment_skill_name_required",
-    "error.chat.attachment_name_display_tag_forbidden",
-    "error.chat.attachment_name_storage_mismatch",
     "error.chat.project_agent_definition_required",
     "error.chat.session_create_agent_missing",
     "error.chat.not_found",
@@ -431,13 +428,6 @@ const LABEL_MESSAGE_KEYS = [
     "label.agent.config_invalid",
     "label.agent.custom_attach",
     // attachment：状态 chip 动作二字 + chip 模板
-    "label.attachment.action.delete",
-    "label.attachment.action.write",
-    "label.attachment.action.edit",
-    "label.attachment.action.mkdir",
-    "label.attachment.action.rename",
-    "label.attachment.action.move",
-    "label.attachment.action.workplace_change",
     "label.attachment.action.annotate",
     "label.attachment.chip",
     "label.attachment.attach_ref",
@@ -520,7 +510,6 @@ const UI_MESSAGE_KEYS = [
     "ui.transcript.message_actions",
     // transcript：附件组（AttachGroup）
     "ui.transcript.attach_group_title",
-    "ui.transcript.attach_src.workspace",
     "ui.transcript.attach_src.dir",
     "ui.transcript.attach_src.file",
     // common（跨屏通用动作词/状态词（波 3-2 各分片按需接线））

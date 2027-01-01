@@ -8,7 +8,6 @@
 
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { composerAtPath } from "@/internal/domain/component/chat/composer-at-path-editor.js";
 import { composerChips } from "@/internal/domain/component/chat/composer-chip-calculator.js";
 import { ChatLinkResolver } from "@/internal/domain/component/chat/chat-link-target-resolver.js";
@@ -36,10 +35,6 @@ export class DefaultChatPartsService implements ChatPartsService {
 
     editableText(message: Parameters<ChatPartsService["editableText"]>[0]): string | null {
         return ChatMessageClassifier.editableText(message);
-    }
-
-    decodeAnnotateDrafts(attachments: Parameters<ChatPartsService["decodeAnnotateDrafts"]>[0]) {
-        return AttachmentXmlCodec.decodeAnnotateDrafts(attachments);
     }
 
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序。 */
@@ -75,7 +70,7 @@ export class DefaultChatPartsService implements ChatPartsService {
         return composerAtPath.replaceToken(text, cursor, start, token);
     }
 
-    partition<T extends { readonly source: string; readonly action?: string }>(attachments: readonly T[]) {
+    partition<T extends { readonly kind: string }>(attachments: readonly T[]) {
         return composerChips.partition(attachments);
     }
 

@@ -5,6 +5,7 @@
  */
 import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
 import type {AttachmentChipDescriptor} from '@novel-master/core/model/chat/presentation/attachment-chip';
+import type {AttachmentChip as TranscriptAttachmentChip} from '../state/state';
 import {CHIP_TEMPLATE_KEY} from '@novel-master/core/model/chat/presentation/chip-keys';
 import {Labels} from '../../ui/labels';
 import type {TranscriptLabels} from '../../ui/labels';
@@ -26,45 +27,14 @@ export const RowLogic = {
    * 单源：core `domain/chat/presentation/attachment-chip.ts`，本文件只传 attach 前缀口径。
    */
     // nm-style: keep-public — attachment-chip-label.test.ts / task-file-attachment-chips.test.ts 直接 import 断言 descriptor 契约，测试锁名
-    attachmentChipDescriptor: (a: {
-        source?: string;
-        type?: string;
-        name?: string;
-        path?: string;
-        action?: string;
-        content?: string | null;
-    }): AttachmentChipDescriptor | null => {
-        const attachment = {
-            source: (a.source as 'workplace' | 'attach' | 'user_ops') ?? 'user_ops',
-            name: a.name ?? '',
-            path: a.path,
-            action: a.action as
-                | 'delete'
-                | 'write'
-                | 'edit'
-                | 'mkdir'
-                | 'rename'
-                | 'move'
-                | 'workplaceChange'
-                | 'userAttach'
-                | 'annotate'
-                | undefined,
-            content: a.content ?? null,
-        };
-        return AttachmentChip.fromAttachment(attachment, {attachPrefixed: true});
-    },
+    attachmentChipDescriptor: (a: TranscriptAttachmentChip): AttachmentChipDescriptor | null =>
+        AttachmentChip.fromAttachment(a.kind === 'annotate' ? {kind: 'annotate', id: '', path: a.path, originalText: a.originalText, userAnnotation: a.userAnnotation} : a, {attachPrefixed: true}),
 
+    // nm-style: keep-public — AttachGroup 唯一渲染入口；attachment-chip-label.test 直接锁 chip 明文。
     /**
    * chip descriptor → 明文（uiText 查宿主下发 map；嵌套 action 位先取词再插 `{action}:{path}` 模板；null = 不进 chip）。
    */
-    attachmentChipText: (labels: TranscriptLabels, a: {
-        source?: string;
-        type?: string;
-        name?: string;
-        path?: string;
-        action?: string;
-        content?: string | null;
-    }): string => {
+    attachmentChipText: (labels: TranscriptLabels, a: TranscriptAttachmentChip): string => {
         const d = RowLogic.attachmentChipDescriptor(a);
         if (d == null) return '';
         if (d.key === CHIP_TEMPLATE_KEY) {

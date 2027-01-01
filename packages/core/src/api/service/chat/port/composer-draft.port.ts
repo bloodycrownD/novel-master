@@ -13,7 +13,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { ComposerDraft, ComposerDraftSaveInput } from "@/api/model/chat/composer-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 export interface ComposerDraftService {
@@ -27,8 +26,8 @@ export interface ComposerDraftService {
     updateAnnotate(sessionId: string, id: string, patch: Pick<AnnotateDraft, "userAnnotation"> & Partial<Pick<AnnotateDraft, "originalText">>): Promise<Result<void, AppError>>;
     /** 按 id 删除批注；删空也写（等价清行）并广播。 */
     removeAnnotate(sessionId: string, id: string): Promise<Result<void, AppError>>;
-    /** 按 path 投影 annotate 预览 chip（`source:user_ops` + `action:annotate`）。 */
-    annotateChips(sessionId: string): Promise<Result<MessageAttachment[], AppError>>;
+    /** 按 path 投影批注预览 chip（每 path 一只）。 */
+    annotateChips(sessionId: string): Promise<Result<AnnotateDraft[], AppError>>;
     /** 清空整份草稿并广播（发送成功、切换清空都走这里）。 */
     clear(sessionId: string): Promise<Result<void, AppError>>;
     /** 回滚后的草稿重置：撤销发送恢复批注、其余清空（见 ComposerDraftManager）。 */

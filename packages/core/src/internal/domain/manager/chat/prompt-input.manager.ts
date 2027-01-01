@@ -164,6 +164,7 @@ export class PromptInputManager extends BaseManager {
                 }
                 return workplaceRequest;
             };
+            const referencedSkills = new Set<string>();
             const building = PromptInputBuilder.build({
                 layout,
                 source: {
@@ -220,7 +221,7 @@ export class PromptInputManager extends BaseManager {
                                 filetree = rendered.value;
                             }
                             // 常驻前缀先于附件水合：前缀里的全文计入 seen，附件去重与最终提示词的可见序一致。
-                            // seenPaths 只吃 full 档（attach 去重）；workplaceSeenPaths 吃全量可见档（workplace 省略判定）。
+                            // seenPaths 只吃 full 档（attach 去重）。
                             const prepared = await this.promptAssembler.prepare(visible, {
                                 sessionId,
                                 projectId,
@@ -229,14 +230,13 @@ export class PromptInputManager extends BaseManager {
                                 // agent 链的可见范围更窄：越界的附件按读失败 / 空清单处理。
                                 allowedPaths,
                                 seenPaths: workplace.value.prefixPaths,
-                                workplaceSeenPaths: workplace.value.visiblePaths,
                                 extraInfo: layout.customAttach,
                                 now: snapshot.getNow(),
                                 workplaceRootPath,
                                 filetree,
                                 // 技能读口不经过工具上下文：显式 `$技能` 引用不受工具禁用影响。
                                 skills: this.skillManager,
-                            });
+                            }, referencedSkills);
                             // 水合本身没有检查点：按停落在它里面的，等它跑完在这里交还中断、不交结果。
                             if (messagesStopped) {
                                 return new Cancelled("user-stop");
@@ -281,12 +281,8 @@ export class PromptInputManager extends BaseManager {
             if (snapshot.skillsReferencedNames != null) {
                 const names = snapshot.skillsReferencedNames;
                 names.clear();
-                for (const m of built.value.renderContext.messages) {
-                    for (const a of m.attachments ?? []) {
-                        if (a.action === "skillAttach" && typeof a.skillName === "string" && a.skillName !== "") {
-                            names.add(a.skillName);
-                        }
-                    }
+                for (const name of referencedSkills) {
+                    names.add(name);
                 }
             }
             return Result.ok({ layout, renderContext: built.value.renderContext, input: built.value.input, tools: snapshot.getTools() });

@@ -16,7 +16,6 @@ export { AgentPromptLayoutValidator } from "./agent-prompt-layout.validator.js";
 export type { PromptLayoutError } from "./agent-prompt-layout.validator.js";
 export type { AgentRunResult } from "./agent-run-result.js";
 export { UserInput } from "./user-input.js";
-export type { UserInputAttachment } from "./user-input.js";
 export { PreludeCancelledRunResult } from "./agent-run-result.js";
 export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID } from "./general-agent.js";
 export { PENDING_RUN_ID } from "./pending-run-id.js";

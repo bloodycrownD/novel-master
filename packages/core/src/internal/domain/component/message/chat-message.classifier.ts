@@ -21,7 +21,7 @@ export const ChatMessageClassifier = {
     isPlainUserText(message: NovelMasterChatMessage): boolean {
         if (message.role === "user" && !ChatMessageClassifier.hasToolResult(message)) {
             const hasText = (message.content ?? []).some((block) => block.type === "text" && block.text.trim().length > 0);
-            const hasAnnotate = (message.attachments ?? []).some((attachment) => attachment.action === "annotate");
+            const hasAnnotate = (message.attachments ?? []).some((attachment) => attachment.kind === "annotate");
             return hasText || hasAnnotate;
         }
         return false;
@@ -41,7 +41,7 @@ export const ChatMessageClassifier = {
     /** 是否为 plain text user Undo Send 锚点。 */
     isUndoSendEligible(message: NovelMasterChatMessage): boolean {
         if (message.role === "user" && !ChatMessageClassifier.hasToolResult(message)) {
-            const hasAnnotate = (message.attachments ?? []).some((attachment) => attachment.action === "annotate");
+            const hasAnnotate = (message.attachments ?? []).some((attachment) => attachment.kind === "annotate");
             return ChatMessageClassifier.editableText(message) != null || hasAnnotate;
         }
         return false;

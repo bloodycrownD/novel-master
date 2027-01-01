@@ -85,7 +85,7 @@ export class ChatRepository implements ChatRepository {
         return this.chatPartsCoreService.toolCardPath(toolName, input);
     }
 
-    partition<T extends {readonly source: string; readonly action?: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]} {
+    partition<T extends {readonly kind: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]} {
         return this.chatPartsCoreService.partition(attachments);
     }
 

@@ -69,22 +69,15 @@ function findLiteralTokenMatches(text: string, trigger: '@' | '$', names: Iterab
 }
 
 export const RefTokenSpans = {
-    /** 从消息附件提取胶囊真源（skillAttach → skillName/name；路径附件 → path）。 */
+    /** 从消息附件提取胶囊真源（技能 → 技能名；文件 / 目录 → path）。 */
     fromAttachments: (attachments: readonly AttachLike[]): AttachedRefTokens => {
         const skills = new Set<string>();
         const paths = new Set<string>();
         for (const a of attachments) {
-            if (a?.source !== 'attach') {
-                continue;
-            }
-            if (a.action === 'skillAttach') {
-                // 转录行附件形状（AttachmentChip）不携带 skillName 字段，回落 name（落库时与 skillName 同值）
-                const skill = a.skillName ?? a.name;
-                if (typeof skill === 'string' && skill !== '') {
-                    skills.add(skill);
-                }
-            } else if (typeof a.path === 'string' && a.path !== '') {
-                paths.add(a.path);
+            if (a.kind === 'skill') {
+                skills.add(a.name ?? '');
+            } else if (a.kind !== 'annotate') {
+                paths.add(a.path ?? '');
             }
         }
         return {skills, paths};
@@ -138,13 +131,7 @@ type AttachedRefTokens = {
     paths: Set<string>;
 };
 
-type AttachLike = {
-    source?: string;
-    path?: string;
-    skillName?: string;
-    name?: string;
-    action?: string;
-};
+type AttachLike = {kind: string; path?: string; name?: string};
 
 /** 用户气泡正文渲染：引用 token 套胶囊样式，其余原样。 */
 export function RefTokenText({text, attached}: {text: string; attached?: AttachedRefTokens}): ComponentChildren {

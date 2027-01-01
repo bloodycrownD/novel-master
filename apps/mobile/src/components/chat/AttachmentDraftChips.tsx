@@ -1,6 +1,6 @@
 /**
- * Composer 状态 chip（不可叉）：workplace + user_ops（含 annotate 预览）。
- * 文件引用不再使用 attach chip（认正文 `@路径`）；userAttach 不进状态条。
+ * Composer 状态 chip（不可叉）：未发送批注的预览。
+ * 文件引用不走状态条（认正文 `@路径`）。
  * 判定 / partition 单点：核心 ChatParts，经 chat 服务行（Container.get('chat')）触达。
  */
 import React from 'react';
@@ -48,7 +48,7 @@ function AttachmentDraftChips({attachments, disabled, accessibilityLabel, transp
                 const label = AttachmentChipLabel.format(a);
                 return (
                     <View
-                        key={`${a.source}:${a.path ?? a.name}:${index}`}
+                        key={`${a.kind}:${'path' in a ? a.path : a.name}:${index}`}
                         style={attachmentDraftChipsStyles.chip}
                     >
                         <Text style={attachmentDraftChipsStyles.label} numberOfLines={1}>

@@ -35,13 +35,11 @@ export function AttachGroup({
             dividedClass={showDividerAbove ? ' attach-group-divided-above' : ''}
         >
             {attachments.map((a, i) => {
-                let src: string;
-                if (a.source === 'workplace') {
-                    src = Labels.uiText(labels, 'ui.transcript.attach_src.workspace');
-                } else if (a.source === 'user_ops') {
-                    src = '';
-                } else {
-                    src = Labels.uiText(labels, a.type === 'dir' ? 'ui.transcript.attach_src.dir' : 'ui.transcript.attach_src.file');
+                let src = '';
+                if (a.kind === 'dir') {
+                    src = Labels.uiText(labels, 'ui.transcript.attach_src.dir');
+                } else if (a.kind === 'file' || a.kind === 'image') {
+                    src = Labels.uiText(labels, 'ui.transcript.attach_src.file');
                 }
                 return (
                     <div key={i} className="tool-group-item tool-card attach-card">

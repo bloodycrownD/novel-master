@@ -1,8 +1,8 @@
 /**
  * Composer 草稿 wire 类型与手写校验（session kkv `composer` 域 `draft` 键）。
  *
- * 形状 `{ text, attachments, tokenRanges?, annotates }`；attachments **仅** `source === 'attach'`
- *（解析时规范化剥掉 workplace / user_ops）；tokenRanges 为可选的确认胶囊区间，
+ * 形状 `{ text, attachments, tokenRanges?, annotates }`；attachments 只有文件 / 目录 / 技能引用
+ *（批注单独在 annotates 里，按 id 增删改）；tokenRanges 为可选的确认胶囊区间，
  * 语义上 `undefined`（旧草稿，允许兜底扫描）≠ `[]`（确认无胶囊）；annotates 是
  * 未发送的批注草稿，随整份草稿一起持久化（由 ComposerDraftService 统一读写）。
  * 只读认识的键，其余键一律忽略；结构不符与区间规则失败沿 `Result.err` 返回，不抛。
@@ -15,12 +15,10 @@ import { Result } from "@/api/common/errors/result.js";
 import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { AnnotateDraftSchema, type AnnotateDraft } from "./annotate-draft.schema.js";
-import { MessageAttachmentSchema, type MessageAttachment } from "../message/message-attachment.schema.js";
+import { MessageAttachmentSchema, type MessageAttachment, type RefAttachment } from "../message/message-attachment.schema.js";
 
-/** Composer 草稿中允许持久的附件（仅 attach）。 */
-interface ComposerDraftAttachment extends MessageAttachment {
-    source: "attach";
-}
+/** Composer 草稿 attachments 里允许的附件：除批注外的全部（批注单独在 annotates 里）。 */
+export type ComposerDraftAttachment = RefAttachment;
 
 /**
  * 单个确认胶囊区间：`[start, end)`，UTF-16 码元偏移。
@@ -54,6 +52,7 @@ export interface ComposerDraft {
 /** save 写侧入参：只改正文/附件/区间，annotates 由服务保留。 */
 export type ComposerDraftSaveInput = {
     text: string;
+    /** 引用类附件；调用方混进来的批注由 serializeJson 剥掉。 */
     attachments: readonly MessageAttachment[];
     /** 确认胶囊区间；`undefined` 表示不写字段，见 D1 的 undefined ≠ `[]` 口径。 */
     tokenRanges?: readonly ComposerDraftTokenRange[];
@@ -69,26 +68,16 @@ const EMPTY_COMPOSER_DRAFT: ComposerDraft = {
 /** `composer_draft` JSON 写侧入参（`tokenRanges` 缺失表示不写该字段；`annotates` 缺省 `[]`）。 */
 type ComposerDraftInput = ComposerDraftSaveInput & { annotates?: readonly AnnotateDraft[] };
 
-/** 嵌套字段路径：根前缀为空时直接给字段名，否则点号分级。 */
-function childPath(prefix: string, key: string): string {
-    return prefix === "" ? key : `${prefix}.${key}`;
-}
-
-/** 非负整数（0-based UTF-16 offset）。 */
-function isNonNegativeInteger(value: unknown): value is number {
-    return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
 /** 单个确认胶囊区间解码。 */
 function decodeTokenRange(raw: unknown, prefix: string): Result<ComposerDraftTokenRange, AppError> {
     if (!Guards.isRecord(raw)) {
         return Result.err(SerializationDecode.invalid(prefix, "object"));
     }
-    if (!isNonNegativeInteger(raw.start)) {
-        return Result.err(SerializationDecode.invalid(childPath(prefix, "start"), "non-negative integer"));
+    if (!(typeof raw.start === "number" && Number.isInteger(raw.start) && raw.start >= 0)) {
+        return Result.err(SerializationDecode.invalid((prefix === "" ? "start" : `${prefix}.start`), "non-negative integer"));
     }
-    if (!isNonNegativeInteger(raw.end)) {
-        return Result.err(SerializationDecode.invalid(childPath(prefix, "end"), "non-negative integer"));
+    if (!(typeof raw.end === "number" && Number.isInteger(raw.end) && raw.end >= 0)) {
+        return Result.err(SerializationDecode.invalid((prefix === "" ? "end" : `${prefix}.end`), "non-negative integer"));
     }
     if (raw.start >= raw.end) {
         return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.composer_token_range_order" } }));
@@ -103,7 +92,7 @@ function decodeTokenRanges(raw: unknown, prefix: string): Result<ComposerDraftTo
     if (Array.isArray(raw)) {
         const ranges: ComposerDraftTokenRange[] = [];
         for (const [index, item] of raw.entries()) {
-            const decoded = decodeTokenRange(item, childPath(prefix, String(index)));
+            const decoded = decodeTokenRange(item, (prefix === "" ? String(index) : `${prefix}.${index}`));
             if (!decoded.ok) {
                 return Result.err(decoded.error);
             }
@@ -115,9 +104,9 @@ function decodeTokenRanges(raw: unknown, prefix: string): Result<ComposerDraftTo
 }
 
 export const ComposerDraftSchema = {
-    /** 类型守卫：附件是否为 attach 源。 */
-    isAttachment(item: MessageAttachment): item is ComposerDraftAttachment {
-        return item.source === "attach";
+    /** 类型守卫：附件是否属于 attachments（批注不算，它单独在 annotates 里）。 */
+    isRef(item: MessageAttachment): item is ComposerDraftAttachment {
+        return item.kind !== "annotate";
     },
 
     /** 整份草稿解码；只读认识的键，非 attach 附件规范化剥掉。 */
@@ -144,7 +133,7 @@ export const ComposerDraftSchema = {
             if (!decoded.ok) {
                 return Result.err(decoded.error);
             }
-            if (ComposerDraftSchema.isAttachment(decoded.value)) {
+            if (decoded.value !== null && ComposerDraftSchema.isRef(decoded.value)) {
                 attachments.push(decoded.value);
             }
         }
@@ -168,7 +157,7 @@ export const ComposerDraftSchema = {
     },
 
     /**
-     * 解析草稿 JSON；NULL/空/非法 → 空草稿。含非 attach 的附件会被剥掉。
+     * 解析草稿 JSON；NULL/空/非法 → 空草稿。批注和认不出的旧附件会被剥掉。
      *
      * 口径（逐条降级）：**非法附件/非法批注逐条丢弃、正文永不因它们而丢**；
      * 只有顶层不是 record 形状时才整体降级为空草稿。
@@ -196,10 +185,10 @@ export const ComposerDraftSchema = {
         // text 单独取，让「正文不因附件而丢」成为结构性保证，而不是靠运气。
         const text = typeof parsed.text === "string" ? parsed.text : "";
         const items = Array.isArray(parsed.attachments) ? parsed.attachments : [];
-        // 逐条降级，并在收窄时完成来源分档：非 attach 源直接丢掉，正文永不因附件而丢。
+        // 逐条降级：认不出的附件直接丢掉，正文永不因附件而丢。
         const attachments = items.flatMap((item) => {
             const decoded = MessageAttachmentSchema.decode(item);
-            return decoded.ok && ComposerDraftSchema.isAttachment(decoded.value) ? [decoded.value] : [];
+            return decoded.ok && decoded.value !== null && ComposerDraftSchema.isRef(decoded.value) ? [decoded.value] : [];
         });
         // 批注逐条校验，非法项丢弃、合法项保序保留；缺省/非数组 → []。
         const annotateItems = Array.isArray(parsed.annotates) ? parsed.annotates : [];
@@ -221,7 +210,7 @@ export const ComposerDraftSchema = {
 
     /**
      * 序列化草稿；空正文、无附件且无批注 → `null`（等价清空，不写空对象；
-     * 只有批注的草稿仍然写出 JSON）。写入前规范化：附件仅保留 `source === 'attach'`，
+     * 只有批注的草稿仍然写出 JSON）。写入前规范化：attachments 里剥掉批注，
      * 批注逐条按 schema 过滤非法项（缺省 `[]`）。
      *
      * `tokenRanges` 有值时**过滤非法区间后透传**：丢掉 `start >= end`、负数、非整数等坏条目，
@@ -232,7 +221,7 @@ export const ComposerDraftSchema = {
         if (draft == null) {
             return null;
         }
-        const attachments = draft.attachments.filter(ComposerDraftSchema.isAttachment);
+        const attachments = draft.attachments.filter(ComposerDraftSchema.isRef);
         const annotates = (draft.annotates ?? []).flatMap((item) => {
             const decoded = AnnotateDraftSchema.decode(item);
             return decoded.ok ? [decoded.value] : [];

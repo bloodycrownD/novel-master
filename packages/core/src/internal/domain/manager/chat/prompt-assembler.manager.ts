@@ -1,20 +1,13 @@
 /**
  * 异步 hydrate + wrap 用户消息附件；LLM / 预览 / token 的唯一拼装入口。
  *
- * 按可见序共享「已出现路径」：常驻前缀 S0 → attach → workplace（历史只读兼容）；user_ops 不参与。
- * 文件 attach 非首次 → alreadyReferenced 短提示；workplace 非首次 → content 空；目录每次拼树仍计 seen。
- *
- * S0 是**两个**集合（spec G6 双读）：`seenPaths` 只收 full 档（attach 去重初值），
- * `workplaceSeenPaths` 收全量可见档（workplace 省略判定，缺省回落 `seenPaths`）。
- * 后者只在 workplace 判定里被读、从不写共享 `seen`，故 attach 抢先与跨消息抑制
- * 的运行期语义分毫未动。
- * skillAttach（`$技能名`）走 `skill:{name}` 命名空间 seen：首次读生效副本 SKILL.md 全文
- * （跨域读不经 session file_cache，直接 SkillService）；不存在 → 一行提示且不写 seen（自愈）；
- * 常驻索引不计入「已出现」，被压缩/置位重置随可见窗口自动继承。
- * 增量统一为 `<action name="userAttach|workplaceChange|…">` + JSON（行号正文；无 mtime/createdAt）。
- * `runtime.extraInfo`（来自 agent 配置 customAttach）非空时，仅对本次请求里最新一条
- * 非隐藏 user 输入消息生效——wrap 阶段在 `</user-ops>` 后注入 `<extra-info>` 纯文本块；
- * 历史 user 消息不再注入（与 dynamic 区 once 语义不同，独立实现）。
+ * 按可见序共享「已出现路径」：常驻前缀 S0 → 附件（跨消息抢单）。文本附件非首次 → alreadyReferenced 短提示。
+ * `seenPaths` 是常驻前缀 path 集合 S0，只有真正全文注入提示词的路径才有资格抑制附件的全文。
+ * 技能引用走 `skill:{name}` 命名空间 seen：首次注入 SKILL.md 全文（不进 session file_cache，直接读 SkillService）；
+ * 不存在时给一行提示且不写 seen（技能后续创建可自愈重附全文）。
+ * 增量统一成 `<action name="userAttach|skillAttach|annotate">` + JSON（行号正文；无 mtime/createdAt）。
+ * `runtime.extraInfo`（来自 agent 配置 customAttach）非空时，仅对本次请求里最新一条非隐藏 user 输入消息生效——
+ * wrap 阶段在 `</user-ops>` 后注入 `<extra-info>` 纯文本块；历史 user 消息不再注入。
  *
  * @module domain/manager/chat/prompt-assembler
  */
@@ -42,14 +35,8 @@ export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorR
      * 全文注入提示词的路径才有资格抑制 attach 的全文。
      */
     readonly seenPaths?: readonly string[];
-    /**
-     * 工作区「已展示」path 集合（通常来自 `assembleWorkplaceDisplay().visiblePaths`，
-     * 含 full / header / filename 三档）。
-     *
-     * 只喂 workplace 的**省略判定**，且**不写入共享 `seen`**——共享 seen 的运行期语义
-     * （attach 抢先、跨消息抑制）完全不动。缺省回落 {@link seenPaths}。
-     */
-    readonly workplaceSeenPaths?: readonly string[];
+    /** 宏展开（如 `{{$workplace...}}`）评估规则用的会话工作区根。 */
+    readonly workplaceRootPath?: string;
     /** 宏展开所需的当前时间（默认取 new Date()）。 */
     readonly now?: Date;
     /** 回合快照的 `{{$filetree}}` 预渲染结果；传入时优先于实时渲染。 */
@@ -64,10 +51,10 @@ export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorR
  */
 export class PromptAssembler {
 
-    async prepare(messages: readonly NovelMasterChatMessage[], runtime: PrepareUserMessagesForPromptRuntime): Promise<Result<NovelMasterChatMessage[], AppError>> {
+    /** `referencedSkills` 由本方法填：本轮消息里引用到的技能名，供 skill 工具判断「全文已注入」。 */
+    async prepare(messages: readonly NovelMasterChatMessage[], runtime: PrepareUserMessagesForPromptRuntime, referencedSkills: Set<string>): Promise<Result<NovelMasterChatMessage[], AppError>> {
         const seen = promptPathSeen.createSet(runtime.seenPaths);
         const attachBudget = new AttachmentBudgetTracker();
-        const workplaceSeen = promptPathSeen.createSet(runtime.workplaceSeenPaths ?? runtime.seenPaths);
         // 可见历史里 assistant 已通过 skill 工具 load 过的技能预填 seen：
         // load 的全文以 tool_result 留在可见历史，后续 `$` 引用走短提示。
         for (const message of messages) {
@@ -97,11 +84,8 @@ export class PromptAssembler {
                 break;
             }
         }
-        // hydrator 取内部行 attachmentHydrator（构造参数整改：构造函数清空）；一轮 prepare
-        // 独占的状态（runtime / seen / workplaceSeen / budget / skillSnapshot）收进 round
-        // 方法参数对象，逐消息上传。
         const hydrator = CoreContainer.get("attachmentHydrator");
-        const round: AttachmentHydratorRound = {runtime: resolvedRuntime, seen, workplaceSeen, budget: attachBudget, skillSnapshot: null};
+        const round: AttachmentHydratorRound = {runtime: resolvedRuntime, seen, budget: attachBudget, referencedSkills, skillSnapshot: null};
 
         const out: NovelMasterChatMessage[] = [];
         for (let i = 0; i < messages.length; i++) {

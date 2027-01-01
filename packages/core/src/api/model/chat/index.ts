@@ -6,7 +6,7 @@
  * @module api/model/chat
  */
 
-export type { AnnotateDraft } from "./annotate-draft.schema.js";
+export { AnnotateDraft } from "./annotate-draft.schema.js";
 export { ComposerDraftSchema } from "./composer-draft.schema.js";
 export type {
     /** Composer 草稿（正文 + 附件 + 确认胶囊区间 + 未发送批注的整份未发送状态）。 */

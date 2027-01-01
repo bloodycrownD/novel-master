@@ -15,12 +15,9 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
-import { AnnotateDraftSchema } from "@/api/model/chat/annotate-draft.schema.js";
+import { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import { type ComposerDraft, type ComposerDraftSaveInput } from "@/api/model/chat/composer-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import { ChatMessageClassifier } from "@/internal/domain/component/message/chat-message.classifier.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
@@ -150,23 +147,21 @@ export class ComposerDraftManager extends BaseManager {
         });
     }
 
-    /**
-     * 按 path 投影 annotate 预览 chip（`source:user_ops` + `action:annotate`）。
-     * 跳过历史消息批注伪 path（防御误写入），按 path 去重，每 path 一只。
-     */
-    async annotateChips(sessionId: string): Promise<Result<MessageAttachment[], AppError>> {
+    /** nm-style: keep-public — ComposerDraftService 唯一转发入口（跨层）。 */
+    /** 按 path 投影批注预览 chip：按 path 去重，每 path 一只。 */
+    async annotateChips(sessionId: string): Promise<Result<AnnotateDraft[], AppError>> {
         const draft = await this.get(sessionId);
         if (!draft.ok) {
             return Result.err(draft.error);
         }
         const seen = new Set<string>();
-        const chips: MessageAttachment[] = [];
+        const chips: AnnotateDraft[] = [];
         for (const d of draft.value.annotates) {
-            if (AnnotateDraftSchema.isMessagePath(d.path) || seen.has(d.path)) {
+            if (seen.has(d.path)) {
                 continue;
             }
             seen.add(d.path);
-            chips.push({ name: d.path, source: "user_ops", type: "text", content: null, path: d.path, action: "annotate" });
+            chips.push(d);
         }
         return Result.ok(chips);
     }
@@ -193,7 +188,7 @@ export class ComposerDraftManager extends BaseManager {
         if (!ChatMessageClassifier.isUndoSendEligible(message)) {
             return this.clear(sessionId);
         }
-        const drafts = AttachmentXmlCodec.decodeAnnotateDrafts(message.attachments);
+        const drafts = (message.attachments ?? []).filter((a): a is AnnotateDraft => a.kind === "annotate");
         if (drafts.length === 0) {
             return Result.ok(undefined);
         }

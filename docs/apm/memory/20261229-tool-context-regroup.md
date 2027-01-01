@@ -1591,3 +1591,38 @@ const depth = parentSessionId != null ? 1 : 0;
 - 手机端从核心的 dist 读类型，核心改接口后要先 `npm run build` 再查手机端。
 - 手机端 `session-stream-unit-persist` / `s6-wiring` / `manager.service` 里的「前奏期停止」几条红是存量：源码在 R14 之后 `acceptRun(sessionId)` 传的是字符串，测试假件还按 `{sessionId}` 对象读，和这次改动无关（HEAD 源码同样）。
 - 核心的 run 服务测试（`run-agent-turn.test.ts` 等）一直按 `run({projectId, sessionId}, text, options)` 的旧形状调用，是存量过时，这次一并改成新签名。
+
+## 第 118 轮（01-01）：MessageAttachment 打平成按 kind 判别的联合（负责人拍板并开工，全部搞完）
+
+**负责人的意思**：`MessageAttachment` 这个扁平袋（`name` / `source` / `type` / `content` / `path?` / `skillName?` / `action?`）设计有问题——没把 `AnnotateDraft` 包进去，`source: "workplace" | "attach" | "user_ops"` 是历史债。要直接打平：批注是其中一个类型，技能、文件、目录各自一个类型，各带自己的字段。
+
+**落地的形状**（`packages/core/src/api/model/message/message-attachment.schema.ts`）：
+- `MessageAttachment = FileAttachment | ImageAttachment | DirAttachment | SkillAttachment | AnnotateDraft`，按 `kind` 判别：`{kind:"file", path}` / `{kind:"image", path}` / `{kind:"dir", path}` / `{kind:"skill", name}` / `AnnotateDraft`（新增必填 `kind: "annotate"`，旧草稿解码时补上）。派生 `RefAttachment`（四种引用）、`PathAttachment`（三种路径）。
+- `UserInputAttachment` 删除，`UserInput.attachments` 就是 `MessageAttachment[]`。
+- 附件上不再存取水结果：`content` / `source` / `action` / `type` / `name` / `skillName` 全删。给模型看的 action XML 每轮由 `AttachmentHydrator` 现算，`hydrateMessage` 只改写 `message.content`，`attachments` 原样不动。
+- 旧格式在 `MessageAttachmentSchema.decode(raw, prefix)` 里读成新形态，返回 `Result<MessageAttachment | null>`：skillAttach → skill；annotate → 从 content 的 XML 里解出字段、现造 id；workplace / attach 按 `type` 与图片扩展名分到 dir / image / file；**旧的操作记录（write / edit / delete / mkdir / rename / move）没有对应形态，得 null 丢弃**。`NovelMasterChatMessage.fromRow` 逐条走它，坏条目与 null 不牵连消息。
+- 取水器：`AttachmentHydratorRound = {runtime, seen, budget, referencedSkills, skillSnapshot}`。`workplaceSeen`、`workplaceChange`、`resolveWorkplaceStatus` 整条 workplace 附件链删除（全仓没有生产代码再写 workplace 源）；引用技能名改由 `referencedSkills` 集合带出，`PromptAssembler.prepare(messages, runtime, referencedSkills)` 第三个参数，替代原来从取水后的附件上读 `skillName`。
+- `AttachmentXmlCodec.encodeAnnotate(draft)` 产批注 XML；`encodeAnnotateAttachment` / `decodeAnnotateDrafts` 删除（批注落库就是 `AnnotateDraft` 本体，撤销发送时直接按 `kind` 过滤）。`ChatPartsService.decodeAnnotateDrafts` 一并删除（手机端没有调用方）。
+- `AttachmentChip` 只剩 `fromAttachment(a, {attachPrefixed?})`：批注恒进状态 chip，文件 / 目录 / 技能只在 `attachPrefixed` 下输出 `@路径` / `$技能名`。旧的操作词 chip、`statusLabel`、legacy name 解析整段删除。
+- 手机端转录行附件（`TranscriptAttachmentView` / webview `AttachmentChip`）同形收成这个联合；`MessageBlocks.isDisplayableAttachment`、`composerTokenInsert.statusOnlyComposerAttachments` 删除。
+- i18n 删键：`error.chat.attachment_*` 三条、`label.attachment.action.{delete,write,edit,mkdir,rename,move,workplace_change}`、`ui.transcript.attach_src.workspace`。`keys.ts` 是手维护的，删 yaml 键后要手动删 keys.ts 再跑 `node scripts/gen-i18n-catalog.mjs`。
+
+**对老会话的行为变化（要跟负责人说清）**：
+1. 历史消息里的旧操作记录附件不再展示（本来就不进提示词）。
+2. 历史 workplace 附件现在按普通文件取水：action 名从 `workplaceChange` 变 `userAttach`，不再按工作区规则省略，旧会话的提示词会因此略有不同。
+3. 附件上存过的取水 XML 不再复用，一律按磁盘现状重新读。
+
+**验证里的坑**：
+- bash heredoc 单条命令有长度上限（约 8K 字符），超了会被截断、文件写一半——大文件用 Write 工具，改文件的 python 脚本先落到 D:/tmp 再跑。
+- 改文件的脚本按 `
+` 匹配前先把 `
+` 归一，手机端不少文件是 CRLF。
+- `nm-style check --changed` 把单点调用的私有函数（`decodeLegacy`、`isBinaryOnly`、`annotateLabel`）都判成 INLINE_CANDIDATE：内联后再跑才 PASS；单点跨层入口（`fromPaths`、`composerChips.partition`、`annotateChips`、`attachmentChipText`）补 `nm-style: keep-public` 写理由。
+- `runTurn` 里前奏失败统一 throw 进一个 catch，`streamPref` 那一处漏了 `nm-throw: keep` 标记，补上后 throw-audit 才 PASS。
+
+**第 118 轮续（负责人点评后）**：
+- 负责人说了「先不管测试」就是**不迁测试、不派测试子代理**；人家多派了一个，已停，留下的 27 个核心测试半截改动没提交。
+- 一行的函数一律内联，哪怕有多处调用（`childPath` / `isNonNegativeInteger` / `isPositiveInteger` / `field`）——「一行的完全没必要抽象」。
+- `AnnotateDraft` 改成只有构造的 class：`new AnnotateDraft({id, path, …})`，`kind` 由构造补上；解码器末尾那串 `...(x !== undefined ? {x} : {})` 不再需要。
+- `AnnotateDraftSchema.isMessagePath` 删除：写 `__message__:` 伪路径的代码早在 `5e31edafd` 就拆了，只剩两处「防御」。
+- `SerializationDecode.invalid` 这个壳没意义，但 95 处调用、要并进 `AppError` 静态工厂，留到单独一轮。

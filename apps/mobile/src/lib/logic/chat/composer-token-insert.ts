@@ -5,7 +5,6 @@
  * 组件侧只负责 mention ref 优先与纯文本 fallback 的提交（见 ChatComposer 的
  * commitComposerText）。
  */
-import type { MessageAttachment } from '@novel-master/core/model/message';
 import type {ComposerTokenRange} from '@/lib/model/chat/composer-highlight';
 import type {ComposerTokenInsertion} from '@/lib/model/chat/composer-token-insert';
 
@@ -48,7 +47,4 @@ export const ComposerTokenInsert = {
    * 真因）。真手输的 `$半截` / `@半截` 不在任何确认区间内，替换补全语义不变。
    */
     queryWithinConfirmedRange: (ranges: readonly ComposerTokenRange[], start: number, end: number): boolean => ranges.some(r => r.start <= start && end <= r.end),
-
-    /** draft 持久化只保留状态 chip（workplace / user_ops）；文件引用由正文 `@` 扫描。 */
-    statusOnlyComposerAttachments: (attachments: readonly MessageAttachment[]): MessageAttachment[] => attachments.filter(a => a.source === 'workplace' || a.source === 'user_ops'),
 } as const;

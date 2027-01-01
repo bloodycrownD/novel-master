@@ -1,44 +1,69 @@
 /**
- * 发送时附件扫描与合并（`@path` / `$技能名`）。
+ * 输入框正文扫描与附件物化（`@路径` / `$技能名`）。
  *
- * 领域服务：正文文本 → `MessageAttachment` 值对象；不依赖 UI。
+ * 领域服务：正文文本 → 附件值对象；不依赖 UI。
  *
  * @module domain/component/chat/attachment/attachment-scanner
  */
 
-import { Guards } from "@/api/common/util/guards.js";
-import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
-import { AppError } from "@/api/common/errors/app-error.js";
-import { Result } from "@/api/common/errors/result.js";
-import { MessageAttachmentSchema, type MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
-import { promptPathSeen } from "@/internal/domain/component/chat/attachment/prompt-path-seen-tracker.js";
+import {Guards} from "@/api/common/util/guards.js";
+import {SKILL_NAME_PATTERN} from "@/api/model/skills/skill-name.js";
+import {AppError} from "@/api/common/errors/app-error.js";
+import {Result} from "@/api/common/errors/result.js";
+import type {PathAttachment, MessageAttachment, SkillAttachment} from "@/api/model/message/message-attachment.schema.js";
+import {promptPathSeen} from "@/internal/domain/component/chat/attachment/prompt-path-seen-tracker.js";
 
 type ChatLogicError = AppError<"CHAT_INVALID_ARGUMENT">;
 
-/** 附件领域服务：扫描、物化、按 path/skillName 去重。 */
 export const AT_PATH_TOKEN_RE = /@([^\s@]+)/g;
 
 export const SKILL_TOKEN_RE = /(?<!\S)\$([^\s$/@]+)/g;
 
+/** 附件领域服务：扫描、物化、按路径或技能名去重。 */
 export const AttachmentScanner = {
 
+    /** 技能 seen / 去重 key。 */
+    skillKey(name: string): string {
+        return `skill:${name}`;
+    },
 
-    /** 从正文扫描 `@path` token，生成 `source:attach` 附件（按规范化 seen key 去重）。 */
-    scanAtPaths(text: string): MessageAttachment[] {
-        if (text === "") {
-            return [];
+    /** 去重键：技能按名字，文件 / 目录按规范化路径。 */
+    dedupeKey(attachment: MessageAttachment): string | null {
+        if (attachment.kind === "skill") {
+            return attachment.name !== "" ? AttachmentScanner.skillKey(attachment.name) : null;
         }
+        if (attachment.kind === "annotate") {
+            return null;
+        }
+        return `path:${promptPathSeen.tryNormalize(attachment.path) ?? attachment.path}`;
+    },
+
+    /** 按路径 / 技能名去重合并；已有优先。 */
+    mergeByPath(existing: readonly MessageAttachment[], incoming: readonly MessageAttachment[]): MessageAttachment[] {
+        const out = [...existing];
+        const seen = new Set(existing.map(AttachmentScanner.dedupeKey).filter((key): key is string => key != null));
+        for (const item of incoming) {
+            const key = AttachmentScanner.dedupeKey(item);
+            if (key == null || !seen.has(key)) {
+                if (key != null) {
+                    seen.add(key);
+                }
+                out.push(item);
+            }
+        }
+        return out;
+    },
+
+    /** 从正文扫描 `@路径`，生成文件 / 图片 / 目录附件（按规范化路径去重）。 */
+    scanAtPaths(text: string): PathAttachment[] {
         const seen = new Set<string>();
-        const out: MessageAttachment[] = [];
+        const out: PathAttachment[] = [];
         AT_PATH_TOKEN_RE.lastIndex = 0;
         let match: RegExpExecArray | null;
         while ((match = AT_PATH_TOKEN_RE.exec(text)) != null) {
             const raw = match[1]!;
-            if (raw === "") {
-                continue;
-            }
             const seenKey = promptPathSeen.tryNormalize(raw);
-            if (seenKey == null || seen.has(seenKey)) {
+            if (raw === "" || seenKey == null || seen.has(seenKey)) {
                 continue;
             }
             seen.add(seenKey);
@@ -47,122 +72,50 @@ export const AttachmentScanner = {
         return out;
     },
 
-
-    /** 技能 seen / 去重 key。 */
-    skillKey(name: string): string {
-        return `skill:${name}`;
-    },
-
-
-    /** 从正文扫描 `$技能名` token，生成 skillAttach 附件（按 skillName 去重）。 */
-    scanSkills(text: string): MessageAttachment[] {
-        if (text === "") {
-            return [];
-        }
+    /** 从正文扫描 `$技能名`，生成技能引用附件（按技能名去重）。 */
+    scanSkills(text: string): SkillAttachment[] {
         const seen = new Set<string>();
-        const out: MessageAttachment[] = [];
+        const out: SkillAttachment[] = [];
         SKILL_TOKEN_RE.lastIndex = 0;
         let match: RegExpExecArray | null;
         while ((match = SKILL_TOKEN_RE.exec(text)) != null) {
             const name = match[1]!;
-            if (!SKILL_NAME_PATTERN.test(name)) {
+            if (!SKILL_NAME_PATTERN.test(name) || seen.has(name)) {
                 continue;
             }
-            const key = AttachmentScanner.skillKey(name);
-            if (seen.has(key)) {
-                continue;
-            }
-            seen.add(key);
-            out.push({
-                name,
-                source: "attach",
-                type: "text",
-                content: null,
-                skillName: name,
-                action: "skillAttach",
-            });
+            seen.add(name);
+            out.push({kind: "skill", name});
         }
         return out;
     },
 
-
-    /** nm-style: keep-public — run-agent-turn 发送编排的统一合并入口；测试锁顺序。 */
-    mergeScannedAtPaths(text: string, existing: readonly MessageAttachment[]): MessageAttachment[] {
-        return AttachmentScanner.mergeByPath(existing, AttachmentScanner.scanAtPaths(text));
-    },
-
-
-    /** nm-style: keep-public — run-agent-turn 发送编排的统一合并入口；测试锁顺序。 */
-    mergeScannedSkills(text: string, existing: readonly MessageAttachment[]): MessageAttachment[] {
-        return AttachmentScanner.mergeByPath(existing, AttachmentScanner.scanSkills(text));
-    },
-
-
-    /** 按 path（或 user_ops name / skillName）去重合并；已有优先。 */
-    mergeByPath(existing: readonly MessageAttachment[], incoming: readonly MessageAttachment[]): MessageAttachment[] {
-        const out = [...existing];
-        const seen = new Set(existing.map((a) => AttachmentScanner.attachmentDedupeKey(a)).filter((k): k is string => k != null));
-        for (const item of incoming) {
-            const key = AttachmentScanner.attachmentDedupeKey(item);
-            if (key != null && seen.has(key)) {
-                continue;
-            }
-            if (key != null) {
-                seen.add(key);
-            }
-            out.push(item);
-        }
-        return out;
-    },
-
-
-    /** nm-style: keep-public — task 工具 fileAttachment 单点入口；失败以 CHAT_INVALID_ARGUMENT 返回。 */
-    fromPaths(paths: readonly string[]): Result<MessageAttachment[], ChatLogicError> {
-        const materialized: MessageAttachment[] = [];
+    /** nm-style: keep-public — task 工具 fileAttachment 的唯一物化入口（跨层），路径非法要在落库前挡住。 */
+    /** 把一组路径物化成附件并去重；空白或非法路径以 CHAT_INVALID_ARGUMENT 返回。task 工具的 fileAttachment 走这里。 */
+    fromPaths(paths: readonly string[]): Result<PathAttachment[], ChatLogicError> {
+        const materialized: PathAttachment[] = [];
         for (const raw of paths) {
             if (raw.trim() === "") {
-                return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.attachment_path_blank" }, path: raw }));
+                return Result.err(new AppError("CHAT_INVALID_ARGUMENT", {descriptor: {key: "error.chat.attachment_path_blank"}, path: raw}));
             }
             const resolved = promptPathSeen.resolve(raw);
-            if (!resolved.ok) return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: resolved.error.message, path: raw }));
-            const base = AttachmentScanner.attachFromPath(raw, resolved.value);
-            materialized.push({
-                ...base,
-                name: MessageAttachmentSchema.storageName(base.path),
-                action: "userAttach",
-            });
+            if (!resolved.ok) {
+                return Result.err(new AppError("CHAT_INVALID_ARGUMENT", {detail: resolved.error.message, path: raw}));
+            }
+            materialized.push(AttachmentScanner.attachFromPath(raw, resolved.value));
         }
-        return Result.ok(AttachmentScanner.mergeByPath([], materialized));
+        return Result.ok(AttachmentScanner.mergeByPath([], materialized) as PathAttachment[]);
     },
 
-    attachmentDedupeKey(a: MessageAttachment): string | null {
-        if (a.action === "skillAttach") {
-            return typeof a.skillName === "string" && a.skillName !== "" ? AttachmentScanner.skillKey(a.skillName) : null;
-        }
-        if (a.path != null && a.path !== "") {
-            const seenKey = promptPathSeen.tryNormalize(a.path);
-            return `path:${seenKey ?? a.path}`;
-        }
-        if (a.source === "user_ops") {
-            return `user_ops:${a.name}`;
-        }
-        return null;
-    },
-
-    attachFromPath(rawPath: string, seenKey: string): MessageAttachment {
+    /** 路径 → 附件：目录带尾斜杠（根目录除外），图片按扩展名认，其余都是文件。 */
+    attachFromPath(rawPath: string, seenKey: string): PathAttachment {
         const isDir = promptPathSeen.isDirToken(rawPath);
-        const storePath = isDir && seenKey !== "/" ? `${seenKey}/` : seenKey;
-        const basename = seenKey.split("/").filter(Boolean).pop() ?? seenKey;
-        if (Guards.isImageFilePath(seenKey) || Guards.isImageFilePath(rawPath)) {
-            return { name: basename, source: "attach", type: "image", content: null, path: storePath };
-        }
+        const path = isDir && seenKey !== "/" ? `${seenKey}/` : seenKey;
         if (isDir) {
-            return { name: basename || storePath, source: "attach", type: "dir", content: null, path: storePath };
+            return {kind: "dir", path};
         }
-        if (Guards.isBinaryFilePath(seenKey) || Guards.isBinaryFilePath(rawPath)) {
-            return { name: basename, source: "attach", type: "text", content: null, path: storePath };
+        if (Guards.isImageFilePath(seenKey) || Guards.isImageFilePath(rawPath)) {
+            return {kind: "image", path};
         }
-        return { name: basename, source: "attach", type: "text", content: null, path: storePath };
+        return {kind: "file", path};
     },
 } as const;
-

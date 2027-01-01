@@ -28,7 +28,6 @@
     # 附件组（AttachGroup）
     attach_group_title: "消息附件 ({count})"
     attach_src:
-      workspace: 工作区
       dir: 目录
       file: 文件
   # —— common：跨屏通用动作词/状态词（波 3-2 各分片按需接线） ——

@@ -25,25 +25,10 @@ export type TranscriptToolView = {
 
 
 /** Rows sent to Web (seq ascending; Web renders forward DOM order). */
-type TranscriptAttachmentView = {
-    readonly source: 'workplace' | 'attach' | 'user_ops';
-    readonly type: 'text' | 'image' | 'dir';
-    readonly name: string;
-    readonly path: string;
-    /** 结构化 action（中文 chip 真源）；缺省时 Web 侧按 name 降级。 */
-    readonly action?:
-        | 'delete'
-        | 'write'
-        | 'edit'
-        | 'mkdir'
-        | 'rename'
-        | 'move'
-        | 'workplaceChange'
-        | 'userAttach'
-        | 'annotate'
-        | 'skillAttach';
-    readonly content?: string | null;
-};
+export type TranscriptAttachmentView =
+    | {kind: 'file' | 'image' | 'dir'; path: string}
+    | {kind: 'skill'; name: string}
+    | {kind: 'annotate'; path: string; originalText: string; userAnnotation: string};
 
 /** 流式行状态（spec §2.1.1）：流式起源的行恒有 status；纯历史行没有该字段。 */
 export type TranscriptRowStatus = 'streaming' | 'finished';

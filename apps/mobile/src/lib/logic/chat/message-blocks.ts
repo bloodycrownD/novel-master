@@ -1,12 +1,12 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import { type NovelMasterChatMessage, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock } from '@novel-master/core/model/message';
+import { type NovelMasterChatMessage, type ContentBlock, type ToolResultBlock, type ToolUseBlock } from '@novel-master/core/model/message';
 
 import {Text} from '@novel-master/core/common';
 import {ToolResultViews} from '@novel-master/core/model/chat/presentation/tool-result-view';
 import {coreT} from '@/lib/utils/i18n/core';
-import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
+import type {TranscriptAttachmentView, TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {ToolCallView} from '@/lib/model/chat/message-blocks';
 import type {ChatListItem} from '@/lib/model/chat/message-blocks';
 import type {BuildChatListItemsOptions} from '@/lib/model/chat/message-blocks';
@@ -18,13 +18,6 @@ function blocksForMessage(message: NovelMasterChatMessage): readonly ContentBloc
 }
 
 export const MessageBlocks = {
-    /**
-   * user_ops 已拆除：遗留操作日志附件（非 annotate）不再兼容展示，直接丢弃；
-   * 批注（annotate）与其它来源附件照常保留。列表与 transcript 共用此口径。
-   */
-    // nm-style: keep-public — 生产同文件两处回调过滤（buildChatListItemsWithContext 的 .some 与 transcriptRowFromItem 的 .filter，脚本不计数回调值引用）；导出仅供测试直接 import，本片禁改测试。
-    isDisplayableAttachment: (a: MessageAttachment): boolean => !(a.source === 'user_ops' && a.action !== 'annotate'),
-
     /** tool_use ids from an assistant message (block order preserved). */
     toolUseIdsFromMessage: (message: NovelMasterChatMessage): string[] =>
         blocksForMessage(message)
@@ -308,10 +301,7 @@ function buildChatListItemsWithContext(messages: readonly NovelMasterChatMessage
         }
 
         const hasToolUse = toolUses.length > 0;
-        // user ops 已拆除：遗留的 user_ops 操作日志附件（非 annotate）不再兼容展示，
-        // 直接丢弃——仅保留批注（annotate）与其它来源附件。
-        // prettier-ignore
-        const hasAttachments = (message.attachments ?? []).some(MessageBlocks.isDisplayableAttachment);
+        const hasAttachments = (message.attachments ?? []).length > 0;
         // 未配对 tool_use 的展示状态：runUiStopped 一律 error；仅「本轮执行消息」保留 pending。
         // prettier-ignore
         const unpairedPending = hasToolUse && !runUiStopped && isTurnToolExecutingWith(message, context, agentRunning);
@@ -345,22 +335,16 @@ function buildChatListItemsWithContext(messages: readonly NovelMasterChatMessage
 
 /** 单个聊天气泡 → Web transcript 行（逐 item 独立转换，不依赖跨消息状态）。 */
 function transcriptRowFromItem(item: ChatListItem): TranscriptRow {
-    // 与 buildChatListItems 同口径：丢弃 user_ops 遗留操作日志（非 annotate），
-    // 仅保留批注与其它来源附件。
-    // prettier-ignore
-    const rawAttachments = item.message.role === 'user' ? item.message.attachments ?? [] : [];
-    // prettier-ignore
-    const rowAttachments = rawAttachments.filter(MessageBlocks.isDisplayableAttachment).map(a => ({
-        source: a.source,
-        type: a.type,
-        name: a.name,
-        path: a.path ?? a.name,
-        // skillAttach 的技能名真源（落库与 name 同值）：显式透传，
-        // 避免 path 兜底把技能名伪装成路径的形状错位
-        ...(a.skillName != null ? {skillName: a.skillName} : {}),
-        ...(a.action != null ? {action: a.action} : {}),
-        ...(a.content !== undefined ? {content: a.content} : {}),
-    }));
+    // 转录行只带 chip 与胶囊切分要用的字段。
+    const rowAttachments = (item.message.role === 'user' ? item.message.attachments ?? [] : []).map((a): TranscriptAttachmentView => {
+        if (a.kind === 'skill') {
+            return {kind: 'skill', name: a.name};
+        }
+        if (a.kind === 'annotate') {
+            return {kind: 'annotate', path: a.path, originalText: a.originalText, userAnnotation: a.userAnnotation};
+        }
+        return {kind: a.kind, path: a.path};
+    });
     return {
         kind: 'message',
         id: item.message.id,
@@ -368,7 +352,7 @@ function transcriptRowFromItem(item: ChatListItem): TranscriptRow {
         hidden: item.message.hidden,
         text: Text.decodeHtmlEntities(item.textParts.join('\n')),
         thinking: Text.decodeHtmlEntities(item.thinkingParts.join('\n')),
-        ...(rawAttachments.length > 0 ? {attachments: rowAttachments} : {}),
+        ...(rowAttachments.length > 0 ? {attachments: rowAttachments} : {}),
         ...(item.tools.length > 0
             ? {
                     tools: item.tools.map(t => ({

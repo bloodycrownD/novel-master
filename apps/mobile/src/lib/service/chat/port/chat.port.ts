@@ -46,7 +46,7 @@ export interface ChatService {
     /** 工具卡可打开的逻辑文件路径（transcript 线 message-blocks 消费）。 */
     toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined;
     /** 拆成状态 / attach（composer chips 状态条消费；attach 仅兼容旧数据过滤，UI 不再渲染）。 */
-    partition<T extends {readonly source: string; readonly action?: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]};
+    partition<T extends {readonly kind: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]};
     /** 选择器多选 → 正文 token 列表（先 dir 后 file；文件引用选择器消费）。 */
     tokensFromPickerSelection(selectedDirs: Iterable<string>, selectedFiles: Iterable<string>): Result<string[], AppError>;
 }

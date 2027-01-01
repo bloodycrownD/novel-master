@@ -44,7 +44,7 @@ export interface ChatRepositoryPort {
     /** 工具卡可打开的逻辑文件路径（核心 ChatParts.toolCardPath 逐字）。 */
     toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined;
     /** 拆成状态 / attach（核心 ChatParts.partition 逐字；attach 仅兼容旧数据过滤，UI 不再渲染）。 */
-    partition<T extends {readonly source: string; readonly action?: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]};
+    partition<T extends {readonly kind: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]};
     /** 选择器多选 → 正文 token 列表（先 dir 后 file，核心 ChatParts.tokensFromPickerSelection 逐字）。 */
     tokensFromPickerSelection(selectedDirs: Iterable<string>, selectedFiles: Iterable<string>): Result<string[], AppError>;
 }

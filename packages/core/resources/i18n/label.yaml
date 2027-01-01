@@ -17,16 +17,9 @@ zh-CN:
     max_steps: 最大步数 {n}
     config_invalid: 配置已失效
     custom_attach: 附加信息
-  # —— attachment：状态 chip 动作二字（write 与 mkdir 同为「创建」，动作不同分立 key）+ chip 模板 ——
+  # —— attachment：批注 chip 动作二字 + chip 模板 ——
   attachment:
     action:
-      delete: 删除
-      write: 创建
-      edit: 编辑
-      mkdir: 创建
-      rename: 改名
-      move: 移动
-      workplace_change: 规则
       annotate: 批注
     chip: "{action}:{path}"
     attach_ref: "{path}"
@@ -109,7 +102,7 @@ en-US:
     line_with_rate: Output {tokens} tok · {rate} tok/s
   attachment:
     action:
-      delete: Delete
+      annotate: Annotate
     chip: "{action}:{path}"
     attach_ref: "{path}"
   transcript:

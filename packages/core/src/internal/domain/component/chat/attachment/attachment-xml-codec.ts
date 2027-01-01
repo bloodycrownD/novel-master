@@ -1,126 +1,43 @@
 /**
- * 附件 action XML codec：userAttach / workplaceChange / annotate 的编码与解码。
+ * 附件 action XML codec：文件引用 / 目录树 / 批注的编码。
  *
  * 领域编解码器；不依赖 UI，不直接落库。
  *
  * @module domain/component/chat/attachment/attachment-xml-codec
  */
 
-import { UserVfsActionXmlCodec } from "@/internal/domain/component/vfs/user-vfs-action-xml.codec.js";
-import {Coerce} from "@/api/common/util/coerce.js";
-import {AnnotateDraftSchema, type AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
-import {MessageAttachmentSchema, type MessageAttachment} from "@/api/model/message/message-attachment.schema.js";
-import {UserVfsTurnViewBuilder} from "../vfs-turn/user-vfs-turn-view.builder.js";
+import {UserVfsActionXmlCodec} from "@/internal/domain/component/vfs/user-vfs-action-xml.codec.js";
+import type {AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
 
 type AttachmentDisplayKind = "full" | "filename" | "header";
 
 /** 附件 XML 编解码器。 */
 export const AttachmentXmlCodec = {
 
-    /** `userAttach` / `workplaceChange`：全文 / filename / header（行号正文）。 */
-    encodeFileRef(params: {
-        readonly action: "userAttach" | "workplaceChange";
-        readonly path: string;
-        readonly content: string;
-        readonly display: AttachmentDisplayKind
-    }): string {
-        return UserVfsActionXmlCodec.build(params.action, {
-            path: params.path,
-            content: params.content,
-            display: params.display,
-        });
+    /** `userAttach`：全文 / filename / header（行号正文）。 */
+    encodeFileRef(params: {readonly path: string; readonly content: string; readonly display: AttachmentDisplayKind}): string {
+        return UserVfsActionXmlCodec.build("userAttach", params);
     },
-
 
     /** 目录树：`kind: "dirTree"`，content = ASCII 树（无外层 `<dir>`）。 */
     encodeDirTree(path: string, treeBody: string): string {
-        return UserVfsActionXmlCodec.build("userAttach", {
-            path,
-            content: treeBody,
-            kind: "dirTree",
-        });
+        return UserVfsActionXmlCodec.build("userAttach", {path, content: treeBody, kind: "dirTree"});
     },
 
-
-    /** 由文件形批注草稿构造落库附件（`source:user_ops` + `action:annotate`）。 */
-    encodeAnnotateAttachment(draft: AnnotateDraft): MessageAttachment {
-        const path = draft.path;
-        const params: Record<string, unknown> = {
-            path,
-            originalText: draft.originalText,
-            userAnnotation: draft.userAnnotation
-        };
+    /** 批注：划词原文、说明与渲染区间；带行号时多给一个「第 N 行」的位置提示。 */
+    encodeAnnotate(draft: AnnotateDraft): string {
+        const params: Record<string, unknown> = {path: draft.path, originalText: draft.originalText, userAnnotation: draft.userAnnotation};
         for (const key of ["renderStart", "renderEnd", "startLine", "endLine"] as const) {
-            const value = draft[key];
-            if (value != null) {
-                params[key] = value;
+            if (draft[key] != null) {
+                params[key] = draft[key];
             }
         }
         const {startLine, endLine} = draft;
-        if (typeof startLine === "number" && Number.isFinite(startLine) && startLine >= 1) {
+        if (startLine != null) {
             const start = Math.floor(startLine);
-            const end = typeof endLine === "number" && Number.isFinite(endLine) && endLine >= 1 ? Math.max(start, Math.floor(endLine)) : start;
+            const end = endLine != null ? Math.max(start, Math.floor(endLine)) : start;
             params.locationLabel = start === end ? `第 ${start} 行` : `第 ${start}-${end} 行`;
         }
-        const xml = UserVfsActionXmlCodec.build("annotate", params);
-        return {
-            name: MessageAttachmentSchema.storageName(path),
-            source: "user_ops",
-            type: "text",
-            content: xml,
-            path,
-            action: "annotate",
-        };
-    },
-
-
-    /** 从消息 attachments 解析可 Undo 恢复的工作区批注草稿；每条新 mint id。 */
-    decodeAnnotateDrafts(attachments: readonly MessageAttachment[] | null | undefined): AnnotateDraft[] {
-        if (attachments == null || attachments.length === 0) {
-            return [];
-        }
-        const out: AnnotateDraft[] = [];
-        for (const att of attachments) {
-            if (att.action !== "annotate") {
-                continue;
-            }
-            let path = typeof att.path === "string" && att.path !== "" ? att.path : undefined;
-            let originalText = "";
-            let userAnnotation = "";
-            let renderStart: number | undefined;
-            let renderEnd: number | undefined;
-            let startLine: number | undefined;
-            let endLine: number | undefined;
-            if (typeof att.content === "string") {
-                const actions = UserVfsTurnViewBuilder.parseActions(att.content);
-                const annotate = actions.find((a) => a.name === "annotate");
-                if (annotate != null) {
-                    if (!path) {
-                        path = Coerce.string(annotate.params.path) || annotate.path;
-                    }
-                    originalText = Coerce.string(annotate.params.originalText);
-                    userAnnotation = Coerce.string(annotate.params.userAnnotation);
-                    renderStart = Coerce.integerAtLeast(annotate.params.renderStart, 0);
-                    renderEnd = Coerce.integerAtLeast(annotate.params.renderEnd, 0);
-                    startLine = Coerce.integerAtLeast(annotate.params.startLine, 1);
-                    endLine = Coerce.integerAtLeast(annotate.params.endLine, 1);
-                }
-            }
-            if (!path || AnnotateDraftSchema.isMessagePath(path)) {
-                continue;
-            }
-            const renderOk = renderStart != null && renderEnd != null && renderStart < renderEnd;
-            out.push({
-                id: `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-                path,
-                originalText,
-                userAnnotation,
-                ...(renderOk ? {renderStart, renderEnd} : {}),
-                ...(startLine != null ? {startLine} : {}),
-                ...(endLine != null ? {endLine} : {}),
-            });
-        }
-        return out;
+        return UserVfsActionXmlCodec.build("annotate", params);
     },
 } as const;
-

@@ -7,7 +7,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ScrollView, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {FrontMatter, Text as CommonText} from '@novel-master/core/common';
-import type {AnnotateDraft} from '@novel-master/core/model/chat';
+import {AnnotateDraft} from '@novel-master/core/model/chat';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
 
@@ -178,7 +178,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
             }
             const range = pendingRenderRange;
             // 写失败不收尾：订阅收不到变更信号，列表维持原状（弹窗由 onClose 收口）。
-            await Container.get('annotateDraft').add(sessionId, {
+            await Container.get('annotateDraft').add(sessionId, new AnnotateDraft({
                 id: newAnnotateId(),
                 path,
                 originalText: pendingOriginalText,
@@ -189,7 +189,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                             renderEnd: range.renderEnd,
                         }
                     : {}),
-            });
+            }));
         },
         [annotateEnabled, sessionId, path, pendingOriginalText, pendingRenderRange],
     );

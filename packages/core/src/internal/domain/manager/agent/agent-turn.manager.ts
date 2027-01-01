@@ -24,12 +24,11 @@ import {NovelMasterChatMessage} from "@/api/model/message/message.js";
 import {PreludeRunFinishedEvent, TurnRunFailedEvent} from "@/api/model/events/event-types.js";
 import {PreludeCancelledRunResult, type AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED} from "@/api/model/events/event-types.js";
-import type {AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
-import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
+import {AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
 import type {UserInput} from "@/api/model/agent/user-input.js";
-import type {MessageAttachment} from "@/api/model/message/message-attachment.schema.js";
+import type {RefAttachment} from "@/api/model/message/message-attachment.schema.js";
 import {LogFactory} from "@/api/common/log/log-factory.js";
 import {BaseManager} from "@/internal/domain/manager/common/base.manager.js";
 
@@ -335,8 +334,8 @@ export class AgentTurnManager extends BaseManager {
             }
         };
         const trimmed = input.text.trim();
-        const composerAttachments = input.attachments.filter((a): a is MessageAttachment => !("userAnnotation" in a) && a.source === "attach");
-        const annotateDrafts = input.attachments.filter((a): a is AnnotateDraft => "userAnnotation" in a);
+        const composerAttachments = input.attachments.filter((a): a is RefAttachment => a.kind !== "annotate");
+        const annotateDrafts = input.attachments.filter((a): a is AnnotateDraft => a.kind === "annotate");
 
         /**
          * 已知失败的统一收尾（自收口 catch 提取；主 catch 与 try 内 return 共用，
@@ -434,6 +433,7 @@ export class AgentTurnManager extends BaseManager {
             // 主会话流式开关（每 run 快照）：读失败时退回默认流式并记日志，其余异常交回。
             const streamPref = await this.persistentPreferences.getLlmStreamEnabled();
             if (!streamPref.ok) {
+                // nm-throw: keep — Result→throw 边界 adapter，与同函数其余前奏失败同一收口（catch 统一发 FAILED）。
                 if (!AppErrorOps.is(streamPref.error, "PREFERENCES_INVALID_VALUE")) throw streamPref.error;
                 log.error("llmStream pref read failed", {error: streamPref.error});
             }
@@ -453,7 +453,7 @@ export class AgentTurnManager extends BaseManager {
             const annotateVfs = this.vfsManager;
             const annotatePending = annotateDrafts.map(async (draft) => {
                 if (draft.startLine != null && draft.endLine != null) {
-                    return AttachmentXmlCodec.encodeAnnotateAttachment(draft);
+                    return draft;
                 }
                 let sourceText: string | undefined;
                 const source = await annotateVfs.read(draft.path);
@@ -462,11 +462,11 @@ export class AgentTurnManager extends BaseManager {
                 }
                 // 文件不存在 / 权限 / 伪 path 等：拿不到源文本就跳过行号补算
                 if (typeof sourceText !== "string" || sourceText.length === 0) {
-                    return AttachmentXmlCodec.encodeAnnotateAttachment(draft);
+                    return draft;
                 }
                 const needle = draft.originalText.replace(/\u00a0/g, " ");
                 if (needle.length === 0) {
-                    return AttachmentXmlCodec.encodeAnnotateAttachment(draft);
+                    return draft;
                 }
                 let at = sourceText.indexOf(needle);
                 let matchLen = needle.length;
@@ -476,19 +476,14 @@ export class AgentTurnManager extends BaseManager {
                     const normNeedle = needle.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
                     at = normSource.indexOf(normNeedle);
                     if (at < 0) {
-                        return AttachmentXmlCodec.encodeAnnotateAttachment(draft);
+                        return draft;
                     }
                     matchLen = normNeedle.length;
                     haystack = normSource;
                 }
                 const startLine = offsetToSourceLine(haystack, at);
                 const endLine = offsetToSourceLine(haystack, at + matchLen - 1);
-                const enriched: AnnotateDraft = {
-                    ...draft,
-                    startLine,
-                    endLine,
-                };
-                return AttachmentXmlCodec.encodeAnnotateAttachment(enriched);
+                return new AnnotateDraft({...draft, startLine, endLine});
             });
             const annotateAttachments = await Promise.all(annotatePending);
 

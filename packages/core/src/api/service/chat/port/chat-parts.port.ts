@@ -8,8 +8,6 @@
  */
 
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { SkillToolRef } from "@/api/model/chat/skill-tool-ref.js";
 import type { RollbackConfirmDescriptor } from "@/api/model/message/rollback-confirm.js";
@@ -35,8 +33,6 @@ export interface ChatPartsService {
     /** 提取可编辑正文（仅 text 块；多段以双换行拼接）。 */
     editableText(message: NovelMasterChatMessage): string | null;
 
-    /** 从消息附件解码批注草稿 XML（形态与原 codec 逐位一致）。 */
-    decodeAnnotateDrafts(attachments: readonly MessageAttachment[] | null | undefined): AnnotateDraft[];
 
     /** R18 消息编辑合并：替换进首个 text 块、非文本块保序。 */
     applyTextEdit(message: NovelMasterChatMessage, editedText: string): Result<NovelMasterChatMessage, AppError>;
@@ -54,7 +50,7 @@ export interface ChatPartsService {
     replaceToken(text: string, cursor: number, start: number, token: string): { readonly text: string; readonly cursor: number };
 
     /** 拆成状态 / attach（attach 仅兼容旧数据过滤，UI 不再渲染）。 */
-    partition<T extends { readonly source: string; readonly action?: string }>(attachments: readonly T[]): { readonly status: T[]; readonly attach: T[] };
+    partition<T extends { readonly kind: string }>(attachments: readonly T[]): { readonly status: T[]; readonly attach: T[] };
 
     /** 识别聊天链接 href 是否指向工作区文件（归一化逻辑路径；非工作区目标 null）。 */
     resolve(href: string): string | null;
