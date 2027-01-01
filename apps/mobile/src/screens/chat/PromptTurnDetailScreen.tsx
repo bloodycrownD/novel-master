@@ -52,7 +52,6 @@ export function PromptTurnDetailScreen() {
 
     return (
         <EditorScreenShell
-            tokens={tokens}
             toolbarBorderColor={tokens.borderLight}
             previewMode
             preview={<FileMarkdownPreview path={path} content={body} tokens={tokens} previewFill renderKind="txt" />}

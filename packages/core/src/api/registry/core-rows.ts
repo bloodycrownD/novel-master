@@ -17,7 +17,6 @@ import { MessageCheckpointManager } from "@/internal/domain/manager/message/mess
 import { AgentManager } from "@/internal/domain/manager/agent/agent.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
 import { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
-import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { DatabaseBackupExport } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
 import { BackupTableRepository } from "@/internal/domain/repository/backup/impl/backup-table.repository.js";
 import { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
@@ -94,7 +93,6 @@ import { SubagentSession } from "@/internal/domain/manager/tool/subagent/subagen
 import { SkillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
 import { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
 import { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
-import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
@@ -111,8 +109,7 @@ import { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/toke
 import { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import { PromptContextManager } from "@/internal/domain/manager/chat/prompt-context.manager.js";
+import { PromptInputManager } from "@/internal/domain/manager/chat/prompt-input.manager.js";
 import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import { BlobGcTask } from "@/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
@@ -403,8 +400,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionManager: () => new SessionManager(),
     usageStatsAggregator: () => new UsageStatsAggregator(),
     promptPreviewManager: () => new PromptPreviewManager(),
-    sessionPromptInputManager: () => new SessionPromptInputManager(),
-    promptContextManager: () => new PromptContextManager(),
+    promptInputManager: () => new PromptInputManager(),
     sessionRollbackManager: () => new SessionRollbackManager(),
     chatLinkRouter: () => new ChatLinkRouter(),
 
@@ -412,7 +408,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；依赖在类内经取值
     // 属性取（对象装配拍板②）。
     agentResolveManager: () => new AgentResolveManager(),
-    agentTools: () => new AgentTools(),
     databaseBackupExport: () => new DatabaseBackupExport(),
     // 内部行（manager/db-backup 域）：服务商三表备份快照读写编排管理器（dump(conn) /
     // scrub(conn) / ATTACH 副本清空 / 单事务 restore；export / import-database-backup
@@ -583,7 +578,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     agentRunner: () => new DefaultAgentRunner(),
     // 内置工具不会被注销，也不会被每回合补注册：注册表自己在第一次读表时把下面十个工具行登记进来。
     toolRegistry: () => new ToolRegistry(),
-    toolRunner: () => new ToolRunner<ToolRunScope>(),
+    toolRunner: () => new ToolRunner(),
     // 内置工具清单管理器与 MCP 工具适配器：前者把下面五个工具实体行加 `mcp` 占位登记进表，后者把启用的 MCP 条目变成工具登记进表。
     mcpToolAdapter: () => new McpToolAdapter(),
     overflowSink: () => new OverflowSink(),

@@ -6,7 +6,6 @@
 
 import { assert } from "@/api/common/util/assert.js";
 import { Text } from "@/api/common/util/text.js";
-import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { NovelMasterChatMessage, type MessageContent } from "@/api/model/message/message.js";
 import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
@@ -14,10 +13,9 @@ import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop-detector.js";
 import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-workspace-mutation-policy.js";
 import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
-import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
-import type { PromptContext } from "@/internal/domain/manager/chat/prompt-context.manager.js";
-import type { AgentToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
+import type { TaskRunWiring } from "@/internal/domain/model/tool/tool-context.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
@@ -25,7 +23,6 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
-import { ToolDefinitionsRegistry } from "@/internal/domain/component/tool/tool-definitions.registry.js";
 import { ThinkingContextFilter } from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
@@ -78,10 +75,8 @@ export interface AgentRunOptions {
     readonly workspaceModelId: string;
     /** 本 run 的会话（构造参数整改：原构造参数收成 run 方法参数，运行器本身登记内部行 agentRunner）。 */
     readonly session: AgentSession;
-    /** 本 run 可用的工具名集合（名单筛选 + mcp 占位展开 + search 可用性的回合产物；生产装配点与 toolCtx.toolNames 传同一份）：定义面按名字回表取实体。 */
-    readonly toolNames: ReadonlySet<string>;
-    /** 本 run 的工具上下文（工具准入由本 runner 按 toolNames 在派发前校验）。 */
-    readonly toolCtx: AgentToolContext;
+    /** task 工具的执行接线（只有服务层拿得到：abort 登记表、子运行闭包、模型解析）；子运行手里没有 task，不传。 */
+    readonly taskWiring?: TaskRunWiring;
     /** 对话轨 / 事件轨差异（原构造参数）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）恒不可取。 */
     readonly includeCompactionOrchestrator: boolean;
     readonly maxSteps?: number;
@@ -105,17 +100,15 @@ export interface AgentRunOptions {
  *
  * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（eventBus / sessionKkv / tokenEstimatorStateManager / skills / preferences /
  * compactionConditions / toolRunner）一律类内取值属性经
- * CoreContainer 行间取；每 run 数据（session / toolNames / toolCtx /
+ * CoreContainer 行间取；每 run 数据（session / taskWiring /
  * includeCompactionOrchestrator）是调用那一刻才知道的值，收成 run 方法的参数
- * （AgentRunOptions 四字段）。原 AgentRunnerDepsAssembler.assemble 的装配职责
- * （含对话轨 / 事件轨 includeCompactionOrchestrator 差异）随之收进本类。
+ * （AgentRunOptions）。提示词输入与工具实体统一由 PromptInputManager.build 交出，
+ * 运行器不再持有工具名单或上下文，只在本步工具实体数组里按名字找工具执行。
  */
 export class DefaultAgentRunner {
-    /** 工具登记表管理器（内部行 toolRegistry；全局唯一那张表，定义面按本 run 名单回表取实体）。 */
-    private get toolRegistry(): ToolRegistry { return CoreContainer.get("toolRegistry"); }
 
-    /** 并行工具执行器（内部行 toolRunner；派发前由 agent-runner 按 run 的工具名单校验）。 */
-    private get toolRunner(): ToolRunner<AgentToolContext> { return CoreContainer.get("toolRunner"); }
+    /** 并行工具执行器（内部行 toolRunner；派发前由 agent-runner 在本步工具实体数组里校验）。 */
+    private get toolRunner(): ToolRunner { return CoreContainer.get("toolRunner"); }
 
     /** 已保存模型（仓储行）。 */
     private get modelRepository() { return CoreContainer.get("modelRepository"); }
@@ -133,9 +126,7 @@ export class DefaultAgentRunner {
     private get tokenEstimatorStateManager(): TokenEstimatorStateManager { return CoreContainer.get("tokenEstimatorStateManager"); }
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get sessionPromptInput() { return CoreContainer.get("sessionPromptInputManager"); }
-    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get promptContext() { return CoreContainer.get("promptContextManager"); }
+    private get promptInput() { return CoreContainer.get("promptInputManager"); }
 
     /** 思考上下文偏好窄切片（preferences 行，PersistentPreferences 结构满足切片；两轨装配恒传，与原行为一致）。 */
     private get preferences() { return CoreContainer.get("persistentPreferences"); }
@@ -145,7 +136,6 @@ export class DefaultAgentRunner {
 
     async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
         const { sessionId, projectId } = options;
-        const toolCtx = options.toolCtx;
         // 压缩条件评估器（对话轨可取；事件轨 undefined——原 compactionConditions() 私有方法内联，取值随 includeCompactionOrchestrator 参数定）。
         const compactionConditions = options.includeCompactionOrchestrator ? CoreContainer.get("compactionConditionsService") : undefined;
         const persistMessages = options.persistMessages !== false;
@@ -171,7 +161,7 @@ export class DefaultAgentRunner {
         /** 当前 step 流式行的收尾前冲刷（失败 / 取消早退时停掉定时器并等已排队写入落地）；无流式行时为 null。 */
         let stopStreamingRowOnStop: (() => Promise<void>) | null = null;
         // 取消 scope：run-agent-turn 传根 scope；CLI / 测试直接调用时缺省为不可取消。
-        // 本片桥接 `scope.signal` 给既有检查点与 toolCtx。
+        // 本片桥接 `scope.signal` 给既有检查点。
         const scope = options.scope ?? AbortScopeFactory.create();
         const signal = scope.signal;
         let vfsMutatedInRun = false;
@@ -179,16 +169,6 @@ export class DefaultAgentRunner {
         const maxSteps = options.maxSteps ?? options.definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
         // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，runner 不再手动维护。
         const doomLoop = new DoomLoopDetector();
-
-        const tools = ToolDefinitionsRegistry.fromRegistry(this.toolRegistry.getByNames(options.toolNames).map((tool) => tool.definition), toolCtx);
-        // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
-        // 回合内技能启停不即时反映）；skill 被 policy 禁用时闭包为空，
-        // 索引随之置空（D4：工具与索引同进退）。技能对象直接交给引擎，展示字段由渲染侧回落。
-        const skills = toolCtx.skills?.effective.filter((s) => s.effective);
-        // 常驻工作区根：从 session 拿归属 id。主 session 等于自身；子 session
-        // 指向父 session（子 agent 在父 session 工作区工作，规则评估与文件列表都按
-        // 父工作区）。workplace 根与 VFS 归属同一 session 视图。
-        const wtRootPath = VfsRoots.sessionWorkplace(projectId, session.workplaceScopeSessionId);
 
         // run 级 usage 累计基线（跨 step 存活）：前序 step 请求 done 后并入的
         // 输出侧终值之和。每 step 流中 usage 事件是 step 口径累计，透传前以
@@ -322,10 +302,6 @@ export class DefaultAgentRunner {
         }
 
         try {
-            // 回合快照（时间、`$filetree`）由提示词输入引擎按 runId 记：时间戳与文件树在回合内
-            // 第一次用到时取一次、所有 step 复用——回合内的变更只来自 agent 自己的工具调用
-            // （模型已从工具轮次得知），固定快照不丢信息，且让每步请求成为前一步的纯追加，
-            // 提升 provider 前缀缓存命中。run 结束在 finally 里 releaseRun。
             for (let step = 0; step < maxSteps; step++) {
                 if (signal?.aborted) {
                     await handleAbort("loop_start");
@@ -342,67 +318,39 @@ export class DefaultAgentRunner {
                     break;
                 }
 
-                // 上下文收集 + 提示词拼接（与预览 / token 读口同一条链）：规则评估按 wtRootPath（子 agent 时 =
-                // 父工作区），file_cache 按 session 自身（kkvScopeSessionId 永远 = 自身，子会话缓存隔离）。
-                // 运行器终止时连带掐断这一次收集，收集体在文件边界自己停下——非完成分支在此显式路由进
+                // 提示词输入（system + messages + tools）与能直接执行的工具实体，与预览 / token 读口同一个入口：
+                // 会话行、agent、可见消息、工作区归属、工具名单与实体都由 promptInput 按会话解析（子 agent 顺着父会话链归到父工作区；file_cache 按 session 自身，子会话缓存隔离）。
+                // 时间与工具实体按会话记成回合快照（第 0 步换新），让每步请求成为前一步的纯追加。
+                // 运行器终止时连带掐断这一步拼装，取值函数在文件边界自己停下——非完成分支在此显式路由进
                 // handleAbort，不能依赖下方 catch 的 signal?.aborted 兜底判定。
                 // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。
-                const collecting = this.promptContext.collect({
-                    sessionId,
-                    projectId,
-                    workplaceRootPath: wtRootPath,
-                    allowedPaths: toolCtx.allowedPaths,
-                    layout: options.definition.prompts,
-                    visible,
-                    runId,
-                    skills,
-                });
-                const detachCollect = scope.onCancel(() => collecting.abort());
-                let collected: Outcome<Result<PromptContext, AppError>>;
+                const building = this.promptInput.build(sessionId, step, options.taskWiring != null ? { taskWiring: options.taskWiring } : undefined);
+                const detachBuild = scope.onCancel(() => building.abort());
+                let built: Outcome<Result<SessionPromptInputBundle, AppError>>;
                 try {
-                    collected = await collecting.result;
+                    built = await building.result;
                 } finally {
-                    detachCollect();
+                    detachBuild();
                 }
-                if (collected.kind !== "completed") {
-                    await handleAbort("after_prompt_context_collect");
+                if (built.kind !== "completed") {
+                    await handleAbort("after_prompt_input_build");
                     break;
                 }
-                if (!collected.value.ok) {
-                    return finishRunFailure(collected.value.error);
+                if (!built.value.ok) {
+                    return finishRunFailure(built.value.error);
                 }
-                const assembled = await this.sessionPromptInput.assemble({ layout: options.definition.prompts, context: collected.value.value, agentStepIndex: step });
-                if (!assembled.ok) {
-                    return finishRunFailure(assembled.error);
-                }
-                const { renderContext: promptRenderCtx, input: promptInput } = assembled.value;
-
-                // skill load seen 共享（方向 A）：把本请求可见窗口内 `$` 引用过的
-                // 技能名回填进 skills 闭包，load 工具据此返回短提示（与 $ 附件
-                // 同一可见窗口口径；压缩隐藏后自动重置，下次 load 重新附全文）。
-                const skillsSeenCtx = toolCtx.skills;
-                if (skillsSeenCtx?.referencedNames != null) {
-                    const names = skillsSeenCtx.referencedNames;
-                    names.clear();
-                    for (const m of promptRenderCtx.messages) {
-                        for (const a of m.attachments ?? []) {
-                            if (a.action === "skillAttach" && typeof a.skillName === "string" && a.skillName !== "") {
-                                names.add(a.skillName);
-                            }
-                        }
-                    }
-                }
+                const { layout, renderContext: promptRenderCtx, input: promptInput, tools: turnTools } = built.value.value;
 
                 if (persistMessages && compactionConditions != null) {
                     const compactionEvaluation: CompactionEvaluationContext = {
                         sessionId,
                         model: savedModel,
-                        layout: options.definition.prompts,
+                        layout,
                         ctx: promptRenderCtx,
                         // 处理前的请求内容（消息尚未经导出归一 / 思考剥离 / 孤儿归一），tools 段计入，
                         // 与 API 口径可比；sessionKkv 不进评估入参（仓储不当参数传）：token-ratio 触发器
                         // 经内部行 sessionKkv 自取，同代同实例，读口照旧命中落库 API 值。
-                        request: { system: promptInput.system, messages: promptInput.messages, tools },
+                        request: promptInput,
                         // 本 step 开头那次 session.list() 的条数，供 VisibleFloorTrigger 零读取复用。
                         visibleMessageCount,
                     };
@@ -435,10 +383,9 @@ export class DefaultAgentRunner {
                 }
 
                 const llmInput = promptInput;
-                const zones = CoreContainer.get("promptBuilder").zones(options.definition.prompts, {
+                const zones = CoreContainer.get("promptBuilder").zones(layout, {
                     agentStepIndex: step,
                     workplaceDisplay: promptRenderCtx.workplaceDisplay,
-                    skills,
                 });
                 const protocol = provider.protocol;
                 const exportMessages = CoreContainer.get("llmExport").normalize(llmInput.messages, zones);
@@ -456,7 +403,7 @@ export class DefaultAgentRunner {
                 // 本 step 实际发出的请求内容：发给服务商的请求由它加传输字段构成，
                 // 权重拟合也读它（不是 cliText 投影——cliText 缺工具定义、思考块与每条消息开销，
                 // 拿它拟合会让权重随工具数漂移）。attempt 之间请求相同，构造一次。
-                const requestContent: LlmRequestContent = { system: llmInput.system, messages: llmMessages, tools: tools.length > 0 ? tools : undefined };
+                const requestContent: LlmRequestContent = { system: llmInput.system, messages: llmMessages, tools: promptInput.tools };
 
                 // 流式 semi-row：首个内容增量到达时插 assistant 行，之后节流写进同一行；一步结束前 settle。
                 const streamRow = new AgentStreamRowCoalescer(session, { sessionId, projectId }, () => { assistantAppendedInRun = true; }, protocol);
@@ -809,8 +756,9 @@ export class DefaultAgentRunner {
                         });
                         continue;
                     }
-                    // 模型只能调用本 run 给它的工具：名单外的名字在派发前拦下，不进工具执行器。
-                    if (!options.toolNames.has(tu.name)) {
+                    // 模型只能调用本步给它的工具实体：数组里找不到的名字在派发前拦下，不进工具执行器。
+                    const turnTool = turnTools.find((candidate) => candidate.name === tu.name);
+                    if (turnTool == null) {
                         outcomes.push({ok: false, error: new AppError("TOOL_NOT_FOUND", {toolName: tu.name, detail: `Tool not in this run: ${tu.name}`})});
                         continue;
                     }
@@ -819,7 +767,7 @@ export class DefaultAgentRunner {
                 }
 
                 // 回合取消连带掐断这一批在途工具：工具层只认句柄，「信号 → 句柄」的桥全链只此一处（与模型请求的 inFlight 同款）。
-                const batch = this.toolRunner.runParallel(runnableCalls, toolCtx);
+                const batch = this.toolRunner.runParallel(runnableCalls, turnTools);
                 const detachBatch = scope.onCancel(() => batch.abort());
                 const settled = await batch.result;
                 detachBatch();
@@ -874,8 +822,6 @@ export class DefaultAgentRunner {
             } else {
                 return finishRunFailure(e);
             }
-        } finally {
-            this.promptContext.releaseRun(runId);
         }
 
         if (publishRunLifecycle) {

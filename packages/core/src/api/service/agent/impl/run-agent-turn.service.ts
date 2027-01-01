@@ -25,22 +25,13 @@ import type { StreamFinalRateSnapshot } from "@/api/model/chat/stream-final-rate
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
-import {BUILTIN_TOOL_NAMES, MCP_GROUP_TOOL_NAME} from "@/internal/domain/model/tool/tool.js";
-import type {
-    AgentToolContext,
-    BuiltinToolWebsiteContext,
-    BuiltinToolSkillsContext,
-    BuiltinToolSubagentContext,
-    RunChildAgentOptions
-} from "@/internal/domain/model/tool/tool-context.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
-import { WEBSITE_TOOL_NAME } from "@/api/model/website/website-site.js";
+import { BUILTIN_TOOL_NAMES } from "@/internal/domain/model/tool/tool.js";
+import type {RunChildAgentOptions, TaskRunWiring} from "@/internal/domain/model/tool/tool-context.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
 import {Result} from "@/api/common/errors/result.js";
-import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {TextBlocks} from "@/api/model/message/text-blocks.js";
 import {NovelMasterChatMessage} from "@/api/model/message/message.js";
 
@@ -52,13 +43,10 @@ import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import type {AgentManager} from "@/internal/domain/manager/agent/agent.manager.js";
 
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
 import type {
-    AgentTurnDeps,
-    AgentTurnWebsiteConfig,
     AgentTurnService,
     RunAgentTurnOptions,
 } from "../port/agent-turn.port.js";
@@ -68,15 +56,13 @@ import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
-import type { Skill } from "@/api/model/skills/skill.js";
 import type {SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
 const log = LogFactory.create("agent.turn");
-const websiteLog = LogFactory.create("tool.website");
 
 // nm-style: keep-tmp-rule — 文件名 run-agent-turn 的 run 是动作词，导出是装配函数与类型，不为文件名另造假导出。
-/** 子代理模型解析结果（与 `BuiltinToolSubagentContext.resolveChildModelId` 的返回形状一致）。 */
+/** 子代理模型解析结果（`task` 工具解析子 agent 模型的返回形状）。 */
 type ChildModelIds = {
     readonly savedModelId: string;
     readonly workspaceModelId: string;
@@ -106,55 +92,6 @@ function offsetToSourceLineCol(sourceText: string, offset: number): { readonly l
         }
     }
     return {line, col};
-}
-
-/**
- * 装配 `website` 工具闭包（主 / 子两个装配点共用）：绑定网站服务读口与请求
- * 管理器，并装配期读一次站点列表拼描述快照（只列可运行站点）。
- *
- * 读取失败降级空快照 + warn，website 工具照旧装配（列表为空时工具从本回合
- * 名单摘掉）。
- */
-// nm-style: keep-public — 测试直接 import 锁装配期快照口径（本片禁改测试）；生产侧主 / 子两个装配点直接调用。
-// nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export async function assembleWebsiteToolContext(service: AgentTurnWebsiteConfig): Promise<BuiltinToolWebsiteContext> {
-    let siteSnapshot: BuiltinToolWebsiteContext["siteSnapshot"] = [];
-    const listed = await service.queryByParams({ enabled: true });
-    if (!listed.ok) {
-        websiteLog.warn("读取网站站点失败，website 工具描述快照降级为空", { error: listed.error });
-    } else {
-        siteSnapshot = listed.value
-            .filter((site) => site.runnable)
-            .map((site) => ({
-                id: site.id,
-                displayName: site.displayName,
-                paramHint: site.request.paramHint,
-            }));
-        websiteLog.info("网站上下文装配", {
-            sites: listed.value.map((site) => ({
-                id: site.id,
-                enabled: site.enabled,
-                authType: site.authType,
-                hasApiKey: site.hasApiKey,
-                authorized: site.authorized,
-                runnable: site.runnable,
-            })),
-            snapshot: siteSnapshot.map((site) => site.id),
-        });
-    }
-    return {siteSnapshot};
-}
-
-/**
- * 没有可运行站点时把 `website` 从本回合可用名单摘掉（主 / 子两个装配点都调）：
- * 快照只含启用且鉴权要件齐备的站点，为空就对模型不可见。未注入网站上下文
- * （websiteCtx 为空）时不在这里判断，工具照旧。
- */
-// nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function applyWebsiteToolAvailability(toolNames: Set<string>, websiteCtx: BuiltinToolWebsiteContext | undefined): void {
-    if (websiteCtx != null && websiteCtx.siteSnapshot.length === 0) {
-        toolNames.delete(WEBSITE_TOOL_NAME);
-    }
 }
 
 /**
@@ -208,59 +145,10 @@ function syntheticCancelledResult(): AgentRunResult {
 /**
  * 聊天发送编排服务（编排 + runner 装配 + 子代理派生 + 前奏收口）：纯 helper 为
  * 模块级导出函数（mapResolveError 经 `@novel-master/core/service/agent` 出口转出；
- * assembleWebsiteToolContext 为测试锁定装配期快照口径的入口），依赖在类内经取值属性取的
- * 编排本体住 `AgentTurnServiceImpl` 类（对象装配拍板②）——`run` 不再收
- * 运行时形参（§8.2 C 组工厂化）。
+ * 工具名单与工具实体由 PromptInputManager.build 一次装配，服务只交 task 接线），
+ * 依赖在类内经取值属性取的编排本体住 `AgentTurnServiceImpl` 类（对象装配拍板②）——
+ * `run` 不再收运行时形参（§8.2 C 组工厂化）。
  */
-/**
- * 预算并装配 `skill` 工具上下文（主 / 子两个装配点共用，D2）。
- *
- * 清单按传入 projectId 解析（子代理传父会话 projectId，与「子代理共享
- * 父工作区」语义一致）。resolve 后名单不含 skill（policy deny，
- * D4）时跳过 queryValidSkillByProjectId 预算、返回 `Result.ok(undefined)`——工具仍
- * 在册（表里永远有），但本 run 的 toolCtx 不带 skills 闭包，LLM 也看不到该工具。
- * effectiveSkills 读取失败沿 `Result.err` 交回，由调用方收口（主装配点交
- * finishTurnFailure、子装配点交 task 工具），不静默降级成「无技能工具」。
- *
- * 注：技能索引的 D4 置空联动属 Step 10，不在本函数范围。
- */
-// nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-/** skill 附件 hydrate 只用到技能读口这一个方法；按本地结构声明，不把管理器当参数类型。 */
-type SkillReader = { queryValidSkillByProjectId(projectId: string): Promise<Result<Skill[], AppError>> };
-
-export async function assembleSkillsToolContext(skills: SkillReader, projectId: string, toolNames: ReadonlySet<string>): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>> {
-    const service = skills;
-    if (!toolNames.has(SKILL_TOOL_NAME)) return Result.ok(undefined);
-    const effective = await service.queryValidSkillByProjectId(projectId);
-    if (!effective.ok) return Result.err(effective.error);
-    // referencedNames：seen 共享（方向 A）的可变集合，runner 每步 prepare 后回填
-    return Result.ok({service, projectId, effective: effective.value, referencedNames: new Set<string>()});
-}
-
-/**
- * MCP 占位展开（spec §D / Step 10）：在名单筛选**之后**调用。本回合名单含
- * 占位 `mcp` 时，把它从名字集合摘掉，交给 `McpToolAdapter.register`
- * 按 `listEnabledTools()` 读落库的启用工具（不联网）注册 `mcp__` 复合名工具，
- * 并把注册名并进本回合名单。mcp 切片未注入（CLI / 旧 mock 兼容）时只摘占位——
- * 占位不能因为没有东西可替换就留在本回合名单里。
- * 名单不含占位（deny 含 mcp 或 allow 未列）时什么都不做。
- */
-// assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
-async function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string>): Promise<void> {
-    if (!toolNames.has(MCP_GROUP_TOOL_NAME)) return;
-    toolNames.delete(MCP_GROUP_TOOL_NAME);
-    if (mcp == null) return;
-    const enabled = await mcp.listEnabledTools();
-    if (!enabled.ok) {
-        log.warn("读取启用 MCP 工具失败，回退到无 MCP 工具", { detail: enabled.error.message });
-        return;
-    }
-    for (const name of CoreContainer.get("mcpToolAdapter").register(enabled.value)) {
-        toolNames.add(name);
-    }
-}
-
-
 /**
  * 聊天发送编排服务实现（service-rules §5.4 闭包体转类；登记表 agentTurn 行体
  * `() => new AgentTurnServiceImpl()`，装配工厂随对象装配红线退役——依赖构造参数随
@@ -268,7 +156,7 @@ async function assembleMcpTools(mcp: AgentTurnDeps["mcp"], toolNames: Set<string
  * `run`/`runChildAgent` 方法体逐字保留，行为零改动，core test 高密度覆盖兜底）。
  * 依赖一律经取值属性行间取（拍板③）：abort registry 是本类自己的内存状态
  * （in-flight controller，闭包装配存字段），run 单元 / 注册表管理器住内部行
- * （sessionRunUnitManager / agentManager，行缓存保证同代一份，与原「每个服务
+ * （sessionRunUnitManager，行缓存保证同代一份，与原「每个服务
  * 实例一份」的装配语义一致）；R14 的 run 生命周期成员（isRunActive / abortRun /
  * 受理 / 状态机 / 写通 / 水合 / 收尾）逐方法转调 run 单元管理器。
  */
@@ -285,21 +173,14 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get eventBus() { return CoreContainer.get("eventBus"); }
     /** 单树 VFS（内部行 vfsManager 直取实例）。 */
     private get vfs() { return CoreContainer.get("vfsManager"); }
-    /** 技能管理器（skill 附件 hydrate 用；装配入参保持 `() => this.skills` 的懒取形状）。 */
-    private get skills() { return CoreContainer.get("skillManager"); }
     /** 行为偏好（仓储行 persistentPreferences；runChildAgent 读 chat.subagentStream 偏好）。 */
     private get preferences() { return CoreContainer.get("persistentPreferences"); }
-    /** MCP 管理器行（内部行 mcpManager，满足 {listEnabledTools} 窄切片）。 */
-    private get mcp() { return CoreContainer.get("mcpManager"); }
 
     // —— 类内内存状态与行间取（拍板③：自己的内存状态可存字段；管理器一律经行取，
     //    行缓存保证同代一份，与原「每个服务实例一份」的装配语义一致）——
 
     /** 按 sessionId 索引 in-flight run controller 的中断入口（本类自己的内存状态，闭包装配不经 CoreContainer；共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
     private readonly agentAbortRegistry: AgentAbortRegistry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
-
-    /** Agent 管理器（agentManager 行；定义存储 / 两层合并 / 写回编排已收进 AgentManager 类内取值属性）。 */
-    private get agentManager(): Pick<AgentManager, "queryMergedByProjectId"> { return CoreContainer.get("agentManager"); }
 
     /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ streamMetricsRepository（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
     private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
@@ -418,51 +299,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     }
     }
 
-    /**
-     * 主 / 子装配点共用的回合上下文装配：每回合数据按组收拢（session / policy / signal），静态服务
-     * 不进上下文（工具是登记表托管的 manager，运行时自取）；子代理闭包只留捕获了父回合状态的几样。
-     */
-    private assembleToolContext(args: {
-        readonly session: Session;
-        //工作区归属的根父会话（嵌套时孙 agent 仍指向它）。
-        readonly rootSessionId: string;
-        readonly scope: AbortScope;
-        readonly depth: number;
-        readonly savedModelId: string;
-        readonly workspaceModelId: string;
-        readonly modelMissingCode: "error.agent.subagent_model_missing" | "error.agent.grandchild_model_missing";
-        readonly callableAgents: NonNullable<BuiltinToolSubagentContext["callableAgents"]>;
-        readonly skills: BuiltinToolSkillsContext | undefined;
-        readonly website: BuiltinToolWebsiteContext;
-        readonly allowedPaths: readonly string[];
-    }): AgentToolContext {
-        //并发软闸（spec D6）：缺 registry 保守拒绝续用（?? true）——宁可让模型新开，也不在无并发信息时赌一把；硬互斥在 runChildAgent 内的 claim。
-        return {
-            session: args.session,
-            allowedPaths: args.allowedPaths,
-            ...(args.skills != null ? {skills: args.skills} : {}),
-            website: args.website,
-            subagent: {
-                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
-                parentSessionId: args.session.id,
-                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => {
-                    return resolveChildModel(def, args.savedModelId, args.workspaceModelId, args.modelMissingCode);
-                },
-                runChildAgent: async (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions): Promise<Result<AgentRunResult, AppError>> => {
-                    return this.runChildAgent({parentSessionId: args.rootSessionId, parentDepth: args.depth, parentScope: args.scope, def, agentId, childSessionId, opts, allowedPaths: args.allowedPaths});
-                },
-                depth: args.depth,
-                callableAgents: args.callableAgents,
-            },
-        };
-    }
-
     private async runChildAgent(args: {
         /** 根父会话 id（工作区归属；嵌套时透传，不指向中间子会话）。 */
         readonly parentSessionId: string;
-        readonly parentDepth: number;
         /** 父 run 的取消 scope：子 scope 由它派生（父 abort → 子 `"parent"` 级联）。 */
         readonly parentScope: AbortScope;
         readonly def: AgentDefinition;
@@ -470,11 +309,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         readonly agentId: string;
         readonly childSessionId: string;
         readonly opts: RunChildAgentOptions;
-        /** 父会话的可见范围（spec §3.3）：装配点生成后原样透传，子/孙代理不重算。 */
-        readonly allowedPaths: readonly string[];
     }): Promise<Result<AgentRunResult, AppError>> {
-    const {parentSessionId, parentDepth, parentScope, def, agentId, childSessionId, opts, allowedPaths} = args;
-    const childDepth = parentDepth + 1;
+    const {parentSessionId, parentScope, def, agentId, childSessionId, opts} = args;
     const foundChild = await this.sessionRepository.queryById(childSessionId, { deleted: false });
     if (!foundChild.ok) {
         return Result.err(foundChild.error);
@@ -486,19 +322,19 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     // abort 派生：子 agent 退出/完成不应反向影响父 scope。
     //
-    // 本块与下面 `try` 里的 register 之间
-    // 隔着 baseRegistry 装配 + `agentManager.queryMergedByProjectId()`（拉全部 agent 定义）+
-    // registry resolve + 技能预算——这段窗口内子 scope 还没建好、子
-    // 会话页的停止按钮找不到 controller，停止意图**整个丢掉**（不是延迟）。
-    // 现在紧跟 childSession 读取落地，下面 try 里的 register 紧随其后，中间不留 IO。
+    // 这段窗口内子 scope 还没建好、子会话页的停止按钮找不到 controller，停止意图
+    // **整个丢掉**（不是延迟）。现在紧跟 childSession 读取落地，下面 try 里的
+    // register 紧随其后，中间不留 IO。
     //
     // 派生用父 scope 作 parent（语义等同 `parentScope.fork()`）；额外显式带
     // childController，是因为 agent 门面的 register / tryRegister / unregister
     // 需要 controller 做引用所有权比对——`fork()` 不暴露内部 controller，纯
     // fork 出的 scope 无法登记进 registry。父 abort → 本 scope 以 `"parent"` 级联；
     // registry.abort(childSessionId) → controller.abort() → `"user-stop"`。
+    // `signal` 是 task 工具自己的控制器信号：工具句柄被按停（单个调用被中止）时子 run 一并停下，
+    // 不只靠父 run 的级联。
     const childController = new AbortController();
-    const childAbortScope = AbortScopeFactory.create({controller: childController, parent: parentScope});
+    const childAbortScope = AbortScopeFactory.create({controller: childController, parent: parentScope, signal: opts.signal});
 
     /**
      * 子 run 的前奏检查点（主 run 的同款，判据是子 scope 的 reason）。
@@ -510,10 +346,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
      */
 
     // 子 run controller 挂进 registry，让外部（子会话页停止按钮）能按 childSessionId
-    // 中断子 run。register 在「所有前奏 IO
-    // 之前」（紧跟上面 childAbortScope 块），并保持 register 起就纳入 try/finally
-    // 包络——覆盖中间每一个 await（list / skills / session.append）抛错的路径，
-    // 否则那些 await 一抛错 finally 不执行，registry 留下孤儿 controller。
+    // 中断子 run。register 在「所有前奏 IO 之前」（紧跟上面 childAbortScope 块），
+    // 并保持 register 起就纳入 try/finally 包络——覆盖中间每一个 await
+    // （sessions.updateByParams / session.append）抛错的路径，否则那些 await 一抛错
+    // finally 不执行，registry 留下孤儿 controller。
     // finally 反注册带所有权比对，防误删新 run 的 controller。形态对齐 runAgentTurn。
     try {
         // 并发硬互斥的 claim 落点（spec D5）：由无条件覆盖的 `register` 换成
@@ -533,59 +369,15 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }));
         }
 
-        // 子检查点①：register 之后、`agentManager.queryMergedByProjectId()` 之前。
+        // 子检查点①：register 之后、下一条慢读取 `sessions.updateByParams` 之前。
         //
-        // 位置与主 run 的检查点③同构（「list 之前」）。
         // 为什么要先发事件再返回：子会话页的 in-flight 计数、
         // 停止按钮状态、只读态都靠事件收口，不发 = 子会话页永久卡在「运行中」。
-        const childPreListCancelled = preludeAbortResult(childAbortScope);
-        if (childPreListCancelled != null) {
+        const childPreUpdateCancelled = preludeAbortResult(childAbortScope);
+        if (childPreUpdateCancelled != null) {
             this.publishPreludeRunFinished(childSession);
-            return Result.ok(childPreListCancelled);
+            return Result.ok(childPreUpdateCancelled);
         }
-
-        // 本回合名单 = 名单筛选产物；内置工具在工具表出生时就已登记，不用补注册。
-        // 预算候选子代理名单：两层清单 valid 条目、mode !== "primary"、
-        // 排除子 agent 自身。invalid 文件不进候选文案。
-        // task 是否对 LLM 可见由 AgentTools.resolveNames 的 depth 判断控制（depth>=2 deny）。
-        const childListed = await this.agentManager.queryMergedByProjectId(childSession.projectId);
-        if (!childListed.ok) {
-            return Result.err(childListed.error);
-        }
-        const childAllDefs = childListed.value
-            .filter((agent) => agent.valid && agent.definition != null)
-            .map((agent) => agent.definition!);
-        const callable = childAllDefs.filter((d) => d.mode !== "primary" && d.name !== def.name).map((d) => ({
-            name: d.name,
-            description: d.description
-        }));
-        const toolNames = CoreContainer.get("agentTools").resolveNames(def, {
-            depth: childDepth,
-        });
-        // 占位展开在筛选之后，与主 run 同口径（读落库的启用工具清单，不联网）。
-        await assembleMcpTools(this.mcp, toolNames);
-
-        // skill（D2）：子代理同样注入，清单按父会话 projectId 解析——
-        // 与「子代理共享父工作区」语义一致。子 agent 自己的 policy 同样生效（deny 时不注入）。
-        // 装配失败（effectiveSkills Err）沿 Result 交回 task 工具：经 ToolRunner.call
-        // 的 normalizeToolFailure 同一出口收编（与改前 throw 经异常通道同口）。
-        const skillsAssembled = await assembleSkillsToolContext(this.skills, childSession.projectId, toolNames);
-        if (!skillsAssembled.ok) return Result.err(skillsAssembled.error);
-        const skillsCtx = skillsAssembled.value;
-
-        // 子检查点②：技能预算之后、`session.append(prompt)` 与
-        // `runner.run` 之前。与①同款：命中即发 FINISHED('') 再返回合成 cancelled。
-        // 插在这里是因为它是子 run 前奏最后一段实打实的 IO（effectiveSkills 读
-        // KKV + 解析技能目录），真机上「子会话页点停止」多半就落在这段窗口。
-        const childPostSkillsCancelled = preludeAbortResult(childAbortScope);
-        if (childPostSkillsCancelled != null) {
-            this.publishPreludeRunFinished(childSession);
-            return Result.ok(childPostSkillsCancelled);
-        }
-
-        // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
-        // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）；
-        // 范围由工具入口的 VfsPathScopePolicy 校验按这份集合把关。
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
@@ -596,6 +388,14 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 绑的是 task 点名的智能体（文件 id）和 resolveChildModelId 算出的模型；续用时同一子会话以这次为准。
         const bound = await this.sessions.updateByParams({ id: childSessionId, agentId, modelId: opts.savedModelId });
         if (!bound.ok) return Result.err(bound.error);
+
+        // 子检查点②：`sessions.updateByParams` 之后、`session.append(prompt)` 之前。
+        // 与①同款：命中即发 FINISHED('') 再返回合成 cancelled；此时子会话里连 task prompt 都还没写。
+        const childPreAppendCancelled = preludeAbortResult(childAbortScope);
+        if (childPreAppendCancelled != null) {
+            this.publishPreludeRunFinished(childSession);
+            return Result.ok(childPreAppendCancelled);
+        }
 
         // task 工具的 prompt 作为子 session 的第一条 user 消息落库，
         // 使子 agent 对话历史完整：LLM 能看到任务描述，UI 浏览页也能展示。
@@ -619,25 +419,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 出口收编（与改前异常通道同口），finally 反注册照跑。
             if (!appended.ok) return Result.err(appended.error);
         }
-        const childWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
-        applyWebsiteToolAvailability(toolNames, childWebsiteCtx);
-        const toolCtx = this.assembleToolContext({session: childSession, rootSessionId: parentSessionId, scope: childAbortScope, depth: childDepth, savedModelId: opts.savedModelId, workspaceModelId: opts.workspaceModelId, modelMissingCode: "error.agent.grandchild_model_missing", callableAgents: callable, skills: skillsCtx, website: childWebsiteCtx, allowedPaths});
-        websiteLog.info("website 装配点结果", {
-            point: "child",
-            hasCtx: true,
-            snapshot: childWebsiteCtx.siteSnapshot.map((site) => site.id),
-        });
-
-        // 装配期 false：子 agent run 不走压缩编排。
-        // 排障插桩：子 run 的 toolCtx 对账点。
-        websiteLog.info("toolCtx 构造完成", {
-            point: "child",
-            hasWebsite: toolCtx.website != null,
-            keys: Object.keys(toolCtx)
-        });
         // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
-        // 数据（session / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
-        //（子 agent run 同样走压缩编排 → true：子会话也会超上下文）。
+        // 数据（session / 任务接线）与对话轨/事件轨差异布尔都收进 run 的参数
+        //（子 agent run 同样走压缩编排 → true：子会话也会超上下文）。子 run 名单摘了 task，
+        // 不需要 task 接线，提示词与工具实体由 build 按会话自己装配。
         const runner = CoreContainer.get("agentRunner");
 
         // 子会话流式开关（每 run 快照，与 thinkingContext 口径一致）：run 进行中
@@ -663,8 +448,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             savedModelId: opts.savedModelId,
             workspaceModelId: opts.workspaceModelId,
             session: chatSession,
-            toolNames,
-            toolCtx,
             includeCompactionOrchestrator: true,
             maxSteps,
             // run 期：persistMessages=true 落库供 UI 浏览；publishRunLifecycle=true 发事件供子会话浏览页实时刷新（主会话按 sessionId 过滤不会串）；流式与否由 chat.subagentStream 偏好决定，默认流式；非流式时子会话浏览页无实时增量，靠 STEP_COMMITTED 整步刷新。
@@ -817,9 +600,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 转录冻结永久挂起）。
         //
         // 检查点分布：
-        //   ⓪ backfill 之前 —— 这次发送**根本没发生**（用户消息未落库），见下；
+        //   ⓪ 解析智能体定义之前 —— 这次发送**根本没发生**（用户消息未落库），见下；
         //   ① append+capture 之后 —— 消息已落库，停止不改变「本次发送已发生」；
-        //   ② agentManager.queryMergedByProjectId() 之后 / skills 装配之后 / runner.run 之前。
+        //   ② 运行器起步之前。
 
         // 收口 try：从 backfill 到 `runner.run` 全程包起来。
         //
@@ -1026,7 +809,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }
 
             // 检查点①：append+capture 已完成（用户消息已落库）——此后的停止不再需要
-            // 跑完剩余前奏（校验 / 子代理名单 / 技能装配）才兑现。
+            // 跑完剩余前奏（校验 / task 接线）才兑现。
             const afterAppendCancelled = preludeAbortResult(rootScope);
             if (afterAppendCancelled != null) {
                 // 同检查点②：先发 FINISHED('') 再返回合成 cancelled。
@@ -1050,90 +833,28 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 return Result.err(validation.error);
             }
 
-            // 预算候选子代理名单（清单 = 两层文件合并，项目层按展示名
-            // 覆盖全局）：valid 条目才参与——invalid 文件不进 task 候选文案（否则
-            // 模型调用后才报未找到）。mode !== "primary" 排除主 agent、排除当前
-            // agent 自身防自递归。内置 general 永远 mode:"subagent"，排除自身后
-            // 至少含 general，task 描述始终有内容。
-            // task 是静态内置工具，内置清单已注册（probe 也含 task）；
-            // 这里不单独注册 task，只把 callable 塞进下方 toolCtx.subagent.callableAgents 供 description lambda 读。
-            const listed = await this.agentManager.queryMergedByProjectId(session.projectId);
-            if (!listed.ok) {
-                stage = "list-agents";
-                return finishTurnFailure(listed.error);
-            }
-            const allDefs = listed.value
-                .filter((agent) => agent.valid && agent.definition != null)
-                .map((agent) => agent.definition!);
-
-            // 检查点③（:565 之后）：`agentManager.queryMergedByProjectId()` 是前奏尾段的
-            // 第一件真 IO 活（拉全部 agent 定义），大会话上窗口不小。停在这里比跑完
-            // 后续的 agent resolve + 技能预算装配再兑现快一大截。
-            // 语义与①相同（用户消息早已 append 落库），终态同款 FINISHED('')。
-            const afterListCancelled = preludeAbortResult(rootScope);
-            if (afterListCancelled != null) {
-                this.publishPreludeRunFinished(session);
-                return Result.ok(afterListCancelled);
-            }
-
-            const callable = allDefs.filter((d) => d.mode !== "primary" && d.name !== definition.name).map((d) => ({
-                name: d.name,
-                description: d.description
-            }));
-
-            // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
-            // 文件工具入口用 VfsPathScopePolicy 校验；task 的 fileAttachment 入口同口径。
-            const allowedPaths = VfsRoots.sessionAllowedPaths(session.projectId, session.id);
-            // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
-            const toolNames = CoreContainer.get("agentTools").resolveNames(definition, {
-                depth: 0,
-            });
-            // 占位展开在筛选之后：名单含 mcp → 注册 mcp__ 工具并并进名单（读落库清单）；
-            // this.mcp 未注入 → 只摘占位；筛选掉 mcp → 什么都不做（§D）。
-            await assembleMcpTools(this.mcp, toolNames);
-            // skill 工具读取：装配期预算生效技能清单（description lambda 用）。
-            // deny 后名单不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
-            // 装配失败（effectiveSkills Err）交统一失败收尾：原 throw 进主 catch 的
-            // FAILED('') 补发 + onRunFailed + Result.err 分流由 finishTurnFailure 逐字覆盖。
-            const skillsAssembled = await assembleSkillsToolContext(this.skills, session.projectId, toolNames);
-            if (!skillsAssembled.ok) return finishTurnFailure(skillsAssembled.error);
-            const skillsCtx = skillsAssembled.value;
-
-            // 检查点④（:577 之后）：`assembleSkillsToolContext` 里的
-            // `effectiveSkills` 是前奏尾段的另一件实打实的 IO（读 KKV + 解析技能目录），
-            // 与上面的 list() 之间是真实的秒级窗口——真机上「发送后立刻停止」的停止
-            // 意图多半就落在这两步里，必须在这里就被兑现，而不是等 runner 起步后由
-            // `loop_start` 拦下。语义与①相同，终态同款 FINISHED('')。
-            const afterSkillsCancelled = preludeAbortResult(rootScope);
-            if (afterSkillsCancelled != null) {
-                this.publishPreludeRunFinished(session);
-                return Result.ok(afterSkillsCancelled);
-            }
             const chatSession = new ChatAgentSession(session.id);
             // 根 scope 在本函数入口建好并**已注册**（见函数头注释：前奏期间的停止
-            // 不能被丢掉）。这里取它的 signal：toolCtx.signal 用它，同时作为 task 工具
-            // 内子 agent run 的 parentSignal，让 registry.abort(sessionId) 也能级联到子 run。
-            // website 装配前置：先算出 ctx 再展开进 toolCtx。
-            const mainWebsiteCtx = await assembleWebsiteToolContext(CoreContainer.get("websiteService"));
-            applyWebsiteToolAvailability(toolNames, mainWebsiteCtx);
-            const toolCtx = this.assembleToolContext({session, rootSessionId: session.id, scope: rootScope, depth: 0, savedModelId, workspaceModelId, modelMissingCode: "error.agent.subagent_model_missing", callableAgents: callable, skills: skillsCtx, website: mainWebsiteCtx, allowedPaths});
-            websiteLog.info("website 装配点结果", {
-                point: "main",
-                hasCtx: true,
-            snapshot: mainWebsiteCtx.siteSnapshot.map((site) => site.id),
-        });
-            websiteLog.info("toolCtx 构造完成", {
-                point: "main",
-                hasWebsite: toolCtx.website != null,
-                keys: Object.keys(toolCtx)
-            });
+            // 不能被丢掉）。task 接线把父子级联与子运行闭包带给运行器，经组装点递到
+            // task 工具；registry.abort(sessionId) 也能随之级联到子 run。
+            const taskWiring: TaskRunWiring = {
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                isSessionRunActive: (id: string): boolean => this.agentAbortRegistry.has(id) ?? true,
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => resolveChildModel(def, savedModelId, workspaceModelId, "error.agent.subagent_model_missing"),
+                // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
+                runChildAgent: async (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions): Promise<Result<AgentRunResult, AppError>> => {
+                    return this.runChildAgent({parentSessionId: session.id, parentScope: rootScope, def, agentId, childSessionId, opts});
+                },
+                depth: 0,
+            };
             // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
-            // 数据（session / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
+            // 数据（session / taskWiring）与对话轨/事件轨差异布尔都收进 run 的参数
             //（主 agent run 走压缩编排 → true）。
             const runner = CoreContainer.get("agentRunner");
 
-            // 检查点②：runner 起步前的最后一道——校验 / 名单 / 技能装配这段尾部也有
-            // 秒级窗口（大会话），命中即在此收尾（零清理负担）。
+            // 检查点②：runner 起步前的最后一道——校验这段尾部也有秒级窗口（大会话），
+            // 命中即在此收尾（零清理负担）。
             const preRunnerCancelled = preludeAbortResult(rootScope);
             if (preRunnerCancelled != null) {
                 // 先发 FINISHED('') 再返回合成 cancelled——双端据此收口。顺序不能反：事件同步分发，返回前事件必须已落到订阅方。
@@ -1163,8 +884,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     savedModelId,
                     workspaceModelId,
                     session: chatSession,
-                    toolNames,
-                    toolCtx,
+                    taskWiring,
                     includeCompactionOrchestrator: true,
                     maxSteps,
                     stream,

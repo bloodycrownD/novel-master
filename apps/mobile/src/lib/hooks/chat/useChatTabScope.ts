@@ -70,7 +70,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const [panel, setPanel] = useState<SessionListPanel>('sessions');
     const [chatSubview, setSubview] = useState<ChatSubview>('sessions');
     // 在途的 token 标签读数（单槽：只记最近发起的一次）。视图切走、换会话、卸载时按停——
-    // 核心侧让这次读数落 Replaced（没有新读数），旧标签保留，重进会话时触发链会重新算。
+    // 核心侧让正在跑的拼装停下、这次读数落「已取消」（没有新读数），旧标签保留，重进会话时触发链会重新算。
     const chatTokenLabelRequestRef = useRef<InFlightRequest<Result<string, AppError>> | null>(null);
     useLayoutEffect(() => {
         // 这轮刷新没有观众了（2026-10-01 切会话后卡顿）：不等它跑完，直接按停。

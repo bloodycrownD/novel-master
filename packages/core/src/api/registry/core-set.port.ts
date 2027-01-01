@@ -62,12 +62,10 @@ import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage
 import type { SessionManager } from "@/internal/domain/manager/session/session.manager.js";
 import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import type { PromptContextManager } from "@/internal/domain/manager/chat/prompt-context.manager.js";
+import type { PromptInputManager } from "@/internal/domain/manager/chat/prompt-input.manager.js";
 import type { SessionRollbackManager } from "@/internal/domain/manager/chat/session-rollback.manager.js";
 import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
 import type { AgentResolveManager } from "@/internal/domain/manager/agent/agent-resolve.manager.js";
-import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { LlmProtocolManager } from "@/internal/domain/manager/model/llm-protocol.manager.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import type { OpenaiProtocolRepository } from "@/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
@@ -148,7 +146,6 @@ import type { SubagentSession } from "@/internal/domain/manager/tool/subagent/su
 import type { SkillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
 import type { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
 import type { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
-import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
@@ -307,10 +304,8 @@ export interface CoreContainerRows {
     readonly usageStatsAggregator: UsageStatsAggregator;
     /** 真实提示词预览编排管理器（prompt / promptOrchestration 行的消费本体）。 */
     readonly promptPreviewManager: PromptPreviewManager;
-    /** 会话提示词输入组装管理器（prompt / promptOrchestration 行与 promptPreviewManager 共用）。 */
-    readonly sessionPromptInputManager: SessionPromptInputManager;
-    /** 提示词上下文收集（工作区前缀、回合快照、附件水合；读口入口 build）。 */
-    readonly promptContextManager: PromptContextManager;
+    /** 提示词输入（按会话造取值函数并拼出 system + messages + tools；读口入口 build）。 */
+    readonly promptInputManager: PromptInputManager;
     /** 会话回滚编排（sessionFs 行回滚链的编排本体：读消息 → 检查点回滚 → 清文件缓存 → 草稿重置）。 */
     readonly sessionRollbackManager: SessionRollbackManager;
     /** 会话分叉状态机（MessageManager.fork 的收口本体）。 */
@@ -319,8 +314,6 @@ export interface CoreContainerRows {
     // —— 以下为 manager/{agent,provider,prompt,tokenizer} 域装配线新增（同上先例：原静态对象 / 对象字面量补成类，行名 = 原对象名小驼峰）——
     /** Agent run 共享 resolve 语义（原共享 resolve 对象字面量补成类）。 */
     readonly agentResolveManager: AgentResolveManager;
-    /** Agent 工具策略过滤（原 AgentTools 对象字面量补成类）。 */
-    readonly agentTools: AgentTools;
     /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
     readonly databaseBackupExport: DatabaseBackupExport;
     /** 备份表仓储：对给定连接做备份表的整组快照导出、清空与写回；连接是调用时才知道的值，各方法首参收。 */
@@ -423,12 +416,12 @@ export interface CoreContainerRows {
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——
-    /** Agent 运行器（agent-runner.manager 的 DefaultAgentRunner；每 run 数据 session / toolCtx / includeCompactionOrchestrator 收进 run 的参数 AgentRunOptions）。 */
+    /** Agent 运行器（agent-runner.manager 的 DefaultAgentRunner；每 run 数据 session / taskWiring / includeCompactionOrchestrator 收进 run 的参数 AgentRunOptions）。 */
     readonly agentRunner: DefaultAgentRunner;
     /** 工具登记表管理器（tool-registry.manager 的 ToolRegistry；全局唯一那张表——名字 → 工具实体——住它的取值属性，注册 / 注销 / 按名查 / 列出是对表的方法）。 */
     readonly toolRegistry: ToolRegistry;
-    /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字从 toolRegistry 那张表查实体，本回合可用名单经 ctx.toolNames 调用时上传）。 */
-    readonly toolRunner: ToolRunner<ToolRunScope>;
+    /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字在本轮工具实体数组里取实体执行）。 */
+    readonly toolRunner: ToolRunner;
     /** MCP 工具适配器（tool/mcp/mcp-tool-adapter.manager 的 McpToolAdapter）：启用的 MCP 条目 → 工具实体并登记。 */
     readonly mcpToolAdapter: McpToolAdapter;
     /** 超预算工具输出落盘（tool/core/overflow-sink.manager 的 OverflowSink）；curl / website / MCP 工具与 write 工具经它走。 */

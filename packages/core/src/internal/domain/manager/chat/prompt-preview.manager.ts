@@ -2,8 +2,7 @@
  * 真实提示词预览编排管理器（R6 · desktop prompt-preview.service 与 mobile
  * prompt-preview.service 的合并单源）：agent prompts + structured turns。
  *
- * 链路（§二 R6）：resolveForProject → sessionPromptInput → 技能预算（与
- * run-agent-turn 发送编排同源：effectiveSkills 生效清单，复用不重写）→
+ * 链路（§二 R6）：PromptInputManager.build（与 run-agent-turn 同源，工具名单、技能与实体内收）→
  * 会话当前模型（ModelManager.queryBySession）→ previewThinkingContext → ThinkingContextFilter.applyForLlm →
  * PromptBuilder.previewTurns。
  *
@@ -18,6 +17,7 @@ import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-conte
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
+import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 
 /** 预览思考上下文解析结果。 */
 export interface ResolvedPreviewThinkingContext {
@@ -73,8 +73,8 @@ export class PreviewThinkingContext {
 
 /** 真实提示词预览编排管理器。 */
 export class PromptPreviewManager {
-    /** 提示词上下文收集（内部行 promptContextManager）：预览经它的读口入口 build 取到拼好的输入。 */
-    private get promptContext() { return CoreContainer.get("promptContextManager"); }
+    /** 提示词输入（内部行 promptInputManager）：预览经它的读口入口 build 取到拼好的输入。 */
+    private get promptInput() { return CoreContainer.get("promptInputManager"); }
 
 
     /** 会话仓储（预览入口按 sessionId 读一次会话行）。 */
@@ -98,12 +98,11 @@ export class PromptPreviewManager {
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(session: Session): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① 会话提示词输入组装（预览没有中止点，产物一定非空）。
-        const built = await this.promptContext.build(session);
+        const built = await InFlightRequest.completedValue(this.promptInput.build(session.id));
         if (!built.ok) {
             return Result.err(built.error);
         }
         const { layout, renderContext } = built.value;
-        // 技能索引段随 build 进 renderContext.skills（与 skill 工具同进退，D4 联动在引擎的读口入口里定）。
         // ④ 会话现在该用的模型（思考档位读数）；没有模型时按默认思考上下文继续。
         const model = await CoreContainer.get("modelManager").queryBySession(session);
         if (!model.ok && !AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {

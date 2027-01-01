@@ -12,7 +12,7 @@ import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/a
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
+import type { Tool, ToolDefinition, ToolDescriptionInput } from "@/internal/domain/model/tool/tool.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { TaskToolContext } from "@/internal/domain/model/tool/tool-context.js";
@@ -65,10 +65,10 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get subagentSession() { return this.container.get("subagentSession"); }
 
-    readonly definition: ToolDefinition<TaskToolContext> = {
+    readonly definition: ToolDefinition = {
         name: "task",
-        description: (ctx) => {
-            const callable = ctx.subagent?.callableAgents ?? [];
+        description: (input: ToolDescriptionInput) => {
+            const callable = input.callableAgents ?? [];
             let callableList = "（暂无）";
             if (callable.length > 0) {
                 callableList = callable.map((a) => {

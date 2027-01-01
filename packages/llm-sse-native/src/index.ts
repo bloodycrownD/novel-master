@@ -18,7 +18,6 @@ export type {
 } from "./types.js";
 export {
     LLM_SSE_DEFAULT_CALL_TIMEOUT_MS,
-    LLM_SSE_DEFAULT_READ_TIMEOUT_MS,
     LLM_SSE_EVENT_CHUNK,
     LLM_SSE_EVENT_DONE,
     LLM_SSE_EVENT_ERROR,

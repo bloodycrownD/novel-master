@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import {Text, View} from 'react-native';
-import type { PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
+import type { PersistTextPromptBlock } from "@novel-master/core/model/prompt";
 import {Result} from '@novel-master/core/common';
 import {AgentEditorState, PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -23,7 +23,7 @@ import {PromptSectionHead} from './PromptSectionHead';
 
 type Props = {
     label: string;
-    persist: EditorPersistPromptBlock[];
+    persist: PersistTextPromptBlock[];
     /** 块内行的提交接线（父级按下标改块后整份提交）。 */
     commitRow: (index: number, field: 'name' | 'role' | 'content', value: string) => Promise<Result<void, Error>>;
     onAdd: () => void;
@@ -36,7 +36,6 @@ type Props = {
 };
 
 export function PersistBlocksCard({label, persist, commitRow, onAdd, onMove, onDelete, readOnly = false, draftMode = false}: Props) {
-    const textBlocks = persist.filter((b): b is PersistTextPromptBlock => b.type === 'text');
     const rowPref = <T extends string>(value: T, commit: (next: T) => Promise<Result<void, Error>>): Preference<T> => {
         const draftPref: Preference<T> = {mode: 'draft', value, onChange: next => { void commit(next); }};
         const commitPref: Preference<T> = {mode: 'commit', value, onCommit: commit};
@@ -46,13 +45,13 @@ export function PersistBlocksCard({label, persist, commitRow, onAdd, onMove, onD
     return (
         <SettingsCard>
             <PromptSectionHead label={label} onAdd={onAdd} disabled={readOnly} />
-            {textBlocks.length === 0 ? <Text style={styles.emptyHint}>{PROMPT_REGION_LABELS.emptyPersistHint}</Text> : null}
+            {persist.length === 0 ? <Text style={styles.emptyHint}>{PROMPT_REGION_LABELS.emptyPersistHint}</Text> : null}
             <View style={styles.blockList}>
-                {textBlocks.map((block, index) => (
+                {persist.map((block, index) => (
                     <View key={`persist-block-${index}`} style={styles.blockCard}>
                         <View style={styles.blockHeader}>
                             <Text style={styles.blockName} numberOfLines={1}>{block.name}</Text>
-                            <PromptBlockActions index={index} total={textBlocks.length} onMove={onMove} onDelete={onDelete} disabled={readOnly} />
+                            <PromptBlockActions index={index} total={persist.length} onMove={onMove} onDelete={onDelete} disabled={readOnly} />
                         </View>
                         <PreferenceGroup>
                             <PreferenceTextRow testID={`agent-editor-persist-name-${index}`} accessibilityLabel={coreT({key: "ui.common.name"})} title={coreT({key: "ui.common.name"})} preference={rowPref(block.name, next => commitRow(index, 'name', next))} disabled={readOnly} />

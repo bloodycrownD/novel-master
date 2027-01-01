@@ -1,6 +1,6 @@
 /**
  * 真实提示词预览（实现）：九步链编排（R6）已下沉核心
- * `PromptService.previewRealTurns`——budget/技能索引随编排迁核心管理器，本地
+ * `PromptService.previewRealTurns`——预览编排已迁核心管理器，本地
  * `SKILL_TOOL_NAME` 常量随迁删除（spec §二 R6）。本类是 RealPromptScreen
  * 封口后的一行转调壳，经 promptRepository 仓储行取核心服务（spec §3.2 #3）。
  * 端口见 `../port/prompt-preview.port.ts`。

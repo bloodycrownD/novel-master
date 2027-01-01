@@ -36,15 +36,6 @@ export const LLM_SSE_EVENT_DONE = "LlmSseDone";
 export const LLM_SSE_EVENT_ERROR = "LlmSseError";
 
 /**
- * 已退役的 native 读超时默认值（毫秒）：流式流体现在不设空闲界（client 级
- * 读超时恒禁用），Kotlin 侧保留常量与 `sseConnect` 的 `readTimeoutMs` 参数
- * 仅为 JS 接口兼容，该值至多落进一条正常不可达的 SocketTimeoutException 文案。
- *
- * @deprecated 读超时已退役（恒禁用）；整调用预算也已移除，流式没有任何自动超时。
- 
- */
-export const LLM_SSE_DEFAULT_READ_TIMEOUT_MS = 30_000;
-/**
  * native 整调用超时默认值（毫秒），与 Kotlin 侧一致。0 = 不设预算：整调用预算已移除
  * （2026-11-28），流式没有任何自动超时，挂死的连接由用户手动 abort。
  */

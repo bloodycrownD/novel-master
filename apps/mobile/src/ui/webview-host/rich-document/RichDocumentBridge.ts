@@ -55,19 +55,6 @@ export type RichDocumentAnnotationMark = {
     readonly renderEnd: number;
 };
 
-/**
- * @deprecated 旧 menuItems / selectionCollect 遗留载荷；生产不再发送。
- * 仅保留解码兼容；MD 主路径已改 recogitoCreate。
- */
-type RichDocumentSelectionCollectPayload = {
-    readonly originalText: string;
-    readonly mode: 'plain' | 'markdown';
-    readonly selectionStart?: number;
-    readonly selectionEnd?: number;
-    readonly contextBefore?: string;
-    readonly contextAfter?: string;
-};
-
 /** Recogito createAnnotation → 宿主写草稿。 */
 export type RichDocumentRecogitoCreatePayload = {
     readonly quote: string;
@@ -96,12 +83,6 @@ export type HostToRichDocumentMessage =
 /** Document WebView → host */
 type RichDocumentToHostMessage =
     | BridgeEnvelope<'ready', {version: number}>
-    /** @deprecated 不再作为主通道；保留解码兼容。 */
-    | BridgeEnvelope<'selectionAnnotate', {text: string}>
-    /**
-   * @deprecated 生产不再发送；仅解码兼容。MD 主路径用 recogitoCreate。
-   */
-    | BridgeEnvelope<'selectionCollect', RichDocumentSelectionCollectPayload>
     | BridgeEnvelope<'recogitoCreate', RichDocumentRecogitoCreatePayload>
     /** 同文多条时 ids 含全部可改删项；单条时长度为 1。 */
     | BridgeEnvelope<'annotateOpen', {ids: readonly string[]}>

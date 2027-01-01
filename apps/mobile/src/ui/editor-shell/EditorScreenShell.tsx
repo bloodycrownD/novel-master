@@ -21,15 +21,12 @@
 import React from 'react';
 import {Platform, Pressable, Text, View} from 'react-native';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
-import type {ThemeTokens} from '@/ui/theme/tokens';
 import {SegmentedControl, type SegmentOption} from '@/ui/segmented-control/SegmentedControl';
 import {editorScreenShellStyles as styles} from '@/styles/ui/editor-shell/EditorScreenShell.styles';
 import {AndroidKeyboardClipBody} from './AndroidKeyboardClipBody';
 import {coreT} from '@/lib/utils/i18n/core';
 
 type EditorScreenShellProps<T extends string> = {
-    /** @deprecated 样式迁移后颜色走 unistyles 主题，此参数不再消费；调用方清理完前保留。 */
-    tokens?: ThemeTokens;
     /** toolbar 底部分隔线颜色（各屏分别取 border / borderLight）。 */
     toolbarBorderColor: string;
     /** 标题（含 danger 着色）；**不传且无 save/toggle/titlePress 时整个 toolbar 不渲染**

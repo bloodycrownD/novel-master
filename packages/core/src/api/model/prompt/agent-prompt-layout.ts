@@ -21,20 +21,6 @@ export type DynamicPromptBlock = {
 };
 
 /**
- * 编辑器/UI 用旧 worktree 块形状（域已无此 layout；读入 strip，写出 omit）。
- * @deprecated 使用 {@link AgentPromptLayout.workplace} 非空 string。
- */
-type PersistWorktreePromptBlock = {
-    readonly name: string;
-    readonly type: "worktree";
-    /** wire 缺省时视为 user。 */
-    readonly role?: "user" | "assistant";
-};
-
-/** 编辑器 persist 块（含过渡态 worktree）；域 {@link AgentPromptLayout.persist} 仅 text。 */
-export type EditorPersistPromptBlock = PersistTextPromptBlock | PersistWorktreePromptBlock;
-
-/**
  * Agent Prompt 布局（本域现行形态）。
  * chat 为运行时槽位，不出现在配置中。
  */

@@ -3,7 +3,7 @@ import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
  * `skill` 工具：只保留 load 一个动作，按技能名（展示名或身份 name）装载生效副本的
  * SKILL.md 全文。
  *
- * 工具内部经 `ctx.skills` 调 SkillService 读取，不直接接触 vfs；name 缺失由
+ * 工具内部经 `skillManager` 按会话所属项目查生效技能、经 `skillsService` 读文件，不直接接触 vfs；name 缺失由
  * 入参校验拦下，失败走 Result 交还给 ToolRunner 统一处理。若本请求提示词
  * 已经注入过该技能全文（`referencedNames`），返回短提示代替正文。
  */
@@ -12,7 +12,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
-import { SKILL_TOOL_NAME, type Tool, type ToolDefinition } from "@/internal/domain/model/tool/tool.js";
+import { SKILL_TOOL_NAME, type Tool, type ToolDefinition, type ToolDescriptionInput } from "@/internal/domain/model/tool/tool.js";
 import type { SkillToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
@@ -47,11 +47,13 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get skillsService() { return this.container.get("skillsService"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get skillManager() { return this.container.get("skillManager"); }
 
-    readonly definition: ToolDefinition<SkillToolContext> = {
+    readonly definition: ToolDefinition = {
         name: SKILL_TOOL_NAME,
-        description: (ctx) => {
-            const usable = (ctx.skills?.effective ?? []).filter((s) => s.effective);
+        description: (input: ToolDescriptionInput) => {
+            const usable = (input.effectiveSkills ?? []).filter((s) => s.effective);
             let availableSkills = "（暂无可用技能）";
             if (usable.length > 0) {
                 availableSkills = usable.map((s) => {
@@ -103,19 +105,23 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
             return Result.err(skillsResult.error);
         }
         const skills = skillsResult.value;
-        const resolved = EffectiveSkillsCalculator.resolveRef(skills.effective, input.name);
+        const effective = await this.skillManager.queryValidSkillByProjectId(ctx.session.projectId);
+        if (!effective.ok) {
+            return Result.err(effective.error);
+        }
+        const resolved = EffectiveSkillsCalculator.resolveRef(effective.value, input.name);
         if (resolved.name == null) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
         }
         const skillId = resolved.name;
-        const entry = skills.effective.find((s) => s.name === skillId);
+        const entry = effective.value.find((s) => s.name === skillId);
         // nm-style: keep-branch — 生效技能清单缺少条目时提前返回，后续读取主体保持平铺。
         if (entry == null) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
         }
         let location: SkillLocationFilter;
         if (entry.domain === "project") {
-            location = { domain: "project", projectId: skills.projectId, name: skillId };
+            location = { domain: "project", projectId: ctx.session.projectId, name: skillId };
         } else {
             location = { domain: "global", name: skillId };
         }

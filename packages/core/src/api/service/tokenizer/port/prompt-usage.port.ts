@@ -13,6 +13,6 @@ import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stat
 
 /** token 用量读口服务（apps 的 chat-prompt-tokens 消费）。 */
 export interface PromptUsageService {
-    /** 会话 token 读口（`PromptUsageManager.estimateSession` 转调）：在途请求，按停落 `Replaced`。 */
+    /** 会话 token 读口（`PromptUsageManager.estimateSession` 转调）：在途请求，按停后正在跑的拼装停下、结果落 `Cancelled`（不交读数）。 */
     estimateSession(sessionId: string): InFlightRequest<Result<SessionTokenStats, AppError>>;
 }

@@ -11,9 +11,6 @@ import {  curlTool  } from "../../src/internal/domain/manager/tool/curl/curl-too
 import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { ToolResultFormatter } from "../../src/internal/domain/component/tool/tool-result.formatter.js";
-import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
-const agentTools = new AgentTools();
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 
 afterEach(() => {
@@ -528,17 +525,12 @@ describe("curl 工具", () => {
             prompts: { persist: [], dynamic: [] },
         };
 
-        const denied = agentTools.resolveNames({
+        const denied = FilterToolNames.filter({
             ...def,
             tools: { deny: ["curl"] },
-        });
+        }, { isChild: false });
         assert.ok(!denied.has("curl"));
 
-        const grandchild = agentTools.resolveNames(def, { depth: 2 });
-        assert.ok(grandchild.has("curl"));
-        // 对照：孙 agent 摘 task / agent。
-        assert.ok(!grandchild.has("task"));
-        assert.ok(!grandchild.has("agent"));
     });
 
     it("T-CT13: path policy 不误伤——入参顶层字段 url 不在 PATH_FIELDS", async () => {

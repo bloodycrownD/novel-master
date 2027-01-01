@@ -25,9 +25,9 @@ export class EditTool extends BaseManager implements Tool<EditToolInput, { repla
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get vfsManager() { return this.container.get("vfsManager"); }
 
-    readonly definition: ToolDefinition<VfsToolContext> = {
+    readonly definition: ToolDefinition = {
         name: "edit",
-        description: () => `在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。
+        description: `在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。
 
 
 替换：oldString 为文件中待替换片段，newString 为替换结果；oldString 须在文件中唯一匹配

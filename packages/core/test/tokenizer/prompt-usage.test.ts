@@ -29,13 +29,13 @@ describe("会话 token 读口（在途请求）", () => {
         assert.ok(outcome.value.value.contextWindow > 0);
     });
 
-    it("发起后立刻按停：落 Replaced，不等计算", TIMEOUT, async () => {
+    it("发起后立刻按停：落已取消，不读任何东西", TIMEOUT, async () => {
         const { sessionId, manager } = await newScope();
 
         const request = manager.estimateSession(sessionId);
         request.abort();
 
-        assert.equal((await request.result).kind, "replaced");
+        assert.equal((await request.result).kind, "cancelled");
     });
 
     it("落定之后再按停没有任何效果", TIMEOUT, async () => {

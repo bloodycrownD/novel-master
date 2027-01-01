@@ -44,7 +44,7 @@ export interface PromptTextCardData {
     readonly type: "text" | "thinking";
     /** 独立命名空间 `card-${message.id}-${blockIndex}`（合成段轮卡用段 id）；仅要求轮内唯一。 */
     readonly id: string;
-    /** 展示标签用（详情标题源）：user / assistant / 合成段名（system、skills、workplace…）。 */
+    /** 展示标签用（详情标题源）：user / assistant / 合成段名（system、workplace…）。 */
     readonly role: string;
     /**
    * 卡片正文 —— **cards 为显示层口径**，与 items/body 的 wire parity 口径可能不同。
@@ -95,8 +95,8 @@ export type PromptTurnCardData = PromptTextCardData | PromptToolGroupCardData | 
 /**
  * 一轮提示词：合成段各占一轮，真用户输入开新轮，其余消息段归入当前 assistant 轮。
  *
- * - 合成段轮（system / skills 索引 / workplace 双段 / persist-* / dynamic-*）：
- *   **kind 用该段的真实消息 role**（system 段=system、skills/workplace=user、
+ * - 合成段轮（system / workplace 双段 / persist-* / dynamic-*）：
+ *   **kind 用该段的真实消息 role**（system 段=system、workplace=user、
  *   workplace·done=assistant、persist 按块自身 role）——不设 template 特殊分类
  *   （用户拍板：轮卡徽标统一 user/assistant/system 消息标记，不特殊区分
  *   workplace/persist），每轮一段；

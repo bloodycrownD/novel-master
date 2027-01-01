@@ -7,7 +7,6 @@ import { userMessage } from "../helpers/user-message.js";
 import { agentDefinitionSchema } from "../../src/api/model/agent/agent-definition.schema.js";
 import { AgentPromptLayoutValidator } from "../../src/api/model/agent/agent-prompt-layout.validator.js";
 import { AgentPromptLayoutNormalize } from "../../src/api/model/agent/normalize-agent-prompt-layout.js";
-import { FilterToolNames } from "../../src/internal/domain/component/tool/tool-name-filter.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { PromptRenderContext } from "../../src/api/model/prompt/prompt-render-context.js";
 
@@ -73,14 +72,25 @@ describe("提示词布局没有区域开关：有内容就拼", () => {
         assert.equal(normalized.dynamic.length, 2);
     });
 
-    it("工具名单：不再因为布局摘 skill；要关就在 tools.deny 里写", () => {
-        const allNames = ["read_file", "skill", "task"];
-        const open = FilterToolNames.filter(allNames, definition({ persist: [], dynamic: [] }));
+    it("工具名单：不再因为布局摘 skill；要关就在 tools.deny 里写", async () => {
+        const agentManager = freshCore(getNovelMasterTestContext().conn).get("agentManager");
+        const names = async (def: AgentDefinition): Promise<ReadonlySet<string>> => await agentManager.getToolNames(def, { isChild: false }).then((r) => r.toolNames);
+        const open = await names(definition({ persist: [], dynamic: [] }));
         assert.equal(open.has("skill"), true);
 
-        const denied = FilterToolNames.filter(allNames, { ...definition({ persist: [], dynamic: [] }), tools: { deny: ["skill"] } });
+        const denied = await names({ ...definition({ persist: [], dynamic: [] }), tools: { deny: ["skill"] } });
         assert.equal(denied.has("skill"), false);
-        assert.equal(denied.has("read_file"), true);
+        assert.equal(denied.has("read"), true);
+    });
+
+    it("工具名单：子运行不留 task，与定义模式无关（all 与缺省模式的定义也能被派生）", async () => {
+        const agentManager = freshCore(getNovelMasterTestContext().conn).get("agentManager");
+        const names = (def: AgentDefinition, isChild: boolean): Promise<ReadonlySet<string>> => agentManager.getToolNames(def, { isChild }).then((r) => r.toolNames);
+        const base = { persist: [], dynamic: [] };
+        assert.equal((await names(definition(base), false)).has("task"), true);
+        assert.equal((await names({ ...definition(base), mode: "all" }, true)).has("task"), false);
+        assert.equal((await names(definition(base), true)).has("task"), false);
+        assert.equal((await names({ ...definition(base), mode: "subagent" }, false)).has("task"), true);
     });
 
     it("渲染：常驻块一律拼进去；动态块只在回合第一步拼；空数组不产生消息", async () => {

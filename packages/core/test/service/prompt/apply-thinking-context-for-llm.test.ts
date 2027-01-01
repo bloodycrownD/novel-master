@@ -330,7 +330,7 @@ describe("applyThinkingContextForLlm", () => {
         assert.equal(JSON.stringify(input), snapshot);
     });
 
-    it("T-TC7 全量保留不受 prompt: 合成消息影响：persist / dynamic / workplace / skills 区 user 合成消息不改变保留集合", () => {
+    it("T-TC7 全量保留不受 prompt: 合成消息影响：persist / dynamic / workplace 区 user 合成消息不改变保留集合", () => {
         const u1 = user("u1", "u-1");
         const a1 = assistantThinking({ id: "a1", withSignature: true });
         const u2 = user("u2", "u-2");
@@ -343,10 +343,6 @@ describe("applyThinkingContextForLlm", () => {
             id: "prompt:workplace",
             blocks: [{ type: "text", text: "<workplace/>" }],
         });
-        const syntheticSkills = msg("user", {
-            id: "prompt:skills",
-            blocks: [{ type: "text", text: "<skills/>" }],
-        });
         const out = ThinkingContextFilter.applyForLlm([
             u1,
             a1,
@@ -354,7 +350,6 @@ describe("applyThinkingContextForLlm", () => {
             a2,
             syntheticUser,
             syntheticWorkplace,
-            syntheticSkills,
         ], {
             enabled: true,
             protocol: "anthropic",

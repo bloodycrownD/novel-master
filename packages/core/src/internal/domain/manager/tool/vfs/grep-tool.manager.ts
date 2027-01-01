@@ -31,9 +31,9 @@ export class GrepTool extends BaseManager implements Tool<GrepToolInput, GrepToo
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get vfsManager() { return this.container.get("vfsManager"); }
 
-    readonly definition: ToolDefinition<VfsToolContext> = {
+    readonly definition: ToolDefinition = {
         name: "grep",
-        description: () => `在文件**内容**中搜索，返回 path、行号、列号与 excerpt。
+        description: `在文件**内容**中搜索，返回 path、行号、列号与 excerpt。
 
 
 ttern：搜索模式；默认 matchMode=auto（先尝试正则，失败则按字面量子串）

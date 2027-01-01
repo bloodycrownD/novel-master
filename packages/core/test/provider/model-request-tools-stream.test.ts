@@ -12,7 +12,6 @@ import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 
-import {  ToolDefinitionsRegistry  } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { userMessage } from "../helpers/user-message.js";
 
 after(() => {

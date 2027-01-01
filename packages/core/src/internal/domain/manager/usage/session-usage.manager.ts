@@ -14,7 +14,7 @@
  * - 权重按模型向 {@link TokenEstimatorStateManager.rates} 要（没学过即 gpt
  *   起点权重）；`contextWindow` 取模型设置，没有模型或未设置为 null。
  *
- * 可见上下文重建走 {@link SessionPromptInputManager.build}（与 real prompt
+ * 可见上下文重建走 {@link PromptInputManager.build}（与 real prompt
  * 同源的组装链），估算走 `TokenFeatureBuckets`（九桶特征 + 权重折算）。
  *
  * @module domain/manager/usage/session-usage
@@ -27,6 +27,7 @@ import type { ContextUsage, SessionUsageSummary } from "@/internal/domain/model/
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
+import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class SessionUsageManager extends BaseManager {
@@ -36,7 +37,7 @@ export class SessionUsageManager extends BaseManager {
     private get modelManager() { return this.container.get("modelManager"); }
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get promptContext() { return this.container.get("promptContextManager"); }
+    private get promptInput() { return this.container.get("promptInputManager"); }
     private get tokenEstimatorStateManager() { return this.container.get("tokenEstimatorStateManager"); }
 
     /**
@@ -53,7 +54,7 @@ export class SessionUsageManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const built = await this.promptContext.build(session);
+        const built = await InFlightRequest.completedValue(this.promptInput.build(session.id));
         if (!built.ok) {
             return Result.err(built.error);
         }

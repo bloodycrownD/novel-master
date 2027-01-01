@@ -19,7 +19,6 @@ import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { Skill } from "@/api/model/skills/skill.js";
 import { ToolResultFormatter } from "@/internal/domain/component/tool/tool-result.formatter.js";
 import { ToolResultViews } from "@/api/model/chat/presentation/tool-result-view.js";
 import type { AppError } from "../../../../api/common/errors/app-error.js";
@@ -58,10 +57,9 @@ export interface PromptAssemblyOptions {
     readonly includeThinkingBlocks?: boolean;
 }
 
-/** `PromptBuilder.zones` 的可选区来源：workplace 展示串 / 生效技能。 */
+/** `PromptBuilder.zones` 的可选区来源：workplace 展示串。 */
 interface LlmExportZonesOptions extends PromptAssemblyOptions {
     readonly workplaceDisplay?: string;
-    readonly skills?: readonly Skill[];
 }
 
 function resolveAgentStepIndex(options?: PromptAssemblyOptions): number {
@@ -82,18 +80,7 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
 }
 
 /**
- * 技能索引段正文：`<system-load name="skills">` 包裹的一张 Markdown 表格（skill | description），
- * 不带任何自然语言的前缀说明；表格里的 name 就是 skill 工具收的 name，description 缺省留空。
- */
-function formatSkillsIndexBody(skills: readonly Skill[]): string {
-    const cell = (text: string): string => text.replace(/\s*\r?\n\s*/g, " ").replace(/\|/g, "\\|").trim();
-    const rows = skills.map((skill) => `| ${cell(skill.name)} | ${cell((skill.description ?? "").trim())} |`);
-    return ["<system-load name=\"skills\">", "| skill | description |", "| --- | --- |", ...rows, "</system-load>"].join("\n");
-}
-
-/**
- * 三区 layout 单次遍历：system → skills 索引（若预算非空）→ workplace 双段（若开启）
- * → persist 文本 → chat → dynamic。
+ * 三区 layout 单次遍历：system → workplace（若开启）→ persist 文本 → chat → dynamic。
  *
  * 五期门⑦：dynamic 宏展开失败沿 `Result.err` 回传（不再 throw）——调用方（turn loop /
  * chip 读口）按 `!ok` 分支收口。
@@ -110,16 +97,6 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
             title: "system",
             body: layout.system,
             source: "system",
-        });
-    }
-
-    if (ctx.skills != null && ctx.skills.length > 0) {
-        segments.push({
-            id: "prompt-skills",
-            role: "user",
-            title: "skills",
-            body: formatSkillsIndexBody(ctx.skills),
-            source: "template",
         });
     }
 
@@ -455,15 +432,14 @@ export class PromptBuilder {
   /**
    * 计算 `llmInput` 输出 messages 的三区边界（纯计算）。
    *
-   * @remarks 传入 `workplaceDisplay` 时与注入逻辑一致：空串不算 workplace 段；
-   * `skills` 非空时计入 persist 前缀（技能索引合成消息 1 条）。
+   * @remarks 传入 `workplaceDisplay` 时与注入逻辑一致：空串不算 workplace 段。
    */
   // nm-style: keep-public — PromptBuilder 对外预览/装配读口之一：promptPreview 服务与 token 链消费，测试直接覆盖。
   zones(layout: AgentPromptLayout, options?: LlmExportZonesOptions): LlmExportZones {
     const agentStepIndex = resolveAgentStepIndex(options);
     const injectWorkplace = layout.workplace === true && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
     const textBlockCount = layout.persist.length;
-    const persistCount = (options?.skills?.length ? 1 : 0) + (injectWorkplace ? 1 : 0) + textBlockCount;
+    const persistCount = (injectWorkplace ? 1 : 0) + textBlockCount;
     // dynamic 区一律 once 语义：仅 step 0 注入（缺省 0 ⇒ preview/token 链恒含）。
     const dynamicCount = agentStepIndex === 0 ? layout.dynamic.length : 0;
     return { persistCount, dynamicCount };
@@ -489,10 +465,6 @@ export class PromptBuilder {
   async llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<LlmRequestContent, AppError>> {
     const agentStepIndex = resolveAgentStepIndex(options);
     const messages: NovelMasterChatMessage[] = [];
-
-    if (ctx.skills != null && ctx.skills.length > 0) {
-      messages.push(syntheticPromptMessage("prompt:skills", "user", formatSkillsIndexBody(ctx.skills), ctx));
-    }
 
     // `workplace` 开且展示非空时追加一条 user 工作区段（assemble 已包 `<system-load name="workplace">`，此处勿再包）；不配助手确认语。
     if (layout.workplace === true && ctx.workplaceDisplay.trim() !== "") {
@@ -548,7 +520,7 @@ export class PromptBuilder {
    *
    * @remarks 切轮判定回到 **NovelMasterChatMessage 层**：user 且不含 tool_result 才是真用户输入
    * （`ChatMessageClassifier.isUserInput()`）；含 tool_result 的 user 消息是工具结果回传，归 assistant 轮。
-   * workplace / skills 合成段虽然 role 是 user，但 `source !== "message"`，天然不参与切轮。
+   * workplace 合成段虽然 role 是 user，但 `source !== "message"`，天然不参与切轮。
    * hidden 消息已在 assembly 链上过滤，这里不再处理。
    */
   // nm-style: keep-public — 预览轮聚合读口：promptPreview 服务与测试大量消费，独立切轮语义单元。

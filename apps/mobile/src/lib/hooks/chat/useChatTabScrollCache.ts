@@ -25,9 +25,8 @@ type UseChatTabScrollCacheParams = {
 // nm-style: keep-public — React hook 状态边界（rules of hooks 不能内联进调用方）；唯一消费方 ChatTabProvider 的正常形态
 export function useChatTabScrollCache({projectId, sessionId}: UseChatTabScrollCacheParams) {
     const chatScrollKey = projectId != null && sessionId != null ? ChatTranscriptScrollCache.key(projectId, sessionId) : null;
-    // 唯一读源 = v2 transcript 缓存；normalize 是读侧最后一道 v2-only 闸门
-    // （写入侧已按 schemaVersion 拦过一次，这里挡住的是「缓存被别处污染」的兜底）。
-    const restoredTranscriptScroll = chatScrollKey != null ? ChatTranscriptScrollCache.normalize(ChatTranscriptScrollCache.get(chatScrollKey)) : undefined;
+    // 唯一读源 = v2 transcript 缓存：写入侧已按 schemaVersion 拦过，缓存里只会有 v2 快照。
+    const restoredTranscriptScroll = chatScrollKey != null ? ChatTranscriptScrollCache.get(chatScrollKey) : undefined;
 
     const defaultChatScrollToBottom = chatScrollKey != null && restoredTranscriptScroll == null;
 

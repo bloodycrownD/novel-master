@@ -6,26 +6,26 @@
  * `SessionUsageManager.contextUsage`（measured 档基线真值 + 增量估算 /
  * estimated 档整体估算）→ 权重随读数带出（两端流式指标条增量估算用）。
  *
- * 读口是在途请求：调用方不要这次读数时 `abort()`，结果落 `Replaced`、旧读数由调用方保留。
- * 计算本身只有几毫秒、没有中途检查点——按停只是让结果立刻落定，跑完的那份就地丢弃。
+ * 读口是在途请求：调用方不要这次读数时 `abort()`，正在跑的拼装在它的检查点停下，结果落「已取消」、
+ * 不交读数，旧读数由调用方保留。读会话行、模型解析、占用计算没有检查点：按停落在它们里面的，
+ * 等那一步跑完再交还中断。
  *
  * @module domain/manager/tokenizer/prompt-usage.manager
  */
 
-import type { Session } from "@/api/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
-import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
+import { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import { Result } from "@/api/common/errors/result.js";
-import { Completed, Replaced } from "@/api/common/errors/outcome.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
+import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import { Completed } from "@/api/common/errors/outcome.js";
+import { PromptInputBuilder } from "@/internal/domain/component/prompt/prompt-input.builder.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
-type SessionTokenRead = Result<SessionTokenStats, AppError>;
-
 export class PromptUsageManager {
-    /** 提示词上下文收集（内部行 promptContextManager）：占用读数经它的读口入口 build 取到拼好的输入。 */
-    private get promptContext() { return CoreContainer.get("promptContextManager"); }
+    /** 提示词输入（内部行 promptInputManager）：占用读数经它的读口入口 build 取到拼好的输入。 */
+    private get promptInput() { return CoreContainer.get("promptInputManager"); }
 
     /** 会话仓储（estimateSession 入口按 sessionId 读一次会话行）。 */
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -41,10 +41,15 @@ export class PromptUsageManager {
     private get tokenEstimatorStateManager() { return CoreContainer.get("tokenEstimatorStateManager"); }
 
     /** 会话 token 读口：读会话行一次 → build → 模型解析 → contextUsage → 权重。已知失败沿结果的 `Result.err`。 */
-    estimateSession(sessionId: string): InFlightRequest<SessionTokenRead> {
+    estimateSession(sessionId: string): InFlightRequest<Result<SessionTokenStats, AppError>> {
         const controller = new AbortController();
-        const replaced = new Promise<Outcome<SessionTokenRead>>((resolve) => controller.signal.addEventListener("abort", () => resolve(new Replaced()), { once: true }));
-        const computed = (async () => {
+        const scope = AbortScopeFactory.fromController(controller);
+        const computed = (async (): Promise<Result<SessionTokenStats, AppError> | Interrupt> => {
+            const stopped = scope.checkpoint();
+            // nm-style: keep-branch — 起工前的取消检查点：已按停就原样交还中断，不读任何东西。
+            if (stopped != null) {
+                return stopped;
+            }
             const found = await this.sessionRepository.queryById(sessionId, { deleted: false });
             if (!found.ok) {
                 return Result.err(found.error);
@@ -52,26 +57,31 @@ export class PromptUsageManager {
             if (found.value == null) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
             }
-            return this.read(found.value);
-        })().then((value) => new Completed(value));
-        return { result: Promise.race([computed, replaced]), abort: () => controller.abort() };
-    }
-
-    // nm-style: keep-public — 读口必须同步交出在途请求，计算体只能另成一个异步方法，内联不了。
-    private async read(session: Session): Promise<SessionTokenRead> {
-        const built = await this.promptContext.build(session);
-        if (!built.ok) {
-            return Result.err(built.error);
-        }
-        const model = await this.modelManager.queryBySession(session);
-        if (!model.ok) {
-            return Result.err(model.error);
-        }
-        const usage = await this.sessionUsageManager.contextUsage(session.id, built.value.input, model.value);
-        if (!usage.ok) {
-            return Result.err(usage.error);
-        }
-        const rates = await this.tokenEstimatorStateManager.rates(model.value.id);
-        return Result.ok({ tokenCount: usage.value.tokenCount, contextWindow: usage.value.contextWindow, source: usage.value.source, savedModelId: model.value.id, rates });
+            // 拼装是这份读数里唯一有检查点的活：本侧的停止经 settle 转交给它。
+            const built = await PromptInputBuilder.settle(scope, this.promptInput.build(sessionId));
+            // nm-style: keep-branch — 拼装被取消的分支原样交还，同纯传错；其后是读数主体。
+            if ("kind" in built) {
+                return built;
+            }
+            if (!built.ok) {
+                return Result.err(built.error);
+            }
+            const model = await this.modelManager.queryBySession(found.value);
+            if (!model.ok) {
+                return Result.err(model.error);
+            }
+            const usage = await this.sessionUsageManager.contextUsage(sessionId, built.value.input, model.value);
+            if (!usage.ok) {
+                return Result.err(usage.error);
+            }
+            const rates = await this.tokenEstimatorStateManager.rates(model.value.id);
+            // 后三步没有检查点：按停落在它们里面的，跑完后在这里交还中断、不交读数。
+            const hit = scope.checkpoint();
+            if (hit != null) {
+                return hit;
+            }
+            return Result.ok(new SessionTokenStats(usage.value, model.value, rates));
+        })();
+        return { result: computed.then((value): Outcome<Result<SessionTokenStats, AppError>> => "kind" in value ? value : new Completed(value)), abort: () => controller.abort() };
     }
 }

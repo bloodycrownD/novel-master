@@ -34,9 +34,9 @@ export class ReadTool extends BaseManager implements Tool<{ path: string; offset
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get vfsManager() { return this.container.get("vfsManager"); }
 
-    readonly definition: ToolDefinition<VfsToolContext> = {
+    readonly definition: ToolDefinition = {
         name: "read",
-        description: () => `读取单个文件的文本内容。只读，不修改文件。path 使用树内完整绝对路径。
+        description: `读取单个文件的文本内容。只读，不修改文件。path 使用树内完整绝对路径。
 
 
 读取：提供 path；默认从第 1 行起返回一段内容

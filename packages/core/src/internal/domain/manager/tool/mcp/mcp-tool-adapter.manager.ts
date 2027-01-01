@@ -55,7 +55,7 @@ export class McpToolAdapter extends BaseManager {
             seen.add(entry.toolName);
             const prefix = `[MCP:${entry.server.id}]`;
             const tool: Tool<unknown, string, ToolRunScope> = {
-                definition: { name: entry.toolName, description: () => `${prefix} ${entry.description ?? entry.name}`, inputSchema: entry.inputSchema ?? NO_INPUT_JSON_SCHEMA },
+                definition: { name: entry.toolName, description: `${prefix} ${entry.description ?? entry.name}`, inputSchema: entry.inputSchema ?? NO_INPUT_JSON_SCHEMA },
                 // 工具对象是带类型标注的字面量、放不下第二个方法：这里只负责包成在途请求，abort() 按下控制器让 MCP 调用停掉在途请求。
                 run: (input, ctx) => {
                     const controller = new AbortController();

@@ -3,7 +3,6 @@ import fs from "node:fs";
 import {  describe, it  } from "node:test";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
-import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 
 /**
  * T-T8：自带工具的 `fromRegistry` 输出与基线夹具逐字节一致——自带工具定义零漂移。

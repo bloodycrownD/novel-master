@@ -9,7 +9,7 @@ import type {Result, AppError, InFlightRequest} from '@novel-master/core/common'
 
 /**
  * 会话 token 占用标签读口（单相，一次返回；原两阶段升级链随分词器退役）。
- * 读口是在途请求：调用方不要这次读数时按停，结果落 `Replaced`、旧标签由调用方保留。
+ * 读口是在途请求：调用方不要这次读数时按停，结果落「已取消」、旧标签由调用方保留。
  * loadWithFlag / format 是 impl 的模块级装配与私有函数（无 hook / 测试的外部消费），
  * 不在端口窄口上。
  */

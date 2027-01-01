@@ -43,7 +43,7 @@ export class ChatPromptTokensService implements ChatPromptTokenLabel {
     // nm-style: keep-public — ChatPromptTokenLabel 端口实现（hook 经 Container 取件按名调用），不是可内联的单点函数。
     loadResilient(sessionId: string): InFlightRequest<Result<string, AppError>> {
         const read = this.promptUsageRepository.estimateSession(sessionId);
-        // 在途请求原样透出：调用方按停时核心侧落 Replaced（没有新读数）；这里只把完成分支的读数加工成标签。
+        // 在途请求原样透出：调用方按停时核心侧落「已取消」（没有新读数）；这里只把完成分支的读数加工成标签。
         return {
             result: read.result.then(outcome => Outcome.map(outcome, stats => this.toLabel(sessionId, stats))),
             abort: () => read.abort(),

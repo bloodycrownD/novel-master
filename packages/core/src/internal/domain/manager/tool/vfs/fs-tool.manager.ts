@@ -27,9 +27,9 @@ export class FsTool extends BaseManager implements Tool<FsToolInput, FsCommandRe
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get fsCommandManager() { return this.container.get("fsCommandManager"); }
 
-    readonly definition: ToolDefinition<VfsToolContext> = {
+    readonly definition: ToolDefinition = {
         name: "fs",
-        description: () => `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。
+        description: `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。
 
 action：
 ：列目录；path 省略时列树根；recursive=true 递归列出

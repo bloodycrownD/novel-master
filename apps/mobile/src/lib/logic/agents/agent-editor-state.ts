@@ -1,5 +1,5 @@
 import {AgentPromptLayoutValidator, type AgentDefinition} from "@novel-master/core/model/agent";
-import type { DynamicPromptBlock, PersistTextPromptBlock, EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
+import type { DynamicPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
 import {type AgentPromptLayout} from "@novel-master/core/model/prompt";
 import { ErrorMessage } from "@novel-master/core/common";
 import { ModelIdFormat } from "@novel-master/core/model/provider";
@@ -67,41 +67,22 @@ export const PROMPT_REGION_LABELS = {
 } as const;
 
 export const AgentEditorState = {
-    persistTextBlocksFromEditor: (persist: readonly EditorPersistPromptBlock[]): PersistTextPromptBlock[] => {
-        return persist.filter((block): block is PersistTextPromptBlock => block.type === "text");
-    },
-
-    /** 将 persist 拆为有序文本块列表（读入时丢弃旧 worktree 块）。 */
-    splitPersistBlocksForEditor: (persist: readonly EditorPersistPromptBlock[]): {
-        readonly blocks: readonly PersistTextPromptBlock[];
-        readonly textBlocks: readonly PersistTextPromptBlock[];
-    } => {
-        const textBlocks = AgentEditorState.persistTextBlocksFromEditor(persist);
-        return { blocks: textBlocks, textBlocks };
-    },
-
-    mapPersistTextBlocks: (persist: readonly EditorPersistPromptBlock[], mapper: (block: PersistTextPromptBlock, index: number) => PersistTextPromptBlock): PersistTextPromptBlock[] => {
-        const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(persist);
-        return textBlocks.map(mapper);
-    },
-
-    // nm-style: keep-public — 持久块「有序文本视图」不变量的两个操作（移动/删除）共用同一过滤与越界守卫，内联会把不变量拆到调用点。
-    movePersistTextBlock: (persist: readonly EditorPersistPromptBlock[], textIndex: number, direction: -1 | 1): PersistTextPromptBlock[] => {
-        const blocks = [...AgentEditorState.splitPersistBlocksForEditor(persist).blocks];
-        const target = textIndex + direction;
+    // nm-style: keep-public — 持久块「移动」的越界守卫是 hook 与测试共用的不变量，内联会把守卫拆进调用点。
+    movePersistTextBlock: (persist: readonly PersistTextPromptBlock[], index: number, direction: -1 | 1): PersistTextPromptBlock[] => {
+        const blocks = [...persist];
+        const target = index + direction;
         if (target < 0 || target >= blocks.length) {
-            return AgentEditorState.persistTextBlocksFromEditor(persist);
+            return blocks;
         }
         const tmp = blocks[target]!;
-        blocks[target] = blocks[textIndex]!;
-        blocks[textIndex] = tmp;
+        blocks[target] = blocks[index]!;
+        blocks[index] = tmp;
         return blocks;
     },
 
-    // nm-style: keep-public — 同 movePersistTextBlock：删除也作用在「只含 text 块」的过滤视图上。
-    deletePersistTextBlock: (persist: readonly EditorPersistPromptBlock[], textIndex: number): PersistTextPromptBlock[] => {
-        const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(persist);
-        return textBlocks.filter((_, index) => index !== textIndex);
+    // nm-style: keep-public — 同 movePersistTextBlock：删除与「至少保留一个 Prompt 来源」的下限守卫是一对不变量。
+    deletePersistTextBlock: (persist: readonly PersistTextPromptBlock[], index: number): PersistTextPromptBlock[] => {
+        return persist.filter((_, position) => position !== index);
     },
 
     /** 新建 Agent 默认 Prompt 表单片段。 */
@@ -151,8 +132,7 @@ export const AgentEditorState = {
         if (input.systemEnabled && input.systemContent.trim() !== "") {
             count += 1;
         }
-        const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(input.persist);
-        count += textBlocks.filter((_, index) => index !== options?.excludePersistTextIndex).length;
+        count += input.persist.filter((_, index) => index !== options?.excludePersistTextIndex).length;
         if (input.workplaceEnabled) {
             count += 1;
         }
@@ -206,13 +186,12 @@ export const AgentEditorState = {
      */
     layoutFromFormInput: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "customAttachEnabled" | "customAttachText" | "persist" | "dynamic">): AgentPromptLayout => {
         const system = input.systemEnabled && input.systemContent.trim() !== "" ? input.systemContent : undefined;
-        const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(input.persist);
         const customAttachText = (input.customAttachText ?? "").trim();
         return {
             ...(system != null ? { system } : {}),
             ...(input.workplaceEnabled ? { workplace: true } : {}),
             ...(input.customAttachEnabled && customAttachText !== "" ? { customAttach: customAttachText } : {}),
-            persist: input.persistEnabled ? [...textBlocks] : [],
+            persist: input.persistEnabled ? [...input.persist] : [],
             dynamic: input.dynamicEnabled ? [...input.dynamic] : [],
         };
     },

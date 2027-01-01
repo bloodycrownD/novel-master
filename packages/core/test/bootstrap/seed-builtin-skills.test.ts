@@ -8,7 +8,7 @@
  * - T-AG2（G-37）：删除 agent-config 后（global 域内置名不可删门已拆除），
  *   快路径「目录缺失时补种」在下次 seed 兜回。
  * - T-AG3（M1-36）：正文与 frontmatter description 均无 agent 工具残留引用
- *   （description 经 skillsIndex 每轮进提示词）。
+ *   （description 随 skill 工具清单展示）。
  *
  * @module test/bootstrap/seed-builtin-skills
  */
@@ -92,7 +92,7 @@ describe("内置 agent-config 技能 seed（T-AS1）", () => {
     });
 
     it("T-AG3: 正文与 frontmatter description 均无 agent 工具残留引用（M1-36）", () => {
-        // description 行（frontmatter 第一段）单独断言：它经 skillsIndex 每轮进提示词。
+        // description 行（frontmatter 第一段）单独断言：它随 skill 工具清单展示。
         const descriptionLine = AGENT_CONFIG_SKILL_MD.split("\n").find((line) => line.startsWith("description:")) ?? "";
         assert.ok(descriptionLine.length > 0, "frontmatter 含 description 行");
         assert.ok(!descriptionLine.includes("agent 工具"), "frontmatter description 不再指向 agent 工具");

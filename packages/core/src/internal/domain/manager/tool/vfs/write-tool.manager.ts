@@ -19,9 +19,9 @@ export class WriteTool extends BaseManager implements Tool<{ path: string; conte
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get vfsManager() { return this.container.get("vfsManager"); }
 
-    readonly definition: ToolDefinition<VfsToolContext> = {
+    readonly definition: ToolDefinition = {
         name: "write",
-        description: () => `写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。
+        description: `写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。
 
 
 或全文重写：path + content

@@ -231,7 +231,7 @@ export function AgentEditorForm(props: Props) {
     };
 
     /** 块内行（持久化区名称/角色/内容）的提交接线：按下标改块后整份提交。 */
-    const commitPersistRow = useCallback((index: number, field: 'name' | 'role' | 'content', value: string): Promise<Result<void, Error>> => commitForm({...formRef.current, persist: AgentEditorState.mapPersistTextBlocks(formRef.current.persist, (b, i) => (i === index ? {...b, [field]: value} : b))}), [commitForm]);
+    const commitPersistRow = useCallback((index: number, field: 'name' | 'role' | 'content', value: string): Promise<Result<void, Error>> => commitForm({...formRef.current, persist: formRef.current.persist.map((b, i) => (i === index ? {...b, [field]: value} : b))}), [commitForm]);
     /** 动态区名称/角色行的提交接线。 */
     const commitDynamicRow = useCallback((index: number, field: 'name' | 'role', value: string): Promise<Result<void, Error>> => commitForm({...formRef.current, dynamic: formRef.current.dynamic.map((b, i) => (i === index ? {...b, [field]: value} : b))}), [commitForm]);
 

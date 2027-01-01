@@ -5,6 +5,9 @@ import { freshCore } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import type { McpEnabledTool } from "../../src/api/model/mcp/mcp-tool-definition.js";
 import { BUILTIN_TOOL_NAMES, MCP_GROUP_TOOL_NAME } from "../../src/internal/domain/model/tool/tool.js";
+import type { ToolDescriptionInput } from "../../src/internal/domain/model/tool/tool.js";
+import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
+import type { AppError } from "../../src/api/common/errors/app-error.js";
 
 novelMasterTestFixture();
 
@@ -33,11 +36,12 @@ describe("内置工具表", () => {
         assert.equal(core.get("toolRegistry").get(MCP_GROUP_TOOL_NAME), undefined);
     });
 
-    it("每个在册工具的声明面都有名字、描述和入参定义，描述能按上下文求值", TIMEOUT, () => {
+    it("每个在册工具的声明面都有名字、描述和入参定义，描述是字符串或可按输入求值", TIMEOUT, () => {
         const core = freshCore(getNovelMasterTestContext().conn);
-        const ctx = { session: { projectId: "p", sessionId: "s" }, skills: undefined };
+        const descriptionInput: ToolDescriptionInput = { projectId: "p", selfAgentName: "test" };
         for (const tool of core.get("toolRegistry").getByNames(core.get("toolRegistry").list())) {
-            assert.ok(tool.definition.description(ctx as never).length > 0, tool.definition.name);
+            const description = typeof tool.definition.description === "string" ? tool.definition.description : tool.definition.description(descriptionInput);
+            assert.ok(description.length > 0, tool.definition.name);
             assert.equal(tool.definition.inputSchema.type, "object", tool.definition.name);
         }
     });
@@ -49,16 +53,22 @@ describe("内置工具表", () => {
         const file = `/projects/${project.id}/sessions/${session.id}/workplace/a.txt`;
         const core = freshCore(ctx.conn);
         const runner = core.get("toolRunner");
-        const scope = { session: { projectId: project.id, sessionId: session.id } };
+        const toolCtx = { session: { projectId: project.id, sessionId: session.id } };
+        // 工具实体 = 登记表里的声明 + 绑好上下文的 run（生产上由 AgentManager.getTurnTools 造，这里只造 write / read 两个）。
+        const tools = core.get("toolRegistry").getByNames(["write", "read"]).map((tool) => ({ name: tool.definition.name, description: "", inputSchema: tool.definition.inputSchema, run: (input: unknown) => tool.run(input, toolCtx) }));
+        const run = async (name: string, input: unknown): Promise<ParallelToolOutcome> => (await settledValue<ParallelToolOutcome[]>(runner.runParallel([{ name, input }], tools)))[0]!;
 
-        unwrap(await settledValue(runner.call("write", { path: file, content: "hello" }, scope)));
-        const read = unwrap(await settledValue(runner.call<{ content: string }>("read", { path: file }, scope)));
-        assert.equal(read.content, "hello");
+        assert.equal((await run("write", { path: file, content: "hello" })).ok, true);
+        const read = await run("read", { path: file });
+        assert.equal(read.ok, true);
+        if (read.ok) {
+            assert.equal((read.output as { content: string }).content, "hello");
+        }
 
-        const rejected = await settledValue(runner.call("read", { content: 1 }, scope));
+        const rejected = await run("read", { content: 1 });
         assert.equal(rejected.ok, false);
         if (!rejected.ok) {
-            assert.equal(rejected.error.key, "TOOL_INVALID_ARGUMENT");
+            assert.equal((rejected.error as AppError).key, "TOOL_INVALID_ARGUMENT");
         }
     });
 });
@@ -71,7 +81,7 @@ describe("McpToolAdapter.register", () => {
         assert.deepEqual(registered, ["mcp__srv1__query"]);
         const tool = core.get("toolRegistry").get("mcp__srv1__query");
         assert.ok(tool != null);
-        assert.equal(tool.definition.description(undefined as never), "[MCP:srv-1] query");
+        assert.equal(tool.definition.description, "[MCP:srv-1] query");
         assert.deepEqual(tool.definition.inputSchema, { type: "object", properties: {} });
     });
 
@@ -80,7 +90,7 @@ describe("McpToolAdapter.register", () => {
         const registered = core.get("mcpToolAdapter").register([enabled("srv-1", "mcp__srv1__dup", "first"), enabled("srv-2", "mcp__srv1__dup", "second")]);
 
         assert.deepEqual(registered, ["mcp__srv1__dup"]);
-        assert.equal(core.get("toolRegistry").get("mcp__srv1__dup")?.definition.description(undefined as never), "[MCP:srv-1] first");
+        assert.equal(core.get("toolRegistry").get("mcp__srv1__dup")?.definition.description, "[MCP:srv-1] first");
     });
 
     it("再次登记同名条目会换成新实体，清单位置不变，本批之外的旧条目不动", TIMEOUT, () => {
@@ -91,6 +101,6 @@ describe("McpToolAdapter.register", () => {
 
         const names = core.get("toolRegistry").list().filter((name) => name.startsWith("mcp__"));
         assert.deepEqual(names, ["mcp__srv1__a", "mcp__srv1__b"]);
-        assert.equal(core.get("toolRegistry").get("mcp__srv1__a")?.definition.description(undefined as never), "[MCP:srv-9] a-again");
+        assert.equal(core.get("toolRegistry").get("mcp__srv1__a")?.definition.description, "[MCP:srv-9] a-again");
     });
 });

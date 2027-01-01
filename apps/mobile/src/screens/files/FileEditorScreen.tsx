@@ -212,7 +212,6 @@ export function FileEditorScreen() {
     // 预览无软键盘；编辑态键盘抬升/裁切分支由 EditorScreenShell 统一处理。
     return (
         <EditorScreenShell
-            tokens={tokens}
             toolbarBorderColor={tokens.border}
             save={{
                 testID: 'file-editor-save',

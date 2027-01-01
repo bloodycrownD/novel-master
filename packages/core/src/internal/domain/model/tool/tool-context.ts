@@ -2,6 +2,7 @@
  * 内置工具的运行时上下文：每回合的运行信息按「关心的事」分组（{@link ToolRunScope}），
  * 各工具再用泛型挂上自己独有的一片。静态服务（vfs、各 manager）不进上下文——工具是
  * 登记表托管的 manager，运行时自己从登记表取；这里只留每回合都不一样的东西。
+ * 描述要读的名单（生效技能 / 站点 / 可派生代理）不在这里，归 ToolDescriptionInput。
  *
  * @module domain/model/tool/tool-context
  */
@@ -10,7 +11,6 @@ import type { Session } from "@/api/model/session/session.js";
 import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { Skill } from "@/api/model/skills/skill.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
@@ -41,10 +41,8 @@ export interface ToolRunScope {
     readonly session: Session;
 }
 
-/** `task` 工具独有的子代理装配闭包：只留捕获了「父回合」状态的几样；主 / 子装配点各注入一份（孙 agent 时 task 已被名单筛选 deny）。 */
-export interface BuiltinToolSubagentContext {
-    /** 直接父会话 id：主装配点填 `session.id`、子装配点填 `childSessionId`；建子会话与续用归属校验都用它。 */
-    readonly parentSessionId: string;
+/** task 工具的执行接线：由服务层（运行前奏）提供、经运行器递给组装点；子运行手里没有 task，不需要它。 */
+export interface TaskRunWiring {
     /** 目标子会话当前是否有 in-flight run（软闸，给出可读引导文案）；abort 登记表是回合服务的私有状态，所以由装配点绑好。 */
     readonly isSessionRunActive: (sessionId: string) => boolean;
     /** 派生 AbortController 并跑完子 agent；已知失败沿 Result 回传，返回值不含正文（task 自己取末条 assistant text）。 */
@@ -53,31 +51,18 @@ export interface BuiltinToolSubagentContext {
     readonly resolveChildModelId: (def: AgentDefinition) => Result<ResolveChildModelIdResult, AppError>;
     /** 当前 agent 的递归深度：主 agent depth=0，子 depth=1，孙 depth=2。 */
     readonly depth: number;
-    /** 装配期预算好的候选子代理列表（已排除当前 agent 自身、仅含非 primary 的 agent，至少含 general）。 */
-    readonly callableAgents: readonly {
-        readonly name: string;
-        readonly description?: string;
-    }[];
 }
+
+/** `task` 工具独有的子代理上下文：执行接线 + 直接父会话；主运行装配点注入（孙 agent 时 task 已被名单筛选 deny）。 */
+export type BuiltinToolSubagentContext = TaskRunWiring & {
+    /** 直接父会话 id：主装配点填 `session.id`；建子会话与续用归属校验都用它。 */
+    readonly parentSessionId: string;
+};
 
 /** `skill` 工具读取的技能闭包；装配点（runAgentTurn / runChildAgent）注入。 */
 export interface BuiltinToolSkillsContext {
-    /** 解析上下文：当前会话（子代理时为父会话）的 projectId。 */
-    readonly projectId: string;
-    /** 装配期预算好的生效技能清单；skill 的 description 从此拼「可用技能」文案，回合内技能启停不即时反映。 */
-    readonly effective: readonly Skill[];
     /** 本请求提示词可见窗口里已 `$` 引用的技能名集合；load 命中时返回短提示，避免同一技能全文注入两遍。 */
     readonly referencedNames?: Set<string>;
-}
-
-/** `website` 工具读取的网站闭包；装配点（runAgentTurn / runChildAgent）注入。 */
-export interface BuiltinToolWebsiteContext {
-    /** 装配期描述快照（id / displayName / paramHint）；空数组表示当前没有可运行站点。 */
-    readonly siteSnapshot: readonly {
-        readonly id: string;
-        readonly displayName: string;
-        readonly paramHint: string;
-    }[];
 }
 
 /**
@@ -93,11 +78,8 @@ export type CurlToolContext = ToolRunScope & { readonly fetchFn?: typeof globalT
 /** `skill` 工具的上下文。 */
 export type SkillToolContext = ToolRunScope & { readonly skills: BuiltinToolSkillsContext };
 
-/** `website` 工具的上下文。 */
-export type WebsiteToolContext = ToolRunScope & { readonly website: BuiltinToolWebsiteContext };
-
-/** agent 回合装配出的完整上下文：回合信息 + 网站 + 子代理；技能片只在 skill 进了本回合名单时才有。 */
-export type AgentToolContext = VfsToolContext & WebsiteToolContext & TaskToolContext & { readonly skills?: BuiltinToolSkillsContext };
+/** `website` 工具的上下文：运行时只按站点 id 自己查配置，不需要额外装配。 */
+export type WebsiteToolContext = ToolRunScope;
 
 /** `task` 工具的上下文。 */
 export type TaskToolContext = VfsToolContext & { readonly subagent: BuiltinToolSubagentContext };

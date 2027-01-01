@@ -189,7 +189,7 @@ allowResumeWithoutInput 与 allowAssistantContinue 互斥；CLI continue 按 vis
 
 ```typescript
 import type { ChatAgentSession } from "../impl/chat-agent-session.js";
-import type { BuiltinToolContext } from "@/domain/tool/builtin/builtin-tool-context.js";
+import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import type { ToolRegistry } from "@/domain/tool/logic/tool-registry.js";
 
 /** 工厂入参：对话轨 / 事件轨共用；差异经 includeCompactionOrchestrator 显式表达。 */

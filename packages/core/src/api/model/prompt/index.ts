@@ -7,7 +7,7 @@
  * @module api/model/prompt
  */
 
-export type { AgentPromptLayout, EditorPersistPromptBlock, DynamicPromptBlock, PersistTextPromptBlock } from "./agent-prompt-layout.js";
+export type { AgentPromptLayout, DynamicPromptBlock, PersistTextPromptBlock } from "./agent-prompt-layout.js";
 export { ALLOWED_DYNAMIC_ROOT_MACROS } from "./allowed-dynamic-root-macros.js";
 export type { PromptPreviewTurn, PromptTextCardData, PromptToolGroupCardData, PromptWorkplaceCardData, PromptWorkplaceFileCardData } from "./prompt-preview.js";
 export type { PromptRenderContext } from "./prompt-render-context.js";

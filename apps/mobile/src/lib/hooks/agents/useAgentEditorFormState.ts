@@ -10,7 +10,7 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
 import {Agent, AgentDefault, AgentDefinitionWire, type AgentDefinition, type AgentMode, type StoredConfigInvalidCode} from '@novel-master/core/model/agent';
 import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
-import type { EditorPersistPromptBlock } from "@novel-master/core/model/prompt";
+import type { PersistTextPromptBlock } from "@novel-master/core/model/prompt";
 import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
@@ -46,7 +46,7 @@ export type AgentEditorFormState = Omit<AgentEditorFormInput, 'persist' | 'dynam
     customAttachEnabled: boolean;
     customAttachText: string;
     description: string;
-    persist: EditorPersistPromptBlock[];
+    persist: PersistTextPromptBlock[];
     dynamic: DynamicPromptBlock[];
 };
 
@@ -245,7 +245,7 @@ export function useAgentEditorFormState(agentId: string | undefined, agents: Age
      * 维持原先 setState 同引用 bail-out 的渲染语义。
      */
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const setPersist = useCallback((apply: (prev: EditorPersistPromptBlock[]) => EditorPersistPromptBlock[]) => {
+    const setPersist = useCallback((apply: (prev: PersistTextPromptBlock[]) => PersistTextPromptBlock[]) => {
         const next = apply(formRef.current.persist);
         if (next === formRef.current.persist) {
             return;

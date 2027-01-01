@@ -1,22 +1,8 @@
 /**
  * 划词采集：相对 .doc-body 可见文本的半开 offset / 邻域。
- * 生产新建批注只走 {@link AnnotateCollect.reportCreateFromSelection}（`__nmCollectRecogitoSelection`）。
- * {@link AnnotateCollect.collectSelection} 仅测用 / 工具层残留，不挂 window。
+ * 新建批注只走 {@link AnnotateCollect.reportCreateFromSelection}（`__nmCollectRecogitoSelection`）。
  */
 import {post} from './post';
-
-type AnnotateCollectMode = 'plain' | 'markdown';
-
-type AnnotateSelectionCollectPayload = {
-    readonly originalText: string;
-    readonly mode: AnnotateCollectMode;
-    readonly selectionStart?: number;
-    readonly selectionEnd?: number;
-    readonly contextBefore?: string;
-    readonly contextAfter?: string;
-};
-
-const CONTEXT_CHARS = 64;
 
 /**
  * 选区在 element 文本内容中的 0-based 半开偏移（原始未 trim；与 Desktop 量测同构）。
@@ -45,52 +31,7 @@ export const AnnotateCollect = {
     },
 
     /**
-   * @deprecated 测用 / 工具层残留；MD 新建批注请用 {@link AnnotateCollect.reportCreateFromSelection}。
-   * 采集当前选区；失败时仍尽量回传 originalText。
-   */
-    collectSelection: (mode: AnnotateCollectMode): AnnotateSelectionCollectPayload | null => {
-        const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-        const raw = (sel?.toString() ?? '').replace(/\u00a0/g, ' ');
-        const originalText = raw.trim();
-        if (!originalText) {
-            return null;
-        }
-
-        const body = document.querySelector('.doc-body');
-        if (!body) {
-            return {originalText, mode};
-        }
-
-        const offsets = AnnotateCollect.getSelectionOffsetsInElement(body, sel);
-        if (mode === 'plain') {
-            if (offsets == null) {
-                return {originalText, mode};
-            }
-            return {
-                originalText,
-                mode,
-                selectionStart: offsets.start,
-                selectionEnd: offsets.end,
-            };
-        }
-
-        // markdown：邻域取自可见正文（非 VFS 源字面量）；Core 再用邻域在无锚全文定位
-        const full = body.textContent ?? '';
-        if (offsets == null) {
-            return {originalText, mode};
-        }
-        const contextBefore = full.slice(Math.max(0, offsets.start - CONTEXT_CHARS), offsets.start);
-        const contextAfter = full.slice(offsets.end, Math.min(full.length, offsets.end + CONTEXT_CHARS));
-        return {
-            originalText,
-            mode,
-            contextBefore,
-            contextAfter,
-        };
-    },
-
-    /**
-   * 供 RN「批注」菜单 injectJavaScript：量测 .doc-body 可见正文半开 offset，
+     * 供 RN「批注」菜单 injectJavaScript：量测 .doc-body 可见正文半开 offset，
    * 打 recogitoCreate（与 Recogito setAnnotations 同一坐标系）。
    *
    * 策略 (b)：quote 做 trim，并按 leading/trailing 空白收缩 renderStart/renderEnd，

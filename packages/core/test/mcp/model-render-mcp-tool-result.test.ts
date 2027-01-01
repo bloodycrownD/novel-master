@@ -4,7 +4,6 @@ import { describe, it } from "node:test";
 import { McpToolResultRenderer } from "../../src/internal/domain/component/mcp/mcp-tool-result-formatter.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { McpToolSlug } from "../../src/internal/domain/component/mcp/mcp-tool-name-formatter.js";
-import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { ToolRunner } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../src/internal/domain/model/tool/tool-output-limits.js";
 import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";

@@ -25,9 +25,9 @@ export class GlobTool extends BaseManager implements Tool<{ pattern: string; opt
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get vfsManager() { return this.container.get("vfsManager"); }
 
-    readonly definition: ToolDefinition<VfsToolContext> = {
+    readonly definition: ToolDefinition = {
         name: "glob",
-        description: () => `按 glob 模式查找路径列表。只返回路径，不读文件内容，返回的路径均为树内完整绝对路径。
+        description: `按 glob 模式查找路径列表。只返回路径，不读文件内容，返回的路径均为树内完整绝对路径。
 
 
 ttern：glob 模式，如 \`**/*.ts\`、\`src/**\`

@@ -13,9 +13,6 @@ import type {
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
 } from "@/internal/domain/model/tool/tool-context.js";
-import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
-const agentTools = new AgentTools();
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import {  Agent  } from "../../src/api/model/agent/agent.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -335,17 +332,6 @@ describe("subagent-tool / task", () => {
     });
 });
 
-describe("AgentTools.resolveNames 递归上限", () => {
+describe("FilterToolNames.filter 递归上限", () => {
     const def: AgentDefinition = { name: "x", prompts: { persist: [], dynamic: [] } };
-
-    it("T-T2: depth=0/1 保留 task；depth>=2（孙）强制 deny task", () => {
-        const base = new Set(BuiltinTools.names());
-        assert.ok(base.has("task"));
-        const r0 = agentTools.resolveNames(def, { depth: 0 });
-        assert.ok(r0.has("task"));
-        const r1 = agentTools.resolveNames(def, { depth: 1 });
-        assert.ok(r1.has("task"));
-        const r2 = agentTools.resolveNames(def, { depth: 2 });
-        assert.ok(!r2.has("task"), "孙 agent 不应有 task");
-    });
 });

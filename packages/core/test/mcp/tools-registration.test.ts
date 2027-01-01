@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { novelMasterTestFixture } from "../helpers/novel-master-fixture.js";
 import { registerInternalRow } from "../helpers/fresh-core.js";
-import { AgentTools } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/agent-definition-validator.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import { FileToolNames } from "../../src/internal/domain/model/tool/file-tool-names.js";
@@ -15,12 +14,9 @@ import type { McpEnabledTool } from "../../src/api/model/mcp/mcp-tool-definition
 import type { McpServerDto } from "../../src/api/model/mcp/mcp-server.dto.js";
 import { Completed, Failed } from "../../src/api/common/errors/outcome.js";
 import { AppError } from "../../src/api/common/errors/app-error.js";
-import { ToolDefinitionsRegistry } from "../../src/internal/domain/component/tool/tool-definitions.registry.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 
-/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
-const agentTools = new AgentTools();
 
 /** 本文件只验装配与名单、不碰库：夹具的 before 钩子装一代核心条目并把登记表实例绑给 CoreContainer。 */
 novelMasterTestFixture();
@@ -115,7 +111,7 @@ const makeTurn = (tools: readonly McpEnabledTool[], channel?: { readonly content
     else calls = registerCallChannel(channel.content);
     const registry = mountToolRegistry();
     BuiltinTools.ensure();
-    const turnNames = agentTools.resolveNames(BASE_DEF);
+    const turnNames = FilterToolNames.filter(BASE_DEF, { isChild: false });
     expandMcpNames(turnNames, tools);
     return { registry, turnNames, calls };
 };
@@ -126,7 +122,7 @@ describe("BuiltinTools.registerMcpTools", () => {
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
         const builtinCount = registry.list().length;
-        const turnNames = agentTools.resolveNames(BASE_DEF);
+        const turnNames = FilterToolNames.filter(BASE_DEF, { isChild: false });
         expandMcpNames(turnNames, enabledTools("fs", ["read", "write"], "读一下"));
         assert.ok(registry.get("mcp__fs__read") != null);
         assert.ok(registry.get("mcp__fs__write") != null);
@@ -234,9 +230,9 @@ describe("BuiltinTools.registerMcpTools", () => {
         const calls = registerCallChannel([{ type: "text", text: "pong" }]);
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const turnA = agentTools.resolveNames(BASE_DEF);
+        const turnA = FilterToolNames.filter(BASE_DEF, { isChild: false });
         expandMcpNames(turnA, enabledTools("fs", ["read"], "读一下"));
-        const turnB = agentTools.resolveNames(BASE_DEF);
+        const turnB = FilterToolNames.filter(BASE_DEF, { isChild: false });
         expandMcpNames(turnB, enabledTools("db", ["query"], "查一下"));
         // 各自名单是各自装配时的快照：互不串。
         assert.ok(turnA.has("mcp__fs__read"));
@@ -262,7 +258,7 @@ describe("占位替换语义（T-M21，spec §D）", () => {
         registerStubChannel();
         const registry = mountToolRegistry();
         BuiltinTools.ensure();
-        const turnNames = agentTools.resolveNames({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } });
+        const turnNames = FilterToolNames.filter({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } }, { isChild: false });
         assert.ok(turnNames.has("mcp"));
         expandMcpNames(turnNames, enabledTools("fs", ["read", "query"]));
         assert.ok(!turnNames.has("mcp"));
@@ -273,7 +269,7 @@ describe("占位替换语义（T-M21，spec §D）", () => {
     });
 
     it("T-M21: 名单筛掉占位 mcp（deny 含 mcp）→ 无占位、无任何 mcp__ 工具", () => {
-        const turnNames = agentTools.resolveNames({ ...BASE_DEF, tools: { deny: ["mcp"] } });
+        const turnNames = FilterToolNames.filter({ ...BASE_DEF, tools: { deny: ["mcp"] } }, { isChild: false });
         assert.ok(!turnNames.has("mcp"));
         assert.ok([...turnNames].every((name) => !name.startsWith("mcp")));
         assert.ok(turnNames.has("read"));
@@ -282,7 +278,7 @@ describe("占位替换语义（T-M21，spec §D）", () => {
 
 describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/service/agent/）", () => {
     /** resolveNames 的公共前缀（无策略默认全量）。 */
-    const resolve = (def: AgentDefinition): Set<string> => agentTools.resolveNames(def);
+    const resolve = (def: AgentDefinition): Set<string> => FilterToolNames.filter(def, { isChild: false });
 
     it("T-P1: deny: [\"mcp\"] → 名单不含 mcp，自带工具不受影响", () => {
         const turnNames = resolve({ ...BASE_DEF, tools: { deny: ["mcp"] } });

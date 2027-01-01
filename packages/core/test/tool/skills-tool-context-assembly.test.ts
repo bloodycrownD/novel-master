@@ -22,10 +22,7 @@ import type {
 import type {
     SkillService,
 } from "../../src/api/service/skills/port/skill.port.js";
-import {  assembleSkillsToolContext  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
-import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
-const agentTools = new AgentTools();
+import {  ToolTurnBuilder  } from "../../src/internal/domain/component/tool/tool-turn.builder.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 
 /** 空 SkillService 壳：装配面只数 queryValidSkillByProjectId 调用，其余方法不可达。 */
@@ -48,14 +45,11 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
 
     function turnNamesWithSkillOpt(denySkillOpt: boolean): ReadonlySet<string> {
         if (!denySkillOpt) return new Set(BuiltinTools.names());
-        return agentTools.resolveNames(
-            { ...def, tools: { deny: [SKILL_TOOL_NAME] } },
-            { depth: 0 },
-        );
+        return FilterToolNames.filter({ ...def, tools: { deny: [SKILL_TOOL_NAME] } }, { isChild: false });
     }
 
     it("runtime.skillsService 缺省（未注入）时返回 undefined", async () => {
-        const r = await assembleSkillsToolContext(undefined, "p1", turnNamesWithSkillOpt(false));
+        const r = await ToolTurnBuilder.assembleSkillsToolContext(undefined, "p1", turnNamesWithSkillOpt(false));
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
     });
@@ -67,7 +61,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
             queryValidSkillByProjectId: async (): Promise<Result<Skill[], AppError>> => Result.err(failure),
         };
         const runtime = { skills: () => svc };
-        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNamesWithSkillOpt(false));
+        const r = await ToolTurnBuilder.assembleSkillsToolContext(runtime.skills, "proj-9", turnNamesWithSkillOpt(false));
         assert.ok(!r.ok);
         assert.equal(r.error, failure);
     });
@@ -75,7 +69,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
     it("名单含 skill 时预算有效清单并注入 projectId", async () => {
         const svc = spySkillService();
         const runtime = { skills: () => svc as SkillService };
-        const r = await assembleSkillsToolContext(
+        const r = await ToolTurnBuilder.assembleSkillsToolContext(
             runtime.skills,
             "proj-9",
             turnNamesWithSkillOpt(false),
@@ -93,7 +87,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const runtime = { skills: () => svc as SkillService };
         const turnNames = turnNamesWithSkillOpt(true);
         assert.ok(!turnNames.has(SKILL_TOOL_NAME));
-        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", turnNames);
+        const r = await ToolTurnBuilder.assembleSkillsToolContext(runtime.skills, "proj-9", turnNames);
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
         assert.deepEqual(svc.calls, [], "deny 后不应调用 queryValidSkillByProjectId");

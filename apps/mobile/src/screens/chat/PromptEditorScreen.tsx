@@ -238,7 +238,6 @@ export function PromptEditorScreen() {
     return (
         <>
             <EditorScreenShell
-                tokens={tokens}
                 toolbarBorderColor={tokens.borderLight}
                 /* composer 变体不传 title：页内 toolbar 整行不渲染——导航栏已经有「编辑消息」
            （route.params.title → stackOverride），页内再居中写一个就是两个标题叠着。 */
