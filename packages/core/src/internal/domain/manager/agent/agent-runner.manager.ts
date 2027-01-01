@@ -28,7 +28,7 @@ import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/tok
 import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
+import { Cancelled } from "@/api/common/errors/outcome.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
@@ -138,7 +138,7 @@ export class DefaultAgentRunner {
     /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
     private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }
 
-    run(options: AgentRunOptions): InFlightRequest<Result<AgentRunResult, AppError>> {
+    run(options: AgentRunOptions): AgentRunHandle {
         let stopped = false;
         let inner: InFlightRequest<unknown> | null = null;
         let wake: (() => void) | null = null;
@@ -164,7 +164,7 @@ export class DefaultAgentRunner {
             }),
         };
         return {
-            result: Promise.resolve().then(async () => new Completed(await this.runLoop(options, stop))),
+            result: Promise.resolve().then(() => this.runLoop(options, stop)),
             abort: () => { stopped = true; inner?.abort(); wake?.(); },
         };
     }
@@ -878,6 +878,12 @@ type StreamEventListener = (event: LlmStreamEvent) => void;
  * `AgentRunner.wrapStreamForBus(...)` 与原对象属性访问一致；同 CompactionOps
  * 先例：被持有者现造/直调的协作类，不进登记表）。
  */
+/** 一次运行的句柄：等结果、按停。结果直接是 `Result`——被停时是 stopReason 为 cancelled 的值，不套四分支。 */
+export interface AgentRunHandle {
+    result: Promise<Result<AgentRunResult, AppError>>;
+    abort(): void;
+}
+
 export class AgentRunner {
     /**
    * @internal Exposed for stream-bus deferral unit tests.

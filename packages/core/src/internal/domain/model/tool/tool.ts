@@ -76,7 +76,7 @@ export interface Tool<Input = unknown, Output = unknown, Ctx = unknown> {
 
     /**
      * 执行工具并交出在途请求：结果从这里等，终止从这里发。已知失败走 `Result` 返回值通道；
-     * 有在途工作的工具自己建控制器、`abort()` 按下它；没有的用 `InFlightRequest.completed`。未知异常由 runner 统一收口。
+     * 有在途工作的工具自己建控制器、`abort()` 按下它；没有的用 `InFlightRequest.wrap`。未知异常由 runner 统一收口。
      */
     run(input: Input, ctx: Ctx): InFlightRequest<Result<Output, AppError>>;
 }

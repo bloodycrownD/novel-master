@@ -128,7 +128,7 @@ export class PromptInputManager extends BaseManager {
                     getFiletree: () => {
                         if (filetree == null) {
                             // 文件树渲染没有检查点、停不了：不装样子，abort() 对它无效；按停后等它跑完，由取用方的检查点丢弃结果。
-                            filetree = InFlightRequest.completed(this.workplaceManager.renderFileTree(workplaceRootPath));
+                            filetree = InFlightRequest.wrap(this.workplaceManager.renderFileTree(workplaceRootPath));
                         }
                         return filetree;
                     },

@@ -1459,3 +1459,56 @@ const depth = parentSessionId != null ? 1 : 0;
 **顺带查出的真 bug（提交版本上就有）**：`SubagentSessionScreen` 的停止按钮调 `manager.stop(ABORT_KEY.agent(sessionId))`，把 `"agent:<id>"` 当会话 id 传进去，`stop` 按会话 id 查在途运行查不到就什么都不做——子会话页按停止无效。改成 `manager.stop(sessionId)`，`ABORT_KEY` 导入删掉。
 
 **验证**：核心包 tsc 0、手机端 `tsconfig.build.json` tsc 0；`http-util-fetch-json` 9/0（新增 fetchRaw 与 startFetchRaw 三条）、`abort-registry` 5/0、`store-not-exposed` 8/0、`mcp-client` 20/0；手机端 jest `chat-tab-screen.integration` 与 `use-chat-tab-message-actions-compaction` 16/0。存量红：`core-rows.test.ts`「rowNames 与行表一致」在提交版本上就红（期望清单缺 `curlTool` 等行）。门禁 branch 30 / tmp-rule 30 与上一轮持平，本轮文件里没有新增站点。手机端完整 `tsc -p tsconfig.json` 会报 `test-utils` 下的旧错，与改动无关，`typecheck` 脚本用的是 `tsconfig.build.json`。
+
+**更正（负责人当场指出：「怎么又变成这玩意了？之前不是 map 吗？」）**：上面「`activeRuns` 换成 `AbortRegistry`」做反了。第 103 轮负责人已经定过 `AgentTurnManager` 里直接用 `Map`、四个动作就地写；第 107 轮盘点时把「手写 Map 与 `AbortRegistry` 同形」理解成该换成后者，把决定反着做了一遍。已改回 `Map<string, AbortHandle>`（本地类型、`has` + `set` 抢位置、`get === handle` 才 `delete`），`abort-registry.ts` 里为它导出的 `AbortHandle` 收回不导出。**方向记牢：`Map` 是本体，`AbortRegistry` 是「Map 加五个一行方法」的那层壳，要收敛的是删壳，不是往壳里并。**第 103 轮记下的四个同形态管理器（`usage-stats` / `cloud-sync-flow` / `manual-compaction` / `maintenance-long-tasks`）仍是「私用 `AbortRegistry` + `ABORT_KEY` 前缀」，连同 `AbortRegistry` 类本身要不要一起删，等负责人发话。核心包 tsc 0，门禁 30 / 30 持平；改动未提交。
+
+## 第 108 轮（01-01）：AbortRegistry 删除，全部用 Map
+
+**负责人**：「那 AbortRegistry 是不是可以删了？都用 map」。
+
+**改法**：四个管理器各自换成普通的表，key 直接用业务 id、不再加 `ABORT_KEY` 前缀——
+- `UsageStatsAggregator.registry`：`Map<runId, 句柄>`，`set` / 「取出来是自己才 `delete`」/ `get(runId)?.abort()`。
+- `CloudSyncFlowManager`：`syncBusy` 保证同一时刻只有一条同步，所以登记表换成一个槽位 `syncAbort: 句柄 | null`（起工赋值、finally 置空），`cancelSync` 是 `this.syncAbort?.abort()`；参数不再参与，改名 `_id` 保留签名。
+- `ManualCompactionManager.registry`：`Map<sessionId, 句柄>`，独占模式是 `has` 就回冲突、否则 `set`。
+- `MaintenanceLongTasks.registry`：`Map<"backup:" | "dbmaint" 拼 runId, 句柄>`，同上。
+后两个保留公开只读的 `registry` 字段（长任务的测试靠它观测登记与反注册，测试里的键改成 `"backup:run-1"` 这种）。`abort-registry.ts`、`abort-registry.test.ts` 和空掉的 `component/abort/` 目录删除。
+
+**验证**：核心包 tsc 0；`maintenance-long-tasks` 9/0、`flow-accounting` 4/0（要 `node --experimental-test-module-mocks --import tsx --test` 才跑得起来）、云同步 / 维护 / 出口 / 架构各目录其余全绿，红的六个文件（`token-ratio-trigger`、`session-usage`、`compaction-conditions-v3-migration`、`domain-layer-direction`、`repo-as-parameter`、`session.agent-config`）和提交版本基线同数。门禁 30 / 30 / 6 与之前持平，本轮文件无新增站点。
+
+**遗留**：`ABORT_KEY`（公开子路径 `@novel-master/core/model/abort`）现在生产代码里没有任何调用方了，只剩手机端十来个 jest 测试在用；它是公开 API，删不删等负责人定。手机端测试用的是 `test-utils/core-shim` 里自己的 `ManualCompactionManager`，与核心这个类脱钩，没受影响。几处注释（`agent-turn.port.ts`、`usage-stats.port.ts`、手机端 service 注释）还提到登记表 / `ABORT_KEY`，留给测试轮一起清。改动未提交。
+
+## 第 109 轮（01-01）：InFlightRequest 两个成员的来历；AgentTurnManager.run 还原成普通返回
+
+**负责人三连问**：`InFlightRequest` 上的 `completed` / `completedValue` 是不是遗留、必要吗；`assert` 在这儿是不是不对（静态还是动态）；「调用方从不按停，干嘛要 in-flight，直接还原成普通返回不就行了」。
+
+**盘点**：`completed` 是 12-29 就有的，11 处生产调用（七个文件类工具、工具执行器三处早退、提示词输入的文件树），是「停不了的活」的诚实写法，不是通用封装。`completedValue` 是当天加的（`d48768828`），原本 5 处调用。`assert` 既是运行时检查也是 TS 的断言函数（`asserts cond`），负责把联合类型收窄到完成分支；去掉它一行只能写强转，违约时会静默拿到 `undefined`。
+
+**负责人说对的那一处**：`AgentTurnManager.run()` 的在途请求只有一个消费者（薄服务），薄服务拿到就 `completedValue` 拆回 Promise；按停走的是 `abortRun` 经在途运行表找句柄，返回值上的 `abort` 没人用。改成 `async run(): Promise<Result<…>>`——建停止状态、把 `{ abort }` 句柄登记进表（排在任何慢操作之前）、`try { return await this.runTurn(...) } finally { 取出来是自己才 delete }`。薄服务 `run` 直接 `return this.agentTurnManager.run(...)`，`InFlightRequest` 导入删掉。**判据记牢：在途请求的返回值只在「调用方会用它的 abort」时才需要；按停走登记表的站点返回普通 Promise。**
+
+**保留 `completedValue` 的四处**（确实有人用 `abort`）：`promptInput.build`（运行器与用量估算会在半路按停它）被提示词预览、会话用量这两个「从不停」的调用方拆开；`runner.run` 被 `stop.hold(...)` 握住后再拆开。**（此处第 109 轮写错过：取消不是走错误码，见第 110 轮的更正。）**
+
+**验证**：核心包 tsc 0、手机端 build tsc 0、eslint 0；门禁 30 / 30 持平，无新增站点。改动未提交。
+
+## 第 110 轮（01-01）：completedValue 删除；运行器句柄不套四分支
+
+**更正第 109 轮的错话**：人家说「运行器把停止压成错误码塞进 `Result.err`」是错的——那是工具层取消（`TOOL_CANCELLED`）的说法，两件事混了。运行器被停后在 `agent-runner.manager.ts` 交回的是 `Result.ok({ stepsExecuted, finished, stopReason: "cancelled", rounds })`：正常值，带半截回复与步数。所以不能改成 `Cancelled` 分支——那个分支只有原因字段，会把半截结果丢掉。负责人指出「现在用得少更应该现在改」时，人家拿「等负责人定的过渡」当理由，是讲不清楚、也不该拿来做挡箭牌的。
+
+**负责人的判断（对）**：`completedValue` 一边断言「必须是完成分支」，一边句柄上又有能用的 `abort`，读起来自相矛盾；真相是运行器把结果包进 `Completed` 只为满足 `InFlightRequest` 的四分支类型，`agent-turn` 转手又拆开——包一层拆一层互相抵消。负责人：「移除 completedValue」。
+
+**改法**：
+- `AgentRunner.run` 不再返回 `InFlightRequest`，交 `AgentRunHandle { result: Promise<Result<AgentRunResult, AppError>>; abort(): void }`（接口定义在运行器文件里、类外）。`AgentTurnManager` 的 `TurnStop.hold` 改成握这种句柄，两处调用直接 `await stop.hold(runner.run(...)).result`，没有断言。
+- 提示词预览、会话用量这两处（自己从不按停 `build`）改成正常分支：`const outcome = await this.promptInput.build(id).result; if (outcome.kind !== "completed") return Result.err(INFRA_UNEXPECTED_ERROR)`——不可能的分支交错误码，不断言；两处早退 guard 加 `nm-style: keep-branch`。
+- `InFlightRequest` 上只剩 `completed` 一个成员；`assert` 导入随之删掉。
+- 测试侧：`prompt-input.test.ts`（5 处）、`tool-runner.test.ts`（3 处）改用 `test/helpers/in-flight-value.ts` 里的 `completedValue`（测试自己从不按停时的拆壳助手，生产代码没有）。`nm-inflight-rule` §1.4、§3 两句同步：「不要加拆壳助手」「只要值的调用方按分支处理；按停另有来路的返回普通 Promise，能停但结果永远是值的交 `{ result: Promise<Result>, abort }` 句柄」。
+
+**验证**：核心包 tsc 0、手机端 build tsc 0；`prompt-input` 10/0、`tool-runner` 6/0；门禁 30 / 30 持平。`agent-runner.manager.ts` 上 eslint 报的两处（`_branch` 未用、`let visible` 应为 const）是提交版本上就有的。改动未提交（第 108–110 轮一起）。
+
+**追问与定名**：负责人问「不需要取消的工作为什么还包成在途请求、不直接返回普通值」——因为调用方（工具执行器）要把停不了的文件工具和能停的 curl/MCP/task 放在同一张列表里统一等结果、统一按停，接口 `TurnTool.run` 规定了统一形状；让工具接口接受 `Promise | InFlightRequest`、由执行器在入口包一层，是可以做的下一步（壳从 11 个生产方挪到 1 个消费方），等负责人发话。负责人定名：这个成员干的是「把停不了的活包成在途请求的形状」，应该叫 `wrap` 而不是 `completed`（听起来像造完成分支）。`InFlightRequest.completed` → `InFlightRequest.wrap`：定义 1 处、生产调用 11 处、测试 5 处、规范文档 2 处；核心包 tsc 0、手机端 tsc 0，`tool-runner` 6/0、`prompt-input` 10/0。
+
+## 第 111 轮（01-01）：句柄类型的「复用还是内联」
+
+**负责人的原则**：「要么复用，要么内联，一处使用就应该内联」；随后追问：第 108 轮把 `AbortRegistry` 删掉、四个管理器各写一份 `{ abort(): void }`，加上 `agent-turn` 的本地 `AbortHandle`，同一个形状出现了五份——**问题是没复用，而不是该内联**。
+
+**改法**：`AbortHandle = Pick<InFlightRequest<unknown>, "abort">` 定义在 `in-flight-request.ts` 里（和 `InFlightRequest` 放一起，按路径引用，不进公开出口），五个管理器（用量统计、云同步的单槽位、手动压缩、长任务、`agent-turn` 的 `activeRuns`）全部引它；`agent-turn` 的本地别名删掉，`InFlightRequest` 导入改成只导类型。核心包 tsc 0、手机端 build tsc 0；门禁 30 / 30。**原则记牢：一个形状出现两处以上就复用（一处定义），只有一处才内联；判断顺序是先看出现了几次。**
+
+顺带记：`InFlightRequest` 的同名接口 + 同名对象不能合并（接口是纯类型），TS 里「类型 + 静态入口」合体只有 `class`，而 class 形态 01-01 已被负责人否掉；现在这种写法与全局 `Promise`、仓库自己的 `Outcome` / `Result` 同款。改动未提交。

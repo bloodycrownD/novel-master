@@ -46,7 +46,7 @@ export class ToolRunner {
         // 入参按工具自己的 JSON Schema 声明校验（自带与外部工具同一口径）；不填默认值、不做类型转换，原值交给 run。
         const parsedIn = JsonSchemaValidator.validate(tool.inputSchema, input);
         if (!parsedIn.ok) {
-            return InFlightRequest.completed(Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: name, issues: parsedIn.error, detail: `Invalid input for tool: ${name}` })));
+            return InFlightRequest.wrap(Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: name, issues: parsedIn.error, detail: `Invalid input for tool: ${name}` })));
         }
         const runInput: unknown = parsedIn.value;
 
@@ -54,7 +54,7 @@ export class ToolRunner {
         try {
             request = tool.run(runInput);
         } catch (e: unknown) {
-            return InFlightRequest.completed(Result.err(AppErrorOps.is(e) ? e : new AppError("TOOL_FAILED", { toolName: name, cause: e, detail: `Tool failed: ${name}` })));
+            return InFlightRequest.wrap(Result.err(AppErrorOps.is(e) ? e : new AppError("TOOL_FAILED", { toolName: name, cause: e, detail: `Tool failed: ${name}` })));
         }
         return {
             result: request.result.then(
@@ -93,7 +93,7 @@ export class ToolRunner {
     // nm-style: keep-public — 工具执行器的并发批入口（agent-runner 经登记 toolRunner 调用）；并发 worker 循环是编排逻辑本体，内联进消费方会把「先交句柄再起工」和取消收口的次序搬出运行器。
     runParallel(calls: readonly ToolCall[], tools: readonly TurnTool[]): InFlightRequest<ParallelToolOutcome[]> {
         if (calls.length === 0) {
-            return InFlightRequest.completed([]);
+            return InFlightRequest.wrap([]);
         }
         const concurrency = Math.min(PARALLEL_CONCURRENCY, calls.length);
         const outcomes: ParallelToolOutcome[] = new Array(calls.length);

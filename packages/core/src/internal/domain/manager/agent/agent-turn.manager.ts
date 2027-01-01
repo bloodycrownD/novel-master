@@ -11,16 +11,15 @@
  */
 
 import type {Session} from "@/api/model/session/session.js";
-import {AbortRegistry} from "@/internal/domain/component/abort/abort-registry.js";
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {BUILTIN_TOOL_NAMES} from "@/internal/domain/model/tool/tool.js";
 import type {RunChildAgentOptions, TaskRunWiring} from "@/internal/domain/model/tool/tool-context.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
-import {InFlightRequest} from "@/api/common/cancel/in-flight-request.js";
+import type {AbortHandle} from "@/api/common/cancel/in-flight-request.js";
+import type {AgentRunHandle} from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
-import {Completed} from "@/api/common/errors/outcome.js";
 import {Result} from "@/api/common/errors/result.js";
 import {TextBlocks} from "@/api/model/message/text-blocks.js";
 import {NovelMasterChatMessage} from "@/api/model/message/message.js";
@@ -48,13 +47,13 @@ type ChildModelIds = {
 interface TurnStop {
     isStopped(): boolean;
     /** 握住一个内层请求：本侧已停就立刻按下它；它落定前本侧被停，就按下它。 */
-    hold<T>(request: InFlightRequest<T>): InFlightRequest<T>;
+    hold(request: AgentRunHandle): AgentRunHandle;
 }
 
 // nm-style: keep-public — 主运行与子运行各建一份停止状态，逻辑相同；内联会把两处各撑出十行。
 function createTurnStop(): { stop: TurnStop; abort(): void } {
     let stopped = false;
-    let inner: InFlightRequest<unknown> | null = null;
+    let inner: AgentRunHandle | null = null;
     return {
         stop: {
             isStopped: () => stopped,
@@ -168,8 +167,8 @@ export class AgentTurnManager extends BaseManager {
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get sessionRunUnitManager() { return this.container.get("sessionRunUnitManager"); }
 
-    /** 在途运行登记表，按会话 id 记；主运行与子运行记在同一张表上。 */
-    private readonly activeRuns = new AbortRegistry();
+    /** 在途运行的按停句柄，按会话 id 记；主运行与子运行记在同一张表上。 */
+    private readonly activeRuns = new Map<string, AbortHandle>();
 
     /** 该会话当前是否登记着在途运行（服务层的占用判定与受理门禁经它读）。 */
     isRunActive(sessionId: string): boolean {
@@ -178,7 +177,7 @@ export class AgentTurnManager extends BaseManager {
 
     /** 中断该会话的在途运行：按下它的停止按钮，运行在下一个检查点自己停下；未登记时什么都不做。 */
     async abortRun(sessionId: string): Promise<Result<void, AppError>> {
-        this.activeRuns.abort(sessionId);
+        this.activeRuns.get(sessionId)?.abort();
         return Result.ok(undefined);
     }
 
@@ -263,11 +262,11 @@ export class AgentTurnManager extends BaseManager {
     try {
         // 同一子会话同一时刻只允许一条在途运行（典型是同一步里两个 task 并发续用同一个子会话），一成一败。
         // 抢位置排在下面的 `session.append(prompt)` **之前**：失败的一方提前返回时，子会话里连 task prompt 都还没写。
-        // nm-style: keep-branch — 抢占失败的返回必须早于后面整段 try/finally（登记的生命周期），改成肯定条件会把整个子运行缩进一层。
-        if (!this.activeRuns.tryRegister(childSessionId, handle)) {
+        if (this.activeRuns.has(childSessionId)) {
             // 沿 `Result.err` 交回，task 工具按 `!ok` 转给模型（child_session_busy 可重试）。
             return Result.err(new AppError("TOOL_FAILED", {toolName: "task", descriptor: {key: "error.agent.child_session_busy", params: {child_session_id: childSessionId}}}));
         }
+        this.activeRuns.set(childSessionId, handle);
 
         // 子检查点①：register 之后、下一条慢读取 `sessions.updateByParams` 之前。
         //
@@ -355,7 +354,7 @@ export class AgentTurnManager extends BaseManager {
             publishRunLifecycle: true,
             stream: childStream,
         };
-        const childResult = await InFlightRequest.completedValue(stop.hold(runner.run(childRunInput)));
+        const childResult = await stop.hold(runner.run(childRunInput)).result;
         // 子 run 已知失败沿 Result 交回 task 工具：经 ToolRunner.call 的
         // normalizeToolFailure 同一出口收编（TOOL_* 直通判定相同）——与改前
         // 「reject 穿 task 工具被 call 的 catch 收编」最终 outcome 逐字相同
@@ -365,25 +364,25 @@ export class AgentTurnManager extends BaseManager {
     } finally {
         opts.signal.removeEventListener("abort", abort);
         // 只摘自己那一条：抢位置失败的一方不删赢家的登记。
-        this.activeRuns.unregister(childSessionId, handle);
+        if (this.activeRuns.get(childSessionId) === handle) {
+            this.activeRuns.delete(childSessionId);
+        }
     }
     }
 
-    run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): InFlightRequest<Result<AgentRunResult, AppError>> {
+    /** 发起一轮运行。按停不经返回值，走 abortRun：它经在途运行表找到这一轮的句柄。 */
+    async run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
         const {stop, abort} = createTurnStop();
-        const request: InFlightRequest<Result<AgentRunResult, AppError>> = {
-            result: Promise.resolve().then(async () => {
-                try {
-                    return new Completed(await this.runTurn(sessionId, userContent, options, stop));
-                } finally {
-                    this.activeRuns.unregister(sessionId, request);
-                }
-            }),
-            abort,
-        };
+        const handle = {abort};
         // 登记排在任何慢操作之前：发送期间的停止不会丢。
-        this.activeRuns.register(sessionId, request);
-        return request;
+        this.activeRuns.set(sessionId, handle);
+        try {
+            return await this.runTurn(sessionId, userContent, options, stop);
+        } finally {
+            if (this.activeRuns.get(sessionId) === handle) {
+                this.activeRuns.delete(sessionId);
+            }
+        }
     }
 
     private async runTurn(sessionId: string, userContent: string, options: RunAgentTurnOptions | undefined, stop: TurnStop): Promise<Result<AgentRunResult, AppError>> {
@@ -790,7 +789,7 @@ export class AgentTurnManager extends BaseManager {
                     stream,
                     onStream: options?.onStream
                 };
-                const runResult = await InFlightRequest.completedValue(stop.hold(runner.run(runInput)));
+                const runResult = await stop.hold(runner.run(runInput)).result;
                 // runner 已知失败沿返回值到达（五期门⑦）：交统一失败收尾 finishTurnFailure——
                 // runnerEmittedTerminal 已因 runner 内发过终态置真（不会重复补 FAILED('')），
                 // 判据二 onRunFailed 与 AppError→Result.err 分流照旧。

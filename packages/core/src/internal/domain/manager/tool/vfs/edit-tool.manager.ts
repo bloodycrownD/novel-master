@@ -50,7 +50,7 @@ export class EditTool extends BaseManager implements Tool<EditToolInput, { repla
     };
 
     run(input: EditToolInput, ctx: VfsToolContext) {
-        return InFlightRequest.completed(this.execute(input, ctx));
+        return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。

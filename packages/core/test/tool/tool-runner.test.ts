@@ -1,3 +1,4 @@
+import { completedValue } from "../helpers/in-flight-value.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import {  Cancelled, Failed  } from "../../src/api/common/errors/outcome.js";
@@ -20,18 +21,18 @@ function turnTool(spec: {
         description: spec.description ?? spec.name,
         inputSchema: spec.inputSchema,
         ...(spec.outputSchema != null ? { outputSchema: spec.outputSchema } : {}),
-        run: (input: unknown) => InFlightRequest.completed(spec.run(input)),
+        run: (input: unknown) => InFlightRequest.wrap(spec.run(input)),
     };
 }
 
 async function callResult(runner: ToolRunner, tool: TurnTool, input: unknown): Promise<Result<unknown, AppError>> {
-    return InFlightRequest.completedValue(runner.call(tool, input));
+    return completedValue(runner.call(tool, input));
 }
 
 describe("ToolRunner", () => {
     it("不在本轮工具数组里的名字 → TOOL_NOT_FOUND", async () => {
         const runner = new ToolRunner();
-        const outcomes = await InFlightRequest.completedValue(runner.runParallel([{ name: "no.such.tool", input: {} }], []));
+        const outcomes = await completedValue(runner.runParallel([{ name: "no.such.tool", input: {} }], []));
         const outcome = outcomes[0]!;
         assert.ok(!outcome.ok && AppErrorOps.is(outcome.error, "TOOL_NOT_FOUND"));
     });
@@ -55,7 +56,7 @@ describe("ToolRunner", () => {
         assert.ok(failed.kind === "failed" && failed.error === failure);
         const cancelled = await runner.call(cancelledTool, {}).result;
         assert.ok(cancelled.kind === "cancelled" && cancelled.reason === "timeout");
-        const outcomes = await InFlightRequest.completedValue(runner.runParallel(
+        const outcomes = await completedValue(runner.runParallel(
             [{ name: "f", input: {} }, { name: "c", input: {} }],
             [failedTool, cancelledTool],
         ));

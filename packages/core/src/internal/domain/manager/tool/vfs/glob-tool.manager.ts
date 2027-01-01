@@ -50,7 +50,7 @@ tions.cwd：可选，限定搜索根目录的完整绝对路径；省略则在�
     };
 
     run(input: { pattern: string; options?: { cwd?: string } }, ctx: VfsToolContext) {
-        return InFlightRequest.completed(this.execute(input, ctx));
+        return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。

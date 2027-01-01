@@ -45,7 +45,7 @@ function rig(overrides: Partial<PromptInputSource> = {}, withFiletree = false) {
     let seenStep = -1;
     const record = <T>(name: string, value: T) => {
         calls.push(name);
-        return InFlightRequest.completed(Result.ok(value));
+        return InFlightRequest.wrap(Result.ok(value));
     };
     const source: PromptInputSource = {
         getNow: () => {
@@ -122,7 +122,7 @@ describe("PromptInputBuilder（只拼接）", () => {
     });
 
     it("取值函数失败：拼装结果落完成分支里的 err，后面的取值函数不再调用", async () => {
-        const r = rig({ getWorkplace: () => InFlightRequest.completed(Result.err(new AppError("CHAT_NOT_FOUND", { detail: "no workplace" }))) });
+        const r = rig({ getWorkplace: () => InFlightRequest.wrap(Result.err(new AppError("CHAT_NOT_FOUND", { detail: "no workplace" }))) });
 
         const outcome = await PromptInputBuilder.build(r.params).result;
 

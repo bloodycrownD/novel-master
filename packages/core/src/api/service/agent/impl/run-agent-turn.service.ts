@@ -17,7 +17,6 @@ import type {StreamFinalRateSnapshot} from "@/api/model/chat/stream-final-rate.j
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
-import {InFlightRequest} from "@/api/common/cancel/in-flight-request.js";
 import type {RunAgentTurnOptions} from "@/api/model/agent/run-agent-turn-options.js";
 import type {AgentTurnService} from "../port/agent-turn.port.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
@@ -33,7 +32,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get runUnitManager() { return CoreContainer.get("sessionRunUnitManager"); }
 
     async run(sessionId: string, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
-        return InFlightRequest.completedValue(this.agentTurnManager.run(sessionId, userContent, options));
+        return this.agentTurnManager.run(sessionId, userContent, options);
     }
 
     isRunActive(sessionId: string): boolean {

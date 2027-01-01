@@ -14,7 +14,7 @@ description: novel-master 的在途请求（InFlightRequest / Outcome / AbortSig
 ## 0. 动手前先回答三个问题
 
 1. **这活停得了吗？** 有可中断的 IO（网络请求、子请求）或者有可以插检查点的循环 → 停得了。纯计算、一次数据库读、没有循环的短活 → 停不了。
-2. **停不了的活，别装样子。** 用 `InFlightRequest.completed(work)`，`abort()` 对它无效，这是诚实的写法。给它套一个带 `abort()` 的壳、而壳里的活根本不读信号，是最常见的假动作。
+2. **停不了的活，别装样子。** 用 `InFlightRequest.wrap(work)`，`abort()` 对它无效，这是诚实的写法。给它套一个带 `abort()` 的壳、而壳里的活根本不读信号，是最常见的假动作。
 3. **停得了的活，信号递到哪一站？** 写清楚第一个检查点在哪、递给谁。答不上来就是信号会断在半路（见反例表的 task 工具）。
 
 ---
@@ -68,7 +68,7 @@ return prepared;
 
 ### 1.4 不做通用封装
 
-`InFlightRequest` 上只有两个成员：`completed(result)`（停不了的活）和 `completedValue(request)`（调用方从来不按停时直接拿值，落成别的分支按不变量断言）。**不要加第三个工厂**，也不要写 `abortableRequest((signal) => work)` 这类外壳，更不要把它从接口改成带级联的 class——2027-01-01 人家这么干过一轮，被负责人当场叫停后回滚。原因不是风格：会取消的活各有各的形状——父信号、超时、多步流程只留当前步、去重共享同一个请求——壳要么装不下、要么靠选项堆成一团；而最简单的「信号透传」本来就只有一行。叶子自己写自己的控制器，其余站点写布尔加握着的内层请求，都手写 `{ result, abort }`。
+`InFlightRequest` 上只有一个成员：`wrap(result)`（把停不了的活包成在途请求的形状；2027-01-01 负责人定名：它干的是「包」，不是造完成分支）。**不要加别的工厂或拆壳助手**（2027-01-01 负责人删掉了 `completedValue`：一个句柄既然能按停、又被断言必须完成，读起来自相矛盾），也不要写 `abortableRequest((signal) => work)` 这类外壳，更不要把它从接口改成带级联的 class——2027-01-01 人家这么干过一轮，被负责人当场叫停后回滚。原因不是风格：会取消的活各有各的形状——父信号、超时、多步流程只留当前步、去重共享同一个请求——壳要么装不下、要么靠选项堆成一团；而最简单的「信号透传」本来就只有一行。叶子自己写自己的控制器，其余站点写布尔加握着的内层请求，都手写 `{ result, abort }`。
 
 在途请求是**返回值**：干活的单元自己造一个交出去，上层接住。不要把它当成参数往下传（`chat(kind, req, parent)`、`callTool(serverId, toolName, args, request)` 都是反例）；层间传递停止用 `isStopped` 读函数（见 1.3）。
 
@@ -86,7 +86,7 @@ return prepared;
 
 | 活的样子 | 写法 | 仓库里的例子 |
 | --- | --- | --- |
-| 停不了 | `InFlightRequest.completed(work)` | 七个文件类工具、执行器早退 |
+| 停不了 | `InFlightRequest.wrap(work)` | 七个文件类工具、执行器早退 |
 | 真发网络请求的叶子 | 自己建 `AbortController`，信号递给 `fetch`，`{ result, abort: () => controller.abort() }` | curl、MCP 适配器、website、task 四个工具、HTTP 客户端 |
 | 只是循环，或握着内层请求 | 一个布尔 `stopped` 加当前的内层请求；`abort()` 置真并按停内层；超时用自己的 `setTimeout(() => abort(), ms)`；外部 `cancel.signal` 入口监听一次 | 发送管理器、运行器、提示词输入、手动压缩、长任务维护、用量统计 |
 | 多步流程 | 只留「当前一步」的句柄，`abort()` 转给它；子请求的分支原样透传 | mcp-client、mcp-fetch、model-fetch |
@@ -97,7 +97,7 @@ return prepared;
 
 ## 3. 消费方
 
-- **从来不按停**：`await InFlightRequest.completedValue(request)`。别自己 `await request.result` 再断言。
+- **从来不按停、只要值**：像别处一样 `await request.result` 后按分支处理（不可能的分支交 `INFRA_UNEXPECTED_ERROR`），不要断言「必须完成」。更根本的做法是让这种活别返回在途请求：按停另有来路的站点返回普通 `Promise`（`AgentTurnManager.run`，按停走 `abortRun`）；能按停但结果永远是值的站点交 `{ result: Promise<Result>, abort }` 这种只有结果和停止两个成员的句柄（`AgentRunner.run` 的 `AgentRunHandle`），不套四分支。
 - **会按停**：监听本侧信号、回调里 `request.abort()`，`await request.result`，按 `kind` 分支。`cancelled` 与 `replaced` 现在都没有真实生产者的区别对待需求，但别把 `failed` 并进「已取消」。
 - 手机端界面：`cancelled` 静默、`failed` 提示；写注释时说清核心侧落哪个分支。
 - 接口与端口的注释要如实写「按停落在哪个分支、什么时候落定」。「重复发起返回同一个在途请求」只有取模型列表、取 MCP 工具两处做到，别的站点别这么写。

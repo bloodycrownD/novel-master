@@ -74,7 +74,7 @@ ite 区别：write 整文件覆盖；与 edit 区别：edit 做局部替换。�
     };
 
     run(input: { path: string; offset?: number; limit?: number }, ctx: VfsToolContext) {
-        return InFlightRequest.completed(this.execute(input, ctx));
+        return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。

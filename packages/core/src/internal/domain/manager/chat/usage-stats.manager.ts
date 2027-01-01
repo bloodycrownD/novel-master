@@ -9,6 +9,7 @@
  * @module domain/manager/chat/usage-stats
  */
 
+import type {AbortHandle} from "@/api/common/cancel/in-flight-request.js";
 import type { Row } from "@/api/driver/tdbc.js";
 import { DateTime } from "@/api/common/util/datetime.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -28,8 +29,6 @@ import type {
     UsageStatsSummary,
 } from "@/internal/domain/model/chat/usage-stats.js";
 import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
-import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 
 /** 中断 → Outcome 四分支的短路形态（completed / failed 不在这里产生；manual-compaction.manager 同款）。 */
 function statsInterrupted(hit: Interrupt): Outcome<never> {
@@ -56,8 +55,8 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
 export class UsageStatsAggregator {
     private get usageStatsRepository() { return CoreContainer.get("usageStatsRepository"); }
 
-    /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
-    private readonly registry = new AbortRegistry();
+    /** 域内自持的在途查询句柄，按 runId 记（只有 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
+    private readonly registry = new Map<string, AbortHandle>();
 
     async getSummary(filter: UsageStatsFilter): Promise<Result<UsageStatsSummary, AppError>> {
         const range = this.resolveOptionalRange(filter.range);
@@ -282,7 +281,7 @@ export class UsageStatsAggregator {
                 return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `fromDay 不能晚于 toDay：${range.fromDay} > ${range.toDay}` }));
             }
         }
-        const key = params.runId != null && params.runId !== "" ? ABORT_KEY.usageStats(params.runId) : null;
+        const key = params.runId != null && params.runId !== "" ? params.runId : null;
         let stopped = false;
         let timedOut = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -299,7 +298,7 @@ export class UsageStatsAggregator {
             }, params.timeoutMs);
         }
         if (key != null) {
-            this.registry.register(key, handle);
+            this.registry.set(key, handle);
         }
         const checkpoint = (): Interrupt | null => {
             if (!stopped) {
@@ -366,7 +365,9 @@ export class UsageStatsAggregator {
             return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }));
         } finally {
             if (key != null) {
-                this.registry.unregister(key, handle);
+                if (this.registry.get(key) === handle) {
+                this.registry.delete(key);
+            }
             }
             clearTimeout(timer);
         }
@@ -375,7 +376,7 @@ export class UsageStatsAggregator {
     /** 取消在途统计查询（kind `stats`）：对未登记 runId 静默 no-op。 */
     // nm-style: keep-public — 取消登记入口：与 queryStats 配对的取消成员，由服务层转发调用。
     cancelStats(runId: string): void {
-        this.registry.abort(ABORT_KEY.usageStats(runId));
+        this.registry.get(runId)?.abort();
     }
 
     /**

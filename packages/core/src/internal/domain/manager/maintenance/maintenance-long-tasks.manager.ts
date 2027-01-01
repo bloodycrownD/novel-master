@@ -17,13 +17,12 @@
  * @module domain/manager/maintenance/maintenance-long-tasks
  */
 
+import type {AbortHandle} from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import {Interrupt, Completed, Failed, Outcome, Cancelled} from "@/api/common/errors/outcome.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
-import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
@@ -68,20 +67,20 @@ const AGENT_BUSY_MESSAGE_KEYS = {
  */
 export class MaintenanceLongTasks {
     // nm-style: keep-local — registry 是三个入口共享的进程级取消登记表（取消成员中断的必须是入口登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.copyingIds 同款自有状态先例）。
-    readonly registry = new AbortRegistry();
+    readonly registry = new Map<string, AbortHandle>();
 
     /** Agent 运行守卫读口：内部行 agentActivityTracker（常驻行，与 agent activity 服务同一实例）。 */
     private get tracker() { return CoreContainer.get("agentActivityTracker"); }
 
     /** 取消在途的备份导出 / 导入（kind `backup`）：对未登记 runId 静默 no-op。 */
     cancelBackup(runId: string): void {
-        this.registry.abort(ABORT_KEY.backup(runId));
+        this.registry.get(`backup:${runId}`)?.abort();
     }
 
     /** 取消在途的数据清理（kind `dbmaint`）：对未登记 runId 静默 no-op。 */
     // nm-style: keep-public — 数据清理取消成员：服务层 cancelDbMaintenance 转发调用，与 runMaintenance 共用同份取消登记表。
     cancelDbMaintenance(runId: string): void {
-        this.registry.abort(ABORT_KEY.dbMaintenance(runId));
+        this.registry.get(`dbmaint:${runId}`)?.abort();
     }
 
     /** 备份导出（checkpoint → 拷贝 → 清三表）：Agent 运行中拒绝；取消沿 Outcome 上行。 */
@@ -167,15 +166,15 @@ export class MaintenanceLongTasks {
         const runId = opts?.runId;
         let key: string | null = null;
         if (runId != null && runId !== "") {
-            key = domain === "backup" ? ABORT_KEY.backup(runId) : ABORT_KEY.dbMaintenance(runId);
+            key = `${domain === "backup" ? "backup" : "dbmaint"}:${runId}`;
         }
         if (key != null && cancel?.exclusive === true) {
-            if (!this.registry.tryRegister(key, handle)) {
+            if (this.registry.has(key)) {
                 cleanup();
                 return new Failed(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key}));
             }
         } else if (key != null) {
-            this.registry.register(key, handle);
+            this.registry.set(key, handle);
         }
         try {
             const entry = checkpoint();
@@ -185,7 +184,9 @@ export class MaintenanceLongTasks {
             return await doWork(checkpoint);
         } finally {
             if (key != null) {
-                this.registry.unregister(key, handle);
+                if (this.registry.get(key) === handle) {
+                this.registry.delete(key);
+            }
             }
             cleanup();
         }

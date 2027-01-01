@@ -23,12 +23,11 @@
  * @module domain/manager/compaction-conditions/manual-compaction
  */
 
+import type {AbortHandle} from "@/api/common/cancel/in-flight-request.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import { assert } from "@/api/common/util/assert.js";
-import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */
@@ -70,14 +69,14 @@ function interrupted(hit: Interrupt): Outcome<never> {
  */
 export class ManualCompactionManager {
     // nm-style: keep-local — registry 是编排与取消成员共享的进程级登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.copyingIds 同款自有状态先例）。
-    readonly registry = new AbortRegistry();
+    readonly registry = new Map<string, AbortHandle>();
 
     /** `getHideStartDepth` 经 compactionConditions 行进核心（R21）。 */
     private get conditions(): ManualCompactionDepthReader { return CoreContainer.get("compactionConditionsService"); }
 
     /** 取消在途的手动压缩（kind `compaction`）：对未登记 sessionId 静默 no-op。 */
     cancelManualCompaction(sessionId: string): void {
-        this.registry.abort(ABORT_KEY.compaction(sessionId));
+        this.registry.get(sessionId)?.abort();
     }
 
     /**
@@ -91,7 +90,6 @@ export class ManualCompactionManager {
     async runManualCompaction(params: ManualCompactionParams): Promise<Outcome<{ok: boolean}>> {
         const {sessionId} = params;
         const cancel = params.cancel;
-        const key = ABORT_KEY.compaction(sessionId);
         let stopped = false;
         let timedOut = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -115,13 +113,13 @@ export class ManualCompactionManager {
             external?.addEventListener("abort", abort, {once: true});
         }
         if (cancel?.exclusive === true) {
-            if (!this.registry.tryRegister(key, handle)) {
+            if (this.registry.has(sessionId)) {
                 clearTimeout(timer);
                 external?.removeEventListener("abort", abort);
-                return new Failed(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key}));
+                return new Failed(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: sessionId}));
             }
         } else {
-            this.registry.register(key, handle);
+            this.registry.set(sessionId, handle);
         }
         try {
             // 入口检查点：压缩还没动任何状态，取消零代价。
@@ -156,7 +154,9 @@ export class ManualCompactionManager {
         } catch (error) {
             return new Failed(AppErrorOps.fromUnknown(error));
         } finally {
-            this.registry.unregister(key, handle);
+            if (this.registry.get(sessionId) === handle) {
+                this.registry.delete(sessionId);
+            }
             clearTimeout(timer);
             external?.removeEventListener("abort", abort);
         }

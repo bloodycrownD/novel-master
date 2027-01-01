@@ -1,3 +1,4 @@
+import { completedValue } from "../helpers/in-flight-value.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
@@ -6,7 +7,6 @@ import { unwrap } from "../helpers/result-unwrap.js";
 import { userMessage } from "../helpers/user-message.js";
 import { SKILL_TOOL_NAME } from "../../src/internal/domain/model/tool/tool.js";
 import { MCP_GROUP_TOOL_NAME } from "../../src/internal/domain/model/tool/tool.js";
-import { InFlightRequest } from "../../src/api/common/cancel/in-flight-request.js";
 import type { PromptInputManager } from "../../src/internal/domain/manager/chat/prompt-input.manager.js";
 import type { Session } from "../../src/api/model/session/session.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
@@ -40,7 +40,7 @@ async function newScope(): Promise<Scope> {
 
 /** 运行器每步的那次调用：只给步序号；不给步序号就是读口。 */
 function buildStep(scope: Scope, agentStepIndex?: number) {
-    return InFlightRequest.completedValue(scope.manager.build(scope.sessionId, agentStepIndex));
+    return completedValue(scope.manager.build(scope.sessionId, agentStepIndex));
 }
 
 describe("PromptInputManager.build（读口：只给会话 id）", () => {
@@ -48,7 +48,7 @@ describe("PromptInputManager.build（读口：只给会话 id）", () => {
         const scope = await newScope();
         unwrap(await freshCore(getNovelMasterTestContext().conn).get("messageManager").append(scope.sessionId, userMessage("hello engine")));
 
-        const bundle = unwrap(await InFlightRequest.completedValue(scope.manager.build(scope.sessionId)));
+        const bundle = unwrap(await completedValue(scope.manager.build(scope.sessionId)));
 
         assert.deepEqual(bundle.layout, scope.definition.prompts);
         assert.equal(bundle.renderContext.messages.length, 1);
@@ -68,14 +68,14 @@ describe("PromptInputManager.build（读口：只给会话 id）", () => {
 
     it("agent 的工具名单里有 skill 才带 skill 工具定义", TIMEOUT, async () => {
         const scope = await newScope();
-        const bundle = unwrap(await InFlightRequest.completedValue(scope.manager.build(scope.sessionId)));
+        const bundle = unwrap(await completedValue(scope.manager.build(scope.sessionId)));
 
         assert.equal((bundle.input.tools ?? []).some((tool) => tool.name === SKILL_TOOL_NAME), scope.toolNames.has(SKILL_TOOL_NAME));
     });
 
     it("提示词里没有技能索引段", TIMEOUT, async () => {
         const scope = await newScope();
-        const bundle = unwrap(await InFlightRequest.completedValue(scope.manager.build(scope.sessionId)));
+        const bundle = unwrap(await completedValue(scope.manager.build(scope.sessionId)));
         const text = bundle.input.messages.flatMap((message) => message.content).map((block) => (block.type === "text" ? block.text : "")).join("");
 
         assert.equal(bundle.input.messages.some((message) => message.id === "prompt:skills"), false);
@@ -85,7 +85,7 @@ describe("PromptInputManager.build（读口：只给会话 id）", () => {
     it("会话不存在或是没配 agent：错误 CHAT_NOT_FOUND", TIMEOUT, async () => {
         const scope = await newScope();
 
-        const missing = await InFlightRequest.completedValue(scope.manager.build(`missing-${testIsolationSuffix()}`));
+        const missing = await completedValue(scope.manager.build(`missing-${testIsolationSuffix()}`));
 
         assert.equal(missing.ok, false);
         assert.equal(missing.error.key, "CHAT_NOT_FOUND");

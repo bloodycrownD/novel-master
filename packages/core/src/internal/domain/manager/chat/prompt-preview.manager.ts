@@ -17,7 +17,6 @@ import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-conte
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 
 /** 预览思考上下文解析结果。 */
 export interface ResolvedPreviewThinkingContext {
@@ -98,7 +97,13 @@ export class PromptPreviewManager {
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(session: Session): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① 会话提示词输入组装（预览没有中止点，产物一定非空）。
-        const built = await InFlightRequest.completedValue(this.promptInput.build(session.id));
+        // 预览从不按停，build 只会交回完成分支；交回了别的分支说明拼装侧违约。
+        const outcome = await this.promptInput.build(session.id).result;
+        // nm-style: keep-branch — 违约分支只能早退，改成肯定条件会把后面整段缩进一层。
+        if (outcome.kind !== "completed") {
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input build settled without completing"}));
+        }
+        const built = outcome.value;
         if (!built.ok) {
             return Result.err(built.error);
         }

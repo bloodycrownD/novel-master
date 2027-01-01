@@ -27,7 +27,6 @@ import type { ContextUsage, SessionUsageSummary } from "@/internal/domain/model/
 import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
 export class SessionUsageManager extends BaseManager {
@@ -54,7 +53,13 @@ export class SessionUsageManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        const built = await InFlightRequest.completedValue(this.promptInput.build(session.id));
+        // 这份读数从不按停 build，它只会交回完成分支；交回了别的分支说明拼装侧违约。
+        const outcome = await this.promptInput.build(session.id).result;
+        // nm-style: keep-branch — 违约分支只能早退，改成肯定条件会把后面整段缩进一层。
+        if (outcome.kind !== "completed") {
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input build settled without completing"}));
+        }
+        const built = outcome.value;
         if (!built.ok) {
             return Result.err(built.error);
         }

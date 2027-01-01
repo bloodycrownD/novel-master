@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MaintenanceLongTasks } from "../../src/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import { AgentActivityTracker } from "../../src/internal/domain/manager/agent/agent-activity-tracker.manager.js";
-import { ABORT_KEY } from "../../src/api/model/abort/abort-key.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps } from "../../src/internal/domain/manager/maintenance/import-database-backup.manager.js";
@@ -232,13 +231,13 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
             return Result.ok(undefined);
         }});
         const pending = tasks.exportBackup("/dest", deps, {runId: "run-1"});
-        assert.ok(registry.has(ABORT_KEY.backup("run-1")), "runId 给定时 scope 登记进核心内部登记表");
+        assert.ok(registry.has("backup:run-1"), "runId 给定时 scope 登记进核心内部登记表");
         tasks.cancelBackup("run-1");
         releaseCheckpointDatabase!();
         const outcome = await pending;
         assert.equal(outcome.kind, "cancelled");
         assert.equal((outcome as { kind: "cancelled"; reason: string }).reason, "user-stop");
-        assert.equal(registry.has(ABORT_KEY.backup("run-1")), false, "finally 反注册");
+        assert.equal(registry.has("backup:run-1"), false, "finally 反注册");
     });
 
     it("T9 runId 缺省只建 scope 不登记；cancelDbMaintenance 对 dbmaint(runId) 生效", async () => {
@@ -254,9 +253,9 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
         });
         const {deps} = makeImportDeps({getLiveConnection: () => held.then(() => fakeConn)});
         const pending = tasks.importBackupToPath({srcPath: "/pick/b.nmbackup", deps, runId: "run-2"});
-        assert.ok(registry.has(ABORT_KEY.backup("run-2")));
+        assert.ok(registry.has("backup:run-2"));
         tasks.cancelDbMaintenance("run-2");
-        assert.ok(registry.has(ABORT_KEY.backup("run-2")), "dbmaint 取消成员不触碰 backup 键（键空间分域，abort 不删记录）");
+        assert.ok(registry.has("backup:run-2"), "dbmaint 取消成员不触碰 backup 键（键空间分域，abort 不删记录）");
         release!();
         const outcome = await pending;
         assert.equal(outcome.kind, "completed", "dbmaint 取消对备份键 no-op（cross-kind 不误伤；入口检查点取消由 T8 的 cancelBackup 覆盖）");

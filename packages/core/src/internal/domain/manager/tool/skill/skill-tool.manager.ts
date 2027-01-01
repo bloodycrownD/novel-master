@@ -95,7 +95,7 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
     };
 
     run(input: SkillToolInput, ctx: SkillToolContext) {
-        return InFlightRequest.completed(this.executeSkill(input, ctx));
+        return InFlightRequest.wrap(this.executeSkill(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。

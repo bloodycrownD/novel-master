@@ -17,16 +17,15 @@
  * @module domain/manager/cloud-sync/cloud-sync-flow.manager
  */
 
+import type {AbortHandle} from "@/api/common/cancel/in-flight-request.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Concurrency } from "@/api/common/index.js";
-import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { CloudSyncStatusParser } from "@/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import { CloudSyncCoordinator, type CloudSyncCoordinatorDeps, type PullOptions, type PullResult, type PushOptions } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
@@ -42,8 +41,8 @@ export type CloudSyncStatusJsonParser = (raw: unknown) => Result<CloudSyncStatus
 export class CloudSyncFlowManager {
     /** 进程内 sync 互斥（pull ↔ push 串行；两端入口预检之外的唯一真互斥）。 */
     private readonly syncBusy = Concurrency.createBusyFlag();
-    /** 任务取消登记（裁决②：登记表收核心内部；键空间 `ABORT_KEY.cloudSync` 不变，红线 R6）。 */
-    private readonly abortRegistry = new AbortRegistry();
+    /** 在途同步的按停句柄；syncBusy 保证同一时刻只有一条同步，所以只有一个槽位。 */
+    private syncAbort: AbortHandle | null = null;
 
     /** 依赖构造参数改取值属性（对象装配拍板②）：config manager 经内部行取（无状态，依赖在类内行间取）、平台存储经 ObjectStorageRegistry.resolve() 取（cloudSyncStorage 条目退役）、status 解析函数直调零件层纯规则本体（静态零件不经登记表）。 */
     private get config() { return CoreContainer.get("cloudSyncConfigManager"); }
@@ -51,9 +50,9 @@ export class CloudSyncFlowManager {
     /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；createStorage / probeStorage 形状与调用不变）。 */
     private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }
 
-    /** 取消在途同步任务：按停 `ABORT_KEY.cloudSync(id)` 登记的句柄（键不存在静默 no-op）。 */
-    cancelSync(id: string): void {
-        this.abortRegistry.abort(ABORT_KEY.cloudSync(id));
+    /** 取消在途同步任务：按停在途同步的句柄（没有在途同步时什么都不做）。 */
+    cancelSync(_id: string): void {
+        this.syncAbort?.abort();
     }
 
     /** 组装协调器引擎依赖：平台 IO 端口之上补齐 status 解析函数（实例现造现用，进程内单例语义不变）。 */
@@ -87,7 +86,7 @@ export class CloudSyncFlowManager {
         this.syncBusy.acquire();
         let stopped = false;
         const handle = { abort: (): void => { stopped = true; } };
-        this.abortRegistry.register(ABORT_KEY.cloudSync("local"), handle);
+        this.syncAbort = handle;
         const now = new Date().toISOString();
         // 双取消源合并：调用方传入的阶段边界 checkpoint（desktop RunScope 边界）与
         // 本管理器登记的按停句柄（cancelSync 中止），任一命中即中断。
@@ -152,7 +151,7 @@ export class CloudSyncFlowManager {
             return Result.err(AppErrorOps.fromUnknown(error));
         } finally {
             this.syncBusy.release();
-            this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), handle);
+            this.syncAbort = null;
         }
     }
 
@@ -172,7 +171,7 @@ export class CloudSyncFlowManager {
         this.syncBusy.acquire();
         let stopped = false;
         const handle = { abort: (): void => { stopped = true; } };
-        this.abortRegistry.register(ABORT_KEY.cloudSync("local"), handle);
+        this.syncAbort = handle;
         const now = new Date().toISOString();
         const checkpoint = (): Interrupt | null => options.checkpoint?.() ?? (stopped ? { kind: "cancelled", reason: "user-stop" } : null);
 
@@ -204,7 +203,7 @@ export class CloudSyncFlowManager {
             return Result.err(AppErrorOps.fromUnknown(error));
         } finally {
             this.syncBusy.release();
-            this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), handle);
+            this.syncAbort = null;
         }
     }
 
